@@ -15,3 +15,6 @@ Lithium's core is content-neutral: it ships no indexers, trackers or debrid inte
 
 ## Requirements
 Rust (stable), Node ≥ 22, pnpm 10, FFmpeg.
+
+## License
+[AGPL-3.0-or-later](LICENSE)

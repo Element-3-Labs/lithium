@@ -28,6 +28,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 ## Design (impeccable)
 UI work follows [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Run `/impeccable audit` and `/impeccable polish` on UI changes.
 
-## Recommended agent plugins (install once, per developer)
-- impeccable: `npx impeccable install` (or `/plugin marketplace add pbakaus/impeccable` in Claude Code), then `/impeccable init`.
-- ponytail: `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`.
+## Agent plugins
+Installed at project level (`.claude/`):
+- **impeccable** design skills. Hooks are per developer: run `npx impeccable install --project --providers=claude -y` once (it writes `.claude/settings.local.json`).
+- **ponytail**, enabled in `.claude/settings.json`. The first time, add the marketplace: `claude plugin marketplace add DietrichGebert/ponytail`.

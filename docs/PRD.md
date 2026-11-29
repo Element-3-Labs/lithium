@@ -338,7 +338,7 @@ No central Lithium service exists. Relays only forward encrypted traffic they ca
 - **Secrets:** indexer/client credentials are encrypted at rest (key derived from a server secret). They are never returned to the UI in clear text.
 - **Torrent safety:** interface/proxy binding with kill-switch behavior (FR-7). Private-tracker compliance.
 - **Legal posture:** the core is content-neutral: it ships no indexers, tracker definitions, debrid integrations or content catalogs. Addons are installed by the user. The UI shows a disclaimer when an addon is installed. Documentation recommends legal use (own media, public-domain and Creative Commons content, legitimately licensed sources).
-- **Licenses:** FFmpeg is used as a separate process with an LGPL build (no GPL-only encoders bundled by default). The app license is chosen to fit the dependencies (open question, §15).
+- **Licenses:** FFmpeg is used as a separate process with an LGPL build (no GPL-only encoders bundled by default). Lithium is licensed AGPL-3.0-or-later.
 
 ---
 
@@ -425,7 +425,7 @@ lithium/
 
 | # | Topic | Notes |
 |---|---|---|
-| Q1 | **Project license** | AGPL-3.0 (protects the self-hosted ecosystem) vs MIT/Apache-2.0. It must be compatible with librqbit (Apache-2.0), iroh (MIT/Apache-2.0) and the FFmpeg LGPL build. |
+| Q1 | ~~Project license~~ | **Decided: AGPL-3.0-or-later**. Compatible with librqbit (Apache-2.0), iroh (MIT/Apache-2.0) and the FFmpeg LGPL build. |
 | Q2 | **TVDB** | The v4 API requires a paid key for commercial use. TMDB stays the default; TVDB is user-key optional. |
 | R1 | **tvOS codec limits** | AVPlayer lacks MKV, DTS, ASS/PGS. Direct stream/transcode (FR-4) and subtitle burn-in must handle this from M2. |
 | R2 | **react-native-web on desktop** | Performance and desktop UX (mouse, window sizes) need validation in an early M2 spike. Fallback: a dedicated desktop UI layer within the same repo. |
