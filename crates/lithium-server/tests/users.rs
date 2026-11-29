@@ -350,3 +350,25 @@ async fn admins_set_a_persons_libraries() {
         StatusCode::FORBIDDEN
     );
 }
+
+#[tokio::test]
+async fn remote_accounts_have_no_profile_switching_email_or_pin() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (id, adam) = remote_user(&state, "adam@den").await;
+    assert_eq!(
+        call(&app, Method::GET, "/api/v1/profiles", Some(&adam), None)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    let uri = format!("/api/v1/users/{id}");
+    for body in [
+        json!({ "pin": "1234" }),
+        json!({ "email": "adam@example.com" }),
+    ] {
+        let response = call(&app, Method::PATCH, &uri, Some(&owner), Some(body)).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+}

@@ -38,6 +38,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switches this device to another profile: checks its PIN, then replaces the device's session. */
+        post: operations["switch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -509,6 +526,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets or changes the PIN used to switch to this profile on shared devices. */
+        put: operations["set_my_pin"];
+        post?: never;
+        /** Removes the PIN; the profile leaves the shared-device switcher. */
+        delete: operations["delete_my_pin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -569,6 +604,23 @@ export interface paths {
         };
         /** A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment. */
         get: operations["session_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Profiles this device can switch to without a password: local accounts with a PIN. */
+        get: operations["list"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1126,6 +1178,15 @@ export interface components {
             title: string;
             type: string;
         };
+        /** @description A profile on the shared-device switcher. */
+        Profile: {
+            avatar_url?: string | null;
+            display_name: string;
+            /** @description Whether switching asks for a PIN. */
+            has_pin: boolean;
+            /** Format: int64 */
+            id: number;
+        };
         /**
          * @description Profile details editable by the account itself and by admins.
          *     Omitted fields keep their value; an empty string clears one.
@@ -1150,6 +1211,9 @@ export interface components {
              * @description Playback position in seconds.
              */
             position: number;
+        };
+        RemovePin: {
+            password: string;
         };
         Resolved: {
             name: string;
@@ -1190,6 +1254,11 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        SetPin: {
+            /** @description The account password, to confirm it's really you. */
+            password: string;
+            pin: string;
+        };
         SetupRequest: {
             device_name?: string | null;
             display_name: string;
@@ -1228,6 +1297,13 @@ export interface components {
             /** @description WebVTT for text subtitles, timed for this session. */
             url?: string | null;
         };
+        SwitchProfile: {
+            /** @description Defaults to the current device's name. */
+            device_name?: string | null;
+            pin?: string | null;
+            /** Format: int64 */
+            user_id: number;
+        };
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
@@ -1258,6 +1334,8 @@ export interface components {
             display_name?: string | null;
             /** @description New password; signs the account out everywhere. Not for remote accounts. */
             password?: string | null;
+            /** @description PIN for switching to this profile on shared devices (4 to 8 digits); empty removes it. */
+            pin?: string | null;
             role?: null | components["schemas"]["Role"];
         };
         /** @description An account as returned by the API (to the account itself and admins). */
@@ -1381,6 +1459,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SwitchProfile"];
+            };
+        };
+        responses: {
+            /** @description Signed in as the profile; also sets the session cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Wrong PIN, or not a switchable profile */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a local account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
@@ -2672,6 +2800,76 @@ export interface operations {
             };
         };
     };
+    set_my_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPin"];
+            };
+        };
+        responses: {
+            /** @description PIN set */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wrong password, or not a local account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_my_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePin"];
+            };
+        };
+        responses: {
+            /** @description PIN removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     openapi_json: {
         parameters: {
             query?: never;
@@ -2785,6 +2983,34 @@ export interface operations {
             };
             /** @description Still preparing, or the conversion failed */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"][];
+                };
+            };
+            /** @description Not a local account */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

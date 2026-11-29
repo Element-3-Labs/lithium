@@ -28,6 +28,8 @@ pub struct UpdateUser {
     pub role: Option<Role>,
     /// New password; signs the account out everywhere. Not for remote accounts.
     pub password: Option<String>,
+    /// PIN for switching to this profile on shared devices (4 to 8 digits); empty removes it.
+    pub pin: Option<String>,
     #[serde(flatten)]
     pub profile: ProfileFields,
 }
@@ -158,7 +160,7 @@ pub async fn update(
     }
     no_owner_role(body.role)?;
     if target.kind == UserKind::Remote {
-        if body.password.is_some() {
+        if body.password.is_some() || body.pin.is_some() {
             return Err(remote_has_no_password());
         }
         if body.role.is_some_and(|role| role != Role::User) {
@@ -185,8 +187,15 @@ pub async fn update(
         None => None,
     };
 
+    if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
+        crate::api::profiles::validate_pin(pin)?;
+    }
     let mut tx = state.db.begin().await?;
     apply_profile(&mut tx, &target, body.profile).await?;
+    if let Some(pin) = body.pin {
+        crate::api::profiles::store_pin(&mut tx, id, Some(pin).filter(|pin| !pin.is_empty()))
+            .await?;
+    }
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash)

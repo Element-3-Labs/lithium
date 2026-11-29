@@ -289,3 +289,166 @@ async fn avatar_permissions() {
         .unwrap();
     assert_eq!(left, 0);
 }
+
+async fn set_pin(app: &Router, token: &str, pin: &str, password: &str) -> StatusCode {
+    let body = json!({ "pin": pin, "password": password });
+    call(app, Method::PUT, "/api/v1/me/pin", Some(token), Some(body))
+        .await
+        .status()
+}
+
+async fn switch(
+    app: &Router,
+    token: &str,
+    user_id: i64,
+    pin: Option<&str>,
+) -> axum::response::Response {
+    let body = json!({ "user_id": user_id, "pin": pin });
+    call(
+        app,
+        Method::POST,
+        "/api/v1/auth/switch",
+        Some(token),
+        Some(body),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn pin_needs_the_password_and_is_validated() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+
+    assert_eq!(
+        set_pin(&app, &owner, "1234", "wrong password").await,
+        StatusCode::FORBIDDEN
+    );
+    for bad in ["123", "123456789", "12a4"] {
+        assert_eq!(
+            set_pin(&app, &owner, bad, common::PASSWORD).await,
+            StatusCode::BAD_REQUEST,
+            "{bad}"
+        );
+    }
+    assert_eq!(
+        set_pin(&app, &owner, "1234", common::PASSWORD).await,
+        StatusCode::NO_CONTENT
+    );
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&owner), None).await).await;
+    assert_eq!(me["has_pin"], true);
+
+    let remove = |password: &str| json!({ "password": password });
+    let response = call(
+        &app,
+        Method::DELETE,
+        "/api/v1/me/pin",
+        Some(&owner),
+        Some(remove("nope")),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let response = call(
+        &app,
+        Method::DELETE,
+        "/api/v1/me/pin",
+        Some(&owner),
+        Some(remove(common::PASSWORD)),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&owner), None).await).await;
+    assert_eq!(me["has_pin"], false);
+}
+
+#[tokio::test]
+async fn switching_profiles_on_a_shared_device() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let (kid_id, _) = create_user(&app, &owner, "kid", "user").await;
+
+    // Nobody has a PIN: nothing to switch to, and switching is refused.
+    let profiles =
+        json(call(&app, Method::GET, "/api/v1/profiles", Some(&owner), None).await).await;
+    assert!(profiles.as_array().unwrap().is_empty());
+    assert_eq!(
+        switch(&app, &owner, sam_id, None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    assert_eq!(
+        set_pin(&app, &sam, "4321", common::PASSWORD).await,
+        StatusCode::NO_CONTENT
+    );
+    // Admins can give a PIN too (e.g. for a kid).
+    let response = call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/users/{kid_id}"),
+        Some(&owner),
+        Some(json!({ "pin": "9999" })),
+    )
+    .await;
+    assert_eq!(json(response).await["has_pin"], true);
+
+    let profiles =
+        json(call(&app, Method::GET, "/api/v1/profiles", Some(&owner), None).await).await;
+    let names: Vec<_> = profiles
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["display_name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["kid", "sam"]);
+    assert!(profiles[0].get("email").is_none());
+
+    assert_eq!(
+        switch(&app, &owner, sam_id, Some("0000")).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        common::me_status(&app, &owner).await,
+        StatusCode::OK,
+        "a wrong PIN keeps the device signed in"
+    );
+
+    let response = switch(&app, &owner, sam_id, Some("4321")).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(response.headers().contains_key("set-cookie"));
+    let session = json(response).await;
+    assert_eq!(session["user"]["username"], "sam");
+    let tv = session["token"].as_str().unwrap().to_owned();
+    assert_eq!(
+        common::me_status(&app, &owner).await,
+        StatusCode::UNAUTHORIZED,
+        "the previous session is gone"
+    );
+    assert_eq!(common::me_status(&app, &tv).await, StatusCode::OK);
+
+    // The owner has no PIN, so the kid on the TV can't switch to them.
+    assert_eq!(
+        switch(&app, &tv, 1, None).await.status(),
+        StatusCode::UNAUTHORIZED
+    );
+}
+
+#[tokio::test]
+async fn wrong_pins_are_throttled() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    set_pin(&app, &sam, "4321", common::PASSWORD).await;
+    for _ in 0..10 {
+        assert_eq!(
+            switch(&app, &owner, sam_id, Some("1111")).await.status(),
+            StatusCode::UNAUTHORIZED
+        );
+    }
+    assert_eq!(
+        switch(&app, &owner, sam_id, Some("4321")).await.status(),
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}

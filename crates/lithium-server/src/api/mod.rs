@@ -9,6 +9,7 @@ pub(crate) mod items;
 mod libraries;
 pub(crate) mod me;
 mod playback;
+mod profiles;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
@@ -98,6 +99,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::change_password))
         .routes(routes!(me::devices))
         .routes(routes!(me::revoke_device))
+        .routes(routes!(profiles::set_pin, profiles::remove_pin))
+        .routes(routes!(profiles::list))
+        .routes(routes!(profiles::switch))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(avatars::set_mine, avatars::delete_mine))
