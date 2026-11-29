@@ -8,6 +8,14 @@ const api = useApi()
 const listing = ref<Schemas['Listing'] | null>(null)
 const error = ref('')
 const loading = ref(false)
+const advanced = useAdvanced()
+/** Where you are, without the full server path unless Advanced is on: "media / tv". */
+const location = computed(() => {
+  const path = listing.value?.path
+  if (!path) return '…'
+  if (advanced.value) return path
+  return path.split(/[\\/]/).filter(Boolean).slice(-2).join(' / ') || path
+})
 
 async function open(path?: string) {
   loading.value = true
@@ -29,7 +37,7 @@ onMounted(() => open())
       <Button v-if="listing?.parent" variant="ghost" size="icon-sm" aria-label="Up one folder" @click="open(listing.parent)">
         <CornerLeftUp />
       </Button>
-      <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground" :title="listing?.path" :data-folder-path="listing?.path">{{ listing?.path ?? '…' }}</span>
+      <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground" :title="listing?.path" :data-folder-path="listing?.path">{{ location }}</span>
       <Button v-if="listing" size="sm" @click="emit('choose', listing.path)">Use this folder</Button>
     </div>
     <p v-if="error" class="px-4 py-4 text-sm text-danger" role="alert">{{ error }}</p>

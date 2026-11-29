@@ -47,21 +47,28 @@ pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
         .iter()
         .max_by_key(|(n, _)| *n)
         .map_or([20.0, 20.0, 24.0], |(_, c)| *c);
-    // Accent: the most vivid frequent colour, preferring a hue that differs from the base.
+    // Accent: the poster's dominant vivid colour. A contrasting hue wins only when it covers a real
+    // share of the vivid pixels (a title, not a stray logo). Greens and reds are never accents:
+    // they mean success and danger in the UI.
     let base_hue = hsl(base).0;
-    let vivid = |(n, c): &&(u32, [f64; 3])| f64::from(*n) * hsl(*c).1.powi(2);
-    let saturated: Vec<&(u32, [f64; 3])> =
-        colors.iter().filter(|(_, c)| hsl(*c).1 >= 0.3).collect();
+    let usable = |c: [f64; 3]| {
+        let (h, s, _) = hsl(c);
+        s >= 0.3 && !is_state_hue(h)
+    };
+    let candidates: Vec<&(u32, [f64; 3])> = colors.iter().filter(|(_, c)| usable(*c)).collect();
+    let total: u32 = candidates.iter().map(|(n, _)| n).sum();
+    let vivid = |(n, c): &&&(u32, [f64; 3])| f64::from(*n) * hsl(*c).1;
     let hue_distance = |c: [f64; 3]| {
         let d = (hsl(c).0 - base_hue).abs();
         d.min(1.0 - d)
     };
-    let accent = saturated
+    let contrasting = candidates
         .iter()
-        .filter(|(_, c)| hue_distance(*c) >= 0.08)
-        .max_by(|a, b| vivid(a).total_cmp(&vivid(b)))
+        .filter(|(n, c)| hue_distance(*c) >= 0.08 && f64::from(*n) >= f64::from(total) * 0.15)
+        .max_by(|a, b| vivid(a).total_cmp(&vivid(b)));
+    let accent = contrasting
         .or_else(|| {
-            saturated
+            candidates
                 .iter()
                 .max_by(|a, b| vivid(a).total_cmp(&vivid(b)))
         })
@@ -93,6 +100,11 @@ pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
         accent: hex(accent),
         text: text.into(),
     }
+}
+
+/// Hues the UI reserves for state: green (success) and red (danger).
+fn is_state_hue(h: f64) -> bool {
+    (0.22..=0.45).contains(&h) || !(0.025..=0.97).contains(&h)
 }
 
 fn hex(c: [f64; 3]) -> String {
@@ -217,6 +229,36 @@ mod tests {
             p.accent
         );
         assert_readable(&p);
+    }
+
+    #[test]
+    fn small_logo_does_not_become_the_accent() {
+        // A yellow poster with a small green logo (Breaking Bad-like): the accent stays yellow.
+        let p = image(&[
+            ([60, 45, 20], 500),
+            ([230, 190, 40], 450),
+            ([20, 120, 50], 50),
+        ]);
+        let accent = parse(&p.accent);
+        assert!(
+            accent[0] > accent[2] && accent[1] > accent[2],
+            "accent {} should be yellow",
+            p.accent
+        );
+        assert_readable(&p);
+    }
+
+    #[test]
+    fn green_and_red_are_never_accents() {
+        for colour in [[30, 200, 60], [220, 20, 30]] {
+            let p = image(&[([20, 20, 30], 500), (colour, 500)]);
+            let (h, _, _) = hsl(parse(&p.accent));
+            assert!(
+                !is_state_hue(h),
+                "{colour:?} gave state-coloured accent {}",
+                p.accent
+            );
+        }
     }
 
     #[test]

@@ -75,7 +75,12 @@
 
 @layer base {
   * { @apply border-border; }
-  html { color-scheme: dark; }
+  html {
+    color-scheme: dark;
+    scrollbar-color: var(--border) var(--background);
+    caret-color: var(--ring);
+  }
+  ::selection { background: color-mix(in oklab, var(--primary) 45%, transparent); color: var(--foreground); }
   body {
     @apply bg-background text-foreground antialiased;
     font-variant-numeric: tabular-nums;

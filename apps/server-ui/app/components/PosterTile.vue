@@ -23,21 +23,21 @@ const caption = computed(
 <template>
   <NuxtLink
     :to="`/items/${item.id}`"
-    class="group flex flex-col gap-3 rounded-lg outline-offset-4"
+    class="group flex flex-col gap-3 rounded-lg outline-none"
     @focus="emit('feature', item)"
     @mouseenter="emit('feature', item)"
     @blur="emit('feature', null)"
     @mouseleave="emit('feature', null)"
   >
-    <div class="relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]" :class="shape">
+    <div class="relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid" :class="shape">
       <img v-if="item.poster_url" :src="`${item.poster_url}&width=320`" :alt="item.title" class="size-full object-cover" loading="lazy" />
       <div v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
         <span class="flex flex-col items-center gap-3"><component :is="fallback" class="size-8 opacity-60" />{{ item.title }}</span>
       </div>
-      <span v-if="item.watched" class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground" aria-label="Watched">
+      <span v-if="item.watched" class="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" aria-label="Watched">
         <Check class="size-4" />
       </span>
-      <span v-else-if="item.unwatched_count" class="absolute top-2 right-2 rounded-full bg-primary px-2 py-0.5 text-xs font-semibold text-primary-foreground">
+      <span v-else-if="item.unwatched_count" class="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white backdrop-blur-sm" :aria-label="`${item.unwatched_count} unwatched`">
         {{ item.unwatched_count }}
       </span>
       <div v-if="progress !== null" class="absolute inset-x-0 bottom-0 h-1 bg-black/50" role="progressbar" :aria-valuenow="Math.round(progress)" aria-valuemin="0" aria-valuemax="100" aria-label="Watched so far">

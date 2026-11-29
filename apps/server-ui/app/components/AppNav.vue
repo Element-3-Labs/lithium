@@ -3,7 +3,7 @@ import { Clapperboard, Film, Folder, Home, LogOut, Music, Settings, Tv, Users } 
 
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
-const { user, isAdmin, signOut } = useSession()
+const { user, isAdmin, serverName, signOut } = useSession()
 const { libraries } = useLibraries()
 const advanced = useAdvanced()
 const route = useRoute()
@@ -27,7 +27,7 @@ const active = (to: string) =>
 <template>
   <nav class="flex h-full flex-col gap-1 px-4 py-6" aria-label="Main">
     <NuxtLink to="/" class="mb-1 px-3 text-xl font-semibold tracking-tight" @click="emit('navigate')">Lithium</NuxtLink>
-    <p class="mb-6 px-3 text-sm text-muted-foreground">Signed in as {{ user?.display_name }}</p>
+    <p class="mb-6 px-3 text-sm text-muted-foreground">{{ serverName ? `Server “${serverName}”` : '' }}</p>
 
     <NuxtLink
       v-for="link in links"
@@ -68,7 +68,8 @@ const active = (to: string) =>
         class="flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-[0.95rem] text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground"
         @click="signOut"
       >
-        <LogOut class="size-5" /> Sign out
+        <LogOut class="size-5" />
+        <span class="flex flex-col"><span>Sign out</span><span class="text-xs">{{ user?.display_name }}</span></span>
       </button>
     </div>
   </nav>

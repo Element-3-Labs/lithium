@@ -42,7 +42,8 @@ export function installSpatialNav(root: Document = document) {
     if (!direction || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     const active = root.activeElement
     // Leave arrows to text fields (left/right), sliders, media and open menus/listboxes.
-    if (isTextEntry(active) && (direction === 'left' || direction === 'right')) return
+    const horizontal = direction === 'left' || direction === 'right'
+    if ((isTextEntry(active) || (active instanceof HTMLInputElement && active.type === 'range')) && horizontal) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
     const scope = active?.closest('[role="dialog"]') ?? root.body
     const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(

@@ -22,6 +22,8 @@ const steps = [
   { id: 'tmdb', label: 'Posters' },
 ] as const
 const index = computed(() => steps.findIndex((s) => s.id === step.value))
+// An error only describes the current state; any change clears it.
+watch([step, kind, folders, () => ({ ...account }), tmdbKey], () => (error.value = ''), { deep: true })
 
 async function run(action: () => Promise<void>) {
   busy.value = true
@@ -61,7 +63,7 @@ const saveKey = () =>
   <div class="w-full max-w-2xl">
     <h1 class="mb-2 text-3xl font-semibold tracking-tight">{{ step === 'done' ? 'You’re all set' : 'Welcome to Lithium' }}</h1>
     <p class="mb-10 text-muted-foreground">
-      {{ step === 'done' ? 'Your library is being scanned. Posters appear as Lithium finds them.' : 'Three short steps and your media is ready to watch.' }}
+      {{ step === 'done' ? 'Your library is being scanned. Posters appear as Lithium finds them.' : 'Three short steps and your media is ready to watch. You can invite your household afterwards.' }}
     </p>
 
     <ol v-if="step !== 'done'" class="mb-10 flex gap-3" aria-label="Setup steps">

@@ -62,9 +62,16 @@ pub struct LibraryStats {
     pub total_size: i64,
     /// Items whose metadata is still pending or failed.
     pub metadata_pending: i64,
-    /// Up to six poster URLs of top-level items, most recently matched first.
+    /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
-    pub artwork: Vec<String>,
+    pub samples: Vec<LibrarySample>,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct LibrarySample {
+    pub id: i64,
+    pub title: String,
+    pub poster_url: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -96,10 +103,12 @@ async fn with_folders(state: &AppState, row: LibraryRow) -> Result<Library, ApiE
     .bind(row.id)
     .fetch_one(&state.db)
     .await?;
-    stats.artwork = sqlx::query_scalar(
-        "SELECT '/api/v1/items/' || id || '/images/poster?v=' || coalesce(metadata_updated_at, '')
-         FROM items WHERE library_id = ? AND parent_id IS NULL AND poster IS NOT NULL
-         ORDER BY metadata_updated_at DESC, id LIMIT 6",
+    stats.samples = sqlx::query_as(
+        "SELECT id, title,
+            CASE WHEN poster IS NOT NULL
+                 THEN '/api/v1/items/' || id || '/images/poster?v=' || coalesce(metadata_updated_at, '') END AS poster_url
+         FROM items WHERE library_id = ? AND parent_id IS NULL
+         ORDER BY poster IS NULL, metadata_updated_at DESC, sort_title LIMIT 8",
     )
     .bind(row.id)
     .fetch_all(&state.db)

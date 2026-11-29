@@ -278,5 +278,11 @@ async fn libraries_report_statistics() {
         stats["metadata_pending"], 3,
         "no TMDB key: movies stay pending"
     );
-    assert_eq!(stats["artwork"], json!([]));
+    let samples = stats["samples"].as_array().unwrap();
+    assert_eq!(samples.len(), 3);
+    assert!(
+        samples
+            .iter()
+            .all(|s| s["title"].is_string() && s["poster_url"].is_null())
+    );
 }

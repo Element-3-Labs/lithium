@@ -17,22 +17,31 @@ const count = computed(() => {
 <template>
   <article class="flex flex-col overflow-hidden rounded-xl bg-surface" :class="{ 'opacity-80': library.last_scan_error }">
     <NuxtLink :to="`/libraries/${library.id}`" class="block" :aria-label="`Browse ${library.name}`">
-      <div class="relative h-40 overflow-hidden bg-surface-raised" :class="{ grayscale: library.last_scan_error }">
-        <div v-if="library.stats.artwork.length" class="flex h-full justify-center gap-2 px-4 pt-4">
-          <img
-            v-for="url in library.stats.artwork.slice(0, square ? 4 : 5)"
-            :key="url"
-            :src="`${url}&width=160`"
-            alt=""
-            class="h-full shrink-0 rounded-md object-cover shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]"
-            :class="square ? 'aspect-square h-[85%]' : 'aspect-[2/3]'"
-            loading="lazy"
-          />
+      <div class="relative h-44 overflow-hidden bg-surface-raised" :class="{ grayscale: library.last_scan_error }">
+        <div v-if="library.stats.samples.length" class="flex h-full gap-2 p-3">
+          <template v-for="sample in library.stats.samples" :key="sample.id">
+            <img
+              v-if="sample.poster_url"
+              :src="`${sample.poster_url}&width=160`"
+              alt=""
+              class="h-full flex-none rounded-md object-cover shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]"
+              :class="square ? 'aspect-square' : 'aspect-[2/3]'"
+              loading="lazy"
+            />
+            <div
+              v-else
+              class="flex h-full flex-none flex-col items-center justify-center gap-2 rounded-md bg-background/60 p-2 text-center text-xs text-muted-foreground"
+              :class="square ? 'aspect-square' : 'aspect-[2/3]'"
+            >
+              <component :is="icon" class="size-5 opacity-60" />
+              <span class="line-clamp-3">{{ sample.title }}</span>
+            </div>
+          </template>
         </div>
-        <div v-else class="grid h-full place-items-center text-muted-foreground">
-          <component :is="icon" class="size-10 opacity-40" />
+        <div v-else class="flex h-full items-center justify-center gap-3 text-sm text-muted-foreground">
+          <component :is="icon" class="size-5 opacity-60" /> Nothing found yet
         </div>
-        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-surface to-transparent" />
+        <div class="pointer-events-none absolute inset-y-0 right-0 w-16 bg-gradient-to-l from-surface-raised to-transparent" />
       </div>
     </NuxtLink>
     <div class="flex flex-1 flex-col gap-4 p-6">

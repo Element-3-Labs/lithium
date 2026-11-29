@@ -13,6 +13,8 @@ const children = ref<Schemas['Item'][]>([])
 const playing = ref<{ item: Schemas['ItemDetail']; fileId: number } | null>(null)
 const notFound = ref(false)
 const matchId = ref('')
+/** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
+const nextUp = ref<Schemas['Item'] | null>(null)
 
 useHead({ title: () => `${item.value?.title ?? 'Item'} · Lithium` })
 useArtworkTheme(() => item.value?.colors)
@@ -33,6 +35,14 @@ const facts = computed(() => {
 const childrenHeading = computed(
   () => ({ show: 'Seasons', season: 'Episodes', artist: 'Albums', album: 'Tracks' } as Record<string, string>)[item.value?.kind ?? ''] ?? 'Contents',
 )
+const nextUpLabel = computed(() => {
+  const episode = nextUp.value
+  if (!episode) return ''
+  const season = item.value?.kind === 'season' ? item.value.index_number : seasonOf.value
+  const code = season != null && episode.index_number != null ? `S${season} · E${episode.index_number}` : episode.title
+  return episode.position > 0 && !episode.watched ? `Resume ${code} from ${formatDuration(episode.position)}` : `Play ${code}`
+})
+const seasonOf = ref<number | null>(null)
 const resumeLabel = computed(() => (item.value && item.value.position > 0 && !item.value.watched ? `Resume from ${formatDuration(item.value.position)}` : 'Play'))
 
 async function load() {
@@ -40,12 +50,29 @@ async function load() {
   try {
     item.value = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: id.value } } }))
     children.value = item.value.child_count ? await unwrap(api.GET('/api/v1/items/{id}/children', { params: { path: { id: id.value } } })) : []
+    await findNextUp()
   } catch (e) {
     if ((e as ApiError).status === 404) notFound.value = true
     else throw e
   }
 }
 watch(id, load, { immediate: true })
+
+function pickEpisode(episodes: Schemas['Item'][]) {
+  return episodes.find((e) => e.position > 0 && !e.watched) ?? episodes.find((e) => !e.watched) ?? episodes[0] ?? null
+}
+
+async function findNextUp() {
+  nextUp.value = null
+  seasonOf.value = null
+  if (item.value?.kind === 'season') nextUp.value = pickEpisode(children.value)
+  if (item.value?.kind !== 'show') return
+  const season = children.value.find((s) => (s.unwatched_count ?? 0) > 0 && (s.index_number ?? 0) > 0) ?? children.value.find((s) => (s.index_number ?? 0) > 0) ?? children.value[0]
+  if (!season) return
+  const episodes = await unwrap(api.GET('/api/v1/items/{id}/children', { params: { path: { id: season.id } } }))
+  seasonOf.value = season.index_number ?? null
+  nextUp.value = pickEpisode(episodes)
+}
 
 async function play(target: Schemas['Item'] | Schemas['ItemDetail']) {
   const detail = 'files' in target ? target : await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
@@ -98,6 +125,7 @@ useEvents((event) => {
         <p v-if="item.overview" class="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{{ item.overview }}</p>
         <div class="flex flex-wrap gap-3 pt-2">
           <Button v-if="playable" size="lg" @click="play(item)"><Play class="fill-current" /> {{ resumeLabel }}</Button>
+          <Button v-else-if="nextUp" size="lg" @click="play(nextUp)"><Play class="fill-current" /> {{ nextUpLabel }}</Button>
           <Button v-if="playable && item.position > 0 && !item.watched" size="lg" variant="secondary" @click="play({ ...item, position: 0 })"><RotateCcw /> From the start</Button>
           <Button size="lg" variant="secondary" @click="setWatched(!item.watched)">
             <Check /> {{ item.watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched' }}
@@ -114,6 +142,7 @@ useEvents((event) => {
         <li v-for="child in children" :key="child.id">
           <div class="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-surface-raised">
             <span class="w-8 text-right text-muted-foreground">{{ child.index_number }}</span>
+            <img v-if="child.poster_url && item.kind === 'season'" :src="`${child.poster_url}&width=320`" alt="" class="hidden aspect-video w-40 rounded-md object-cover sm:block" loading="lazy" />
             <NuxtLink :to="`/items/${child.id}`" class="min-w-0 flex-1">
               <p class="truncate font-medium">{{ child.title }}</p>
               <p v-if="child.overview" class="truncate text-sm text-muted-foreground">{{ child.overview }}</p>

@@ -8,7 +8,7 @@ follow()
 </script>
 
 <template>
-  <div class="min-h-dvh lg:grid lg:grid-cols-[17rem_minmax(0,1fr)]">
+  <div class="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
     <aside class="sticky top-0 hidden h-dvh overflow-y-auto bg-surface lg:block">
       <AppNav />
     </aside>

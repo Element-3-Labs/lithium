@@ -659,9 +659,13 @@ export interface components {
         };
         /** @enum {string} */
         LibraryKind: "movies" | "shows" | "music" | "other";
+        LibrarySample: {
+            /** Format: int64 */
+            id: number;
+            poster_url?: string | null;
+            title: string;
+        };
         LibraryStats: {
-            /** @description Up to six poster URLs of top-level items, most recently matched first. */
-            artwork: string[];
             /** Format: int64 */
             file_count: number;
             /**
@@ -674,6 +678,8 @@ export interface components {
              * @description Items whose metadata is still pending or failed.
              */
             metadata_pending: number;
+            /** @description Up to eight top-level items for card artwork: items with posters first, newest matches first. */
+            samples: components["schemas"]["LibrarySample"][];
             /**
              * Format: int64
              * @description Total size of the media files in bytes.

@@ -7,11 +7,13 @@ export function useSession() {
   const user = useState<User | null>('session-user', () => null)
   const needsSetup = useState<boolean | null>('session-needs-setup', () => null)
   const loaded = useState('session-loaded', () => false)
+  const serverName = useState('session-server-name', () => '')
   const api = useApi()
 
   async function load(force = false) {
     if (loaded.value && !force) return
-    const setup = await unwrap(api.GET('/api/v1/setup'))
+    const [setup, health] = await Promise.all([unwrap(api.GET('/api/v1/setup')), api.GET('/api/v1/health')])
+    serverName.value = health.data?.server_name ?? ''
     needsSetup.value = setup.needs_setup
     if (!setup.needs_setup) {
       const me = await api.GET('/api/v1/me')
@@ -34,5 +36,5 @@ export function useSession() {
 
   const isAdmin = computed(() => user.value?.role === 'owner' || user.value?.role === 'admin')
 
-  return { user, needsSetup, isAdmin, load, signOut, updatePreferences }
+  return { user, needsSetup, isAdmin, serverName, load, signOut, updatePreferences }
 }
