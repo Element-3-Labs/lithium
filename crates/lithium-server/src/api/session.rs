@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -44,15 +44,31 @@ pub struct LoginRequest {
 }
 
 /// Creates a session for `user` and returns it with the session cookie.
+/// Named after `device_name`, else the User-Agent. A session of the same account the request
+/// still carries (signing in again from the same browser) is replaced, not kept beside it.
 pub async fn start_session(
     state: &AppState,
     user: User,
     device_name: Option<String>,
+    headers: &HeaderMap,
 ) -> Result<Response, ApiError> {
     let name = device_name
         .map(|name| name.trim().chars().take(100).collect::<String>())
         .filter(|name| !name.is_empty())
+        .or_else(|| {
+            headers
+                .get(header::USER_AGENT)
+                .and_then(|ua| ua.to_str().ok())
+                .and_then(auth::device_name_from_user_agent)
+        })
         .unwrap_or_else(|| DEFAULT_DEVICE_NAME.into());
+    if let Some(previous) = auth::request_token(headers) {
+        sqlx::query("DELETE FROM sessions WHERE token_hash = ? AND user_id = ?")
+            .bind(auth::token_hash(previous))
+            .bind(user.id)
+            .execute(&state.db)
+            .await?;
+    }
     let token = auth::create_session(&state.db, user.id, &name).await?;
     let cookie = auth::session_cookie(&token);
     Ok((
@@ -98,6 +114,7 @@ pub async fn status(State(state): State<AppState>) -> Result<Json<SetupStatus>, 
 )]
 pub async fn setup(
     State(state): State<AppState>,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<SetupRequest>,
 ) -> Result<Response, ApiError> {
     let done = || ApiError::Conflict("setup is already done".into());
@@ -127,7 +144,7 @@ pub async fn setup(
         Err(e) => return Err(e.into()),
     };
     tracing::info!(username = %user.username, "owner account created");
-    start_session(&state, user, body.device_name).await
+    start_session(&state, user, body.device_name, &headers).await
 }
 
 /// Signs in and creates a device session.
@@ -145,6 +162,7 @@ pub async fn setup(
 )]
 pub async fn login(
     State(state): State<AppState>,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<LoginRequest>,
 ) -> Result<Response, ApiError> {
     state.throttle.check(&body.username)?;
@@ -163,7 +181,7 @@ pub async fn login(
         .bind(id)
         .fetch_one(&state.db)
         .await?;
-    start_session(&state, user, body.device_name).await
+    start_session(&state, user, body.device_name, &headers).await
 }
 
 /// Signs out the current device.

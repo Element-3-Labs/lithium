@@ -320,6 +320,7 @@ pub async fn info(
 )]
 pub async fn accept(
     State(state): State<AppState>,
+    headers: axum::http::HeaderMap,
     ApiPath(code): ApiPath<String>,
     ApiJson(body): ApiJson<AcceptInvite>,
 ) -> Result<Response, ApiError> {
@@ -331,7 +332,7 @@ pub async fn accept(
         Ok((user, device_name)) => {
             state.throttle.succeeded(&key);
             tracing::info!(username = %user.username, "invite accepted");
-            start_session(&state, user, device_name).await
+            start_session(&state, user, device_name, &headers).await
         }
         Err(e) => {
             state.throttle.failed(&key);

@@ -13,10 +13,16 @@ async function signOut(device: Schemas['Device']) {
   toast.success(`${device.name} signed out.`)
   await load()
 }
+
+async function signOutOthers() {
+  await unwrap(api.DELETE('/api/v1/me/devices'))
+  toast.success('Every other device is signed out.')
+  await load()
+}
 </script>
 
 <template>
-  <SettingsLayout title="Your devices" description="Everywhere you’re signed in. Sign out anything you don’t recognize.">
+  <SettingsLayout title="Your devices" description="Everywhere you’re signed in. Sign out anything you don’t recognize. Devices unused for 90 days are signed out on their own.">
     <ul class="flex flex-col gap-2">
       <li v-for="device in devices" :key="device.id" class="flex items-center gap-4 rounded-lg bg-background px-5 py-4">
         <div class="min-w-0 flex-1">
@@ -26,5 +32,6 @@ async function signOut(device: Schemas['Device']) {
         <Button v-if="!device.current" variant="ghost" @click="signOut(device)">Sign out</Button>
       </li>
     </ul>
+    <Button v-if="devices.length > 1" variant="secondary" class="mt-6" @click="signOutOthers">Sign out all other devices</Button>
   </SettingsLayout>
 </template>

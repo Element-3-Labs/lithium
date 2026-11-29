@@ -521,7 +521,8 @@ export interface paths {
         get: operations["devices"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Signs out every other device of the signed-in account. */
+        delete: operations["revoke_other_devices"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3102,6 +3103,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Device"][];
                 };
+            };
+        };
+    };
+    revoke_other_devices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Other devices signed out */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

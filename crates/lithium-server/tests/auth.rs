@@ -344,3 +344,101 @@ async fn ui_preferences_are_stored_per_user() {
     let me = json(call(&app, Method::GET, "/api/v1/me", Some(&other_device), None).await).await;
     assert_eq!(me["advanced"], true, "follows the user to other devices");
 }
+
+async fn login_with(app: &axum::Router, user_agent: &str, previous: Option<&str>) -> String {
+    let mut request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/auth/login")
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .header(axum::http::header::USER_AGENT, user_agent);
+    if let Some(token) = previous {
+        request = request.header(
+            axum::http::header::COOKIE,
+            format!("lithium_session={token}"),
+        );
+    }
+    let body = serde_json::json!({ "username": "owner", "password": common::PASSWORD }).to_string();
+    let response = tower::ServiceExt::oneshot(
+        app.clone(),
+        request.body(axum::body::Body::from(body)).unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    json(response).await["token"].as_str().unwrap().to_owned()
+}
+
+const CHROME_MAC: &str = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+#[tokio::test]
+async fn signing_in_again_replaces_the_browser_session_and_names_it() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let setup = setup_owner(&app).await;
+    let first = login_with(&app, CHROME_MAC, None).await;
+    let again = login_with(&app, CHROME_MAC, Some(&first)).await;
+    assert_eq!(
+        common::me_status(&app, &first).await,
+        StatusCode::UNAUTHORIZED,
+        "replaced"
+    );
+    let devices =
+        json(call(&app, Method::GET, "/api/v1/me/devices", Some(&again), None).await).await;
+    let names: Vec<_> = devices
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["name"].as_str().unwrap().to_owned())
+        .collect();
+    assert_eq!(names.iter().filter(|n| *n == "Chrome on macOS").count(), 1);
+    assert_eq!(
+        names.len(),
+        2,
+        "the setup session and one Chrome session: {names:?}"
+    );
+
+    // Sign out everywhere else.
+    let response = call(
+        &app,
+        Method::DELETE,
+        "/api/v1/me/devices",
+        Some(&again),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        common::me_status(&app, &setup).await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(common::me_status(&app, &again).await, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn idle_sessions_expire() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let other = common::login(&app, "owner", common::PASSWORD).await;
+    sqlx::query("UPDATE sessions SET last_used_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-91 days') WHERE token_hash = ?")
+        .bind(lithium_server::auth::token_hash(&token))
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        common::me_status(&app, &token).await,
+        StatusCode::UNAUTHORIZED
+    );
+    let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM sessions")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 1, "the expired session is removed");
+    assert_eq!(common::me_status(&app, &other).await, StatusCode::OK);
+    assert_eq!(
+        lithium_server::auth::remove_expired_sessions(&state.db)
+            .await
+            .unwrap(),
+        0
+    );
+}

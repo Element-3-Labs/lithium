@@ -276,6 +276,67 @@ pub fn token_hash(token: &str) -> String {
         .collect()
 }
 
+/// How long an unused session stays valid.
+pub const SESSION_IDLE_DAYS: i64 = 90;
+
+/// "Chrome on macOS", "Safari on iPhone", "Lithium app on tvOS", from a User-Agent header.
+pub fn device_name_from_user_agent(ua: &str) -> Option<String> {
+    let has = |needle: &str| ua.contains(needle);
+    let client = if has("Lithium/") {
+        Some("Lithium app")
+    } else if has("Edg/") {
+        Some("Edge")
+    } else if has("OPR/") {
+        Some("Opera")
+    } else if has("Firefox/") || has("FxiOS/") {
+        Some("Firefox")
+    } else if has("Chrome/") || has("CriOS/") {
+        Some("Chrome")
+    } else if has("Safari/") && has("Version/") {
+        Some("Safari")
+    } else if ua.starts_with("curl/") {
+        Some("curl")
+    } else {
+        None
+    };
+    let system = if has("AppleTV") || has("tvOS") {
+        Some("tvOS")
+    } else if has("iPhone") {
+        Some("iPhone")
+    } else if has("iPad") {
+        Some("iPad")
+    } else if has("Android") {
+        Some(if has("TV") { "Android TV" } else { "Android" })
+    } else if has("CrOS") {
+        Some("ChromeOS")
+    } else if has("Macintosh") || has("Mac OS X") {
+        Some("macOS")
+    } else if has("Windows") {
+        Some("Windows")
+    } else if has("Linux") {
+        Some("Linux")
+    } else {
+        None
+    };
+    match (client, system) {
+        (Some(client), Some(system)) => Some(format!("{client} on {system}")),
+        (Some(client), None) => Some(client.to_owned()),
+        (None, Some(system)) => Some(format!("Device on {system}")),
+        (None, None) => None,
+    }
+}
+
+/// Removes sessions unused for [`SESSION_IDLE_DAYS`].
+pub async fn remove_expired_sessions(db: &SqlitePool) -> Result<u64, ApiError> {
+    Ok(sqlx::query(&format!(
+        "DELETE FROM sessions
+         WHERE last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{SESSION_IDLE_DAYS} days')"
+    ))
+    .execute(db)
+    .await?
+    .rows_affected())
+}
+
 /// Creates a session for `user_id` and returns its token.
 pub async fn create_session(db: &SqlitePool, user_id: i64, name: &str) -> Result<String, ApiError> {
     let token = new_token();
@@ -295,6 +356,7 @@ pub async fn create_session(db: &SqlitePool, user_id: i64, name: &str) -> Result
 struct SessionRow {
     session_id: i64,
     stale: bool,
+    expired: bool,
     #[sqlx(flatten)]
     user: User,
 }
@@ -307,6 +369,7 @@ pub async fn resolve_session(
     let row: Option<SessionRow> = sqlx::query_as(&format!(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
+                s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{SESSION_IDLE_DAYS} days') AS expired,
                 {USER_COLUMNS}
          FROM sessions s JOIN users ON users.id = s.user_id
          WHERE s.token_hash = ?"
@@ -315,6 +378,13 @@ pub async fn resolve_session(
     .fetch_optional(db)
     .await?;
     let Some(row) = row else { return Ok(None) };
+    if row.expired {
+        sqlx::query("DELETE FROM sessions WHERE id = ?")
+            .bind(row.session_id)
+            .execute(db)
+            .await?;
+        return Ok(None);
+    }
     if row.stale {
         sqlx::query(&format!(
             "UPDATE sessions SET last_used_at = {NOW} WHERE id = ?"
@@ -477,6 +547,36 @@ mod tests {
         assert!(validate_password(&"x".repeat(1025)).is_err());
         assert_eq!(validate_display_name("  Alice  ").unwrap(), "Alice");
         assert!(validate_display_name("   ").is_err());
+    }
+
+    #[test]
+    fn device_names_from_user_agents() {
+        for (ua, name) in [
+            (
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+                Some("Chrome on macOS"),
+            ),
+            (
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1",
+                Some("Safari on iPhone"),
+            ),
+            (
+                "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0",
+                Some("Edge on Windows"),
+            ),
+            (
+                "Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0",
+                Some("Firefox on Linux"),
+            ),
+            (
+                "Lithium/0.1 (AppleTV; tvOS 18.1)",
+                Some("Lithium app on tvOS"),
+            ),
+            ("curl/8.7.1", Some("curl")),
+            ("something", None),
+        ] {
+            assert_eq!(device_name_from_user_agent(ua).as_deref(), name, "{ua}");
+        }
     }
 
     #[test]

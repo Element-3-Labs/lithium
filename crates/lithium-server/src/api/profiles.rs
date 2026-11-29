@@ -205,6 +205,7 @@ pub async fn list(
 pub async fn switch(
     State(state): State<AppState>,
     current: CurrentUser,
+    headers: axum::http::HeaderMap,
     ApiJson(body): ApiJson<SwitchProfile>,
 ) -> Result<Response, ApiError> {
     require_local(&current)?;
@@ -244,7 +245,7 @@ pub async fn switch(
     .bind(body.user_id)
     .fetch_one(&state.db)
     .await?;
-    let response = start_session(&state, user, device_name).await?;
+    let response = start_session(&state, user, device_name, &headers).await?;
     sqlx::query("DELETE FROM sessions WHERE id = ?")
         .bind(current.session_id)
         .execute(&state.db)

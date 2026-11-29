@@ -75,7 +75,11 @@ curl http://localhost:8730/api/v1/me -H "Authorization: Bearer $TOKEN"
 
 Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an optional `device_name`. Browsers also receive an HttpOnly session cookie, so the web UI and its WebSocket need no token handling.
 
-- **Tokens** are revocable per device (`GET /api/v1/me/devices`, `DELETE /api/v1/me/devices/{id}`). Changing a password signs out the account's other devices.
+- **Tokens** are revocable per device (`GET /api/v1/me/devices`, `DELETE /api/v1/me/devices/{id}`), or all at once except the current one (`DELETE /api/v1/me/devices`).
+  - Changing a password signs out the account's other devices.
+  - Without a `device_name`, a session is named from the User-Agent ("Chrome on macOS").
+  - Signing in again from a browser that still holds a session for the same account replaces that session.
+  - Sessions unused for 90 days expire.
 - **Roles:** `owner` (exactly one, created by setup, cannot be deleted or demoted), `admin` (manages accounts at `/api/v1/users`), `user`.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, sign-in for that username returns `429` until the window ends.
 - **Account kinds:** every account has a global `uid`. `local` accounts sign in with a password. `remote` accounts belong to people whose home is another Lithium server (created by friend invites in M5); they have no password and are always role `user`. See [docs/architecture/federation.md](../../docs/architecture/federation.md).

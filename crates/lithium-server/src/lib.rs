@@ -150,6 +150,12 @@ pub async fn run_until(
         .context("cannot start library scanner")?;
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
+    let expired = auth::remove_expired_sessions(&state.db)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    if expired > 0 {
+        info!(sessions = expired, "expired idle sessions removed");
+    }
 
     let addr = (config.host, config.port);
     let listener = TcpListener::bind(addr)

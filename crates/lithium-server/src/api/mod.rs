@@ -98,7 +98,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::logout))
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(me::change_password))
-        .routes(routes!(me::devices))
+        .routes(routes!(me::devices, me::revoke_other_devices))
         .routes(routes!(me::revoke_device))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
         .routes(routes!(profiles::list))

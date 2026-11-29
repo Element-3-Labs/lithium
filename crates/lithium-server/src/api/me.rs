@@ -239,3 +239,23 @@ pub async fn revoke_device(
 pub fn remote_has_no_password() -> ApiError {
     ApiError::BadRequest("this account belongs to another server and has no password here".into())
 }
+
+/// Signs out every other device of the signed-in account.
+#[utoipa::path(
+    operation_id = "revoke_other_devices",
+    delete,
+    path = "/me/devices",
+    tag = "me",
+    responses((status = 204, description = "Other devices signed out"))
+)]
+pub async fn revoke_other_devices(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id != ?")
+        .bind(current.user.id)
+        .bind(current.session_id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
