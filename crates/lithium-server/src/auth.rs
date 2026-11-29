@@ -36,10 +36,24 @@ pub enum Role {
     User,
 }
 
+/// `local` accounts sign in here; `remote` accounts are people whose home is another server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum UserKind {
+    Local,
+    Remote,
+}
+
 /// An account as returned by the API.
 #[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct User {
     pub id: i64,
+    /// Global id of the person (UUID), the same on every server they use.
+    pub uid: String,
+    pub kind: UserKind,
+    /// Remote accounts: the name of the person's home server.
+    pub home_name: Option<String>,
     pub username: String,
     pub display_name: String,
     pub role: Role,
@@ -52,7 +66,7 @@ pub struct User {
 }
 
 pub const USER_COLUMNS: &str =
-    "id, username, display_name, role, created_at, advanced, setup_dismissed";
+    "id, uid, kind, home_name, username, display_name, role, created_at, advanced, setup_dismissed";
 
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]
@@ -206,7 +220,8 @@ pub async fn resolve_session(
     let row: Option<SessionRow> = sqlx::query_as(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
-                u.id, u.username, u.display_name, u.role, u.created_at, u.advanced, u.setup_dismissed
+                u.id, u.uid, u.kind, u.home_name, u.username, u.display_name, u.role,
+                u.created_at, u.advanced, u.setup_dismissed
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ?",
     )

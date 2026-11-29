@@ -1,26 +1,9 @@
 mod common;
 
-use std::path::Path;
-
-use axum::Router;
 use axum::http::{Method, StatusCode};
-use common::{call, create_user, json, setup_owner};
+use common::{call, create_library, create_user, json, setup_owner};
 use lithium_server::build_router;
-use serde_json::{Value, json};
-
-async fn create_library(app: &Router, token: &str, kind: &str, folder: &Path) -> Value {
-    let body = json!({ "name": format!("My {kind}"), "kind": kind, "folders": [folder] });
-    let response = call(
-        app,
-        Method::POST,
-        "/api/v1/libraries",
-        Some(token),
-        Some(body),
-    )
-    .await;
-    assert_eq!(response.status(), StatusCode::CREATED);
-    json(response).await
-}
+use serde_json::json;
 
 #[tokio::test]
 async fn admin_manages_libraries() {

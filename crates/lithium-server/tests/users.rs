@@ -171,3 +171,117 @@ async fn delete_signs_out_and_self_delete_is_refused() {
     .await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+/// Inserts a remote account (as M5 server-to-server redemption will) and returns (id, token).
+async fn remote_user(state: &lithium_server::AppState, username: &str) -> (i64, String) {
+    let (id,): (i64,) = sqlx::query_as(
+        "INSERT INTO users (kind, username, display_name, role, home_key, home_uid, home_name, created_at)
+         VALUES ('remote', ?, 'Adam', 'user', 'adamkey', 'adam-uid', 'Adam''s den', '2026-01-01T00:00:00Z')
+         RETURNING id",
+    )
+    .bind(username)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let token = lithium_server::auth::create_session(&state.db, id, "Adam's server")
+        .await
+        .unwrap();
+    (id, token)
+}
+
+#[tokio::test]
+async fn accounts_have_uid_and_kind() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    create_user(&app, &owner, "kid", "user").await;
+    let users = json(call(&app, Method::GET, "/api/v1/users", Some(&owner), None).await).await;
+    let users = users.as_array().unwrap();
+    assert!(users.iter().all(|u| u["kind"] == "local"));
+    let uids: std::collections::HashSet<_> =
+        users.iter().map(|u| u["uid"].as_str().unwrap()).collect();
+    assert_eq!(uids.len(), 2);
+    assert!(
+        uids.iter()
+            .all(|uid| uuid::Uuid::parse_str(uid).is_ok_and(|u| u.get_version_num() == 4))
+    );
+}
+
+#[tokio::test]
+async fn remote_accounts_cannot_sign_in_or_change() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (id, adam) = remote_user(&state, "adam@den").await;
+
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&adam), None).await).await;
+    assert_eq!(
+        (me["kind"].as_str(), me["home_name"].as_str()),
+        (Some("remote"), Some("Adam's den"))
+    );
+
+    // No password sign-in, even with an empty or guessed password.
+    for password in ["", PASSWORD] {
+        let body = json!({ "username": "adam@den", "password": password });
+        let response = call(&app, Method::POST, "/api/v1/auth/login", None, Some(body)).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    let uri = format!("/api/v1/users/{id}");
+    for body in [json!({ "password": PASSWORD }), json!({ "role": "admin" })] {
+        let response = call(&app, Method::PATCH, &uri, Some(&owner), Some(body)).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+    let body = json!({ "current_password": "", "new_password": PASSWORD });
+    let response = call(
+        &app,
+        Method::PUT,
+        "/api/v1/me/password",
+        Some(&adam),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    // Renaming is fine.
+    let response = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "display_name": "Adam B." })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn remote_account_sees_only_granted_libraries() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (movies, music) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let shared = common::create_library(&app, &owner, "movies", movies.path()).await;
+    common::create_library(&app, &owner, "music", music.path()).await;
+    let (id, adam) = remote_user(&state, "adam@den").await;
+
+    let access = format!("/api/v1/libraries/{}/access", shared["id"]);
+    let response = call(
+        &app,
+        Method::PUT,
+        &access,
+        Some(&owner),
+        Some(json!({ "user_ids": [id] })),
+    )
+    .await;
+    assert!(response.status().is_success(), "{}", response.status());
+
+    let list = json(call(&app, Method::GET, "/api/v1/libraries", Some(&adam), None).await).await;
+    let ids: Vec<_> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["id"].clone())
+        .collect();
+    assert_eq!(ids, vec![shared["id"].clone()]);
+}

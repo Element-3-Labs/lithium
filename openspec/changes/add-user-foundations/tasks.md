@@ -6,7 +6,7 @@
 
 ## 2. Accounts
 
-- [ ] 2.1 Migration `0009_users_federation.sql` (rebuild with `uid`, `kind`, home fields, nullable password); `User` gains `uid`, `kind`; login only for local accounts; remote accounts can't get a password or a role change; tests (backfill keeps sessions and grants, remote rules, remote user sees only granted libraries)
+- [x] 2.1 Migration `0009_users_federation.sql` (rebuild with `uid`, `kind`, home fields, nullable password); `User` gains `uid`, `kind`; login only for local accounts; remote accounts can't get a password or a role change; tests (backfill keeps sessions and grants, remote rules, remote user sees only granted libraries)
 
 ## 3. Invites
 

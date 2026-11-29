@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::{self, CurrentUser, USER_COLUMNS, User};
+use crate::auth::{self, CurrentUser, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -90,11 +90,14 @@ pub async fn change_password(
     current: CurrentUser,
     ApiJson(body): ApiJson<ChangePassword>,
 ) -> Result<StatusCode, ApiError> {
-    let (hash,): (String,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?")
+    if current.user.kind == UserKind::Remote {
+        return Err(remote_has_no_password());
+    }
+    let (hash,): (Option<String>,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?")
         .bind(current.user.id)
         .fetch_one(&state.db)
         .await?;
-    if !auth::verify_password(body.current_password, Some(hash)).await {
+    if !auth::verify_password(body.current_password, hash).await {
         return Err(ApiError::Forbidden);
     }
     auth::validate_password(&body.new_password)?;
@@ -154,4 +157,8 @@ pub async fn revoke_device(
         return Err(ApiError::NotFound);
     }
     Ok(StatusCode::NO_CONTENT)
+}
+
+pub fn remote_has_no_password() -> ApiError {
+    ApiError::BadRequest("this account belongs to another server and has no password here".into())
 }

@@ -108,6 +108,26 @@ pub async fn create_user(
     (id, login(app, username, PASSWORD).await)
 }
 
+/// Creates a library of `kind` over `folder` (as `token`) and returns it.
+pub async fn create_library(
+    app: &Router,
+    token: &str,
+    kind: &str,
+    folder: &std::path::Path,
+) -> Value {
+    let body = json!({ "name": format!("My {kind}"), "kind": kind, "folders": [folder] });
+    let response = call(
+        app,
+        Method::POST,
+        "/api/v1/libraries",
+        Some(token),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    json(response).await
+}
+
 /// Status of `GET /api/v1/me` with `token`.
 pub async fn me_status(app: &Router, token: &str) -> StatusCode {
     call(app, Method::GET, "/api/v1/me", Some(token), None)

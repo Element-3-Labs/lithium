@@ -5,7 +5,7 @@ mod filesystem;
 mod health;
 pub(crate) mod items;
 mod libraries;
-mod me;
+pub(crate) mod me;
 mod playback;
 pub(crate) mod session;
 mod settings;

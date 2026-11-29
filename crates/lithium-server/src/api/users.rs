@@ -7,8 +7,9 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::api::me::remote_has_no_password;
 use crate::api::session::is_unique_violation;
-use crate::auth::{self, CurrentUser, NOW, Role, USER_COLUMNS, User};
+use crate::auth::{self, CurrentUser, NOW, Role, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -23,9 +24,9 @@ pub struct CreateUser {
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateUser {
     pub display_name: Option<String>,
-    /// `admin` or `user`. The owner's role cannot change.
+    /// `admin` or `user`. The owner's role cannot change; remote accounts are always `user`.
     pub role: Option<Role>,
-    /// New password; signs the account out everywhere.
+    /// New password; signs the account out everywhere. Not for remote accounts.
     pub password: Option<String>,
 }
 
@@ -154,6 +155,16 @@ pub async fn update(
         return Err(ApiError::Forbidden);
     }
     no_owner_role(body.role)?;
+    if target.kind == UserKind::Remote {
+        if body.password.is_some() {
+            return Err(remote_has_no_password());
+        }
+        if body.role.is_some_and(|role| role != Role::User) {
+            return Err(ApiError::BadRequest(
+                "accounts from another server are always role user".into(),
+            ));
+        }
+    }
     if target.role == Role::Owner && body.role.is_some() {
         return Err(ApiError::BadRequest(
             "the owner's role cannot be changed".into(),

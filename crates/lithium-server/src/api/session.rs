@@ -149,7 +149,7 @@ pub async fn login(
 ) -> Result<Response, ApiError> {
     state.throttle.check(&body.username)?;
     let row: Option<(i64, String)> =
-        sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ?")
+        sqlx::query_as("SELECT id, password_hash FROM users WHERE username = ? AND kind = 'local'")
             .bind(&body.username)
             .fetch_optional(&state.db)
             .await?;

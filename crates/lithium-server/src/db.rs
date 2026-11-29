@@ -5,8 +5,8 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde::Serialize;
-use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
+use sqlx::{ConnectOptions, Connection, SqlitePool};
 
 pub const DATABASE_FILE_NAME: &str = "lithium.db";
 
@@ -18,17 +18,28 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool> {
         .create_if_missing(true)
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
-        .foreign_keys(true)
         .busy_timeout(Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
-        .connect_with(options)
+    migrate(options.clone().foreign_keys(false))
         .await
-        .with_context(|| format!("cannot open database {}", path.display()))?;
-    sqlx::migrate!()
-        .run(&pool)
+        .with_context(|| format!("database migration failed ({})", path.display()))?;
+    SqlitePoolOptions::new()
+        .connect_with(options.foreign_keys(true))
         .await
-        .context("database migration failed")?;
-    Ok(pool)
+        .with_context(|| format!("cannot open database {}", path.display()))
+}
+
+/// Applies migrations on one connection with foreign keys off, as SQLite requires for table
+/// rebuilds (dropping a referenced table would otherwise cascade-delete its children), then
+/// checks that every reference is still valid.
+async fn migrate(options: SqliteConnectOptions) -> Result<()> {
+    let mut conn = options.connect().await?;
+    sqlx::migrate!().run(&mut conn).await?;
+    let broken: Vec<(String,)> = sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check")
+        .fetch_all(&mut conn)
+        .await?;
+    anyhow::ensure!(broken.is_empty(), "broken references in {broken:?}");
+    conn.close().await?;
+    Ok(())
 }
 
 /// Stable identity of this server, created on first start.
@@ -127,6 +138,73 @@ mod tests {
             .unwrap();
         assert_ne!(id_a.server_id, id_b.server_id);
         assert_ne!(id_a.public_key, id_b.public_key);
+    }
+
+    /// Upgrading to 0009 rebuilds `users` without losing sessions, grants or watch state.
+    #[tokio::test]
+    async fn users_rebuild_keeps_related_rows_and_backfills_uids() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(DATABASE_FILE_NAME);
+        let options = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!();
+        before.migrations = before
+            .migrations
+            .iter()
+            .filter(|m| m.version < 9)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        before.run(&pool).await.unwrap();
+        for statement in [
+            "INSERT INTO users (id, username, display_name, password_hash, role, created_at)
+             VALUES (1, 'owner', 'Owner', 'h', 'owner', 'x'), (2, 'kid', 'Kid', 'h', 'user', 'x')",
+            "INSERT INTO sessions (user_id, name, token_hash, created_at, last_used_at) VALUES (2, 'tv', 'th', 'x', 'x')",
+            "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Movies', 'movies', 'x')",
+            "INSERT INTO library_access (library_id, user_id) VALUES (1, 2)",
+        ] {
+            sqlx::query(statement).execute(&pool).await.unwrap();
+        }
+        pool.close().await;
+
+        let pool = open(dir.path()).await.unwrap();
+        let count = |sql: &'static str| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (i64,)>(sql)
+                    .fetch_one(&pool)
+                    .await
+                    .unwrap()
+                    .0
+            }
+        };
+        assert_eq!(
+            count("SELECT count(*) FROM sessions WHERE user_id = 2").await,
+            1
+        );
+        assert_eq!(
+            count("SELECT count(*) FROM library_access WHERE user_id = 2").await,
+            1
+        );
+        assert_eq!(
+            count("SELECT count(DISTINCT uid) FROM users WHERE kind = 'local'").await,
+            2
+        );
+        assert_eq!(
+            count("SELECT count(*) FROM pragma_foreign_key_check").await,
+            0
+        );
+        let (fk,): (i64,) = sqlx::query_as("PRAGMA foreign_keys")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(fk, 1, "foreign keys are back on");
     }
 
     #[test]

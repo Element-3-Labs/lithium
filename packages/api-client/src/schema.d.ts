@@ -680,6 +680,8 @@ export interface components {
             hevc?: string | null;
         };
         Health: {
+            /** @description The server's public key (z-base-32): its identity towards other servers. */
+            public_key: string;
             /** @description Stable server ID (UUID). */
             server_id: string;
             /** @description Display name of the server. */
@@ -1004,7 +1006,7 @@ export interface components {
         };
         UpdateUser: {
             display_name?: string | null;
-            /** @description New password; signs the account out everywhere. */
+            /** @description New password; signs the account out everywhere. Not for remote accounts. */
             password?: string | null;
             role?: null | components["schemas"]["Role"];
         };
@@ -1015,13 +1017,23 @@ export interface components {
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
+            /** @description Remote accounts: the name of the person's home server. */
+            home_name?: string | null;
             /** Format: int64 */
             id: number;
+            kind: components["schemas"]["UserKind"];
             role: components["schemas"]["Role"];
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
+            /** @description Global id of the person (UUID), the same on every server they use. */
+            uid: string;
             username: string;
         };
+        /**
+         * @description `local` accounts sign in here; `remote` accounts are people whose home is another server.
+         * @enum {string}
+         */
+        UserKind: "local" | "remote";
         VideoStream: {
             /** Format: int64 */
             bit_depth?: number | null;
