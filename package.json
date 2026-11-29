@@ -3,5 +3,14 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "packageManager": "pnpm@10.0.0",
-  "engines": { "node": ">=22" }
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev:ui": "pnpm --filter server-ui dev",
+    "build:ui": "pnpm --filter server-ui build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "generate:api": "pnpm --filter @lithium/api-client generate"
+  }
 }

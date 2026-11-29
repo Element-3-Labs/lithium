@@ -5,7 +5,12 @@ use lithium_server::config::{Cli, Config};
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    let config = match Config::load(Cli::parse()) {
+    let cli = Cli::parse();
+    if cli.openapi {
+        println!("{}", lithium_server::api::openapi_document());
+        return ExitCode::SUCCESS;
+    }
+    let config = match Config::load(cli) {
         Ok(config) => config,
         Err(e) => {
             eprintln!("lithium-server: {e:#}");

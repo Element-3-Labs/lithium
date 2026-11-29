@@ -22,6 +22,9 @@ pub enum LogFormat {
 #[derive(Debug, Default, Parser)]
 #[command(name = "lithium-server", version, about = "Lithium media server")]
 pub struct Cli {
+    /// Print the OpenAPI document as JSON and exit
+    #[arg(long)]
+    pub openapi: bool,
     /// Config file [default: <data dir>/lithium.toml, optional]
     #[arg(long, env = "LITHIUM_CONFIG")]
     pub config: Option<PathBuf>,

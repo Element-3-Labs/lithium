@@ -1,3 +1,13 @@
-# api-client
+# @lithium/api-client
 
-TypeScript client generated from the server OpenAPI spec (`/api/v1/openapi.json`).
+Typed client for the lithium-server API, generated from its OpenAPI document.
+
+```sh
+pnpm --filter @lithium/api-client generate   # needs cargo; regenerates src/schema.d.ts
+```
+
+```ts
+import { createApiClient } from '@lithium/api-client'
+const api = createApiClient()
+const { data, error } = await api.GET('/api/v1/libraries')
+```

@@ -73,8 +73,8 @@ impl Modify for SecuritySchemes {
 #[allow(dead_code)] // Documentation only; the route is served by a closure in `router`.
 fn openapi_json() {}
 
-/// Builds the API router. Routes are private unless registered in `public`.
-pub fn router(state: AppState) -> Router<AppState> {
+/// Public and private route sets; private ones get the auth layer in [`router`].
+fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
     let public = OpenApiRouter::new()
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
@@ -108,8 +108,23 @@ pub fn router(state: AppState) -> Router<AppState> {
         .routes(routes!(playback::progress))
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
-        .routes(routes!(filesystem::list))
-        .route_layer(middleware::from_fn_with_state(state, require_auth));
+        .routes(routes!(filesystem::list));
+    (public, private)
+}
+
+/// The OpenAPI document as JSON, without running a server.
+pub fn openapi_document() -> String {
+    let (public, private) = routes();
+    let (_, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+        .nest(PREFIX, public.merge(private))
+        .split_for_parts();
+    doc.to_pretty_json().expect("OpenAPI document serializes")
+}
+
+/// Builds the API router. Routes are private unless registered in `public`.
+pub fn router(state: AppState) -> Router<AppState> {
+    let (public, private) = routes();
+    let private = private.route_layer(middleware::from_fn_with_state(state, require_auth));
 
     let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest(PREFIX, public.merge(private))
