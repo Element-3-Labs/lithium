@@ -3,6 +3,7 @@
 use anyhow::Result;
 use serde::Deserialize;
 
+use super::details::{Credit, CreditRole, Details, MAX_ACTORS, PersonIds, Score};
 use super::{Http, Matched};
 
 #[derive(Deserialize, Default)]
@@ -156,17 +157,176 @@ struct FoundTv {
     id: i64,
 }
 
-/// (country, certification) pairs of a TMDB movie; empty when TMDB has none.
-pub async fn movie_ratings(http: &Http, key: &str, id: &str) -> Result<Vec<(String, String)>> {
-    let releases: Option<Results<CountryReleases>> = http
-        .json(get(
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct CastMember {
+    id: i64,
+    name: String,
+    #[serde(default)]
+    character: Option<String>,
+    profile_path: Option<String>,
+    /// TV aggregate credits: one entry per character played.
+    #[serde(default)]
+    roles: Vec<CharacterRole>,
+}
+
+#[derive(Deserialize)]
+struct CharacterRole {
+    #[serde(default)]
+    character: String,
+}
+
+#[derive(Deserialize)]
+struct CrewMember {
+    id: i64,
+    name: String,
+    #[serde(default)]
+    job: String,
+    #[serde(default)]
+    department: String,
+    profile_path: Option<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct Credits {
+    #[serde(default)]
+    cast: Vec<CastMember>,
+    #[serde(default)]
+    crew: Vec<CrewMember>,
+}
+
+#[derive(Deserialize)]
+struct MovieDetails {
+    runtime: Option<i64>,
+    tagline: Option<String>,
+    vote_average: Option<f64>,
+    vote_count: Option<i64>,
+    #[serde(default)]
+    production_companies: Vec<Named>,
+    #[serde(default)]
+    credits: Credits,
+    release_dates: Option<Results<CountryReleases>>,
+}
+
+#[derive(Deserialize)]
+struct TvDetails {
+    tagline: Option<String>,
+    vote_average: Option<f64>,
+    vote_count: Option<i64>,
+    #[serde(default)]
+    episode_run_time: Vec<i64>,
+    #[serde(default)]
+    networks: Vec<Named>,
+    #[serde(default)]
+    created_by: Vec<CrewMember>,
+    #[serde(default)]
+    aggregate_credits: Credits,
+    content_ratings: Option<Results<CountryRating>>,
+}
+
+/// Person photos are fetched at 342 px wide rather than the original size.
+fn person_photo(http: &Http, path: Option<String>) -> Option<String> {
+    non_empty(path).map(|p| format!("{}{p}", http.urls.tmdb_images.replace("/original", "/w342")))
+}
+
+fn person(
+    http: &Http,
+    id: i64,
+    name: String,
+    role: CreditRole,
+    character: String,
+    photo: Option<String>,
+) -> Credit {
+    Credit {
+        name,
+        role,
+        character,
+        photo_url: person_photo(http, photo),
+        ids: PersonIds {
+            tmdb: Some(id.to_string()),
+            ..PersonIds::default()
+        },
+    }
+}
+
+fn tmdb_score(average: Option<f64>, votes: Option<i64>) -> Vec<Score> {
+    match (average, votes) {
+        (Some(value), Some(votes)) if votes > 0 => vec![Score {
+            source: "tmdb".into(),
+            value: (value * 10.0).round() / 10.0,
+            max: 10.0,
+            votes: Some(votes),
+        }],
+        _ => Vec::new(),
+    }
+}
+
+fn actors(http: &Http, cast: Vec<CastMember>) -> impl Iterator<Item = Credit> + '_ {
+    cast.into_iter().take(MAX_ACTORS).map(move |c| {
+        let character = c
+            .character
+            .or_else(|| {
+                c.roles
+                    .into_iter()
+                    .map(|r| r.character)
+                    .find(|r| !r.is_empty())
+            })
+            .unwrap_or_default();
+        person(
             http,
-            key,
-            &format!("/movie/{id}/release_dates"),
-            "en-US",
-        ))
-        .await?;
-    Ok(releases
+            c.id,
+            c.name,
+            CreditRole::Actor,
+            character,
+            c.profile_path,
+        )
+    })
+}
+
+/// Directors and writers from a crew list, each person once per role.
+fn crew(http: &Http, crew: Vec<CrewMember>) -> Vec<Credit> {
+    let mut credits: Vec<Credit> = Vec::new();
+    for member in crew {
+        let role = match (member.job.as_str(), member.department.as_str()) {
+            ("Director", _) => CreditRole::Director,
+            ("Screenplay" | "Writer" | "Story" | "Novel" | "Author", _) | (_, "Writing") => {
+                CreditRole::Writer
+            }
+            _ => continue,
+        };
+        let id = Some(member.id.to_string());
+        if !credits.iter().any(|c| c.role == role && c.ids.tmdb == id) {
+            credits.push(person(
+                http,
+                member.id,
+                member.name,
+                role,
+                String::new(),
+                member.profile_path,
+            ));
+        }
+    }
+    credits
+}
+
+/// Details of a TMDB movie: runtime, tagline, studios, score, certifications, cast and crew.
+pub async fn movie_details(
+    http: &Http,
+    key: &str,
+    language: &str,
+    id: &str,
+) -> Result<Option<Details>> {
+    let request = get(http, key, &format!("/movie/{id}"), language)
+        .query(&[("append_to_response", "credits,release_dates")]);
+    let Some(movie): Option<MovieDetails> = http.json(request).await? else {
+        return Ok(None);
+    };
+    let ratings = movie
+        .release_dates
         .map_or_else(Vec::new, |r| r.results)
         .into_iter()
         .flat_map(|country| {
@@ -176,42 +336,73 @@ pub async fn movie_ratings(http: &Http, key: &str, id: &str) -> Result<Vec<(Stri
                 .filter(|r| !r.certification.trim().is_empty())
                 .map(move |r| (country.iso_3166_1.clone(), r.certification))
         })
-        .collect())
+        .collect();
+    let mut credits: Vec<Credit> = actors(http, movie.credits.cast).collect();
+    credits.extend(crew(http, movie.credits.crew));
+    Ok(Some(Details {
+        runtime: movie.runtime.filter(|r| *r > 0),
+        tagline: non_empty(movie.tagline),
+        studios: movie
+            .production_companies
+            .into_iter()
+            .map(|c| c.name)
+            .take(3)
+            .collect(),
+        scores: tmdb_score(movie.vote_average, movie.vote_count),
+        credits,
+        ratings,
+    }))
 }
 
-/// (country, rating) pairs of a show, found on TMDB by its TVDB or IMDb id.
-pub async fn show_ratings(
+/// Details of a show on TMDB, found by its TVDB or IMDb id; `None` when TMDB doesn't know it.
+pub async fn show_details(
     http: &Http,
     key: &str,
+    language: &str,
     tvdb: Option<&str>,
     imdb: Option<&str>,
-) -> Result<Vec<(String, String)>> {
-    let lookups = [(tvdb, "tvdb_id"), (imdb, "imdb_id")];
-    for (id, source) in lookups {
+) -> Result<Option<Details>> {
+    let mut tv_id = None;
+    for (id, source) in [(tvdb, "tvdb_id"), (imdb, "imdb_id")] {
         let Some(id) = id else { continue };
-        let found: Found = http
-            .json(
-                get(http, key, &format!("/find/{id}"), "en-US")
-                    .query(&[("external_source", source)]),
-            )
-            .await?
-            .unwrap_or_default();
+        let request =
+            get(http, key, &format!("/find/{id}"), language).query(&[("external_source", source)]);
+        let found: Found = http.json(request).await?.unwrap_or_default();
         if let Some(tv) = found.tv_results.first() {
-            let ratings: Option<Results<CountryRating>> = http
-                .json(get(
-                    http,
-                    key,
-                    &format!("/tv/{}/content_ratings", tv.id),
-                    "en-US",
-                ))
-                .await?;
-            return Ok(ratings
-                .map_or_else(Vec::new, |r| r.results)
-                .into_iter()
-                .filter(|r| !r.rating.trim().is_empty())
-                .map(|r| (r.iso_3166_1, r.rating))
-                .collect());
+            tv_id = Some(tv.id);
+            break;
         }
     }
-    Ok(Vec::new())
+    let Some(tv_id) = tv_id else { return Ok(None) };
+    let request = get(http, key, &format!("/tv/{tv_id}"), language)
+        .query(&[("append_to_response", "aggregate_credits,content_ratings")]);
+    let Some(show): Option<TvDetails> = http.json(request).await? else {
+        return Ok(None);
+    };
+    let mut credits: Vec<Credit> = actors(http, show.aggregate_credits.cast).collect();
+    credits.extend(show.created_by.into_iter().map(|c| {
+        person(
+            http,
+            c.id,
+            c.name,
+            CreditRole::Creator,
+            String::new(),
+            c.profile_path,
+        )
+    }));
+    // Aggregate crew lists every episode's writers; creators stand for the show.
+    Ok(Some(Details {
+        runtime: show.episode_run_time.first().copied().filter(|r| *r > 0),
+        tagline: non_empty(show.tagline),
+        studios: show.networks.into_iter().map(|n| n.name).take(3).collect(),
+        scores: tmdb_score(show.vote_average, show.vote_count),
+        credits,
+        ratings: show
+            .content_ratings
+            .map_or_else(Vec::new, |r| r.results)
+            .into_iter()
+            .filter(|r| !r.rating.trim().is_empty())
+            .map(|r| (r.iso_3166_1, r.rating))
+            .collect(),
+    }))
 }

@@ -64,6 +64,15 @@ pub struct Item {
     pub min_age: Option<i64>,
     /// `provider` or `manual` (set by an admin; providers never replace it).
     pub rating_source: Option<String>,
+    /// Minutes (an episode's typical length for shows).
+    pub runtime: Option<i64>,
+    pub tagline: Option<String>,
+    /// Studios (movies) or networks (shows).
+    #[schema(value_type = Vec<String>)]
+    pub studios: DbJson<Vec<String>>,
+    /// Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic).
+    #[schema(value_type = Vec<crate::metadata::details::Score>)]
+    pub scores: DbJson<Vec<crate::metadata::details::Score>>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -102,7 +111,7 @@ const ITEM_COLUMNS: &str =
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
-    i.content_rating, i.min_age, i.rating_source,
+    i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
     CASE WHEN i.poster IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
     CASE WHEN i.backdrop IS NOT NULL
@@ -457,7 +466,7 @@ pub async fn set_rating(
         return Err(ApiError::BadRequest("min_age must be 0 to 21".into()));
     }
     sqlx::query(
-        "UPDATE items SET content_rating = ?, min_age = ?, rating_source = 'manual', rating_status = 'done'
+        "UPDATE items SET content_rating = ?, min_age = ?, rating_source = 'manual'
          WHERE id = ?",
     )
     .bind(rating)
@@ -492,7 +501,7 @@ pub async fn reset_rating(
     ratable(item.kind)?;
     sqlx::query(
         "UPDATE items SET content_rating = NULL, min_age = NULL, rating_source = NULL,
-                          rating_status = 'pending'
+                          details_status = 'pending'
          WHERE id = ?",
     )
     .bind(id)

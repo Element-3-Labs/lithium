@@ -1,10 +1,13 @@
 //! Metadata from online providers: matching, images and settings.
 
+pub mod details;
 pub mod images;
 pub mod musicbrainz;
+pub mod omdb;
 pub mod palette;
 pub mod ratings;
 pub mod tmdb;
+pub mod tvdb;
 pub mod tvmaze;
 
 use std::collections::{BTreeMap, HashMap};
@@ -25,6 +28,11 @@ use crate::library::{ItemKind, parse};
 
 pub const SETTING_TMDB_KEY: &str = "tmdb_api_key";
 pub const SETTING_LANGUAGE: &str = "metadata_language";
+pub const SETTING_TVDB_KEY: &str = "tvdb_api_key";
+pub const SETTING_TVDB_PIN: &str = "tvdb_pin";
+pub const SETTING_OMDB_KEY: &str = "omdb_api_key";
+/// How long OMDb stays paused after refusing the key (daily limit of the free tier).
+const OMDB_PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
 pub const DEFAULT_LANGUAGE: &str = "en-US";
 const BATCH: i64 = 50;
 
@@ -39,6 +47,8 @@ pub struct ProviderUrls {
     pub tvmaze_api: String,
     pub musicbrainz_api: String,
     pub cover_art: String,
+    pub tvdb_api: String,
+    pub omdb_api: String,
 }
 
 impl Default for ProviderUrls {
@@ -49,6 +59,8 @@ impl Default for ProviderUrls {
             tvmaze_api: "https://api.tvmaze.com".into(),
             musicbrainz_api: "https://musicbrainz.org/ws/2".into(),
             cover_art: "https://coverartarchive.org".into(),
+            tvdb_api: "https://api4.thetvdb.com/v4".into(),
+            omdb_api: "https://www.omdbapi.com".into(),
         }
     }
 }
@@ -95,6 +107,7 @@ pub struct Http {
     pub urls: ProviderUrls,
     pub tvmaze_limit: RateLimit,
     pub musicbrainz_limit: RateLimit,
+    pub omdb_limit: RateLimit,
 }
 
 impl Http {
@@ -108,6 +121,7 @@ impl Http {
             urls,
             tvmaze_limit: RateLimit::per_second(2),
             musicbrainz_limit: RateLimit::per_second(1),
+            omdb_limit: RateLimit::per_second(1),
         })
     }
 
@@ -167,15 +181,21 @@ pub async fn set_setting(db: &SqlitePool, key: &str, value: Option<&str>) -> Res
     Ok(())
 }
 
-/// TMDB key and language currently configured.
+/// Provider keys and language currently configured.
 pub struct ProviderSettings {
     pub tmdb_key: Option<String>,
     pub language: String,
+    pub tvdb_key: Option<String>,
+    pub tvdb_pin: Option<String>,
+    pub omdb_key: Option<String>,
 }
 
 pub async fn provider_settings(db: &SqlitePool) -> Result<ProviderSettings> {
     Ok(ProviderSettings {
         tmdb_key: setting(db, SETTING_TMDB_KEY).await?,
+        tvdb_key: setting(db, SETTING_TVDB_KEY).await?,
+        tvdb_pin: setting(db, SETTING_TVDB_PIN).await?,
+        omdb_key: setting(db, SETTING_OMDB_KEY).await?,
         language: setting(db, SETTING_LANGUAGE)
             .await?
             .unwrap_or_else(|| DEFAULT_LANGUAGE.into()),
@@ -193,6 +213,7 @@ struct Work {
     year: Option<i64>,
     index_number: Option<i64>,
     parent_id: Option<i64>,
+    provider_id: Option<String>,
 }
 
 /// Background worker that matches pending items.
@@ -203,6 +224,9 @@ pub struct Agent {
     pub images_dir: PathBuf,
     /// (running, rerun requested)
     state: Mutex<(bool, bool)>,
+    tvdb: tvdb::Tvdb,
+    /// OMDb is skipped until then after refusing the key.
+    omdb_paused_until: Mutex<Option<Instant>>,
 }
 
 impl Agent {
@@ -218,6 +242,8 @@ impl Agent {
             http: Http::new(urls)?,
             images_dir,
             state: Mutex::new((false, false)),
+            tvdb: tvdb::Tvdb::default(),
+            omdb_paused_until: Mutex::new(None),
         }))
     }
 
@@ -263,7 +289,7 @@ impl Agent {
         let mut processed = 0usize;
         loop {
             let batch: Vec<Work> = sqlx::query_as(
-                "SELECT id, library_id, kind, title, year, index_number, parent_id FROM items
+                "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id FROM items
                  WHERE (metadata_status = 'pending'
                         OR (metadata_status = 'failed'
                             AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
@@ -294,6 +320,14 @@ impl Agent {
                 }
             }
             processed += batch.len();
+            sqlx::query(
+                "UPDATE items SET refresh_mode = NULL
+                 WHERE refresh_mode IS NOT NULL AND metadata_status != 'pending'
+                   AND (details_status != 'pending' OR kind NOT IN ('movie', 'show'))",
+            )
+            .execute(&self.db)
+            .await?;
+            self.progress(&libraries).await?;
             for library_id in libraries {
                 self.events
                     .publish("metadata.updated", json!({ "library_id": library_id }));
@@ -302,82 +336,228 @@ impl Agent {
         if processed > 0 {
             info!(items = processed, "metadata updated");
         }
-        if let Some(key) = &settings.tmdb_key {
-            self.rate(key, ratings::region(&settings.language)).await?;
-        }
-        Ok(())
+        self.details(&settings).await?;
+        self.finish().await
     }
 
-    /// Fetches content ratings for matched movies and shows that don't have one yet.
+    /// Fetches details (scores, cast and crew, rating, runtime…) for matched movies and shows.
     /// Failures are retried on the next run; manual ratings are left alone.
-    async fn rate(&self, key: &str, region: &str) -> Result<()> {
-        sqlx::query("UPDATE items SET rating_status = 'pending' WHERE rating_status = 'failed'")
+    async fn details(&self, settings: &ProviderSettings) -> Result<()> {
+        sqlx::query("UPDATE items SET details_status = 'pending' WHERE details_status = 'failed'")
             .execute(&self.db)
             .await?;
-        let mut rated = 0usize;
+        let region = ratings::region(&settings.language);
+        let mut done = 0usize;
         loop {
-            let batch: Vec<(i64, ItemKind, String)> = sqlx::query_as(
-                "SELECT id, kind, external_ids FROM items
-                 WHERE rating_status = 'pending' AND metadata_status = 'matched'
-                   AND kind IN ('movie', 'show') AND rating_source IS NOT 'manual'
+            let batch: Vec<(i64, i64, ItemKind, String, Option<String>)> = sqlx::query_as(
+                "SELECT id, library_id, kind, external_ids, provider_id FROM items
+                 WHERE details_status = 'pending' AND metadata_status = 'matched'
+                   AND kind IN ('movie', 'show') AND (kind != 'movie' OR ?)
                  ORDER BY id LIMIT ?",
             )
+            .bind(settings.tmdb_key.is_some())
             .bind(BATCH)
             .fetch_all(&self.db)
             .await?;
             if batch.is_empty() {
                 break;
             }
-            for (id, kind, external_ids) in batch {
+            let mut libraries = Vec::new();
+            for (id, library_id, kind, external_ids, provider_id) in batch {
                 let ids: BTreeMap<String, String> =
                     serde_json::from_str(&external_ids).unwrap_or_default();
-                let found = match kind {
-                    ItemKind::Movie => match ids.get("tmdb") {
-                        Some(tmdb_id) => tmdb::movie_ratings(&self.http, key, tmdb_id).await,
-                        None => Ok(Vec::new()),
-                    },
-                    _ => {
-                        tmdb::show_ratings(
-                            &self.http,
-                            key,
-                            ids.get("thetvdb").map(String::as_str),
-                            ids.get("imdb").map(String::as_str),
-                        )
-                        .await
-                    }
-                };
-                let (rating, age, status) = match &found {
-                    Ok(found) => match ratings::pick(found, region) {
-                        Some((rating, age)) => (Some(rating), Some(age), "done"),
-                        None => (None, None, "done"),
-                    },
+                match self
+                    .fetch_details(kind, &ids, provider_id.as_deref(), settings)
+                    .await
+                {
+                    Ok(details) => self.store_details(id, details, region).await?,
                     Err(e) => {
                         warn!(
                             item_id = id,
                             error = format!("{e:#}"),
-                            "rating lookup failed"
+                            "details lookup failed"
                         );
-                        (None, None, "failed")
+                        sqlx::query("UPDATE items SET details_status = 'failed' WHERE id = ?")
+                            .bind(id)
+                            .execute(&self.db)
+                            .await?;
                     }
-                };
-                sqlx::query(
-                    "UPDATE items SET content_rating = coalesce(?1, content_rating),
-                        min_age = CASE WHEN ?1 IS NULL THEN min_age ELSE ?2 END,
-                        rating_source = CASE WHEN ?1 IS NULL THEN rating_source ELSE 'provider' END,
-                        rating_status = ?3
-                     WHERE id = ?4 AND rating_source IS NOT 'manual'",
-                )
-                .bind(rating)
-                .bind(age)
-                .bind(status)
-                .bind(id)
-                .execute(&self.db)
-                .await?;
-                rated += 1;
+                }
+                if !libraries.contains(&library_id) {
+                    libraries.push(library_id);
+                }
+                done += 1;
+            }
+            self.progress(&libraries).await?;
+        }
+        if done > 0 {
+            info!(items = done, "details updated");
+        }
+        Ok(())
+    }
+
+    /// Details from every source that knows the item, best first.
+    async fn fetch_details(
+        &self,
+        kind: ItemKind,
+        ids: &BTreeMap<String, String>,
+        provider_id: Option<&str>,
+        settings: &ProviderSettings,
+    ) -> Result<details::Details> {
+        let tmdb_key = settings.tmdb_key.as_deref();
+        let mut details = details::Details::default();
+        match kind {
+            ItemKind::Movie => {
+                if let (Some(key), Some(id)) = (
+                    tmdb_key,
+                    ids.get("tmdb").map(String::as_str).or(provider_id),
+                ) {
+                    details.merge(
+                        tmdb::movie_details(&self.http, key, &settings.language, id)
+                            .await?
+                            .unwrap_or_default(),
+                    );
+                }
+            }
+            _ => {
+                let tvdb_id = ids.get("thetvdb").map(String::as_str);
+                if let Some(key) = tmdb_key {
+                    let imdb = ids.get("imdb").map(String::as_str);
+                    let found =
+                        tmdb::show_details(&self.http, key, &settings.language, tvdb_id, imdb)
+                            .await?;
+                    details.merge(found.unwrap_or_default());
+                }
+                if let Some(id) = ids.get("tvmaze").map(String::as_str).or(provider_id) {
+                    details.merge(
+                        tvmaze::show_details(&self.http, id)
+                            .await?
+                            .unwrap_or_default(),
+                    );
+                }
+                if let (Some(key), Some(id)) = (settings.tvdb_key.as_deref(), tvdb_id) {
+                    let found = self
+                        .tvdb
+                        .show_details(&self.http, key, settings.tvdb_pin.as_deref(), id)
+                        .await?;
+                    details.merge(found.unwrap_or_default());
+                }
             }
         }
-        if rated > 0 {
-            info!(items = rated, "content ratings updated");
+        if let (Some(key), Some(imdb)) = (settings.omdb_key.as_deref(), ids.get("imdb")) {
+            let paused = self
+                .omdb_paused_until
+                .lock()
+                .expect("omdb lock")
+                .is_some_and(|until| Instant::now() < until);
+            if !paused {
+                match omdb::scores(&self.http, key, imdb).await {
+                    Ok(scores) => details.merge(details::Details {
+                        scores,
+                        ..Default::default()
+                    }),
+                    Err(e) if e.is::<omdb::Refused>() => {
+                        warn!(
+                            "OMDb refused the key or the daily limit was reached; pausing it for 24 hours"
+                        );
+                        *self.omdb_paused_until.lock().expect("omdb lock") =
+                            Some(Instant::now() + OMDB_PAUSE);
+                    }
+                    Err(e) => warn!(error = format!("{e:#}"), "OMDb lookup failed"),
+                }
+            }
+        }
+        Ok(details)
+    }
+
+    /// Stores details and replaces the item's credits, in one transaction.
+    async fn store_details(
+        &self,
+        item_id: i64,
+        details: details::Details,
+        region: &str,
+    ) -> Result<()> {
+        let rating = ratings::pick(&details.ratings, region);
+        let mut tx = self.db.begin().await?;
+        sqlx::query(
+            "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done',
+                content_rating = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN content_rating ELSE ?5 END,
+                min_age = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN min_age ELSE ?6 END,
+                rating_source = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN rating_source ELSE 'provider' END
+             WHERE id = ?7",
+        )
+        .bind(details.runtime)
+        .bind(&details.tagline)
+        .bind(json!(details.studios).to_string())
+        .bind(json!(details.scores).to_string())
+        .bind(rating.map(|(r, _)| r))
+        .bind(rating.map(|(_, age)| age))
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("DELETE FROM item_credits WHERE item_id = ?")
+            .bind(item_id)
+            .execute(&mut *tx)
+            .await?;
+        for (position, credit) in details.credits.iter().enumerate() {
+            let person_id = upsert_person(&mut tx, credit).await?;
+            sqlx::query(
+                "INSERT OR IGNORE INTO item_credits (item_id, person_id, role, character, position)
+                 VALUES (?, ?, ?, ?, ?)",
+            )
+            .bind(item_id)
+            .bind(person_id)
+            .bind(credit.role)
+            .bind(credit.character.trim())
+            .bind(position as i64)
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
+        Ok(())
+    }
+
+    /// Ends a run: clears refresh marks and removes people no title credits any more.
+    async fn finish(&self) -> Result<()> {
+        let libraries: Vec<i64> = sqlx::query_scalar(
+            "UPDATE items SET refresh_mode = NULL WHERE refresh_mode IS NOT NULL RETURNING library_id",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        let mut libraries = libraries;
+        libraries.sort_unstable();
+        libraries.dedup();
+        self.progress(&libraries).await?;
+        let orphans: Vec<i64> = sqlx::query_scalar(
+            "DELETE FROM people WHERE NOT EXISTS (SELECT 1 FROM item_credits c WHERE c.person_id = people.id)
+             RETURNING id",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for id in orphans {
+            let _ = tokio::fs::remove_dir_all(self.people_dir().join(id.to_string())).await;
+        }
+        Ok(())
+    }
+
+    /// Where person photos are cached, one folder per person.
+    pub fn people_dir(&self) -> PathBuf {
+        self.images_dir.join("people")
+    }
+
+    /// Tells clients how many items of each library are still queued for a refresh.
+    async fn progress(&self, libraries: &[i64]) -> Result<()> {
+        for &library_id in libraries {
+            let remaining: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM items WHERE library_id = ? AND refresh_mode IS NOT NULL",
+            )
+            .bind(library_id)
+            .fetch_one(&self.db)
+            .await?;
+            self.events.publish(
+                "metadata.progress",
+                json!({ "library_id": library_id, "remaining": remaining }),
+            );
         }
         Ok(())
     }
@@ -388,6 +568,18 @@ impl Agent {
         settings: &ProviderSettings,
         shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
     ) -> Result<()> {
+        // Matched before: fetch by that id, so refreshing never changes a match.
+        if let Some(provider_id) = &item.provider_id
+            && matches!(
+                item.kind,
+                ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album
+            )
+            && self
+                .fetch_by_id(item.id, item.kind, provider_id, settings)
+                .await?
+        {
+            return Ok(());
+        }
         match item.kind {
             ItemKind::Movie => {
                 let key = settings.tmdb_key.as_deref().context("no TMDB key")?;
@@ -563,7 +755,7 @@ impl Agent {
                 title = coalesce(?, title), sort_title = coalesce(?, sort_title),
                 year = coalesce(?, year), overview = ?, air_date = ?, genres = ?, external_ids = ?,
                 poster = ?, backdrop = ?, colors = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW},
-                rating_status = CASE WHEN rating_source = 'manual' THEN rating_status ELSE 'pending' END
+                details_status = 'pending'
              WHERE id = ?"
         ))
         .bind(title)
@@ -603,6 +795,19 @@ impl Agent {
         provider_id: &str,
     ) -> Result<bool> {
         let settings = provider_settings(&self.db).await?;
+        self.fetch_by_id(item_id, kind, provider_id, &settings)
+            .await
+    }
+
+    /// Applies the provider's record `provider_id` to the item; `false` when the provider
+    /// doesn't know that id.
+    async fn fetch_by_id(
+        &self,
+        item_id: i64,
+        kind: ItemKind,
+        provider_id: &str,
+        settings: &ProviderSettings,
+    ) -> Result<bool> {
         match kind {
             ItemKind::Movie => {
                 let Some(key) = settings.tmdb_key.as_deref() else {
@@ -666,6 +871,57 @@ pub fn strip_html(html: &str) -> String {
         .replace("&nbsp;", " ")
         .trim()
         .to_owned()
+}
+
+/// Finds the person by any provider id (adding ids it lacked), else creates them.
+async fn upsert_person(tx: &mut sqlx::SqliteConnection, credit: &details::Credit) -> Result<i64> {
+    let ids = &credit.ids;
+    let name = credit.name.trim();
+    let existing: Option<i64> = sqlx::query_scalar(
+        "SELECT id FROM people WHERE tmdb_id = ?1 OR tvmaze_id = ?2 OR tvdb_id = ?3 OR imdb_id = ?4
+         ORDER BY id LIMIT 1",
+    )
+    .bind(&ids.tmdb)
+    .bind(&ids.tvmaze)
+    .bind(&ids.tvdb)
+    .bind(&ids.imdb)
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(id) = existing {
+        // OR IGNORE: an id already owned by another row (two records of one person) stays there.
+        sqlx::query(&format!(
+            "UPDATE OR IGNORE people SET name = ?1, sort_name = ?2,
+                tmdb_id = coalesce(tmdb_id, ?3), tvmaze_id = coalesce(tvmaze_id, ?4),
+                tvdb_id = coalesce(tvdb_id, ?5), imdb_id = coalesce(imdb_id, ?6),
+                photo = CASE WHEN ?7 IS NOT NULL AND ?7 IS NOT photo_source THEN NULL ELSE photo END,
+                photo_source = coalesce(?7, photo_source), updated_at = {NOW}
+             WHERE id = ?8"
+        ))
+        .bind(name)
+        .bind(parse::sort_title(name))
+        .bind(&ids.tmdb)
+        .bind(&ids.tvmaze)
+        .bind(&ids.tvdb)
+        .bind(&ids.imdb)
+        .bind(&credit.photo_url)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        return Ok(id);
+    }
+    Ok(sqlx::query_scalar(&format!(
+        "INSERT INTO people (name, sort_name, photo_source, tmdb_id, tvmaze_id, tvdb_id, imdb_id, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+    ))
+    .bind(name)
+    .bind(parse::sort_title(name))
+    .bind(&credit.photo_url)
+    .bind(&ids.tmdb)
+    .bind(&ids.tvmaze)
+    .bind(&ids.tvdb)
+    .bind(&ids.imdb)
+    .fetch_one(&mut *tx)
+    .await?)
 }
 
 #[cfg(test)]

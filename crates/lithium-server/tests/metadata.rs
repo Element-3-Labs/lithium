@@ -47,13 +47,18 @@ async fn tmdb_search(Query(q): Q) -> Response {
             { "id": 999, "release_date": "2021-12-22" },
             { "id": 603, "release_date": "1999-03-30" },
         ]),
+        Some("Matrix Reloaded") => json!([{ "id": 604, "release_date": "2003-05-15" }]),
         _ => json!([]),
     };
     axum::Json(json!({ "results": results })).into_response()
 }
 
-async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
-    let body = match id.as_str() {
+async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(q): Q) -> Response {
+    let details = q
+        .get("append_to_response")
+        .is_some_and(|a| a == "credits,release_dates");
+    let keanu = json!({ "id": 6384, "name": "Keanu Reeves", "character": "Neo", "profile_path": "/keanu.jpg", "order": 0 });
+    let mut body = match id.as_str() {
         "603" => json!({ "id": 603, "title": "The Matrix", "overview": "Neo wakes up.",
             "release_date": "1999-03-30", "genres": [{ "name": "Action" }, { "name": "Science Fiction" }],
             "poster_path": "/matrix.png", "backdrop_path": null, "imdb_id": "tt0133093" }),
@@ -61,18 +66,28 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>) -> Res
             "release_date": "2003-05-15", "genres": [], "poster_path": null, "backdrop_path": null, "imdb_id": null }),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
-    axum::Json(body).into_response()
-}
-
-async fn tmdb_release_dates(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
-    if id != "603" {
-        return StatusCode::NOT_FOUND.into_response();
+    if details && id == "603" {
+        body["runtime"] = json!(136);
+        body["tagline"] = json!("Welcome to the Real World.");
+        body["vote_average"] = json!(8.217);
+        body["vote_count"] = json!(26000);
+        body["production_companies"] = json!([{ "name": "Warner Bros. Pictures" }]);
+        body["credits"] = json!({
+            "cast": [keanu, { "id": 2975, "name": "Laurence Fishburne", "character": "Morpheus", "profile_path": null }],
+            "crew": [
+                { "id": 9339, "name": "Lilly Wachowski", "job": "Director", "department": "Directing", "profile_path": null },
+                { "id": 9339, "name": "Lilly Wachowski", "job": "Writer", "department": "Writing", "profile_path": null },
+                { "id": 1, "name": "Someone", "job": "Editor", "department": "Editing" },
+            ],
+        });
+        body["release_dates"] = json!({ "results": [
+            { "iso_3166_1": "DE", "release_dates": [{ "certification": "16", "type": 3 }] },
+            { "iso_3166_1": "US", "release_dates": [{ "certification": "", "type": 1 }, { "certification": "R", "type": 3 }] },
+        ] });
+    } else if details {
+        body["credits"] = json!({ "cast": [keanu], "crew": [] });
     }
-    axum::Json(json!({ "id": 603, "results": [
-        { "iso_3166_1": "DE", "release_dates": [{ "certification": "16", "type": 3 }] },
-        { "iso_3166_1": "US", "release_dates": [{ "certification": "", "type": 1 }, { "certification": "R", "type": 3 }] },
-    ] }))
-    .into_response()
+    axum::Json(body).into_response()
 }
 
 async fn tmdb_find(axum::extract::Path(id): axum::extract::Path<String>, Query(q): Q) -> Response {
@@ -85,11 +100,57 @@ async fn tmdb_find(axum::extract::Path(id): axum::extract::Path<String>, Query(q
     axum::Json(json!({ "tv_results": tv, "movie_results": [] })).into_response()
 }
 
-async fn tmdb_tv_ratings() -> Response {
-    axum::Json(json!({ "id": 1396, "results": [
-        { "iso_3166_1": "US", "rating": "TV-MA" }, { "iso_3166_1": "FR", "rating": "16" },
-    ] }))
+async fn tmdb_tv(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    if id != "1396" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(json!({ "id": 1396, "vote_average": 8.9, "vote_count": 15000, "episode_run_time": [47],
+        "networks": [{ "name": "AMC" }],
+        "created_by": [{ "id": 66633, "name": "Vince Gilligan", "profile_path": "/vince.jpg" }],
+        "aggregate_credits": { "cast": [
+            { "id": 17419, "name": "Bryan Cranston", "profile_path": "/bryan.jpg", "roles": [{ "character": "Walter White" }] },
+        ] },
+        "content_ratings": { "results": [
+            { "iso_3166_1": "US", "rating": "TV-MA" }, { "iso_3166_1": "FR", "rating": "16" },
+        ] } }))
     .into_response()
+}
+
+async fn tvdb_login(axum::Json(body): axum::Json<Value>) -> Response {
+    if body["apikey"] != "tvdb-key" {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    axum::Json(json!({ "data": { "token": "tvdb-token" } })).into_response()
+}
+
+async fn tvdb_series(headers: axum::http::HeaderMap) -> Response {
+    if headers.get("authorization").and_then(|v| v.to_str().ok()) != Some("Bearer tvdb-token") {
+        return StatusCode::UNAUTHORIZED.into_response();
+    }
+    axum::Json(json!({ "data": { "averageRuntime": 47, "contentRatings": [{ "name": "TV-14", "country": "usa" }],
+        "characters": [
+            { "name": "Walter White", "peopleId": 501, "personName": "Bryan Cranston", "personImgURL": "https://tvdb/bryan.jpg", "peopleType": "Actor", "sort": 1 },
+            { "name": "Jesse", "peopleId": 502, "personName": "Aaron Paul", "personImgURL": "", "peopleType": "Actor", "sort": 2 },
+            { "name": null, "peopleId": 503, "personName": "A Producer", "peopleType": "Producer", "sort": 3 },
+        ] } }))
+    .into_response()
+}
+
+async fn omdb(Query(q): Q) -> Response {
+    if q.get("apikey").is_some_and(|k| k == "limited") {
+        return (
+            StatusCode::UNAUTHORIZED,
+            axum::Json(json!({ "Response": "False", "Error": "Request limit reached!" })),
+        )
+            .into_response();
+    }
+    match q.get("i").map(String::as_str) {
+        Some("tt0133093") => axum::Json(json!({ "Response": "True", "imdbRating": "8.7", "imdbVotes": "2,100,000",
+            "Ratings": [{ "Source": "Internet Movie Database", "Value": "8.7/10" },
+                        { "Source": "Rotten Tomatoes", "Value": "83%" }, { "Source": "Metacritic", "Value": "73/100" }] }))
+        .into_response(),
+        _ => axum::Json(json!({ "Response": "False", "Error": "Incorrect IMDb ID." })).into_response(),
+    }
 }
 
 async fn tvmaze_search(Query(q): Q) -> Response {
@@ -106,17 +167,24 @@ async fn tvmaze_search(Query(q): Q) -> Response {
 async fn tvmaze_show(
     State(mock): State<Mock>,
     axum::extract::Path(id): axum::extract::Path<String>,
+    Query(q): Q,
 ) -> Response {
     if id != "169" {
         return StatusCode::NOT_FOUND.into_response();
     }
-    axum::Json(
-        json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20",
+    let mut show = json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20",
         "summary": "<p>A chemistry teacher <b>cooks</b>.</p>", "genres": ["Drama", "Crime"],
         "image": { "original": format!("{}/img/bb.png", mock.base) },
-        "externals": { "thetvdb": 81189, "imdb": "tt0903747" } }),
-    )
-    .into_response()
+        "externals": { "thetvdb": 81189, "imdb": "tt0903747" },
+        "rating": { "average": 9.2 }, "network": { "name": "AMC" }, "averageRuntime": 48 });
+    if q.get("embed").is_some_and(|e| e == "cast") {
+        show["_embedded"] = json!({ "cast": [
+            { "person": { "id": 14245, "name": "Bryan Cranston", "image": { "original": format!("{}/img/bryan.png", mock.base) } },
+              "character": { "name": "Walter White" } },
+            { "person": { "id": 14246, "name": "Aaron Paul", "image": null }, "character": { "name": "Jesse Pinkman" } },
+        ] });
+    }
+    axum::Json(show).into_response()
 }
 
 async fn tvmaze_seasons() -> Response {
@@ -177,9 +245,11 @@ async fn start_mock() -> (ProviderUrls, Mock) {
     let app = Router::new()
         .route("/tmdb/search/movie", get(tmdb_search))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
-        .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tmdb/find/{id}", get(tmdb_find))
-        .route("/tmdb/tv/1396/content_ratings", get(tmdb_tv_ratings))
+        .route("/tmdb/tv/{id}", get(tmdb_tv))
+        .route("/tvdb/login", axum::routing::post(tvdb_login))
+        .route("/tvdb/series/{id}/extended", get(tvdb_series))
+        .route("/omdb/", get(omdb))
         .route("/tmdbimg/matrix.png", get(|| async { png(1000, 1500) }))
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
@@ -204,6 +274,8 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         tvmaze_api: format!("{base}/tvmaze"),
         musicbrainz_api: format!("{base}/mb"),
         cover_art: format!("{base}/caa"),
+        tvdb_api: format!("{base}/tvdb"),
+        omdb_api: format!("{base}/omdb"),
     };
     (urls, mock)
 }
@@ -358,7 +430,7 @@ async fn movies_wait_for_a_tmdb_key() {
     let settings = f.set_tmdb_key("test-key").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": true, "language": "en-US" })
+        json!({ "tmdb_api_key_set": true, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
     );
     f.state.metadata.wait_idle().await;
 
@@ -534,10 +606,17 @@ async fn manual_match_and_refresh() {
     let response = call(&f.app, Method::POST, &refresh, Some(&f.token), None).await;
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     f.state.metadata.wait_idle().await;
-    assert!(
-        f.requests("/tmdb/search") > before,
-        "refresh searches again"
+    assert_eq!(
+        f.requests("/tmdb/search"),
+        before,
+        "refresh fetches by id, never searches"
     );
+    let movie = &f.top(id).await[0];
+    assert_eq!(
+        movie["title"], "The Matrix Reloaded",
+        "the hand-made match is kept"
+    );
+    assert_eq!(movie["metadata_status"], "matched");
 }
 
 #[tokio::test]
@@ -546,7 +625,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     let settings = f.get("/api/v1/settings/metadata").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": false, "language": "en-US" })
+        json!({ "tmdb_api_key_set": false, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
     );
 
     let body = json!({ "tmdb_api_key": "secret-value", "language": "fr-FR" });
@@ -562,7 +641,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     assert!(!text.contains("secret-value"));
     assert_eq!(
         f.get("/api/v1/settings/metadata").await,
-        json!({ "tmdb_api_key_set": true, "language": "fr-FR" })
+        json!({ "tmdb_api_key_set": true, "language": "fr-FR", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
     );
 
     let bad = json!({ "language": "french" });
@@ -665,4 +744,192 @@ async fn pending_metadata_resumes_without_file_changes() {
     call(&f.app, Method::POST, &uri, Some(&f.token), None).await;
     f.settle(id).await;
     assert_eq!(f.top(id).await[0]["metadata_status"], "matched");
+}
+
+async fn credits_of(f: &Fixture, item: &Value) -> Vec<(String, String, String)> {
+    sqlx::query_as(
+        "SELECT p.name, c.role, c.character FROM item_credits c JOIN people p ON p.id = c.person_id
+         WHERE c.item_id = ? ORDER BY c.position",
+    )
+    .bind(item["id"].as_i64())
+    .fetch_all(&f.state.db)
+    .await
+    .unwrap()
+}
+
+async fn set_keys(f: &Fixture, body: Value) {
+    let response = call(
+        &f.app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&f.token),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    f.state.metadata.wait_idle().await;
+}
+
+#[tokio::test]
+async fn movies_get_details_scores_and_credits() {
+    let f = fixture().await;
+    set_keys(
+        &f,
+        json!({ "tmdb_api_key": "test-key", "omdb_api_key": "omdb-key" }),
+    )
+    .await;
+    let (id, _media) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
+        )
+        .await;
+    let movies = f.top(id).await;
+    let matrix = movies.iter().find(|m| m["title"] == "The Matrix").unwrap();
+    assert_eq!(matrix["runtime"], 136);
+    assert_eq!(matrix["tagline"], "Welcome to the Real World.");
+    assert_eq!(matrix["studios"], json!(["Warner Bros. Pictures"]));
+    let scores: Vec<(String, f64)> = matrix["scores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| {
+            (
+                s["source"].as_str().unwrap().to_owned(),
+                s["value"].as_f64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        scores,
+        [
+            ("tmdb".into(), 8.2),
+            ("imdb".into(), 8.7),
+            ("rotten_tomatoes".into(), 83.0),
+            ("metacritic".into(), 73.0)
+        ]
+    );
+    assert_eq!(matrix["content_rating"], "R");
+    assert_eq!(
+        credits_of(&f, matrix).await,
+        [
+            ("Keanu Reeves".into(), "actor".into(), "Neo".into()),
+            (
+                "Laurence Fishburne".into(),
+                "actor".into(),
+                "Morpheus".into()
+            ),
+            ("Lilly Wachowski".into(), "director".into(), String::new()),
+            ("Lilly Wachowski".into(), "writer".into(), String::new()),
+        ]
+    );
+    // The same actor in two movies is one person.
+    let people: Vec<(String,)> =
+        sqlx::query_as("SELECT name FROM people WHERE name = 'Keanu Reeves'")
+            .fetch_all(&f.state.db)
+            .await
+            .unwrap();
+    assert_eq!(people.len(), 1);
+    let reloaded = movies
+        .iter()
+        .find(|m| m["title"] == "The Matrix Reloaded")
+        .unwrap();
+    assert_eq!(credits_of(&f, reloaded).await.len(), 1);
+}
+
+#[tokio::test]
+async fn shows_merge_tmdb_tvmaze_and_tvdb() {
+    let f = fixture().await;
+    let (id, _media) = f
+        .library(
+            "shows",
+            &["Breaking Bad/Season 1/Breaking Bad - S01E01.mkv"],
+        )
+        .await;
+    // TVmaze alone, without any key.
+    let show = &f.top(id).await[0];
+    assert_eq!(
+        show["scores"],
+        json!([{ "source": "tvmaze", "value": 9.2, "max": 10.0 }])
+    );
+    assert_eq!(show["studios"], json!(["AMC"]));
+    let names: Vec<String> = credits_of(&f, show)
+        .await
+        .into_iter()
+        .map(|c| c.0)
+        .collect();
+    assert_eq!(names, ["Bryan Cranston", "Aaron Paul"]);
+
+    // With TMDB and TVDB keys: TMDB credits first, other sources add ids and photos.
+    set_keys(
+        &f,
+        json!({ "tmdb_api_key": "test-key", "tvdb_api_key": "tvdb-key", "tvdb_pin": "1234" }),
+    )
+    .await;
+    let show = &f.top(id).await[0];
+    let sources: Vec<&str> = show["scores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["source"].as_str().unwrap())
+        .collect();
+    assert_eq!(sources, ["tmdb", "tvmaze"]);
+    assert_eq!(show["content_rating"], "TV-MA", "TMDB's US rating first");
+    assert_eq!(
+        credits_of(&f, show).await,
+        [
+            (
+                "Bryan Cranston".into(),
+                "actor".into(),
+                "Walter White".into()
+            ),
+            ("Vince Gilligan".into(), "creator".into(), String::new()),
+        ]
+    );
+    let (tmdb, tvmaze, tvdb): (Option<String>, Option<String>, Option<String>) = sqlx::query_as(
+        "SELECT tmdb_id, tvmaze_id, tvdb_id FROM people WHERE name = 'Bryan Cranston'",
+    )
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (tmdb.as_deref(), tvmaze.as_deref(), tvdb.as_deref()),
+        (Some("17419"), Some("14245"), Some("501"))
+    );
+    // Aaron Paul is no longer credited (TMDB's list wins), so he is cleaned up.
+    let (left,): (i64,) = sqlx::query_as("SELECT count(*) FROM people WHERE name = 'Aaron Paul'")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    assert_eq!(f.requests("/tvdb/login"), 1);
+}
+
+#[tokio::test]
+async fn omdb_refusal_pauses_it_without_failing_details() {
+    let f = fixture().await;
+    set_keys(
+        &f,
+        json!({ "tmdb_api_key": "test-key", "omdb_api_key": "limited" }),
+    )
+    .await;
+    let (id, _media) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
+        )
+        .await;
+    let matrix = f
+        .top(id)
+        .await
+        .into_iter()
+        .find(|m| m["title"] == "The Matrix")
+        .unwrap();
+    assert_eq!(
+        matrix["scores"].as_array().unwrap().len(),
+        1,
+        "TMDB score only"
+    );
+    assert_eq!(matrix["runtime"], 136);
+    assert_eq!(f.requests("/omdb"), 1, "paused after the first refusal");
 }

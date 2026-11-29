@@ -673,7 +673,10 @@ export interface paths {
         };
         /** Metadata provider settings. */
         get: operations["get_metadata"];
-        /** Updates the TMDB key or language. Setting a key starts matching pending movies. */
+        /**
+         * Updates provider keys or the language. Setting a key starts matching pending movies and
+         *     fetches details again for everything matched.
+         */
         put: operations["update_metadata"];
         post?: never;
         delete?: never;
@@ -1023,6 +1026,16 @@ export interface components {
             poster_url?: string | null;
             /** @description `provider` or `manual` (set by an admin; providers never replace it). */
             rating_source?: string | null;
+            /**
+             * Format: int64
+             * @description Minutes (an episode's typical length for shows).
+             */
+            runtime?: number | null;
+            /** @description Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic). */
+            scores: components["schemas"]["Score"][];
+            /** @description Studios (movies) or networks (shows). */
+            studios: string[];
+            tagline?: string | null;
             title: string;
             /**
              * Format: int64
@@ -1139,8 +1152,14 @@ export interface components {
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
+            /** @description Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores). */
+            omdb_api_key_set: boolean;
             /** @description Whether a TMDB API key is configured. The key itself is never returned. */
             tmdb_api_key_set: boolean;
+            /** @description Whether a TheTVDB API key is configured (optional: show cast and ratings). */
+            tvdb_api_key_set: boolean;
+            /** @description Whether a TheTVDB subscriber PIN is configured. */
+            tvdb_pin_set: boolean;
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
@@ -1251,6 +1270,20 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "user";
+        /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
+        Score: {
+            /**
+             * Format: double
+             * @description Top of the scale: 10 or 100.
+             */
+            max: number;
+            /** @description `tmdb`, `tvmaze`, `imdb`, `rotten_tomatoes` or `metacritic`. */
+            source: string;
+            /** Format: double */
+            value: number;
+            /** Format: int64 */
+            votes?: number | null;
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
@@ -1358,10 +1391,14 @@ export interface components {
             /** @description Hide the setup checklist. */
             setup_dismissed?: boolean | null;
         };
+        /** @description Keys are write-only: send one to set it, an empty string to remove it. */
         UpdateMetadataSettings: {
             language?: string | null;
-            /** @description TMDB API key (v3 key or v4 read token). An empty string removes it. */
+            omdb_api_key?: string | null;
+            /** @description TMDB API key (v3 key or v4 read token). */
             tmdb_api_key?: string | null;
+            tvdb_api_key?: string | null;
+            tvdb_pin?: string | null;
         };
         UpdateServerSettings: {
             name?: string | null;

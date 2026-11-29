@@ -2,7 +2,7 @@
 
 ## 1. Server
 
-- [ ] 1.1 Migration, providers (TMDB details, TVmaze cast, TVDB, OMDb), details pass, people upsert and cleanup, by-id matching; tests with mock providers
+- [x] 1.1 Migration, providers (TMDB details, TVmaze cast, TVDB, OMDb), details pass, people upsert and cleanup, by-id matching; tests with mock providers
 - [ ] 1.2 Refresh (item, library, all; two modes) with progress; item details and credits in responses; people API and photos; optional keys in settings; tests
 
 ## 2. Web UI

@@ -8,7 +8,9 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson};
-use crate::metadata::{self, SETTING_LANGUAGE, SETTING_TMDB_KEY};
+use crate::metadata::{
+    self, SETTING_LANGUAGE, SETTING_OMDB_KEY, SETTING_TMDB_KEY, SETTING_TVDB_KEY, SETTING_TVDB_PIN,
+};
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct MetadataSettings {
@@ -16,13 +18,23 @@ pub struct MetadataSettings {
     pub tmdb_api_key_set: bool,
     /// Metadata language, e.g. `en-US` (used by TMDB).
     pub language: String,
+    /// Whether a TheTVDB API key is configured (optional: show cast and ratings).
+    pub tvdb_api_key_set: bool,
+    /// Whether a TheTVDB subscriber PIN is configured.
+    pub tvdb_pin_set: bool,
+    /// Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores).
+    pub omdb_api_key_set: bool,
 }
 
+/// Keys are write-only: send one to set it, an empty string to remove it.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateMetadataSettings {
-    /// TMDB API key (v3 key or v4 read token). An empty string removes it.
+    /// TMDB API key (v3 key or v4 read token).
     pub tmdb_api_key: Option<String>,
     pub language: Option<String>,
+    pub tvdb_api_key: Option<String>,
+    pub tvdb_pin: Option<String>,
+    pub omdb_api_key: Option<String>,
 }
 
 async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
@@ -30,6 +42,9 @@ async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
     Ok(MetadataSettings {
         tmdb_api_key_set: settings.tmdb_key.is_some(),
         language: settings.language,
+        tvdb_api_key_set: settings.tvdb_key.is_some(),
+        tvdb_pin_set: settings.tvdb_pin.is_some(),
+        omdb_api_key_set: settings.omdb_key.is_some(),
     })
 }
 
@@ -48,7 +63,8 @@ pub async fn get_metadata(
     Ok(Json(read(&state).await?))
 }
 
-/// Updates the TMDB key or language. Setting a key starts matching pending movies.
+/// Updates provider keys or the language. Setting a key starts matching pending movies and
+/// fetches details again for everything matched.
 #[utoipa::path(
     put,
     path = "/settings/metadata",
@@ -81,18 +97,34 @@ pub async fn update_metadata(
         }
         metadata::set_setting(&state.db, SETTING_LANGUAGE, Some(language)).await?;
     }
-    if let Some(key) = &body.tmdb_api_key {
-        let key = key.trim();
-        // shortcut: stored in plain text in the database (never returned by the API); see add-metadata design risks.
-        metadata::set_setting(
-            &state.db,
-            SETTING_TMDB_KEY,
-            Some(key).filter(|k| !k.is_empty()),
-        )
-        .await?;
-        if !key.is_empty() {
-            state.metadata.request();
+    let keys = [
+        (SETTING_TMDB_KEY, &body.tmdb_api_key),
+        (SETTING_TVDB_KEY, &body.tvdb_api_key),
+        (SETTING_TVDB_PIN, &body.tvdb_pin),
+        (SETTING_OMDB_KEY, &body.omdb_api_key),
+    ];
+    let mut added = false;
+    for (setting, value) in keys {
+        let Some(value) = value else { continue };
+        let value = value.trim();
+        if value.len() > 1024 {
+            return Err(ApiError::BadRequest(
+                "keys must be at most 1024 characters".into(),
+            ));
         }
+        // shortcut: stored in plain text in the database (never returned by the API); see add-metadata design risks.
+        metadata::set_setting(&state.db, setting, Some(value).filter(|v| !v.is_empty())).await?;
+        added |= !value.is_empty();
+    }
+    if added {
+        // A new source can add details to everything matched so far.
+        sqlx::query(
+            "UPDATE items SET details_status = 'pending'
+             WHERE kind IN ('movie', 'show') AND metadata_status = 'matched'",
+        )
+        .execute(&state.db)
+        .await?;
+        state.metadata.request();
     }
     Ok(Json(read(&state).await?))
 }

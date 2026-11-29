@@ -6,6 +6,7 @@ use anyhow::Result;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use super::details::{Credit, CreditRole, Details, MAX_ACTORS, PersonIds, Score};
 use super::{Http, Matched, strip_html};
 
 #[derive(Deserialize)]
@@ -186,5 +187,99 @@ pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
         show: show_match,
         seasons,
         episodes,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ShowExtras {
+    #[serde(default)]
+    rating: Rating,
+    network: Option<Network>,
+    #[serde(rename = "webChannel")]
+    web_channel: Option<Network>,
+    #[serde(rename = "averageRuntime")]
+    average_runtime: Option<i64>,
+    #[serde(rename = "_embedded", default)]
+    embedded: Embedded,
+}
+
+#[derive(Deserialize, Default)]
+struct Rating {
+    average: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct Network {
+    name: String,
+}
+
+#[derive(Deserialize, Default)]
+struct Embedded {
+    #[serde(default)]
+    cast: Vec<CastEntry>,
+}
+
+#[derive(Deserialize)]
+struct CastEntry {
+    person: Person,
+    character: Option<Character>,
+}
+
+#[derive(Deserialize)]
+struct Person {
+    id: i64,
+    name: String,
+    image: Option<Image>,
+}
+
+#[derive(Deserialize)]
+struct Character {
+    name: String,
+}
+
+/// A show's score, network, runtime and cast (TVmaze has no crew credits for shows).
+pub async fn show_details(http: &Http, id: &str) -> Result<Option<Details>> {
+    let Some(show): Option<ShowExtras> =
+        get(http, &format!("/shows/{id}"), &[("embed", "cast")]).await?
+    else {
+        return Ok(None);
+    };
+    let credits = show
+        .embedded
+        .cast
+        .into_iter()
+        .take(MAX_ACTORS)
+        .map(|c| Credit {
+            name: c.person.name,
+            role: CreditRole::Actor,
+            character: c.character.map(|c| c.name).unwrap_or_default(),
+            photo_url: image(c.person.image),
+            ids: PersonIds {
+                tvmaze: Some(c.person.id.to_string()),
+                ..PersonIds::default()
+            },
+        })
+        .collect();
+    Ok(Some(Details {
+        runtime: show.average_runtime.filter(|r| *r > 0),
+        studios: show
+            .network
+            .or(show.web_channel)
+            .map(|n| n.name)
+            .into_iter()
+            .collect(),
+        scores: show
+            .rating
+            .average
+            .map(|value| Score {
+                source: "tvmaze".into(),
+                value,
+                max: 10.0,
+                votes: None,
+            })
+            .into_iter()
+            .collect(),
+        credits,
+        ..Details::default()
     }))
 }
