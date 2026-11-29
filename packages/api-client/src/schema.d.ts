@@ -263,6 +263,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Subtitle files outside the video: next to it, then downloaded ones. */
+        get: operations["list_subtitles"];
+        put?: never;
+        /** Downloads a search result for this file. It's stored on the server, never next to the media. */
+        post: operations["download_subtitle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/subtitles/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches OpenSubtitles for this file in a language: exact (same file) matches first. */
+        get: operations["search_subtitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/subtitles/{subtitle}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a subtitle Lithium downloaded. Files next to the media can't be removed here. */
+        delete: operations["remove_subtitle"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filesystem": {
         parameters: {
             query?: never;
@@ -1067,6 +1119,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/subtitles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** OpenSubtitles account and automatic languages (admins). Keys and passwords are never returned. */
+        get: operations["get_subtitle_settings"];
+        put: operations["update_subtitle_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/setup": {
         parameters: {
             query?: never;
@@ -1517,6 +1586,14 @@ export interface components {
              */
             seed_ratio: number;
         };
+        DownloadSubtitle: {
+            forced?: boolean;
+            hearing_impaired?: boolean;
+            language: string;
+            /** @description From a search result. */
+            provider_file_id: string;
+            release?: string;
+        };
         Downloads: {
             downloads: components["schemas"]["Download"][];
             /** @description Why the engine isn't running, e.g. the bound network interface is missing. */
@@ -1534,6 +1611,22 @@ export interface components {
             monitored: boolean;
             /** Format: int64 */
             season: number;
+        };
+        /** @description A subtitle found for a file. */
+        Found: {
+            /** Format: int64 */
+            downloads: number;
+            /** @description Made for exactly this file (same hash). */
+            exact: boolean;
+            /** @description Only foreign dialogue and signs. */
+            forced: boolean;
+            hearing_impaired: boolean;
+            /** @description ISO 639-2 code when known, else the provider's code. */
+            language: string;
+            /** @description What to send back to download it. */
+            provider_file_id: string;
+            /** @description The release it was made for. */
+            release: string;
         };
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
@@ -2132,11 +2225,30 @@ export interface components {
         };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        /** @description A subtitle file outside the video. */
+        SubtitleFile: {
+            forced: boolean;
+            hearing_impaired: boolean;
+            /**
+             * Format: int64
+             * @description Set for subtitles Lithium downloaded (they can be removed).
+             */
+            id?: number | null;
+            language?: string | null;
+            name: string;
+        };
         /**
          * @description Which subtitles the player shows when a file opens.
          * @enum {string}
          */
         SubtitleMode: "off" | "forced" | "always";
+        SubtitleSettings: {
+            api_key_set: boolean;
+            /** @description Languages fetched automatically after an import (ISO 639-2). */
+            languages: string[];
+            password_set: boolean;
+            username?: string | null;
+        };
         SubtitleStream: {
             codec: string;
             default: boolean;
@@ -2256,6 +2368,14 @@ export interface components {
             name?: string | null;
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
+        };
+        UpdateSubtitleSettings: {
+            /** @description An empty string removes it. */
+            api_key?: string | null;
+            languages?: string[] | null;
+            password?: string | null;
+            /** @description An empty string removes the account. */
+            username?: string | null;
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
             display_name?: string | null;
@@ -3014,6 +3134,168 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    list_subtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleFile"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadSubtitle"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleFile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Download quota used up */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_subtitles: {
+        parameters: {
+            query: {
+                /** @description ISO 639-2 code, e.g. `eng`, `fre`. */
+                language: string;
+            };
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Found"][];
+                };
+            };
+            /** @description No API key, or OpenSubtitles refused it */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_subtitle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+                /** @description Downloaded subtitle id */
+                subtitle: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };
@@ -5280,6 +5562,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_subtitle_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_subtitle_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSubtitleSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubtitleSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             403: {

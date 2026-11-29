@@ -167,6 +167,124 @@ pub async fn external(db: &SqlitePool, file_id: i64, video: &Path) -> Result<Vec
     Ok(all)
 }
 
+/// What OpenSubtitles needs to find subtitles for a media file: its hash, and the movie's or
+/// episode's ids (else its title).
+pub async fn query_for(
+    db: &SqlitePool,
+    file_id: i64,
+    video: &Path,
+) -> Result<opensubtitles::Query> {
+    type Ids = sqlx::types::Json<std::collections::BTreeMap<String, String>>;
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        kind: String,
+        title: String,
+        year: Option<i64>,
+        number: Option<i64>,
+        ids: Ids,
+        season: Option<i64>,
+        show_title: Option<String>,
+        show_ids: Option<Ids>,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT i.kind, i.title, i.year, i.index_number AS number, i.external_ids AS ids, s.index_number AS season,
+                sh.title AS show_title, sh.external_ids AS show_ids
+         FROM media_files f JOIN items i ON i.id = f.item_id
+         LEFT JOIN items s ON s.id = i.parent_id AND i.kind = 'episode'
+         LEFT JOIN items sh ON sh.id = s.parent_id
+         WHERE f.id = ?",
+    )
+        .bind(file_id)
+        .fetch_optional(db)
+        .await?;
+    let video = video.to_path_buf();
+    let hash = tokio::task::spawn_blocking(move || opensubtitles::hash(&video))
+        .await?
+        .ok();
+    let Some(Row {
+        kind,
+        title,
+        year,
+        number,
+        ids,
+        season,
+        show_title,
+        show_ids,
+    }) = row
+    else {
+        return Ok(opensubtitles::Query {
+            hash,
+            ..Default::default()
+        });
+    };
+    Ok(if kind == "episode" {
+        let show = show_ids.map(|i| i.0).unwrap_or_default();
+        opensubtitles::Query {
+            hash,
+            parent_imdb: show.get("imdb").cloned(),
+            parent_tmdb: show.get("tmdb").cloned(),
+            season,
+            episode: number,
+            title: show_title,
+            ..Default::default()
+        }
+    } else {
+        opensubtitles::Query {
+            hash,
+            imdb: ids.0.get("imdb").cloned(),
+            tmdb: ids.0.get("tmdb").cloned(),
+            title: Some(title),
+            year,
+            ..Default::default()
+        }
+    })
+}
+
+/// Downloads a found subtitle into `<data>/subtitles/<file id>/` and records it. Returns its id.
+pub async fn save(
+    db: &SqlitePool,
+    data_dir: &Path,
+    http: &crate::metadata::Http,
+    creds: &opensubtitles::Credentials,
+    file_id: i64,
+    found: &opensubtitles::Found,
+) -> Result<i64, SaveError> {
+    let bytes = opensubtitles::download(http, creds, &found.provider_file_id).await?;
+    let dir = data_dir.join("subtitles").join(file_id.to_string());
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let language = language(&found.language).unwrap_or("und");
+    let path = dir.join(format!("{}.{language}.srt", uuid::Uuid::new_v4().simple()));
+    tokio::fs::write(&path, &bytes)
+        .await
+        .map_err(anyhow::Error::from)?;
+    let id = sqlx::query_scalar(&format!(
+        "INSERT INTO subtitles (file_id, language, forced, hearing_impaired, provider, provider_file_id, release, path, added_at)
+         VALUES (?, ?, ?, ?, 'opensubtitles', ?, ?, ?, {}) RETURNING id",
+        crate::auth::NOW
+    ))
+    .bind(file_id)
+    .bind(language)
+    .bind(found.forced)
+    .bind(found.hearing_impaired)
+    .bind(&found.provider_file_id)
+    .bind(&found.release)
+    .bind(path.to_string_lossy())
+    .fetch_one(db)
+    .await
+    .map_err(anyhow::Error::from)?;
+    Ok(id)
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum SaveError {
+    #[error(transparent)]
+    Provider(#[from] opensubtitles::Error),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

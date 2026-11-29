@@ -214,7 +214,78 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
 
     state.scanner.request(wanted.library_id);
     state.scanner.wait_idle(wanted.library_id).await;
-    match_item(state, &wanted, &imported_videos[0].1).await
+    match_item(state, &wanted, &imported_videos[0].1).await?;
+    for (_, video) in &imported_videos {
+        if let Err(e) = fetch_subtitles(state, video).await {
+            warn!(video = %video.display(), error = format!("{e:#}"), "automatic subtitles failed");
+        }
+    }
+    Ok(())
+}
+
+/// Downloads the best subtitle for each automatic language the file lacks (embedded, next to it,
+/// or downloaded). Only a match by file hash or by ids is taken, never one by title alone.
+async fn fetch_subtitles(state: &AppState, video: &Path) -> Result<()> {
+    let wanted = crate::api::subtitles::languages(&state.db).await?;
+    let Some(creds) = crate::subtitles::opensubtitles::credentials(&state.db).await? else {
+        return Ok(());
+    };
+    if wanted.is_empty() {
+        return Ok(());
+    }
+    let Some(file_id): Option<i64> =
+        sqlx::query_scalar("SELECT id FROM media_files WHERE path = ?")
+            .bind(video.to_string_lossy())
+            .fetch_optional(&state.db)
+            .await?
+    else {
+        return Ok(());
+    };
+    let mut have: Vec<String> = crate::subtitles::external(&state.db, file_id, video)
+        .await?
+        .into_iter()
+        .filter_map(|e| e.language)
+        .collect();
+    if let Ok(info) = crate::media::probe(&state.ffprobe, video).await {
+        have.extend(info.subtitles.into_iter().filter_map(|s| s.language));
+    }
+    let query = crate::subtitles::query_for(&state.db, file_id, video).await?;
+    let has_ids = query.imdb.is_some()
+        || query.tmdb.is_some()
+        || query.parent_imdb.is_some()
+        || query.parent_tmdb.is_some();
+    for language in wanted {
+        if have
+            .iter()
+            .any(|h| crate::playback::decide::same_language(h, &language))
+        {
+            continue;
+        }
+        let found = crate::subtitles::opensubtitles::search(
+            &state.metadata.http,
+            &creds,
+            &query,
+            &language,
+        )
+        .await?;
+        let Some(best) = found
+            .into_iter()
+            .find(|f| (f.exact || has_ids) && !f.forced)
+        else {
+            continue;
+        };
+        crate::subtitles::save(
+            &state.db,
+            &state.data_dir,
+            &state.metadata.http,
+            &creds,
+            file_id,
+            &best,
+        )
+        .await?;
+        info!(video = %video.display(), language, "subtitles downloaded");
+    }
+    Ok(())
 }
 
 /// Which files to import: the largest video for a movie; for a show, each video naming a targeted

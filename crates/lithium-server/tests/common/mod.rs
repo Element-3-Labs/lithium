@@ -23,7 +23,8 @@ pub async fn state() -> (AppState, TempDir) {
         musicbrainz_api: offline.clone(),
         cover_art: offline.clone(),
         tvdb_api: offline.clone(),
-        omdb_api: offline,
+        omdb_api: offline.clone(),
+        opensubtitles_api: offline,
     };
     let state = AppState::open_with(dir.path(), providers).await.unwrap();
     (state, dir)

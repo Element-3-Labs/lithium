@@ -18,6 +18,7 @@ mod server_settings;
 pub(crate) mod session;
 mod settings;
 mod stream;
+pub(crate) mod subtitles;
 mod users;
 mod wanted;
 
@@ -172,6 +173,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(quality_profiles::qualities))
         .routes(routes!(quality_profiles::list, quality_profiles::create))
         .routes(routes!(quality_profiles::update, quality_profiles::delete))
+        .routes(routes!(subtitles::list, subtitles::download))
+        .routes(routes!(subtitles::search))
+        .routes(routes!(subtitles::remove))
+        .routes(routes!(subtitles::get_settings, subtitles::update_settings))
         .routes(routes!(wanted::discover))
         .routes(routes!(wanted::list, wanted::add))
         .routes(routes!(wanted::get, wanted::update, wanted::remove))

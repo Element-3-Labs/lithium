@@ -162,6 +162,19 @@ async fn tvmaze_episodes() -> Response {
     .into_response()
 }
 
+async fn os_search(Query(q): Q) -> Response {
+    let data = if q.get("languages").map(String::as_str) == Some("fr") {
+        json!([{ "attributes": { "language": "fr", "download_count": 3, "moviehash_match": true, "release": "x", "files": [{ "file_id": 1 }] } }])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "data": data })).into_response()
+}
+
+async fn os_download(axum::extract::State(base): axum::extract::State<String>) -> Response {
+    axum::Json(json!({ "link": format!("{base}/os/file") })).into_response()
+}
+
 struct Fixture {
     app: Router,
     state: AppState,
@@ -184,7 +197,16 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
-        .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes));
+        .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes))
+        .route("/os/subtitles", get(os_search))
+        .route(
+            "/os/download",
+            axum::routing::post(os_download).with_state(base.clone()),
+        )
+        .route(
+            "/os/file",
+            get(|| async { "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n" }),
+        );
     tokio::spawn(axum::serve(listener, mock).into_future());
     let offline = "http://127.0.0.1:9".to_owned();
     let urls = ProviderUrls {
@@ -195,6 +217,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         cover_art: offline.clone(),
         tvdb_api: offline.clone(),
         omdb_api: offline,
+        opensubtitles_api: format!("{base}/os"),
     };
     let data = tempfile::tempdir().unwrap();
     let mut state = AppState::open_with(data.path(), urls).await.unwrap();
@@ -677,6 +700,38 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     assert_eq!(
         std::fs::read_to_string(folder.join("The.Matrix.1999.720p.HDTV.mkv")).unwrap(),
         "owner's copy"
+    );
+}
+
+#[tokio::test]
+async fn imports_fetch_subtitles_in_automatic_languages() {
+    let f = fixture(true).await;
+    let settings = json!({ "api_key": "key", "languages": ["fre", "eng"] });
+    assert_eq!(
+        f.send(Method::PUT, "/api/v1/settings/subtitles", Some(settings))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+    let id = f
+        .finished(&movie, name, None, &[(&format!("{name}.mkv"), "the movie")])
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let languages: Vec<String> = sqlx::query_scalar("SELECT language FROM subtitles")
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(languages, ["fre"], "French was found; English had no match");
+    let folder = f.folder("movies").join("The Matrix (1999)");
+    assert_eq!(
+        std::fs::read_dir(folder).unwrap().count(),
+        1,
+        "subtitles stay on the server"
     );
 }
 

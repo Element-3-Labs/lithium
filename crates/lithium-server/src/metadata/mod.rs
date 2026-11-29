@@ -51,6 +51,7 @@ pub struct ProviderUrls {
     pub cover_art: String,
     pub tvdb_api: String,
     pub omdb_api: String,
+    pub opensubtitles_api: String,
 }
 
 impl Default for ProviderUrls {
@@ -63,6 +64,7 @@ impl Default for ProviderUrls {
             cover_art: "https://coverartarchive.org".into(),
             tvdb_api: "https://api4.thetvdb.com/v4".into(),
             omdb_api: "https://www.omdbapi.com".into(),
+            opensubtitles_api: "https://api.opensubtitles.com/api/v1".into(),
         }
     }
 }

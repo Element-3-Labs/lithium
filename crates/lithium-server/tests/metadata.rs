@@ -288,6 +288,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         cover_art: format!("{base}/caa"),
         tvdb_api: format!("{base}/tvdb"),
         omdb_api: format!("{base}/omdb"),
+        opensubtitles_api: "http://127.0.0.1:9".into(),
     };
     (urls, mock)
 }
