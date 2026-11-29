@@ -47,6 +47,11 @@ async function act(download: Schemas['Download'], action: 'pause' | 'resume') {
   await load()
 }
 
+async function retryImport(download: Schemas['Download']) {
+  await unwrap(api.POST('/api/v1/downloads/{id}/import', { params: { path: { id: download.id } } }))
+  toast.success('Trying again.')
+}
+
 async function remove() {
   const download = removing.value
   if (!download) return
@@ -93,6 +98,12 @@ async function remove() {
           <Button v-else-if="['paused', 'completed'].includes(d.state)" variant="ghost" size="icon" :aria-label="`Resume ${d.name}`" @click="act(d, 'resume')"><Play /></Button>
           <Button variant="ghost" size="icon" :aria-label="`Remove ${d.name}`" @click="removing = d"><Trash2 /></Button>
         </div>
+        <p v-if="d.import_error" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-danger" role="alert">
+          Not added to your library: {{ d.import_error }}
+          <Button variant="secondary" size="sm" @click="retryImport(d)">Try again</Button>
+        </p>
+        <p v-else-if="d.imported_at" class="text-sm text-success">Added to your library</p>
+        <p v-else-if="d.wanted_id && d.completed_at" class="text-sm text-muted-foreground">Adding to your library…</p>
         <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" :aria-valuenow="Math.round(d.progress * 100)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${d.name} progress`">
           <div class="h-full rounded-full transition-[width] duration-500" :class="d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info'" :style="{ width: `${d.progress * 100}%` }" />
         </div>

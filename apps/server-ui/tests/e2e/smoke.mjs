@@ -324,6 +324,21 @@ await moveArtwork('Keep on this server', false)
 for (let i = 0; i < 100 && existsSync(showPoster); i++) await page.waitForTimeout(200)
 if (existsSync(showPoster)) throw new Error('the poster Lithium wrote was not removed')
 
+step('library download options need a yes to remove older versions')
+await page.goto(`${base}/libraries`)
+await page.getByRole('button', { name: 'Options for TV Shows' }).click()
+await page.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+{
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText('Rename downloaded files').click()
+  await dialog.getByText('Remove the older version after an upgrade').click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.getByText('Lithium will remove older versions it downloaded.').waitFor()
+  await page.screenshot({ path: `${out}/library-downloads-confirm.png` })
+  await dialog.getByRole('button', { name: 'Yes, remove older versions' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+
 step('kids profile sees only rated movies')
 const movieId = await page.evaluate(async () => {
   const libraries = await (await fetch('/api/v1/libraries')).json()

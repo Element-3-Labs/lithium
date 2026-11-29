@@ -5,7 +5,7 @@ import { toast } from 'vue-sonner'
 useHead({ title: 'Download settings · Lithium' })
 const api = useApi()
 const advanced = useAdvanced()
-const form = reactive({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0 })
+const form = reactive({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, movie_template: '', episode_template: '' })
 const error = ref('')
 
 onMounted(async () => {
@@ -45,6 +45,19 @@ async function save() {
           <Label for="downloads-port">Listening port</Label>
           <Input id="downloads-port" v-model.number="form.port" type="number" min="1024" max="65535" class="h-11 w-32" />
         </div>
+        <fieldset class="flex flex-col gap-4">
+          <legend class="mb-2 text-sm font-medium">File names, in libraries that rename downloads</legend>
+          <div class="flex flex-col gap-2">
+            <Label for="movie-template">Movies</Label>
+            <Input id="movie-template" v-model="form.movie_template" spellcheck="false" class="h-11 font-mono text-sm" />
+            <p class="text-sm text-muted-foreground">{title} {year} {quality}</p>
+          </div>
+          <div class="flex flex-col gap-2">
+            <Label for="episode-template">Episodes</Label>
+            <Input id="episode-template" v-model="form.episode_template" spellcheck="false" class="h-11 font-mono text-sm" />
+            <p class="text-sm text-muted-foreground">{show} {season} {episode} {episode_title} {quality}. Clear a field to go back to the default.</p>
+          </div>
+        </fieldset>
         <div class="flex flex-col gap-2">
           <Label for="downloads-interface">Only download through this network interface</Label>
           <Input id="downloads-interface" v-model="form.interface" placeholder="utun4, wg0…" spellcheck="false" class="h-11 w-48" />

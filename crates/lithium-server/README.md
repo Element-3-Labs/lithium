@@ -183,6 +183,23 @@ Add what you want, and Lithium finds and downloads it (Wanted page, `/api/v1/wan
 - `GET /api/v1/wanted/{id}/releases` lists releases with the profile's decision. Grab one with `POST /api/v1/downloads` and `wanted_id` (plus `season` and `episodes`).
 - Removing a title from the list never deletes files or downloads.
 
+## Importing downloads
+
+When a download for a wanted movie or episode finishes, Lithium adds it to the library:
+- **What is imported:** the movie's largest video, or each video of a targeted episode (samples are skipped), with its subtitles.
+- **Hard links, else copies.** Files are hard-linked when the library is on the same disk as the downloads, and copied otherwise. The download keeps seeding from its untouched original.
+  - Lithium never writes into media files.
+  - A tool that edits files in place would also change the seeded copy of a hard link.
+- **Where files go:**
+  - into the folder the movie or show already uses;
+  - otherwise into `Title (Year)/` or `Title/Season NN/` in the library's first folder.
+- **Nothing is overwritten.** A different file with the same name gets a ` (2)` copy next to it.
+- **Afterwards,** the library is rescanned and the title matched by its known TMDB or TVmaze id.
+- **Per library, both off by default:**
+  - *Rename downloaded files* uses the templates in Settings → Downloads (Advanced). Files already in the library are never renamed.
+  - *Remove the older version after an upgrade* deletes an older file only if Lithium imported it and its size and modification time are unchanged. Your own files are never removed.
+- **Failures.** A failed import is shown on the Downloads page. `POST /api/v1/downloads/{id}/import` retries it. Until then the title counts as downloading, so the same release isn't fetched again.
+
 ## Downloads
 
 Lithium has a built-in torrent client (librqbit). Usenet releases are refused until an external download client can be configured.

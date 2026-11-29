@@ -15,6 +15,8 @@ const storage = ref<Schemas['ArtworkStorage']>('cache')
 const quality = ref<number | null>(85)
 const writeNfo = ref(false)
 const qualityProfile = ref<number | null>(null)
+const renameImports = ref(false)
+const replaceUpgrades = ref(false)
 const qualityProfiles = ref<Schemas['QualityProfile'][]>([])
 const error = ref('')
 const saving = ref(false)
@@ -30,6 +32,8 @@ watch(confirming, async (shown) => {
 const addsFiles = computed(
   () => !!props.library && ((storage.value === 'media' && props.library.artwork_storage !== 'media') || (writeNfo.value && !props.library.write_nfo)),
 )
+const removesFiles = computed(() => !!props.library && replaceUpgrades.value && !props.library.replace_upgrades)
+const downloads = computed(() => kind.value === 'movies' || kind.value === 'shows')
 
 // Immediate: the edit dialog is mounted already open.
 watch(open, (isOpen) => {
@@ -41,6 +45,8 @@ watch(open, (isOpen) => {
   quality.value = props.library ? (props.library.artwork_quality ?? null) : 85
   writeNfo.value = props.library?.write_nfo ?? false
   qualityProfile.value = props.library?.quality_profile_id ?? null
+  renameImports.value = props.library?.rename_imports ?? false
+  replaceUpgrades.value = props.library?.replace_upgrades ?? false
   if (props.library) unwrap(api.GET('/api/v1/quality-profiles')).then((p) => (qualityProfiles.value = p))
   error.value = ''
   confirming.value = false
@@ -51,7 +57,7 @@ async function save() {
     error.value = 'Choose at least one folder.'
     return
   }
-  if (addsFiles.value && !confirming.value) {
+  if ((addsFiles.value || removesFiles.value) && !confirming.value) {
     confirming.value = true
     return
   }
@@ -70,6 +76,8 @@ async function save() {
               artwork_quality: quality.value,
               write_nfo: writeNfo.value,
               quality_profile_id: qualityProfile.value ?? undefined,
+              rename_imports: renameImports.value,
+              replace_upgrades: replaceUpgrades.value,
             },
           }),
         )
@@ -96,22 +104,35 @@ async function save() {
       </DialogHeader>
       <form id="library-form" class="py-2" @submit.prevent="save">
         <LibraryFields v-model:kind="kind" v-model:name="name" v-model:folders="folders" :kind-locked="!!library" />
- <div v-if="library && qualityProfiles.length" class="mt-6 flex flex-col gap-2 border-t pt-6">
-          <Label for="library-quality">Quality profile for new downloads</Label>
-          <select id="library-quality" v-model="qualityProfile" class="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm">
-            <option v-for="p in qualityProfiles" :key="p.id" :value="p.id">{{ p.name }}</option>
-          </select>
-        </div>
+        <fieldset v-if="library && downloads" class="mt-6 flex flex-col gap-4 border-t pt-6">
+          <legend class="sr-only">Downloads</legend>
+          <h3 class="font-semibold" aria-hidden="true">Downloads</h3>
+          <div v-if="qualityProfiles.length" class="flex flex-col gap-2">
+            <Label for="library-quality">Quality profile for new downloads</Label>
+            <select id="library-quality" v-model="qualityProfile" class="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm">
+              <option v-for="p in qualityProfiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+            </select>
+          </div>
+          <label class="flex cursor-pointer items-start gap-3">
+            <input v-model="renameImports" type="checkbox" class="mt-1 size-4 accent-[var(--primary)]" />
+            <span>Rename downloaded files<span class="block text-sm text-muted-foreground">Gives new downloads clean names, like “Breaking Bad - S01E02 - Cat’s in the Bag - HDTV 720p”. Files already here keep their names.</span></span>
+          </label>
+          <label class="flex cursor-pointer items-start gap-3">
+            <input v-model="replaceUpgrades" type="checkbox" class="mt-1 size-4 accent-[var(--primary)]" />
+            <span>Remove the older version after an upgrade<span class="block text-sm text-muted-foreground">Only versions Lithium downloaded itself, and only if nobody changed them. Your own files are always kept.</span></span>
+          </label>
+        </fieldset>
         <ArtworkFields v-if="library" v-model:storage="storage" v-model:quality="quality" v-model:write-nfo="writeNfo" class="mt-6" />
       </form>
       <div v-if="confirming" ref="confirmBox" class="flex flex-col gap-3 rounded-lg border border-warning/60 bg-surface-raised p-5" role="alert">
-        <p class="font-medium">Lithium will add files to these folders.</p>
+        <p class="font-medium">{{ addsFiles ? 'Lithium will add files to these folders.' : 'Lithium will remove older versions it downloaded.' }}</p>
         <p class="text-sm text-muted-foreground">
-          {{ [storage === 'media' ? 'Artwork such as poster.jpg and fanart.jpg' : '', writeNfo ? '.nfo files' : ''].filter(Boolean).join(' and ') }}, only where none exists.
+          <template v-if="addsFiles">{{ [storage === 'media' ? 'Artwork such as poster.jpg and fanart.jpg' : '', writeNfo ? '.nfo files' : ''].filter(Boolean).join(' and ') }}, only where none exists. </template>
+          <template v-if="removesFiles">When a better version of a movie or episode arrives, the older one Lithium downloaded is deleted. </template>
           Lithium never changes or removes files it didn’t add, or files you edited.
         </p>
         <div class="flex gap-2">
-          <Button type="submit" form="library-form">Yes, add files</Button>
+          <Button type="submit" form="library-form">{{ addsFiles ? 'Yes, add files' : 'Yes, remove older versions' }}</Button>
           <Button variant="ghost" @click="confirming = false">Not now</Button>
         </div>
       </div>
