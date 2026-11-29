@@ -2064,7 +2064,7 @@ export interface components {
             needs_setup: boolean;
         };
         /** @enum {string} */
-        Status: "missing" | "downloading" | "available" | "upgradable";
+        Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
         /**
          * @description Which subtitles the player shows when a file opens.
          * @enum {string}
@@ -2108,7 +2108,7 @@ export interface components {
             quality?: string | null;
             /** Format: int64 */
             season?: number | null;
-            status: components["schemas"]["Status"];
+            status: components["schemas"]["WantedStatus"];
             title?: string | null;
         };
         TestResult: {
@@ -2290,11 +2290,13 @@ export interface components {
              */
             quality_profile_id?: number | null;
             /** @description The movie's status; for a show, the most pressing among aired, monitored episodes. */
-            status: components["schemas"]["Status"];
+            status: components["schemas"]["WantedStatus"];
             title: string;
             /** Format: int64 */
             year?: number | null;
         };
+        /** @enum {string} */
+        WantedStatus: "missing" | "downloading" | "available" | "upgradable";
     };
     responses: never;
     parameters: never;

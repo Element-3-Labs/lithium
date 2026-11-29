@@ -172,3 +172,17 @@ describe('download formatting', () => {
     expect(formatEta(null)).toBe('')
   })
 })
+
+import { episodeCode, providerImage } from '~/utils/wanted'
+
+describe('wanted helpers', () => {
+  it('shrinks TMDB images and leaves others alone', () => {
+    expect(providerImage('https://image.tmdb.org/t/p/original/a.jpg')).toBe('https://image.tmdb.org/t/p/w342/a.jpg')
+    expect(providerImage('https://static.tvmaze.com/a.jpg')).toBe('https://static.tvmaze.com/a.jpg')
+    expect(providerImage(null)).toBeUndefined()
+  })
+  it('formats episode codes', () => {
+    expect(episodeCode(1, 2)).toBe('S01E02')
+    expect(episodeCode(3)).toBe('Season 3')
+  })
+})

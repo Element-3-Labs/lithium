@@ -30,6 +30,7 @@ const PACK_FROM: usize = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
+#[schema(as = WantedStatus)]
 pub enum Status {
     /// Not in the library.
     Missing,

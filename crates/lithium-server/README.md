@@ -161,6 +161,28 @@ A profile says what to grab, and is set in Settings → Quality or `/api/v1/qual
 
 Three defaults ship: "Any HD", "1080p" and "4K". Each library has a default profile (`quality_profile_id`), and a profile in use can't be removed. `GET /api/v1/releases/search?profile=<id>` returns each release's decision, accepted or rejected with plain reasons, best first.
 
+## Wanted movies and shows
+
+Add what you want, and Lithium finds and downloads it (Wanted page, `/api/v1/wanted`):
+- Find titles with `GET /api/v1/discover/search?kind=movie|show&q=`: movies from TMDB (needs the TMDB key), shows from TVmaze.
+- `POST /api/v1/wanted` adds one to a library.
+  - Shows get every episode (`monitor: all`), only new ones (`future`), or none; each episode can be toggled.
+  - Specials are only fetched when ticked by hand.
+- Each movie and episode is *missing*, *downloading*, *available* or *upgradable*:
+  - this comes from your library, matching items by TMDB or TVmaze id;
+  - the file's quality is read from its name;
+  - upgradable means it is in the library below the profile's cutoff;
+  - a file whose name doesn't tell its quality counts as available, so it is never replaced blindly.
+- Lithium searches:
+  - when a title is added;
+  - on demand (`POST /api/v1/wanted/{id}/search`, `POST /api/v1/wanted/search`);
+  - every 15 minutes in each indexer's recent releases.
+- It grabs the best release the quality profile accepts whose name matches the title (and year, or season and episode).
+  - It never grabs a release twice, even one you removed.
+  - It takes a season pack only when every aired episode of that season is missing.
+- `GET /api/v1/wanted/{id}/releases` lists releases with the profile's decision. Grab one with `POST /api/v1/downloads` and `wanted_id` (plus `season` and `episodes`).
+- Removing a title from the list never deletes files or downloads.
+
 ## Downloads
 
 Lithium has a built-in torrent client (librqbit). Usenet releases are refused until an external download client can be configured.
