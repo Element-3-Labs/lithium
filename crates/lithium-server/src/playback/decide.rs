@@ -40,6 +40,42 @@ pub struct PlaybackRequest {
     pub start: Option<f64>,
     /// Bitrate cap in bits per second (quality on request); original quality when absent.
     pub max_bitrate: Option<i64>,
+    /// The user's preferred audio language (ISO 639-2), set by the server from the account.
+    #[serde(skip)]
+    pub preferred_audio_language: Option<String>,
+}
+
+/// ISO 639-2 bibliographic and terminology codes of the same language.
+const LANGUAGE_SYNONYMS: [(&str, &str); 20] = [
+    ("alb", "sqi"),
+    ("arm", "hye"),
+    ("baq", "eus"),
+    ("bur", "mya"),
+    ("chi", "zho"),
+    ("cze", "ces"),
+    ("dut", "nld"),
+    ("fre", "fra"),
+    ("geo", "kat"),
+    ("ger", "deu"),
+    ("gre", "ell"),
+    ("ice", "isl"),
+    ("mac", "mkd"),
+    ("mao", "mri"),
+    ("may", "msa"),
+    ("per", "fas"),
+    ("rum", "ron"),
+    ("slo", "slk"),
+    ("tib", "bod"),
+    ("wel", "cym"),
+];
+
+/// Whether two ISO 639-2 codes name the same language (`fre` = `fra`).
+pub fn same_language(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b)
+        || LANGUAGE_SYNONYMS.iter().any(|(x, y)| {
+            (a.eq_ignore_ascii_case(x) && b.eq_ignore_ascii_case(y))
+                || (a.eq_ignore_ascii_case(y) && b.eq_ignore_ascii_case(x))
+        })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
@@ -152,9 +188,20 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         return Err("This file has no audio or video to play.".into());
     }
     let default_audio = info.audio.iter().find(|a| a.default).or(info.audio.first());
+    let preferred_audio = request
+        .preferred_audio_language
+        .as_deref()
+        .and_then(|wanted| {
+            info.audio.iter().find(|a| {
+                a.language
+                    .as_deref()
+                    .is_some_and(|l| same_language(l, wanted))
+            })
+        });
     let audio = request
         .audio_stream
         .and_then(|index| info.audio.iter().find(|a| a.index == index))
+        .or(preferred_audio)
         .or(default_audio);
     let burn = request
         .subtitle_stream
@@ -548,6 +595,31 @@ mod tests {
             "{:?}",
             d.video
         );
+    }
+
+    #[test]
+    fn preferred_audio_language_picks_the_track_unless_one_is_chosen() {
+        let mut english = audio(1, "aac", 2, true);
+        english.language = Some("eng".into());
+        let mut french = audio(2, "aac", 2, false);
+        french.language = Some("fra".into());
+        let file = info(
+            "mp4",
+            Some(video("h264", 1080, false)),
+            vec![english, french],
+        );
+        let chosen = |req: &PlaybackRequest| decide(&file, req).unwrap().audio.map(|(i, _)| i);
+
+        let mut req = request(chrome());
+        assert_eq!(chosen(&req), Some(1));
+        req.preferred_audio_language = Some("fre".into());
+        assert_eq!(chosen(&req), Some(2), "fre and fra are the same language");
+        req.audio_stream = Some(1);
+        assert_eq!(chosen(&req), Some(1), "an explicit track wins");
+        req.audio_stream = None;
+        req.preferred_audio_language = Some("jpn".into());
+        assert_eq!(chosen(&req), Some(1), "falls back to the default track");
+        assert!(same_language("GER", "deu") && !same_language("eng", "fre"));
     }
 
     #[test]

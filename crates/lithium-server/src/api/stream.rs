@@ -82,8 +82,9 @@ pub async fn start(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
-    ApiJson(request): ApiJson<PlaybackRequest>,
+    ApiJson(mut request): ApiJson<PlaybackRequest>,
 ) -> Result<Json<PlaybackSession>, ApiError> {
+    request.preferred_audio_language = current.user.audio_language.clone();
     let file = visible_file(&state, &current, id).await?;
     if !tokio::fs::try_exists(&file.path).await.unwrap_or(false) {
         state.scanner.request(file.library_id);

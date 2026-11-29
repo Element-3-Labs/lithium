@@ -4,7 +4,7 @@
 
 - [x] 1.1 Migration, `User` fields, email and language validation, PATCH me/users; tests
 - [x] 1.2 Avatars (upload, read with caching, delete, admin routes); tests
-- [ ] 1.3 Preferred audio language in the playback decision; tests
+- [x] 1.3 Preferred audio language in the playback decision; tests
 - [ ] 1.5 Per-user library access: `GET/PUT /api/v1/users/{id}/libraries`; tests
 - [ ] 1.4 PIN (set/remove with password, admin set), `/profiles`, `/auth/switch`; tests
 
