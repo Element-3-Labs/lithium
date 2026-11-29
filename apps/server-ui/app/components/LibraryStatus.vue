@@ -17,6 +17,8 @@ const status = computed(() => {
   }
   if (library.last_scan_error) return { tone: 'text-danger', text: 'A folder can’t be reached. Its items are kept.' }
   if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
+  if (library.stats.artwork_moving > 0)
+    return { tone: 'text-info', text: `Moving artwork · ${library.stats.artwork_moving.toLocaleString('en-US')} left` }
   if (library.stats.metadata_refreshing > 0)
     return { tone: 'text-info', text: `Refreshing info · ${library.stats.metadata_refreshing.toLocaleString('en-US')} left` }
   if (library.stats.item_count === 0) return { tone: 'text-muted-foreground', text: 'No media found in its folders yet.' }

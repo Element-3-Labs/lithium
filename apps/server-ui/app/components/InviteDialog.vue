@@ -22,6 +22,7 @@ const durations = [
   { days: 30, label: '30 days' },
 ]
 
+// Immediate: the dialog can be mounted already open.
 watch(open, async (isOpen) => {
   if (!isOpen) return
   if (!loaded.value) await refresh()
@@ -29,7 +30,7 @@ watch(open, async (isOpen) => {
   link.value = ''
   error.value = ''
   copied.value = false
-})
+}, { immediate: true })
 
 async function create() {
   saving.value = true

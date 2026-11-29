@@ -10,6 +10,7 @@ const users = ref<Schemas['User'][]>([])
 const granted = ref<Set<number>>(new Set())
 const saving = ref(false)
 
+// Immediate: the dialog can be mounted already open.
 watch(open, async (isOpen) => {
   if (!isOpen) return
   const [all, access] = await Promise.all([
@@ -18,7 +19,7 @@ watch(open, async (isOpen) => {
   ])
   users.value = all.filter((u) => u.role === 'user')
   granted.value = new Set(access.user_ids)
-})
+}, { immediate: true })
 
 function toggle(id: number, on: boolean) {
   const next = new Set(granted.value)

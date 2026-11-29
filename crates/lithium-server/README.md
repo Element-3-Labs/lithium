@@ -103,6 +103,21 @@ Artwork and info kept next to the media are read at every scan and always win ov
   - Items no provider knows keep the NFO's info (`metadata_status` `local`), even without a TMDB key.
   - Editing a file is picked up at the next scan.
 
+## Where artwork is kept
+
+Each library chooses, with `PATCH /api/v1/libraries/{id}` or the library's Edit dialog in the web UI:
+
+- **`artwork_storage`:**
+  - `cache` (default): the server's data folder.
+  - `media`: next to the media, as `poster.jpg`, `fanart.jpg`, `seasonNN-poster.jpg`, `<name>-thumb.jpg` and `cover.jpg`. Only written where no file exists.
+  - `none`: fetched from the provider when shown, kept in a 200 MB memory cache.
+- **`artwork_quality`:** 40–100, default 85. Stored artwork is re-encoded as JPEG and capped at 1000 px wide for posters and covers, 1920 px for backdrops and 960 px for thumbs. A TMDB poster drops from 1–3 MB to about 200 KB with no visible difference. `null` keeps the originals.
+- **`write_nfo`:** writes Kodi `.nfo` files where none exists.
+
+Changing a setting moves existing artwork in the background ("Moving artwork · N left", `artwork.progress` events). It resumes after a restart, reuses copies when they are good enough, and downloads originals again otherwise. Choosing `media` or `write_nfo` first checks that every folder is writable (`400` otherwise).
+
+**Your files are safe.** Every file Lithium writes into a library folder is recorded with its hash. Only those files, and only while unchanged, are ever replaced or removed. A written file you edit becomes yours. Deleting a library with `?remove_written_files=true` removes Lithium's unchanged files too.
+
 ## Details, cast and scores
 
 For matched movies and shows the metadata agent also fetches runtime, tagline, studios or networks, scores, and cast and crew:

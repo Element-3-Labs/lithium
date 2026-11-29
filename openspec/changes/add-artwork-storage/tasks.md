@@ -7,4 +7,4 @@
 
 ## 2. UI, docs and checks
 
-- [ ] 2.1 LibraryDialog "Artwork and info" with confirmation; status "Moving artwork"; README; all checks; e2e
+- [x] 2.1 LibraryDialog "Artwork and info" with confirmation; status "Moving artwork"; README; all checks; e2e

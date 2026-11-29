@@ -14,6 +14,7 @@ const sharing = ref<Schemas['Library'] | null>(null)
 const removing = ref<Schemas['Library'] | null>(null)
 const editOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) })
 const shareOpen = computed({ get: () => !!sharing.value, set: (v) => !v && (sharing.value = null) })
+const removeWritten = ref(false)
 const removeOpen = computed({ get: () => !!removing.value, set: (v) => !v && (removing.value = null) })
 
 async function rescan(library: Schemas['Library']) {
@@ -41,7 +42,8 @@ async function remove() {
   const library = removing.value
   if (!library) return
   try {
-    await unwrap(api.DELETE('/api/v1/libraries/{id}', { params: { path: { id: library.id } } }))
+    await unwrap(api.DELETE('/api/v1/libraries/{id}', { params: { path: { id: library.id }, query: { remove_written_files: removeWritten.value } } }))
+    removeWritten.value = false
     toast.success(`${library.name} removed. Your files are untouched.`)
     await refresh()
   } catch (e) {
@@ -108,6 +110,10 @@ async function remove() {
             Lithium stops showing this library and forgets its watch history. Your files on disk are not touched.
           </AlertDialogDescription>
         </AlertDialogHeader>
+        <label v-if="removing && (removing.artwork_storage === 'media' || removing.write_nfo)" class="flex cursor-pointer items-start gap-3 text-sm">
+          <input v-model="removeWritten" type="checkbox" class="mt-0.5 size-4 accent-[var(--primary)]" />
+          <span>Also remove the artwork and .nfo files Lithium added to its folders <span class="text-muted-foreground">(files you changed are kept)</span></span>
+        </label>
         <AlertDialogFooter>
           <AlertDialogCancel>Keep it</AlertDialogCancel>
           <AlertDialogAction class="bg-danger text-destructive-foreground hover:bg-danger/90" @click="remove">Remove library</AlertDialogAction>

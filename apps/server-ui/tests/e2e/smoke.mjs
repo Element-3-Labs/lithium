@@ -293,6 +293,37 @@ if ((await refreshed).status() !== 202) throw new Error('library refresh was not
 await page.getByText(/Refreshing info for/).waitFor()
 await page.screenshot({ path: `${out}/library-refresh.png` })
 
+step('who can see a library lists the household')
+await page.goto(`${base}/libraries`)
+await page.getByRole('button', { name: 'Options for Movies' }).click()
+await page.getByRole('menuitem', { name: 'Who can see it' }).click()
+await page.getByRole('dialog').getByText('Sam').waitFor()
+await page.keyboard.press('Escape')
+
+step('artwork storage: next to the media, then back to the server')
+const { existsSync } = await import('node:fs')
+const showPoster = `${media}/tv/Breaking Bad/poster.jpg`
+const moveArtwork = async (choice, confirm) => {
+  await page.goto(`${base}/libraries`)
+  await page.getByRole('button', { name: 'Options for TV Shows' }).click()
+  await page.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByText(choice).click()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  if (confirm) {
+    await dialog.getByText('Lithium will add files to these folders.').waitFor()
+    await page.screenshot({ path: `${out}/artwork-confirm.png` })
+    await dialog.getByRole('button', { name: 'Yes, add files' }).click()
+  }
+  await dialog.waitFor({ state: 'hidden' })
+}
+await moveArtwork('Save next to your media files', true)
+for (let i = 0; i < 100 && !existsSync(showPoster); i++) await page.waitForTimeout(200)
+if (!existsSync(showPoster)) throw new Error('poster.jpg was not written next to the show')
+await moveArtwork('Keep on this server', false)
+for (let i = 0; i < 100 && existsSync(showPoster); i++) await page.waitForTimeout(200)
+if (existsSync(showPoster)) throw new Error('the poster Lithium wrote was not removed')
+
 step('kids profile sees only rated movies')
 const movieId = await page.evaluate(async () => {
   const libraries = await (await fetch('/api/v1/libraries')).json()
