@@ -40,6 +40,7 @@ async function save(body: { tmdb_api_key?: string; language?: string }) {
         <Button type="submit" class="h-11" :disabled="!key.trim()">Save key</Button>
       </div>
       <Button v-if="settings?.tmdb_api_key_set" type="button" variant="ghost" class="self-start text-danger hover:text-danger" @click="save({ tmdb_api_key: '' })">Remove key</Button>
+      <p class="text-sm text-muted-foreground">The key also brings age ratings for movies and shows. Kids profiles only see rated titles, so without a key they see no movies or shows unless you rate them by hand.</p>
     </form>
     <form v-if="advanced" class="mt-10 flex flex-col gap-3 border-t pt-10" @submit.prevent="save({ language })">
       <Label for="metadata-language">Language for movie info</Label>

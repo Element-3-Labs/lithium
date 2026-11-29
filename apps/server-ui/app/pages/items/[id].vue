@@ -13,6 +13,7 @@ const children = ref<Schemas['Item'][]>([])
 const playing = ref<{ item: Schemas['ItemDetail']; fileId: number } | null>(null)
 const notFound = ref(false)
 const matchId = ref('')
+const rating = reactive({ content_rating: '', min_age: '' })
 /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
 const nextUp = ref<Schemas['Item'] | null>(null)
 
@@ -20,6 +21,7 @@ useHead({ title: () => `${item.value?.title ?? 'Item'} · Lithium` })
 useArtworkTheme(() => item.value?.colors)
 
 const playable = computed(() => !!item.value && ['movie', 'episode', 'track', 'video'].includes(item.value.kind))
+const ratable = computed(() => !!item.value && ['movie', 'show'].includes(item.value.kind))
 const matchable = computed(() => !!item.value && ['movie', 'show', 'artist', 'album'].includes(item.value.kind))
 const facts = computed(() => {
   const i = item.value
@@ -102,6 +104,24 @@ async function matchTo() {
   }
 }
 
+async function saveRating() {
+  try {
+    const body = { content_rating: rating.content_rating.trim(), min_age: rating.min_age === '' ? undefined : Number(rating.min_age) }
+    const updated = await unwrap(api.PUT('/api/v1/items/{id}/rating', { params: { path: { id: id.value } }, body }))
+    if (item.value) item.value = { ...item.value, ...updated }
+    Object.assign(rating, { content_rating: '', min_age: '' })
+    toast.success(`Rated ${updated.content_rating} (ages ${updated.min_age}+).`)
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+
+async function resetRating() {
+  const updated = await unwrap(api.DELETE('/api/v1/items/{id}/rating', { params: { path: { id: id.value } } }))
+  if (item.value) item.value = { ...item.value, ...updated }
+  toast('Using the provider’s rating again. It updates shortly.')
+}
+
 useEvents((event) => {
   if (event.type === 'metadata.updated' && item.value && event.data.library_id === item.value.library_id) load()
 })
@@ -121,7 +141,10 @@ useEvents((event) => {
       </div>
       <div class="flex flex-col gap-5">
         <h1 class="text-4xl font-semibold tracking-tight text-balance md:text-5xl">{{ item.title }}</h1>
-        <p v-if="facts.length" class="text-muted-foreground">{{ facts.join(' · ') }}</p>
+        <p v-if="facts.length || item.content_rating" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+          <span v-if="item.content_rating" class="rounded-sm border border-current px-1.5 text-sm leading-6" :title="item.min_age != null ? `Ages ${item.min_age} and up` : undefined">{{ item.content_rating }}</span>
+          <span v-if="facts.length">{{ facts.join(' · ') }}</span>
+        </p>
         <p v-if="item.overview" class="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{{ item.overview }}</p>
         <div class="flex flex-wrap gap-3 pt-2">
           <Button v-if="playable" size="lg" @click="play(item)"><Play class="fill-current" /> {{ resumeLabel }}</Button>
@@ -166,6 +189,10 @@ useEvents((event) => {
         </template>
         <dt class="text-muted-foreground">Metadata</dt>
         <dd>{{ item.metadata_status }}</dd>
+        <template v-if="ratable">
+          <dt class="text-muted-foreground">Rating</dt>
+          <dd>{{ item.content_rating ? `${item.content_rating} · ages ${item.min_age}+ · ${item.rating_source === 'manual' ? 'set by hand' : 'from TMDB'}` : 'Unrated (hidden from kids profiles)' }}</dd>
+        </template>
         <template v-for="(value, provider) in item.external_ids" :key="provider">
           <dt class="text-muted-foreground">{{ provider }}</dt>
           <dd>{{ value }}</dd>
@@ -178,6 +205,18 @@ useEvents((event) => {
         </div>
         <Button type="submit" variant="secondary">Match to this id</Button>
         <Button type="button" variant="ghost" @click="refreshMetadata">Look it up again</Button>
+      </form>
+      <form v-if="isAdmin && ratable" class="flex flex-wrap items-end gap-3" @submit.prevent="saveRating">
+        <div class="flex flex-col gap-2">
+          <Label for="rating">Rating</Label>
+          <Input id="rating" v-model="rating.content_rating" required maxlength="20" placeholder="PG-13, 12, TV-Y7…" class="h-10 w-48" />
+        </div>
+        <div class="flex flex-col gap-2">
+          <Label for="rating-age">Ages <span class="font-normal text-muted-foreground">(if not standard)</span></Label>
+          <Input id="rating-age" v-model="rating.min_age" type="number" min="0" max="21" class="h-10 w-28" />
+        </div>
+        <Button type="submit" variant="secondary">Set rating</Button>
+        <Button v-if="item.rating_source === 'manual'" type="button" variant="ghost" @click="resetRating">Use TMDB’s rating</Button>
       </form>
     </section>
 

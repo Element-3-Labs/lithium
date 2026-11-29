@@ -207,7 +207,8 @@ A **source** is a place media is read from or written to:
 - Local accounts (owner, admin, user) and friend accounts (remote, via invite). Every account has a global `uid`; a person is identified across servers by (home server key, uid). See [architecture/federation.md](architecture/federation.md).
 - Invite links: single use, expiring, carrying a role and library grants. Household members create a local account from the link; friends on another Lithium server redeem it from their own server (M5).
 - Per user: profile photo, optional email, watched state, resume position, ratings, watchlist, continue watching, Advanced toggle, audio and subtitle language preferences.
-- Permissions: library access (per library), can download/request, can manage, max content rating (parental), max remote bitrate.
+- Permissions: library access (per library or per person), can download/request, can manage, max content rating (kids profiles: titles above the age, or unrated, are hidden on every path), max remote bitrate.
+- Content ratings come from TMDB (movies, and shows by TVDB/IMDb id) or are set by hand by an admin.
 - Profile switching on shared devices: people with a PIN (and kids profiles) appear on a "Who's watching?" screen; switching replaces the device session.
 
 ### FR-16 Enhance existing media [v1]

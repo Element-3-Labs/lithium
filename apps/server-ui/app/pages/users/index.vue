@@ -82,6 +82,7 @@ async function remove() {
             {{ roleLabel[user.role] }} · <template v-if="user.kind === 'remote'">from {{ user.home_name }}</template><template v-else>signs in as {{ user.username }}</template>
             <template v-if="user.email"> · {{ user.email }}</template>
             <template v-if="user.has_pin"> · has a PIN</template>
+            <template v-if="user.max_age != null"> · kids profile, up to {{ user.max_age }}</template>
           </p>
         </div>
         <div class="flex gap-2">

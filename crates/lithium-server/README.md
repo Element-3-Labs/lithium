@@ -82,7 +82,12 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Profiles:** `PATCH /api/v1/me` (or `/api/v1/users/{id}` for admins) sets `email` (optional, unique, stored only), `audio_language` (ISO 639-2; the server plays that track when the client names none), `subtitle_mode` (`off`, `forced`, `always`) and `subtitle_language`. An empty string clears a field. A photo is sent as the raw body of `PUT /api/v1/me/avatar` (JPEG, PNG or WebP, up to 10 MB); the server stores a 512 px square JPEG in the database and returns its versioned `avatar_url` with the user.
 - **Roles and library access:** admins see every library and manage the server; `user` accounts see the libraries granted to them, set per library (`/api/v1/libraries/{id}/access`) or per person (`GET, PUT /api/v1/users/{id}/libraries`).
 - **Shared screens:** with a PIN (`PUT /api/v1/me/pin` with the password, or set by an admin), a person appears in `GET /api/v1/profiles`, and a signed-in device can switch to them with `POST /api/v1/auth/switch` and the PIN. The device's previous session ends. Wrong PINs are throttled like sign-ins. People without a PIN can only be reached by signing in.
+- **Kids profiles:** admins give a `user` account a `max_age` (0 to 21) with `PATCH /api/v1/users/{id}`. In movies and shows libraries, that account then sees only titles rated at or below it, everywhere (lists, details, images, files, playback, continue watching, library cards); unrated titles are hidden. Seasons and episodes follow their show; music and other libraries follow library access only. Kids profiles appear on the profile switcher without a PIN.
 - **Invites:** `POST /api/v1/invites` (admins) with a role, `library_ids` and `expires_in_days` (1–30, default 7) returns a single-use `code` once. The person opens `/join/<code>` in the web UI, or calls `POST /api/v1/join/{code}` with a username, display name and password, and is signed in with those grants. `GET /api/v1/invites` lists pending invites; `DELETE /api/v1/invites/{id}` revokes one.
+
+## Content ratings
+
+With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.
 
 ## Server identity and public name
 
@@ -196,6 +201,7 @@ While running, the server advertises itself over mDNS as `_lithium._tcp` with TX
 | `PUT, DELETE /api/v1/me/avatar`, `/api/v1/users/{id}/avatar` | Profile photos (any signed-in user reads; admins manage others'). |
 | `PUT, DELETE /api/v1/me/pin`, `GET /api/v1/profiles`, `POST /api/v1/auth/switch` | Profile PIN and switching on shared screens. |
 | `GET, PUT /api/v1/users/{id}/libraries` | Libraries a person can see (admins). |
+| `PUT, DELETE /api/v1/items/{id}/rating` | Set a content rating by hand, or go back to the provider's (admins). |
 | `/api/v1/invites`, `/api/v1/invites/{id}` | Create, list and revoke invite links (admins). |
 | `GET, POST /api/v1/join/{code}` | What an invite offers; accept it and create the account. Public. |
 | `GET, PUT /api/v1/settings/server`, `POST .../verify` | Server name and public name (admins). |

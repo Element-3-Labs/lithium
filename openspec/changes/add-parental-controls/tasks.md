@@ -7,4 +7,4 @@
 
 ## 2. Web UI and docs
 
-- [ ] 2.1 Kids profile choice, rating badge and manual rating dialog, TMDB note; e2e; README, PRD; all checks
+- [x] 2.1 Kids profile choice, rating badge and manual rating dialog, TMDB note; e2e; README, PRD; all checks
