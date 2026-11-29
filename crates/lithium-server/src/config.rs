@@ -1,0 +1,220 @@
+//! Configuration: defaults < TOML file < `LITHIUM_*` env < CLI flags.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, Result, anyhow};
+use clap::{Parser, ValueEnum};
+use serde::Deserialize;
+
+pub const DEFAULT_PORT: u16 = 8730;
+pub const CONFIG_FILE_NAME: &str = "lithium.toml";
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum LogFormat {
+    #[default]
+    Pretty,
+    Json,
+}
+
+/// Command-line flags. Each one can also come from its `LITHIUM_*` variable.
+#[derive(Debug, Default, Parser)]
+#[command(name = "lithium-server", version, about = "Lithium media server")]
+pub struct Cli {
+    /// Config file [default: <data dir>/lithium.toml, optional]
+    #[arg(long, env = "LITHIUM_CONFIG")]
+    pub config: Option<PathBuf>,
+    /// Data directory (database, config)
+    #[arg(long, env = "LITHIUM_DATA_DIR")]
+    pub data_dir: Option<PathBuf>,
+    /// Address to listen on [default: 0.0.0.0]
+    #[arg(long, env = "LITHIUM_HOST")]
+    pub host: Option<IpAddr>,
+    /// Port to listen on [default: 8730]
+    #[arg(long, env = "LITHIUM_PORT")]
+    pub port: Option<u16>,
+    /// Directory containing the web UI build
+    #[arg(long, env = "LITHIUM_UI_DIR")]
+    pub ui_dir: Option<PathBuf>,
+    /// Log filter, e.g. `info` or `lithium_server=debug` [default: info]
+    #[arg(long, env = "LITHIUM_LOG")]
+    pub log: Option<String>,
+    /// Log format [default: pretty]
+    #[arg(long, env = "LITHIUM_LOG_FORMAT", value_enum)]
+    pub log_format: Option<LogFormat>,
+}
+
+/// Settings accepted in the TOML file.
+#[derive(Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FileConfig {
+    data_dir: Option<PathBuf>,
+    host: Option<IpAddr>,
+    port: Option<u16>,
+    ui_dir: Option<PathBuf>,
+    log: Option<String>,
+    log_format: Option<LogFormat>,
+}
+
+/// Resolved configuration.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Config {
+    pub data_dir: PathBuf,
+    pub host: IpAddr,
+    pub port: u16,
+    pub ui_dir: Option<PathBuf>,
+    pub log: String,
+    pub log_format: LogFormat,
+}
+
+impl Config {
+    /// Resolves the configuration from flags/env and the optional config file.
+    pub fn load(cli: Cli) -> Result<Self> {
+        let base_dir = match &cli.data_dir {
+            Some(dir) => dir.clone(),
+            None => default_data_dir()?,
+        };
+        let file = match &cli.config {
+            Some(path) => read_file(path)?,
+            None => {
+                let path = base_dir.join(CONFIG_FILE_NAME);
+                if path.exists() {
+                    read_file(&path)?
+                } else {
+                    FileConfig::default()
+                }
+            }
+        };
+        Ok(Self {
+            data_dir: cli.data_dir.or(file.data_dir).unwrap_or(base_dir),
+            host: cli
+                .host
+                .or(file.host)
+                .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
+            port: cli.port.or(file.port).unwrap_or(DEFAULT_PORT),
+            ui_dir: cli.ui_dir.or(file.ui_dir),
+            log: cli.log.or(file.log).unwrap_or_else(|| "info".into()),
+            log_format: cli.log_format.or(file.log_format).unwrap_or_default(),
+        })
+    }
+}
+
+fn read_file(path: &Path) -> Result<FileConfig> {
+    let text = std::fs::read_to_string(path)
+        .with_context(|| format!("cannot read config file {}", path.display()))?;
+    toml::from_str(&text).map_err(|e| anyhow!("invalid config file {}: {e}", path.display()))
+}
+
+/// Per-OS data directory: `~/Library/Application Support/Lithium` (macOS),
+/// `$XDG_DATA_HOME/lithium` (Linux), `%APPDATA%\Lithium` (Windows).
+pub fn default_data_dir() -> Result<PathBuf> {
+    let name = if cfg!(any(target_os = "macos", windows)) {
+        "Lithium"
+    } else {
+        "lithium"
+    };
+    dirs::data_dir().map(|dir| dir.join(name)).ok_or_else(|| {
+        anyhow!("cannot determine a data directory; set --data-dir or LITHIUM_DATA_DIR")
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dir_with_config(toml: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(CONFIG_FILE_NAME), toml).unwrap();
+        dir
+    }
+
+    fn cli_in(dir: &Path) -> Cli {
+        Cli {
+            data_dir: Some(dir.to_path_buf()),
+            ..Cli::default()
+        }
+    }
+
+    #[test]
+    fn defaults_without_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config::load(cli_in(dir.path())).unwrap();
+        assert_eq!(config.host, IpAddr::V4(Ipv4Addr::UNSPECIFIED));
+        assert_eq!(config.port, DEFAULT_PORT);
+        assert_eq!(config.data_dir, dir.path());
+        assert_eq!(config.ui_dir, None);
+        assert_eq!(config.log, "info");
+        assert_eq!(config.log_format, LogFormat::Pretty);
+    }
+
+    #[test]
+    fn default_data_dir_is_per_os() {
+        let dir = default_data_dir().unwrap();
+        let name = dir.file_name().unwrap().to_str().unwrap();
+        assert_eq!(name.to_lowercase(), "lithium");
+    }
+
+    #[test]
+    fn file_overrides_defaults() {
+        let dir = dir_with_config("port = 9000\nlog_format = \"json\"\n");
+        let config = Config::load(cli_in(dir.path())).unwrap();
+        assert_eq!(config.port, 9000);
+        assert_eq!(config.log_format, LogFormat::Json);
+    }
+
+    #[test]
+    fn env_or_flag_overrides_file() {
+        let dir = dir_with_config("port = 9000\n");
+        let cli = Cli {
+            port: Some(9100),
+            ..cli_in(dir.path())
+        };
+        assert_eq!(Config::load(cli).unwrap().port, 9100);
+    }
+
+    #[test]
+    fn flag_overrides_env() {
+        // The only test that touches the process environment.
+        // SAFETY: no other test reads or writes LITHIUM_PORT.
+        unsafe { std::env::set_var("LITHIUM_PORT", "9100") };
+        let from_env = Cli::try_parse_from(["lithium-server"]).unwrap();
+        let from_flag = Cli::try_parse_from(["lithium-server", "--port", "9200"]).unwrap();
+        unsafe { std::env::remove_var("LITHIUM_PORT") };
+        assert_eq!(from_env.port, Some(9100));
+        assert_eq!(from_flag.port, Some(9200));
+    }
+
+    #[test]
+    fn explicit_config_path_must_exist() {
+        let dir = tempfile::tempdir().unwrap();
+        let cli = Cli {
+            config: Some(dir.path().join("missing.toml")),
+            ..cli_in(dir.path())
+        };
+        let err = format!("{:#}", Config::load(cli).unwrap_err());
+        assert!(err.contains("missing.toml"), "{err}");
+    }
+
+    #[test]
+    fn invalid_toml_names_the_file() {
+        let dir = dir_with_config("port = \n");
+        let err = format!("{:#}", Config::load(cli_in(dir.path())).unwrap_err());
+        assert!(err.contains(CONFIG_FILE_NAME), "{err}");
+        assert!(err.contains("line 1"), "{err}");
+    }
+
+    #[test]
+    fn unknown_key_is_rejected() {
+        let dir = dir_with_config("prot = 9000\n");
+        let err = format!("{:#}", Config::load(cli_in(dir.path())).unwrap_err());
+        assert!(err.contains("prot"), "{err}");
+    }
+
+    #[test]
+    fn wrong_type_is_rejected() {
+        let dir = dir_with_config("port = \"high\"\n");
+        let err = format!("{:#}", Config::load(cli_in(dir.path())).unwrap_err());
+        assert!(err.contains("port"), "{err}");
+    }
+}

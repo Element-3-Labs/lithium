@@ -7,8 +7,8 @@
 
 ## 2. Configuration and startup
 
-- [ ] 2.1 Split the crate into `lib.rs` + `main.rs`, add dependencies (tokio, axum, clap, serde, toml, dirs, anyhow, thiserror, tracing, tracing-subscriber); verify `cargo build` passes and `lithium-server --version` prints the version
-- [ ] 2.2 Implement `config.rs` (defaults, optional TOML with unknown-key rejection, `LITHIUM_*` env, flags, precedence per design D2) with unit tests covering defaults, file < env < flag, missing file, invalid TOML and unknown key; verify `cargo test config` passes
+- [x] 2.1 Split the crate into `lib.rs` + `main.rs`, add dependencies (tokio, axum, clap, serde, toml, dirs, anyhow, thiserror, tracing, tracing-subscriber); verify `cargo build` passes and `lithium-server --version` prints the version
+- [x] 2.2 Implement `config.rs` (defaults, optional TOML with unknown-key rejection, `LITHIUM_*` env, flags, precedence per design D2) with unit tests covering defaults, file < env < flag, missing file, invalid TOML and unknown key; verify `cargo test config` passes
 - [ ] 2.3 Implement logging setup (pretty/json, env filter) and the HTTP request trace layer; verify manually that `LITHIUM_LOG_FORMAT=json` produces one JSON object per line including a request line
 - [ ] 2.4 Implement `run()` with bind errors and data-dir errors reported clearly (non-zero exit), and graceful shutdown with a 10 s drain; verify with an integration test that a port already in use returns an error naming the address, and manually that Ctrl+C exits with status 0
 
