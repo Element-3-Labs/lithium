@@ -59,3 +59,15 @@ export function formatScore(score: { source: string; value: number; max: number 
   if (score.max === 100) return { source, value: String(Math.round(score.value)) }
   return { source, value: score.value.toFixed(1) }
 }
+
+/** 1_572_864 → "1.5 MB/s"; 0 → "" */
+export function formatSpeed(bytesPerSecond: number): string {
+  return bytesPerSecond > 0 ? `${formatBytes(bytesPerSecond)}/s` : ''
+}
+
+/** 4000 → "1 h 7 min left"; 90 → "2 min left" */
+export function formatEta(seconds: number | null | undefined): string {
+  if (seconds == null) return ''
+  const minutes = Math.max(1, Math.round(seconds / 60))
+  return `${formatRuntime(minutes)} left`
+}

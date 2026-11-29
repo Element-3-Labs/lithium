@@ -9,12 +9,12 @@ import { problemMessage } from '~/composables/useApi'
 describe('problemMessage', () => {
   it('prefers detail, then title', () => {
     expect(problemMessage(400, { title: 'Bad Request', detail: 'password must be 8 to 1024 characters' })).toBe(
-      'password must be 8 to 1024 characters',
+      'Password must be 8 to 1024 characters.',
     )
-    expect(problemMessage(404, { title: 'Not Found', status: 404 })).toBe('Not Found')
+    expect(problemMessage(404, { title: 'Not Found', status: 404 })).toBe('Not Found.')
   })
   it('handles plain text and unreachable servers', () => {
-    expect(problemMessage(422, 'Failed to deserialize')).toBe('Failed to deserialize')
+    expect(problemMessage(422, 'Failed to deserialize')).toBe('Failed to deserialize.')
     expect(problemMessage(0, null)).toBe('The server could not be reached.')
     expect(problemMessage(500, undefined)).toBe('Something went wrong (500).')
   })
@@ -158,5 +158,17 @@ describe('rich metadata formatting', () => {
     expect(formatScore({ source: 'imdb', value: 8, max: 10 })).toEqual({ source: 'IMDb', value: '8.0' })
     expect(formatScore({ source: 'rotten_tomatoes', value: 88, max: 100 })).toEqual({ source: 'Rotten Tomatoes', value: '88%' })
     expect(formatScore({ source: 'metacritic', value: 73, max: 100 })).toEqual({ source: 'Metacritic', value: '73' })
+  })
+})
+
+import { formatEta, formatSpeed } from '~/utils/format'
+
+describe('download formatting', () => {
+  it('formats speeds and time left', () => {
+    expect(formatSpeed(1_572_864)).toBe('1.5 MB/s')
+    expect(formatSpeed(0)).toBe('')
+    expect(formatEta(4000)).toBe('1 h 7 min left')
+    expect(formatEta(20)).toBe('1 min left')
+    expect(formatEta(null)).toBe('')
   })
 })

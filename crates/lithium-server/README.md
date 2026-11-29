@@ -161,6 +161,18 @@ A profile says what to grab, and is set in Settings → Quality or `/api/v1/qual
 
 Three defaults ship: "Any HD", "1080p" and "4K". Each library has a default profile (`quality_profile_id`), and a profile in use can't be removed. `GET /api/v1/releases/search?profile=<id>` returns each release's decision, accepted or rejected with plain reasons, best first.
 
+## Downloads
+
+Lithium has a built-in torrent client (librqbit). Usenet releases are refused until an external download client can be configured.
+- Grab a release from a search, paste a magnet or `.torrent` URL on the Downloads page, or `POST /api/v1/downloads` (`link`).
+- `GET /api/v1/downloads` lists downloads with progress, speeds, time left and share ratio; the `download.progress` and `download.completed` events keep pages live.
+- Pause, resume or remove with `POST /api/v1/downloads/{id}/pause|resume` and `DELETE /api/v1/downloads/{id}`. Files are kept unless `delete_files=true`.
+- Downloads survive restarts; queued magnets are re-added at startup.
+- Settings → Downloads (`/api/v1/settings/downloads`):
+  - the downloads folder (default `<data dir>/downloads`);
+  - when to stop sharing: a share ratio (default 1.0) and/or a number of minutes (0 means no limit);
+  - Advanced: the listening port (default 6881) and a network interface to bind to, for a VPN. If that interface is missing, the client stops rather than using another connection.
+
 ## Content ratings
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.

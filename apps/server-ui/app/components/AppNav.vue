@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Film, Folder, Home, LogOut, Music, Repeat, Settings, Tv, Users } from '@lucide/vue'
+import { Clapperboard, Download, Film, Folder, Home, LogOut, Music, Repeat, Settings, Tv, Users } from '@lucide/vue'
 
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -22,6 +22,7 @@ const links = computed(() => [
   ...(isAdmin.value
     ? [
         { to: '/libraries', label: 'Libraries', icon: Folder },
+        { to: '/downloads', label: 'Downloads', icon: Download },
         { to: '/users', label: 'Users', icon: Users },
       ]
     : []),

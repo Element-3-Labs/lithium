@@ -12,12 +12,14 @@ export class ApiError extends Error {
 
 /** The message to show for a failed response body (RFC 9457 problem details or plain text). */
 export function problemMessage(status: number, body: unknown): string {
+  // Server messages are lowercase fragments; shown alone they read as sentences.
+  const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1) + (/[.!?]$/.test(text) ? '' : '.')
   if (body && typeof body === 'object') {
     const problem = body as { detail?: unknown; title?: unknown }
-    if (typeof problem.detail === 'string' && problem.detail) return problem.detail
-    if (typeof problem.title === 'string' && problem.title) return problem.title
+    if (typeof problem.detail === 'string' && problem.detail) return sentence(problem.detail)
+    if (typeof problem.title === 'string' && problem.title) return sentence(problem.title)
   }
-  if (typeof body === 'string' && body.trim()) return body.trim()
+  if (typeof body === 'string' && body.trim()) return sentence(body.trim())
   return status === 0 ? 'The server could not be reached.' : `Something went wrong (${status}).`
 }
 
