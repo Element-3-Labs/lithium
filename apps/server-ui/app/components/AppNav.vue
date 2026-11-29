@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Clapperboard, Download, Film, Radar, Folder, Home, LogOut, Music, Repeat, Settings, Tv, Users } from '@lucide/vue'
+import { CalendarDays, Clapperboard, Download, Film, Radar, Folder, Home, LogOut, Music, Repeat, Settings, Tv, Users } from '@lucide/vue'
 
 defineProps<{ compact?: boolean }>()
 const emit = defineEmits<{ navigate: [] }>()
@@ -23,6 +23,7 @@ const links = computed(() => [
     ? [
         { to: '/libraries', label: 'Libraries', icon: Folder },
         { to: '/wanted', label: 'Wanted', icon: Radar },
+        { to: '/calendar', label: 'Calendar', icon: CalendarDays },
         { to: '/downloads', label: 'Downloads', icon: Download },
         { to: '/users', label: 'Users', icon: Users },
       ]

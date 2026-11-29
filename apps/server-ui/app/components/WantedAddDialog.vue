@@ -4,7 +4,7 @@ import { Film, Tv } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 /** Find a movie (TMDB) or show (TVmaze) and put it on the wanted list. */
-const props = defineProps<{ kind: 'movie' | 'show' }>()
+const props = defineProps<{ kind: 'movie' | 'show'; preset?: Schemas['Discovered'] | null }>()
 const open = defineModel<boolean>('open', { required: true })
 const emit = defineEmits<{ added: [entry: Schemas['WantedEntry']] }>()
 const api = useApi()
@@ -25,7 +25,7 @@ watch(open, async (isOpen) => {
   Object.assign(form, { library_id: null, monitor: 'all', search: true })
   query.value = ''
   results.value = null
-  chosen.value = null
+  chosen.value = props.preset ?? null
   error.value = ''
   if (!loaded.value) await refresh()
   form.library_id = fitting.value[0]?.id ?? null
@@ -122,7 +122,7 @@ async function add() {
 
       <p v-if="error" class="text-sm text-danger" role="alert">{{ error }}</p>
       <DialogFooter v-if="chosen">
-        <Button variant="ghost" @click="chosen = null">Back</Button>
+        <Button v-if="!preset" variant="ghost" @click="chosen = null">Back</Button>
         <Button type="submit" form="wanted-form" :disabled="saving || !fitting.length">Add {{ noun }}</Button>
       </DialogFooter>
     </DialogContent>

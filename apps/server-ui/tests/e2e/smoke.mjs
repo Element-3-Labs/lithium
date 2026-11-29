@@ -400,6 +400,13 @@ await page.goto(`${base}/settings/downloads`)
 await page.getByLabel('Downloads folder').waitFor()
 await page.screenshot({ path: `${out}/settings-downloads.png` })
 
+step('calendar')
+await page.goto(`${base}/calendar`)
+await page.getByText('Nothing this week.', { exact: false }).waitFor()
+await page.getByRole('link', { name: 'Next week' }).click()
+await page.waitForURL(/week=/)
+await page.screenshot({ path: `${out}/calendar.png` })
+
 step('subtitle settings')
 await page.goto(`${base}/settings/subtitles`)
 await page.getByLabel('OpenSubtitles API key').waitFor()

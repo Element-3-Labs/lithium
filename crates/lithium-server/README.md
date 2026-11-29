@@ -183,6 +183,20 @@ Add what you want, and Lithium finds and downloads it (Wanted page, `/api/v1/wan
 - `GET /api/v1/wanted/{id}/releases` lists releases with the profile's decision. Grab one with `POST /api/v1/downloads` and `wanted_id` (plus `season` and `episodes`).
 - Removing a title from the list never deletes files or downloads.
 
+## Calendar
+
+- **Mine** (`GET /api/v1/calendar?from=&to=`, up to 62 days) lists:
+  - wanted episodes on their air date;
+  - wanted movies on their cinema, digital and disc release dates (from TMDB, for your metadata language's country, else the earliest anywhere);
+  - each as *upcoming*, or for past dates *in your library*, *downloading* or *missing*.
+- **Discover** (`GET /api/v1/calendar/discover?kind=movie|show&from=&to=`, up to 14 days) lists:
+  - movies coming to cinemas or digital (TMDB, by popularity; needs the key);
+  - episodes airing on TV in your country and on streaming services (TVmaze), season premieres first;
+  - filters: `genre` and `network`;
+  - anything can be added to Wanted from there.
+
+  Results are cached for an hour.
+
 ## Importing downloads
 
 When a download for a wanted movie or episode finishes, Lithium adds it to the library:
