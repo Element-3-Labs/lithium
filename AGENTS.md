@@ -1,0 +1,33 @@
+# Lithium — agent and contributor guide
+
+Lithium is a self-hosted media platform: media server + *arr-style monitoring + embedded torrent engine, with one client app for TVs and desktops. The product source of truth is [docs/PRD.md](docs/PRD.md).
+
+## Layout
+- `crates/lithium-server` — Rust server (axum, tokio, sqlx/SQLite, librqbit, iroh, FFmpeg).
+- `apps/server-ui` — Nuxt 4 + shadcn-vue + Tailwind v4 web UI, served by the server as static files.
+- `apps/client` — Expo + react-native-tvos (tvOS, Android TV); react-native-web in Tauri 2 (desktop).
+- `packages/*` — shared TS (generated API client, design tokens).
+- `openspec/` — specs and change proposals.
+
+## Workflow
+1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
+2. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
+3. **Checks before committing**: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`, then `pnpm lint && pnpm typecheck && pnpm test` once the TS apps exist.
+
+## Code principles (ponytail)
+- Write the least code the task needs. No speculative abstractions, no unused options.
+- Never cut validation, error handling, security or accessibility to save lines.
+- Test any logic that branches, loops, parses input, or touches auth/security.
+- Mark deliberate shortcuts with a `shortcut:` comment that says what a full solution would need.
+
+## Product principles
+- **Content-neutral core.** Never add tracker/indexer definitions, debrid integrations or content catalogs to this repo. Those are addons (PRD §6).
+- **Simple by default.** Every setting needs a working default. Expert options go behind the "Advanced" toggle.
+- **TV-usable.** Every UI must work with a D-pad alone (visible focus, no hover-only actions).
+
+## Design (impeccable)
+UI work follows [PRODUCT.md](PRODUCT.md) and [DESIGN.md](DESIGN.md). Run `/impeccable audit` and `/impeccable polish` on UI changes.
+
+## Recommended agent plugins (install once, per developer)
+- impeccable: `npx impeccable install` (or `/plugin marketplace add pbakaus/impeccable` in Claude Code), then `/impeccable init`.
+- ponytail: `/plugin marketplace add DietrichGebert/ponytail` then `/plugin install ponytail@ponytail`.
