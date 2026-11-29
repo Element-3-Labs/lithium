@@ -559,6 +559,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resolves any Lithium server's public name to its key, through DNS. */
+        get: operations["resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -571,6 +588,41 @@ export interface paths {
         /** Updates the TMDB key or language. Setting a key starts matching pending movies. */
         put: operations["update_metadata"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server name and public name. */
+        get: operations["get_server"];
+        /** Renames the server or sets its public name (checked against DNS right away). */
+        put: operations["update_server"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/server/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the public name's DNS record again. */
+        post: operations["verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1027,8 +1079,27 @@ export interface components {
              */
             position: number;
         };
+        Resolved: {
+            name: string;
+            /** @description Public key of the server that name points to. */
+            public_key: string;
+        };
         /** @enum {string} */
         Role: "owner" | "admin" | "user";
+        ServerSettings: {
+            /** @description The TXT record to publish: name (when a public name is set) and value. */
+            dns_record_name?: string | null;
+            dns_record_value: string;
+            /** @description Display name shown to apps and in invites. */
+            name: string;
+            /** @description The server's public key (z-base-32). */
+            public_key: string;
+            /** @description The owner's domain for this server, e.g. `den.example.com`. */
+            public_name?: string | null;
+            /** @description Last DNS check (ISO 8601, UTC). */
+            public_name_checked_at?: string | null;
+            public_name_status: components["schemas"]["Status"];
+        };
         /** @description A new device session. */
         Session: {
             /** @description Device token. Send it as `Authorization: Bearer <token>`. */
@@ -1057,6 +1128,8 @@ export interface components {
             /** @description True until the owner account exists. */
             needs_setup: boolean;
         };
+        /** @enum {string} */
+        Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
         SubtitleStream: {
             codec: string;
             default: boolean;
@@ -1098,6 +1171,11 @@ export interface components {
             language?: string | null;
             /** @description TMDB API key (v3 key or v4 read token). An empty string removes it. */
             tmdb_api_key?: string | null;
+        };
+        UpdateServerSettings: {
+            name?: string | null;
+            /** @description A domain you control; an empty string removes it. */
+            public_name?: string | null;
         };
         UpdateUser: {
             display_name?: string | null;
@@ -2557,6 +2635,45 @@ export interface operations {
             };
         };
     };
+    resolve: {
+        parameters: {
+            query: {
+                /** @description Public name to resolve, e.g. `den.example.com`. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Resolved"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No Lithium record for this name */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_metadata: {
         parameters: {
             query?: never;
@@ -2611,6 +2728,99 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_server: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateServerSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerSettings"];
                 };
             };
             403: {

@@ -12,6 +12,7 @@ pub mod library;
 pub mod media;
 pub mod metadata;
 pub mod playback;
+pub mod public_name;
 mod ui;
 
 use std::future::Future;
@@ -48,6 +49,8 @@ pub struct AppState {
     pub ffprobe: std::path::PathBuf,
     /// Playback sessions (FFmpeg direct stream and transcode).
     pub transcoder: Arc<playback::session::Transcoder>,
+    /// DNS TXT lookups for public names.
+    pub dns: Arc<dyn public_name::TxtLookup>,
 }
 
 impl AppState {
@@ -84,6 +87,7 @@ impl AppState {
             identity,
             events,
             throttle: auth::LoginThrottle::default(),
+            dns: Arc::new(public_name::SystemDns),
         })
     }
 }
@@ -129,6 +133,11 @@ pub async fn run_until(
         Duration::from_secs(60),
     );
     state.transcoder.spawn_reaper();
+    public_name::spawn_rechecks(
+        state.db.clone(),
+        Arc::clone(&state.dns),
+        state.identity.public_key.clone(),
+    );
     let transcoder = Arc::clone(&state.transcoder);
     // Detect encoders in the background so the first playback doesn't wait for it.
     tokio::spawn(async move {

@@ -1,0 +1,187 @@
+//! Server name and public name (admins), and public name resolution (anyone).
+
+use axum::Json;
+use axum::extract::State;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::AppState;
+use crate::auth::CurrentUser;
+use crate::error::{ApiError, ApiJson, ApiQuery};
+use crate::metadata::set_setting;
+use crate::public_name::{self, SETTING_CHECKED_AT, SETTING_NAME, SETTING_STATUS, Status};
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerSettings {
+    /// Display name shown to apps and in invites.
+    pub name: String,
+    /// The server's public key (z-base-32).
+    pub public_key: String,
+    /// The owner's domain for this server, e.g. `den.example.com`.
+    pub public_name: Option<String>,
+    pub public_name_status: Status,
+    /// Last DNS check (ISO 8601, UTC).
+    pub public_name_checked_at: Option<String>,
+    /// The TXT record to publish: name (when a public name is set) and value.
+    pub dns_record_name: Option<String>,
+    pub dns_record_value: String,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateServerSettings {
+    pub name: Option<String>,
+    /// A domain you control; an empty string removes it.
+    pub public_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ResolveQuery {
+    /// Public name to resolve, e.g. `den.example.com`.
+    pub name: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Resolved {
+    pub name: String,
+    /// Public key of the server that name points to.
+    pub public_key: String,
+}
+
+async fn read(state: &AppState) -> Result<ServerSettings, ApiError> {
+    let (name,): (String,) = sqlx::query_as("SELECT name FROM server_identity WHERE id = 'self'")
+        .fetch_one(&state.db)
+        .await?;
+    let (public_name, status, checked_at) = public_name::current(&state.db).await?;
+    Ok(ServerSettings {
+        name,
+        public_key: state.identity.public_key.clone(),
+        dns_record_name: public_name.as_deref().map(public_name::record_name),
+        public_name,
+        public_name_status: status,
+        public_name_checked_at: checked_at,
+        dns_record_value: public_name::record_value(&state.identity.public_key),
+    })
+}
+
+async fn check(state: &AppState) -> Result<(), ApiError> {
+    public_name::check(&state.db, state.dns.as_ref(), &state.identity.public_key).await?;
+    Ok(())
+}
+
+/// Server name and public name.
+#[utoipa::path(
+    get,
+    path = "/settings/server",
+    tag = "settings",
+    responses((status = 200, body = ServerSettings), (status = 403, body = crate::error::Problem))
+)]
+pub async fn get_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<ServerSettings>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(read(&state).await?))
+}
+
+/// Renames the server or sets its public name (checked against DNS right away).
+#[utoipa::path(
+    put,
+    path = "/settings/server",
+    tag = "settings",
+    request_body = UpdateServerSettings,
+    responses(
+        (status = 200, body = ServerSettings),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+    )
+)]
+pub async fn update_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<UpdateServerSettings>,
+) -> Result<Json<ServerSettings>, ApiError> {
+    current.require_admin()?;
+    let name = body
+        .name
+        .map(|name| {
+            let name = name.trim().to_owned();
+            if (1..=100).contains(&name.chars().count()) {
+                Ok(name)
+            } else {
+                Err(ApiError::BadRequest(
+                    "name must be 1 to 100 characters".into(),
+                ))
+            }
+        })
+        .transpose()?;
+    let public_name = body
+        .public_name
+        .map(|value| match value.trim() {
+            "" => Ok(None),
+            value => public_name::validate_name(value).map(Some),
+        })
+        .transpose()?;
+
+    if let Some(name) = name {
+        // shortcut: the mDNS advertisement keeps the startup name until restart; re-registering it needs a handle on the running advertisement.
+        sqlx::query("UPDATE server_identity SET name = ? WHERE id = 'self'")
+            .bind(name)
+            .execute(&state.db)
+            .await?;
+    }
+    if let Some(public_name) = public_name {
+        set_setting(&state.db, SETTING_NAME, public_name.as_deref()).await?;
+        set_setting(&state.db, SETTING_STATUS, None).await?;
+        set_setting(&state.db, SETTING_CHECKED_AT, None).await?;
+        check(&state).await?;
+    }
+    Ok(Json(read(&state).await?))
+}
+
+/// Checks the public name's DNS record again.
+#[utoipa::path(
+    post,
+    path = "/settings/server/verify",
+    tag = "settings",
+    responses((status = 200, body = ServerSettings), (status = 403, body = crate::error::Problem))
+)]
+pub async fn verify(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<ServerSettings>, ApiError> {
+    current.require_admin()?;
+    check(&state).await?;
+    Ok(Json(read(&state).await?))
+}
+
+/// Resolves any Lithium server's public name to its key, through DNS.
+#[utoipa::path(
+    get,
+    path = "/resolve",
+    tag = "system",
+    security(()),
+    params(ResolveQuery),
+    responses(
+        (status = 200, body = Resolved),
+        (status = 400, body = crate::error::Problem),
+        (status = 404, description = "No Lithium record for this name", body = crate::error::Problem),
+    )
+)]
+pub async fn resolve(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<ResolveQuery>,
+) -> Result<Json<Resolved>, ApiError> {
+    let name = public_name::validate_name(&query.name)?;
+    let key = public_name::resolve(state.dns.as_ref(), &name)
+        .await
+        .map_err(|e| {
+            tracing::warn!(name, error = format!("{e:#}"), "cannot resolve public name");
+            ApiError::NotFound
+        })?
+        .ok_or(ApiError::NotFound)?;
+    Ok(Json(Resolved {
+        name,
+        public_key: key,
+    }))
+}

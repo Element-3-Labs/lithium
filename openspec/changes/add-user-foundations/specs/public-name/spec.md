@@ -5,11 +5,11 @@ The owner and admins SHALL set a public name for the server (a domain they contr
 
 `GET /api/v1/settings/server` SHALL return:
 - the name;
-- the verification status: `unset`, `verified`, `mismatch` or `missing`;
+- the verification status: `unset`, `verified`, `mismatch`, `missing`, or `unreachable` (DNS could not be asked);
 - the time of the last check;
 - the exact TXT record to publish: name `_lithium.<domain>`, value `lithium=1 key=<public key>`.
 
-The server SHALL check the record when the name is saved, on request, and every 6 hours.
+The server SHALL check the record when the name is saved, on request (`POST /api/v1/settings/server/verify`), and every 6 hours.
 
 #### Scenario: Record not published yet
 - **WHEN** the owner sets `den.example.com` before adding the TXT record

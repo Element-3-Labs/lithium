@@ -14,7 +14,7 @@
 
 ## 4. Server settings and public name
 
-- [ ] 4.1 `GET/PUT /settings/server` (name, public name with status and TXT record), periodic re-check, public `GET /resolve`; tests with a stub resolver
+- [x] 4.1 `GET/PUT /settings/server` (name, public name with status and TXT record), periodic re-check, public `GET /resolve`; tests with a stub resolver
 
 ## 5. Web UI
 

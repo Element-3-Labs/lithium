@@ -8,6 +8,7 @@ pub(crate) mod items;
 mod libraries;
 pub(crate) mod me;
 mod playback;
+mod server_settings;
 pub(crate) mod session;
 mod settings;
 mod stream;
@@ -83,6 +84,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::login))
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
+        .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
         .routes(routes!(stream::subtitles))
@@ -113,6 +115,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::refresh))
         .routes(routes!(items::match_item))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
+        .routes(routes!(
+            server_settings::get_server,
+            server_settings::update_server
+        ))
+        .routes(routes!(server_settings::verify))
         .routes(routes!(files::stream))
         .routes(routes!(files::info))
         .routes(routes!(playback::progress))
