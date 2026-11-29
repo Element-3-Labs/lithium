@@ -74,6 +74,43 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Roles:** `owner` (exactly one, created by setup, cannot be deleted or demoted), `admin` (manages accounts at `/api/v1/users`), `user`.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, sign-in for that username returns `429` until the window ends.
 
+## Libraries
+
+A library has a kind (`movies`, `shows`, `music` or `other`) and one or more folders on the server. Owner and admins manage libraries and see all of them. Users see only libraries granted to them (`PUT /api/v1/libraries/{id}/access`).
+
+```sh
+curl -X POST http://localhost:8730/api/v1/libraries -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -d '{"name": "Movies", "kind": "movies", "folders": ["/media/movies"]}'
+```
+
+Deleting a library removes it from Lithium only; files on disk are never touched.
+
+### What a scan recognizes
+
+| Kind | Files | Naming |
+|---|---|---|
+| Movies | video files | `Title (Year)/Title (Year).mkv` or scene names like `Title.Year.1080p...mkv`. Same title and year means one movie with several versions. |
+| TV shows | video files with `S01E02`, `s1e2` or `1x02` | `Show/Season 1/Show - S01E02.mkv`. The show name comes from the file name, or from the show folder. `Specials` or `S00` is season 0. |
+| Music | audio files | Tags (album artist, album, title, track, date). Without tags: `Artist/Album (Year)/02 - Title.mp3`. |
+| Other | video files | The cleaned file name. |
+
+Video files: `mkv mp4 m4v avi mov webm ts m2ts wmv mpg mpeg`. Audio files: `mp3 flac m4a aac ogg opus wav alac wma`. Hidden files and folders, and `sample` files under 300 MB, are skipped.
+
+### When scans run
+
+On library creation, when folders change, on server start, on request (`POST /api/v1/libraries/{id}/scan`), about 5 seconds after files change, and every hour. Scans are incremental: unchanged files are not re-read.
+
+A missing or unreadable folder (for example an unmounted share) never removes items. The scan keeps them and reports the folder in `last_scan_error`.
+
+On Linux, watching very large folder trees may hit the inotify limit. If the log shows `cannot watch folder`, raise it:
+
+```sh
+sudo sysctl fs.inotify.max_user_watches=524288
+```
+
+Hourly scans keep working either way.
+
 ## Endpoints
 
 | Path | Description |
@@ -84,6 +121,10 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 | `POST /api/v1/auth/login`, `/logout` | Sign in (public) and sign out. |
 | `GET, PATCH /api/v1/me`, `PUT /api/v1/me/password`, `/api/v1/me/devices` | The signed-in user. |
 | `/api/v1/users`, `/api/v1/users/{id}` | Account management (owner and admins). |
+| `/api/v1/libraries`, `/api/v1/libraries/{id}`, `/scan`, `/access` | Libraries, scans and access grants. |
+| `GET /api/v1/libraries/{id}/items?q=&limit=&offset=` | Top-level items of a library (movies, shows, artists, videos). |
+| `GET /api/v1/items/{id}`, `/api/v1/items/{id}/children` | An item with its files, and its children (seasons, episodes, albums, tracks). |
+| `GET /api/v1/filesystem?path=` | Subfolders of a server path, for picking library folders (admins). |
 | `GET /api/v1/events` | WebSocket event stream. The first message is `hello`; later messages are `{"type", "data"}`. |
 | any other path | The web UI build from `ui_dir`, with single-page-app fallback. |
 

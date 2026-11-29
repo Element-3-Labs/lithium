@@ -21,5 +21,5 @@
 
 ## 5. Docs and integration check
 
-- [ ] 5.1 Document libraries, scanning rules and the inotify note in `crates/lithium-server/README.md`; verify by creating a library on a sample folder with the running binary and browsing it with curl
+- [x] 5.1 Document libraries, scanning rules and the inotify note in `crates/lithium-server/README.md`; verify by creating a library on a sample folder with the running binary and browsing it with curl
 - [ ] 5.2 Verify `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass and CI is green
