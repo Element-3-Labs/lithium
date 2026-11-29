@@ -40,6 +40,7 @@ Every setting is optional. Sources, from lowest to highest precedence:
 | `log` | `LITHIUM_LOG` | `--log` | `info` (an [env-filter](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html) string) |
 | `log_format` | `LITHIUM_LOG_FORMAT` | `--log-format` | `pretty` (or `json`) |
 | `ffprobe` | `LITHIUM_FFPROBE` | `--ffprobe` | `ffprobe` (found on `PATH`) |
+| `discovery` | `LITHIUM_DISCOVERY` | `--discovery` | `true` (advertise on the local network) |
 | — | `LITHIUM_CONFIG` | `--config` | `<data dir>/lithium.toml` |
 
 Example `lithium.toml`:
@@ -140,6 +141,10 @@ The key is write-only: reads return only `tmdb_api_key_set`. Until a key is set,
 - **Media info:** `GET /api/v1/files/{id}/info` returns container, duration, bitrate and video/audio/subtitle streams (codecs, resolution, HDR, languages), so a client can tell whether it can play the file as is. The info is read with `ffprobe` on first request and cached. Install FFmpeg, or point to it with `ffprobe` (file), `LITHIUM_FFPROBE` or `--ffprobe`. Without it, this endpoint returns `503`; streaming still works.
 - **Progress:** players report `PUT /api/v1/items/{id}/progress` with `{"position": 1200, "duration": 6000}` (seconds). Past 90% the item is marked watched. `PUT` / `DELETE /api/v1/items/{id}/watched` marks an item, or a whole show, season, artist or album, watched or unwatched.
 - **State in responses:** items include the signed-in user's `position`, `watched`, `play_count`, `last_played_at`, and `unwatched_count` for parents. `GET /api/v1/me/continue` lists started, unfinished items.
+
+## LAN discovery
+
+While running, the server advertises itself over mDNS as `_lithium._tcp` with TXT records `id`, `name`, `version` and `api`, so apps on the same network find it with no address to type. Check it from a Mac with `dns-sd -B _lithium._tcp`, or from Linux with `avahi-browse _lithium._tcp`. Turn it off with `discovery = false`. If the network has no multicast, the server logs a warning and runs normally.
 
 ## Endpoints
 

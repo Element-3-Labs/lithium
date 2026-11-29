@@ -49,6 +49,9 @@ pub struct Cli {
     /// ffprobe program used to read media information [default: ffprobe on PATH]
     #[arg(long, env = "LITHIUM_FFPROBE")]
     pub ffprobe: Option<PathBuf>,
+    /// Advertise the server on the local network (mDNS) [default: true]
+    #[arg(long, env = "LITHIUM_DISCOVERY")]
+    pub discovery: Option<bool>,
 }
 
 /// Settings accepted in the TOML file.
@@ -62,6 +65,7 @@ struct FileConfig {
     log: Option<String>,
     log_format: Option<LogFormat>,
     ffprobe: Option<PathBuf>,
+    discovery: Option<bool>,
 }
 
 /// Resolved configuration.
@@ -74,6 +78,7 @@ pub struct Config {
     pub log: String,
     pub log_format: LogFormat,
     pub ffprobe: PathBuf,
+    pub discovery: bool,
 }
 
 impl Config {
@@ -108,6 +113,7 @@ impl Config {
                 .ffprobe
                 .or(file.ffprobe)
                 .unwrap_or_else(|| "ffprobe".into()),
+            discovery: cli.discovery.or(file.discovery).unwrap_or(true),
         })
     }
 }
@@ -159,6 +165,15 @@ mod tests {
         assert_eq!(config.log, "info");
         assert_eq!(config.log_format, LogFormat::Pretty);
         assert_eq!(config.ffprobe, PathBuf::from("ffprobe"));
+        assert!(config.discovery);
+    }
+
+    #[test]
+    fn discovery_can_be_turned_off() {
+        let dir = dir_with_config("discovery = false\n");
+        assert!(!Config::load(cli_in(dir.path())).unwrap().discovery);
+        let flag = Cli::try_parse_from(["lithium-server", "--discovery", "false"]).unwrap();
+        assert_eq!(flag.discovery, Some(false));
     }
 
     #[test]

@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod db;
+pub mod discovery;
 pub mod error;
 pub mod events;
 pub mod library;
@@ -127,6 +128,25 @@ pub async fn run_until(
         "lithium-server listening"
     );
 
+    let advertisement = if config.discovery {
+        let port = listener.local_addr()?.port();
+        match discovery::advertise(&state.identity, port) {
+            Ok(advertisement) => {
+                info!(
+                    service = discovery::SERVICE_TYPE,
+                    "advertising on the local network"
+                );
+                Some(advertisement)
+            }
+            Err(e) => {
+                warn!(error = format!("{e:#}"), "LAN discovery unavailable");
+                None
+            }
+        }
+    } else {
+        None
+    };
+
     let (drain_tx, drain_rx) = tokio::sync::oneshot::channel();
     let app = build_router(state.clone(), config.ui_dir.as_deref());
     let events = state.events.clone();
@@ -145,6 +165,9 @@ pub async fn run_until(
                 Err(_) => std::future::pending().await,
             }
         } => warn!("in-flight requests did not finish within {}s", SHUTDOWN_DRAIN.as_secs()),
+    }
+    if let Some(advertisement) = advertisement {
+        tokio::task::spawn_blocking(move || advertisement.stop()).await?;
     }
     state.db.close().await;
     info!("stopped");
