@@ -1,10 +1,12 @@
 //! The versioned HTTP API under `/api/v1`.
 
+mod files;
 mod filesystem;
 mod health;
-mod items;
+pub(crate) mod items;
 mod libraries;
 mod me;
+mod playback;
 pub(crate) mod session;
 mod settings;
 mod users;
@@ -38,6 +40,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "users", description = "Account management (owner and admins)"),
         (name = "libraries", description = "Libraries, folders, access and scans"),
         (name = "items", description = "Browsing library contents, images and metadata"),
+        (name = "playback", description = "Streaming, media info and per-user playback state"),
         (name = "settings", description = "Server settings (admins)"),
     )
 )]
@@ -100,6 +103,11 @@ pub fn router(state: AppState) -> Router<AppState> {
         .routes(routes!(items::refresh))
         .routes(routes!(items::match_item))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
+        .routes(routes!(files::stream))
+        .routes(routes!(files::info))
+        .routes(routes!(playback::progress))
+        .routes(routes!(playback::mark_watched, playback::mark_unwatched))
+        .routes(routes!(playback::continue_watching))
         .routes(routes!(filesystem::list))
         .route_layer(middleware::from_fn_with_state(state, require_auth));
 

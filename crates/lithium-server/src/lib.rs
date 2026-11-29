@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod events;
 pub mod library;
+pub mod media;
 pub mod metadata;
 mod ui;
 
@@ -40,6 +41,8 @@ pub struct AppState {
     pub throttle: auth::LoginThrottle,
     pub scanner: Arc<library::scan::Scanner>,
     pub metadata: Arc<metadata::Agent>,
+    /// ffprobe program used for media information.
+    pub ffprobe: std::path::PathBuf,
 }
 
 impl AppState {
@@ -64,6 +67,7 @@ impl AppState {
         Ok(Self {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
             metadata,
+            ffprobe: "ffprobe".into(),
             db,
             identity,
             events,
@@ -103,7 +107,8 @@ pub async fn run_until(
     config: Config,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
-    let state = AppState::open(&config.data_dir).await?;
+    let mut state = AppState::open(&config.data_dir).await?;
+    state.ffprobe = config.ffprobe.clone();
     state
         .scanner
         .start()

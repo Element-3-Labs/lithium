@@ -10,6 +10,7 @@ fn config(data_dir: &std::path::Path, port: u16) -> Config {
         ui_dir: None,
         log: "info".into(),
         log_format: LogFormat::Pretty,
+        ffprobe: "ffprobe".into(),
     }
 }
 

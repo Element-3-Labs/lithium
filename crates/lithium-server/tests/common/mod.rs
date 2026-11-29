@@ -114,3 +114,42 @@ pub async fn me_status(app: &Router, token: &str) -> StatusCode {
         .await
         .status()
 }
+
+/// Writes a 2-second 320x240 H.264/AAC MP4 at `path` with ffmpeg. `false` (test should skip) without ffmpeg.
+pub fn sample_video(path: &std::path::Path) -> bool {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let status = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=2:size=320x240:rate=24",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=2"])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ])
+        .arg(path)
+        .status();
+    match status {
+        Ok(status) => {
+            assert!(status.success(), "ffmpeg failed to generate the sample");
+            true
+        }
+        Err(_) => {
+            eprintln!("ffmpeg not found; skipping media test");
+            false
+        }
+    }
+}

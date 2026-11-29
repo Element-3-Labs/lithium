@@ -45,6 +45,14 @@ pub struct Item {
     /// Image URL; add `width=` for a resized JPEG.
     pub poster_url: Option<String>,
     pub backdrop_url: Option<String>,
+    /// Signed-in user's resume position in seconds (0 when not started or finished).
+    pub position: f64,
+    /// Whether the signed-in user watched (or listened to) this item.
+    pub watched: bool,
+    pub play_count: i64,
+    pub last_played_at: Option<String>,
+    /// For shows, seasons, artists and albums: playable items below not yet watched.
+    pub unwatched_count: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -77,6 +85,7 @@ pub struct ItemQuery {
     pub offset: Option<i64>,
 }
 
+/// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
 const ITEM_COLUMNS: &str =
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
@@ -84,17 +93,35 @@ const ITEM_COLUMNS: &str =
     CASE WHEN i.poster IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
     CASE WHEN i.backdrop IS NOT NULL
-         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url";
+         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
+    coalesce(s.position, 0.0) AS position, coalesce(s.watched, 0) AS watched,
+    coalesce(s.play_count, 0) AS play_count, s.last_played_at,
+    CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (
+        SELECT count(*) FROM items d
+        WHERE d.kind IN ('movie', 'episode', 'track', 'video')
+          AND (d.parent_id = i.id OR d.parent_id IN (SELECT id FROM items WHERE parent_id = i.id))
+          AND NOT EXISTS (SELECT 1 FROM user_item_state u WHERE u.item_id = d.id AND u.user_id = ?1 AND u.watched = 1)
+    ) END AS unwatched_count";
+
+/// `SELECT` of items with the state of the user bound as `?1`; other parameters start at `?2`.
+pub(crate) fn item_select(rest: &str) -> String {
+    format!(
+        "SELECT {ITEM_COLUMNS} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}"
+    )
+}
 
 /// An item the user may see; `404` otherwise.
-async fn visible_item(state: &AppState, user: &CurrentUser, id: i64) -> Result<Item, ApiError> {
-    let item: Item = sqlx::query_as(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items i WHERE i.id = ?"
-    ))
-    .bind(id)
-    .fetch_optional(&state.db)
-    .await?
-    .ok_or(ApiError::NotFound)?;
+pub(crate) async fn visible_item(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+) -> Result<Item, ApiError> {
+    let item: Item = sqlx::query_as(&item_select("WHERE i.id = ?2"))
+        .bind(user.user.id)
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
     library::visible_library(state, user, item.library_id).await?;
     Ok(item)
 }
@@ -120,20 +147,20 @@ pub async fn list(
         .q
         .map(|q| q.trim().to_lowercase())
         .filter(|q| !q.is_empty());
-    let filter =
-        "i.library_id = ? AND i.parent_id IS NULL AND (? IS NULL OR instr(lower(i.title), ?) > 0)";
+    let filter = "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)";
 
+    // ?1 (the user) is unused here; it keeps the numbering shared with the item query.
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
+        .bind(current.user.id)
         .bind(id)
-        .bind(&q)
         .bind(&q)
         .fetch_one(&state.db)
         .await?;
-    let items = sqlx::query_as(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items i WHERE {filter} ORDER BY i.sort_title, i.year, i.id LIMIT ? OFFSET ?"
-    ))
+    let items = sqlx::query_as(&item_select(&format!(
+        "WHERE {filter} ORDER BY i.sort_title, i.year, i.id LIMIT ?4 OFFSET ?5"
+    )))
+    .bind(current.user.id)
     .bind(id)
-    .bind(&q)
     .bind(&q)
     .bind(limit)
     .bind(offset)
@@ -188,10 +215,10 @@ pub async fn children(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     visible_item(&state, &current, id).await?;
-    let children = sqlx::query_as(&format!(
-        "SELECT {ITEM_COLUMNS} FROM items i WHERE i.parent_id = ?
-         ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id"
+    let children = sqlx::query_as(&item_select(
+        "WHERE i.parent_id = ?2 ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
     ))
+    .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
     .await?;

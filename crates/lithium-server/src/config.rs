@@ -43,6 +43,9 @@ pub struct Cli {
     /// Log format [default: pretty]
     #[arg(long, env = "LITHIUM_LOG_FORMAT", value_enum)]
     pub log_format: Option<LogFormat>,
+    /// ffprobe program used to read media information [default: ffprobe on PATH]
+    #[arg(long, env = "LITHIUM_FFPROBE")]
+    pub ffprobe: Option<PathBuf>,
 }
 
 /// Settings accepted in the TOML file.
@@ -55,6 +58,7 @@ struct FileConfig {
     ui_dir: Option<PathBuf>,
     log: Option<String>,
     log_format: Option<LogFormat>,
+    ffprobe: Option<PathBuf>,
 }
 
 /// Resolved configuration.
@@ -66,6 +70,7 @@ pub struct Config {
     pub ui_dir: Option<PathBuf>,
     pub log: String,
     pub log_format: LogFormat,
+    pub ffprobe: PathBuf,
 }
 
 impl Config {
@@ -96,6 +101,10 @@ impl Config {
             ui_dir: cli.ui_dir.or(file.ui_dir),
             log: cli.log.or(file.log).unwrap_or_else(|| "info".into()),
             log_format: cli.log_format.or(file.log_format).unwrap_or_default(),
+            ffprobe: cli
+                .ffprobe
+                .or(file.ffprobe)
+                .unwrap_or_else(|| "ffprobe".into()),
         })
     }
 }
@@ -146,6 +155,24 @@ mod tests {
         assert_eq!(config.ui_dir, None);
         assert_eq!(config.log, "info");
         assert_eq!(config.log_format, LogFormat::Pretty);
+        assert_eq!(config.ffprobe, PathBuf::from("ffprobe"));
+    }
+
+    #[test]
+    fn ffprobe_from_file_or_flag() {
+        let dir = dir_with_config("ffprobe = \"/opt/ffmpeg/bin/ffprobe\"\n");
+        assert_eq!(
+            Config::load(cli_in(dir.path())).unwrap().ffprobe,
+            PathBuf::from("/opt/ffmpeg/bin/ffprobe")
+        );
+        let cli = Cli {
+            ffprobe: Some("/usr/bin/ffprobe".into()),
+            ..cli_in(dir.path())
+        };
+        assert_eq!(
+            Config::load(cli).unwrap().ffprobe,
+            PathBuf::from("/usr/bin/ffprobe")
+        );
     }
 
     #[test]
