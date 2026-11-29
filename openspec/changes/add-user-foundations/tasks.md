@@ -22,4 +22,4 @@
 
 ## 6. Docs and checks
 
-- [ ] 6.1 `docs/architecture/federation.md`, PRD and README updates; fmt, clippy, tests, typecheck, build, e2e
+- [x] 6.1 `docs/architecture/federation.md`, PRD and README updates; fmt, clippy, tests, typecheck, build, e2e

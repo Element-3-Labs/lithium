@@ -57,7 +57,7 @@ Unknown keys and wrong value types are rejected at startup, with the file name a
 
 ## Authentication
 
-Every endpoint requires a signed-in session except `GET /api/v1/health`, `GET /api/v1/openapi.json`, `/api/v1/setup` and `POST /api/v1/auth/login`.
+Every endpoint requires a signed-in session except `GET /api/v1/health`, `GET /api/v1/openapi.json`, `/api/v1/setup`, `POST /api/v1/auth/login`, `/api/v1/join/{code}` (invites) and `GET /api/v1/resolve`.
 
 On first start, create the owner account. This works only while no account exists:
 
@@ -78,6 +78,20 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Tokens** are revocable per device (`GET /api/v1/me/devices`, `DELETE /api/v1/me/devices/{id}`). Changing a password signs out the account's other devices.
 - **Roles:** `owner` (exactly one, created by setup, cannot be deleted or demoted), `admin` (manages accounts at `/api/v1/users`), `user`.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, sign-in for that username returns `429` until the window ends.
+- **Account kinds:** every account has a global `uid`. `local` accounts sign in with a password. `remote` accounts belong to people whose home is another Lithium server (created by friend invites in M5); they have no password and are always role `user`. See [docs/architecture/federation.md](../../docs/architecture/federation.md).
+- **Invites:** `POST /api/v1/invites` (admins) with a role, `library_ids` and `expires_in_days` (1–30, default 7) returns a single-use `code` once. The person opens `/join/<code>` in the web UI, or calls `POST /api/v1/join/{code}` with a username, display name and password, and is signed in with those grants. `GET /api/v1/invites` lists pending invites; `DELETE /api/v1/invites/{id}` revokes one.
+
+## Server identity and public name
+
+On first start the server creates an Ed25519 keypair in `identity.key` in the data folder (readable only by its owner). The public key, shown in z-base-32 by `GET /api/v1/health`, identifies the server to apps and other servers. Back up this file with the database: a new key means a different server to your friends. A corrupt key file stops startup instead of being replaced.
+
+Admins can rename the server and set a **public name**, a domain they control, through `PUT /api/v1/settings/server` or Settings → Server. To prove it, publish this TXT record:
+
+```
+_lithium.den.example.com  TXT  "lithium=1 key=<public key>"
+```
+
+The server checks it on save, on `POST /api/v1/settings/server/verify`, and every 6 hours. `GET /api/v1/resolve?name=den.example.com` returns the key any Lithium name publishes.
 
 ## Libraries
 
@@ -164,18 +178,22 @@ Every file plays on every client, at the best quality the client can show.
 
 ## LAN discovery
 
-While running, the server advertises itself over mDNS as `_lithium._tcp` with TXT records `id`, `name`, `version` and `api`, so apps on the same network find it with no address to type. Check it from a Mac with `dns-sd -B _lithium._tcp`, or from Linux with `avahi-browse _lithium._tcp`. Turn it off with `discovery = false`. If the network has no multicast, the server logs a warning and runs normally.
+While running, the server advertises itself over mDNS as `_lithium._tcp` with TXT records `id`, `name`, `key`, `version` and `api`, so apps on the same network find it with no address to type. Check it from a Mac with `dns-sd -B _lithium._tcp`, or from Linux with `avahi-browse _lithium._tcp`. Turn it off with `discovery = false`. If the network has no multicast, the server logs a warning and runs normally.
 
 ## Endpoints
 
 | Path | Description |
 |---|---|
-| `GET /api/v1/health` | Status, version, server ID and name. `503` when the database is unreachable. Public. |
+| `GET /api/v1/health` | Status, version, server ID, name and public key. `503` when the database is unreachable. Public. |
 | `GET /api/v1/openapi.json` | OpenAPI 3.1 document for the whole API. Public. |
 | `GET, POST /api/v1/setup` | First-run owner setup. Public. |
 | `POST /api/v1/auth/login`, `/logout` | Sign in (public) and sign out. |
 | `GET, PATCH /api/v1/me`, `PUT /api/v1/me/password`, `/api/v1/me/devices` | The signed-in user. |
 | `/api/v1/users`, `/api/v1/users/{id}` | Account management (owner and admins). |
+| `/api/v1/invites`, `/api/v1/invites/{id}` | Create, list and revoke invite links (admins). |
+| `GET, POST /api/v1/join/{code}` | What an invite offers; accept it and create the account. Public. |
+| `GET, PUT /api/v1/settings/server`, `POST .../verify` | Server name and public name (admins). |
+| `GET /api/v1/resolve?name=` | The key a public name publishes in DNS. Public. |
 | `/api/v1/libraries`, `/api/v1/libraries/{id}`, `/scan`, `/access` | Libraries, scans and access grants. |
 | `GET /api/v1/libraries/{id}/items?q=&limit=&offset=` | Top-level items of a library (movies, shows, artists, videos). |
 | `GET /api/v1/items/{id}`, `/api/v1/items/{id}/children` | An item with its files, and its children (seasons, episodes, albums, tracks). |

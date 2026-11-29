@@ -204,7 +204,8 @@ A **source** is a place media is read from or written to:
 - Additional providers can be added through the addon `subtitles` resource.
 
 ### FR-15 Users and multi-user state [v1]
-- Local accounts (owner, admin, user) and friend accounts (remote, via invite).
+- Local accounts (owner, admin, user) and friend accounts (remote, via invite). Every account has a global `uid`; a person is identified across servers by (home server key, uid). See [architecture/federation.md](architecture/federation.md).
+- Invite links: single use, expiring, carrying a role and library grants. Household members create a local account from the link; friends on another Lithium server redeem it from their own server (M5).
 - Per user: watched state, resume position, ratings, watchlist, continue watching, Advanced toggle, language preferences.
 - Permissions: library access (per library), can download/request, can manage, max content rating (parental), max remote bitrate.
 - Optional profile switching on shared devices, with an optional PIN.
@@ -323,7 +324,8 @@ Cross-cutting UI requirements:
 | LAN discovery (G9) | **mDNS/DNS-SD** (`_lithium._tcp`), with a UDP broadcast fallback. |
 | Remote access (G7, G8) | **[iroh](https://iroh.computer)**: QUIC peer-to-peer connections dialed by server **NodeID** (public key), with NAT hole punching and a fallback to public relay servers (n0 public relays by default; self-hostable relay configurable). No port forwarding needed. |
 | Port mapping (optimization) | UPnP-IGD / NAT-PMP / PCP for direct inbound connections when the router allows it. |
-| Sharing with friends (G8) | The owner creates an **invite** (link + QR) containing the server NodeID + a one-time token. The friend's app redeems it and receives a friend account with the libraries that were granted. |
+| Sharing with friends (G8) | The owner invites a **person**. The link (or QR) carries the server key (or public name) and a one-time code. The friend's **home server** redeems it over iroh and receives a token for a remote account with the granted libraries. The friend's apps list such connections from their home server and connect directly. See [architecture/federation.md](architecture/federation.md). |
+| Public name (G8) | Optional: the owner's own domain, proven by the DNS TXT record `_lithium.<domain>` = `lithium=1 key=<server key>`. No central directory. |
 | Transport security | iroh connections are end-to-end encrypted (QUIC/TLS 1.3 with keys pinned to the NodeID). LAN HTTP can upgrade to HTTPS with a self-signed certificate pinned via mDNS TXT record or pairing. |
 | Web UI remote access | Through the app (iroh tunnel). Optional user-provided reverse proxy / domain for browsers. |
 
@@ -333,7 +335,7 @@ No central Lithium service exists. Relays only forward encrypted traffic they ca
 
 ## 10. Security and legal
 
-- **Auth:** local accounts, Argon2id password hashing. Per-device revocable tokens. Optional PIN profiles. Rate limiting on auth endpoints.
+- **Auth:** local accounts, Argon2id password hashing. Remote (friend) accounts have no password and are always role `user`. The server's Ed25519 key (`identity.key`, mode 0600) is its identity and must be backed up. Per-device revocable tokens. Optional PIN profiles. Rate limiting on auth endpoints.
 - **Authorization:** role + per-library ACLs, enforced server side on every endpoint and every stream URL (signed, short-lived stream tokens).
 - **Secrets:** indexer/client credentials are encrypted at rest (key derived from a server secret). They are never returned to the UI in clear text.
 - **Torrent safety:** interface/proxy binding with kill-switch behavior (FR-7). Private-tracker compliance.
