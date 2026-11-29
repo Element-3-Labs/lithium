@@ -406,3 +406,22 @@ pub async fn show_details(
             .collect(),
     }))
 }
+
+#[derive(Deserialize, Default)]
+struct FoundMovies {
+    #[serde(default)]
+    movie_results: Vec<FoundTv>,
+}
+
+/// TMDB id of the movie with this IMDb id.
+pub async fn find_movie(
+    http: &Http,
+    key: &str,
+    language: &str,
+    imdb: &str,
+) -> Result<Option<String>> {
+    let request =
+        get(http, key, &format!("/find/{imdb}"), language).query(&[("external_source", "imdb_id")]);
+    let found: FoundMovies = http.json(request).await?.unwrap_or_default();
+    Ok(found.movie_results.first().map(|m| m.id.to_string()))
+}

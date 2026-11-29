@@ -3,6 +3,7 @@
 pub mod details;
 pub mod images;
 pub mod musicbrainz;
+pub mod nfo;
 pub mod omdb;
 pub mod palette;
 pub mod ratings;
@@ -11,7 +12,7 @@ pub mod tvdb;
 pub mod tvmaze;
 
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -275,6 +276,7 @@ struct Work {
     index_number: Option<i64>,
     parent_id: Option<i64>,
     provider_id: Option<String>,
+    local_nfo: Option<String>,
 }
 
 /// Background worker that matches pending items.
@@ -350,12 +352,12 @@ impl Agent {
         let mut processed = 0usize;
         loop {
             let batch: Vec<Work> = sqlx::query_as(
-                "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id FROM items
+                "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo FROM items
                  WHERE (metadata_status = 'pending'
                         OR (metadata_status = 'failed'
                             AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
                    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
-                   AND (kind != 'movie' OR ?)
+                   AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
                  ORDER BY CASE kind WHEN 'album' THEN 1 WHEN 'season' THEN 2 WHEN 'episode' THEN 2 ELSE 0 END, id
                  LIMIT ?",
             )
@@ -410,10 +412,10 @@ impl Agent {
         let region = ratings::region(&settings.language);
         let mut done = 0usize;
         loop {
-            let batch: Vec<(i64, i64, ItemKind, String, Option<String>)> = sqlx::query_as(
-                "SELECT id, library_id, kind, external_ids, provider_id FROM items
-                 WHERE details_status = 'pending' AND metadata_status = 'matched'
-                   AND kind IN ('movie', 'show') AND (kind != 'movie' OR ?)
+            let batch: Vec<DetailsWork> = sqlx::query_as(
+                "SELECT id, library_id, kind, external_ids, provider_id, local_nfo FROM items
+                 WHERE details_status = 'pending' AND metadata_status IN ('matched', 'local')
+                   AND kind IN ('movie', 'show') AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
                  ORDER BY id LIMIT ?",
             )
             .bind(settings.tmdb_key.is_some())
@@ -424,11 +426,18 @@ impl Agent {
                 break;
             }
             let mut libraries = Vec::new();
-            for (id, library_id, kind, external_ids, provider_id) in batch {
+            for (id, library_id, kind, external_ids, provider_id, local_nfo) in batch {
                 let ids: BTreeMap<String, String> =
                     serde_json::from_str(&external_ids).unwrap_or_default();
+                let nfo = match local_nfo {
+                    Some(path) => {
+                        tokio::task::spawn_blocking(move || nfo::read(Path::new(&path))).await?
+                    }
+                    None => None,
+                };
+                let local = nfo.map(|n| n.details(region)).unwrap_or_default();
                 match self
-                    .fetch_details(kind, &ids, provider_id.as_deref(), settings)
+                    .fetch_details(kind, &ids, provider_id.as_deref(), settings, local)
                     .await
                 {
                     Ok(details) => self.store_details(id, details, region).await?,
@@ -468,9 +477,11 @@ impl Agent {
         ids: &BTreeMap<String, String>,
         provider_id: Option<&str>,
         settings: &ProviderSettings,
+        local: details::Details,
     ) -> Result<details::Details> {
         let tmdb_key = settings.tmdb_key.as_deref();
-        let mut details = details::Details::default();
+        // The NFO comes first: local info wins.
+        let mut details = local;
         match kind {
             ItemKind::Movie => {
                 if let (Some(key), Some(id)) = (
@@ -627,7 +638,105 @@ impl Agent {
         Ok(())
     }
 
+    /// Matches an item (by its NFO's ids when it has one), then lets the NFO's info win.
     async fn process(
+        &self,
+        item: &Work,
+        settings: &ProviderSettings,
+        shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
+    ) -> Result<()> {
+        let nfo = match &item.local_nfo {
+            Some(path) => {
+                let path = PathBuf::from(path);
+                tokio::task::spawn_blocking(move || nfo::read(&path)).await?
+            }
+            None => None,
+        };
+        let by_nfo = match (&nfo, &item.provider_id) {
+            (Some(nfo), None) => self.provider_id_from_nfo(item.kind, nfo, settings).await?,
+            _ => None,
+        };
+        let matched = match by_nfo {
+            Some(id) => self.fetch_by_id(item.id, item.kind, &id, settings).await?,
+            None => false,
+        };
+        if !matched {
+            self.match_item(item, settings, shows).await?;
+        }
+        if let Some(nfo) = &nfo {
+            self.apply_nfo(item.id, nfo).await?;
+        }
+        Ok(())
+    }
+
+    /// The provider id an NFO points to: TMDB for movies, TVmaze (via TVDB or IMDb) for shows.
+    async fn provider_id_from_nfo(
+        &self,
+        kind: ItemKind,
+        nfo: &nfo::Nfo,
+        settings: &ProviderSettings,
+    ) -> Result<Option<String>> {
+        match kind {
+            ItemKind::Movie => {
+                let Some(key) = settings.tmdb_key.as_deref() else {
+                    return Ok(None);
+                };
+                if let Some(id) = nfo
+                    .tmdb
+                    .as_ref()
+                    .filter(|id| id.chars().all(|c| c.is_ascii_digit()))
+                {
+                    return Ok(Some(id.clone()));
+                }
+                match &nfo.imdb {
+                    Some(imdb) => tmdb::find_movie(&self.http, key, &settings.language, imdb).await,
+                    None => Ok(None),
+                }
+            }
+            ItemKind::Show => {
+                for (source, id) in [("thetvdb", &nfo.tvdb), ("imdb", &nfo.imdb)] {
+                    if let Some(id) = id
+                        && let Some(found) = tvmaze::lookup(&self.http, source, id).await?
+                    {
+                        return Ok(Some(found));
+                    }
+                }
+                Ok(None)
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// The NFO's info wins over the provider's. Items no provider knows become `local`.
+    async fn apply_nfo(&self, item_id: i64, nfo: &nfo::Nfo) -> Result<()> {
+        let ids: serde_json::Map<String, serde_json::Value> = nfo
+            .ids()
+            .into_iter()
+            .map(|(k, v)| (k.to_owned(), json!(v)))
+            .collect();
+        sqlx::query(&format!(
+            "UPDATE items SET title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
+                year = coalesce(?3, year), overview = coalesce(?4, overview), air_date = coalesce(?5, air_date),
+                genres = CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END,
+                external_ids = json_patch(?7, external_ids),
+                metadata_status = CASE WHEN metadata_status = 'matched' THEN 'matched' ELSE 'local' END,
+                details_status = 'pending', metadata_updated_at = {NOW}
+             WHERE id = ?8"
+        ))
+        .bind(&nfo.title)
+        .bind(nfo.title.as_deref().map(parse::sort_title))
+        .bind(nfo.year)
+        .bind(&nfo.plot)
+        .bind(&nfo.date)
+        .bind(json!(nfo.genres).to_string())
+        .bind(serde_json::Value::Object(ids).to_string())
+        .bind(item_id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
+    }
+
+    async fn match_item(
         &self,
         item: &Work,
         settings: &ProviderSettings,
@@ -647,7 +756,10 @@ impl Agent {
         }
         match item.kind {
             ItemKind::Movie => {
-                let key = settings.tmdb_key.as_deref().context("no TMDB key")?;
+                // Without a key only movies with an NFO get here; they keep the NFO's info.
+                let Some(key) = settings.tmdb_key.as_deref() else {
+                    return self.set_status(item.id, "unmatched").await;
+                };
                 let id =
                     tmdb::search_movie(&self.http, key, &settings.language, &item.title, item.year)
                         .await?;
@@ -951,6 +1063,9 @@ pub fn strip_html(html: &str) -> String {
         .trim()
         .to_owned()
 }
+
+/// A details job: (item, library, kind, external ids, provider id, NFO path).
+type DetailsWork = (i64, i64, ItemKind, String, Option<String>, Option<String>);
 
 /// Finds the person by any provider id (adding ids it lacked), else creates them.
 async fn upsert_person(tx: &mut sqlx::SqliteConnection, credit: &details::Credit) -> Result<i64> {

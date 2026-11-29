@@ -153,6 +153,16 @@ async fn omdb(Query(q): Q) -> Response {
     }
 }
 
+async fn tvmaze_lookup(Query(q): Q) -> Response {
+    if q.get("thetvdb").is_some_and(|id| id == "81189")
+        || q.get("imdb").is_some_and(|id| id == "tt0903747")
+    {
+        axum::Json(json!({ "id": 169, "premiered": "2008-01-20" })).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
 async fn tvmaze_search(Query(q): Q) -> Response {
     match q.get("q").map(String::as_str) {
         Some("Breaking Bad") => {
@@ -253,6 +263,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/tmdbimg/matrix.png", get(|| async { png(1000, 1500) }))
         .route("/tmdbimg/keanu.jpg", get(|| async { png(342, 513) }))
         .route("/tvmaze/search/shows", get(tvmaze_search))
+        .route("/tvmaze/lookup/shows", get(tvmaze_lookup))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
         .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes))
@@ -1428,4 +1439,161 @@ async fn albums_use_embedded_cover_art() {
     assert_eq!(response.status(), StatusCode::OK);
     let image = image::load_from_memory(&common::text_bytes(response).await).unwrap();
     assert_eq!(image.width(), 160);
+}
+
+const MATRIX_NFO: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<movie>
+  <title>Matrix (Director's Cut)</title>
+  <year>1999</year>
+  <plot>My own plot &amp; notes.</plot>
+  <mpaa>PG</mpaa>
+  <uniqueid type="tmdb">603</uniqueid>
+  <genre>Cyberpunk</genre>
+  <actor><name>Keanu Reeves</name><role>Thomas Anderson</role><tmdbid>6384</tmdbid></actor>
+</movie>"#;
+
+#[tokio::test]
+async fn nfo_ids_match_exactly_and_nfo_info_wins() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let media = tempfile::tempdir().unwrap();
+    let dir = media.path().join("Some Folder Name");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("whatever.1080p.mkv"), "").unwrap();
+    std::fs::write(dir.join("whatever.1080p.nfo"), MATRIX_NFO).unwrap();
+    let before = snapshot(media.path());
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+
+    assert_eq!(
+        f.requests("/tmdb/search"),
+        0,
+        "matched by the NFO's TMDB id, without a search"
+    );
+    let movie = &f.top(id).await[0];
+    assert_eq!(movie["metadata_status"], "matched");
+    assert_eq!(
+        movie["title"], "Matrix (Director's Cut)",
+        "the NFO's title wins"
+    );
+    assert_eq!(movie["overview"], "My own plot & notes.");
+    assert_eq!(movie["genres"], json!(["Cyberpunk"]));
+    assert_eq!(
+        movie["content_rating"], "PG",
+        "the NFO's certification wins over TMDB's R"
+    );
+    assert_eq!(movie["runtime"], 136, "providers fill what the NFO lacks");
+    assert_eq!(movie["external_ids"]["tmdb"], "603");
+    let detail = f.get(&format!("/api/v1/items/{}", movie["id"])).await;
+    assert_eq!(detail["credits"][0]["name"], "Keanu Reeves");
+    assert_eq!(
+        detail["credits"][0]["character"], "Thomas Anderson",
+        "the NFO's cast comes first"
+    );
+    assert_eq!(snapshot(media.path()), before, "media folder untouched");
+
+    // Editing the NFO is picked up at the next scan.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(
+        dir.join("whatever.1080p.nfo"),
+        MATRIX_NFO.replace("Director's Cut", "Remastered"),
+    )
+    .unwrap();
+    call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/libraries/{id}/scan"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    f.settle(id).await;
+    assert_eq!(f.top(id).await[0]["title"], "Matrix (Remastered)");
+}
+
+#[tokio::test]
+async fn nfo_info_is_used_without_any_provider() {
+    let f = fixture().await; // no TMDB key
+    let media = tempfile::tempdir().unwrap();
+    std::fs::write(media.path().join("Home Movie.mkv"), "").unwrap();
+    std::fs::write(
+        media.path().join("Home Movie.nfo"),
+        "<movie><title>Summer 2019</title><plot>At the lake.</plot><mpaa>G</mpaa><year>2019</year></movie>",
+    )
+    .unwrap();
+    let (show_dir, ep) = (
+        media.path().join("shows/Breaking Bad"),
+        "Breaking Bad - S01E01",
+    );
+    std::fs::create_dir_all(show_dir.join("Season 1")).unwrap();
+    std::fs::write(show_dir.join("Season 1").join(format!("{ep}.mkv")), "").unwrap();
+    std::fs::write(
+        show_dir.join("tvshow.nfo"),
+        "<tvshow><title>Breaking Bad</title><uniqueid type=\"tvdb\">81189</uniqueid></tvshow>",
+    )
+    .unwrap();
+
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let movie = f
+        .top(id)
+        .await
+        .into_iter()
+        .find(|m| m["title"] == "Summer 2019")
+        .unwrap();
+    assert_eq!(movie["metadata_status"], "local");
+    assert_eq!(movie["overview"], "At the lake.");
+    assert_eq!(
+        movie["content_rating"], "G",
+        "rated from the NFO even without TMDB"
+    );
+
+    let body = json!({ "name": "Shows", "kind": "shows", "folders": [media.path().join("shows")] });
+    let shows = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(shows).await;
+    assert_eq!(
+        f.requests("/tvmaze/search"),
+        0,
+        "matched through the NFO's TVDB id"
+    );
+    assert!(f.requests("/tvmaze/lookup/shows") >= 1);
+    assert_eq!(f.top(shows).await[0]["external_ids"]["tvmaze"], "169");
 }

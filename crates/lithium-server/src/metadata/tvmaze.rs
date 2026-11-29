@@ -283,3 +283,9 @@ pub async fn show_details(http: &Http, id: &str) -> Result<Option<Details>> {
         ..Details::default()
     }))
 }
+
+/// TVmaze id of the show with this TVDB (`thetvdb`) or IMDb (`imdb`) id.
+pub async fn lookup(http: &Http, source: &str, id: &str) -> Result<Option<String>> {
+    let found: Option<ShowRef> = get(http, "/lookup/shows", &[(source, id)]).await?;
+    Ok(found.map(|s| s.id.to_string()))
+}
