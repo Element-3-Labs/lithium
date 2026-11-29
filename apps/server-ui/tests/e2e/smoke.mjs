@@ -430,6 +430,7 @@ await page.goto(`${base}/settings/server`)
 await page.getByLabel('Public name').fill('lithium-e2e.invalid')
 await page.getByRole('button', { name: 'Save' }).nth(1).click()
 await page.getByText('_lithium.lithium-e2e.invalid').waitFor()
+await page.getByText('Reach this server from anywhere').waitFor()
 await page.screenshot({ path: `${out}/settings-server.png` })
 
 step('browser surfaces: selection and scrollbar are themed')

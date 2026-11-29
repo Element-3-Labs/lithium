@@ -37,6 +37,23 @@ function apply(next: Schemas['ServerSettings']) {
 
 onMounted(async () => apply(await unwrap(api.GET('/api/v1/settings/server'))))
 
+const remote = ref<Schemas['RemoteStatus'] | null>(null)
+const relay = ref('')
+const remoteError = ref('')
+onMounted(async () => {
+  remote.value = await unwrap(api.GET('/api/v1/remote'))
+  relay.value = remote.value.custom_relay ?? ''
+})
+async function saveRemote(body: Schemas['UpdateRemote'], message: string) {
+  remoteError.value = ''
+  try {
+    remote.value = await unwrap(api.PUT('/api/v1/settings/remote', { body }))
+    toast.success(message)
+  } catch (e) {
+    remoteError.value = (e as Error).message
+  }
+}
+
 async function save(body: Schemas['UpdateServerSettings'], done: string) {
   busy.value = true
   error.value = ''
@@ -107,6 +124,37 @@ async function copy(text: string) {
         <span v-if="settings.public_name_checked_at" class="text-sm text-muted-foreground">Checked {{ timeAgo(settings.public_name_checked_at) }}</span>
       </div>
     </div>
+
+    <section v-if="remote" aria-labelledby="remote-heading" class="mt-10 flex flex-col gap-4 border-t pt-10">
+      <h3 id="remote-heading" class="font-semibold">Remote access</h3>
+      <label class="flex cursor-pointer items-start gap-3">
+        <Switch :model-value="remote.enabled" class="mt-0.5" @update:model-value="(on: boolean) => saveRemote({ enabled: on }, on ? 'Remote access is on.' : 'Remote access is off.')" />
+        <span>
+          <span class="font-medium">Reach this server from anywhere</span>
+          <span class="block text-sm text-muted-foreground">Lithium apps and friends’ servers connect to it by its key, peer to peer and encrypted, with no port to open. When a direct path isn’t possible, traffic goes through a relay that can’t read it.</span>
+        </span>
+      </label>
+      <p v-if="remote.error" class="text-sm text-danger" role="alert">{{ remote.error }}</p>
+      <dl v-else-if="remote.enabled" class="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+        <dt class="text-muted-foreground">Status</dt>
+        <dd :class="remote.relay || remote.addresses.length ? 'text-success' : 'text-muted-foreground'">{{ remote.relay ? 'Reachable' : remote.addresses.length ? 'Reachable on the local network; looking for a relay' : 'Starting…' }}</dd>
+        <template v-if="advanced">
+          <dt class="text-muted-foreground">Relay</dt>
+          <dd class="break-all">{{ remote.relay ?? '—' }}</dd>
+          <dt class="text-muted-foreground">Direct</dt>
+          <dd class="break-all tabular-nums">{{ remote.addresses.join(', ') || '—' }}</dd>
+        </template>
+      </dl>
+      <form v-if="advanced" class="flex flex-col gap-2" @submit.prevent="saveRemote({ relay }, relay ? 'Relay saved.' : 'Back to the public relays.')">
+        <Label for="remote-relay">Your own relay <span class="font-normal text-muted-foreground">(optional)</span></Label>
+        <div class="flex gap-3">
+          <Input id="remote-relay" v-model="relay" placeholder="https://relay.example.com" spellcheck="false" class="h-11" />
+          <Button type="submit" variant="secondary" class="h-11">Save</Button>
+        </div>
+        <p class="text-sm text-muted-foreground">Leave empty to use n0’s free public relays.</p>
+      </form>
+      <p v-if="remoteError" class="text-sm text-danger" role="alert">{{ remoteError }}</p>
+    </section>
 
     <div v-if="advanced && settings" class="mt-10 flex flex-col gap-2 border-t pt-10">
       <h3 class="font-semibold">Server key</h3>
