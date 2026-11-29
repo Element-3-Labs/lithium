@@ -133,7 +133,7 @@ pub async fn update_me(
         .as_deref()
         .map(auth::validate_display_name)
         .transpose()?;
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &current.user, body.profile).await?;
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), advanced = coalesce(?, advanced),
@@ -180,7 +180,7 @@ pub async fn change_password(
     auth::validate_password(&body.new_password)?;
     let hash = auth::hash_password(body.new_password).await?;
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
         .bind(hash)
         .bind(current.user.id)

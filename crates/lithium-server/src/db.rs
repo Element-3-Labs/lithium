@@ -42,6 +42,15 @@ async fn migrate(options: SqliteConnectOptions) -> Result<()> {
     Ok(())
 }
 
+/// Starts a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so the busy
+/// timeout applies; a deferred transaction that reads first can't upgrade while another
+/// connection writes and fails with "database is locked" at once.
+pub async fn begin_write(
+    pool: &SqlitePool,
+) -> Result<sqlx::Transaction<'static, sqlx::Sqlite>, sqlx::Error> {
+    pool.begin_with("BEGIN IMMEDIATE").await
+}
+
 /// Stable identity of this server, created on first start.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Identity {
@@ -205,6 +214,43 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(fk, 1, "foreign keys are back on");
+    }
+
+    /// Concurrent read-then-write transactions wait for each other instead of failing.
+    #[tokio::test]
+    async fn write_transactions_do_not_fail_when_concurrent() {
+        let dir = tempfile::tempdir().unwrap();
+        let pool = open(dir.path()).await.unwrap();
+        sqlx::query("INSERT INTO settings (key, value) VALUES ('n', '0')")
+            .execute(&pool)
+            .await
+            .unwrap();
+        let tasks: Vec<_> = (0..8)
+            .map(|_| {
+                let pool = pool.clone();
+                tokio::spawn(async move {
+                    let mut tx = begin_write(&pool).await?;
+                    let n: String =
+                        sqlx::query_scalar("SELECT value FROM settings WHERE key = 'n'")
+                            .fetch_one(&mut *tx)
+                            .await?;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                    sqlx::query("UPDATE settings SET value = ? WHERE key = 'n'")
+                        .bind((n.parse::<i64>().unwrap() + 1).to_string())
+                        .execute(&mut *tx)
+                        .await?;
+                    tx.commit().await
+                })
+            })
+            .collect();
+        for task in tasks {
+            task.await.unwrap().unwrap();
+        }
+        let n: String = sqlx::query_scalar("SELECT value FROM settings WHERE key = 'n'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, "8", "no lost updates");
     }
 
     #[test]

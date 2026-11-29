@@ -171,7 +171,7 @@ pub async fn create(
     library_ids.dedup();
 
     let code = auth::random_secret("inv_");
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     let (id,): (i64,) = sqlx::query_as(&format!(
         "INSERT INTO invites (code_hash, created_by, role, note, created_at, expires_at)
          VALUES (?, ?, ?, ?, {NOW}, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)) RETURNING id"
@@ -352,7 +352,7 @@ async fn create_account(
     let hash = auth::hash_password(body.password).await?;
 
     let used = || ApiError::Conflict("this invite was already used; sign in instead".into());
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     let claimed = sqlx::query(&format!(
         "UPDATE invites SET used_at = {NOW}
          WHERE id = ? AND used_at IS NULL AND expires_at > {NOW}"

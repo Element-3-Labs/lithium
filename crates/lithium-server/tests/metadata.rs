@@ -292,6 +292,10 @@ struct Fixture {
 }
 
 async fn fixture() -> Fixture {
+    let _ = tracing_subscriber::fmt()
+        .with_test_writer()
+        .with_env_filter("lithium_server=debug")
+        .try_init();
     let (urls, mock) = start_mock().await;
     let data = tempfile::tempdir().unwrap();
     let state = AppState::open_with(data.path(), urls).await.unwrap();
@@ -785,11 +789,13 @@ async fn movies_get_details_scores_and_credits() {
             &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
         )
         .await;
+    until(
+        &f,
+        "(SELECT count(*) FROM items WHERE details_status = 'done') = 2",
+    )
+    .await;
     let movies = f.top(id).await;
-    let matrix = movies
-        .iter()
-        .find(|m| m["title"] == "The Matrix")
-        .unwrap_or_else(|| panic!("{movies:#?}"));
+    let matrix = movies.iter().find(|m| m["title"] == "The Matrix").unwrap();
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(matrix["tagline"], "Welcome to the Real World.");
     assert_eq!(matrix["studios"], json!(["Warner Bros. Pictures"]));
@@ -938,6 +944,28 @@ async fn omdb_refusal_pauses_it_without_failing_details() {
     assert_eq!(f.requests("/omdb"), 1, "paused after the first refusal");
 }
 
+/// Waits (up to 10 s) until `condition` (SQL, on the whole database) holds, then also for the
+/// agent to be idle; panics with every item's state otherwise.
+async fn until(f: &Fixture, condition: &str) {
+    for _ in 0..500 {
+        f.state.metadata.wait_idle().await;
+        let (ok,): (bool,) = sqlx::query_as(&format!("SELECT {condition}"))
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+        if ok {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT title, metadata_status, details_status FROM items")
+            .fetch_all(&f.state.db)
+            .await
+            .unwrap();
+    panic!("never true: {condition}\n{rows:#?}");
+}
+
 async fn post(f: &Fixture, uri: &str, token: &str) -> (StatusCode, Value) {
     let response = call(&f.app, Method::POST, uri, Some(token), None).await;
     let status = response.status();
@@ -954,11 +982,13 @@ async fn item_credits_people_pages_and_photos() {
             &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
         )
         .await;
+    until(
+        &f,
+        "(SELECT count(*) FROM items WHERE details_status = 'done') = 2",
+    )
+    .await;
     let movies = f.top(id).await;
-    let matrix = movies
-        .iter()
-        .find(|m| m["title"] == "The Matrix")
-        .unwrap_or_else(|| panic!("{movies:#?}"));
+    let matrix = movies.iter().find(|m| m["title"] == "The Matrix").unwrap();
     let reloaded = movies
         .iter()
         .find(|m| m["title"] == "The Matrix Reloaded")
@@ -1102,6 +1132,11 @@ async fn refresh_modes_for_items_libraries_and_everything() {
         )
         .await;
 
+    until(
+        &f,
+        "NOT EXISTS (SELECT 1 FROM items WHERE metadata_status = 'pending' OR details_status = 'pending' AND metadata_status = 'matched' AND kind IN ('movie', 'show'))",
+    )
+    .await;
     // Fill in missing: only the unmatched movie (and anything without details) is queued.
     let (status, queued) = post(
         &f,

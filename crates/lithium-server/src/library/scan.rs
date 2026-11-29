@@ -300,7 +300,7 @@ impl Scanner {
         progress(processed);
         for batch in work.chunks(BATCH) {
             let nodes = chains(kind, batch).await?;
-            let mut tx = self.db.begin().await?;
+            let mut tx = crate::db::begin_write(&self.db).await?;
             for ((replaces, file), chain) in batch.iter().zip(nodes) {
                 if let Some(id) = replaces {
                     sqlx::query("DELETE FROM media_files WHERE id = ?")
@@ -325,7 +325,7 @@ impl Scanner {
             progress(processed);
         }
 
-        let mut tx = self.db.begin().await?;
+        let mut tx = crate::db::begin_write(&self.db).await?;
         for (path, (id, _, _, folder_id)) in &known {
             let under_skipped = skipped_dirs
                 .iter()

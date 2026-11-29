@@ -72,7 +72,7 @@ pub async fn create(
     let name = library::validate_name(&body.name)?;
     let folders = library::validate_folders(&body.folders)?;
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO libraries (name, kind, created_at) VALUES (?, ?, {NOW}) RETURNING id"
     ))
@@ -147,7 +147,7 @@ pub async fn update(
         .map(library::validate_folders)
         .transpose()?;
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     if let Some(name) = name {
         sqlx::query("UPDATE libraries SET name = ? WHERE id = ?")
             .bind(name)
@@ -285,7 +285,7 @@ pub async fn set_access(
     body.user_ids.sort_unstable();
     body.user_ids.dedup();
 
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     sqlx::query("DELETE FROM library_access WHERE library_id = ?")
         .bind(id)
         .execute(&mut *tx)

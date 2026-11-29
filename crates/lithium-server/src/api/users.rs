@@ -214,7 +214,7 @@ pub async fn update(
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &target, body.profile).await?;
     if let Some(pin) = body.pin {
         crate::api::profiles::store_pin(&mut tx, id, Some(pin).filter(|pin| !pin.is_empty()))
@@ -351,7 +351,7 @@ pub async fn set_libraries(
     watcher(&state, &current, id).await?;
     body.library_ids.sort_unstable();
     body.library_ids.dedup();
-    let mut tx = state.db.begin().await?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     sqlx::query("DELETE FROM library_access WHERE user_id = ?")
         .bind(id)
         .execute(&mut *tx)

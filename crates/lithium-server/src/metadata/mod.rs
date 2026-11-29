@@ -539,7 +539,7 @@ impl Agent {
         region: &str,
     ) -> Result<()> {
         let rating = ratings::pick(&details.ratings, region);
-        let mut tx = self.db.begin().await?;
+        let mut tx = crate::db::begin_write(&self.db).await?;
         sqlx::query(
             "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done',
                 content_rating = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN content_rating ELSE ?5 END,
