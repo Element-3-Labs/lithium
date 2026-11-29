@@ -48,7 +48,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Switches this device to another profile: checks its PIN, then replaces the device's session. */
-        post: operations["switch"];
+        post: operations["switch_profile"];
         delete?: never;
         options?: never;
         head?: never;
@@ -620,7 +620,7 @@ export interface paths {
             cookie?: never;
         };
         /** Profiles this device can switch to without a password: local accounts with a PIN. */
-        get: operations["list"];
+        get: operations["list_profiles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1462,7 +1462,7 @@ export interface operations {
             };
         };
     };
-    switch: {
+    switch_profile: {
         parameters: {
             query?: never;
             header?: never;
@@ -2992,7 +2992,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_profiles: {
         parameters: {
             query?: never;
             header?: never;

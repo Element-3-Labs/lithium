@@ -151,6 +151,7 @@ pub async fn remove_pin(
 
 /// Profiles this device can switch to without a password: local accounts with a PIN.
 #[utoipa::path(
+    operation_id = "list_profiles",
     get,
     path = "/profiles",
     tag = "auth",
@@ -186,6 +187,7 @@ pub async fn list(
 
 /// Switches this device to another profile: checks its PIN, then replaces the device's session.
 #[utoipa::path(
+    operation_id = "switch_profile",
     post,
     path = "/auth/switch",
     tag = "auth",
