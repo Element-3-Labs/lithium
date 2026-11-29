@@ -206,9 +206,9 @@ A **source** is a place media is read from or written to:
 ### FR-15 Users and multi-user state [v1]
 - Local accounts (owner, admin, user) and friend accounts (remote, via invite). Every account has a global `uid`; a person is identified across servers by (home server key, uid). See [architecture/federation.md](architecture/federation.md).
 - Invite links: single use, expiring, carrying a role and library grants. Household members create a local account from the link; friends on another Lithium server redeem it from their own server (M5).
-- Per user: watched state, resume position, ratings, watchlist, continue watching, Advanced toggle, language preferences.
+- Per user: profile photo, optional email, watched state, resume position, ratings, watchlist, continue watching, Advanced toggle, audio and subtitle language preferences.
 - Permissions: library access (per library), can download/request, can manage, max content rating (parental), max remote bitrate.
-- Optional profile switching on shared devices, with an optional PIN.
+- Profile switching on shared devices: people with a PIN (and kids profiles) appear on a "Who's watching?" screen; switching replaces the device session.
 
 ### FR-16 Enhance existing media [v1]
 - For items in the library with a quality below the profile cutoff, or a better custom-format score available, the server can search for upgrades.

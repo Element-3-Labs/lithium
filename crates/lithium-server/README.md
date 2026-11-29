@@ -79,6 +79,9 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Roles:** `owner` (exactly one, created by setup, cannot be deleted or demoted), `admin` (manages accounts at `/api/v1/users`), `user`.
 - **Throttling:** after 10 failed sign-ins for a username within 15 minutes, sign-in for that username returns `429` until the window ends.
 - **Account kinds:** every account has a global `uid`. `local` accounts sign in with a password. `remote` accounts belong to people whose home is another Lithium server (created by friend invites in M5); they have no password and are always role `user`. See [docs/architecture/federation.md](../../docs/architecture/federation.md).
+- **Profiles:** `PATCH /api/v1/me` (or `/api/v1/users/{id}` for admins) sets `email` (optional, unique, stored only), `audio_language` (ISO 639-2; the server plays that track when the client names none), `subtitle_mode` (`off`, `forced`, `always`) and `subtitle_language`. An empty string clears a field. A photo is sent as the raw body of `PUT /api/v1/me/avatar` (JPEG, PNG or WebP, up to 10 MB); the server stores a 512 px square JPEG in the database and returns its versioned `avatar_url` with the user.
+- **Roles and library access:** admins see every library and manage the server; `user` accounts see the libraries granted to them, set per library (`/api/v1/libraries/{id}/access`) or per person (`GET, PUT /api/v1/users/{id}/libraries`).
+- **Shared screens:** with a PIN (`PUT /api/v1/me/pin` with the password, or set by an admin), a person appears in `GET /api/v1/profiles`, and a signed-in device can switch to them with `POST /api/v1/auth/switch` and the PIN. The device's previous session ends. Wrong PINs are throttled like sign-ins. People without a PIN can only be reached by signing in.
 - **Invites:** `POST /api/v1/invites` (admins) with a role, `library_ids` and `expires_in_days` (1–30, default 7) returns a single-use `code` once. The person opens `/join/<code>` in the web UI, or calls `POST /api/v1/join/{code}` with a username, display name and password, and is signed in with those grants. `GET /api/v1/invites` lists pending invites; `DELETE /api/v1/invites/{id}` revokes one.
 
 ## Server identity and public name
@@ -190,6 +193,9 @@ While running, the server advertises itself over mDNS as `_lithium._tcp` with TX
 | `POST /api/v1/auth/login`, `/logout` | Sign in (public) and sign out. |
 | `GET, PATCH /api/v1/me`, `PUT /api/v1/me/password`, `/api/v1/me/devices` | The signed-in user. |
 | `/api/v1/users`, `/api/v1/users/{id}` | Account management (owner and admins). |
+| `PUT, DELETE /api/v1/me/avatar`, `/api/v1/users/{id}/avatar` | Profile photos (any signed-in user reads; admins manage others'). |
+| `PUT, DELETE /api/v1/me/pin`, `GET /api/v1/profiles`, `POST /api/v1/auth/switch` | Profile PIN and switching on shared screens. |
+| `GET, PUT /api/v1/users/{id}/libraries` | Libraries a person can see (admins). |
 | `/api/v1/invites`, `/api/v1/invites/{id}` | Create, list and revoke invite links (admins). |
 | `GET, POST /api/v1/join/{code}` | What an invite offers; accept it and create the account. Public. |
 | `GET, PUT /api/v1/settings/server`, `POST .../verify` | Server name and public name (admins). |
