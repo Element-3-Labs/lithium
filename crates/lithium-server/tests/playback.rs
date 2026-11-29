@@ -176,7 +176,10 @@ async fn media_info_is_probed_once() {
     let library = f.library("movies").await;
     let movies = f.top(library).await;
     let broken = movies.iter().find(|m| m["title"] == "Broken").unwrap();
-    let sample = movies.iter().find(|m| m["title"] == "Test Pattern").unwrap();
+    let sample = movies
+        .iter()
+        .find(|m| m["title"] == "Test Pattern")
+        .unwrap();
 
     let uri = format!("/api/v1/files/{}/info", f.first_file(sample).await);
     let info = f.get_as(&f.token, &uri).await;
