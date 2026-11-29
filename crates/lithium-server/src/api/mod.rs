@@ -179,6 +179,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(subtitles::remove))
         .routes(routes!(subtitles::get_settings, subtitles::update_settings))
         .routes(routes!(calendar::mine))
+        .routes(routes!(calendar::discover))
         .routes(routes!(wanted::discover))
         .routes(routes!(wanted::list, wanted::add))
         .routes(routes!(wanted::get, wanted::update, wanted::remove))

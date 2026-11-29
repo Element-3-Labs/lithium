@@ -113,6 +113,96 @@ pub async fn search_show(http: &Http, query: &str, year: Option<i64>) -> Result<
     Ok(best.map(|h| h.show.id.to_string()))
 }
 
+/// An episode airing, for the discover calendar.
+#[derive(Debug, Clone)]
+pub struct Airing {
+    pub show_id: String,
+    pub show: String,
+    pub season: i64,
+    pub episode: Option<i64>,
+    pub episode_title: Option<String>,
+    pub date: String,
+    pub genres: Vec<String>,
+    /// TV network or streaming service.
+    pub network: Option<String>,
+    pub poster_url: Option<String>,
+    pub overview: Option<String>,
+    /// The show's first air date.
+    pub premiered: Option<String>,
+    /// TVmaze's popularity, 0 to 100.
+    pub weight: i64,
+}
+
+#[derive(Deserialize)]
+struct ScheduledEpisode {
+    season: i64,
+    number: Option<i64>,
+    name: Option<String>,
+    airdate: Option<String>,
+    show: Option<ScheduledShow>,
+    #[serde(rename = "_embedded")]
+    embedded: Option<EmbeddedShow>,
+}
+
+#[derive(Deserialize)]
+struct EmbeddedShow {
+    show: ScheduledShow,
+}
+
+#[derive(Deserialize)]
+struct ScheduledShow {
+    id: i64,
+    name: String,
+    premiered: Option<String>,
+    summary: Option<String>,
+    #[serde(default)]
+    genres: Vec<String>,
+    image: Option<Image>,
+    network: Option<Channel>,
+    #[serde(rename = "webChannel")]
+    web_channel: Option<Channel>,
+    weight: Option<i64>,
+}
+
+#[derive(Deserialize)]
+struct Channel {
+    name: String,
+}
+
+/// Episodes airing on `date` (YYYY-MM-DD): on TV in `country`, and on streaming services.
+pub async fn schedule(http: &Http, date: &str, country: &str) -> Result<Vec<Airing>> {
+    let tv: Vec<ScheduledEpisode> = get(http, "/schedule", &[("country", country), ("date", date)])
+        .await?
+        .unwrap_or_default();
+    let web: Vec<ScheduledEpisode> = get(http, "/schedule/web", &[("date", date)])
+        .await?
+        .unwrap_or_default();
+    Ok(tv
+        .into_iter()
+        .chain(web)
+        .filter_map(|e| {
+            let show = e.show.or(e.embedded.map(|x| x.show))?;
+            Some(Airing {
+                show_id: show.id.to_string(),
+                show: show.name,
+                season: e.season,
+                episode: e.number,
+                episode_title: e.name,
+                date: e
+                    .airdate
+                    .filter(|d| !d.is_empty())
+                    .unwrap_or_else(|| date.to_owned()),
+                genres: show.genres,
+                network: show.network.or(show.web_channel).map(|c| c.name),
+                poster_url: image(show.image),
+                overview: text(show.summary),
+                premiered: show.premiered,
+                weight: show.weight.unwrap_or(0),
+            })
+        })
+        .collect())
+}
+
 /// Shows matching a name, best first, for picking one by hand.
 pub async fn search_shows(http: &Http, query: &str) -> Result<Vec<Matched>> {
     let hits: Vec<FullHit> = get(http, "/search/shows", &[("q", query)])

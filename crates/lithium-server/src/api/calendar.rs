@@ -158,3 +158,237 @@ pub async fn mine(
     });
     Ok(Json(out))
 }
+
+/// The longest range of the discover calendar, in days.
+const DISCOVER_MAX_DAYS: i64 = 14;
+/// Shows listed per day at most.
+const SHOWS_PER_DAY: usize = 60;
+const CACHE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(3600);
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DiscoverQuery {
+    /// `movie` (TMDB, needs the key) or `show` (TVmaze).
+    pub kind: String,
+    pub from: String,
+    pub to: String,
+    /// Only this genre, e.g. `Drama`.
+    pub genre: Option<String>,
+    /// Shows: only this network or streaming service.
+    pub network: Option<String>,
+}
+
+/// A release coming out.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Upcoming {
+    pub date: String,
+    /// `movie` or `show`.
+    pub kind: String,
+    /// TMDB id (movies) or TVmaze id (shows), to add it to the wanted list.
+    pub provider_id: String,
+    pub title: String,
+    /// Shows: "S02E01 · Title", "+ 2 more".
+    pub subtitle: Option<String>,
+    pub overview: Option<String>,
+    pub poster_url: Option<String>,
+    pub genres: Vec<String>,
+    pub network: Option<String>,
+    /// A season's first episode.
+    pub premiere: bool,
+    /// Set when it's already wanted.
+    pub wanted_id: Option<i64>,
+}
+
+type Cache = std::sync::Mutex<HashMap<String, (std::time::Instant, Vec<Upcoming>)>>;
+// shortcut: unbounded within the hour; a full solution would cap its size.
+static CACHE: std::sync::LazyLock<Cache> = std::sync::LazyLock::new(Cache::default);
+
+fn cached(key: &str) -> Option<Vec<Upcoming>> {
+    let cache = CACHE.lock().expect("calendar cache");
+    cache
+        .get(key)
+        .filter(|(at, _)| at.elapsed() < CACHE_LIFETIME)
+        .map(|(_, v)| v.clone())
+}
+
+fn remember(key: String, value: &[Upcoming]) {
+    CACHE
+        .lock()
+        .expect("calendar cache")
+        .insert(key, (std::time::Instant::now(), value.to_vec()));
+}
+
+/// Episodes of a day, one entry per show: premieres first, then the most popular.
+fn shows_of_day(airings: Vec<crate::metadata::tvmaze::Airing>) -> Vec<Upcoming> {
+    let mut by_show: Vec<(i64, Vec<crate::metadata::tvmaze::Airing>)> = Vec::new();
+    for a in airings {
+        match by_show.iter_mut().find(|(_, v)| v[0].show_id == a.show_id) {
+            Some((_, v)) => v.push(a),
+            None => by_show.push((a.weight, vec![a])),
+        }
+    }
+    by_show.sort_by_key(|(weight, _)| std::cmp::Reverse(*weight));
+    let mut out: Vec<Upcoming> = by_show
+        .into_iter()
+        .map(|(_, mut episodes)| {
+            episodes.sort_by_key(|e| (e.season, e.episode));
+            let first = &episodes[0];
+            let code = |e: &crate::metadata::tvmaze::Airing| match e.episode {
+                Some(n) => format!("S{:02}E{n:02}", e.season),
+                None => "Special".into(),
+            };
+            let mut subtitle = code(first);
+            if let Some(title) = &first.episode_title {
+                subtitle.push_str(&format!(" · {title}"));
+            }
+            if episodes.len() > 1 {
+                subtitle.push_str(&format!(" + {} more", episodes.len() - 1));
+            }
+            Upcoming {
+                date: first.date.clone(),
+                kind: "show".into(),
+                provider_id: first.show_id.clone(),
+                title: first.show.clone(),
+                subtitle: Some(subtitle),
+                overview: first.overview.clone(),
+                poster_url: first.poster_url.clone(),
+                genres: first.genres.clone(),
+                network: first.network.clone(),
+                premiere: first.episode == Some(1),
+                wanted_id: None,
+            }
+        })
+        .collect();
+    // Stable: premieres first, each group still by popularity.
+    out.sort_by_key(|u| std::cmp::Reverse(u.premiere));
+    out.truncate(SHOWS_PER_DAY);
+    out
+}
+
+/// Upcoming movies (TMDB) or episodes airing (TVmaze) to discover, with filters.
+#[utoipa::path(operation_id = "discover_calendar", get, path = "/calendar/discover", tag = "monitoring", params(DiscoverQuery),
+    responses(
+        (status = 200, body = Vec<Upcoming>),
+        (status = 400, description = "Bad range, kind, or no TMDB key for movies", body = crate::error::Problem),
+        (status = 502, body = crate::error::Problem),
+    ))]
+pub async fn discover(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<DiscoverQuery>,
+) -> Result<Json<Vec<Upcoming>>, ApiError> {
+    current.require_admin()?;
+    let range = Range {
+        from: query.from.clone(),
+        to: query.to.clone(),
+    };
+    let days = days(&state, &range, DISCOVER_MAX_DAYS).await?;
+    let settings = crate::metadata::provider_settings(&state.db).await?;
+    let region = crate::metadata::tmdb::region(&settings.language);
+    let http = &state.metadata.http;
+    let unreachable = |e: anyhow::Error| {
+        ApiError::Rejected(
+            axum::http::StatusCode::BAD_GATEWAY,
+            format!("the provider can't be reached: {e:#}"),
+        )
+    };
+    let mut found = match query.kind.as_str() {
+        "movie" => {
+            let key = settings.tmdb_key.ok_or_else(|| {
+                ApiError::BadRequest(
+                    "movies need a TMDB key: add one in Settings → Posters and info".into(),
+                )
+            })?;
+            let cache_key = format!("movie {region} {} {}", range.from, range.to);
+            match cached(&cache_key) {
+                Some(hit) => hit,
+                None => {
+                    let movies = crate::metadata::tmdb::discover_movies(
+                        http,
+                        &key,
+                        &settings.language,
+                        &region,
+                        &range.from,
+                        &range.to,
+                    )
+                    .await
+                    .map_err(unreachable)?;
+                    let movies: Vec<Upcoming> = movies
+                        .into_iter()
+                        .map(|m| Upcoming {
+                            date: m.date,
+                            kind: "movie".into(),
+                            provider_id: m.provider_id,
+                            title: m.title,
+                            subtitle: None,
+                            overview: m.overview,
+                            poster_url: m.poster_url,
+                            genres: m.genres,
+                            network: None,
+                            premiere: false,
+                            wanted_id: None,
+                        })
+                        .collect();
+                    remember(cache_key, &movies);
+                    movies
+                }
+            }
+        }
+        "show" => {
+            let dates: Vec<String> = sqlx::query_scalar(
+                "WITH RECURSIVE d(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM d WHERE n + 1 < ?2)
+                 SELECT date(?1, '+' || n || ' days') FROM d",
+            )
+            .bind(&range.from)
+            .bind(days)
+            .fetch_all(&state.db)
+            .await?;
+            let mut all = Vec::new();
+            for date in dates {
+                let cache_key = format!("show {region} {date}");
+                let day = match cached(&cache_key) {
+                    Some(hit) => hit,
+                    None => {
+                        let airings = crate::metadata::tvmaze::schedule(http, &date, &region)
+                            .await
+                            .map_err(unreachable)?;
+                        let day = shows_of_day(airings);
+                        remember(cache_key, &day);
+                        day
+                    }
+                };
+                all.extend(day);
+            }
+            all
+        }
+        _ => return Err(ApiError::BadRequest("kind must be movie or show".into())),
+    };
+    let matches = |value: &str, wanted: &Option<String>| {
+        wanted
+            .as_deref()
+            .is_none_or(|w| value.eq_ignore_ascii_case(w.trim()))
+    };
+    found.retain(|u| {
+        (query.genre.is_none() || u.genres.iter().any(|g| matches(g, &query.genre)))
+            && (query.network.is_none()
+                || u.network
+                    .as_deref()
+                    .is_some_and(|n| matches(n, &query.network)))
+    });
+    let provider = if query.kind == "movie" {
+        "tmdb"
+    } else {
+        "tvmaze"
+    };
+    for u in &mut found {
+        u.wanted_id = sqlx::query_scalar(
+            "SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
+        )
+        .bind(&query.kind)
+        .bind(provider)
+        .bind(&u.provider_id)
+        .fetch_optional(&state.db)
+        .await?;
+    }
+    Ok(Json(found))
+}

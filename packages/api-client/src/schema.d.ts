@@ -72,6 +72,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Upcoming movies (TMDB) or episodes airing (TVmaze) to discover, with filters. */
+        get: operations["discover_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -2347,6 +2364,28 @@ export interface components {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
         };
+        /** @description A release coming out. */
+        Upcoming: {
+            date: string;
+            genres: string[];
+            /** @description `movie` or `show`. */
+            kind: string;
+            network?: string | null;
+            overview?: string | null;
+            poster_url?: string | null;
+            /** @description A season's first episode. */
+            premiere: boolean;
+            /** @description TMDB id (movies) or TVmaze id (shows), to add it to the wanted list. */
+            provider_id: string;
+            /** @description Shows: "S02E01 · Title", "+ 2 more". */
+            subtitle?: string | null;
+            title: string;
+            /**
+             * Format: int64
+             * @description Set when it's already wanted.
+             */
+            wanted_id?: number | null;
+        };
         UpdateDownloadSettings: {
             /** @description An empty string goes back to the default. */
             episode_template?: string | null;
@@ -2694,6 +2733,51 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discover_calendar: {
+        parameters: {
+            query: {
+                /** @description `movie` (TMDB, needs the key) or `show` (TVmaze). */
+                kind: string;
+                from: string;
+                to: string;
+                /** @description Only this genre, e.g. `Drama`. */
+                genre?: string;
+                /** @description Shows: only this network or streaming service. */
+                network?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Upcoming"][];
+                };
+            };
+            /** @description Bad range, kind, or no TMDB key for movies */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

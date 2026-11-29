@@ -127,6 +127,102 @@ pub async fn search_movies(
         .collect())
 }
 
+/// A movie coming out, for the discover calendar.
+#[derive(Debug, Clone)]
+pub struct Upcoming {
+    pub provider_id: String,
+    pub title: String,
+    pub date: String,
+    pub overview: Option<String>,
+    pub poster_url: Option<String>,
+    pub genres: Vec<String>,
+}
+
+#[derive(Deserialize, Default)]
+struct DiscoverPage {
+    #[serde(default)]
+    results: Vec<DiscoverMovie>,
+}
+
+#[derive(Deserialize)]
+struct DiscoverMovie {
+    id: i64,
+    #[serde(default)]
+    title: String,
+    release_date: Option<String>,
+    overview: Option<String>,
+    poster_path: Option<String>,
+    #[serde(default)]
+    genre_ids: Vec<i64>,
+}
+
+/// Genre names by id.
+pub async fn movie_genres(
+    http: &Http,
+    key: &str,
+    language: &str,
+) -> Result<std::collections::HashMap<i64, String>> {
+    #[derive(Deserialize, Default)]
+    struct Genres {
+        #[serde(default)]
+        genres: Vec<Genre>,
+    }
+    #[derive(Deserialize)]
+    struct Genre {
+        id: i64,
+        name: String,
+    }
+    let found: Genres = http
+        .json(get(http, key, "/genre/movie/list", language))
+        .await?
+        .unwrap_or_default();
+    Ok(found.genres.into_iter().map(|g| (g.id, g.name)).collect())
+}
+
+/// Movies coming out in cinemas or digitally in `region` between two days, most popular first.
+pub async fn discover_movies(
+    http: &Http,
+    key: &str,
+    language: &str,
+    region: &str,
+    from: &str,
+    to: &str,
+) -> Result<Vec<Upcoming>> {
+    let genres = movie_genres(http, key, language).await?;
+    let mut out = Vec::new();
+    for page in ["1", "2"] {
+        let request = get(http, key, "/discover/movie", language).query(&[
+            ("region", region),
+            ("release_date.gte", from),
+            ("release_date.lte", to),
+            ("with_release_type", "2|3|4"),
+            ("sort_by", "popularity.desc"),
+            ("page", page),
+        ]);
+        let found: DiscoverPage = http.json(request).await?.unwrap_or_default();
+        let done = found.results.len() < 20;
+        out.extend(found.results.into_iter().filter_map(|m| {
+            Some(Upcoming {
+                provider_id: m.id.to_string(),
+                date: non_empty(m.release_date)?.get(..10)?.to_owned(),
+                title: m.title,
+                overview: non_empty(m.overview),
+                poster_url: non_empty(m.poster_path)
+                    .map(|p| format!("{}{p}", http.urls.tmdb_images)),
+                genres: m
+                    .genre_ids
+                    .iter()
+                    .filter_map(|g| genres.get(g).cloned())
+                    .collect(),
+            })
+        }));
+        if done {
+            break;
+        }
+    }
+    Ok(out)
+}
+
 /// Movie details; `None` when TMDB does not know the id.
 pub async fn movie(http: &Http, key: &str, language: &str, id: &str) -> Result<Option<Matched>> {
     let Ok(id) = id.parse::<i64>() else {

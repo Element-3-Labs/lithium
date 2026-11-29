@@ -140,6 +140,83 @@ async fn tmdb_release_dates() -> Response {
     .into_response()
 }
 
+async fn tmdb_discover() -> Response {
+    axum::Json(json!({ "results": [
+        { "id": 603, "title": "The Matrix", "release_date": "2099-05-02", "genre_ids": [28], "poster_path": "/m.jpg" },
+        { "id": 999, "title": "Quiet Drama", "release_date": "2099-05-03", "genre_ids": [18] },
+    ] }))
+    .into_response()
+}
+
+fn scheduled(
+    show: i64,
+    name: &str,
+    season: i64,
+    number: i64,
+    weight: i64,
+    network: Value,
+    web: Value,
+) -> Value {
+    json!({ "season": season, "number": number, "name": format!("Episode {number}"), "airdate": "2099-05-10",
+        "show": { "id": show, "name": name, "genres": ["Drama"], "weight": weight, "network": network, "webChannel": web } })
+}
+
+async fn tvmaze_schedule(Query(q): Q) -> Response {
+    if q.get("date").map(String::as_str) != Some("2099-05-10")
+        || q.get("country").map(String::as_str) != Some("US")
+    {
+        return axum::Json(json!([])).into_response();
+    }
+    axum::Json(json!([
+        scheduled(
+            169,
+            "Breaking Bad",
+            3,
+            5,
+            90,
+            json!({ "name": "AMC" }),
+            Value::Null
+        ),
+        scheduled(
+            500,
+            "New Show",
+            1,
+            1,
+            10,
+            json!({ "name": "HBO" }),
+            Value::Null
+        ),
+        scheduled(
+            169,
+            "Breaking Bad",
+            3,
+            6,
+            90,
+            json!({ "name": "AMC" }),
+            Value::Null
+        ),
+    ]))
+    .into_response()
+}
+
+async fn tvmaze_schedule_web(Query(q): Q) -> Response {
+    if q.get("date").map(String::as_str) != Some("2099-05-10") {
+        return axum::Json(json!([])).into_response();
+    }
+    let mut episode = scheduled(
+        600,
+        "Streamer",
+        2,
+        1,
+        50,
+        Value::Null,
+        json!({ "name": "Netflix" }),
+    );
+    let show = episode.as_object_mut().unwrap().remove("show").unwrap();
+    episode["_embedded"] = json!({ "show": show });
+    axum::Json(json!([episode])).into_response()
+}
+
 fn show_json() -> Value {
     json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "summary": null, "genres": [],
         "image": null, "externals": { "thetvdb": 81189, "imdb": "tt0903747" } })
@@ -203,6 +280,10 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/tmdb/search/movie", get(tmdb_search))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
         .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
+        .route("/tmdb/discover/movie", get(tmdb_discover))
+        .route("/tmdb/genre/movie/list", get(|| async { axum::Json(json!({ "genres": [{ "id": 28, "name": "Action" }, { "id": 18, "name": "Drama" }] })) }))
+        .route("/tvmaze/schedule", get(tvmaze_schedule))
+        .route("/tvmaze/schedule/web", get(tvmaze_schedule_web))
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
@@ -938,6 +1019,79 @@ async fn the_calendar_lists_episodes_and_movie_releases_with_their_status() {
     ] {
         let (status, _) = f
             .send(Method::GET, &format!("/api/v1/calendar?{bad}"), None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn discover_lists_upcoming_movies_and_airing_shows() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let (status, movies) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=movie&from=2099-05-01&to=2099-05-07",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{movies}");
+    assert_eq!(movies[0]["title"], "The Matrix");
+    assert_eq!(movies[0]["genres"], json!(["Action"]));
+    assert_eq!(movies[0]["wanted_id"], movie["id"]);
+    assert!(movies[1]["wanted_id"].is_null());
+    let (_, dramas) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=movie&from=2099-05-01&to=2099-05-07&genre=drama",
+            None,
+        )
+        .await;
+    assert_eq!(dramas.as_array().unwrap().len(), 1);
+    assert_eq!(dramas[0]["title"], "Quiet Drama");
+
+    let (_, shows) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=show&from=2099-05-10&to=2099-05-11",
+            None,
+        )
+        .await;
+    let titles: Vec<&str> = shows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Streamer", "New Show", "Breaking Bad"],
+        "premieres first, then by popularity"
+    );
+    assert_eq!(shows[2]["subtitle"], "S03E05 · Episode 5 + 1 more");
+    assert_eq!(shows[0]["network"], "Netflix");
+    assert_eq!(shows[0]["premiere"], true);
+    let (_, netflix) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=show&from=2099-05-10&to=2099-05-11&network=netflix",
+            None,
+        )
+        .await;
+    assert_eq!(netflix.as_array().unwrap().len(), 1);
+
+    for bad in [
+        "kind=show&from=2099-05-01&to=2099-05-20",
+        "kind=book&from=2099-05-01&to=2099-05-02",
+    ] {
+        let (status, _) = f
+            .send(
+                Method::GET,
+                &format!("/api/v1/calendar/discover?{bad}"),
+                None,
+            )
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
     }
