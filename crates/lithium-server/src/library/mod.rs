@@ -58,6 +58,8 @@ pub struct Library {
     pub artwork_quality: Option<i64>,
     /// Whether Lithium writes .nfo files next to the media.
     pub write_nfo: bool,
+    /// Quality profile used for this library's titles by default.
+    pub quality_profile_id: Option<i64>,
     pub stats: LibraryStats,
 }
 
@@ -97,10 +99,11 @@ struct LibraryRow {
     artwork_storage: artwork::ArtworkStorage,
     artwork_quality: Option<i64>,
     write_nfo: bool,
+    quality_profile_id: Option<i64>,
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error,
-    artwork_storage, artwork_quality, write_nfo";
+    artwork_storage, artwork_quality, write_nfo, quality_profile_id";
 
 async fn with_folders(
     state: &AppState,
@@ -149,6 +152,7 @@ async fn with_folders(
         artwork_storage: row.artwork_storage,
         artwork_quality: row.artwork_quality,
         write_nfo: row.write_nfo,
+        quality_profile_id: row.quality_profile_id,
     })
 }
 
@@ -165,6 +169,15 @@ pub fn age_filter(item: &str, max_age: Option<i64>) -> String {
                           (SELECT g.min_age FROM items p JOIN items g ON g.id = p.parent_id
                            WHERE p.id = {item}.parent_id)) <= {max_age})"
         ),
+    }
+}
+
+/// "1 library", "3 libraries".
+pub fn plural_libraries(n: i64) -> String {
+    if n == 1 {
+        "1 library".into()
+    } else {
+        format!("{n} libraries")
     }
 }
 

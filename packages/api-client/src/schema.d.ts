@@ -769,6 +769,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/qualities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The quality ladder, lowest first. */
+        get: operations["list_qualities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality-profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All quality profiles. */
+        get: operations["list_quality_profiles"];
+        put?: never;
+        /** Adds a quality profile. */
+        post: operations["create_quality_profile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quality-profiles/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replaces a quality profile. */
+        put: operations["update_quality_profile"];
+        post?: never;
+        /** Removes a quality profile no library uses. */
+        delete: operations["delete_quality_profile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases/search": {
         parameters: {
             query?: never;
@@ -1074,6 +1127,14 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        Decision: {
+            accepted: boolean;
+            quality: string;
+            /** @description Why it was rejected, in plain words. */
+            rejections: string[];
+            /** Format: int64 */
+            score: number;
+        };
         Device: {
             created_at: string;
             /** @description True for the session making this request. */
@@ -1092,6 +1153,10 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+        };
+        /** @description A release with the quality profile's decision on it, when one was asked for. */
+        FoundRelease: components["schemas"]["Release"] & {
+            decision?: null | components["schemas"]["Decision"];
         };
         Health: {
             /** @description The server's public key (z-base-32): its identity towards other servers. */
@@ -1272,6 +1337,11 @@ export interface components {
             /** @description Problem found by the last scan, e.g. an unavailable folder. */
             last_scan_error?: string | null;
             name: string;
+            /**
+             * Format: int64
+             * @description Quality profile used for this library's titles by default.
+             */
+            quality_profile_id?: number | null;
             /** @description True while a scan is running. */
             scanning: boolean;
             stats: components["schemas"]["LibraryStats"];
@@ -1451,6 +1521,11 @@ export interface components {
             /** @description `…/file` for direct play, `…/master.m3u8` (HLS) otherwise. Authorized by the session id. */
             url: string;
         };
+        PreferredTerm: {
+            /** Format: int64 */
+            score: number;
+            term: string;
+        };
         /** @description RFC 9457 problem details body. */
         Problem: {
             detail?: string | null;
@@ -1483,6 +1558,20 @@ export interface components {
             subtitle_language?: string | null;
             subtitle_mode?: null | components["schemas"]["SubtitleMode"];
         };
+        ProfileInput: {
+            cutoff: string;
+            languages?: string[];
+            /** Format: int64 */
+            max_mb_per_hour?: number | null;
+            /** Format: int64 */
+            min_mb_per_hour?: number | null;
+            /** Format: int64 */
+            min_seeders?: number;
+            name: string;
+            preferred?: components["schemas"]["PreferredTerm"][];
+            qualities: string[];
+            rejected?: string[];
+        };
         Progress: {
             /**
              * Format: double
@@ -1494,6 +1583,32 @@ export interface components {
              * @description Playback position in seconds.
              */
             position: number;
+        };
+        /** @description A rung of the quality ladder, lowest first. */
+        QualityLevel: {
+            id: string;
+            label: string;
+        };
+        QualityProfile: {
+            cutoff: string;
+            /** Format: int64 */
+            id: number;
+            languages: string[];
+            /** Format: int64 */
+            max_mb_per_hour?: number | null;
+            /** Format: int64 */
+            min_mb_per_hour?: number | null;
+            /** Format: int64 */
+            min_seeders: number;
+            name: string;
+            preferred: components["schemas"]["PreferredTerm"][];
+            qualities: string[];
+            rejected: string[];
+            /**
+             * Format: int64
+             * @description Libraries using it by default.
+             */
+            used_by: number;
         };
         /** @description How many items a refresh queued. */
         Queued: {
@@ -1684,6 +1799,11 @@ export interface components {
             /** @description Replaces the folder list. */
             folders?: string[] | null;
             name?: string | null;
+            /**
+             * Format: int64
+             * @description Quality profile used for this library's titles by default.
+             */
+            quality_profile_id?: number | null;
             /** @description Write .nfo files next to the media (only where none exists). */
             write_nfo?: boolean | null;
         };
@@ -3859,6 +3979,171 @@ export interface operations {
             };
         };
     };
+    list_qualities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityLevel"][];
+                };
+            };
+        };
+    };
+    list_quality_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_quality_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_quality_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Profile id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProfileInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QualityProfile"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_quality_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Profile id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description In use */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     search_releases: {
         parameters: {
             query?: {
@@ -3871,6 +4156,10 @@ export interface operations {
                 tvdb?: string;
                 season?: number;
                 episode?: number;
+                /** @description Quality profile to judge releases with. */
+                profile?: number;
+                /** @description Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode). */
+                runtime?: number;
             };
             header?: never;
             path?: never;
@@ -3883,7 +4172,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Release"][];
+                    "application/json": components["schemas"]["FoundRelease"][];
                 };
             };
             400: {

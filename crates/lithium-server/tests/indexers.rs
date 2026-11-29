@@ -226,3 +226,141 @@ async fn search_fans_out_merges_and_survives_a_dead_indexer() {
     .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn quality_profiles_and_decisions_in_search() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+
+    let profiles = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/quality-profiles",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let names: Vec<_> = profiles
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Any HD", "1080p", "4K"]);
+    let any_hd = profiles[0]["id"].clone();
+    let media = tempfile::tempdir().unwrap();
+    let library = common::create_library(&app, &owner, "movies", media.path()).await;
+    assert_eq!(
+        library["quality_profile_id"], any_hd,
+        "new libraries use the first profile"
+    );
+
+    // A strict profile: 1080p Blu-ray only, French or English.
+    let body = json!({ "name": "Strict", "qualities": ["bluray-1080p"], "cutoff": "bluray-1080p", "languages": ["fre", "eng"], "min_seeders": 20 });
+    let response = call(
+        &app,
+        Method::POST,
+        "/api/v1/quality-profiles",
+        Some(&owner),
+        Some(body.clone()),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let strict = json(response).await;
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/quality-profiles",
+            Some(&owner),
+            Some(body)
+        )
+        .await
+        .status(),
+        StatusCode::CONFLICT
+    );
+    for bad in [
+        json!({ "name": "x", "qualities": ["nope"], "cutoff": "nope" }),
+        json!({ "name": "x", "qualities": ["webdl-1080p"], "cutoff": "bluray-1080p" }),
+        json!({ "name": "x", "qualities": ["webdl-1080p"], "cutoff": "webdl-1080p", "languages": ["french"] }),
+    ] {
+        let response = call(
+            &app,
+            Method::POST,
+            "/api/v1/quality-profiles",
+            Some(&owner),
+            Some(bad),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    let base = mock(Log::default()).await;
+    add(
+        &app,
+        &owner,
+        json!({ "name": "A", "kind": "torznab", "url": format!("{base}/a"), "api_key": "secret" }),
+    )
+    .await;
+    add(
+        &app,
+        &owner,
+        json!({ "name": "B", "kind": "torznab", "url": format!("{base}/b"), "api_key": "secret" }),
+    )
+    .await;
+    let uri = format!(
+        "/api/v1/releases/search?q=The%20Matrix&profile={}",
+        strict["id"]
+    );
+    let found = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+    let decisions: Vec<_> = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["info_hash"].as_str().unwrap().to_owned(),
+                r["decision"]["accepted"].as_bool().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        decisions[0],
+        ("aaa".to_owned(), true),
+        "the accepted release comes first"
+    );
+    assert!(decisions[1..].iter().all(|(_, accepted)| !accepted));
+    let rejected = found
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["info_hash"] == "bbb")
+        .unwrap();
+    assert!(
+        rejected["decision"]["rejections"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r.as_str().unwrap().starts_with("Not an allowed quality"))
+    );
+
+    // In use: can't be removed.
+    let uri = format!("/api/v1/quality-profiles/{any_hd}");
+    assert_eq!(
+        call(&app, Method::DELETE, &uri, Some(&owner), None)
+            .await
+            .status(),
+        StatusCode::CONFLICT
+    );
+    let uri = format!("/api/v1/quality-profiles/{}", strict["id"]);
+    assert_eq!(
+        call(&app, Method::DELETE, &uri, Some(&owner), None)
+            .await
+            .status(),
+        StatusCode::NO_CONTENT
+    );
+}

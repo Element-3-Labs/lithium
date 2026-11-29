@@ -67,6 +67,10 @@ pub struct SearchQuery {
     pub tvdb: Option<String>,
     pub season: Option<i64>,
     pub episode: Option<i64>,
+    /// Quality profile to judge releases with.
+    pub profile: Option<i64>,
+    /// Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode).
+    pub runtime: Option<i64>,
 }
 
 /// The API endpoint: the URL as given when it ends in `/api`, else with `/api` added.

@@ -12,6 +12,7 @@ pub(crate) mod me;
 mod people;
 mod playback;
 mod profiles;
+mod quality_profiles;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
@@ -156,7 +157,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(indexers::list, indexers::create))
         .routes(routes!(indexers::update, indexers::delete))
         .routes(routes!(indexers::test))
-        .routes(routes!(indexers::search));
+        .routes(routes!(indexers::search))
+        .routes(routes!(quality_profiles::qualities))
+        .routes(routes!(quality_profiles::list, quality_profiles::create))
+        .routes(routes!(quality_profiles::update, quality_profiles::delete));
     (public, private)
 }
 

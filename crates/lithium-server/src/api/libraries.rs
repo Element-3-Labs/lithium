@@ -32,6 +32,8 @@ pub struct UpdateLibrary {
     pub artwork_quality: Option<Option<i64>>,
     /// Write .nfo files next to the media (only where none exists).
     pub write_nfo: Option<bool>,
+    /// Quality profile used for this library's titles by default.
+    pub quality_profile_id: Option<i64>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
@@ -95,7 +97,8 @@ pub async fn create(
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, created_at) VALUES (?, ?, {NOW}) RETURNING id"
+        "INSERT INTO libraries (name, kind, created_at, quality_profile_id)
+         VALUES (?, ?, {NOW}, (SELECT id FROM quality_profiles ORDER BY id LIMIT 1)) RETURNING id"
     ))
     .bind(&name)
     .bind(body.kind)
@@ -192,6 +195,21 @@ pub async fn update(
     }
 
     let mut tx = crate::db::begin_write(&state.db).await?;
+    if let Some(profile) = body.quality_profile_id {
+        let updated = sqlx::query(
+            "UPDATE libraries SET quality_profile_id = ?1 WHERE id = ?2
+             AND EXISTS (SELECT 1 FROM quality_profiles WHERE id = ?1)",
+        )
+        .bind(profile)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        if updated.rows_affected() == 0 {
+            return Err(ApiError::BadRequest(format!(
+                "unknown quality profile {profile}"
+            )));
+        }
+    }
     if storage_changed || quality_changed || nfo_changed {
         sqlx::query(
             "UPDATE libraries SET artwork_storage = coalesce(?1, artwork_storage),

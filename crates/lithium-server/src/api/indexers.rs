@@ -310,14 +310,44 @@ pub async fn search_all(state: &AppState, query: &SearchQuery) -> Result<Vec<Rel
     Ok(unique)
 }
 
+/// A release with the quality profile's decision on it, when one was asked for.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct FoundRelease {
+    #[serde(flatten)]
+    pub release: Release,
+    pub decision: Option<crate::acquire::decide::Decision>,
+}
+
+/// Judges releases with a profile: accepted first, best score first.
+pub fn judge(
+    releases: Vec<Release>,
+    rules: Option<&crate::acquire::decide::ProfileRules>,
+    runtime: i64,
+) -> Vec<FoundRelease> {
+    let mut found: Vec<FoundRelease> = releases
+        .into_iter()
+        .map(|release| FoundRelease {
+            decision: rules.map(|r| crate::acquire::decide::evaluate(&release, r, runtime, None)),
+            release,
+        })
+        .collect();
+    if rules.is_some() {
+        found.sort_by_key(|f| {
+            let d = f.decision.as_ref().expect("judged");
+            (std::cmp::Reverse(d.accepted), std::cmp::Reverse(d.score))
+        });
+    }
+    found
+}
+
 /// Searches every enabled indexer and merges the results (admins).
 #[utoipa::path(operation_id = "search_releases", get, path = "/releases/search", tag = "acquisition", params(SearchQuery),
-    responses((status = 200, body = Vec<Release>), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+    responses((status = 200, body = Vec<FoundRelease>), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn search(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiQuery(query): ApiQuery<SearchQuery>,
-) -> Result<Json<Vec<Release>>, ApiError> {
+) -> Result<Json<Vec<FoundRelease>>, ApiError> {
     current.require_admin()?;
     let has_target = query.q.as_deref().is_some_and(|q| !q.trim().is_empty())
         || query.imdb.is_some()
@@ -326,5 +356,26 @@ pub async fn search(
     if !has_target {
         return Err(ApiError::BadRequest("give q, imdb, tmdb or tvdb".into()));
     }
-    Ok(Json(search_all(&state, &query).await?))
+    let rules = match query.profile {
+        Some(id) => Some(
+            crate::api::quality_profiles::find(&state, id)
+                .await?
+                .rules(),
+        ),
+        None => None,
+    };
+    let episodes = if query.kind.as_deref() == Some("show") && query.episode.is_none() {
+        10
+    } else {
+        1
+    };
+    let runtime = query
+        .runtime
+        .unwrap_or(if query.kind.as_deref() == Some("show") {
+            45 * episodes
+        } else {
+            110
+        });
+    let releases = search_all(&state, &query).await?;
+    Ok(Json(judge(releases, rules.as_ref(), runtime)))
 }
