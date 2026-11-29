@@ -6,7 +6,7 @@ members = ["crates/*"]
 edition = "2024"
 version = "0.0.0"
 license = "AGPL-3.0-or-later"
-rust-version = "1.85"
+rust-version = "1.91"
 
 # Password hashing is deliberately slow; keep it fast enough in debug builds and tests.
 [profile.dev.package.argon2]

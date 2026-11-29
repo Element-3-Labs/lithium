@@ -151,6 +151,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             server_settings::update_server
         ))
         .routes(routes!(server_settings::verify))
+        .routes(routes!(server_settings::get_remote))
+        .routes(routes!(server_settings::update_remote))
         .routes(routes!(files::stream))
         .routes(routes!(files::info))
         .routes(routes!(playback::progress))

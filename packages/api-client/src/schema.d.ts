@@ -1062,6 +1062,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Remote access: whether it's on, the node id apps and servers dial, relay and addresses. */
+        get: operations["remote_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -1111,6 +1128,23 @@ export interface paths {
          *     fetches details again for everything matched.
          */
         put: operations["update_metadata"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/remote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Turns remote access on or off, or sets a custom relay. The endpoint restarts. */
+        put: operations["update_remote"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2196,6 +2230,19 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        RemoteStatus: {
+            /** @description Addresses others can reach directly (LAN, or public when the router maps a port). */
+            addresses: string[];
+            /** @description A custom relay URL; none uses n0's public relays. */
+            custom_relay?: string | null;
+            enabled: boolean;
+            /** @description Why remote access isn't running. */
+            error?: string | null;
+            /** @description The server key, as other servers and apps dial it. */
+            node_id: string;
+            /** @description Home relay, once connected. */
+            relay?: string | null;
+        };
         RemovePin: {
             password: string;
         };
@@ -2438,6 +2485,11 @@ export interface components {
             tmdb_api_key?: string | null;
             tvdb_api_key?: string | null;
             tvdb_pin?: string | null;
+        };
+        UpdateRemote: {
+            enabled?: boolean | null;
+            /** @description A self-hosted iroh relay (`https://…`); an empty string goes back to n0's public relays. */
+            relay?: string | null;
         };
         UpdateServerSettings: {
             name?: string | null;
@@ -5474,6 +5526,33 @@ export interface operations {
             };
         };
     };
+    remote_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteStatus"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     resolve: {
         parameters: {
             query: {
@@ -5625,6 +5704,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MetadataSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_remote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateRemote"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemoteStatus"];
                 };
             };
             400: {

@@ -14,6 +14,7 @@ pub mod media;
 pub mod metadata;
 pub mod playback;
 pub mod public_name;
+pub mod remote;
 pub mod subtitles;
 mod ui;
 
@@ -57,6 +58,10 @@ pub struct AppState {
     pub torrents: Arc<acquire::torrents::Engine>,
     /// Searches for wanted movies and shows.
     pub monitor: Arc<acquire::monitor::Monitor>,
+    /// The iroh endpoint (remote access).
+    pub remote: Arc<remote::Remote>,
+    /// How the endpoint reaches the network (tests stay on loopback).
+    pub remote_network: remote::Network,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -82,6 +87,8 @@ impl AppState {
         Ok(Self {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
             monitor: Arc::default(),
+            remote: Arc::default(),
+            remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
                 db.clone(),
                 events.clone(),
@@ -210,6 +217,11 @@ pub async fn run_until(
 
     let (drain_tx, drain_rx) = tokio::sync::oneshot::channel();
     let app = build_router(state.clone(), config.ui_dir.as_deref());
+    state.remote.set_app(app.clone());
+    if remote::enabled(&state.db).await? {
+        let network = remote::network(&state.db, &state.remote_network).await?;
+        state.remote.start(&state.data_dir, network).await;
+    }
     let events = state.events.clone();
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {
         shutdown.await;
@@ -231,6 +243,7 @@ pub async fn run_until(
         tokio::task::spawn_blocking(move || advertisement.stop()).await?;
     }
     state.transcoder.shutdown();
+    state.remote.stop().await;
     state.torrents.restart().await;
     state.db.close().await;
     info!("stopped");

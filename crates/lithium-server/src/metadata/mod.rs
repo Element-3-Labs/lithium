@@ -136,11 +136,11 @@ impl Http {
     ) -> Result<Option<T>> {
         let retry = request.try_clone();
         let mut response = request.send().await?;
-        if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE {
-            if let Some(retry) = retry {
-                tokio::time::sleep(Duration::from_secs(2)).await;
-                response = retry.send().await?;
-            }
+        if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE
+            && let Some(retry) = retry
+        {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            response = retry.send().await?;
         }
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);

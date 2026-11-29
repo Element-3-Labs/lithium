@@ -47,6 +47,11 @@ impl ServerKey {
         }
     }
 
+    /// The secret key bytes, for the iroh endpoint (same key, same identity).
+    pub fn secret_bytes(&self) -> [u8; 32] {
+        self.0.to_bytes()
+    }
+
     /// The public key in z-base-32 (52 characters), as iroh shows node ids in DNS.
     pub fn public_key(&self) -> String {
         zbase32(self.0.verifying_key().as_bytes())

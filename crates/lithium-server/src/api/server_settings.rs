@@ -185,3 +185,71 @@ pub async fn resolve(
         public_key: key,
     }))
 }
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateRemote {
+    pub enabled: Option<bool>,
+    /// A self-hosted iroh relay (`https://…`); an empty string goes back to n0's public relays.
+    pub relay: Option<String>,
+}
+
+async fn remote_status(state: &AppState) -> Result<crate::remote::RemoteStatus, ApiError> {
+    let enabled = crate::remote::enabled(&state.db).await?;
+    let relay = crate::metadata::setting(&state.db, crate::remote::SETTING_RELAY).await?;
+    Ok(state
+        .remote
+        .status(enabled, &state.identity.public_key, relay)
+        .await)
+}
+
+/// Remote access: whether it's on, the node id apps and servers dial, relay and addresses.
+#[utoipa::path(operation_id = "remote_status", get, path = "/remote", tag = "settings",
+    responses((status = 200, body = crate::remote::RemoteStatus), (status = 403, body = crate::error::Problem)))]
+pub async fn get_remote(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<crate::remote::RemoteStatus>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(remote_status(&state).await?))
+}
+
+/// Turns remote access on or off, or sets a custom relay. The endpoint restarts.
+#[utoipa::path(operation_id = "update_remote", put, path = "/settings/remote", tag = "settings", request_body = UpdateRemote,
+    responses((status = 200, body = crate::remote::RemoteStatus), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn update_remote(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<UpdateRemote>,
+) -> Result<Json<crate::remote::RemoteStatus>, ApiError> {
+    current.require_admin()?;
+    if let Some(relay) = body.relay.as_deref().map(str::trim) {
+        if !relay.is_empty()
+            && (!relay.starts_with("https://") || relay.parse::<iroh::RelayUrl>().is_err())
+        {
+            return Err(ApiError::BadRequest(
+                "the relay must be an https:// URL".into(),
+            ));
+        }
+        crate::metadata::set_setting(
+            &state.db,
+            crate::remote::SETTING_RELAY,
+            (!relay.is_empty()).then_some(relay),
+        )
+        .await?;
+    }
+    if let Some(enabled) = body.enabled {
+        crate::metadata::set_setting(
+            &state.db,
+            crate::remote::SETTING_ENABLED,
+            Some(if enabled { "on" } else { "off" }),
+        )
+        .await?;
+    }
+    if crate::remote::enabled(&state.db).await? {
+        let network = crate::remote::network(&state.db, &state.remote_network).await?;
+        state.remote.start(&state.data_dir, network).await;
+    } else {
+        state.remote.stop().await;
+    }
+    Ok(Json(remote_status(&state).await?))
+}
