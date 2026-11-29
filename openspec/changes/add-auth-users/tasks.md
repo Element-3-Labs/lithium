@@ -18,5 +18,5 @@
 
 ## 4. Docs and integration check
 
-- [ ] 4.1 Document authentication (setup, tokens, cookie, roles) in `crates/lithium-server/README.md`; verify the documented curl flow works against a running server
+- [x] 4.1 Document authentication (setup, tokens, cookie, roles) in `crates/lithium-server/README.md`; verify the documented curl flow works against a running server
 - [x] 4.2 Verify the OpenAPI document lists every new endpoint with a bearer security scheme, and `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass

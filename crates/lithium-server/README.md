@@ -50,16 +50,44 @@ log_format = "json"
 
 Unknown keys and wrong value types are rejected at startup, with the file name and line.
 
+## Authentication
+
+Every endpoint requires a signed-in session except `GET /api/v1/health`, `GET /api/v1/openapi.json`, `/api/v1/setup` and `POST /api/v1/auth/login`.
+
+On first start, create the owner account. This works only while no account exists:
+
+```sh
+curl -X POST http://localhost:8730/api/v1/setup \
+  -H 'Content-Type: application/json' \
+  -d '{"username": "me", "display_name": "Me", "password": "a long password"}'
+```
+
+The response contains a device `token`. Send it on every request:
+
+```sh
+curl http://localhost:8730/api/v1/me -H "Authorization: Bearer $TOKEN"
+```
+
+Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an optional `device_name`. Browsers also receive an HttpOnly session cookie, so the web UI and its WebSocket need no token handling.
+
+- **Tokens** are revocable per device (`GET /api/v1/me/devices`, `DELETE /api/v1/me/devices/{id}`). Changing a password signs out the account's other devices.
+- **Roles:** `owner` (exactly one, created by setup, cannot be deleted or demoted), `admin` (manages accounts at `/api/v1/users`), `user`.
+- **Throttling:** after 10 failed sign-ins for a username within 15 minutes, sign-in for that username returns `429` until the window ends.
+
 ## Endpoints
 
 | Path | Description |
 |---|---|
-| `GET /api/v1/health` | Status, version, server ID and name. `503` when the database is unreachable. |
-| `GET /api/v1/openapi.json` | OpenAPI 3.1 document for the whole API. |
+| `GET /api/v1/health` | Status, version, server ID and name. `503` when the database is unreachable. Public. |
+| `GET /api/v1/openapi.json` | OpenAPI 3.1 document for the whole API. Public. |
+| `GET, POST /api/v1/setup` | First-run owner setup. Public. |
+| `POST /api/v1/auth/login`, `/logout` | Sign in (public) and sign out. |
+| `GET, PATCH /api/v1/me`, `PUT /api/v1/me/password`, `/api/v1/me/devices` | The signed-in user. |
+| `/api/v1/users`, `/api/v1/users/{id}` | Account management (owner and admins). |
 | `GET /api/v1/events` | WebSocket event stream. The first message is `hello`; later messages are `{"type", "data"}`. |
 | any other path | The web UI build from `ui_dir`, with single-page-app fallback. |
 
-API errors use RFC 9457 problem details (`application/problem+json`).
+The OpenAPI document has every request and response schema. API errors use RFC 9457 problem details (`application/problem+json`).
 
 ## Development
 
