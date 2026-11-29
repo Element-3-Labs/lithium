@@ -4,6 +4,7 @@ mod avatars;
 mod files;
 mod filesystem;
 mod health;
+mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;
@@ -49,6 +50,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "items", description = "Browsing library contents, images and metadata"),
         (name = "playback", description = "Streaming, media info and per-user playback state"),
         (name = "settings", description = "Server settings (admins)"),
+        (name = "acquisition", description = "Indexers, releases and downloads (admins)"),
     )
 )]
 struct ApiDoc;
@@ -150,7 +152,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
         .routes(routes!(stream::status))
-        .routes(routes!(filesystem::list));
+        .routes(routes!(filesystem::list))
+        .routes(routes!(indexers::list, indexers::create))
+        .routes(routes!(indexers::update, indexers::delete))
+        .routes(routes!(indexers::test))
+        .routes(routes!(indexers::search));
     (public, private)
 }
 

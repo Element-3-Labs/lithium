@@ -160,6 +160,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All indexers. */
+        get: operations["list_indexers"];
+        put?: never;
+        /** Adds an indexer and checks it. */
+        post: operations["create_indexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes an indexer. */
+        delete: operations["delete_indexer"];
+        options?: never;
+        head?: never;
+        /** Changes an indexer; a changed URL or key is checked again. */
+        patch: operations["update_indexer"];
+        trace?: never;
+    };
+    "/api/v1/indexers/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks an indexer's capabilities now. */
+        post: operations["test_indexer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites": {
         parameters: {
             query?: never;
@@ -716,6 +769,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/releases/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches every enabled indexer and merges the results (admins). */
+        get: operations["search_releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -958,6 +1028,12 @@ export interface components {
             /** @description e.g. `h264`, `hevc`, `av1`, `vp9`. */
             video_codecs?: string[];
         };
+        /** @description Which parameters each search type supports, from `t=caps`. */
+        Caps: {
+            movie?: string[];
+            search?: string[];
+            tv?: string[];
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -1030,6 +1106,36 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok" | "degraded";
+        /** @description An indexer as returned by the API; the key itself is never returned. */
+        Indexer: {
+            api_key_set: boolean;
+            caps: components["schemas"]["Caps"];
+            categories: number[];
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["IndexerKind"];
+            last_checked_at?: string | null;
+            last_error?: string | null;
+            name: string;
+            /** Format: int64 */
+            priority: number;
+            url: string;
+        };
+        IndexerInput: {
+            /** @description Write-only; an empty string removes it. */
+            api_key?: string | null;
+            categories?: number[] | null;
+            enabled?: boolean | null;
+            kind?: null | components["schemas"]["IndexerKind"];
+            name?: string | null;
+            /** Format: int64 */
+            priority?: number | null;
+            /** @description Torznab/Newznab URL, e.g. a Prowlarr or Jackett feed. */
+            url?: string | null;
+        };
+        /** @enum {string} */
+        IndexerKind: "torznab" | "newznab";
         /** @description A pending invite. */
         Invite: {
             /** @description The secret code. Only returned once, when the invite is created. */
@@ -1394,6 +1500,56 @@ export interface components {
             /** Format: int64 */
             items: number;
         };
+        /** @description A release an indexer offers. */
+        Release: {
+            /** @description Magnet link, or the `.torrent` / `.nzb` URL. */
+            download?: string | null;
+            guid: string;
+            imdb_id?: string | null;
+            indexer: string;
+            /** Format: int64 */
+            indexer_id: number;
+            info: components["schemas"]["ReleaseInfo"];
+            info_hash?: string | null;
+            /** Format: int64 */
+            peers?: number | null;
+            /** @description `torrent` or `usenet`. */
+            protocol: string;
+            published?: string | null;
+            /** Format: int64 */
+            seeders?: number | null;
+            /** Format: int64 */
+            size?: number | null;
+            title: string;
+            tvdb_id?: string | null;
+        };
+        ReleaseInfo: {
+            atmos: boolean;
+            /** @description `truehd`, `dtshd`, `dts`, `eac3`, `ac3`, `aac`, `flac`, `opus`, `mp3`. */
+            audio?: string | null;
+            /** @description `7.1`, `5.1`, `2.0`. */
+            channels?: string | null;
+            /** @description `h264`, `hevc`, `av1`, `vc1`, `mpeg2` or `xvid`. */
+            codec?: string | null;
+            /** @description Episode numbers; empty with a season means a full-season pack. */
+            episodes: number[];
+            group?: string | null;
+            /** @description `dv`, `hdr10plus`, `hdr10`, `hlg`. */
+            hdr: string[];
+            /** @description ISO 639-2 audio languages named in the title; `mul` for MULTi. */
+            languages: string[];
+            proper: boolean;
+            repack: boolean;
+            /** @description `2160p`, `1080p`, `720p`, `576p` or `480p`. */
+            resolution?: string | null;
+            /** Format: int64 */
+            season?: number | null;
+            /** @description `remux`, `bluray`, `webdl`, `webrip`, `hdtv`, `dvd` or `cam` (cam and telesync). */
+            source?: string | null;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         RemovePin: {
             password: string;
         };
@@ -1508,6 +1664,11 @@ export interface components {
             pin?: string | null;
             /** Format: int64 */
             user_id: number;
+        };
+        TestResult: {
+            caps: components["schemas"]["Caps"];
+            error?: string | null;
+            ok: boolean;
         };
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
@@ -1965,6 +2126,197 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+        };
+    };
+    list_indexers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indexer"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indexer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Indexer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_indexer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Indexer id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TestResult"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -3497,6 +3849,51 @@ export interface operations {
                 };
             };
             /** @description Not a local account */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_releases: {
+        parameters: {
+            query?: {
+                /** @description Free text. */
+                q?: string;
+                /** @description `movie` or `show`; with ids, uses the indexer's movie or TV search. */
+                kind?: string;
+                imdb?: string;
+                tmdb?: string;
+                tvdb?: string;
+                season?: number;
+                episode?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Release"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             403: {
                 headers: {
                     [name: string]: unknown;
