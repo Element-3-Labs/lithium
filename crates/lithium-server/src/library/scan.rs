@@ -19,6 +19,7 @@ use super::parse::{self, Tags};
 use super::{ItemKind, LibraryKind};
 use crate::auth::NOW;
 use crate::events::EventBus;
+use crate::metadata::Agent;
 
 /// Quiet time after the last file change before a library is rescanned.
 const DEBOUNCE: Duration = Duration::from_secs(5);
@@ -60,6 +61,7 @@ struct Node {
 pub struct Scanner {
     db: SqlitePool,
     events: EventBus,
+    metadata: Arc<Agent>,
     /// Libraries being scanned → whether another scan was requested meanwhile.
     jobs: Mutex<HashMap<i64, bool>>,
     watchers: Mutex<Vec<notify::RecommendedWatcher>>,
@@ -68,11 +70,12 @@ pub struct Scanner {
 }
 
 impl Scanner {
-    pub fn new(db: SqlitePool, events: EventBus) -> Arc<Self> {
+    pub fn new(db: SqlitePool, events: EventBus, metadata: Arc<Agent>) -> Arc<Self> {
         let (changes_tx, changes_rx) = mpsc::unbounded_channel();
         Arc::new(Self {
             db,
             events,
+            metadata,
             jobs: Mutex::default(),
             watchers: Mutex::default(),
             changes_tx,
@@ -214,6 +217,9 @@ impl Scanner {
                 data["library_id"] = json!(library_id);
                 data["state"] = json!("finished");
                 self.events.publish("library.scan", data);
+                if report.added + report.updated > 0 {
+                    self.metadata.request();
+                }
                 Ok(report)
             }
             Err(e) => {
@@ -532,8 +538,9 @@ async fn import(
             Some(id) => id,
             None => {
                 sqlx::query_scalar(&format!(
-                    "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, year, index_number, added_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+                    "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, year, index_number,
+                                        metadata_status, added_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
                 ))
                 .bind(library_id)
                 .bind(parent)
@@ -543,6 +550,7 @@ async fn import(
                 .bind(&node.key)
                 .bind(node.year)
                 .bind(node.index)
+                .bind(if matches!(node.kind, ItemKind::Track | ItemKind::Video) { "none" } else { "pending" })
                 .fetch_one(&mut **tx)
                 .await?
             }

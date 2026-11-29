@@ -1,0 +1,190 @@
+//! TVmaze (shows, seasons, episodes). No key needed; at most 2 requests per second.
+
+use std::collections::{BTreeMap, HashMap};
+
+use anyhow::Result;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use super::{Http, Matched, strip_html};
+
+#[derive(Deserialize)]
+struct SearchHit {
+    show: ShowRef,
+}
+
+#[derive(Deserialize)]
+struct ShowRef {
+    id: i64,
+    premiered: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Show {
+    id: i64,
+    name: String,
+    premiered: Option<String>,
+    summary: Option<String>,
+    #[serde(default)]
+    genres: Vec<String>,
+    image: Option<Image>,
+    #[serde(default)]
+    externals: Externals,
+}
+
+#[derive(Deserialize, Default)]
+struct Externals {
+    thetvdb: Option<i64>,
+    imdb: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Image {
+    original: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Season {
+    number: i64,
+    summary: Option<String>,
+    #[serde(rename = "premiereDate")]
+    premiere_date: Option<String>,
+    image: Option<Image>,
+}
+
+#[derive(Deserialize)]
+struct Episode {
+    id: i64,
+    name: Option<String>,
+    season: i64,
+    number: Option<i64>,
+    airdate: Option<String>,
+    summary: Option<String>,
+    image: Option<Image>,
+}
+
+/// A show with its seasons (by number) and episodes (by season and number; specials are season 0).
+#[derive(Debug, Clone)]
+pub struct ShowMatch {
+    pub show: Matched,
+    pub seasons: HashMap<i64, Matched>,
+    pub episodes: HashMap<(i64, i64), Matched>,
+}
+
+async fn get<T: DeserializeOwned>(
+    http: &Http,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<Option<T>> {
+    http.tvmaze_limit.wait().await;
+    http.json(
+        http.client
+            .get(format!("{}{path}", http.urls.tvmaze_api))
+            .query(query),
+    )
+    .await
+}
+
+fn year_of(date: &Option<String>) -> Option<i64> {
+    date.as_deref().and_then(|d| d.get(..4)?.parse().ok())
+}
+
+fn text(html: Option<String>) -> Option<String> {
+    html.map(|h| strip_html(&h)).filter(|t| !t.is_empty())
+}
+
+fn image(image: Option<Image>) -> Option<String> {
+    image.and_then(|i| i.original)
+}
+
+/// TVmaze id of the best match: same premiere year first (when known), then the best score.
+pub async fn search_show(http: &Http, query: &str, year: Option<i64>) -> Result<Option<String>> {
+    let hits: Vec<SearchHit> = get(http, "/search/shows", &[("q", query)])
+        .await?
+        .unwrap_or_default();
+    let same_year = |h: &&SearchHit| year.is_some() && year_of(&h.show.premiered) == year;
+    let best = hits.iter().find(same_year).or(hits.first());
+    Ok(best.map(|h| h.show.id.to_string()))
+}
+
+/// Show, seasons and episodes; `None` when TVmaze does not know the id.
+pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(None);
+    };
+    let Some(show): Option<Show> = get(http, &format!("/shows/{id}"), &[]).await? else {
+        return Ok(None);
+    };
+    let seasons: Vec<Season> = get(http, &format!("/shows/{id}/seasons"), &[])
+        .await?
+        .unwrap_or_default();
+    let episodes: Vec<Episode> = get(http, &format!("/shows/{id}/episodes"), &[("specials", "1")])
+        .await?
+        .unwrap_or_default();
+
+    let mut external_ids = BTreeMap::from([("tvmaze".to_owned(), show.id.to_string())]);
+    if let Some(tvdb) = show.externals.thetvdb {
+        external_ids.insert("thetvdb".into(), tvdb.to_string());
+    }
+    if let Some(imdb) = show.externals.imdb {
+        external_ids.insert("imdb".into(), imdb);
+    }
+    let show_match = Matched {
+        provider_id: show.id.to_string(),
+        title: show.name,
+        year: year_of(&show.premiered),
+        overview: text(show.summary),
+        air_date: show.premiered,
+        genres: show.genres,
+        external_ids,
+        poster_url: image(show.image),
+        backdrop_url: None,
+    };
+
+    let seasons = seasons
+        .into_iter()
+        .map(|s| {
+            let season = Matched {
+                provider_id: format!("{}:{}", show_match.provider_id, s.number),
+                title: format!("Season {}", s.number),
+                year: year_of(&s.premiere_date),
+                overview: text(s.summary),
+                air_date: s.premiere_date,
+                poster_url: image(s.image),
+                ..Matched::default()
+            };
+            (s.number, season)
+        })
+        .collect();
+
+    let mut special = 0;
+    let episodes = episodes
+        .into_iter()
+        .map(|e| {
+            let key = match e.number {
+                Some(number) => (e.season, number),
+                None => {
+                    special += 1;
+                    (0, special)
+                }
+            };
+            let episode = Matched {
+                provider_id: e.id.to_string(),
+                title: e.name.unwrap_or_else(|| format!("Episode {}", key.1)),
+                year: year_of(&e.airdate),
+                overview: text(e.summary),
+                air_date: e.airdate.filter(|d| !d.is_empty()),
+                external_ids: BTreeMap::from([("tvmaze".to_owned(), e.id.to_string())]),
+                poster_url: image(e.image),
+                ..Matched::default()
+            };
+            (key, episode)
+        })
+        .collect();
+
+    Ok(Some(ShowMatch {
+        show: show_match,
+        seasons,
+        episodes,
+    }))
+}

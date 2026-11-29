@@ -6,6 +6,7 @@ mod items;
 mod libraries;
 mod me;
 pub(crate) mod session;
+mod settings;
 mod users;
 
 use axum::Router;
@@ -36,7 +37,8 @@ pub const PREFIX: &str = "/api/v1";
         (name = "me", description = "The signed-in user"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "libraries", description = "Libraries, folders, access and scans"),
-        (name = "items", description = "Browsing library contents"),
+        (name = "items", description = "Browsing library contents, images and metadata"),
+        (name = "settings", description = "Server settings (admins)"),
     )
 )]
 struct ApiDoc;
@@ -94,6 +96,10 @@ pub fn router(state: AppState) -> Router<AppState> {
         .routes(routes!(items::list))
         .routes(routes!(items::get))
         .routes(routes!(items::children))
+        .routes(routes!(items::image))
+        .routes(routes!(items::refresh))
+        .routes(routes!(items::match_item))
+        .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(filesystem::list))
         .route_layer(middleware::from_fn_with_state(state, require_auth));
 

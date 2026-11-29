@@ -12,9 +12,18 @@ use tower::ServiceExt;
 pub const PASSWORD: &str = "correct horse battery";
 
 /// App state backed by a fresh temp data directory (kept alive by the returned guard).
+/// Metadata providers point at a closed local port, so tests never reach the internet.
 pub async fn state() -> (AppState, TempDir) {
     let dir = tempfile::tempdir().unwrap();
-    let state = AppState::open(dir.path()).await.unwrap();
+    let offline = "http://127.0.0.1:9".to_owned();
+    let providers = lithium_server::metadata::ProviderUrls {
+        tmdb_api: offline.clone(),
+        tmdb_images: offline.clone(),
+        tvmaze_api: offline.clone(),
+        musicbrainz_api: offline.clone(),
+        cover_art: offline,
+    };
+    let state = AppState::open_with(dir.path(), providers).await.unwrap();
     (state, dir)
 }
 
@@ -46,6 +55,16 @@ pub async fn get(app: &Router, uri: &str) -> Response<Body> {
 pub async fn text(response: Response<Body>) -> String {
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     String::from_utf8(bytes.to_vec()).unwrap()
+}
+
+pub async fn text_bytes(response: Response<Body>) -> Vec<u8> {
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
 }
 
 pub async fn json(response: Response<Body>) -> Value {

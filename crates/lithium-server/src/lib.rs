@@ -7,6 +7,7 @@ pub mod db;
 pub mod error;
 pub mod events;
 pub mod library;
+pub mod metadata;
 mod ui;
 
 use std::future::Future;
@@ -38,18 +39,31 @@ pub struct AppState {
     pub events: events::EventBus,
     pub throttle: auth::LoginThrottle,
     pub scanner: Arc<library::scan::Scanner>,
+    pub metadata: Arc<metadata::Agent>,
 }
 
 impl AppState {
     /// Creates the data directory if needed, opens the database and loads the identity.
     pub async fn open(data_dir: &Path) -> Result<Self> {
+        Self::open_with(data_dir, metadata::ProviderUrls::default()).await
+    }
+
+    /// Like [`AppState::open`], with custom metadata provider URLs (tests).
+    pub async fn open_with(data_dir: &Path, providers: metadata::ProviderUrls) -> Result<Self> {
         std::fs::create_dir_all(data_dir)
             .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db).await?);
         let events = events::EventBus::default();
+        let metadata = metadata::Agent::new(
+            db.clone(),
+            events.clone(),
+            providers,
+            data_dir.join("images"),
+        )?;
         Ok(Self {
-            scanner: library::scan::Scanner::new(db.clone(), events.clone()),
+            scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
+            metadata,
             db,
             identity,
             events,

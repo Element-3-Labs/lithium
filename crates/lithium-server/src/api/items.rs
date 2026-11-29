@@ -1,14 +1,20 @@
 //! Browsing library contents.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::extract::State;
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
+use sqlx::types::Json as DbJson;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
 use crate::auth::CurrentUser;
-use crate::error::{ApiError, ApiPath, ApiQuery};
+use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::library::{self, ItemKind};
+use crate::metadata::{self, images};
 
 const DEFAULT_LIMIT: i64 = 100;
 const MAX_LIMIT: i64 = 500;
@@ -26,6 +32,19 @@ pub struct Item {
     pub added_at: String,
     /// Number of direct children (seasons, episodes, albums, tracks).
     pub child_count: i64,
+    pub overview: Option<String>,
+    #[schema(value_type = Vec<String>)]
+    pub genres: DbJson<Vec<String>>,
+    /// Release or air date (YYYY-MM-DD).
+    pub air_date: Option<String>,
+    /// Ids at providers: tmdb, imdb, tvmaze, thetvdb, musicbrainz.
+    #[schema(value_type = BTreeMap<String, String>)]
+    pub external_ids: DbJson<BTreeMap<String, String>>,
+    /// `pending`, `matched`, `unmatched`, `failed` or `none`.
+    pub metadata_status: String,
+    /// Image URL; add `width=` for a resized JPEG.
+    pub poster_url: Option<String>,
+    pub backdrop_url: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -60,7 +79,12 @@ pub struct ItemQuery {
 
 const ITEM_COLUMNS: &str =
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
-    (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count";
+    (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
+    i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
+    CASE WHEN i.poster IS NOT NULL
+         THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
+    CASE WHEN i.backdrop IS NOT NULL
+         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url";
 
 /// An item the user may see; `404` otherwise.
 async fn visible_item(state: &AppState, user: &CurrentUser, id: i64) -> Result<Item, ApiError> {
@@ -172,4 +196,153 @@ pub async fn children(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(children))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+pub struct ImageQuery {
+    /// Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920.
+    pub width: Option<u32>,
+}
+
+/// An item's poster or backdrop.
+#[utoipa::path(
+    get,
+    path = "/items/{id}/images/{kind}",
+    tag = "items",
+    params(
+        ("id" = i64, Path, description = "Item id"),
+        ("kind" = String, Path, description = "`poster` or `backdrop`"),
+        ImageQuery,
+    ),
+    responses(
+        (status = 200, description = "Image (JPEG when resized)", content_type = "image/jpeg"),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn image(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath((id, kind)): ApiPath<(i64, String)>,
+    ApiQuery(query): ApiQuery<ImageQuery>,
+) -> Result<Response, ApiError> {
+    visible_item(&state, &current, id).await?;
+    let column = match kind.as_str() {
+        "poster" => "poster",
+        "backdrop" => "backdrop",
+        _ => return Err(ApiError::NotFound),
+    };
+    let file: Option<String> =
+        sqlx::query_scalar(&format!("SELECT {column} FROM items WHERE id = ?"))
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+    let file = file.ok_or(ApiError::NotFound)?;
+    let (path, content_type) = images::variant(&state.metadata.images_dir, id, &file, query.width)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, content_type),
+            (header::CACHE_CONTROL, "private, max-age=604800"),
+        ],
+        bytes,
+    )
+        .into_response())
+}
+
+fn matchable(kind: ItemKind) -> Result<(), ApiError> {
+    match kind {
+        ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album => Ok(()),
+        _ => Err(ApiError::BadRequest(
+            "only movies, shows, artists and albums can be matched".into(),
+        )),
+    }
+}
+
+/// Re-runs metadata matching for an item (and a show's seasons and episodes).
+#[utoipa::path(
+    post,
+    path = "/items/{id}/metadata/refresh",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    responses(
+        (status = 202, description = "Refresh started"),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn refresh(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    matchable(item.kind)?;
+    sqlx::query(
+        "UPDATE items SET metadata_status = 'pending'
+         WHERE id = ? OR parent_id = ? OR parent_id IN (SELECT id FROM items WHERE parent_id = ? AND kind = 'season')",
+    )
+    .bind(id)
+    .bind(id)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    state.metadata.request();
+    Ok(StatusCode::ACCEPTED)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MatchRequest {
+    /// TMDB id (movies), TVmaze id (shows) or MusicBrainz id (artists, albums).
+    pub provider_id: String,
+}
+
+/// Matches an item to an exact provider entry.
+#[utoipa::path(
+    put,
+    path = "/items/{id}/metadata/match",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    request_body = MatchRequest,
+    responses(
+        (status = 200, body = ItemDetail),
+        (status = 400, description = "Unknown provider id or item kind", body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn match_item(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<MatchRequest>,
+) -> Result<Json<ItemDetail>, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    matchable(item.kind)?;
+    let provider_id = body.provider_id.trim();
+    if item.kind == ItemKind::Movie
+        && metadata::provider_settings(&state.db)
+            .await?
+            .tmdb_key
+            .is_none()
+    {
+        return Err(ApiError::BadRequest(
+            "set a TMDB API key to match movies".into(),
+        ));
+    }
+    if !state
+        .metadata
+        .match_exact(id, item.kind, provider_id)
+        .await?
+    {
+        return Err(ApiError::BadRequest(format!(
+            "the provider does not know id {provider_id}"
+        )));
+    }
+    state.metadata.request(); // a show's seasons and episodes follow
+    get(State(state), current, ApiPath(id)).await
 }

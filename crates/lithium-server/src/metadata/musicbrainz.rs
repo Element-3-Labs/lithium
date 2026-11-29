@@ -1,0 +1,166 @@
+//! MusicBrainz (artists, albums) and Cover Art Archive (album covers). No key; 1 request per second.
+
+use std::collections::BTreeMap;
+
+use anyhow::Result;
+use serde::Deserialize;
+use serde::de::DeserializeOwned;
+
+use super::{Http, Matched};
+
+/// Search results below this score are not trusted.
+const MIN_SCORE: i64 = 90;
+
+#[derive(Deserialize, Default)]
+struct ArtistSearch {
+    artists: Vec<Artist>,
+}
+
+#[derive(Deserialize)]
+struct Artist {
+    id: String,
+    name: String,
+    score: Option<i64>,
+    disambiguation: Option<String>,
+    #[serde(rename = "life-span")]
+    life_span: Option<LifeSpan>,
+    #[serde(default)]
+    genres: Vec<Named>,
+}
+
+#[derive(Deserialize)]
+struct LifeSpan {
+    begin: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Named {
+    name: String,
+}
+
+#[derive(Deserialize, Default)]
+struct GroupSearch {
+    #[serde(rename = "release-groups")]
+    groups: Vec<ReleaseGroup>,
+}
+
+#[derive(Deserialize)]
+struct ReleaseGroup {
+    id: String,
+    title: String,
+    score: Option<i64>,
+    #[serde(rename = "first-release-date")]
+    first_release_date: Option<String>,
+    #[serde(default)]
+    genres: Vec<Named>,
+}
+
+async fn get<T: DeserializeOwned>(
+    http: &Http,
+    path: &str,
+    query: &[(&str, &str)],
+) -> Result<Option<T>> {
+    http.musicbrainz_limit.wait().await;
+    let request = http
+        .client
+        .get(format!("{}{path}", http.urls.musicbrainz_api))
+        .query(&[("fmt", "json")])
+        .query(query);
+    http.json(request).await
+}
+
+/// A value for a quoted Lucene term.
+pub fn quote(value: &str) -> String {
+    format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn best<T>(results: Vec<T>, score: impl Fn(&T) -> Option<i64>) -> Option<T> {
+    results
+        .into_iter()
+        .find(|r| score(r).unwrap_or(100) >= MIN_SCORE)
+}
+
+fn year_of(date: Option<&str>) -> Option<i64> {
+    date.and_then(|d| d.get(..4)?.parse().ok())
+}
+
+fn artist_match(artist: Artist) -> Matched {
+    Matched {
+        overview: artist.disambiguation.filter(|d| !d.is_empty()),
+        year: year_of(artist.life_span.as_ref().and_then(|l| l.begin.as_deref())),
+        genres: artist.genres.into_iter().map(|g| g.name).collect(),
+        external_ids: BTreeMap::from([("musicbrainz".to_owned(), artist.id.clone())]),
+        provider_id: artist.id,
+        title: artist.name,
+        ..Matched::default()
+    }
+}
+
+fn album_match(http: &Http, group: ReleaseGroup) -> Matched {
+    Matched {
+        poster_url: Some(format!(
+            "{}/release-group/{}/front-500",
+            http.urls.cover_art, group.id
+        )),
+        year: year_of(group.first_release_date.as_deref()),
+        air_date: group.first_release_date.filter(|d| !d.is_empty()),
+        genres: group.genres.into_iter().map(|g| g.name).collect(),
+        external_ids: BTreeMap::from([("musicbrainz".to_owned(), group.id.clone())]),
+        provider_id: group.id,
+        title: group.title,
+        ..Matched::default()
+    }
+}
+
+pub async fn search_artist(http: &Http, name: &str) -> Result<Option<Matched>> {
+    let query = format!("artist:{}", quote(name));
+    let search: ArtistSearch = get(http, "/artist", &[("query", &query), ("limit", "5")])
+        .await?
+        .unwrap_or_default();
+    Ok(best(search.artists, |a| a.score).map(artist_match))
+}
+
+/// Album (release group) by title, restricted to the artist's MusicBrainz id when known.
+pub async fn search_album(
+    http: &Http,
+    title: &str,
+    artist: &str,
+    artist_mbid: Option<&str>,
+) -> Result<Option<Matched>> {
+    let artist_term = match artist_mbid {
+        Some(mbid) => format!("arid:{}", quote(mbid)),
+        None => format!("artist:{}", quote(artist)),
+    };
+    let query = format!("releasegroup:{} AND {artist_term}", quote(title));
+    let search: GroupSearch = get(http, "/release-group", &[("query", &query), ("limit", "5")])
+        .await?
+        .unwrap_or_default();
+    Ok(best(search.groups, |g| g.score).map(|g| album_match(http, g)))
+}
+
+pub async fn artist(http: &Http, mbid: &str) -> Result<Option<Matched>> {
+    let artist: Option<Artist> =
+        get(http, &format!("/artist/{mbid}"), &[("inc", "genres")]).await?;
+    Ok(artist.map(artist_match))
+}
+
+pub async fn album(http: &Http, mbid: &str) -> Result<Option<Matched>> {
+    let group: Option<ReleaseGroup> = get(
+        http,
+        &format!("/release-group/{mbid}"),
+        &[("inc", "genres")],
+    )
+    .await?;
+    Ok(group.map(|g| album_match(http, g)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quoting_escapes_lucene_specials() {
+        assert_eq!(quote("AC/DC"), "\"AC/DC\"");
+        assert_eq!(quote(r#"Say "Hi" \o/"#), r#""Say \"Hi\" \\o/""#);
+    }
+}
