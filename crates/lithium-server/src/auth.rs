@@ -99,6 +99,10 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id) AS avatar_url";
 
+/// SQL condition (on `users`) for accounts that can be switched to on a shared device
+/// without a password: local accounts with a PIN.
+pub const SWITCHABLE: &str = "users.kind = 'local' AND users.pin_hash IS NOT NULL";
+
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]
 pub struct CurrentUser {
@@ -107,6 +111,10 @@ pub struct CurrentUser {
 }
 
 impl CurrentUser {
+    pub fn is_admin(&self) -> bool {
+        matches!(self.user.role, Role::Owner | Role::Admin)
+    }
+
     pub fn require_admin(&self) -> Result<(), ApiError> {
         match self.user.role {
             Role::Owner | Role::Admin => Ok(()),

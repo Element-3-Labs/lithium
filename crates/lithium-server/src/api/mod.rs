@@ -1,5 +1,6 @@
 //! The versioned HTTP API under `/api/v1`.
 
+mod avatars;
 mod files;
 mod filesystem;
 mod health;
@@ -15,6 +16,7 @@ mod stream;
 mod users;
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::http::header;
 use axum::middleware;
 use axum::routing::{any, get};
@@ -96,6 +98,16 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::change_password))
         .routes(routes!(me::devices))
         .routes(routes!(me::revoke_device))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(avatars::set_mine, avatars::delete_mine))
+                .routes(routes!(
+                    avatars::get,
+                    avatars::set_user,
+                    avatars::delete_user
+                ))
+                .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
+        )
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::get, users::update, users::delete))
         .routes(routes!(invites::list, invites::create))
