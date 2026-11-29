@@ -148,6 +148,8 @@ pub async fn run_until(
         .start()
         .await
         .context("cannot start library scanner")?;
+    // Resume metadata work left pending by the previous run.
+    state.metadata.request();
 
     let addr = (config.host, config.port);
     let listener = TcpListener::bind(addr)

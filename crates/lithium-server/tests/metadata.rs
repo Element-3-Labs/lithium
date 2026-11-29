@@ -651,3 +651,18 @@ async fn ratings_come_from_tmdb_and_manual_ones_stick() {
         assert_eq!(response.status(), StatusCode::BAD_REQUEST);
     }
 }
+
+#[tokio::test]
+async fn pending_metadata_resumes_without_file_changes() {
+    let f = fixture().await;
+    let (id, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    assert_eq!(f.top(id).await[0]["metadata_status"], "pending");
+    // A key that arrived without a metadata run (as after a restart mid-run).
+    lithium_server::metadata::set_setting(&f.state.db, "tmdb_api_key", Some("test-key"))
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/libraries/{id}/scan");
+    call(&f.app, Method::POST, &uri, Some(&f.token), None).await;
+    f.settle(id).await;
+    assert_eq!(f.top(id).await[0]["metadata_status"], "matched");
+}

@@ -217,9 +217,9 @@ impl Scanner {
                 data["library_id"] = json!(library_id);
                 data["state"] = json!("finished");
                 self.events.publish("library.scan", data);
-                if report.added + report.updated > 0 {
-                    self.metadata.request();
-                }
+                // Always: unfinished metadata (e.g. cut short by a restart) resumes; the agent
+                // returns at once when nothing is pending.
+                self.metadata.request();
                 Ok(report)
             }
             Err(e) => {
