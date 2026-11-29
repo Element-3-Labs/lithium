@@ -29,7 +29,7 @@ onMounted(() => open())
       <Button v-if="listing?.parent" variant="ghost" size="icon-sm" aria-label="Up one folder" @click="open(listing.parent)">
         <CornerLeftUp />
       </Button>
-      <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground" :title="listing?.path">{{ listing?.path ?? '…' }}</span>
+      <span class="min-w-0 flex-1 truncate text-sm text-muted-foreground" :title="listing?.path" :data-folder-path="listing?.path">{{ listing?.path ?? '…' }}</span>
       <Button v-if="listing" size="sm" @click="emit('choose', listing.path)">Use this folder</Button>
     </div>
     <p v-if="error" class="px-4 py-4 text-sm text-danger" role="alert">{{ error }}</p>

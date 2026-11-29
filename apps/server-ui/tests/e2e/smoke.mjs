@@ -1,0 +1,171 @@
+// End-to-end smoke test against a running lithium-server with a blank data directory and this UI build.
+// Usage: LITHIUM_URL=http://localhost:18800 MEDIA_DIR=/path/with/tv,music,movies OUT_DIR=.impeccable/review node tests/e2e/smoke.mjs
+// Uses the locally installed Google Chrome (no browser download).
+import { mkdirSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+
+const base = process.env.LITHIUM_URL ?? 'http://localhost:18800'
+const media = process.env.MEDIA_DIR
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+if (!media) throw new Error('MEDIA_DIR is required')
+mkdirSync(out, { recursive: true })
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' })
+const page = await context.newPage()
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+page.on('console', (m) => m.type() === 'error' && !m.text().startsWith('Failed to load resource') && errors.push(m.text()))
+page.on('response', (r) => r.status() === 404 && errors.push(`404 ${new URL(r.url()).pathname}`))
+const step = (name) => console.log(`• ${name}`)
+
+/** Fails on markup leaking into visible text (e.g. `.js">`). */
+async function assertNoStrayMarkup(where) {
+  const leaked = await page.evaluate(() => {
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (walker.nextNode()) {
+      const node = walker.currentNode
+      if (/["']>|<\/?[a-z]+[ >]/i.test(node.textContent) && node.parentElement?.checkVisibility()) {
+        return `${JSON.stringify(node.textContent.slice(0, 80))} in <${node.parentElement.tagName.toLowerCase()} ${[...node.parentElement.attributes].map((a) => a.name).join(' ')}>`
+      }
+    }
+    return null
+  })
+  if (leaked) throw new Error(`stray markup visible on ${where}: ${leaked}`)
+}
+
+/** Navigates the folder browser from wherever it is to `path`, then chooses it. */
+async function pickFolder(scope, path) {
+  const current = scope.locator('[data-folder-path]')
+  const go = async (click) => {
+    const before = await current.getAttribute('data-folder-path')
+    await click()
+    await page.waitForFunction(
+      ([el, prev]) => el.getAttribute('data-folder-path') !== prev,
+      [await current.elementHandle(), before],
+    )
+  }
+  await current.waitFor()
+  while (await scope.getByRole('button', { name: 'Up one folder' }).count()) {
+    await go(() => scope.getByRole('button', { name: 'Up one folder' }).click())
+  }
+  for (const segment of path.split('/').filter(Boolean)) {
+    await go(() => scope.getByRole('button', { name: segment, exact: true }).click())
+  }
+  await scope.getByRole('button', { name: 'Use this folder' }).click()
+}
+
+step('blank server opens the setup wizard')
+await page.goto(base)
+await page.waitForURL('**/setup')
+await page.getByLabel('Your name').fill('Alex')
+await page.getByLabel('Username').fill('alex')
+await page.getByLabel('Password').fill('a long password')
+await page.screenshot({ path: `${out}/setup-account.png` })
+await page.getByRole('button', { name: 'Continue' }).click()
+
+step('first library: TV shows from the folder browser')
+await page.getByRole('heading', { name: 'Add your first library' }).waitFor()
+await page.getByRole('button', { name: 'TV shows' }).click()
+await pickFolder(page, `${media}/tv`)
+await page.screenshot({ path: `${out}/setup-library.png` })
+await page.getByRole('button', { name: 'Add library' }).click()
+
+step('skip the TMDB key')
+await page.getByRole('heading', { name: 'Get posters for your movies' }).waitFor()
+await page.getByRole('button', { name: 'Skip for now' }).click()
+await page.getByRole('link', { name: 'Go to my libraries' }).click()
+await page.waitForURL('**/libraries')
+
+step('add music and movies libraries from the dialog')
+for (const [kind, folder] of [['Music', 'music'], ['Movies', 'movies']]) {
+  await page.getByRole('button', { name: 'Add library' }).first().click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: kind, exact: true }).click()
+  await pickFolder(dialog, `${media}/${folder}`)
+  await dialog.getByRole('button', { name: 'Add library' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+
+step('scans finish and artwork arrives (TVmaze, MusicBrainz)')
+await page.getByRole('heading', { name: 'TV Shows' }).waitFor()
+await page.waitForFunction(() => document.querySelectorAll('article img').length >= 3, null, { timeout: 60_000 })
+await page.waitForTimeout(1500)
+await page.screenshot({ path: `${out}/desktop.png` })
+
+step('phone layout')
+await page.setViewportSize({ width: 390, height: 844 })
+await page.screenshot({ path: `${out}/mobile.png`, fullPage: true })
+await assertNoStrayMarkup('libraries (phone)')
+await page.setViewportSize({ width: 1440, height: 900 })
+
+step('browse TV shows and open a show (artwork-adaptive page)')
+await page.getByRole('link', { name: 'Browse TV Shows' }).click()
+await page.getByRole('link', { name: /Breaking Bad/ }).first().click()
+await page.getByRole('heading', { name: 'Breaking Bad', level: 1 }).waitFor()
+await page.waitForTimeout(800)
+const tint = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--art-bg').trim())
+if (!tint || tint === '#141518') throw new Error(`show page did not take the artwork palette (got ${tint || 'nothing'})`)
+await page.waitForFunction(() => {
+  const img = document.querySelector('header img')
+  return img && img.complete && img.naturalWidth > 0
+}, null, { timeout: 15_000 })
+await assertNoStrayMarkup('show page')
+await page.screenshot({ path: `${out}/item-show.png` })
+
+step('season → episode → play, progress is saved')
+await page.getByRole('link', { name: /Season 1/ }).first().click()
+await page.getByRole('heading', { name: 'Episodes' }).waitFor()
+await page.screenshot({ path: `${out}/item-season.png` })
+await page.getByRole('button', { name: /^Play / }).first().click()
+const video = page.locator('video')
+await video.waitFor()
+await page.waitForFunction(() => {
+  const v = document.querySelector('video')
+  return v && v.readyState >= 2
+}, null, { timeout: 20_000 })
+await page.evaluate(() => {
+  const v = document.querySelector('video')
+  v.currentTime = 8
+  v.pause()
+})
+await page.waitForTimeout(800)
+await page.screenshot({ path: `${out}/player.png` })
+await page.getByRole('button', { name: 'Close player' }).click()
+const continueList = await page.evaluate(async () => (await fetch('/api/v1/me/continue')).json())
+if (!continueList.length) throw new Error('progress was not saved to continue watching')
+
+step('home shows continue watching')
+await page.goto(`${base}/`)
+await page.getByRole('heading', { name: 'Continue watching' }).waitFor()
+await page.screenshot({ path: `${out}/home.png` })
+
+step('add a household member')
+await page.goto(`${base}/users`)
+await page.getByRole('button', { name: 'Add a person' }).click()
+const dialog = page.getByRole('dialog')
+await dialog.getByLabel('Name', { exact: true }).fill('Sam')
+await dialog.getByLabel('Username').fill('sam')
+await dialog.getByLabel('Password').fill('another password')
+await dialog.getByRole('button', { name: 'Add person' }).click()
+await page.getByText('signs in as sam').waitFor()
+await page.screenshot({ path: `${out}/users.png` })
+
+step('TV mode: 10-foot scale and D-pad focus')
+await page.setViewportSize({ width: 1920, height: 1080 })
+await page.goto(`${base}/libraries/1?tv=1`)
+await page.getByRole('heading', { name: 'TV Shows', level: 1 }).waitFor()
+await page.keyboard.press('ArrowRight')
+await page.locator('main a[href^="/items/"]').first().focus()
+await page.keyboard.press('ArrowRight')
+const focused = await page.evaluate(() => document.activeElement?.getAttribute('href'))
+if (!focused?.startsWith('/items/')) throw new Error(`D-pad focus left the grid (${focused})`)
+await page.waitForTimeout(700)
+await page.screenshot({ path: `${out}/user-1920.png` })
+
+await browser.close()
+if (errors.length) {
+  console.error('Browser errors:\n' + errors.join('\n'))
+  process.exit(1)
+}
+console.log('✓ smoke test passed')

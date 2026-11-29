@@ -6,11 +6,12 @@
   "type": "module",
   "scripts": {
     "dev": "nuxt dev",
-    "build": "nuxt generate",
+    "build": "nuxt cleanup && nuxt generate",
     "preview": "nuxt preview",
     "typecheck": "nuxt typecheck",
     "test": "vitest run",
-    "postinstall": "nuxt prepare"
+    "postinstall": "nuxt prepare",
+    "e2e": "node tests/e2e/smoke.mjs"
   },
   "dependencies": {
     "@lithium/api-client": "workspace:*",
@@ -27,6 +28,7 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "happy-dom": "latest",
+    "playwright-core": "^1.65.1",
     "shadcn-nuxt": "^2.9.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.0",

@@ -2,6 +2,7 @@ const PUBLIC = new Set(['/login', '/setup'])
 const ADMIN = ['/libraries', '/users', '/settings/metadata']
 
 export default defineNuxtRouteMiddleware(async (to) => {
+  if (to.path.length > 1 && to.path.endsWith('/')) return navigateTo({ ...to, path: to.path.replace(/\/+$/, '') }, { replace: true })
   const session = useSession()
   await session.load()
   if (session.needsSetup.value) {

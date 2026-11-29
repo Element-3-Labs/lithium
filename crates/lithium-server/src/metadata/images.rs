@@ -63,6 +63,18 @@ pub async fn download(
     Ok(Some(file))
 }
 
+/// Widths rendered as soon as a poster arrives, so grids never wait for a resize.
+pub const PRERENDERED: [u32; 3] = [160, 320, 640];
+
+/// Renders the [`PRERENDERED`] variants of a stored image (best effort).
+pub async fn prerender(images_dir: &Path, item_id: i64, file: &str) {
+    for width in PRERENDERED {
+        if let Err(e) = variant(images_dir, item_id, file, Some(width)).await {
+            tracing::warn!(item_id, error = format!("{e:#}"), "cannot prerender image");
+        }
+    }
+}
+
 /// Path and content type of a stored image, resized to the bucket of `width` when given.
 pub async fn variant(
     images_dir: &Path,
@@ -100,7 +112,7 @@ fn resize(original: &Path, target: &Path, width: u32) -> Result<()> {
     let image = if image.width() > width {
         let height =
             (u64::from(image.height()) * u64::from(width) / u64::from(image.width())).max(1) as u32;
-        image.resize_exact(width, height, image::imageops::FilterType::Lanczos3)
+        image.resize_exact(width, height, image::imageops::FilterType::CatmullRom)
     } else {
         image
     };

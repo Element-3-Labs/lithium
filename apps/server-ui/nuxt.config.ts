@@ -25,4 +25,7 @@ export default defineNuxtConfig({
     server: { proxy: { '/api': { target: server, changeOrigin: true, ws: true } } },
   },
   typescript: { strict: true },
+  // SPA: nothing to prerender. Crawling wrote `/` and `/index.html` to the same file concurrently,
+  // corrupting index.html in most builds; only the root shell is generated.
+  nitro: { prerender: { crawlLinks: false, routes: ['/'], ignore: ['/index.html'] } },
 })

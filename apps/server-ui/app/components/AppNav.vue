@@ -19,7 +19,9 @@ const links = computed(() => [
     : []),
   { to: '/settings', label: 'Settings', icon: Settings },
 ])
-const active = (to: string) => (to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`))
+// "Libraries" (admin) is only active on its own page; /libraries/:id belongs to the Browse list.
+const active = (to: string) =>
+  to === '/' || to === '/libraries' ? route.path === to : route.path === to || route.path.startsWith(`${to}/`)
 </script>
 
 <template>

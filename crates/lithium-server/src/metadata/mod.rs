@@ -460,6 +460,9 @@ impl Agent {
             matched.backdrop_url.as_deref(),
         )
         .await?;
+        if let Some(file) = &poster {
+            images::prerender(&self.images_dir, item_id, file).await;
+        }
         let colors = match &poster {
             Some(file) => {
                 let path = self.images_dir.join(item_id.to_string()).join(file);

@@ -11,3 +11,13 @@ rust-version = "1.85"
 # Password hashing is deliberately slow; keep it fast enough in debug builds and tests.
 [profile.dev.package.argon2]
 opt-level = 3
+
+# Image decoding and resizing run on every new poster; unoptimized they take seconds per image.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3

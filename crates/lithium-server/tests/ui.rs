@@ -76,3 +76,19 @@ async fn without_ui_non_api_paths_say_not_installed() {
         assert_eq!(get(&app, "/api/v1/health").await.status(), StatusCode::OK);
     }
 }
+
+#[tokio::test]
+async fn prerendered_route_folders_do_not_redirect() {
+    let (app, ui, _data) = app_with_ui().await;
+    std::fs::create_dir(ui.path().join("login")).unwrap();
+    std::fs::write(ui.path().join("login/index.html"), "prerendered").unwrap();
+    for uri in ["/login", "/login/", "/"] {
+        let response = get(&app, uri).await;
+        assert_eq!(response.status(), StatusCode::OK, "{uri}");
+        assert_eq!(
+            text(response).await,
+            INDEX,
+            "{uri} must get the root index.html"
+        );
+    }
+}

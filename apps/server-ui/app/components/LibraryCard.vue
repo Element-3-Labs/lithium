@@ -17,18 +17,22 @@ const count = computed(() => {
 <template>
   <article class="flex flex-col overflow-hidden rounded-xl bg-surface" :class="{ 'opacity-80': library.last_scan_error }">
     <NuxtLink :to="`/libraries/${library.id}`" class="block" :aria-label="`Browse ${library.name}`">
-      <div class="flex h-40 gap-1.5 bg-background p-1.5" :class="{ grayscale: library.last_scan_error }">
-        <img
-          v-for="url in library.stats.artwork.slice(0, square ? 4 : 6)"
-          :key="url"
-          :src="`${url}&width=160`"
-          alt=""
-          class="h-full min-w-0 flex-1 rounded object-cover"
-          loading="lazy"
-        />
-        <div v-if="!library.stats.artwork.length" class="grid flex-1 place-items-center rounded text-muted-foreground">
-          <component :is="icon" class="size-10 opacity-50" />
+      <div class="relative h-40 overflow-hidden bg-surface-raised" :class="{ grayscale: library.last_scan_error }">
+        <div v-if="library.stats.artwork.length" class="flex h-full justify-center gap-2 px-4 pt-4">
+          <img
+            v-for="url in library.stats.artwork.slice(0, square ? 4 : 5)"
+            :key="url"
+            :src="`${url}&width=160`"
+            alt=""
+            class="h-full shrink-0 rounded-md object-cover shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]"
+            :class="square ? 'aspect-square h-[85%]' : 'aspect-[2/3]'"
+            loading="lazy"
+          />
         </div>
+        <div v-else class="grid h-full place-items-center text-muted-foreground">
+          <component :is="icon" class="size-10 opacity-40" />
+        </div>
+        <div class="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-surface to-transparent" />
       </div>
     </NuxtLink>
     <div class="flex flex-1 flex-col gap-4 p-6">

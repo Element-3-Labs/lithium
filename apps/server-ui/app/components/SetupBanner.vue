@@ -42,7 +42,7 @@ const done = computed(() => steps.value.filter((s) => s.done).length)
   >
     <div class="min-w-56">
       <p class="font-semibold">Setup · {{ done }} of {{ steps.length }}</p>
-      <p class="text-sm text-muted-foreground">Next: {{ next.label.toLowerCase() }}</p>
+      <p class="text-sm text-muted-foreground">Next: {{ next.label }}</p>
     </div>
     <ol class="flex flex-1 flex-wrap gap-x-6 gap-y-2 text-sm">
       <li v-for="step in steps" :key="step.id" class="flex items-center gap-2" :class="step.done ? 'text-muted-foreground' : step === next ? 'font-medium' : ''">

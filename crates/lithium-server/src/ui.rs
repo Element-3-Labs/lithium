@@ -27,7 +27,13 @@ pub fn mount(app: Router, ui_dir: Option<&Path>) -> Router {
         let index = index.clone();
         async move { Ok::<_, Infallible>(spa_fallback(request, index).await) }
     });
-    app.fallback_service(ServeDir::new(dir).fallback(spa))
+    // Directories never redirect to a trailing slash: client-side routes (even ones a build
+    // pre-rendered as folders) always get the root index.html through the fallback.
+    app.fallback_service(
+        ServeDir::new(dir)
+            .append_index_html_on_directories(false)
+            .fallback(spa),
+    )
 }
 
 /// Client-side routes (no file extension) get `index.html`; missing files get 404.
