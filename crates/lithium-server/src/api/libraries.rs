@@ -52,6 +52,7 @@ pub async fn list(
 
 /// Creates a library and starts scanning it.
 #[utoipa::path(
+    operation_id = "create_library",
     post,
     path = "/libraries",
     tag = "libraries",
@@ -97,6 +98,7 @@ pub async fn create(
 
 /// One library.
 #[utoipa::path(
+    operation_id = "get_library",
     get,
     path = "/libraries/{id}",
     tag = "libraries",
@@ -113,6 +115,7 @@ pub async fn get(
 
 /// Renames a library or replaces its folders (which triggers a scan).
 #[utoipa::path(
+    operation_id = "update_library",
     patch,
     path = "/libraries/{id}",
     tag = "libraries",
@@ -179,6 +182,7 @@ pub async fn update(
 
 /// Deletes a library and its index. Files on disk are not touched.
 #[utoipa::path(
+    operation_id = "delete_library",
     delete,
     path = "/libraries/{id}",
     tag = "libraries",
@@ -208,6 +212,7 @@ pub async fn delete(
 
 /// Starts a scan of the library.
 #[utoipa::path(
+    operation_id = "scan_library",
     post,
     path = "/libraries/{id}/scan",
     tag = "libraries",
@@ -231,6 +236,7 @@ pub async fn scan(
 
 /// Users granted access to the library.
 #[utoipa::path(
+    operation_id = "get_library_access",
     get,
     path = "/libraries/{id}/access",
     tag = "libraries",
@@ -255,6 +261,7 @@ pub async fn get_access(
 
 /// Replaces the users granted access to the library.
 #[utoipa::path(
+    operation_id = "set_library_access",
     put,
     path = "/libraries/{id}/access",
     tag = "libraries",

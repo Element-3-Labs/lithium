@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { Clapperboard, Film, Folder, Home, LogOut, Music, Settings, Tv, Users } from '@lucide/vue'
+
+defineProps<{ compact?: boolean }>()
+const emit = defineEmits<{ navigate: [] }>()
+const { user, isAdmin, signOut } = useSession()
+const { libraries } = useLibraries()
+const advanced = useAdvanced()
+const route = useRoute()
+
+const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
+const links = computed(() => [
+  { to: '/', label: 'Home', icon: Home },
+  ...(isAdmin.value
+    ? [
+        { to: '/libraries', label: 'Libraries', icon: Folder },
+        { to: '/users', label: 'Users', icon: Users },
+      ]
+    : []),
+  { to: '/settings', label: 'Settings', icon: Settings },
+])
+const active = (to: string) => (to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(`${to}/`))
+</script>
+
+<template>
+  <nav class="flex h-full flex-col gap-1 px-4 py-6" aria-label="Main">
+    <NuxtLink to="/" class="mb-1 px-3 text-xl font-semibold tracking-tight" @click="emit('navigate')">Lithium</NuxtLink>
+    <p class="mb-6 px-3 text-sm text-muted-foreground">Signed in as {{ user?.display_name }}</p>
+
+    <NuxtLink
+      v-for="link in links"
+      :key="link.to"
+      :to="link.to"
+      class="flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground"
+      :class="{ 'bg-surface-raised font-medium text-foreground': active(link.to) }"
+      :aria-current="active(link.to) ? 'page' : undefined"
+      @click="emit('navigate')"
+    >
+      <component :is="link.icon" class="size-5" :class="{ 'text-primary': active(link.to) }" />
+      {{ link.label }}
+    </NuxtLink>
+
+    <template v-if="libraries.length">
+      <h2 class="mt-8 mb-2 px-3 text-sm font-medium text-muted-foreground">Browse</h2>
+      <NuxtLink
+        v-for="library in libraries"
+        :key="library.id"
+        :to="`/libraries/${library.id}`"
+        class="flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground"
+        :class="{ 'bg-surface-raised font-medium text-foreground': route.path === `/libraries/${library.id}` }"
+        @click="emit('navigate')"
+      >
+        <component :is="kindIcon[library.kind]" class="size-5" />
+        <span class="flex-1 truncate">{{ library.name }}</span>
+        <span class="text-sm">{{ library.stats.item_count.toLocaleString('en-US') }}</span>
+      </NuxtLink>
+    </template>
+
+    <div class="mt-auto flex flex-col gap-1 pt-8">
+      <label class="flex cursor-pointer items-center justify-between rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground">
+        Advanced settings
+        <Switch v-model="advanced" />
+      </label>
+      <button
+        type="button"
+        class="flex items-center gap-3 rounded-md px-3 py-2.5 text-left text-[0.95rem] text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground"
+        @click="signOut"
+      >
+        <LogOut class="size-5" /> Sign out
+      </button>
+    </div>
+  </nav>
+</template>

@@ -100,7 +100,7 @@ export interface paths {
             cookie?: never;
         };
         /** Subdirectories of a server path (admins only). */
-        get: operations["list"];
+        get: operations["list_folders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -134,7 +134,7 @@ export interface paths {
             cookie?: never;
         };
         /** One item with its files. */
-        get: operations["get"];
+        get: operations["get_item"];
         put?: never;
         post?: never;
         delete?: never;
@@ -151,7 +151,7 @@ export interface paths {
             cookie?: never;
         };
         /** Direct children of an item, by number then title. */
-        get: operations["children"];
+        get: operations["list_item_children"];
         put?: never;
         post?: never;
         delete?: never;
@@ -168,7 +168,7 @@ export interface paths {
             cookie?: never;
         };
         /** An item's poster or backdrop. */
-        get: operations["image"];
+        get: operations["get_item_image"];
         put?: never;
         post?: never;
         delete?: never;
@@ -204,7 +204,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Re-runs metadata matching for an item (and a show's seasons and episodes). */
-        post: operations["refresh"];
+        post: operations["refresh_item_metadata"];
         delete?: never;
         options?: never;
         head?: never;
@@ -257,7 +257,7 @@ export interface paths {
         get: operations["list"];
         put?: never;
         /** Creates a library and starts scanning it. */
-        post: operations["create"];
+        post: operations["create_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -272,15 +272,15 @@ export interface paths {
             cookie?: never;
         };
         /** One library. */
-        get: operations["get"];
+        get: operations["get_library"];
         put?: never;
         post?: never;
         /** Deletes a library and its index. Files on disk are not touched. */
-        delete: operations["delete"];
+        delete: operations["delete_library"];
         options?: never;
         head?: never;
         /** Renames a library or replaces its folders (which triggers a scan). */
-        patch: operations["update"];
+        patch: operations["update_library"];
         trace?: never;
     };
     "/api/v1/libraries/{id}/access": {
@@ -291,9 +291,9 @@ export interface paths {
             cookie?: never;
         };
         /** Users granted access to the library. */
-        get: operations["get_access"];
+        get: operations["get_library_access"];
         /** Replaces the users granted access to the library. */
-        put: operations["set_access"];
+        put: operations["set_library_access"];
         post?: never;
         delete?: never;
         options?: never;
@@ -309,7 +309,7 @@ export interface paths {
             cookie?: never;
         };
         /** Top-level items of a library (movies, shows, artists or videos), sorted by title. */
-        get: operations["list"];
+        get: operations["list_library_items"];
         put?: never;
         post?: never;
         delete?: never;
@@ -328,7 +328,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Starts a scan of the library. */
-        post: operations["scan"];
+        post: operations["scan_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -482,10 +482,10 @@ export interface paths {
             cookie?: never;
         };
         /** All accounts. */
-        get: operations["list"];
+        get: operations["list_users"];
         put?: never;
         /** Creates an account. */
-        post: operations["create"];
+        post: operations["create_user"];
         delete?: never;
         options?: never;
         head?: never;
@@ -500,15 +500,15 @@ export interface paths {
             cookie?: never;
         };
         /** One account. */
-        get: operations["get"];
+        get: operations["get_user"];
         put?: never;
         post?: never;
         /** Deletes an account and signs it out everywhere. */
-        delete: operations["delete"];
+        delete: operations["delete_user"];
         options?: never;
         head?: never;
         /** Updates an account's display name, role or password. */
-        patch: operations["update"];
+        patch: operations["update_user"];
         trace?: never;
     };
 }
@@ -999,14 +999,14 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_folders: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description Absolute directory path. Defaults to the server user's home directory. */
-                path: string | null;
+                path?: string;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -1067,7 +1067,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_item: {
         parameters: {
             query?: never;
             header?: never;
@@ -1097,7 +1097,7 @@ export interface operations {
             };
         };
     };
-    children: {
+    list_item_children: {
         parameters: {
             query?: never;
             header?: never;
@@ -1127,17 +1127,18 @@ export interface operations {
             };
         };
     };
-    image: {
+    get_item_image: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920. */
+                width?: number;
+            };
             header?: never;
             path: {
                 /** @description Item id */
                 id: number;
                 /** @description `poster` or `backdrop` */
                 kind: string;
-                /** @description Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920. */
-                width: number | null;
             };
             cookie?: never;
         };
@@ -1213,7 +1214,7 @@ export interface operations {
             };
         };
     };
-    refresh: {
+    refresh_item_metadata: {
         parameters: {
             query?: never;
             header?: never;
@@ -1379,7 +1380,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -1419,7 +1420,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -1449,7 +1450,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -1486,7 +1487,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -1536,7 +1537,7 @@ export interface operations {
             };
         };
     };
-    get_access: {
+    get_library_access: {
         parameters: {
             query?: never;
             header?: never;
@@ -1574,7 +1575,7 @@ export interface operations {
             };
         };
     };
-    set_access: {
+    set_library_access: {
         parameters: {
             query?: never;
             header?: never;
@@ -1625,18 +1626,19 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_library_items: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Case-insensitive title search. */
+                q?: string;
+                /** @description Page size (default 100, at most 500). */
+                limit?: number;
+                offset?: number;
+            };
             header?: never;
             path: {
                 /** @description Library id */
                 id: number;
-                /** @description Case-insensitive title search. */
-                q: string | null;
-                /** @description Page size (default 100, at most 500). */
-                limit: number | null;
-                offset: number | null;
             };
             cookie?: never;
         };
@@ -1660,7 +1662,7 @@ export interface operations {
             };
         };
     };
-    scan: {
+    scan_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -2000,7 +2002,7 @@ export interface operations {
             };
         };
     };
-    list: {
+    list_users: {
         parameters: {
             query?: never;
             header?: never;
@@ -2027,7 +2029,7 @@ export interface operations {
             };
         };
     };
-    create: {
+    create_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -2075,7 +2077,7 @@ export interface operations {
             };
         };
     };
-    get: {
+    get_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -2113,7 +2115,7 @@ export interface operations {
             };
         };
     };
-    delete: {
+    delete_user: {
         parameters: {
             query?: never;
             header?: never;
@@ -2159,7 +2161,7 @@ export interface operations {
             };
         };
     };
-    update: {
+    update_user: {
         parameters: {
             query?: never;
             header?: never;

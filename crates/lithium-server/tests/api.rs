@@ -125,3 +125,29 @@ async fn openapi_declares_auth_schemes_and_public_endpoints() {
         assert!(doc["paths"][path].is_object(), "{path} not documented");
     }
 }
+
+#[test]
+fn operation_ids_are_unique_and_query_params_are_in_query() {
+    let doc: serde_json::Value =
+        serde_json::from_str(&lithium_server::api::openapi_document()).unwrap();
+    let mut ids = std::collections::HashSet::new();
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        for (method, operation) in item.as_object().unwrap() {
+            if let Some(id) = operation["operationId"].as_str() {
+                assert!(
+                    ids.insert(id.to_owned()),
+                    "duplicate operationId {id} ({method} {path})"
+                );
+            }
+            for param in operation["parameters"].as_array().into_iter().flatten() {
+                if param["in"] == "path" {
+                    let name = param["name"].as_str().unwrap();
+                    assert!(
+                        path.contains(&format!("{{{name}}}")),
+                        "{method} {path}: `{name}` is not a path parameter"
+                    );
+                }
+            }
+        }
+    }
+}

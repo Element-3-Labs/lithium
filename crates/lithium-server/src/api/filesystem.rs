@@ -10,6 +10,7 @@ use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiQuery};
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct FolderQuery {
     /// Absolute directory path. Defaults to the server user's home directory.
     pub path: Option<String>,
@@ -31,6 +32,7 @@ pub struct Listing {
 
 /// Subdirectories of a server path (admins only).
 #[utoipa::path(
+    operation_id = "list_folders",
     get,
     path = "/filesystem",
     tag = "libraries",

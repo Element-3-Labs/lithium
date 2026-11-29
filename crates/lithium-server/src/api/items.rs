@@ -80,6 +80,7 @@ pub struct ItemPage {
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ItemQuery {
     /// Case-insensitive title search.
     pub q: Option<String>,
@@ -132,6 +133,7 @@ pub(crate) async fn visible_item(
 
 /// Top-level items of a library (movies, shows, artists or videos), sorted by title.
 #[utoipa::path(
+    operation_id = "list_library_items",
     get,
     path = "/libraries/{id}/items",
     tag = "items",
@@ -175,6 +177,7 @@ pub async fn list(
 
 /// One item with its files.
 #[utoipa::path(
+    operation_id = "get_item",
     get,
     path = "/items/{id}",
     tag = "items",
@@ -207,6 +210,7 @@ pub async fn get(
 
 /// Direct children of an item, by number then title.
 #[utoipa::path(
+    operation_id = "list_item_children",
     get,
     path = "/items/{id}/children",
     tag = "items",
@@ -230,6 +234,7 @@ pub async fn children(
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ImageQuery {
     /// Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920.
     pub width: Option<u32>,
@@ -237,6 +242,7 @@ pub struct ImageQuery {
 
 /// An item's poster or backdrop.
 #[utoipa::path(
+    operation_id = "get_item_image",
     get,
     path = "/items/{id}/images/{kind}",
     tag = "items",
@@ -293,6 +299,7 @@ fn matchable(kind: ItemKind) -> Result<(), ApiError> {
 
 /// Re-runs metadata matching for an item (and a show's seasons and episodes).
 #[utoipa::path(
+    operation_id = "refresh_item_metadata",
     post,
     path = "/items/{id}/metadata/refresh",
     tag = "items",
@@ -333,6 +340,7 @@ pub struct MatchRequest {
 
 /// Matches an item to an exact provider entry.
 #[utoipa::path(
+    operation_id = "match_item",
     put,
     path = "/items/{id}/metadata/match",
     tag = "items",

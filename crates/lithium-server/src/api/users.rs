@@ -46,6 +46,7 @@ fn no_owner_role(role: Option<Role>) -> Result<(), ApiError> {
 
 /// All accounts.
 #[utoipa::path(
+    operation_id = "list_users",
     get,
     path = "/users",
     tag = "users",
@@ -64,6 +65,7 @@ pub async fn list(
 
 /// Creates an account.
 #[utoipa::path(
+    operation_id = "create_user",
     post,
     path = "/users",
     tag = "users",
@@ -109,6 +111,7 @@ pub async fn create(
 
 /// One account.
 #[utoipa::path(
+    operation_id = "get_user",
     get,
     path = "/users/{id}",
     tag = "users",
@@ -126,6 +129,7 @@ pub async fn get(
 
 /// Updates an account's display name, role or password.
 #[utoipa::path(
+    operation_id = "update_user",
     patch,
     path = "/users/{id}",
     tag = "users",
@@ -192,6 +196,7 @@ pub async fn update(
 
 /// Deletes an account and signs it out everywhere.
 #[utoipa::path(
+    operation_id = "delete_user",
     delete,
     path = "/users/{id}",
     tag = "users",

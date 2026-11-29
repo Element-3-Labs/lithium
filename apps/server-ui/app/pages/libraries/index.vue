@@ -1,0 +1,87 @@
+<script setup lang="ts">
+import type { Schemas } from '@lithium/api-client'
+import { Plus } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+
+useHead({ title: 'Libraries · Lithium' })
+const api = useApi()
+const route = useRoute()
+const { libraries, loaded, refresh } = useLibraries()
+
+const adding = ref(route.query.add === '1')
+const editing = ref<Schemas['Library'] | null>(null)
+const sharing = ref<Schemas['Library'] | null>(null)
+const removing = ref<Schemas['Library'] | null>(null)
+const editOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) })
+const shareOpen = computed({ get: () => !!sharing.value, set: (v) => !v && (sharing.value = null) })
+const removeOpen = computed({ get: () => !!removing.value, set: (v) => !v && (removing.value = null) })
+
+async function rescan(library: Schemas['Library']) {
+  await unwrap(api.POST('/api/v1/libraries/{id}/scan', { params: { path: { id: library.id } } }))
+  library.scanning = true
+  toast(`Looking for new files in ${library.name}.`)
+}
+
+async function remove() {
+  const library = removing.value
+  if (!library) return
+  try {
+    await unwrap(api.DELETE('/api/v1/libraries/{id}', { params: { path: { id: library.id } } }))
+    toast.success(`${library.name} removed. Your files are untouched.`)
+    await refresh()
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-10">
+    <SetupBanner />
+    <header class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-semibold tracking-tight">Libraries</h1>
+        <p class="mt-2 text-muted-foreground">The folders Lithium watches, and how each one is doing.</p>
+      </div>
+      <Button size="lg" @click="adding = true"><Plus /> Add library</Button>
+    </header>
+
+    <div v-if="!loaded" class="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+      <Skeleton v-for="n in 2" :key="n" class="h-80 rounded-xl" />
+    </div>
+    <div v-else-if="libraries.length" class="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
+      <LibraryCard
+        v-for="library in libraries"
+        :key="library.id"
+        :library="library"
+        @edit="editing = library"
+        @access="sharing = library"
+        @rescan="rescan(library)"
+        @delete="removing = library"
+      />
+    </div>
+    <div v-else class="flex flex-col items-start gap-4 rounded-xl bg-surface p-10">
+      <h2 class="text-xl font-semibold">No libraries yet</h2>
+      <p class="max-w-prose text-muted-foreground">A library is a folder of movies, shows, music or videos. Lithium watches it and picks up new files on its own.</p>
+      <Button size="lg" @click="adding = true"><Plus /> Add your first library</Button>
+    </div>
+
+    <LibraryDialog v-model:open="adding" @saved="refresh" />
+    <LibraryDialog v-if="editing" v-model:open="editOpen" :library="editing" @saved="refresh" />
+    <AccessDialog v-if="sharing" v-model:open="shareOpen" :library="sharing" />
+    <AlertDialog v-model:open="removeOpen">
+      <AlertDialogContent class="p-8">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove {{ removing?.name }}?</AlertDialogTitle>
+          <AlertDialogDescription>
+            Lithium stops showing this library and forgets its watch history. Your files on disk are not touched.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep it</AlertDialogCancel>
+          <AlertDialogAction class="bg-danger text-destructive-foreground hover:bg-danger/90" @click="remove">Remove library</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
+</template>
