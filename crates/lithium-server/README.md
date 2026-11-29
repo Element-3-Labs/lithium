@@ -207,6 +207,10 @@ Lithium has a built-in torrent client (librqbit). Usenet releases are refused un
 - `GET /api/v1/downloads` lists downloads with progress, speeds, time left and share ratio; the `download.progress` and `download.completed` events keep pages live.
 - Pause, resume or remove with `POST /api/v1/downloads/{id}/pause|resume` and `DELETE /api/v1/downloads/{id}`. Files are kept unless `delete_files=true`.
 - Downloads survive restarts; queued magnets are re-added at startup.
+- **Play while downloading.** Play a download's video before it finishes, from the Downloads page or with `POST /api/v1/downloads/{id}/playback` (same body as library playback, plus an optional `file` from `GET /api/v1/downloads/{id}/files`).
+  - The pieces at the playback position are fetched first, and seeking moves them.
+  - A paused download is resumed.
+  - FFmpeg reads the torrent through a server that listens on `127.0.0.1` only, behind a random path.
 - Settings → Downloads (`/api/v1/settings/downloads`):
   - the downloads folder (default `<data dir>/downloads`);
   - when to stop sharing: a share ratio (default 1.0) and/or a number of minutes (0 means no limit);

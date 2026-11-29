@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Schemas } from '@lithium/api-client'
-import { Pause, Play, Trash2 } from '@lucide/vue'
+import { Pause, Play, Trash2, TvMinimalPlay } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 useHead({ title: 'Downloads · Lithium' })
@@ -45,6 +45,28 @@ async function act(download: Schemas['Download'], action: 'pause' | 'resume') {
   const path = { params: { path: { id: download.id } } }
   await unwrap(action === 'pause' ? api.POST('/api/v1/downloads/{id}/pause', path) : api.POST('/api/v1/downloads/{id}/resume', path))
   await load()
+}
+
+/** What's playing, and the videos to pick from when a download has several. */
+const playing = ref<{ id: number; title: string; file: number } | null>(null)
+const choosing = ref<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
+const choosingOpen = computed({ get: () => !!choosing.value, set: (v) => !v && (choosing.value = null) })
+
+async function play(download: Schemas['Download']) {
+  try {
+    const files = await unwrap(api.GET('/api/v1/downloads/{id}/files', { params: { path: { id: download.id } } }))
+    const videos = files.filter((f) => f.video)
+    if (!videos.length) return toast.error('This download has no video to play.')
+    if (videos.length === 1) return start(download, videos[0]!)
+    choosing.value = { download, videos: videos.sort((a, b) => a.name.localeCompare(b.name)) }
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+
+function start(download: Schemas['Download'], file: Schemas['TorrentFile']) {
+  choosing.value = null
+  playing.value = { id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index }
 }
 
 async function retryImport(download: Schemas['Download']) {
@@ -94,6 +116,7 @@ async function remove() {
               <template v-if="['seeding', 'completed'].includes(d.state)"> · shared {{ d.ratio.toFixed(2) }}×</template>
             </p>
           </div>
+          <Button v-if="d.state !== 'failed' && d.state !== 'queued'" variant="ghost" size="icon" :aria-label="`Play ${d.name}`" @click="play(d)"><TvMinimalPlay /></Button>
           <Button v-if="['downloading', 'seeding', 'queued'].includes(d.state)" variant="ghost" size="icon" :aria-label="`Pause ${d.name}`" @click="act(d, 'pause')"><Pause /></Button>
           <Button v-else-if="['paused', 'completed'].includes(d.state)" variant="ghost" size="icon" :aria-label="`Resume ${d.name}`" @click="act(d, 'resume')"><Play /></Button>
           <Button variant="ghost" size="icon" :aria-label="`Remove ${d.name}`" @click="removing = d"><Trash2 /></Button>
@@ -109,6 +132,25 @@ async function remove() {
         </div>
       </li>
     </ul>
+
+    <Dialog v-model:open="choosingOpen">
+      <DialogContent class="max-h-[80dvh] overflow-y-auto p-8 sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Which one?</DialogTitle>
+          <DialogDescription>{{ choosing?.download.name }}</DialogDescription>
+        </DialogHeader>
+        <ul class="flex flex-col gap-1">
+          <li v-for="f in choosing?.videos" :key="f.index">
+            <button type="button" class="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-raised focus-visible:bg-surface-raised" @click="choosing && start(choosing.download, f)">
+              <span class="min-w-0 break-all">{{ f.name.split('/').pop() }}</span>
+              <span class="shrink-0 text-sm text-muted-foreground tabular-nums">{{ formatBytes(f.size) }}</span>
+            </button>
+          </li>
+        </ul>
+      </DialogContent>
+    </Dialog>
+
+    <MediaPlayer v-if="playing" :download="playing" @close="playing = null" />
 
     <AlertDialog v-model:open="removeOpen">
       <AlertDialogContent class="p-8">

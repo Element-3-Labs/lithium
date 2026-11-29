@@ -4,10 +4,11 @@ import type Hls from 'hls.js'
 import { AudioLines, Captions, Gauge, Maximize, Pause, Play, RotateCcw, RotateCw, Volume2, VolumeX, X } from '@lucide/vue'
 
 /**
- * Plays any file: the server decides per this browser (direct play, direct stream or transcode),
- * the player follows with native playback or HLS, and offers audio, subtitle and quality choices.
+ * Plays a library file, or a download while it downloads: the server decides per this browser
+ * (direct play, direct stream or transcode), the player follows with native playback or HLS, and
+ * offers audio, subtitle and quality choices. Progress is only kept for library items.
  */
-const props = defineProps<{ item: Schemas['ItemDetail']; fileId: number }>()
+const props = defineProps<{ item?: Schemas['ItemDetail']; fileId?: number; download?: { id: number; title: string; file?: number } }>()
 const emit = defineEmits<{ close: []; progress: [item: Schemas['Item']] }>()
 const api = useApi()
 const { user } = useSession()
@@ -27,7 +28,8 @@ const controlsVisible = ref(true)
 const audioStream = ref<number | null>(null)
 const subtitle = ref<number | null>(null)
 const quality = ref<number | null>(null)
-const audioOnly = computed(() => props.item.kind === 'track')
+const audioOnly = computed(() => props.item?.kind === 'track')
+const title = computed(() => props.item?.title ?? props.download?.title ?? '')
 const duration = computed(() => session.value?.duration ?? 0)
 const offset = computed(() => (session.value?.method === 'direct' ? 0 : (session.value?.start ?? 0)))
 const textSubtitle = computed(() => session.value?.subtitle_tracks.find((t) => t.index === subtitle.value && !t.image) ?? null)
@@ -60,17 +62,11 @@ async function open(at: number) {
   try {
     capabilities ??= browserCapabilities()
     const image = previous?.subtitle_tracks.find((t) => t.index === subtitle.value)?.image
+    const body = { capabilities, start: at, audio_stream: audioStream.value, subtitle_stream: image ? subtitle.value : null, max_bitrate: quality.value }
     session.value = await unwrap(
-      api.POST('/api/v1/files/{id}/playback', {
-        params: { path: { id: props.fileId } },
-        body: {
-          capabilities,
-          start: at,
-          audio_stream: audioStream.value,
-          subtitle_stream: image ? subtitle.value : null,
-          max_bitrate: quality.value,
-        },
-      }),
+      props.download
+        ? api.POST('/api/v1/downloads/{id}/playback', { params: { path: { id: props.download.id } }, body: { ...body, file: props.download.file } })
+        : api.POST('/api/v1/files/{id}/playback', { params: { path: { id: props.fileId ?? 0 } }, body }),
     )
   } catch (e) {
     error.value = (e as Error).message
@@ -153,7 +149,7 @@ function seek(target: number) {
 }
 
 async function report(force = false) {
-  if (!duration.value || (!force && Date.now() - lastReport < 10_000)) return
+  if (!props.item || !duration.value || (!force && Date.now() - lastReport < 10_000)) return
   lastReport = Date.now()
   const body = { position: position.value, duration: duration.value }
   const item = await unwrap(api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: props.item.id } }, body, keepalive: true }))
@@ -224,7 +220,7 @@ function onKey(event: KeyboardEvent) {
 }
 
 onMounted(async () => {
-  await open(props.item.position > 0 && !props.item.watched ? props.item.position : 0)
+  await open(props.item && props.item.position > 0 && !props.item.watched ? props.item.position : 0)
   root.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
 })
 onBeforeUnmount(() => {
@@ -241,13 +237,13 @@ onBeforeUnmount(() => {
     :class="{ 'cursor-none': !controlsVisible }"
     role="dialog"
     aria-modal="true"
-    :aria-label="`Playing ${item.title}`"
+    :aria-label="`Playing ${title}`"
     @keydown.capture="onKey"
     @pointermove="reveal"
   >
     <div class="absolute inset-x-0 top-0 z-10 flex items-start gap-4 bg-gradient-to-b from-black/95 via-black/70 to-transparent px-8 pt-6 pb-20 transition-opacity duration-200" :class="controlsVisible ? 'opacity-100' : 'opacity-0'">
       <div class="min-w-0 flex-1">
-        <p class="truncate text-xl font-medium">{{ item.title }}</p>
+        <p class="truncate text-xl font-medium">{{ title }}</p>
         <p v-if="advanced && session" class="mt-1 text-sm text-white/70">{{ methodLabel }} · {{ session.reasons.join(' ') }}</p>
       </div>
       <Button variant="ghost" size="icon" aria-label="Close player" @click="close"><X /></Button>
