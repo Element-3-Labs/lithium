@@ -3,6 +3,7 @@
 ## 1. Foundations
 
 - [x] 1.1 Server: add library `stats` (counts, total size, metadata pending, sample artwork) with tests; verify `cargo test` passes
+- [ ] 1.4 Server: artwork palette extraction on poster download (`colors` on items, migration 0006) with unit tests on synthetic images (blue/orange poster, near-white poster contrast); verify `cargo test` passes
 - [ ] 1.2 Scaffold `apps/server-ui` (Nuxt 4 SPA, Tailwind v4, shadcn-vue base components, theme tokens, dev proxy for /api incl. WebSocket) and `packages/api-client` (generated schema + client) with a regenerate script; verify `pnpm --filter server-ui build` and typecheck pass
 - [ ] 1.3 Write the impeccable surface brief for `apps/server-ui` with the direction contract; verify all six blocks are present
 
@@ -18,6 +19,7 @@
 
 ## 4. Browse, play, users, settings
 
+- [ ] 4.0 `useArtworkTheme` and its use on item pages and focused tiles (smooth, reduced-motion aware, contrast-safe); verify by opening two items with different posters
 - [ ] 4.1 Library browse grid with search, item page with children, player with resume/progress and unsupported-format message, watched toggle; verify playback and resume in the browser
 - [ ] 4.2 Users admin pages, settings (account, devices, metadata); verify create user → grant library → sign in as that user
 

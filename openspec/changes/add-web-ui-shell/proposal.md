@@ -19,6 +19,7 @@ Visual direction (impeccable): the media-server category standard at Plex web-ap
 - **Browse and play (simple):** a library's items as a poster grid with search; item page with overview, children, play in the browser for formats the browser supports, resume and watched state.
 - **Users:** list, create, edit role and password, delete; **Settings:** metadata (TMDB key, language), my account (name, password), my devices.
 - **TV-usable:** arrow keys move focus spatially, visible focus everywhere, a 10-foot scale when `?tv=1` is set (the TV apps' web view will set it).
+- **Artwork-adaptive UI (signature move, user-requested, like Plexamp):** the server extracts a palette (deep background, vivid accent) from each downloaded poster; the UI tints its background, accents and focus ring to the selected or focused item's palette, falling back to the default charcoal and amber.
 - **Server:** library responses gain statistics (item and file counts, total size, items waiting for metadata, sample artwork) so cards need one request.
 
 ## Non-goals
@@ -35,8 +36,9 @@ Visual direction (impeccable): the media-server category standard at Plex web-ap
 
 ### Modified Capabilities
 - `libraries`: the library response gains statistics.
+- `metadata`: posters yield an artwork palette exposed on items.
 
 ## Impact
 
-- **Code:** `apps/server-ui/**` (new), `packages/api-client/**` (new), `crates/lithium-server/src/library/mod.rs` (stats), root `package.json` scripts, CI job for the web UI.
+- **Code:** `apps/server-ui/**` (new), `packages/api-client/**` (new), `crates/lithium-server/src/library/mod.rs` (stats), `src/metadata/images.rs` (palette), migration `0006_item_colors.sql`, root `package.json` scripts, CI job for the web UI.
 - **Tooling:** pnpm workspace with Nuxt 4, Tailwind v4, shadcn-vue (reka-ui), openapi-typescript/openapi-fetch, Vitest.

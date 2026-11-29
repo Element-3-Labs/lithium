@@ -76,3 +76,14 @@ Every interactive element SHALL be reachable and operable with arrow keys, Enter
 #### Scenario: D-pad navigation
 - **WHEN** a user on a TV presses the right arrow on a focused library card
 - **THEN** focus moves to the card to its right and stays visible
+
+### Requirement: Adapts to artwork
+On an item page, and around the focused item in browse grids and TV mode, the web UI SHALL tint its background, accent colour and focus indicator from that item's artwork palette, transitioning smoothly (no transition with reduced motion). Text SHALL keep at least WCAG AA contrast against the tinted background. Items without a palette SHALL use the default theme.
+
+#### Scenario: Movie page takes the poster's colours
+- **WHEN** a user opens a movie whose poster is mostly deep blue with an orange title
+- **THEN** the page background turns deep blue and buttons and focus take the orange accent
+
+#### Scenario: No artwork
+- **WHEN** an item has no poster
+- **THEN** the page uses the default charcoal and amber theme

@@ -35,10 +35,14 @@ A small spatial-navigation composable (~80 lines): on arrow keys, pick the neare
 ### D7. Server: library stats
 `Library` gains `stats { item_count, file_count, total_size, metadata_pending, artwork[] }` computed in one grouped query per library (counts over `items`/`media_files`, up to six `poster_url`s of matched top-level items, newest first).
 
-### D8. Player
+### D8. Artwork palette (signature move)
+Server: when `images::download` stores a poster, decode it, downscale to 48 px wide, bucket pixels into a 4-bit-per-channel histogram ignoring near-black/near-white, pick the most populous bucket as the base hue and the most saturated frequent bucket as the accent. Background = base hue at HSL lightness 12–16% (lowered until white text has ≥ 4.5:1); accent = accent hue with saturation ≥ 55% and lightness raised until ≥ 3:1 against the background; `text` = black or white, whichever contrasts more with the accent. Stored as JSON in `items.colors` (migration `0006_item_colors.sql`), exposed on `Item`. Backfill: existing posters get a palette on the next metadata refresh (none exist in released data).
+UI: `useArtworkTheme(colors)` sets `--bg-tint`, `--accent`, `--accent-fg` on a wrapping element; Tailwind tokens read those variables; `transition: background-color 200ms` (disabled under `prefers-reduced-motion`). Item pages set it from the item; grids set it from the focused tile (Plex Apple TV / Plexamp behaviour), resetting on blur to the default theme.
+
+### D9. Player
 Native `<video>`/`<audio>` with `src=/api/v1/files/{id}/stream`. Resume: set `currentTime` to `position` on `loadedmetadata`. Report progress every 10 s, on pause and on `pagehide` (`fetch(..., {keepalive:true})`). `canPlayType` with the media info (container/codec) decides whether to try; on `error` show "This browser can't play this file (MKV/HEVC…). The Lithium apps will."
 
-### D9. Testing and CI
+### D10. Testing and CI
 Vitest for composables (spatial nav, setup checklist logic, API error mapping). `nuxi typecheck`. A CI job: pnpm install, typecheck, test, generate. Visual checks with impeccable's capture tooling against a running server with sample data; finish review per the surface brief.
 
 ## Risks / Trade-offs
