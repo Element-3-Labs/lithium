@@ -12,6 +12,10 @@ const api = useApi()
 const root = ref<HTMLElement | null>(null)
 const media = ref<HTMLVideoElement | HTMLAudioElement | null>(null)
 const unsupported = ref(false)
+/** Why the browser can't play part of this file, decided from media info before loading. */
+const problem = ref<{ part: 'video' | 'audio'; reason: string } | null>(null)
+/** Media loads only once the check passed, or the user accepted playing without sound. */
+const ready = ref(false)
 const paused = ref(true)
 const muted = ref(false)
 const current = ref(0)
@@ -81,7 +85,28 @@ function onKey(event: KeyboardEvent) {
     toggle()
   }
 }
-onMounted(() => root.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus())
+onMounted(async () => {
+  try {
+    const info = await unwrap(api.GET('/api/v1/files/{id}/info', { params: { path: { id: props.fileId } } }))
+    const probe = document.createElement(audioOnly.value ? 'audio' : 'video')
+    const result = checkPlayback(info, (type) => probe.canPlayType(type))
+    if (!result.ok) problem.value = { part: result.part, reason: result.reason }
+  } catch {
+    // No media info (e.g. ffprobe missing): try playing and rely on the element's error event.
+  }
+  ready.value = !problem.value
+  await nextTick()
+  root.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+})
+
+function playWithoutSound() {
+  problem.value = null
+  ready.value = true
+  nextTick(() => {
+    if (media.value) media.value.muted = muted.value = true
+    root.value?.querySelector<HTMLElement>('[data-autofocus]')?.focus()
+  })
+}
 onBeforeUnmount(() => {
   clearTimeout(hideTimer)
   void report(true)
@@ -105,13 +130,23 @@ onBeforeUnmount(() => {
     </div>
 
     <div class="grid flex-1 place-items-center">
-      <div v-if="unsupported" class="max-w-md px-6 text-center">
+      <div v-if="problem" class="flex max-w-md flex-col items-center gap-6 px-6 text-center">
+        <div>
+          <p class="text-lg font-medium">{{ problem.part === 'audio' ? 'This browser can’t play the sound of this file.' : 'This browser can’t play this file.' }}</p>
+          <p class="mt-2 text-muted-foreground">It plays as is in the Lithium apps for TV and desktop: {{ problem.reason }}.</p>
+        </div>
+        <div class="flex gap-3">
+          <Button v-if="problem.part === 'audio'" data-autofocus @click="playWithoutSound">Play without sound</Button>
+          <Button variant="secondary" :data-autofocus="problem.part === 'video' ? '' : undefined" @click="close">Back</Button>
+        </div>
+      </div>
+      <div v-else-if="unsupported" class="max-w-md px-6 text-center">
         <p class="text-lg font-medium">This browser can’t play this file.</p>
-        <p class="mt-2 text-muted-foreground">Its format (often MKV, HEVC or DTS audio) isn’t supported by web browsers. The Lithium apps for TV and desktop play it.</p>
+        <p class="mt-2 text-muted-foreground">Its format isn’t supported by web browsers. The Lithium apps for TV and desktop play it.</p>
       </div>
       <component
         :is="audioOnly ? 'audio' : 'video'"
-        v-else
+        v-else-if="ready"
         ref="media"
         :src="`/api/v1/files/${fileId}/stream`"
         playsinline
@@ -127,7 +162,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div
-      v-if="!unsupported"
+      v-if="ready && !unsupported && !problem"
       class="absolute inset-x-0 bottom-0 flex flex-col gap-4 bg-gradient-to-t from-black/85 to-transparent px-8 pt-16 pb-8 transition-opacity duration-200"
       :class="controlsVisible ? 'opacity-100' : 'pointer-events-none opacity-0'"
     >

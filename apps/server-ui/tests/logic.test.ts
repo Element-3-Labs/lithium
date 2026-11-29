@@ -66,3 +66,19 @@ describe('format', () => {
     expect(timeAgo(null, now)).toBe('never')
   })
 })
+
+import { checkPlayback } from '~/utils/playback'
+
+describe('checkPlayback', () => {
+  // A Chrome-like browser: H.264/HEVC/AAC/Opus yes, Dolby no.
+  const chrome = (type: string) => (/ac-3|ec-3/.test(type) ? '' : 'probably')
+
+  it('flags Dolby audio the browser cannot decode', () => {
+    const info = { container: 'mkv', video: [{ codec: 'hevc' }], audio: [{ codec: 'ac3', channels: 6 }, { codec: 'ac3', channels: 6 }] }
+    expect(checkPlayback(info, chrome)).toEqual({ ok: false, part: 'audio', reason: 'its sound (Dolby Digital 5.1) isn’t supported by this browser' })
+  })
+  it('passes when any audio track is playable, and flags unknown video', () => {
+    expect(checkPlayback({ container: 'mp4', video: [{ codec: 'h264' }], audio: [{ codec: 'ac3' }, { codec: 'aac' }] }, chrome)).toEqual({ ok: true })
+    expect(checkPlayback({ container: 'avi', video: [{ codec: 'mpeg4' }], audio: [] }, chrome).ok).toBe(false)
+  })
+})
