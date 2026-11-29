@@ -1,0 +1,536 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-29T00:00:00Z",
+  "title": "Design System: Lithium",
+  "extensions": {
+    "colorMeta": {
+      "charcoal-ground": {
+        "role": "neutral",
+        "displayName": "Charcoal Ground",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "canonical": "var(--art-bg)",
+        "adaptive": true,
+        "platformNeutral": true
+      },
+      "charcoal-surface": {
+        "role": "neutral",
+        "displayName": "Charcoal Surface",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "canonical": "color-mix(in oklab, var(--art-bg) 88%, white 6%)",
+        "adaptive": true,
+        "platformNeutral": "value yes; native apps recompute the OKLab mix"
+      },
+      "charcoal-raised": {
+        "role": "neutral",
+        "displayName": "Charcoal Raised",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "canonical": "color-mix(in oklab, var(--art-bg) 82%, white 10%)",
+        "adaptive": true,
+        "platformNeutral": "value yes; native apps recompute the OKLab mix"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "canonical": "color-mix(in oklab, var(--art-bg) 80%, white 12%)",
+        "adaptive": true
+      },
+      "text-strong": {
+        "role": "neutral",
+        "displayName": "Text Strong",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "platformNeutral": true
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Text Muted",
+        "tonalRamp": [
+          "#0b0c0e",
+          "#141518",
+          "#1f2023",
+          "#27282a",
+          "#2b2c2f",
+          "#4a4c52",
+          "#a3a7b0",
+          "#ececec"
+        ],
+        "platformNeutral": true
+      },
+      "marquee-amber": {
+        "role": "primary",
+        "displayName": "Marquee Amber",
+        "tonalRamp": [
+          "#3d2a03",
+          "#5c4005",
+          "#7f5907",
+          "#a8750a",
+          "#e5a00d",
+          "#f0b23e",
+          "#f6cd7a",
+          "#fbe7bd"
+        ],
+        "canonical": "var(--art-accent)",
+        "adaptive": true,
+        "platformNeutral": true
+      },
+      "on-amber": {
+        "role": "primary",
+        "displayName": "On Amber",
+        "tonalRamp": [
+          "#000000",
+          "#0d0900",
+          "#1a1300",
+          "#2b2000",
+          "#3d2e00",
+          "#544000",
+          "#6e5400",
+          "#8a6a00"
+        ],
+        "canonical": "var(--art-accent-fg)",
+        "adaptive": true
+      },
+      "state-info": {
+        "role": "state",
+        "displayName": "Info Blue",
+        "tonalRamp": [
+          "#0a2340",
+          "#0f3866",
+          "#18508f",
+          "#2a6fc0",
+          "#5aa9ff",
+          "#85c0ff",
+          "#b3d8ff",
+          "#dcecff"
+        ],
+        "platformNeutral": true
+      },
+      "state-warning": {
+        "role": "state",
+        "displayName": "Attention Amber",
+        "tonalRamp": [
+          "#3f2c06",
+          "#62450a",
+          "#8a610f",
+          "#b57f16",
+          "#f0b23e",
+          "#f4c46c",
+          "#f8d89d",
+          "#fcedd0"
+        ],
+        "platformNeutral": true
+      },
+      "state-danger": {
+        "role": "state",
+        "displayName": "Danger Red",
+        "tonalRamp": [
+          "#3f0d09",
+          "#651510",
+          "#8f1f18",
+          "#c22e24",
+          "#ff6b5e",
+          "#ff9187",
+          "#ffb8b1",
+          "#ffe0dc"
+        ],
+        "platformNeutral": true
+      },
+      "on-danger": {
+        "role": "state",
+        "displayName": "On Danger",
+        "tonalRamp": [
+          "#1a0503",
+          "#2b0905",
+          "#3d0d08",
+          "#4f110a",
+          "#61150d",
+          "#73190f",
+          "#851d12",
+          "#972114"
+        ]
+      },
+      "state-success": {
+        "role": "state",
+        "displayName": "Success Green",
+        "tonalRamp": [
+          "#0b2d1a",
+          "#12452a",
+          "#1b603b",
+          "#267f4f",
+          "#46c37b",
+          "#72d498",
+          "#a2e3bb",
+          "#d2f2de"
+        ],
+        "platformNeutral": true
+      },
+      "scrim-black": {
+        "role": "neutral",
+        "displayName": "Scrim Black",
+        "tonalRamp": [
+          "#000000",
+          "#0a0a0a",
+          "#141414",
+          "#1f1f1f",
+          "#2e2e2e",
+          "#404040",
+          "#595959",
+          "#737373"
+        ],
+        "note": "used at 50-85% alpha"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Item title on an item page; 2.25rem below md."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Page titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Section headings on item pages; sign-in heading."
+      },
+      "title-sm": {
+        "displayName": "Title Small",
+        "purpose": "Card names, panel headings, empty states, player title (1.125-1.25rem)."
+      },
+      "body-lg": {
+        "displayName": "Body Large",
+        "purpose": "Item overviews, max 68ch."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default text and poster titles (500)."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Sidebar links; 500 when current."
+      },
+      "body-sm": {
+        "displayName": "Body Small",
+        "purpose": "Secondary lines, statuses, captions, buttons, forms."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Poster overlay counts, Advanced-only path lines."
+      }
+    },
+    "shadows": [
+      {
+        "name": "poster-lift",
+        "value": "0 8px 24px -12px rgb(0 0 0 / 0.6)",
+        "purpose": "Poster tiles in grids."
+      },
+      {
+        "name": "strip-poster",
+        "value": "0 8px 20px -8px rgb(0 0 0 / 0.6)",
+        "purpose": "Sample posters in a library card strip."
+      },
+      {
+        "name": "hero-poster",
+        "value": "0 24px 48px -16px rgb(0 0 0 / 0.7)",
+        "purpose": "Large poster on an item page."
+      },
+      {
+        "name": "floating",
+        "value": "0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1)",
+        "purpose": "Dialogs and menus (Tailwind shadow-lg)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "duration-standard",
+        "value": "200ms",
+        "purpose": "Poster lift, player chrome fade, dialog fade/scale, artwork ground ease. Range 150-200ms. Platform-neutral."
+      },
+      {
+        "name": "poster-hover-scale",
+        "value": "scale(1.03)",
+        "purpose": "Poster artwork on hover."
+      },
+      {
+        "name": "poster-focus-scale",
+        "value": "scale(1.05)",
+        "purpose": "Poster artwork on keyboard/D-pad focus."
+      },
+      {
+        "name": "artwork-settle",
+        "value": "120ms in / 400ms out",
+        "purpose": "Delay before the focused tile re-themes the page, so sweeps don't flicker."
+      },
+      {
+        "name": "player-controls-idle",
+        "value": "3000ms",
+        "purpose": "Controls hide after 3s of playback without input."
+      },
+      {
+        "name": "scan-indeterminate",
+        "value": "1.4s ease-in-out infinite",
+        "purpose": "The only continuous motion: the scan bar while scanning."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "transition: none; animation: none",
+        "purpose": "All motion off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px",
+        "purpose": "Sidebar replaces the top bar."
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      },
+      {
+        "name": "main-max",
+        "value": "1600px"
+      }
+    ],
+    "focus": {
+      "ring": "outline: 3px solid var(--ring); outline-offset: 3px; border-radius: 6px",
+      "platformNeutral": true
+    },
+    "tv": {
+      "activation": "?tv=1 (session), ?tv=0 off; adds html.tv (web-only)",
+      "scale": "root font-size 150% (native: 1.5x scale factor)",
+      "spatialNavigation": "nearest focusable in arrow direction, score = along + 3 * |across|; scoped to open dialog; Escape goes back when no dialog is open"
+    },
+    "artworkPalette": {
+      "variables": {
+        "--art-bg": "#141518",
+        "--art-accent": "#e5a00d",
+        "--art-accent-fg": "#1a1300"
+      },
+      "source": "crates/lithium-server/src/metadata/palette.rs",
+      "background": "dominant hue, saturation <= 0.6, lightness 0.14, darkened until white text >= 4.5:1",
+      "accent": "most vivid usable colour (saturation >= 0.3, never green or red hues); contrasting hue wins at >= 15% of vivid pixels; lifted to s >= 0.55, l >= 0.5, lightened until >= 3:1 on background; fallback #e5a00d",
+      "text": "#000000 or #ffffff, whichever contrasts more with the accent",
+      "appliedBy": [
+        "useArtworkTheme (item pages)",
+        "useFocusArtwork (focused/hovered poster tile)"
+      ],
+      "platformNeutral": true
+    },
+    "platformNeutral": {
+      "neutral": [
+        "color hexes and the palette algorithm",
+        "radii",
+        "spacing",
+        "typography sizes and weights (system font per platform, tabular numerals)",
+        "3px focus ring with 3px offset",
+        "motion durations and reduced-motion rule",
+        "Advanced rule"
+      ],
+      "webOnly": [
+        "color-mix surface derivation (recompute in OKLab natively)",
+        "rem-based 150% TV scaling and ?tv=1",
+        "DOM spatial-navigation helper (native apps use the platform focus engine)",
+        "backdrop-filter blur"
+      ]
+    }
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per view; follows the artwork accent.",
+      "html": "<button class=\"ds-btn-primary\">Add library</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;height:40px;padding:8px 20px;border:none;border-radius:8px;background:var(--primary,#e5a00d);color:var(--primary-foreground,#1a1300);font:500 0.875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background-color 150ms}.ds-btn-primary:hover{background:color-mix(in oklab,var(--primary,#e5a00d) 90%,transparent)}.ds-btn-primary:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Large Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary-lg",
+      "description": "Page-level actions: Play, Add library, Add a person.",
+      "html": "<button class=\"ds-btn-lg\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg>Play</button>",
+      "css": ".ds-btn-lg{display:inline-flex;align-items:center;gap:8px;height:48px;padding:0 28px;border:none;border-radius:8px;background:var(--primary,#e5a00d);color:var(--primary-foreground,#1a1300);font:500 1rem/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background-color 150ms}.ds-btn-lg:hover{background:color-mix(in oklab,var(--primary,#e5a00d) 90%,transparent)}.ds-btn-lg:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Raised charcoal companion action.",
+      "html": "<button class=\"ds-btn-secondary\">Edit</button>",
+      "css": ".ds-btn-secondary{height:40px;padding:8px 20px;border:none;border-radius:8px;background:#27282a;color:#ececec;font:500 0.875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background-color 150ms}.ds-btn-secondary:hover{background:color-mix(in oklab,#27282a 80%,transparent)}.ds-btn-secondary:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Ghost Button",
+      "kind": "button",
+      "refersTo": "button-ghost",
+      "description": "Icon buttons, menus, soft destructive actions.",
+      "html": "<button class=\"ds-btn-ghost\">Look it up again</button>",
+      "css": ".ds-btn-ghost{height:40px;padding:8px 20px;border:none;border-radius:8px;background:transparent;color:#ececec;font:500 0.875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background-color 150ms}.ds-btn-ghost:hover{background:#27282a}.ds-btn-ghost:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Hairline field, 44px tall in forms.",
+      "html": "<input class=\"ds-input\" placeholder=\"Living room\">",
+      "css": ".ds-input{height:44px;width:240px;padding:4px 12px;border:1px solid #2b2c2f;border-radius:8px;background:transparent;color:#ececec;font:400 0.875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.ds-input::placeholder{color:#a3a7b0}.ds-input:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Sidebar Nav",
+      "kind": "nav",
+      "refersTo": "nav-item",
+      "description": "Muted items; current item raised with accent icon.",
+      "html": "<nav class=\"ds-nav\"><a class=\"ds-nav-item is-active\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 10l9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z\"/></svg>Home</a><a class=\"ds-nav-item\" href=\"#\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 6h7l2 2h9v11H3z\"/></svg>Libraries</a></nav>",
+      "css": ".ds-nav{width:232px;padding:24px 16px;background:#1f2023;display:flex;flex-direction:column;gap:4px}.ds-nav-item{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:8px;color:#a3a7b0;text-decoration:none;font:400 0.95rem/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;transition:background-color 150ms,color 150ms}.ds-nav-item:hover{background:#27282a;color:#ececec}.ds-nav-item.is-active{background:#27282a;color:#ececec;font-weight:500}.ds-nav-item.is-active svg{color:var(--primary,#e5a00d)}.ds-nav-item:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Poster Tile",
+      "kind": "card",
+      "refersTo": "poster-tile",
+      "description": "Artwork frame that lifts on hover/focus with the ring on the poster; watched pill and resume bar.",
+      "html": "<a class=\"ds-poster\" href=\"#\"><span class=\"ds-poster-art\"><span class=\"ds-poster-pill\">3</span><span class=\"ds-poster-progress\"><span></span></span></span><span class=\"ds-poster-title\">The Long Night</span><span class=\"ds-poster-caption\">2024</span></a>",
+      "css": ".ds-poster{display:flex;flex-direction:column;gap:12px;width:152px;color:#ececec;text-decoration:none;outline:none;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.ds-poster-art{position:relative;display:block;aspect-ratio:2/3;border-radius:12px;overflow:hidden;background:linear-gradient(160deg,#3a4a6b,#1b2133);box-shadow:0 8px 24px -12px rgb(0 0 0/.6);transition:transform 200ms}.ds-poster:hover .ds-poster-art{transform:scale(1.03)}.ds-poster:focus-visible .ds-poster-art{transform:scale(1.05);outline:3px solid var(--ring,#e5a00d);outline-offset:3px}.ds-poster-pill{position:absolute;top:8px;right:8px;padding:2px 8px;border-radius:9999px;background:rgb(0 0 0/.7);color:#fff;font:600 0.75rem/1.333 inherit;backdrop-filter:blur(4px)}.ds-poster-progress{position:absolute;left:0;right:0;bottom:0;height:4px;background:rgb(0 0 0/.5)}.ds-poster-progress span{display:block;height:100%;width:40%;background:var(--primary,#e5a00d)}.ds-poster-title{font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.ds-poster-caption{margin-top:-12px;font-size:.875rem;color:#a3a7b0}"
+    },
+    {
+      "name": "Library Status",
+      "kind": "custom",
+      "refersTo": "library-card",
+      "description": "Status as a plain sentence in its state colour, with a thin indeterminate bar while scanning.",
+      "html": "<div class=\"ds-status\"><p class=\"ds-status-info\">Looking through your files…</p><div class=\"ds-status-track\"><div></div></div><p class=\"ds-status-ok\">Up to date · scanned 2 hours ago</p><p class=\"ds-status-warn\">12 movies waiting for posters</p></div>",
+      "css": ".ds-status{display:flex;flex-direction:column;gap:8px;padding:24px;width:320px;border-radius:16px;background:#1f2023;font:400 .875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.ds-status p{margin:0}.ds-status-info{color:#5aa9ff}.ds-status-ok{color:#46c37b}.ds-status-warn{color:#f0b23e}.ds-status-track{height:6px;border-radius:9999px;background:#27282a;overflow:hidden}.ds-status-track div{height:100%;width:33%;border-radius:9999px;background:#5aa9ff;animation:ds-slide 1.4s ease-in-out infinite}@keyframes ds-slide{from{transform:translateX(-100%)}to{transform:translateX(300%)}}@media (prefers-reduced-motion:reduce){.ds-status-track div{animation:none}}"
+    },
+    {
+      "name": "Setup Banner",
+      "kind": "custom",
+      "refersTo": "setup-banner",
+      "description": "Next setup step with its primary action, amber outline.",
+      "html": "<section class=\"ds-setup\"><p class=\"ds-setup-title\">Setup · 2 of 4</p><ol><li class=\"done\"><span>✓</span>Create account</li><li class=\"done\"><span>✓</span>Add a library</li><li class=\"next\"><span></span>Add TMDB key</li><li><span></span>Invite household</li></ol><button>Add TMDB key</button></section>",
+      "css": ".ds-setup{display:flex;flex-wrap:wrap;align-items:center;gap:16px 32px;padding:20px 24px;border:1px solid color-mix(in oklab,var(--primary,#e5a00d) 50%,transparent);border-radius:12px;background:#1f2023;color:#ececec;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}.ds-setup-title{margin:0;font-weight:600}.ds-setup ol{display:flex;flex-wrap:wrap;gap:8px 24px;margin:0;padding:0;list-style:none;font-size:.875rem}.ds-setup li{display:flex;align-items:center;gap:8px}.ds-setup li span{display:grid;place-items:center;width:20px;height:20px;border-radius:9999px;border:1px solid #a3a7b0;font-size:.7rem}.ds-setup li.done{color:#a3a7b0}.ds-setup li.done span{border-color:transparent;background:var(--primary,#e5a00d);color:var(--primary-foreground,#1a1300)}.ds-setup li.next{font-weight:500}.ds-setup button{height:40px;padding:8px 20px;border:none;border-radius:8px;background:var(--primary,#e5a00d);color:var(--primary-foreground,#1a1300);font:500 .875rem/1.429 inherit}.ds-setup button:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    },
+    {
+      "name": "Player Control Bar",
+      "kind": "custom",
+      "refersTo": "player-play-button",
+      "description": "Bottom bar on a black gradient: tabular times, accent scrubber, 40px ghost controls around a 56px round play button.",
+      "html": "<div class=\"ds-player\"><div class=\"ds-player-time\"><span>12:04</span><input type=\"range\" min=\"0\" max=\"100\" value=\"35\" aria-label=\"Position\"><span>1:48:30</span></div><div class=\"ds-player-row\"><button class=\"ds-pc\" aria-label=\"Back 10 seconds\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M3 12a9 9 0 1 0 3-6.7L3 8\"/><path d=\"M3 3v5h5\"/></svg></button><button class=\"ds-play\" aria-label=\"Play\"><svg width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"currentColor\"><polygon points=\"6 3 20 12 6 21 6 3\"/></svg></button><button class=\"ds-pc\" aria-label=\"Forward 10 seconds\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M21 12a9 9 0 1 1-3-6.7L21 8\"/><path d=\"M21 3v5h-5\"/></svg></button></div></div>",
+      "css": ".ds-player{display:flex;flex-direction:column;gap:16px;width:560px;padding:64px 32px 32px;background:linear-gradient(to top,rgb(0 0 0/.85),transparent),#000;color:#ececec;font:400 .875rem/1.429 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-variant-numeric:tabular-nums}.ds-player-time{display:flex;align-items:center;gap:16px}.ds-player-time span{width:64px}.ds-player-time span:last-child{text-align:right}.ds-player-time input{flex:1;height:8px;accent-color:var(--primary,#e5a00d)}.ds-player-row{display:flex;align-items:center;gap:8px}.ds-pc{display:grid;place-items:center;width:40px;height:40px;border:none;border-radius:8px;background:transparent;color:#ececec}.ds-pc:hover{background:#27282a}.ds-play{display:grid;place-items:center;width:56px;height:56px;border:none;border-radius:9999px;background:var(--primary,#e5a00d);color:var(--primary-foreground,#1a1300)}.ds-pc:focus-visible,.ds-play:focus-visible{outline:3px solid var(--ring,#e5a00d);outline-offset:3px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Artwork Leads",
+    "overview": "Lithium's server web UI is the media-server category standard executed at full craft: a calm charcoal room in which the posters are the only saturated thing, and the room itself takes its colour from whatever artwork is in front of you. The quality bar is the Plex web app for admin and browsing, the Plex Apple TV app for 10-foot browsing (the focused item's backdrop behind the poster rows, a large focus lift, minimal chrome) and Plexamp for artwork-adaptive colour. Familiar beats distinctive here by standing product decision: nothing should make a Plex user hesitate.\n\nThe chrome is quiet and roomy. Two charcoal steps above the ground carry panels and controls, text comes in exactly two strengths, and one amber accent marks primary actions, the current nav item, done states and focus. State colours appear only where they mean something, and every status is a plain sentence in its state colour, never a code or an icon alone. Density is deliberately low: generous panel padding (24 to 40 px), large hit targets (40 px controls, 48 px primary actions on detail pages), and wide gutters.\n\nThe same tokens will drive the future TV and desktop apps (React Native). Colour hexes, radii, spacing, the focus ring, motion durations and the palette algorithm are platform-neutral; the web-specific mechanics (CSS `color-mix`, `rem` scaling, `?tv=1`, the DOM spatial-navigation helper) are marked as such where they appear.",
+    "keyCharacteristics": [
+      "Dark charcoal ground with two tonal steps and a hairline; no light theme.",
+      "Artwork-adaptive ground, accent and focus ring (`--art-*`), derived server-side from each poster.",
+      "One accent (amber by default) for primary action, current place, done and focus.",
+      "Status as a coloured plain sentence: blue working, amber attention, red unavailable, green done.",
+      "System UI font with tabular numerals everywhere.",
+      "One focus style, 3 px solid accent, readable from the couch; TV mode scales everything 150%.",
+      "150–200 ms opacity and transform only; nothing animates on page load.",
+      "Paths, ids and expert settings live behind the Advanced toggle."
+    ],
+    "rules": [
+      {
+        "name": "The Artwork Leads Rule",
+        "body": "Poster artwork is the only saturated colour on a screen. Chrome stays charcoal; adaptive colour reaches the ground, the accent and the focus ring, nothing else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reserved Hues Rule",
+        "body": "Green and red mean success and danger. A derived accent is never green or red (hue bands 0.22–0.45 and outside 0.025–0.97 are excluded), and no decorative use of either hue is allowed.",
+        "section": "colors"
+      },
+      {
+        "name": "The Plain Sentence Rule",
+        "body": "A status is a sentence in its state colour (`body-sm`, `role=\"status\"`), with a thin bar only while work is in progress. Never a bare code, chip or coloured dot.",
+        "section": "colors"
+      },
+      {
+        "name": "The No Eyebrow Rule",
+        "body": "Headings stand alone. There are no uppercase kickers, tracked labels or decorative overlines; small section headings (the sidebar's \"Browse\") are sentence case in `body-sm` muted.",
+        "section": "typography"
+      },
+      {
+        "name": "The Prints Cast Shadows Rule",
+        "body": "Only artwork and floating layers (dialogs, menus) cast shadows. Panels, cards and controls are flat tone.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Backdrop Rule",
+        "body": "On item pages and poster grids the focused item's backdrop (or its poster) sits fixed behind the content at 30% opacity, top right, 70 vh tall, faded into the ground by two gradients (to the right from 30%, upward from 35%). It is decoration and never carries information.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "**Do** read colour through the adaptive variables (`--background`, `--surface`, `--primary`, `--ring`) so new surfaces follow the artwork.",
+      "**Do** keep the accent to primary actions, the current place, done markers, progress and focus.",
+      "**Do** write every status as a plain sentence in its state colour: blue working, amber attention, red unavailable, green done.",
+      "**Do** give every focusable element the 3 px accent ring with a 3 px offset, and make every screen operable with arrow keys and Enter alone.",
+      "**Do** use 40 px controls and 48 px page-level primary actions; pad panels 24 to 40 px.",
+      "**Do** keep motion to 150–200 ms opacity and transform, nothing on load, and none under reduced motion.",
+      "**Do** use tabular numerals for counts, sizes, durations and times.",
+      "**Do** put paths, ids and expert settings behind Advanced."
+    ],
+    "donts": [
+      "**Don't** use green or red as an accent or decoration; they are reserved for success and danger.",
+      "**Don't** add saturated colour to chrome; the artwork is the colour.",
+      "**Don't** show a path, id, provider name or *arr term on a default screen.",
+      "**Don't** put shadows on panels, cards or controls; only artwork and floating layers cast them.",
+      "**Don't** add eyebrows, uppercase kickers or decorative overlines above headings.",
+      "**Don't** introduce a light theme or a web font; the system UI font is the brand voice."
+    ]
+  }
+}

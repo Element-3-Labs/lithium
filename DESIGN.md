@@ -1,16 +1,390 @@
-# Design system
+---
+name: Lithium
+description: A self-hosted media server whose web UI is a calm, dark, artwork-forward media app in the category standard.
+colors:
+  charcoal-ground: "#141518"
+  charcoal-surface: "#1f2023"
+  charcoal-raised: "#27282a"
+  hairline: "#2b2c2f"
+  text-strong: "#ececec"
+  text-muted: "#a3a7b0"
+  marquee-amber: "#e5a00d"
+  on-amber: "#1a1300"
+  state-info: "#5aa9ff"
+  state-warning: "#f0b23e"
+  state-danger: "#ff6b5e"
+  on-danger: "#1a0503"
+  state-success: "#46c37b"
+  scrim-black: "#000000"
+typography:
+  display:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "3rem"
+    fontWeight: 600
+    lineHeight: 1
+    letterSpacing: "-0.025em"
+    fontFeature: "\"tnum\" 1"
+  headline:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "1.875rem"
+    fontWeight: 600
+    lineHeight: 1.2
+    letterSpacing: "-0.025em"
+    fontFeature: "\"tnum\" 1"
+  title:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 600
+    lineHeight: 1.333
+    letterSpacing: "-0.025em"
+    fontFeature: "\"tnum\" 1"
+  title-sm:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 600
+    lineHeight: 1.556
+    fontFeature: "\"tnum\" 1"
+  body-lg:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "1.125rem"
+    fontWeight: 400
+    lineHeight: 1.625
+    fontFeature: "\"tnum\" 1"
+  body:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: "\"tnum\" 1"
+  nav:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "0.95rem"
+    fontWeight: 400
+    lineHeight: 1.5
+    fontFeature: "\"tnum\" 1"
+  body-sm:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.429
+    fontFeature: "\"tnum\" 1"
+  label:
+    fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 500
+    lineHeight: 1.333
+    fontFeature: "\"tnum\" 1"
+rounded:
+  sm: "6px"
+  md: "8px"
+  lg: "12px"
+  xl: "16px"
+  full: "9999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "8": "32px"
+  "10": "40px"
+  "14": "56px"
+components:
+  button-primary:
+    backgroundColor: "{colors.marquee-amber}"
+    textColor: "{colors.on-amber}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "8px 20px"
+    height: "40px"
+  button-primary-lg:
+    backgroundColor: "{colors.marquee-amber}"
+    textColor: "{colors.on-amber}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: "0 28px"
+    height: "48px"
+  button-primary-sm:
+    backgroundColor: "{colors.marquee-amber}"
+    textColor: "{colors.on-amber}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "0 16px"
+    height: "36px"
+  button-secondary:
+    backgroundColor: "{colors.charcoal-raised}"
+    textColor: "{colors.text-strong}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "8px 20px"
+    height: "40px"
+  button-ghost:
+    textColor: "{colors.text-strong}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "8px 20px"
+    height: "40px"
+  button-ghost-hover:
+    backgroundColor: "{colors.charcoal-raised}"
+  button-icon:
+    rounded: "{rounded.md}"
+    size: "40px"
+  button-danger:
+    backgroundColor: "{colors.state-danger}"
+    textColor: "{colors.on-danger}"
+    rounded: "{rounded.md}"
+    height: "40px"
+  input:
+    textColor: "{colors.text-strong}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.md}"
+    padding: "4px 12px"
+    height: "44px"
+  panel:
+    backgroundColor: "{colors.charcoal-surface}"
+    textColor: "{colors.text-strong}"
+    rounded: "{rounded.xl}"
+    padding: "40px"
+  library-card:
+    backgroundColor: "{colors.charcoal-surface}"
+    rounded: "{rounded.xl}"
+    padding: "24px"
+  poster-tile:
+    backgroundColor: "{colors.charcoal-raised}"
+    rounded: "{rounded.lg}"
+    width: "152px"
+  poster-badge:
+    backgroundColor: "{colors.scrim-black}"
+    textColor: "{colors.text-strong}"
+    typography: "{typography.label}"
+    rounded: "{rounded.full}"
+    padding: "2px 8px"
+    height: "24px"
+  nav-item:
+    textColor: "{colors.text-muted}"
+    typography: "{typography.nav}"
+    rounded: "{rounded.md}"
+    padding: "10px 12px"
+  nav-item-active:
+    backgroundColor: "{colors.charcoal-raised}"
+    textColor: "{colors.text-strong}"
+  sidebar:
+    backgroundColor: "{colors.charcoal-surface}"
+    width: "232px"
+    padding: "24px 16px"
+  setup-banner:
+    backgroundColor: "{colors.charcoal-surface}"
+    textColor: "{colors.text-strong}"
+    rounded: "{rounded.lg}"
+    padding: "20px 24px"
+  dialog:
+    backgroundColor: "{colors.charcoal-ground}"
+    textColor: "{colors.text-strong}"
+    rounded: "{rounded.lg}"
+    padding: "24px"
+    width: "512px"
+  player-play-button:
+    backgroundColor: "{colors.marquee-amber}"
+    textColor: "{colors.on-amber}"
+    rounded: "{rounded.full}"
+    size: "56px"
+  player-control:
+    textColor: "{colors.text-strong}"
+    rounded: "{rounded.md}"
+    size: "40px"
+---
 
-> Draft. To be refined with `/impeccable init` before the first UI milestone (M1).
+# Design System: Lithium
 
-## Direction
-- Dark-first, cinematic. Media artwork carries the color; chrome stays neutral.
-- One accent color, used for focus and primary actions only.
-- Motion is short and purposeful (focus scale, shelf scroll). No decorative animation.
+## Overview
 
-## Foundations (to define)
-- Color tokens (neutral scale, accent, semantic states), light and dark.
-- Type scale with desktop and 10-foot (TV) variants.
-- Spacing scale, radii, elevation.
-- Focus style: shared by web UI and apps, readable from 3 meters.
+**Creative North Star: "The Artwork Leads"**
 
-Tokens live in `packages/tokens` and feed both Tailwind (web UI) and the React Native theme (apps).
+Lithium's server web UI is the media-server category standard executed at full craft: a calm charcoal room in which the posters are the only saturated thing, and the room itself takes its colour from whatever artwork is in front of you. The quality bar is the Plex web app for admin and browsing, the Plex Apple TV app for 10-foot browsing (the focused item's backdrop behind the poster rows, a large focus lift, minimal chrome) and Plexamp for artwork-adaptive colour. Familiar beats distinctive here by standing product decision: nothing should make a Plex user hesitate.
+
+The chrome is quiet and roomy. Two charcoal steps above the ground carry panels and controls, text comes in exactly two strengths, and one amber accent marks primary actions, the current nav item, done states and focus. State colours appear only where they mean something, and every status is a plain sentence in its state colour, never a code or an icon alone. Density is deliberately low: generous panel padding (24 to 40 px), large hit targets (40 px controls, 48 px primary actions on detail pages), and wide gutters.
+
+The same tokens will drive the future TV and desktop apps (React Native). Colour hexes, radii, spacing, the focus ring, motion durations and the palette algorithm are platform-neutral; the web-specific mechanics (CSS `color-mix`, `rem` scaling, `?tv=1`, the DOM spatial-navigation helper) are marked as such where they appear.
+
+**Key Characteristics:**
+- Dark charcoal ground with two tonal steps and a hairline; no light theme.
+- Artwork-adaptive ground, accent and focus ring (`--art-*`), derived server-side from each poster.
+- One accent (amber by default) for primary action, current place, done and focus.
+- Status as a coloured plain sentence: blue working, amber attention, red unavailable, green done.
+- System UI font with tabular numerals everywhere.
+- One focus style, 3 px solid accent, readable from the couch; TV mode scales everything 150%.
+- 150–200 ms opacity and transform only; nothing animates on page load.
+- Paths, ids and expert settings live behind the Advanced toggle.
+
+## Colors
+
+A charcoal neutral ramp with one warm amber voice and four state hues, all of which the artwork palette may tint but never replace with green or red.
+
+### Primary
+- **Marquee Amber** (`marquee-amber`): the default accent and `--art-accent` fallback. Primary buttons, the active nav icon, the setup banner outline (at 50% opacity), completed setup steps, the resume-progress bar on posters, the player's play button and scrubber, text selection (at 45%) and the focus ring. It reads 8.1:1 on the ground.
+- **On Amber** (`on-amber`): near-black text and icons on amber surfaces (8.2:1). The artwork palette replaces it with pure black or white, whichever reads better on the derived accent.
+
+### Neutral
+- **Charcoal Ground** (`charcoal-ground`): the page background and `--art-bg` fallback; also the dialog surface. The body eases its background-color over 200 ms when the artwork changes it.
+- **Charcoal Surface** (`charcoal-surface`): the sidebar, mobile top bar (at 95% with backdrop blur), panels, library cards, user rows, the setup banner. Defined as `color-mix(in oklab, var(--art-bg) 88%, white 6%)`, so it follows the artwork ground; the hex is its value over the default ground.
+- **Charcoal Raised** (`charcoal-raised`): the second step, `color-mix(in oklab, var(--art-bg) 82%, white 10%)`. Active and hovered nav items, secondary buttons, ghost hover, poster placeholders, popovers and menus, the empty part of progress tracks.
+- **Hairline** (`hairline`): every border and input stroke, `color-mix(in oklab, var(--art-bg) 80%, white 12%)`; also the scrollbar thumb.
+- **Text Strong** (`text-strong`): titles, body and active labels (15.5:1 on the ground).
+- **Text Muted** (`text-muted`): secondary lines, captions, counts, inactive nav (7.6:1 on the ground, 6.1:1 on raised).
+- **Scrim Black** (`scrim-black`): the player stage, the player's top and bottom gradients (80–85%), and poster overlay pills (70% with a small blur).
+
+### State
+- **Info Blue** (`state-info`): working. "Looking through your files…", "Waiting for the first scan…" and the indeterminate scan bar.
+- **Attention Amber** (`state-warning`): needs attention, such as items waiting for posters. Deliberately in the accent's family; it is a text colour, never a fill.
+- **Danger Red** (`state-danger`): unavailable or error, destructive menu items and confirmations. Fills carry `on-danger` text (7.1:1).
+- **Success Green** (`state-success`): done, "Up to date · scanned 2 hours ago".
+
+### The artwork palette
+Three CSS variables on `:root` carry the adaptive colour: `--art-bg`, `--art-accent`, `--art-accent-fg`. Everything that should follow the artwork reads them: `--background`, `--surface`, `--surface-raised`, `--border` (via `color-mix`), `--primary` and `--ring`. `useArtworkTheme` writes a palette onto them while a page (an item page) is mounted and removes them on unmount; `useFocusArtwork` does the same for the focused or hovered poster tile on grids, after a 120 ms settle (400 ms when focus leaves) so D-pad sweeps don't flicker.
+
+The palette is derived on the server (`metadata/palette.rs`) from a 48×72 thumbnail and shipped with each item as `{ background, accent, text }`:
+- **Background:** the dominant colour's hue at saturation ≤ 0.6 and lightness 0.14, stepped darker until white text reaches WCAG AA (4.5:1).
+- **Accent:** the poster's most vivid usable colour (saturation ≥ 0.3); a contrasting hue wins only when it covers at least 15% of vivid pixels. It is lifted to saturation ≥ 0.55 and lightness ≥ 0.5, then lightened until it reaches 3:1 against the background. Without a usable colour it falls back to amber `#e5a00d`.
+- **Text:** black or white, whichever contrasts more with the accent.
+
+The algorithm is platform-neutral: the native apps consume the same three values from the API. They must recompute the surface steps themselves (OKLab mix of the ground with white at the ratios above) since `color-mix` is a CSS feature.
+
+### Named Rules
+**The Artwork Leads Rule.** Poster artwork is the only saturated colour on a screen. Chrome stays charcoal; adaptive colour reaches the ground, the accent and the focus ring, nothing else.
+
+**The Reserved Hues Rule.** Green and red mean success and danger. A derived accent is never green or red (hue bands 0.22–0.45 and outside 0.025–0.97 are excluded), and no decorative use of either hue is allowed.
+
+**The Plain Sentence Rule.** A status is a sentence in its state colour (`body-sm`, `role="status"`), with a thin bar only while work is in progress. Never a bare code, chip or coloured dot.
+
+## Typography
+
+**Display Font:** system UI (`system-ui, -apple-system, Segoe UI, Roboto, Helvetica Neue, sans-serif`)
+**Body Font:** the same stack
+**Numerals:** tabular (`font-variant-numeric: tabular-nums`) on the body, so counts, sizes, times and progress never jitter.
+
+**Character:** the platform's own voice, as Plex and the platform media apps use it. Hierarchy comes from size and weight (600 for headings, 500 for emphasis), with slightly tightened tracking on large headings. On React Native the same rule means the platform system font (San Francisco, Roboto) with `fontVariant: ['tabular-nums']`.
+
+### Hierarchy
+- **Display** (600, 3rem from `md`, 2.25rem below, line-height 1): the item title on an item page, balanced wrap. One per screen.
+- **Headline** (600, 1.875rem, 1.2, tight): page titles (Libraries, Users, a library's name, Welcome to Lithium).
+- **Title** (600, 1.5rem, 1.333, tight): section headings such as an item's seasons or episodes; also the sign-in heading.
+- **Title Small** (600, 1.125rem to 1.25rem): card names, panel headings, empty-state headings, the player's title bar.
+- **Body Large** (400, 1.125rem, relaxed 1.625, max 68ch): item overviews.
+- **Body** (400, 1rem, 1.5): default text, poster titles (at 500), setup banner title (at 600).
+- **Nav** (400, 0.95rem; 500 when current): sidebar links.
+- **Body Small** (400, 0.875rem, 1.429): the workhorse for secondary lines, statuses, captions, buttons and form text.
+- **Label** (500 to 600, 0.75rem): overlay counts on posters, Advanced-only path lines, sign-out username.
+
+### Named Rules
+**The No Eyebrow Rule.** Headings stand alone. There are no uppercase kickers, tracked labels or decorative overlines; small section headings (the sidebar's "Browse") are sentence case in `body-sm` muted.
+
+## Layout
+
+A sidebar app at desktop widths, a top bar below `lg` (1024 px).
+
+- **Frame:** a 232 px sidebar (`14.5rem`, sticky, full height, `charcoal-surface`, 24 px vertical and 16 px horizontal padding) and a fluid main column. Below `lg` the sidebar becomes a 288 px left sheet behind a sticky top bar with a menu button.
+- **Main column:** max 1600 px, centred, horizontal padding 20 / 40 / 56 px (base, `sm`, `lg`), vertical padding 32 px (48 px at `lg`).
+- **Spacing rhythm:** a 4 px base. 8 and 12 px inside rows and between controls; 16 and 24 px between related blocks and as card padding; 32 and 40 px for panel padding and between sections; 56 px between the major blocks of an item page.
+- **Poster grids:** `repeat(auto-fill, minmax(9.5rem, 1fr))` with 24 px column gaps and 32 to 40 px row gaps, leaving room for the focus lift.
+- **Library cards:** one column, two from `md` (768 px), three from `2xl` (1536 px), 24 px gaps.
+- **Item page:** poster (12 to 18 rem) beside the title block, bottom-aligned, from `md`; stacked below.
+- **TV mode:** the same layout at 10-foot scale. `?tv=1` (remembered for the session; `?tv=0` turns it off) adds `html.tv`, which sets the root font size to 150%, so every rem-based size, gap and radius scales together. Web-specific mechanism; the native apps apply an equivalent 1.5× scale factor.
+
+## Elevation & Depth
+
+Mostly flat with tonal layering: ground, surface and raised are three charcoal steps, and the hairline separates where tone alone is not enough. Shadows are reserved for artwork, which should feel like a physical print lifted off the wall.
+
+### Shadow Vocabulary
+- **Poster lift** (`box-shadow: 0 8px 24px -12px rgb(0 0 0 / 0.6)`): poster tiles in grids.
+- **Strip poster** (`box-shadow: 0 8px 20px -8px rgb(0 0 0 / 0.6)`): the small posters in a library card's strip.
+- **Hero poster** (`box-shadow: 0 24px 48px -16px rgb(0 0 0 / 0.7)`): the large poster on an item page.
+- **Dialog** (Tailwind `shadow-lg`): dialogs and alert dialogs over a dimmed overlay.
+
+### Named Rules
+**The Prints Cast Shadows Rule.** Only artwork and floating layers (dialogs, menus) cast shadows. Panels, cards and controls are flat tone.
+
+**The Backdrop Rule.** On item pages and poster grids the focused item's backdrop (or its poster) sits fixed behind the content at 30% opacity, top right, 70 vh tall, faded into the ground by two gradients (to the right from 30%, upward from 35%). It is decoration and never carries information.
+
+## Shapes
+
+Softly rounded rectangles throughout, scaled by role from one `--radius` of 8 px: 6 px for small inner parts, 8 px for controls (buttons, inputs, nav items, menus, strip posters), 12 px for poster tiles, the setup banner and dialogs, 16 px for panels, cards and the item hero poster. Fully round is reserved for pills and dots: overlay badges, avatars, progress tracks, setup step markers, settings tabs and the player's play button. Poster shapes follow the media: 2:3 for movies, shows and seasons; 1:1 for music; 16:9 for episodes and videos.
+
+## Components
+
+### Buttons
+Calm, solid and large enough for a remote. shadcn-vue base with sizes enlarged for this system.
+- **Shape:** gently rounded (8 px); medium weight; 16 px icons with an 8 px gap.
+- **Sizes:** `default` 40 px tall with 20 px sides; `sm` 36 px; `lg` 48 px with 28 px sides and 16 px text (page-level actions such as Add library, Play, Add a person); `icon` and `icon-lg` 40 px square; `icon-sm` 32 px; `xs` 24 px only inside dense rows.
+- **Primary:** accent fill (follows `--art-accent`) with accent foreground; hover at 90%. At most one primary action per view.
+- **Secondary:** raised charcoal fill; the pairing for Edit, From the start, Mark watched.
+- **Ghost:** no fill, raised fill on hover; icon buttons (menus, close, player controls) and soft destructive actions coloured `state-danger` text.
+- **Danger:** a `state-danger` fill with `on-danger` text, used only for the final confirmation in an alert dialog.
+- **Disabled:** 50% opacity, no pointer events.
+
+### Poster tiles (signature)
+The browsing unit, shared by Home, library and item pages.
+- **Structure:** artwork at the media's aspect ratio in a 12 px rounded frame on raised charcoal with the poster-lift shadow; below it a 12 px gap, the title in medium weight and a muted caption (year, or seasons or items count), both truncated.
+- **Placeholder:** no artwork shows the kind icon at 60% opacity and the title, centred in muted text.
+- **Overlays:** top right, a 24 px round black-70% pill with a check for watched, or a count pill for unwatched episodes; bottom edge, a 4 px resume bar in the accent on a black-50% track.
+- **Focus and hover:** the artwork frame (not the caption) lifts: scale 1.03 on hover, 1.05 on keyboard focus, over 200 ms, and on focus the 3 px accent ring sits 3 px outside the frame. Focus or hover also features the item, tinting the page and showing its backdrop.
+
+### Library cards
+- **Corner Style:** 16 px; flat `charcoal-surface`.
+- **Poster strip:** a 176 px tall raised band of up to several sample posters (8 px rounded, 8 px apart, 12 px inset), fading out to the right; "Nothing found yet" with the kind icon when empty.
+- **Body:** 24 px padding with a 16 px stack: kind icon and name in `title-sm`, a muted "N movies · size" line, the Advanced-only folder line, a ghost options menu, then the status sentence. A card whose folders can't be reached drops to 80% opacity with a greyscale strip.
+
+### Panels and rows
+Flat `charcoal-surface`, 16 px corners. Empty states, sign-in, setup and the Advanced details panel use 32 to 40 px padding; list rows (users) use 20 px by 24 px with a 44 px round initial avatar; season and album track rows use 80% surface, 8 px corners, 16 by 20 px padding and raise on hover.
+
+### Inputs / Fields
+- **Style:** transparent fill with a hairline stroke, 8 px corners, 12 px sides; muted placeholder. Forms set inputs to 44 px tall, slightly taller than the 40 px buttons beside them.
+- **Focus:** the accent ring (see Focus and TV). **Error:** danger stroke.
+- **Folders:** chosen with the folder picker, a browsable list, never a typed path by default.
+
+### Badges
+The only pills in the build are the poster overlays above, plus the settings section tabs (full round, 16 by 8 px, raised fill when current). The shadcn Badge component is installed but unused; a future badge follows the overlay pill: full round, `label` type, quiet fill.
+
+### Dialogs
+Centred, max 512 px (wider where a form needs it), ground-coloured with a hairline border, 12 px corners, 24 px padding (32 px for confirmations), shadow over a dim overlay. Open and close fade and scale from 95% over 200 ms. Confirmations name the consequence in plain words and offer a gentle cancel ("Keep them") beside the danger action.
+
+### Navigation
+- **Sidebar:** the "Lithium" wordmark (`title-sm` at 1.25rem, tight) and a muted server name; nav items 12 px by 10 px with 20 px icons and a 12 px gap, muted at rest, raised fill and strong text on hover; the current item keeps the raised fill, medium weight and an accent icon. A "Browse" group lists libraries with item counts. The Advanced settings switch and Sign out sit at the bottom.
+- **Mobile:** sticky top bar (surface at 95%, blur) with a menu button opening the same nav in a left sheet.
+
+### Setup banner
+Across the top of Home while setup is incomplete (admins only, dismissible): `charcoal-surface`, 12 px corners, a 1 px accent outline at 50%, 20 by 24 px padding. "Setup · 2 of 4", then the steps as 20 px round markers (filled accent with a check when done, muted outline when not; the next step in medium weight), then one primary button naming the next step and a ghost close.
+
+### Media player
+Full-screen black stage. A top bar (title, close) on a black-80% gradient and a bottom control bar on a black-85% gradient with 32 px sides and 32 px bottom padding: a tabular time, the accent-tinted scrubber, a tabular duration; then 40 px ghost controls (back 10 s, forward 10 s, mute, full screen) around a 56 px round accent play button, which takes focus on open. Controls fade out after 3 s of playback without input (200 ms opacity) and return on any pointer or key; Space toggles, Escape closes. When the browser can't play a file the stage says why in two plain sentences.
+
+### Focus and TV
+- **Focus ring:** one style everywhere, `outline: 3px solid var(--ring)` with a 3 px offset and the small radius. The ring follows the artwork accent. Poster tiles draw it on the artwork frame.
+- **Spatial navigation:** arrow keys move focus to the nearest focusable element in that direction (along-axis distance plus three times the sideways offset), scoped to an open dialog, leaving arrows to text fields, sliders, menus, listboxes, tab lists and media; the target scrolls into view. Escape goes back when no dialog is open. The rule is platform-neutral; the DOM helper is web-only (native apps use the platform focus engine).
+- **Scale:** TV mode at 150% (see Layout); body text reaches about 24 px at 1080p.
+
+### Motion
+150–200 ms on opacity and transform (plus colour on hover states), default easing. Uses: poster lift (200 ms), player chrome fade (200 ms), dialog fade and scale (200 ms), the body background easing to a new artwork ground (200 ms). Nothing animates on page load. The only continuous motion is the indeterminate scan bar (1.4 s slide) while a scan runs. Under `prefers-reduced-motion: reduce` every transition and animation is switched off.
+
+### Advanced
+A per-user preference stored on the server, toggled at the bottom of the sidebar. Off by default. When on, it reveals file paths, folder lists, file names, provider ids, manual matching and expert settings. Default screens never show a path, id or provider name.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** read colour through the adaptive variables (`--background`, `--surface`, `--primary`, `--ring`) so new surfaces follow the artwork.
+- **Do** keep the accent to primary actions, the current place, done markers, progress and focus.
+- **Do** write every status as a plain sentence in its state colour: blue working, amber attention, red unavailable, green done.
+- **Do** give every focusable element the 3 px accent ring with a 3 px offset, and make every screen operable with arrow keys and Enter alone.
+- **Do** use 40 px controls and 48 px page-level primary actions; pad panels 24 to 40 px.
+- **Do** keep motion to 150–200 ms opacity and transform, nothing on load, and none under reduced motion.
+- **Do** use tabular numerals for counts, sizes, durations and times.
+- **Do** put paths, ids and expert settings behind Advanced.
+
+### Don't:
+- **Don't** use green or red as an accent or decoration; they are reserved for success and danger.
+- **Don't** add saturated colour to chrome; the artwork is the colour.
+- **Don't** show a path, id, provider name or *arr term on a default screen.
+- **Don't** put shadows on panels, cards or controls; only artwork and floating layers cast them.
+- **Don't** add eyebrows, uppercase kickers or decorative overlines above headings.
+- **Don't** introduce a light theme or a web font; the system UI font is the brand voice.

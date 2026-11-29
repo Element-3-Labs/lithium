@@ -12,8 +12,8 @@ const url = computed(() => {
 <template>
   <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
     <Transition
-      enter-active-class="transition-opacity duration-500"
-      leave-active-class="transition-opacity duration-300"
+      enter-active-class="transition-opacity duration-200"
+      leave-active-class="transition-opacity duration-200"
       enter-from-class="opacity-0"
       leave-to-class="opacity-0"
     >
