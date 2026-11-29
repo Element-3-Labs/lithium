@@ -40,7 +40,7 @@ pub struct Item {
     /// Ids at providers: tmdb, imdb, tvmaze, thetvdb, musicbrainz.
     #[schema(value_type = BTreeMap<String, String>)]
     pub external_ids: DbJson<BTreeMap<String, String>>,
-    /// `pending`, `matched`, `unmatched`, `failed` or `none`.
+    /// `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`.
     pub metadata_status: String,
     /// Image URL; add `width=` for a resized JPEG.
     pub poster_url: Option<String>,
@@ -89,6 +89,16 @@ pub struct ItemDetail {
     pub files: Vec<MediaFile>,
     /// Actors in billing order, then creators, directors and writers.
     pub credits: Vec<CreditEntry>,
+    /// Files next to the media this item uses (names only); null when none.
+    pub local_files: LocalFileNames,
+}
+
+/// Artwork and info found next to the media, by file name.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct LocalFileNames {
+    pub poster: Option<String>,
+    pub backdrop: Option<String>,
+    pub nfo: Option<String>,
 }
 
 /// A person credited on an item.
@@ -253,10 +263,28 @@ pub async fn get(
     .bind(id)
     .fetch_all(&state.db)
     .await?;
+    let (poster, backdrop, nfo): (Option<String>, Option<String>, Option<String>) =
+        sqlx::query_as("SELECT local_poster, local_backdrop, local_nfo FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+    let file_name = |path: Option<String>| {
+        path.map(|p| match p.strip_prefix("embedded:") {
+            Some(_) => "embedded in the first track".to_owned(),
+            None => std::path::Path::new(&p)
+                .file_name()
+                .map_or(p.clone(), |n| n.to_string_lossy().into_owned()),
+        })
+    };
     Ok(Json(ItemDetail {
         item,
         files,
         credits,
+        local_files: LocalFileNames {
+            poster: file_name(poster),
+            backdrop: file_name(backdrop),
+            nfo: file_name(nfo),
+        },
     }))
 }
 

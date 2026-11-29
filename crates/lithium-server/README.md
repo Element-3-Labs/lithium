@@ -85,6 +85,24 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Kids profiles:** admins give a `user` account a `max_age` (0 to 21) with `PATCH /api/v1/users/{id}`. In movies and shows libraries, that account then sees only titles rated at or below it, everywhere (lists, details, images, files, playback, continue watching, library cards); unrated titles are hidden. Seasons and episodes follow their show; music and other libraries follow library access only. Kids profiles appear on the profile switcher without a PIN.
 - **Invites:** `POST /api/v1/invites` (admins) with a role, `library_ids` and `expires_in_days` (1–30, default 7) returns a single-use `code` once. The person opens `/join/<code>` in the web UI, or calls `POST /api/v1/join/{code}` with a username, display name and password, and is signed in with those grants. `GET /api/v1/invites` lists pending invites; `DELETE /api/v1/invites/{id}` revokes one.
 
+## Your own artwork and .nfo files
+
+Artwork and info kept next to the media are read at every scan and always win over providers. They are only ever read; nothing is written into library folders.
+
+- **Artwork** uses Kodi/Jellyfin names (case-insensitive, `jpg`, `jpeg`, `png` or `webp`):
+  - Movies: `<name>-poster`, `<name>-fanart`. In a folder holding only that movie, also `poster`, `folder`, `cover`, `fanart` and `backdrop`.
+  - Shows: `poster`, `folder`, `fanart`.
+  - Seasons: `seasonNN-poster` in the show folder, or `poster` in the season folder.
+  - Episodes: `<name>-thumb`.
+  - Albums: `cover`, `folder`, `front`, or the picture embedded in the first track.
+  - Artists: `artist`, `folder`, `fanart`.
+- No provider image is downloaded where a local one exists. Resized copies go to the server cache.
+- **`.nfo` files:** `<name>.nfo` or `movie.nfo`, `tvshow.nfo`, and episode `<name>.nfo`, in Kodi format, including tinyMediaManager's.
+  - Their TMDB, IMDb or TVDB ids match items exactly, without a title search.
+  - Their title, plot, genres, certification, cast and scores win over providers.
+  - Items no provider knows keep the NFO's info (`metadata_status` `local`), even without a TMDB key.
+  - Editing a file is picked up at the next scan.
+
 ## Details, cast and scores
 
 For matched movies and shows the metadata agent also fetches runtime, tagline, studios or networks, scores, and cast and crew:

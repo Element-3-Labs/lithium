@@ -7,4 +7,4 @@
 
 ## 2. UI, docs and checks
 
-- [ ] 2.1 Item details show artwork and info sources; README; all checks; verify on the owner's library
+- [x] 2.1 Item details show artwork and info sources; README; all checks; verify on the owner's library

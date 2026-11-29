@@ -213,9 +213,19 @@ useEvents((event) => {
         </template>
         <dt class="text-muted-foreground">Metadata</dt>
         <dd>{{ item.metadata_status }}</dd>
+        <dt class="text-muted-foreground">Poster</dt>
+        <dd>{{ item.local_files.poster ? `From your folder: ${item.local_files.poster}` : item.poster_url ? 'Downloaded' : 'None' }}</dd>
+        <template v-if="item.local_files.backdrop">
+          <dt class="text-muted-foreground">Backdrop</dt>
+          <dd>From your folder: {{ item.local_files.backdrop }}</dd>
+        </template>
+        <template v-if="item.local_files.nfo">
+          <dt class="text-muted-foreground">Info file</dt>
+          <dd>{{ item.local_files.nfo }} (its info comes first)</dd>
+        </template>
         <template v-if="ratable">
           <dt class="text-muted-foreground">Rating</dt>
-          <dd>{{ item.content_rating ? `${item.content_rating} · ages ${item.min_age}+ · ${item.rating_source === 'manual' ? 'set by hand' : 'from TMDB'}` : 'Unrated (hidden from kids profiles)' }}</dd>
+          <dd>{{ item.content_rating ? `${item.content_rating} · ages ${item.min_age}+ · ${item.rating_source === 'manual' ? 'set by hand' : 'automatic'}` : 'Unrated (hidden from kids profiles)' }}</dd>
         </template>
         <template v-for="(value, provider) in item.external_ids" :key="provider">
           <dt class="text-muted-foreground">{{ provider }}</dt>
@@ -246,7 +256,7 @@ useEvents((event) => {
         <DialogHeader>
           <DialogTitle class="text-xl">Change rating</DialogTitle>
           <DialogDescription>
-            {{ item.content_rating ? `Now ${item.content_rating}, ages ${item.min_age}+ (${item.rating_source === 'manual' ? 'set by hand' : 'from the provider'}).` : 'Unrated: hidden from kids profiles.' }}
+            {{ item.content_rating ? `Now ${item.content_rating}, ages ${item.min_age}+ (${item.rating_source === 'manual' ? 'set by hand' : 'automatic: from your .nfo file or TMDB'}).` : 'Unrated: hidden from kids profiles.' }}
             A rating set here is never replaced by a refresh.
           </DialogDescription>
         </DialogHeader>

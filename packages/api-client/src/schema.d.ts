@@ -1085,7 +1085,7 @@ export interface components {
             last_played_at?: string | null;
             /** Format: int64 */
             library_id: number;
-            /** @description `pending`, `matched`, `unmatched`, `failed` or `none`. */
+            /** @description `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`. */
             metadata_status: string;
             /**
              * Format: int64
@@ -1131,6 +1131,8 @@ export interface components {
             /** @description Actors in billing order, then creators, directors and writers. */
             credits: components["schemas"]["CreditEntry"][];
             files: components["schemas"]["MediaFile"][];
+            /** @description Files next to the media this item uses (names only); null when none. */
+            local_files: components["schemas"]["LocalFileNames"];
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
@@ -1201,6 +1203,12 @@ export interface components {
             /** @description `null` at a filesystem root. */
             parent?: string | null;
             path: string;
+        };
+        /** @description Artwork and info found next to the media, by file name. */
+        LocalFileNames: {
+            backdrop?: string | null;
+            nfo?: string | null;
+            poster?: string | null;
         };
         LoginRequest: {
             /** @description Shown in the device list, e.g. "Living room TV". */
