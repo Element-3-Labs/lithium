@@ -49,10 +49,12 @@ async function pickFolder(scope, path) {
   while (await scope.getByRole('button', { name: 'Up one folder' }).count()) {
     await go(() => scope.getByRole('button', { name: 'Up one folder' }).click())
   }
-  for (const segment of path.split('/').filter(Boolean)) {
+  const segments = path.split('/').filter(Boolean)
+  for (const segment of segments.slice(0, -1)) {
     await go(() => scope.getByRole('button', { name: segment, exact: true }).click())
   }
-  await scope.getByRole('button', { name: 'Use this folder' }).click()
+  // Choose the last folder straight from the list, without opening it.
+  await scope.getByRole('button', { name: `Choose ${segments.at(-1)}`, exact: true }).click()
 }
 
 step('blank server opens the setup wizard')
@@ -82,6 +84,15 @@ for (const [kind, folder] of [['Music', 'music'], ['Movies', 'movies']]) {
   await page.getByRole('button', { name: 'Add library' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', { name: kind, exact: true }).click()
+  if (kind === 'Music') {
+    // The dialog must never scroll sideways, even in a narrow window.
+    await page.setViewportSize({ width: 560, height: 900 })
+    await page.waitForTimeout(300)
+    const overflow = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)
+    await page.screenshot({ path: `${out}/dialog-narrow.png` })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    if (overflow > 1) throw new Error(`Add library dialog overflows horizontally by ${overflow}px`)
+  }
   await pickFolder(dialog, `${media}/${folder}`)
   await dialog.getByRole('button', { name: 'Add library' }).click()
   await dialog.waitFor({ state: 'hidden' })
