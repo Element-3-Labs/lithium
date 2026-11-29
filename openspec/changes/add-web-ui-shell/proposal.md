@@ -14,7 +14,7 @@ Visual direction (impeccable): the media-server category standard at Plex web-ap
 - **Typed API client** `packages/api-client`, generated from the server's OpenAPI document.
 - **First run:** a setup wizard while the server has no account: owner account → first library (folder browser) → TMDB key (optional, explained) → done.
 - **Sign-in** page, session via the HttpOnly cookie, sign-out.
-- **Shell:** sidebar navigation (Home, Libraries, Users, Settings), setup checklist banner until setup is complete, per-browser **Advanced** toggle that reveals paths, ids and expert fields.
+- **Shell:** sidebar navigation (Home, Libraries, Users, Settings), setup checklist banner until setup is complete, per-user **Advanced** toggle (stored in SQLite with the account) that reveals paths, ids and expert fields.
 - **Libraries:** cards with poster strip, counts and live status (scan progress, metadata waiting, unavailable folder) updated from the event stream; add, edit (name, folders), rescan, delete, and access for users.
 - **Browse and play (simple):** a library's items as a poster grid with search; item page with overview, children, play in the browser for formats the browser supports, resume and watched state.
 - **Users:** list, create, edit role and password, delete; **Settings:** metadata (TMDB key, language), my account (name, password), my devices.
@@ -26,7 +26,6 @@ Visual direction (impeccable): the media-server category standard at Plex web-ap
 
 - Dashboard home with activity charts, calendar, downloads, monitoring (later milestones).
 - Transcoding or subtitles in the browser player; formats the browser cannot play show a clear message.
-- Server-side persistence of the Advanced toggle (per browser for now).
 - Internationalization (English only in M1; copy is kept in components for later extraction).
 
 ## Capabilities
@@ -37,6 +36,8 @@ Visual direction (impeccable): the media-server category standard at Plex web-ap
 ### Modified Capabilities
 - `libraries`: the library response gains statistics.
 - `metadata`: posters yield an artwork palette exposed on items.
+- `user-management`: users store UI preferences (Advanced, setup checklist hidden).
+- `playback-state`: the duration reported with progress is stored and returned.
 
 ## Impact
 

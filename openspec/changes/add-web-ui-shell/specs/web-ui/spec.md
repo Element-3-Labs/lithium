@@ -32,7 +32,7 @@ Without a session, the web UI SHALL show a sign-in page; after signing in it SHA
 - **THEN** they are taken to the sign-in page
 
 ### Requirement: Navigation shell and setup checklist
-Every signed-in page SHALL share one navigation (Home, Libraries, Users and Settings for admins; Home and Settings for users) that collapses into a menu on narrow screens. Until setup is complete (owner, at least one library, a TMDB key, more than one account), admins SHALL see a checklist naming the next step with a button that does it; the checklist SHALL be dismissible.
+Every signed-in page SHALL share one navigation (Home, Libraries, Users and Settings for admins; Home and Settings for users) that collapses into a menu on narrow screens. Until setup is complete (owner, at least one library, a TMDB key, more than one account), admins SHALL see a checklist naming the next step with a button that does it; hiding the checklist SHALL be remembered with the account.
 
 #### Scenario: Next step is the TMDB key
 - **WHEN** an admin has a library but no TMDB key
@@ -64,7 +64,7 @@ Admins SHALL list, create, edit (display name, role, password reset) and delete 
 - **THEN** "kid" can sign in and sees only Movies
 
 ### Requirement: Simple by default
-Server paths, ids, provider ids and expert fields SHALL be hidden unless the per-browser **Advanced** toggle is on. Copy SHALL use plain words ("folder", "posters", "can see") instead of technical terms.
+Server paths, ids, provider ids and expert fields SHALL be hidden unless the user's **Advanced** preference is on; the preference is stored with the account, so it follows the user to every device. Copy SHALL use plain words ("folder", "posters", "can see") instead of technical terms.
 
 #### Scenario: Advanced off
 - **WHEN** Advanced is off
