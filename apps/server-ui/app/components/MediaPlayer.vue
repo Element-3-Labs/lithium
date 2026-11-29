@@ -99,7 +99,7 @@ onBeforeUnmount(() => {
     @keydown.capture="onKey"
     @pointermove="reveal"
   >
-    <div class="absolute inset-x-0 top-0 z-10 flex items-center gap-4 bg-gradient-to-b from-black/80 to-transparent px-8 py-6 transition-opacity duration-200" :class="controlsVisible ? 'opacity-100' : 'opacity-0'">
+    <div class="absolute inset-x-0 top-0 z-10 flex items-start gap-4 bg-gradient-to-b from-black/95 via-black/70 to-transparent px-8 pt-6 pb-20 transition-opacity duration-200" :class="controlsVisible ? 'opacity-100' : 'opacity-0'">
       <p class="flex-1 truncate text-xl font-medium">{{ item.title }}</p>
       <Button variant="ghost" size="icon" aria-label="Close player" @click="close"><X /></Button>
     </div>

@@ -160,6 +160,21 @@ await page.keyboard.press('Tab')
 const outline = await page.evaluate(() => getComputedStyle(document.activeElement).outlineWidth)
 if (outline !== '3px') throw new Error(`keyboard focus on a button should draw the 3 px ring (got ${outline})`)
 
+step('browser surfaces: selection and scrollbar are themed')
+await page.goto(`${base}/libraries`)
+await page.getByRole('button', { name: 'Add library' }).first().click()
+const addDialog = page.getByRole('dialog')
+await addDialog.getByLabel('Name').fill('Movies selected text')
+await addDialog.getByLabel('Name').selectText()
+await page.waitForTimeout(400)
+const surfaces = await page.evaluate(() => ({
+  scrollbar: getComputedStyle(document.documentElement).scrollbarColor,
+  caret: getComputedStyle(document.documentElement).caretColor,
+}))
+if (!surfaces.scrollbar || surfaces.scrollbar === 'auto') throw new Error('scrollbar-color is not themed')
+await page.screenshot({ path: `${out}/surfaces.png` })
+await page.keyboard.press('Escape')
+
 step('TV mode: 10-foot scale and D-pad focus')
 await page.setViewportSize({ width: 1920, height: 1080 })
 await page.goto(`${base}/libraries/1?tv=1`)

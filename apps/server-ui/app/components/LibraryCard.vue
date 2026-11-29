@@ -8,6 +8,7 @@ const advanced = useAdvanced()
 
 const icon = computed(() => ({ movies: Film, shows: Tv, music: Music, other: Clapperboard })[props.library.kind])
 const square = computed(() => props.library.kind === 'music')
+const firstPoster = computed(() => props.library.stats.samples.find((s) => s.poster_url)?.poster_url ?? null)
 const count = computed(() => {
   const n = props.library.stats.item_count
   return { movies: plural(n, 'movie'), shows: plural(n, 'show'), music: plural(n, 'artist'), other: plural(n, 'video') }[props.library.kind]
@@ -18,7 +19,14 @@ const count = computed(() => {
   <article class="flex flex-col overflow-hidden rounded-xl bg-surface" :class="{ 'opacity-80': library.last_scan_error }">
     <NuxtLink :to="`/libraries/${library.id}`" class="block" :aria-label="`Browse ${library.name}`">
       <div class="relative h-44 overflow-hidden bg-surface-raised" :class="{ grayscale: library.last_scan_error }">
-        <div v-if="library.stats.samples.length" class="flex h-full gap-2 p-3">
+        <img
+          v-if="firstPoster"
+          :src="`${firstPoster}&width=320`"
+          alt=""
+          aria-hidden="true"
+          class="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-2xl"
+        />
+        <div v-if="library.stats.samples.length" class="relative flex h-full gap-2 p-3" :class="{ 'justify-center': library.stats.samples.length < 4 }">
           <template v-for="sample in library.stats.samples" :key="sample.id">
             <img
               v-if="sample.poster_url"
@@ -30,7 +38,7 @@ const count = computed(() => {
             />
             <div
               v-else
-              class="flex h-full flex-none flex-col items-center justify-center gap-2 rounded-md bg-background/60 p-2 text-center text-xs text-muted-foreground"
+              class="flex h-full flex-none flex-col items-center justify-center gap-2 rounded-md bg-background/70 p-2 text-center text-xs text-muted-foreground shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]"
               :class="square ? 'aspect-square' : 'aspect-[2/3]'"
             >
               <component :is="icon" class="size-5 opacity-60" />

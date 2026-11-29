@@ -41,7 +41,7 @@ const done = computed(() => steps.value.filter((s) => s.done).length)
     aria-label="Setup"
   >
     <p class="min-w-40 font-semibold">Setup · {{ done }} of {{ steps.length }}</p>
-    <ol class="flex flex-1 flex-col gap-2 text-sm sm:flex-row sm:flex-wrap sm:gap-x-6 sm:gap-y-2">
+    <ol class="grid flex-1 gap-2 text-sm sm:grid-cols-2 sm:gap-x-8">
       <li v-for="step in steps" :key="step.id" class="flex items-center gap-2" :class="step.done ? 'text-muted-foreground' : step === next ? 'font-medium' : ''">
         <span class="grid size-5 shrink-0 place-items-center rounded-full border" :class="step.done ? 'border-transparent bg-primary text-primary-foreground' : 'border-muted-foreground'">
           <Check v-if="step.done" class="size-3.5" />
