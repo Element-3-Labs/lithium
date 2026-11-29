@@ -28,7 +28,7 @@ Each item is processed alone, and errors are recorded per item, so one bad item 
 Each provider has a tiny rate limiter: a `Mutex<Instant>` holding the next allowed time, awaited before each call.
 
 ### D4. HTTP and privacy
-One `reqwest::Client` with User-Agent `Lithium/<version> (self-hosted media server)`, 15 s timeout, rustls. No user data is ever part of a request; queries contain only titles, years and provider ids.
+One `reqwest::Client` with User-Agent `Lithium/<version> ( <project URL> )` (MusicBrainz throttles clients without a contact URL; the project URL is a placeholder until Lithium has a public home page), 15 s timeout, rustls. No user data is ever part of a request; queries contain only titles, years and provider ids.
 
 ### D5. Images
 Downloaded to `<data>/images/<item_id>/poster.<ext>` (extension from content type). Served with `Cache-Control: public, max-age=604800`; the URL carries `?v=<metadata_updated_at>` so a refreshed image changes URL. Resizing: decode with `image`, `resize` (Lanczos3) to the bucket width keeping the aspect ratio, encode JPEG quality 85, save as `poster_w320.jpg`. Resizing runs in `spawn_blocking`. Never upscale.

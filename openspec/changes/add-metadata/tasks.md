@@ -18,5 +18,5 @@
 
 ## 4. Docs and integration check
 
-- [ ] 4.1 Document providers, settings and images in `crates/lithium-server/README.md`; verify against the real TVmaze and MusicBrainz APIs with the running binary on a small sample library
-- [ ] 4.2 Verify `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass and CI is green
+- [x] 4.1 Document providers, settings and images in `crates/lithium-server/README.md`; verify against the real TVmaze and MusicBrainz APIs with the running binary on a small sample library
+- [x] 4.2 Verify `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass and CI is green

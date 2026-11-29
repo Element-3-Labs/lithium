@@ -26,6 +26,10 @@ pub const SETTING_LANGUAGE: &str = "metadata_language";
 pub const DEFAULT_LANGUAGE: &str = "en-US";
 const BATCH: i64 = 50;
 
+/// Contact URL in the User-Agent; MusicBrainz throttles clients without one.
+// shortcut: placeholder until Lithium has a public home page; set it before the first release.
+pub const PROJECT_URL: &str = "https://example.org/lithium";
+
 /// Base URLs of the providers (overridden in tests).
 #[derive(Debug, Clone)]
 pub struct ProviderUrls {
@@ -95,10 +99,7 @@ pub struct Http {
 impl Http {
     pub fn new(urls: ProviderUrls) -> Result<Self> {
         let client = reqwest::Client::builder()
-            .user_agent(format!(
-                "Lithium/{} (self-hosted media server)",
-                crate::VERSION
-            ))
+            .user_agent(format!("Lithium/{} ( {PROJECT_URL} )", crate::VERSION))
             .timeout(Duration::from_secs(15))
             .build()?;
         Ok(Self {
@@ -109,12 +110,19 @@ impl Http {
         })
     }
 
-    /// JSON body of a GET; `None` on 404.
+    /// JSON body of a GET; `None` on 404. A 503 (provider busy) is retried once after 2 s.
     pub async fn json<T: DeserializeOwned>(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<Option<T>> {
-        let response = request.send().await?;
+        let retry = request.try_clone();
+        let mut response = request.send().await?;
+        if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE {
+            if let Some(retry) = retry {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                response = retry.send().await?;
+            }
+        }
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }

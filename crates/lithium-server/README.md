@@ -111,6 +111,28 @@ sudo sysctl fs.inotify.max_user_watches=524288
 
 Hourly scans keep working either way.
 
+## Metadata
+
+After each scan, Lithium looks up new items in the background:
+
+| Items | Provider | Key |
+|---|---|---|
+| Movies | [TMDB](https://www.themoviedb.org) | Required. Get a free key in your TMDB account settings and set it with `PUT /api/v1/settings/metadata`. |
+| Shows, seasons, episodes | [TVmaze](https://www.tvmaze.com) | None |
+| Artists, albums | [MusicBrainz](https://musicbrainz.org) + [Cover Art Archive](https://coverartarchive.org) | None |
+
+```sh
+curl -X PUT http://localhost:8730/api/v1/settings/metadata -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"tmdb_api_key": "<your key>", "language": "en-US"}'
+```
+
+The key is write-only: reads return only `tmdb_api_key_set`. Until a key is set, movies stay `pending`.
+
+- **Status:** each item has a `metadata_status`: `pending`, `matched`, `unmatched` (no result), `failed` (provider error, retried after an hour) or `none` (tracks and other videos are not looked up).
+- **Fixing a match:** `PUT /api/v1/items/{id}/metadata/match` with `{"provider_id": "603"}` (TMDB id for movies, TVmaze id for shows, MusicBrainz id for artists and albums). `POST /api/v1/items/{id}/metadata/refresh` looks an item up again.
+- **Images:** posters and backdrops are downloaded once into `<data dir>/images/`. `poster_url` and `backdrop_url` accept `?width=N`, which returns a JPEG resized to the next of 160, 320, 480, 640, 960, 1280 or 1920 pixels (cached on disk).
+- **Network and privacy:** requests go to api.themoviedb.org, image.tmdb.org, api.tvmaze.com, static.tvmaze.com, musicbrainz.org and coverartarchive.org. They contain only titles, years and provider ids, never user data. MusicBrainz is limited to 1 request per second and TVmaze to 2.
+
 ## Endpoints
 
 | Path | Description |
@@ -124,6 +146,9 @@ Hourly scans keep working either way.
 | `/api/v1/libraries`, `/api/v1/libraries/{id}`, `/scan`, `/access` | Libraries, scans and access grants. |
 | `GET /api/v1/libraries/{id}/items?q=&limit=&offset=` | Top-level items of a library (movies, shows, artists, videos). |
 | `GET /api/v1/items/{id}`, `/api/v1/items/{id}/children` | An item with its files, and its children (seasons, episodes, albums, tracks). |
+| `GET /api/v1/items/{id}/images/{poster,backdrop}?width=` | Artwork, optionally resized. |
+| `POST /api/v1/items/{id}/metadata/refresh`, `PUT .../metadata/match` | Look up again, or match to a provider id (admins). |
+| `GET, PUT /api/v1/settings/metadata` | TMDB key (write-only) and metadata language (admins). |
 | `GET /api/v1/filesystem?path=` | Subfolders of a server path, for picking library folders (admins). |
 | `GET /api/v1/events` | WebSocket event stream. The first message is `hello`; later messages are `{"type", "data"}`. |
 | any other path | The web UI build from `ui_dir`, with single-page-app fallback. |
