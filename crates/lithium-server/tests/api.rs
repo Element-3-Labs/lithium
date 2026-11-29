@@ -8,7 +8,7 @@ use lithium_server::build_router;
 async fn health_reports_status_version_and_identity() {
     let (state, _dir) = common::state().await;
     let identity = state.identity.clone();
-    let app = build_router(state);
+    let app = build_router(state, None);
 
     let response = get(&app, "/api/v1/health").await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -23,7 +23,7 @@ async fn health_reports_status_version_and_identity() {
 async fn health_is_degraded_when_database_is_unreachable() {
     let (state, _dir) = common::state().await;
     state.db.close().await;
-    let app = build_router(state);
+    let app = build_router(state, None);
 
     let response = get(&app, "/api/v1/health").await;
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
@@ -33,7 +33,7 @@ async fn health_is_degraded_when_database_is_unreachable() {
 #[tokio::test]
 async fn unknown_api_route_is_problem_404() {
     let (state, _dir) = common::state().await;
-    let app = build_router(state);
+    let app = build_router(state, None);
 
     for uri in ["/api/v1/does-not-exist", "/api", "/api/v2/health"] {
         let response = get(&app, uri).await;
@@ -52,7 +52,7 @@ async fn unknown_api_route_is_problem_404() {
 #[tokio::test]
 async fn openapi_document_is_3_1_and_describes_health() {
     let (state, _dir) = common::state().await;
-    let app = build_router(state);
+    let app = build_router(state, None);
 
     let response = get(&app, "/api/v1/openapi.json").await;
     assert_eq!(response.status(), StatusCode::OK);
@@ -78,7 +78,7 @@ async fn openapi_document_is_3_1_and_describes_health() {
 #[tokio::test]
 async fn every_documented_get_path_is_served() {
     let (state, _dir) = common::state().await;
-    let app = build_router(state);
+    let app = build_router(state, None);
     let doc = json(get(&app, "/api/v1/openapi.json").await).await;
 
     for (path, item) in doc["paths"].as_object().unwrap() {

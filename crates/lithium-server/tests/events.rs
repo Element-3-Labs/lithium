@@ -16,7 +16,7 @@ type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
 async fn serve(state: AppState) -> SocketAddr {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(axum::serve(listener, build_router(state)).into_future());
+    tokio::spawn(axum::serve(listener, build_router(state, None)).into_future());
     addr
 }
 

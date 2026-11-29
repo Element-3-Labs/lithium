@@ -5,6 +5,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod events;
+mod ui;
 
 use std::future::Future;
 use std::path::Path;
@@ -62,9 +63,9 @@ pub fn init_logging(config: &Config) -> Result<()> {
     result.map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))
 }
 
-/// Builds the HTTP application.
-pub fn build_router(state: AppState) -> Router {
-    api::router().with_state(state).layer(
+/// Builds the HTTP application: the API, then the web UI (if any) for every other path.
+pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
+    ui::mount(api::router().with_state(state), ui_dir).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
             .on_response(DefaultOnResponse::new().level(Level::INFO)),
@@ -96,7 +97,7 @@ pub async fn run_until(
     );
 
     let (drain_tx, drain_rx) = tokio::sync::oneshot::channel();
-    let app = build_router(state.clone());
+    let app = build_router(state.clone(), config.ui_dir.as_deref());
     let events = state.events.clone();
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {
         shutdown.await;

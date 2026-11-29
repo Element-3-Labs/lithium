@@ -28,7 +28,7 @@
 
 ## 6. Web UI hosting
 
-- [ ] 6.1 Implement `ui.rs` (ServeDir + SPA fallback + "Web UI not installed" 404) mounted after `/api`; verify tests with a temp UI dir: asset served with JS content type, `/libraries/42` returns index.html, `/assets/missing.js` returns 404, `/api/v1/unknown` returns the API 404, and no UI dir returns the plain-text 404 while health stays 200
+- [x] 6.1 Implement `ui.rs` (ServeDir + SPA fallback + "Web UI not installed" 404) mounted after `/api`; verify tests with a temp UI dir: asset served with JS content type, `/libraries/42` returns index.html, `/assets/missing.js` returns 404, `/api/v1/unknown` returns the API 404, and no UI dir returns the plain-text 404 while health stays 200
 
 ## 7. Docs and integration check
 
