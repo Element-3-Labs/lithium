@@ -55,6 +55,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All downloads, with live progress. */
+        get: operations["list_downloads"];
+        put?: never;
+        /** Starts a download from a magnet link or a `.torrent` URL. */
+        post: operations["add_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a download; its files stay unless `delete_files` is set. */
+        delete: operations["remove_download"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pauses a download. */
+        post: operations["pause_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resumes a download (or its seeding). */
+        post: operations["resume_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/events": {
         parameters: {
             query?: never;
@@ -856,6 +925,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/downloads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download settings. */
+        get: operations["get_download_settings"];
+        /** Changes download settings; the engine restarts with them. */
+        put: operations["update_download_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -1035,6 +1122,17 @@ export interface components {
             password: string;
             username: string;
         };
+        AddDownload: {
+            /** Format: int64 */
+            indexer_id?: number | null;
+            /** @description A magnet link or a `.torrent` URL (typically a search result's `download`). */
+            link: string;
+            /** @description `torrent` (default) or `usenet`. */
+            protocol?: string | null;
+            release_title?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+        };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
         AudioStream: {
@@ -1147,6 +1245,66 @@ export interface components {
         Directory: {
             name: string;
             path: string;
+        };
+        /** @description A download as shown to admins. */
+        Download: {
+            added_at: string;
+            completed_at?: string | null;
+            /**
+             * Format: int64
+             * @description Bytes per second.
+             */
+            download_speed: number;
+            /** Format: int64 */
+            downloaded: number;
+            error?: string | null;
+            /** Format: int64 */
+            eta_seconds?: number | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            indexer_id?: number | null;
+            info_hash: string;
+            name: string;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            progress: number;
+            /** Format: double */
+            ratio: number;
+            release_title?: string | null;
+            /** Format: int64 */
+            size?: number | null;
+            /** @description queued, downloading, seeding, paused, completed or failed. */
+            state: string;
+            /** Format: int64 */
+            upload_speed: number;
+            /** Format: int64 */
+            uploaded: number;
+        };
+        /** @description Download settings with their defaults. */
+        DownloadSettings: {
+            folder: string;
+            /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
+            interface?: string | null;
+            /** Format: int32 */
+            port: number;
+            /**
+             * Format: int64
+             * @description Stop seeding after this many minutes; 0 has no time limit.
+             */
+            seed_minutes: number;
+            /**
+             * Format: double
+             * @description Stop seeding at this share ratio; 0 seeds without a ratio limit.
+             */
+            seed_ratio: number;
+        };
+        Downloads: {
+            downloads: components["schemas"]["Download"][];
+            /** @description Why the engine isn't running, e.g. the bound network interface is missing. */
+            engine_error?: string | null;
         };
         Encoders: {
             /** @description H.264 encoder, e.g. `h264_videotoolbox` or `libx264`. */
@@ -1789,6 +1947,17 @@ export interface components {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
         };
+        UpdateDownloadSettings: {
+            folder?: string | null;
+            /** @description An empty string removes the interface binding. */
+            interface?: string | null;
+            /** Format: int32 */
+            port?: number | null;
+            /** Format: int64 */
+            seed_minutes?: number | null;
+            /** Format: double */
+            seed_ratio?: number | null;
+        };
         UpdateLibrary: {
             /**
              * Format: int64
@@ -2012,6 +2181,173 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Downloads"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDownload"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Download"];
+                };
+            };
+            /** @description Not a torrent, or a Usenet release */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already downloading */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The engine can't run */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_download: {
+        parameters: {
+            query?: {
+                /** @description Also delete the downloaded files. */
+                delete_files?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pause_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4223,6 +4559,72 @@ export interface operations {
             };
             /** @description No Lithium record for this name */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_download_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_download_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDownloadSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

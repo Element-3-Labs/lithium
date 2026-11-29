@@ -4,3 +4,4 @@ pub mod decide;
 pub mod indexer;
 pub mod quality;
 pub mod release;
+pub mod torrents;

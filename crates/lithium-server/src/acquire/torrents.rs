@@ -1,0 +1,616 @@
+//! The embedded torrent engine (librqbit): downloads, progress and seeding limits.
+
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::{Arc, Weak};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use librqbit::api::TorrentIdOrHash;
+use librqbit::{
+    AddTorrent, AddTorrentOptions, AddTorrentResponse, ListenerOptions, Session, SessionOptions,
+    SessionPersistenceConfig,
+};
+use serde::Serialize;
+use sqlx::SqlitePool;
+use utoipa::ToSchema;
+
+use crate::auth::NOW;
+use crate::events::EventBus;
+use crate::metadata::setting;
+
+pub const SETTING_DIR: &str = "downloads_dir";
+pub const SETTING_PORT: &str = "torrent_port";
+pub const SETTING_INTERFACE: &str = "torrent_interface";
+pub const SETTING_SEED_RATIO: &str = "seed_ratio";
+pub const SETTING_SEED_MINUTES: &str = "seed_minutes";
+
+/// Network behaviour; tests turn everything off and point at a local peer.
+#[derive(Debug, Clone)]
+pub struct EngineOptions {
+    pub dht: bool,
+    pub trackers: bool,
+    pub upnp: bool,
+    pub initial_peers: Vec<SocketAddr>,
+}
+
+impl Default for EngineOptions {
+    fn default() -> Self {
+        Self {
+            dht: true,
+            trackers: true,
+            upnp: true,
+            initial_peers: Vec::new(),
+        }
+    }
+}
+
+/// Download settings with their defaults.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DownloadSettings {
+    pub folder: String,
+    pub port: u16,
+    /// Only download through this network interface (e.g. a VPN's); none uses any.
+    pub interface: Option<String>,
+    /// Stop seeding at this share ratio; 0 seeds without a ratio limit.
+    pub seed_ratio: f64,
+    /// Stop seeding after this many minutes; 0 has no time limit.
+    pub seed_minutes: i64,
+}
+
+pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
+    let get = |key| setting(db, key);
+    Ok(DownloadSettings {
+        folder: get(SETTING_DIR)
+            .await?
+            .unwrap_or_else(|| data_dir.join("downloads").to_string_lossy().into_owned()),
+        port: get(SETTING_PORT)
+            .await?
+            .and_then(|p| p.parse().ok())
+            .unwrap_or(6881),
+        interface: get(SETTING_INTERFACE).await?,
+        seed_ratio: get(SETTING_SEED_RATIO)
+            .await?
+            .and_then(|r| r.parse().ok())
+            .unwrap_or(1.0),
+        seed_minutes: get(SETTING_SEED_MINUTES)
+            .await?
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(0),
+    })
+}
+
+/// A download as shown to admins.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Download {
+    pub id: i64,
+    pub info_hash: String,
+    pub name: String,
+    pub release_title: Option<String>,
+    pub indexer_id: Option<i64>,
+    /// queued, downloading, seeding, paused, completed or failed.
+    pub state: String,
+    pub error: Option<String>,
+    pub size: Option<i64>,
+    /// 0 to 1.
+    pub progress: f64,
+    pub downloaded: i64,
+    pub uploaded: i64,
+    /// Bytes per second.
+    pub download_speed: i64,
+    pub upload_speed: i64,
+    pub eta_seconds: Option<i64>,
+    pub ratio: f64,
+    pub added_at: String,
+    pub completed_at: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: i64,
+    info_hash: String,
+    name: String,
+    source: String,
+    release_title: Option<String>,
+    indexer_id: Option<i64>,
+    size: Option<i64>,
+    state: String,
+    error: Option<String>,
+    added_at: String,
+    completed_at: Option<String>,
+}
+
+const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at";
+
+/// What to add: a magnet link or the bytes of a .torrent file, with where it came from.
+pub struct NewDownload {
+    pub source: String,
+    pub torrent: Option<axum::body::Bytes>,
+    pub release_title: Option<String>,
+    pub indexer_id: Option<i64>,
+    pub size: Option<i64>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum AddError {
+    #[error("this torrent is already in the downloads")]
+    Duplicate,
+    #[error("{0}")]
+    Invalid(String),
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
+}
+
+pub struct Engine {
+    db: SqlitePool,
+    events: EventBus,
+    data_dir: PathBuf,
+    options: EngineOptions,
+    session: tokio::sync::Mutex<Option<Arc<Session>>>,
+    /// Why the engine can't run (e.g. the bound interface is missing).
+    pub error: std::sync::Mutex<Option<String>>,
+    monitor_started: std::sync::atomic::AtomicBool,
+}
+
+impl Engine {
+    pub fn new(
+        db: SqlitePool,
+        events: EventBus,
+        data_dir: PathBuf,
+        options: EngineOptions,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            db,
+            events,
+            data_dir,
+            options,
+            session: tokio::sync::Mutex::new(None),
+            error: std::sync::Mutex::new(None),
+            monitor_started: std::sync::atomic::AtomicBool::new(false),
+        })
+    }
+
+    /// The running session, started on first use with the current settings.
+    async fn session(self: &Arc<Self>) -> Result<Arc<Session>> {
+        let mut slot = self.session.lock().await;
+        if let Some(session) = slot.as_ref() {
+            return Ok(Arc::clone(session));
+        }
+        let settings = settings(&self.db, &self.data_dir).await?;
+        tokio::fs::create_dir_all(&settings.folder)
+            .await
+            .with_context(|| format!("cannot create {}", settings.folder))?;
+        if let Some(interface) = &settings.interface
+            && !interface_exists(interface)
+        {
+            let message = format!(
+                "the network interface {interface} is not available; downloads are stopped so nothing leaks outside it"
+            );
+            *self.error.lock().expect("engine error lock") = Some(message.clone());
+            bail!(message);
+        }
+        let options = SessionOptions {
+            dht: if self.options.dht {
+                Some(Default::default())
+            } else {
+                None
+            },
+            disable_trackers: !self.options.trackers,
+            disable_local_service_discovery: !self.options.dht,
+            fastresume: true,
+            persistence: Some(SessionPersistenceConfig::Json {
+                folder: Some(self.data_dir.join("torrents")),
+            }),
+            listen: Some(ListenerOptions {
+                listen_addr: SocketAddr::from(([0, 0, 0, 0], settings.port)),
+                enable_upnp_port_forwarding: self.options.upnp,
+                ..Default::default()
+            }),
+            bind_device_name: settings.interface.clone(),
+            ..Default::default()
+        };
+        let session = Session::new_with_opts(PathBuf::from(&settings.folder), options)
+            .await
+            .map_err(|e| {
+                let message = format!("the torrent engine can't start: {e:#}");
+                *self.error.lock().expect("engine error lock") = Some(message.clone());
+                anyhow!(message)
+            })?;
+        *self.error.lock().expect("engine error lock") = None;
+        *slot = Some(Arc::clone(&session));
+        drop(slot);
+        self.start_monitor();
+        Ok(session)
+    }
+
+    /// Stops the session; the next use starts it again with the current settings.
+    pub async fn restart(&self) {
+        if let Some(session) = self.session.lock().await.take() {
+            session.stop().await;
+        }
+    }
+
+    /// At server start: resumes the engine when downloads exist, and re-adds queued ones.
+    pub async fn resume(self: &Arc<Self>) -> Result<()> {
+        let rows: Vec<Row> = sqlx::query_as(&format!(
+            "SELECT {ROW} FROM downloads WHERE state NOT IN ('completed', 'failed')"
+        ))
+        .fetch_all(&self.db)
+        .await?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.session().await?;
+        for row in rows.into_iter().filter(|r| r.state == "queued") {
+            let this = Arc::clone(self);
+            tokio::spawn(async move {
+                this.hand_over(row.id, AddTorrent::from_url(row.source))
+                    .await
+            });
+        }
+        Ok(())
+    }
+
+    /// Records a download and hands it to the engine in the background (a magnet may take a
+    /// while to find its details).
+    pub async fn add(self: &Arc<Self>, new: NewDownload) -> Result<Download, AddError> {
+        let (hash, name, add) = match &new.torrent {
+            Some(bytes) => {
+                let parsed = librqbit::torrent_from_bytes(bytes)
+                    .map_err(|e| AddError::Invalid(format!("not a torrent file: {e}")))?;
+                let name = parsed
+                    .info
+                    .data
+                    .name
+                    .as_ref()
+                    .map(|n| String::from_utf8_lossy(n.as_ref()).into_owned());
+                (
+                    parsed.info_hash.as_string(),
+                    name,
+                    AddTorrent::from_bytes(bytes.clone()),
+                )
+            }
+            None => {
+                let magnet = librqbit::Magnet::parse(&new.source)
+                    .map_err(|_| AddError::Invalid("not a magnet link".into()))?;
+                let hash = magnet.as_id20().ok_or_else(|| {
+                    AddError::Invalid("the magnet link has no BitTorrent v1 hash".into())
+                })?;
+                let name = new
+                    .source
+                    .split("dn=")
+                    .nth(1)
+                    .map(|n| urlencoding_decode(n.split('&').next().unwrap_or(n)));
+                (
+                    hash.as_string(),
+                    name,
+                    AddTorrent::from_url(new.source.clone()),
+                )
+            }
+        };
+        self.session().await?;
+        let name = name
+            .or(new.release_title.clone())
+            .unwrap_or_else(|| hash.clone());
+        let id: i64 = sqlx::query_scalar(&format!(
+            "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        ))
+        .bind(&hash)
+        .bind(&name)
+        .bind(&new.source)
+        .bind(&new.release_title)
+        .bind(new.indexer_id)
+        .bind(new.size)
+        .fetch_one(&self.db)
+        .await
+        .map_err(|e| if crate::api::session::is_unique_violation(&e) { AddError::Duplicate } else { AddError::Other(e.into()) })?;
+        let this = Arc::clone(self);
+        let add = match add {
+            AddTorrent::Url(url) => AddTorrent::Url(url.into_owned().into()),
+            AddTorrent::TorrentFileBytes(bytes) => AddTorrent::TorrentFileBytes(bytes),
+        };
+        tokio::spawn(async move { this.hand_over(id, add).await });
+        Ok(self
+            .get(id)
+            .await?
+            .ok_or_else(|| anyhow!("download vanished"))?)
+    }
+
+    async fn hand_over(self: Arc<Self>, id: i64, add: AddTorrent<'static>) {
+        let result = async {
+            let session = self.session().await?;
+            let options = AddTorrentOptions {
+                overwrite: true,
+                initial_peers: (!self.options.initial_peers.is_empty()).then(|| self.options.initial_peers.clone()),
+                ..Default::default()
+            };
+            match session.add_torrent(add, Some(options)).await? {
+                AddTorrentResponse::Added(_, handle) | AddTorrentResponse::AlreadyManaged(_, handle) => {
+                    let size = handle.stats().total_bytes as i64;
+                    sqlx::query("UPDATE downloads SET name = coalesce(?, name), size = ?, state = 'downloading' WHERE id = ? AND state = 'queued'")
+                        .bind(handle.name())
+                        .bind(size)
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                    Ok(())
+                }
+                AddTorrentResponse::ListOnly(_) => bail!("the engine only listed the torrent"),
+            }
+        }
+        .await;
+        if let Err(e) = result {
+            let _ = sqlx::query("UPDATE downloads SET state = 'failed', error = ? WHERE id = ?")
+                .bind(format!("{e:#}"))
+                .bind(id)
+                .execute(&self.db)
+                .await;
+        }
+    }
+
+    pub async fn get(&self, id: i64) -> Result<Option<Download>> {
+        Ok(self.list().await?.into_iter().find(|d| d.id == id))
+    }
+
+    /// Every download with live numbers when the engine runs.
+    pub async fn list(&self) -> Result<Vec<Download>> {
+        let rows: Vec<Row> =
+            sqlx::query_as(&format!("SELECT {ROW} FROM downloads ORDER BY id DESC"))
+                .fetch_all(&self.db)
+                .await?;
+        let session = self.session.lock().await.clone();
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                let stats = session.as_ref().and_then(|s| {
+                    let key = TorrentIdOrHash::try_from(row.info_hash.as_str()).ok()?;
+                    s.get(key).map(|h| h.stats())
+                });
+                let (total, done, up) = stats.as_ref().map_or((row.size.unwrap_or(0), 0, 0), |s| {
+                    (
+                        s.total_bytes as i64,
+                        s.progress_bytes as i64,
+                        s.uploaded_bytes as i64,
+                    )
+                });
+                let finished = matches!(row.state.as_str(), "seeding" | "completed");
+                let live = stats.as_ref().and_then(|s| s.live.as_ref());
+                let speed = |mbps: f64| (mbps * 1_048_576.0) as i64;
+                Download {
+                    id: row.id,
+                    info_hash: row.info_hash,
+                    name: row.name,
+                    release_title: row.release_title,
+                    indexer_id: row.indexer_id,
+                    state: row.state,
+                    error: stats.as_ref().and_then(|s| s.error.clone()).or(row.error),
+                    size: (total > 0).then_some(total).or(row.size),
+                    progress: if finished {
+                        1.0
+                    } else if total > 0 {
+                        done as f64 / total as f64
+                    } else {
+                        0.0
+                    },
+                    downloaded: if finished { total } else { done },
+                    uploaded: up,
+                    download_speed: live.map_or(0, |l| speed(l.download_speed.mbps)),
+                    upload_speed: live.map_or(0, |l| speed(l.upload_speed.mbps)),
+                    eta_seconds: live.filter(|l| l.download_speed.mbps > 0.0).map(|l| {
+                        ((total - done).max(0) as f64 / (l.download_speed.mbps * 1_048_576.0))
+                            as i64
+                    }),
+                    ratio: if total > 0 {
+                        up as f64 / total as f64
+                    } else {
+                        0.0
+                    },
+                    added_at: row.added_at,
+                    completed_at: row.completed_at,
+                }
+            })
+            .collect())
+    }
+
+    async fn handle(
+        self: &Arc<Self>,
+        id: i64,
+    ) -> Result<Option<(Arc<Session>, Arc<librqbit::ManagedTorrent>)>> {
+        let hash: Option<String> =
+            sqlx::query_scalar("SELECT info_hash FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
+        let Some(hash) = hash else { return Ok(None) };
+        let session = self.session().await?;
+        let handle = TorrentIdOrHash::try_from(hash.as_str())
+            .ok()
+            .and_then(|key| session.get(key));
+        Ok(handle.map(|h| (session, h)))
+    }
+
+    pub async fn pause(self: &Arc<Self>, id: i64) -> Result<bool> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(false);
+        };
+        session.pause(&handle).await?;
+        sqlx::query("UPDATE downloads SET state = 'paused' WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(true)
+    }
+
+    pub async fn resume_download(self: &Arc<Self>, id: i64) -> Result<bool> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(false);
+        };
+        session.unpause(&handle).await?;
+        let finished = handle.stats().finished;
+        sqlx::query("UPDATE downloads SET state = ? WHERE id = ?")
+            .bind(if finished { "seeding" } else { "downloading" })
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(true)
+    }
+
+    /// Removes a download, and its files when asked.
+    pub async fn remove(self: &Arc<Self>, id: i64, delete_files: bool) -> Result<bool> {
+        let hash: Option<String> =
+            sqlx::query_scalar("SELECT info_hash FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?;
+        let Some(hash) = hash else { return Ok(false) };
+        if let Ok(session) = self.session().await
+            && let Ok(key) = TorrentIdOrHash::try_from(hash.as_str())
+            && session.get(key).is_some()
+        {
+            session.delete(key, delete_files).await?;
+        }
+        sqlx::query("DELETE FROM downloads WHERE id = ?")
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        Ok(true)
+    }
+
+    fn start_monitor(self: &Arc<Self>) {
+        if self
+            .monitor_started
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let weak: Weak<Self> = Arc::downgrade(self);
+        tokio::spawn(async move {
+            let mut every = tokio::time::interval(Duration::from_secs(2));
+            loop {
+                every.tick().await;
+                let Some(engine) = weak.upgrade() else { return };
+                if let Err(e) = engine.tick().await {
+                    tracing::warn!(error = format!("{e:#}"), "download monitor failed");
+                }
+            }
+        });
+    }
+
+    /// Updates states from the engine, stops seeding at the limits, and reports progress.
+    pub async fn tick(&self) -> Result<()> {
+        let Some(session) = self.session.lock().await.clone() else {
+            return Ok(());
+        };
+        let settings = settings(&self.db, &self.data_dir).await?;
+        let rows: Vec<Row> = sqlx::query_as(&format!(
+            "SELECT {ROW} FROM downloads WHERE state IN ('downloading', 'seeding')"
+        ))
+        .fetch_all(&self.db)
+        .await?;
+        let mut active = false;
+        for row in rows {
+            let Ok(key) = TorrentIdOrHash::try_from(row.info_hash.as_str()) else {
+                continue;
+            };
+            let Some(handle) = session.get(key) else {
+                continue;
+            };
+            let stats = handle.stats();
+            if let Some(error) = stats.error {
+                sqlx::query("UPDATE downloads SET state = 'failed', error = ? WHERE id = ?")
+                    .bind(error)
+                    .bind(row.id)
+                    .execute(&self.db)
+                    .await?;
+                continue;
+            }
+            active = true;
+            if !stats.finished {
+                continue;
+            }
+            if row.completed_at.is_none() {
+                sqlx::query(&format!(
+                    "UPDATE downloads SET state = 'seeding', completed_at = {NOW} WHERE id = ?"
+                ))
+                .bind(row.id)
+                .execute(&self.db)
+                .await?;
+                self.events.publish(
+                    "download.completed",
+                    serde_json::json!({ "id": row.id, "info_hash": row.info_hash }),
+                );
+                continue;
+            }
+            let ratio = if stats.total_bytes > 0 {
+                stats.uploaded_bytes as f64 / stats.total_bytes as f64
+            } else {
+                0.0
+            };
+            let seeded_minutes: i64 = sqlx::query_scalar(
+                "SELECT CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) FROM downloads WHERE id = ?",
+            )
+            .bind(row.id)
+            .fetch_one(&self.db)
+            .await?;
+            let ratio_done = settings.seed_ratio > 0.0 && ratio >= settings.seed_ratio;
+            let time_done = settings.seed_minutes > 0 && seeded_minutes >= settings.seed_minutes;
+            if ratio_done || time_done {
+                session.pause(&handle).await?;
+                sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
+                    .bind(row.id)
+                    .execute(&self.db)
+                    .await?;
+            }
+        }
+        if active {
+            self.events
+                .publish("download.progress", serde_json::json!({}));
+        }
+        Ok(())
+    }
+}
+
+/// Whether a network interface with this name exists.
+fn interface_exists(name: &str) -> bool {
+    // shortcut: checks the name only; a full kill switch would also watch the interface go down while running.
+    std::fs::read_dir("/sys/class/net")
+        .map(|mut d| d.any(|e| e.is_ok_and(|e| e.file_name() == name)))
+        .unwrap_or(false)
+        || std::process::Command::new("ifconfig")
+            .arg(name)
+            .output()
+            .is_ok_and(|o| o.status.success())
+}
+
+/// Percent-decoding for magnet display names.
+fn urlencoding_decode(text: &str) -> String {
+    let bytes = text.replace('+', " ").into_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%'
+            && i + 2 < bytes.len()
+            && let Ok(byte) =
+                u8::from_str_radix(std::str::from_utf8(&bytes[i + 1..i + 3]).unwrap_or(""), 16)
+        {
+            out.push(byte);
+            i += 3;
+            continue;
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn decodes_magnet_names() {
+        assert_eq!(
+            super::urlencoding_decode("The+Matrix%20%281999%29"),
+            "The Matrix (1999)"
+        );
+    }
+}

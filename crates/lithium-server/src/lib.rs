@@ -52,6 +52,9 @@ pub struct AppState {
     pub transcoder: Arc<playback::session::Transcoder>,
     /// DNS TXT lookups for public names.
     pub dns: Arc<dyn public_name::TxtLookup>,
+    /// The embedded torrent engine.
+    pub torrents: Arc<acquire::torrents::Engine>,
+    pub data_dir: std::path::PathBuf,
 }
 
 impl AppState {
@@ -75,6 +78,12 @@ impl AppState {
         )?;
         Ok(Self {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
+            torrents: acquire::torrents::Engine::new(
+                db.clone(),
+                events.clone(),
+                data_dir.to_path_buf(),
+                acquire::torrents::EngineOptions::default(),
+            ),
             metadata,
             ffprobe: "ffprobe".into(),
             transcoder: playback::session::Transcoder::new(
@@ -89,6 +98,7 @@ impl AppState {
             events,
             throttle: auth::LoginThrottle::default(),
             dns: Arc::new(public_name::SystemDns),
+            data_dir: data_dir.to_path_buf(),
         })
     }
 }
@@ -151,6 +161,9 @@ pub async fn run_until(
         .context("cannot start library scanner")?;
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
+    if let Err(e) = state.torrents.resume().await {
+        warn!(error = format!("{e:#}"), "downloads not resumed");
+    }
     let expired = auth::remove_expired_sessions(&state.db)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -213,6 +226,7 @@ pub async fn run_until(
         tokio::task::spawn_blocking(move || advertisement.stop()).await?;
     }
     state.transcoder.shutdown();
+    state.torrents.restart().await;
     state.db.close().await;
     info!("stopped");
     Ok(())

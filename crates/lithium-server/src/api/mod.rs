@@ -1,6 +1,7 @@
 //! The versioned HTTP API under `/api/v1`.
 
 mod avatars;
+mod downloads;
 mod files;
 mod filesystem;
 mod health;
@@ -158,6 +159,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(indexers::update, indexers::delete))
         .routes(routes!(indexers::test))
         .routes(routes!(indexers::search))
+        .routes(routes!(downloads::list, downloads::add))
+        .routes(routes!(downloads::remove))
+        .routes(routes!(downloads::pause))
+        .routes(routes!(downloads::resume))
+        .routes(routes!(downloads::get_settings, downloads::update_settings))
         .routes(routes!(quality_profiles::qualities))
         .routes(routes!(quality_profiles::list, quality_profiles::create))
         .routes(routes!(quality_profiles::update, quality_profiles::delete));
