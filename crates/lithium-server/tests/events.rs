@@ -8,23 +8,30 @@ use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
-use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
 type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
-async fn serve(state: AppState) -> SocketAddr {
+/// Serves the app on a real port and returns its address and an owner token.
+async fn serve(state: AppState) -> (SocketAddr, String) {
+    let app = build_router(state, None);
+    let token = common::setup_owner(&app).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(axum::serve(listener, build_router(state, None)).into_future());
-    addr
+    tokio::spawn(axum::serve(listener, app).into_future());
+    (addr, token)
 }
 
-async fn connect(addr: SocketAddr) -> Client {
-    connect_async(format!("ws://{addr}/api/v1/events"))
-        .await
-        .unwrap()
-        .0
+async fn connect((addr, token): &(SocketAddr, String)) -> Client {
+    let mut request = format!("ws://{addr}/api/v1/events")
+        .into_client_request()
+        .unwrap();
+    request
+        .headers_mut()
+        .insert("authorization", format!("Bearer {token}").parse().unwrap());
+    connect_async(request).await.unwrap().0
 }
 
 async fn next_json(client: &mut Client) -> Value {
@@ -37,10 +44,20 @@ async fn next_json(client: &mut Client) -> Value {
 }
 
 #[tokio::test]
+async fn unauthenticated_connection_is_refused() {
+    let (state, _dir) = common::state().await;
+    let (addr, _) = serve(state).await;
+    match connect_async(format!("ws://{addr}/api/v1/events")).await {
+        Err(Error::Http(response)) => assert_eq!(response.status(), 401),
+        other => panic!("expected HTTP 401, got {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn hello_on_connect() {
     let (state, _dir) = common::state().await;
     let server_id = state.identity.server_id.clone();
-    let mut client = connect(serve(state).await).await;
+    let mut client = connect(&serve(state).await).await;
 
     let hello = next_json(&mut client).await;
     assert_eq!(hello["type"], "hello");
@@ -52,8 +69,8 @@ async fn hello_on_connect() {
 async fn events_reach_every_client() {
     let (state, _dir) = common::state().await;
     let bus = state.events.clone();
-    let addr = serve(state).await;
-    let (mut a, mut b) = (connect(addr).await, connect(addr).await);
+    let server = serve(state).await;
+    let (mut a, mut b) = (connect(&server).await, connect(&server).await);
     next_json(&mut a).await;
     next_json(&mut b).await;
 
@@ -68,8 +85,8 @@ async fn slow_client_is_closed_without_slowing_others() {
     const EVENTS: usize = 1500;
     let (state, _dir) = common::state().await;
     let bus = state.events.clone();
-    let addr = serve(state).await;
-    let (mut slow, mut fast) = (connect(addr).await, connect(addr).await);
+    let server = serve(state).await;
+    let (mut slow, mut fast) = (connect(&server).await, connect(&server).await);
     next_json(&mut slow).await;
     next_json(&mut fast).await;
 

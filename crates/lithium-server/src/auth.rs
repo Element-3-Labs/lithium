@@ -1,0 +1,378 @@
+//! Accounts and sessions: password hashing, device tokens, access control, sign-in throttling.
+
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock, Mutex};
+use std::time::{Duration, Instant};
+
+use argon2::Argon2;
+use argon2::password_hash::phc::PasswordHash;
+use argon2::password_hash::{PasswordHasher, PasswordVerifier};
+use axum::extract::{FromRequestParts, Request, State};
+use axum::http::request::Parts;
+use axum::http::{HeaderMap, header};
+use axum::middleware::Next;
+use axum::response::Response;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use sqlx::SqlitePool;
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::error::ApiError;
+
+/// Name of the browser session cookie.
+pub const COOKIE: &str = "lithium_session";
+/// ISO-8601 UTC timestamp expression for SQLite.
+pub const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%SZ', 'now')";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum Role {
+    Owner,
+    Admin,
+    User,
+}
+
+/// An account as returned by the API.
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct User {
+    pub id: i64,
+    pub username: String,
+    pub display_name: String,
+    pub role: Role,
+    /// Creation time (ISO 8601, UTC).
+    pub created_at: String,
+}
+
+pub const USER_COLUMNS: &str = "id, username, display_name, role, created_at";
+
+/// The signed-in user of a request, set by [`require_auth`].
+#[derive(Debug, Clone)]
+pub struct CurrentUser {
+    pub user: User,
+    pub session_id: i64,
+}
+
+impl CurrentUser {
+    pub fn require_admin(&self) -> Result<(), ApiError> {
+        match self.user.role {
+            Role::Owner | Role::Admin => Ok(()),
+            Role::User => Err(ApiError::Forbidden),
+        }
+    }
+}
+
+impl<S: Send + Sync> FromRequestParts<S> for CurrentUser {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, _: &S) -> Result<Self, ApiError> {
+        parts
+            .extensions
+            .get::<Self>()
+            .cloned()
+            .ok_or(ApiError::Unauthorized)
+    }
+}
+
+// ---- Validation ----
+
+pub fn validate_username(username: &str) -> Result<(), ApiError> {
+    let valid = (1..=64).contains(&username.chars().count())
+        && username
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if valid {
+        Ok(())
+    } else {
+        Err(ApiError::BadRequest(
+            "username must be 1 to 64 characters: letters, digits, '.', '_' or '-'".into(),
+        ))
+    }
+}
+
+pub fn validate_password(password: &str) -> Result<(), ApiError> {
+    if (8..=1024).contains(&password.chars().count()) {
+        Ok(())
+    } else {
+        Err(ApiError::BadRequest(
+            "password must be 8 to 1024 characters".into(),
+        ))
+    }
+}
+
+/// Trims the display name and checks it is 1 to 100 characters.
+pub fn validate_display_name(display_name: &str) -> Result<String, ApiError> {
+    let trimmed = display_name.trim();
+    if (1..=100).contains(&trimmed.chars().count()) {
+        Ok(trimmed.to_owned())
+    } else {
+        Err(ApiError::BadRequest(
+            "display_name must be 1 to 100 characters".into(),
+        ))
+    }
+}
+
+// ---- Passwords ----
+
+/// Hash compared against when the username does not exist, so timing does not reveal it.
+static DUMMY_HASH: LazyLock<String> = LazyLock::new(|| {
+    Argon2::default()
+        .hash_password(b"lithium-dummy-password")
+        .expect("argon2 hash")
+        .to_string()
+});
+
+/// Argon2id hash (PHC string) of `password`.
+pub async fn hash_password(password: String) -> Result<String, ApiError> {
+    tokio::task::spawn_blocking(move || {
+        Argon2::default()
+            .hash_password(password.as_bytes())
+            .map(|hash| hash.to_string())
+            .map_err(|e| anyhow::anyhow!("password hashing failed: {e}"))
+    })
+    .await
+    .map_err(anyhow::Error::from)?
+    .map_err(ApiError::Internal)
+}
+
+/// Checks `password` against `hash`; a missing hash always fails (after the same work).
+pub async fn verify_password(password: String, hash: Option<String>) -> bool {
+    tokio::task::spawn_blocking(move || {
+        let matches = {
+            let hash = hash.as_deref().unwrap_or(&DUMMY_HASH);
+            PasswordHash::new(hash).is_ok_and(|parsed| {
+                Argon2::default()
+                    .verify_password(password.as_bytes(), &parsed)
+                    .is_ok()
+            })
+        };
+        matches && hash.is_some()
+    })
+    .await
+    .unwrap_or(false)
+}
+
+// ---- Tokens and sessions ----
+
+/// A new random device token (`lit_` + 32 random bytes, base64url).
+pub fn new_token() -> String {
+    format!("lit_{}", URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()))
+}
+
+/// SHA-256 of a token, hex encoded. Tokens are random, so a fast hash is enough.
+pub fn token_hash(token: &str) -> String {
+    Sha256::digest(token.as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
+/// Creates a session for `user_id` and returns its token.
+pub async fn create_session(db: &SqlitePool, user_id: i64, name: &str) -> Result<String, ApiError> {
+    let token = new_token();
+    sqlx::query(&format!(
+        "INSERT INTO sessions (user_id, name, token_hash, created_at, last_used_at)
+         VALUES (?, ?, ?, {NOW}, {NOW})"
+    ))
+    .bind(user_id)
+    .bind(name)
+    .bind(token_hash(&token))
+    .execute(db)
+    .await?;
+    Ok(token)
+}
+
+#[derive(sqlx::FromRow)]
+struct SessionRow {
+    session_id: i64,
+    stale: bool,
+    #[sqlx(flatten)]
+    user: User,
+}
+
+/// Resolves a token to its user; `None` when unknown or revoked.
+pub async fn resolve_session(
+    db: &SqlitePool,
+    token: &str,
+) -> Result<Option<CurrentUser>, ApiError> {
+    let row: Option<SessionRow> = sqlx::query_as(
+        "SELECT s.id AS session_id,
+                s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
+                u.id, u.username, u.display_name, u.role, u.created_at
+         FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ?",
+    )
+    .bind(token_hash(token))
+    .fetch_optional(db)
+    .await?;
+    let Some(row) = row else { return Ok(None) };
+    if row.stale {
+        sqlx::query(&format!(
+            "UPDATE sessions SET last_used_at = {NOW} WHERE id = ?"
+        ))
+        .bind(row.session_id)
+        .execute(db)
+        .await?;
+    }
+    Ok(Some(CurrentUser {
+        user: row.user,
+        session_id: row.session_id,
+    }))
+}
+
+/// The request's token: `Authorization: Bearer` first, then the session cookie.
+pub fn request_token(headers: &HeaderMap) -> Option<&str> {
+    let bearer = headers
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "));
+    bearer.or_else(|| {
+        headers
+            .get_all(header::COOKIE)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(';'))
+            .find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+    })
+}
+
+/// `Set-Cookie` value carrying a session token.
+pub fn session_cookie(token: &str) -> String {
+    format!("{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000")
+}
+
+/// `Set-Cookie` value that removes the session cookie.
+pub fn clear_cookie() -> String {
+    format!("{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0")
+}
+
+/// Middleware: rejects requests without a valid session, else exposes [`CurrentUser`].
+pub async fn require_auth(
+    State(state): State<AppState>,
+    mut request: Request,
+    next: Next,
+) -> Result<Response, ApiError> {
+    let token = request_token(request.headers()).ok_or(ApiError::Unauthorized)?;
+    let user = resolve_session(&state.db, token)
+        .await?
+        .ok_or(ApiError::Unauthorized)?;
+    request.extensions_mut().insert(user);
+    Ok(next.run(request).await)
+}
+
+// ---- Sign-in throttling ----
+
+const MAX_FAILURES: u32 = 10;
+const FAILURE_WINDOW: Duration = Duration::from_secs(15 * 60);
+
+/// Counts failed sign-ins per username (lowercase) in a fixed window.
+#[derive(Clone, Default)]
+pub struct LoginThrottle(Arc<Mutex<HashMap<String, (u32, Instant)>>>);
+
+impl LoginThrottle {
+    /// Errors with 429 when `username` has too many recent failures.
+    pub fn check(&self, username: &str) -> Result<(), ApiError> {
+        let mut failures = self.0.lock().expect("throttle lock");
+        failures.retain(|_, (_, start)| start.elapsed() < FAILURE_WINDOW);
+        match failures.get(&username.to_lowercase()) {
+            Some((count, start)) if *count >= MAX_FAILURES => Err(ApiError::TooManyRequests {
+                retry_after: (FAILURE_WINDOW - start.elapsed()).as_secs().max(1),
+            }),
+            _ => Ok(()),
+        }
+    }
+
+    pub fn failed(&self, username: &str) {
+        let mut failures = self.0.lock().expect("throttle lock");
+        let entry = failures
+            .entry(username.to_lowercase())
+            .or_insert((0, Instant::now()));
+        entry.0 += 1;
+    }
+
+    pub fn succeeded(&self, username: &str) {
+        self.0
+            .lock()
+            .expect("throttle lock")
+            .remove(&username.to_lowercase());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn password_round_trip() {
+        let hash = hash_password("correct horse".into()).await.unwrap();
+        assert!(hash.starts_with("$argon2id$"));
+        assert!(verify_password("correct horse".into(), Some(hash.clone())).await);
+        assert!(!verify_password("wrong horse".into(), Some(hash)).await);
+    }
+
+    #[tokio::test]
+    async fn missing_hash_never_verifies() {
+        assert!(!verify_password("lithium-dummy-password".into(), None).await);
+    }
+
+    #[test]
+    fn tokens_are_random_and_prefixed() {
+        let (a, b) = (new_token(), new_token());
+        assert!(a.starts_with("lit_"));
+        assert_eq!(a.len(), 4 + 43);
+        assert_ne!(a, b);
+        assert_eq!(token_hash(&a).len(), 64);
+        assert_eq!(token_hash(&a), token_hash(&a));
+    }
+
+    #[test]
+    fn username_rules() {
+        for ok in ["a", "alice", "Alice.B_2-x", &"x".repeat(64)] {
+            assert!(validate_username(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "al ice", "émile", "a/b", &"x".repeat(65)] {
+            assert!(validate_username(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn password_and_display_name_rules() {
+        assert!(validate_password("1234567").is_err());
+        assert!(validate_password("12345678").is_ok());
+        assert!(validate_password(&"x".repeat(1025)).is_err());
+        assert_eq!(validate_display_name("  Alice  ").unwrap(), "Alice");
+        assert!(validate_display_name("   ").is_err());
+    }
+
+    #[test]
+    fn token_from_bearer_or_cookie() {
+        let mut headers = HeaderMap::new();
+        headers.insert(
+            header::COOKIE,
+            "theme=dark; lithium_session=lit_c".parse().unwrap(),
+        );
+        assert_eq!(request_token(&headers), Some("lit_c"));
+        headers.insert(header::AUTHORIZATION, "Bearer lit_b".parse().unwrap());
+        assert_eq!(request_token(&headers), Some("lit_b"));
+        assert_eq!(request_token(&HeaderMap::new()), None);
+    }
+
+    #[test]
+    fn throttle_blocks_after_ten_failures_and_resets_on_success() {
+        let throttle = LoginThrottle::default();
+        for _ in 0..9 {
+            throttle.failed("Alice");
+        }
+        assert!(throttle.check("alice").is_ok());
+        throttle.failed("alice");
+        assert!(matches!(
+            throttle.check("ALICE"),
+            Err(ApiError::TooManyRequests { .. })
+        ));
+        throttle.succeeded("alice");
+        assert!(throttle.check("alice").is_ok());
+    }
+}

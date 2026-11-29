@@ -1,0 +1,148 @@
+//! The signed-in user's own profile, password and devices.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::auth::{self, CurrentUser, USER_COLUMNS, User};
+use crate::error::{ApiError, ApiJson, ApiPath};
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateMe {
+    pub display_name: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChangePassword {
+    pub current_password: String,
+    pub new_password: String,
+}
+
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct Device {
+    pub id: i64,
+    pub name: String,
+    pub created_at: String,
+    pub last_used_at: String,
+    /// True for the session making this request.
+    pub current: bool,
+}
+
+/// The signed-in user.
+#[utoipa::path(get, path = "/me", tag = "me", responses((status = 200, body = User)))]
+pub async fn get_me(current: CurrentUser) -> Json<User> {
+    Json(current.user)
+}
+
+/// Updates the signed-in user's display name.
+#[utoipa::path(
+    patch,
+    path = "/me",
+    tag = "me",
+    request_body = UpdateMe,
+    responses((status = 200, body = User), (status = 400, body = crate::error::Problem))
+)]
+pub async fn update_me(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<UpdateMe>,
+) -> Result<Json<User>, ApiError> {
+    let Some(display_name) = body.display_name else {
+        return Ok(Json(current.user));
+    };
+    let display_name = auth::validate_display_name(&display_name)?;
+    let user = sqlx::query_as(&format!(
+        "UPDATE users SET display_name = ? WHERE id = ? RETURNING {USER_COLUMNS}"
+    ))
+    .bind(display_name)
+    .bind(current.user.id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(Json(user))
+}
+
+/// Changes the password and signs out every other device.
+#[utoipa::path(
+    put,
+    path = "/me/password",
+    tag = "me",
+    request_body = ChangePassword,
+    responses(
+        (status = 204, description = "Password changed; other devices signed out"),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, description = "Wrong current password", body = crate::error::Problem),
+    )
+)]
+pub async fn change_password(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<ChangePassword>,
+) -> Result<StatusCode, ApiError> {
+    let (hash,): (String,) = sqlx::query_as("SELECT password_hash FROM users WHERE id = ?")
+        .bind(current.user.id)
+        .fetch_one(&state.db)
+        .await?;
+    if !auth::verify_password(body.current_password, Some(hash)).await {
+        return Err(ApiError::Forbidden);
+    }
+    auth::validate_password(&body.new_password)?;
+    let hash = auth::hash_password(body.new_password).await?;
+
+    let mut tx = state.db.begin().await?;
+    sqlx::query("UPDATE users SET password_hash = ? WHERE id = ?")
+        .bind(hash)
+        .bind(current.user.id)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id != ?")
+        .bind(current.user.id)
+        .bind(current.session_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// The signed-in user's device sessions.
+#[utoipa::path(get, path = "/me/devices", tag = "me", responses((status = 200, body = Vec<Device>)))]
+pub async fn devices(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<Device>>, ApiError> {
+    let devices = sqlx::query_as(
+        "SELECT id, name, created_at, last_used_at, id = ? AS current
+         FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC",
+    )
+    .bind(current.session_id)
+    .bind(current.user.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(devices))
+}
+
+/// Signs out one of the user's devices.
+#[utoipa::path(
+    delete,
+    path = "/me/devices/{id}",
+    tag = "me",
+    params(("id" = i64, Path, description = "Device session id")),
+    responses((status = 204, description = "Device signed out"), (status = 404, body = crate::error::Problem))
+)]
+pub async fn revoke_device(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    let result = sqlx::query("DELETE FROM sessions WHERE id = ? AND user_id = ?")
+        .bind(id)
+        .bind(current.user.id)
+        .execute(&state.db)
+        .await?;
+    if result.rows_affected() == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}

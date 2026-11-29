@@ -29,6 +29,7 @@ pub struct Health {
     get,
     path = "/health",
     tag = "system",
+    security(()),
     responses(
         (status = 200, description = "Server is healthy", body = Health),
         (status = 503, description = "Database unreachable", body = Health),

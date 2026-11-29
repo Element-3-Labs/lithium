@@ -105,7 +105,7 @@ mod tests {
             .fetch_one(&pool)
             .await
             .unwrap();
-        assert_eq!(applied, 1);
+        assert_eq!(applied as usize, sqlx::migrate!().migrations.len());
     }
 
     #[tokio::test]

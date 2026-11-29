@@ -2,11 +2,14 @@
 
 use axum::Router;
 use axum::body::Body;
-use axum::http::{Request, Response};
+use axum::http::{Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt;
 use lithium_server::AppState;
+use serde_json::{Value, json};
 use tempfile::TempDir;
 use tower::ServiceExt;
+
+pub const PASSWORD: &str = "correct horse battery";
 
 /// App state backed by a fresh temp data directory (kept alive by the returned guard).
 pub async fn state() -> (AppState, TempDir) {
@@ -15,9 +18,29 @@ pub async fn state() -> (AppState, TempDir) {
     (state, dir)
 }
 
+/// Sends a request with an optional bearer token and JSON body.
+pub async fn call(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: Option<&str>,
+    body: Option<Value>,
+) -> Response<Body> {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(token) = token {
+        request = request.header(header::AUTHORIZATION, format!("Bearer {token}"));
+    }
+    let request = match body {
+        Some(body) => request
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(body.to_string())),
+        None => request.body(Body::empty()),
+    };
+    app.clone().oneshot(request.unwrap()).await.unwrap()
+}
+
 pub async fn get(app: &Router, uri: &str) -> Response<Body> {
-    let request = Request::get(uri).body(Body::empty()).unwrap();
-    app.clone().oneshot(request).await.unwrap()
+    call(app, Method::GET, uri, None, None).await
 }
 
 pub async fn text(response: Response<Body>) -> String {
@@ -25,6 +48,50 @@ pub async fn text(response: Response<Body>) -> String {
     String::from_utf8(bytes.to_vec()).unwrap()
 }
 
-pub async fn json(response: Response<Body>) -> serde_json::Value {
+pub async fn json(response: Response<Body>) -> Value {
     serde_json::from_str(&text(response).await).unwrap()
+}
+
+/// Runs first-run setup with owner `owner` and returns its token.
+pub async fn setup_owner(app: &Router) -> String {
+    let body = json!({ "username": "owner", "display_name": "Owner", "password": PASSWORD });
+    let response = call(app, Method::POST, "/api/v1/setup", None, Some(body)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    json(response).await["token"].as_str().unwrap().to_owned()
+}
+
+/// Signs in and returns the token.
+pub async fn login(app: &Router, username: &str, password: &str) -> String {
+    let body = json!({ "username": username, "password": password });
+    let response = call(app, Method::POST, "/api/v1/auth/login", None, Some(body)).await;
+    assert_eq!(response.status(), StatusCode::OK, "login {username}");
+    json(response).await["token"].as_str().unwrap().to_owned()
+}
+
+/// Creates an account with `role` (as `admin_token`) and returns (id, token).
+pub async fn create_user(
+    app: &Router,
+    admin_token: &str,
+    username: &str,
+    role: &str,
+) -> (i64, String) {
+    let body = json!({ "username": username, "display_name": username, "password": PASSWORD, "role": role });
+    let response = call(
+        app,
+        Method::POST,
+        "/api/v1/users",
+        Some(admin_token),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let id = json(response).await["id"].as_i64().unwrap();
+    (id, login(app, username, PASSWORD).await)
+}
+
+/// Status of `GET /api/v1/me` with `token`.
+pub async fn me_status(app: &Router, token: &str) -> StatusCode {
+    call(app, Method::GET, "/api/v1/me", Some(token), None)
+        .await
+        .status()
 }

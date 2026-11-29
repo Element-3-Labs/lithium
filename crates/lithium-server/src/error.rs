@@ -1,6 +1,8 @@
 //! API errors, rendered as RFC 9457 problem details.
 
 use axum::Json;
+use axum::extract::rejection::{JsonRejection, PathRejection};
+use axum::extract::{FromRequest, FromRequestParts};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::Serialize;
@@ -8,8 +10,21 @@ use utoipa::ToSchema;
 
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
+    #[error("{0}")]
+    BadRequest(String),
+    #[error("authentication required")]
+    Unauthorized,
+    #[error("forbidden")]
+    Forbidden,
     #[error("not found")]
     NotFound,
+    #[error("{0}")]
+    Conflict(String),
+    #[error("too many requests")]
+    TooManyRequests { retry_after: u64 },
+    /// A request body or path the extractors rejected.
+    #[error("{1}")]
+    Rejected(StatusCode, String),
     /// Unexpected failure. Logged in full; the client gets a generic message.
     #[error(transparent)]
     Internal(#[from] anyhow::Error),
@@ -29,7 +44,13 @@ pub struct Problem {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let (status, detail) = match &self {
+            Self::BadRequest(detail) => (StatusCode::BAD_REQUEST, Some(detail.clone())),
+            Self::Unauthorized => (StatusCode::UNAUTHORIZED, None),
+            Self::Forbidden => (StatusCode::FORBIDDEN, None),
             Self::NotFound => (StatusCode::NOT_FOUND, None),
+            Self::Conflict(detail) => (StatusCode::CONFLICT, Some(detail.clone())),
+            Self::TooManyRequests { .. } => (StatusCode::TOO_MANY_REQUESTS, None),
+            Self::Rejected(status, detail) => (*status, Some(detail.clone())),
             Self::Internal(error) => {
                 tracing::error!(error = format!("{error:#}"), "internal error");
                 (
@@ -46,14 +67,48 @@ impl IntoResponse for ApiError {
             status: status.as_u16(),
             detail,
         };
-        (
+        let mut response = (
             status,
             [(header::CONTENT_TYPE, "application/problem+json")],
             Json(body),
         )
-            .into_response()
+            .into_response();
+        if let Self::TooManyRequests { retry_after } = self {
+            response
+                .headers_mut()
+                .insert(header::RETRY_AFTER, retry_after.into());
+        }
+        response
     }
 }
+
+impl From<sqlx::Error> for ApiError {
+    fn from(error: sqlx::Error) -> Self {
+        Self::Internal(error.into())
+    }
+}
+
+impl From<JsonRejection> for ApiError {
+    fn from(rejection: JsonRejection) -> Self {
+        Self::Rejected(rejection.status(), rejection.body_text())
+    }
+}
+
+impl From<PathRejection> for ApiError {
+    fn from(rejection: PathRejection) -> Self {
+        Self::Rejected(rejection.status(), rejection.body_text())
+    }
+}
+
+/// `axum::Json` whose rejections are problem details.
+#[derive(FromRequest)]
+#[from_request(via(axum::Json), rejection(ApiError))]
+pub struct ApiJson<T>(pub T);
+
+/// `axum::extract::Path` whose rejections are problem details.
+#[derive(FromRequestParts)]
+#[from_request(via(axum::extract::Path), rejection(ApiError))]
+pub struct ApiPath<T>(pub T);
 
 #[cfg(test)]
 mod tests {
@@ -80,5 +135,21 @@ mod tests {
         let json: serde_json::Value = serde_json::from_str(&body).unwrap();
         assert_eq!(json["status"], 500);
         assert_eq!(json["type"], "about:blank");
+    }
+
+    #[tokio::test]
+    async fn too_many_requests_sets_retry_after() {
+        let response = ApiError::TooManyRequests { retry_after: 42 }.into_response();
+        assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(response.headers()[header::RETRY_AFTER], "42");
+    }
+
+    #[tokio::test]
+    async fn bad_request_carries_detail() {
+        let response =
+            ApiError::BadRequest("password must be 8 to 1024 characters".into()).into_response();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let json: serde_json::Value = serde_json::from_str(&body(response).await).unwrap();
+        assert_eq!(json["detail"], "password must be 8 to 1024 characters");
     }
 }

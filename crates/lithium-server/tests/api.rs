@@ -92,3 +92,36 @@ async fn every_documented_get_path_is_served() {
         }
     }
 }
+
+#[tokio::test]
+async fn openapi_declares_auth_schemes_and_public_endpoints() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let doc = json(get(&app, "/api/v1/openapi.json").await).await;
+
+    let schemes = &doc["components"]["securitySchemes"];
+    assert_eq!(schemes["bearer"]["scheme"], "bearer");
+    assert_eq!(schemes["cookie"]["in"], "cookie");
+    assert_eq!(schemes["cookie"]["name"], "lithium_session");
+    assert!(doc["security"].as_array().is_some_and(|s| !s.is_empty()));
+
+    // Public operations override the default with an empty requirement.
+    for (path, method) in [
+        ("/api/v1/health", "get"),
+        ("/api/v1/openapi.json", "get"),
+        ("/api/v1/setup", "get"),
+        ("/api/v1/setup", "post"),
+        ("/api/v1/auth/login", "post"),
+    ] {
+        let security = &doc["paths"][path][method]["security"];
+        assert_eq!(security, &serde_json::json!([{}]), "{method} {path}");
+    }
+    for path in [
+        "/api/v1/me",
+        "/api/v1/users",
+        "/api/v1/users/{id}",
+        "/api/v1/me/devices/{id}",
+    ] {
+        assert!(doc["paths"][path].is_object(), "{path} not documented");
+    }
+}

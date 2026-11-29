@@ -1,6 +1,7 @@
 //! lithium-server: media library, acquisition and streaming server.
 
 pub mod api;
+pub mod auth;
 pub mod config;
 pub mod db;
 pub mod error;
@@ -34,6 +35,7 @@ pub struct AppState {
     pub db: SqlitePool,
     pub identity: Arc<db::Identity>,
     pub events: events::EventBus,
+    pub throttle: auth::LoginThrottle,
 }
 
 impl AppState {
@@ -47,6 +49,7 @@ impl AppState {
             db,
             identity,
             events: events::EventBus::default(),
+            throttle: auth::LoginThrottle::default(),
         })
     }
 }
@@ -65,7 +68,7 @@ pub fn init_logging(config: &Config) -> Result<()> {
 
 /// Builds the HTTP application: the API, then the web UI (if any) for every other path.
 pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
-    ui::mount(api::router().with_state(state), ui_dir).layer(
+    ui::mount(api::router(state.clone()).with_state(state), ui_dir).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
             .on_response(DefaultOnResponse::new().level(Level::INFO)),

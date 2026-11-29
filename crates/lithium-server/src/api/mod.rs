@@ -1,15 +1,21 @@
 //! The versioned HTTP API under `/api/v1`.
 
 mod health;
+mod me;
+pub(crate) mod session;
+mod users;
 
 use axum::Router;
 use axum::http::header;
+use axum::middleware;
 use axum::routing::{any, get};
-use utoipa::OpenApi;
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme};
+use utoipa::{Modify, OpenApi};
 use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
+use crate::auth::{COOKIE, require_auth};
 use crate::error::ApiError;
 
 pub const PREFIX: &str = "/api/v1";
@@ -18,29 +24,64 @@ pub const PREFIX: &str = "/api/v1";
 #[openapi(
     info(title = "Lithium API", description = "API of lithium-server."),
     paths(openapi_json),
-    tags((name = "system", description = "Server status and API description"))
+    modifiers(&SecuritySchemes),
+    // Default for every operation; public ones override with `security(())`.
+    security(("bearer" = []), ("cookie" = [])),
+    tags(
+        (name = "system", description = "Server status and API description"),
+        (name = "auth", description = "First-run setup, sign-in and sign-out"),
+        (name = "me", description = "The signed-in user"),
+        (name = "users", description = "Account management (owner and admins)"),
+    )
 )]
 struct ApiDoc;
+
+struct SecuritySchemes;
+
+impl Modify for SecuritySchemes {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        let components = openapi.components.get_or_insert_with(Default::default);
+        components.add_security_scheme(
+            "bearer",
+            SecurityScheme::Http(HttpBuilder::new().scheme(HttpAuthScheme::Bearer).build()),
+        );
+        components.add_security_scheme(
+            "cookie",
+            SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(COOKIE))),
+        );
+    }
+}
 
 /// The OpenAPI 3.1 document describing this API.
 #[utoipa::path(
     get,
     path = "/api/v1/openapi.json",
     tag = "system",
+    security(()),
     responses((status = 200, description = "OpenAPI 3.1 document", content_type = "application/json"))
 )]
 #[allow(dead_code)] // Documentation only; the route is served by a closure in `router`.
 fn openapi_json() {}
 
-/// Builds the API router; routes and their OpenAPI documentation are registered together.
-pub fn router() -> Router<AppState> {
+/// Builds the API router. Routes are private unless registered in `public`.
+pub fn router(state: AppState) -> Router<AppState> {
+    let public = OpenApiRouter::new()
+        .routes(routes!(health::health))
+        .routes(routes!(session::status, session::setup))
+        .routes(routes!(session::login));
+    let private = OpenApiRouter::new()
+        .routes(routes!(crate::events::events))
+        .routes(routes!(session::logout))
+        .routes(routes!(me::get_me, me::update_me))
+        .routes(routes!(me::change_password))
+        .routes(routes!(me::devices))
+        .routes(routes!(me::revoke_device))
+        .routes(routes!(users::list, users::create))
+        .routes(routes!(users::get, users::update, users::delete))
+        .route_layer(middleware::from_fn_with_state(state, require_auth));
+
     let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest(
-            PREFIX,
-            OpenApiRouter::new()
-                .routes(routes!(health::health))
-                .routes(routes!(crate::events::events)),
-        )
+        .nest(PREFIX, public.merge(private))
         .split_for_parts();
 
     let json = doc.to_json().expect("OpenAPI document serializes");
