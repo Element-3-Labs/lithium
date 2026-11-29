@@ -147,7 +147,7 @@ pub fn parse(name: &str) -> ReleaseInfo {
     }
 
     // Source, most specific first.
-    info.source = if has("remux") {
+    info.source = if has("remux") || has("bdremux") || has("uhdremux") {
         Some("remux")
     } else if has("bluray")
         || has("blu-ray")
