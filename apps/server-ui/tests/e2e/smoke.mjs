@@ -150,6 +150,34 @@ await page.getByRole('button', { name: 'Close player' }).click()
 const continueList = await page.evaluate(async () => (await fetch('/api/v1/me/continue')).json())
 if (!continueList.length) throw new Error('progress was not saved to continue watching')
 
+step('MKV with Dolby Digital 5.1 plays with sound, seeks and shows subtitles')
+await page.goto(`${base}/libraries`)
+await page.getByRole('link', { name: 'Browse Movies' }).click()
+await page.getByRole('link', { name: /Night Sky/ }).first().click()
+await page.getByRole('button', { name: /^Play/ }).first().click()
+await page.waitForFunction(() => {
+  const v = document.querySelector('video')
+  return v && !v.paused && v.currentTime > 1.5
+}, null, { timeout: 45_000 })
+const audio = await page.evaluate(() => document.querySelector('video').webkitAudioDecodedByteCount)
+if (!(audio > 0)) throw new Error('no audio decoded from the Dolby Digital file')
+const cues = await page.evaluate(() => [...document.querySelector('video').textTracks].map((t) => t.cues?.length ?? 0))
+if (!cues.some((n) => n > 0)) throw new Error('forced subtitles did not load')
+await page.mouse.move(700, 450)
+await page.screenshot({ path: `${out}/player-remux.png` })
+// Seek far beyond what is converted: the server restarts the stream there.
+await page.evaluate(() => {
+  const range = document.querySelector('input[aria-label="Position"]')
+  range.value = '45'
+  range.dispatchEvent(new Event('change'))
+})
+await page.waitForFunction(() => {
+  const text = document.querySelector('input[aria-label="Position"]')?.getAttribute('aria-valuetext') ?? ''
+  const [m, sec] = text.split(' of ')[0].split(':').map(Number)
+  return m * 60 + sec >= 46
+}, null, { timeout: 30_000 })
+await page.getByRole('button', { name: 'Close player' }).click()
+
 step('home shows continue watching')
 await page.goto(`${base}/`)
 await page.getByRole('heading', { name: 'Continue watching' }).waitFor()

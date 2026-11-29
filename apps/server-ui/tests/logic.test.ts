@@ -67,18 +67,34 @@ describe('format', () => {
   })
 })
 
-import { checkPlayback } from '~/utils/playback'
+import { detectCapabilities, languageName } from '~/utils/playback'
 
-describe('checkPlayback', () => {
-  // A Chrome-like browser: H.264/HEVC/AAC/Opus yes, Dolby no.
-  const chrome = (type: string) => (/ac-3|ec-3/.test(type) ? '' : 'probably')
+describe('detectCapabilities', () => {
+  // Chrome on a Mac: HEVC via hardware, FLAC/Opus in MP4 through MSE, no Dolby, no MKV.
+  const chrome = {
+    canPlayType: (type: string) => (/x-matroska|ac-3|ec-3|alac/.test(type) ? '' : 'probably'),
+    isTypeSupported: (type: string) => !/ac-3|ec-3|alac/.test(type),
+  }
 
-  it('flags Dolby audio the browser cannot decode', () => {
-    const info = { container: 'mkv', video: [{ codec: 'hevc' }], audio: [{ codec: 'ac3', channels: 6 }, { codec: 'ac3', channels: 6 }] }
-    expect(checkPlayback(info, chrome)).toEqual({ ok: false, part: 'audio', reason: 'its sound (Dolby Digital 5.1) isn’t supported by this browser' })
+  it('reports what Chrome plays', () => {
+    const caps = detectCapabilities(chrome, { hdr: true, channels: 6, nativeHls: false, mse: true })
+    expect(caps.audio_codecs).toEqual(['aac', 'mp3', 'opus', 'flac'])
+    expect(caps.video_codecs).toContain('hevc')
+    expect(caps).toMatchObject({ hls: true, hdr: true, max_audio_channels: 6 })
+    expect(caps.containers).toContain('mp4')
   })
-  it('passes when any audio track is playable, and flags unknown video', () => {
-    expect(checkPlayback({ container: 'mp4', video: [{ codec: 'h264' }], audio: [{ codec: 'ac3' }, { codec: 'aac' }] }, chrome)).toEqual({ ok: true })
-    expect(checkPlayback({ container: 'avi', video: [{ codec: 'mpeg4' }], audio: [] }, chrome).ok).toBe(false)
+
+  it('needs HEVC for HDR, clamps channels and falls back without HLS', () => {
+    const noHevc = { canPlayType: (t: string) => (t.includes('hvc1') ? '' : 'maybe') }
+    const caps = detectCapabilities(noHevc, { hdr: true, channels: 32, nativeHls: false, mse: false })
+    expect(caps).toMatchObject({ hdr: false, hls: false, max_audio_channels: 8 })
+  })
+})
+
+describe('languageName', () => {
+  it('names ISO 639-2 codes', () => {
+    expect(languageName('fre')).toBe('French')
+    expect(languageName('eng')).toBe('English')
+    expect(languageName('und')).toBeNull()
   })
 })

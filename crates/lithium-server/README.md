@@ -41,6 +41,9 @@ Every setting is optional. Sources, from lowest to highest precedence:
 | `log_format` | `LITHIUM_LOG_FORMAT` | `--log-format` | `pretty` (or `json`) |
 | `ffprobe` | `LITHIUM_FFPROBE` | `--ffprobe` | `ffprobe` (found on `PATH`) |
 | `discovery` | `LITHIUM_DISCOVERY` | `--discovery` | `true` (advertise on the local network) |
+| `ffmpeg` | `LITHIUM_FFMPEG` | `--ffmpeg` | `ffmpeg` (found on `PATH`) |
+| `hardware_acceleration` | `LITHIUM_HARDWARE_ACCELERATION` | `--hardware-acceleration` | `auto` (or `none`) |
+| `max_transcodes` | `LITHIUM_MAX_TRANSCODES` | `--max-transcodes` | `4` |
 | — | `LITHIUM_CONFIG` | `--config` | `<data dir>/lithium.toml` |
 
 Example `lithium.toml`:
@@ -136,6 +139,23 @@ The key is write-only: reads return only `tmdb_api_key_set`. Until a key is set,
 - **Network and privacy:** requests go to api.themoviedb.org, image.tmdb.org, api.tvmaze.com, static.tvmaze.com, musicbrainz.org and coverartarchive.org. They contain only titles, years and provider ids, never user data. MusicBrainz is limited to 1 request per second and TVmaze to 2.
 
 ## Playback
+
+Every file plays on every client, at the best quality the client can show.
+
+`POST /api/v1/files/{id}/playback` takes the client's capabilities (containers, video and audio codecs, HDR, maximum height and audio channels, HLS) and returns the cheapest method that keeps the most quality:
+
+| Method | When | What happens |
+|---|---|---|
+| **Direct play** | The client plays the file as is | The original file, with seeking. |
+| **Direct stream** | The video fits, but the container or audio doesn't | Video copied untouched (4K, HDR kept), repackaged as HLS. Audio copied, or converted to **FLAC** (lossless, multichannel), or to AAC for clients without FLAC. |
+| **Transcode** | The video doesn't fit, a lower quality was chosen, or image subtitles are shown | Video re-encoded with the best encoder found (VideoToolbox, NVENC, Quick Sync, else software). HDR stays HDR10 (HEVC 10-bit) for HDR clients; otherwise tone-mapped to SDR H.264. |
+
+- **Quality on request:** `max_bitrate` (20, 8, 4 or 2 Mb/s) converts live to fit.
+- **Tracks:** choose the audio track (`audio_stream`) and subtitles (`subtitle_stream`). Text subtitles are served as WebVTT; image subtitles (PGS, VobSub) are burned in.
+- **Session URLs** (`/api/v1/playback/{session}/…`) need no token: the session id is unguessable and expires after a minute without use, so native players (AVPlayer, ExoPlayer, Safari) can use them directly.
+- Conversions need **FFmpeg**. Admins see the encoders in use and active sessions at `GET /api/v1/system/transcoding`. Temporary files live in `<data dir>/transcode` and are cleared on start.
+
+### Direct files and playback state
 
 - **Direct play:** `GET /api/v1/files/{id}/stream` serves the original file with HTTP range requests (seeking), `HEAD` and caching headers. File ids are in `GET /api/v1/items/{id}` → `files`. Browsers use the session cookie; apps send the bearer token.
 - **Media info:** `GET /api/v1/files/{id}/info` returns container, duration, bitrate and video/audio/subtitle streams (codecs, resolution, HDR, languages), so a client can tell whether it can play the file as is. The info is read with `ffprobe` on first request and cached. Install FFmpeg, or point to it with `ffprobe` (file), `LITHIUM_FFPROBE` or `--ffprobe`. Without it, this endpoint returns `503`; streaming still works.

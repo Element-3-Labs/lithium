@@ -12,8 +12,8 @@
 
 ## 3. Web player
 
-- [ ] 3.1 `detectCapabilities`, hls.js, MediaPlayer on sessions with offset timeline, seek, audio/subtitle/quality menus, method in Advanced; verify unit tests and e2e (MKV with AC3 plays with audio, seek, track switch, subtitles)
+- [x] 3.1 `detectCapabilities`, hls.js, MediaPlayer on sessions with offset timeline, seek, audio/subtitle/quality menus, method in Advanced; verify unit tests and e2e (MKV with AC3 plays with audio, seek, track switch, subtitles)
 
 ## 4. Docs and checks
 
-- [ ] 4.1 Document streaming in the READMEs; verify the user's 4K HDR AC3 MKV plays with sound in Chrome; CI green
+- [x] 4.1 Document streaming in the READMEs; verify the user's 4K HDR AC3 MKV plays with sound in Chrome; CI green
