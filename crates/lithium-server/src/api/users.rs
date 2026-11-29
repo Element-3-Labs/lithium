@@ -3,7 +3,7 @@
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -244,4 +244,98 @@ pub async fn delete(
         .execute(&state.db)
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// Libraries a `user` account can see (owners and admins see all).
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct UserLibraries {
+    pub library_ids: Vec<i64>,
+}
+
+/// The target of a library-access change: must exist and have role `user`.
+async fn watcher(state: &AppState, current: &CurrentUser, id: i64) -> Result<User, ApiError> {
+    current.require_admin()?;
+    let target = find(state, id).await?;
+    if target.role != Role::User {
+        return Err(ApiError::BadRequest(
+            "owners and admins see every library".into(),
+        ));
+    }
+    Ok(target)
+}
+
+/// Libraries an account can see.
+#[utoipa::path(
+    operation_id = "get_user_libraries",
+    get,
+    path = "/users/{id}/libraries",
+    tag = "users",
+    params(("id" = i64, Path, description = "User id")),
+    responses(
+        (status = 200, body = UserLibraries),
+        (status = 400, description = "Owner or admin", body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn get_libraries(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<UserLibraries>, ApiError> {
+    watcher(&state, &current, id).await?;
+    let library_ids = sqlx::query_scalar(
+        "SELECT library_id FROM library_access WHERE user_id = ? ORDER BY library_id",
+    )
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(UserLibraries { library_ids }))
+}
+
+/// Replaces the libraries an account can see.
+#[utoipa::path(
+    operation_id = "set_user_libraries",
+    put,
+    path = "/users/{id}/libraries",
+    tag = "users",
+    params(("id" = i64, Path, description = "User id")),
+    request_body = UserLibraries,
+    responses(
+        (status = 200, body = UserLibraries),
+        (status = 400, description = "Owner or admin, or unknown library", body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn set_libraries(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(mut body): ApiJson<UserLibraries>,
+) -> Result<Json<UserLibraries>, ApiError> {
+    watcher(&state, &current, id).await?;
+    body.library_ids.sort_unstable();
+    body.library_ids.dedup();
+    let mut tx = state.db.begin().await?;
+    sqlx::query("DELETE FROM library_access WHERE user_id = ?")
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    for library_id in &body.library_ids {
+        let inserted = sqlx::query(
+            "INSERT INTO library_access (library_id, user_id) SELECT id, ? FROM libraries WHERE id = ?",
+        )
+        .bind(id)
+        .bind(library_id)
+        .execute(&mut *tx)
+        .await?;
+        if inserted.rows_affected() == 0 {
+            return Err(ApiError::BadRequest(format!(
+                "unknown library {library_id}"
+            )));
+        }
+    }
+    tx.commit().await?;
+    Ok(Json(body))
 }

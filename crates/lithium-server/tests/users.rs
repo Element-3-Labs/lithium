@@ -285,3 +285,68 @@ async fn remote_account_sees_only_granted_libraries() {
         .collect();
     assert_eq!(ids, vec![shared["id"].clone()]);
 }
+
+#[tokio::test]
+async fn admins_set_a_persons_libraries() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (movies, music, tv) = (
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+        tempfile::tempdir().unwrap(),
+    );
+    let a = common::create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let b = common::create_library(&app, &owner, "music", music.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    common::create_library(&app, &owner, "shows", tv.path()).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let (admin_id, admin) = create_user(&app, &owner, "admin", "admin").await;
+
+    let uri = format!("/api/v1/users/{sam_id}/libraries");
+    let response = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&admin),
+        Some(json!({ "library_ids": [b, a, a] })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["library_ids"], json!([a, b]));
+    let got = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+    assert_eq!(got["library_ids"], json!([a, b]));
+    let visible = json(call(&app, Method::GET, "/api/v1/libraries", Some(&sam), None).await).await;
+    assert_eq!(visible.as_array().unwrap().len(), 2);
+
+    let bad = call(
+        &app,
+        Method::PUT,
+        &uri,
+        Some(&owner),
+        Some(json!({ "library_ids": [999] })),
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json(call(&app, Method::GET, &uri, Some(&owner), None).await).await["library_ids"],
+        json!([a, b]),
+        "unchanged"
+    );
+    let admin_uri = format!("/api/v1/users/{admin_id}/libraries");
+    assert_eq!(
+        call(&app, Method::GET, &admin_uri, Some(&owner), None)
+            .await
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        call(&app, Method::GET, &uri, Some(&sam), None)
+            .await
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+}
