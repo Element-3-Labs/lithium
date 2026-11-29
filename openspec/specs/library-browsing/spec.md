@@ -30,3 +30,10 @@ Lets clients browse what a library contains: top-level items with search and pag
 #### Scenario: Matched movie
 - **WHEN** a client reads a matched movie
 - **THEN** the response includes its overview, genres, external ids, `metadata_status` `matched` and a poster URL
+
+### Requirement: Item details in responses
+Item responses SHALL include `runtime`, `tagline`, `studios` and `scores` (empty when unknown). Item details SHALL also include `credits`.
+
+#### Scenario: Show page data
+- **WHEN** a client gets a matched show
+- **THEN** the response has its TVmaze score, network and cast
