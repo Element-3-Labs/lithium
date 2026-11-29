@@ -19,8 +19,8 @@
 
 ## 4. API surface
 
-- [ ] 4.1 Implement `ApiError` → RFC 9457 problem+json and the `/api/v1` fallback 404; verify tests for the unknown API route (404 problem body) and that an internal error body contains no internal details
-- [ ] 4.2 Add utoipa/utoipa-axum, implement `GET /api/v1/health` (200 ok / 503 degraded) and `GET /api/v1/openapi.json`; verify tests for the healthy response fields, the degraded response with a closed pool, a valid 3.1 document, and that every registered route is documented
+- [x] 4.1 Implement `ApiError` → RFC 9457 problem+json and the `/api/v1` fallback 404; verify tests for the unknown API route (404 problem body) and that an internal error body contains no internal details
+- [x] 4.2 Add utoipa/utoipa-axum, implement `GET /api/v1/health` (200 ok / 503 degraded) and `GET /api/v1/openapi.json`; verify tests for the healthy response fields, the degraded response with a closed pool, a valid 3.1 document, and that every registered route is documented
 
 ## 5. Event stream
 

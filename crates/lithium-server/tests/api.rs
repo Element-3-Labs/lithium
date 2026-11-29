@@ -1,0 +1,94 @@
+mod common;
+
+use axum::http::{StatusCode, header};
+use common::{get, json};
+use lithium_server::build_router;
+
+#[tokio::test]
+async fn health_reports_status_version_and_identity() {
+    let (state, _dir) = common::state().await;
+    let identity = state.identity.clone();
+    let app = build_router(state);
+
+    let response = get(&app, "/api/v1/health").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = json(response).await;
+    assert_eq!(body["status"], "ok");
+    assert_eq!(body["version"], lithium_server::VERSION);
+    assert_eq!(body["server_id"], identity.server_id.as_str());
+    assert_eq!(body["server_name"], identity.name.as_str());
+}
+
+#[tokio::test]
+async fn health_is_degraded_when_database_is_unreachable() {
+    let (state, _dir) = common::state().await;
+    state.db.close().await;
+    let app = build_router(state);
+
+    let response = get(&app, "/api/v1/health").await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(json(response).await["status"], "degraded");
+}
+
+#[tokio::test]
+async fn unknown_api_route_is_problem_404() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state);
+
+    for uri in ["/api/v1/does-not-exist", "/api", "/api/v2/health"] {
+        let response = get(&app, uri).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        assert_eq!(
+            response.headers()[header::CONTENT_TYPE],
+            "application/problem+json",
+            "{uri}"
+        );
+        let body = json(response).await;
+        assert_eq!(body["status"], 404);
+        assert_eq!(body["title"], "Not Found");
+    }
+}
+
+#[tokio::test]
+async fn openapi_document_is_3_1_and_describes_health() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state);
+
+    let response = get(&app, "/api/v1/openapi.json").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let doc = json(response).await;
+    assert!(
+        doc["openapi"].as_str().unwrap().starts_with("3.1"),
+        "{}",
+        doc["openapi"]
+    );
+
+    let health = &doc["paths"]["/api/v1/health"]["get"];
+    assert!(health["responses"]["200"].is_object());
+    assert!(health["responses"]["503"].is_object());
+    let schema = &doc["components"]["schemas"]["Health"]["properties"];
+    for field in ["status", "version", "server_id", "server_name"] {
+        assert!(
+            schema[field].is_object(),
+            "Health.{field} missing from schema"
+        );
+    }
+}
+
+#[tokio::test]
+async fn every_documented_get_path_is_served() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state);
+    let doc = json(get(&app, "/api/v1/openapi.json").await).await;
+
+    for (path, item) in doc["paths"].as_object().unwrap() {
+        if item.get("get").is_some() && !path.contains('{') && path != "/api/v1/events" {
+            let status = get(&app, path).await.status();
+            assert_ne!(
+                status,
+                StatusCode::NOT_FOUND,
+                "{path} is documented but not served"
+            );
+        }
+    }
+}

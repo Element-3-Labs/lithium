@@ -1,7 +1,9 @@
 //! lithium-server: media library, acquisition and streaming server.
 
+pub mod api;
 pub mod config;
 pub mod db;
+pub mod error;
 
 use std::future::Future;
 use std::path::Path;
@@ -56,7 +58,7 @@ pub fn init_logging(config: &Config) -> Result<()> {
 
 /// Builds the HTTP application.
 pub fn build_router(state: AppState) -> Router {
-    Router::new().with_state(state).layer(
+    api::router().with_state(state).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
             .on_response(DefaultOnResponse::new().level(Level::INFO)),
