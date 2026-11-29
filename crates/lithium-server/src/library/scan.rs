@@ -15,6 +15,7 @@ use tokio::time::Instant;
 use tracing::{debug, error, info, warn};
 use walkdir::WalkDir;
 
+use super::local;
 use super::parse::{self, Tags};
 use super::{ItemKind, LibraryKind};
 use crate::auth::NOW;
@@ -241,15 +242,29 @@ impl Scanner {
                 .await?;
 
         let mut found = Vec::new();
+        let mut sidecars: HashMap<PathBuf, Vec<local::SideFile>> = HashMap::new();
+        let mut roots = Vec::new();
         let mut readable = HashSet::new();
         let mut skipped_dirs = Vec::new();
         let mut errors = Vec::new();
         for (folder_id, root) in folders {
+            roots.push(PathBuf::from(&root));
             let walk_root = root.clone();
             match tokio::task::spawn_blocking(move || walk(&walk_root, kind)).await? {
-                Ok((files, unreadable)) => {
+                Ok((files, side, unreadable)) => {
                     readable.insert(folder_id);
                     skipped_dirs.extend(unreadable);
+                    for (path, mtime) in side {
+                        let Some(dir) = path.parent() else { continue };
+                        let name = path
+                            .file_name()
+                            .map(|n| n.to_string_lossy().to_lowercase())
+                            .unwrap_or_default();
+                        sidecars
+                            .entry(dir.to_path_buf())
+                            .or_default()
+                            .push(local::SideFile { name, path, mtime });
+                    }
                     found.extend(files.into_iter().map(|(path, size, modified)| Found {
                         folder_id,
                         rel: path.strip_prefix(&root).unwrap_or(&path).to_path_buf(),
@@ -341,19 +356,217 @@ impl Scanner {
         remove_orphans(&mut tx, library_id).await?;
         tx.commit().await?;
 
+        self.update_local(library_id, &sidecars, &roots).await?;
         report.error = (!errors.is_empty()).then(|| errors.join("; "));
         Ok(report)
     }
 }
 
-/// Media files `(path, size, modified unix seconds)` and unreadable subfolders.
-type Walked = (Vec<(PathBuf, i64, i64)>, Vec<PathBuf>);
+/// A media file with its item chain: (path, item, kind, parent, parent's number, grandparent,
+/// file mtime).
+type FileChain = (
+    String,
+    i64,
+    ItemKind,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    i64,
+);
+
+/// An item's recorded local files: (id, poster, backdrop, nfo, mtime).
+type StoredLocal = (i64, Option<String>, Option<String>, Option<String>, i64);
+
+impl Scanner {
+    /// Records the artwork and NFO files next to each item (read-only). A changed NFO makes the
+    /// item's metadata pending so it is read again; a changed poster updates the palette.
+    async fn update_local(
+        &self,
+        library_id: i64,
+        sidecars: &HashMap<PathBuf, Vec<local::SideFile>>,
+        roots: &[PathBuf],
+    ) -> Result<()> {
+        let listing = |dir: &Path| sidecars.get(dir).map(Vec::as_slice).unwrap_or(&[]);
+        // Every media file with its item, the item's parent and grandparent.
+        let rows: Vec<FileChain> = sqlx::query_as(
+            "SELECT f.path, i.id, i.kind, i.parent_id, p.index_number, p.parent_id, f.modified_at
+             FROM media_files f JOIN items i ON i.id = f.item_id LEFT JOIN items p ON p.id = i.parent_id
+             WHERE f.library_id = ? ORDER BY f.path",
+        )
+        .bind(library_id)
+        .fetch_all(&self.db)
+        .await?;
+        let mut movies_per_dir: HashMap<PathBuf, HashSet<i64>> = HashMap::new();
+        for (path, id, kind, ..) in &rows {
+            if *kind == ItemKind::Movie
+                && let Some(dir) = Path::new(path).parent()
+            {
+                movies_per_dir
+                    .entry(dir.to_path_buf())
+                    .or_default()
+                    .insert(*id);
+            }
+        }
+        // First file (by path) decides; albums remember their first track for embedded art.
+        let mut found: HashMap<i64, (local::LocalFiles, Option<(String, i64)>)> = HashMap::new();
+        let mut add = |id: i64, files: local::LocalFiles, track: Option<(String, i64)>| {
+            found.entry(id).or_insert((files, track));
+        };
+        for (path, id, kind, parent, season_index, grandparent, mtime) in &rows {
+            let file = Path::new(path);
+            let Some(dir) = file.parent() else { continue };
+            let stem = file
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let place = |here, show, own_folder, season| local::Place {
+                here,
+                show,
+                stem: &stem,
+                own_folder,
+                season,
+            };
+            match kind {
+                ItemKind::Movie | ItemKind::Video => {
+                    let own = *kind == ItemKind::Movie
+                        && movies_per_dir.get(dir).is_some_and(|m| m.len() == 1);
+                    add(
+                        *id,
+                        local::find(*kind, &place(listing(dir), &[], own, None)),
+                        None,
+                    );
+                }
+                ItemKind::Episode => {
+                    add(
+                        *id,
+                        local::find(ItemKind::Episode, &place(listing(dir), &[], false, None)),
+                        None,
+                    );
+                    let in_season = dir
+                        .file_name()
+                        .is_some_and(|n| parse::is_season_folder(&n.to_string_lossy()));
+                    let show_dir = if in_season {
+                        dir.parent().unwrap_or(dir)
+                    } else {
+                        dir
+                    };
+                    if let Some(season) = parent {
+                        let files = local::find(
+                            ItemKind::Season,
+                            &place(listing(dir), listing(show_dir), in_season, *season_index),
+                        );
+                        add(*season, files, None);
+                    }
+                    if let Some(show) = grandparent {
+                        let files =
+                            local::find(ItemKind::Show, &place(listing(show_dir), &[], true, None));
+                        add(*show, files, None);
+                    }
+                }
+                ItemKind::Track => {
+                    if let Some(album) = parent {
+                        let files =
+                            local::find(ItemKind::Album, &place(listing(dir), &[], true, None));
+                        add(*album, files, Some((path.clone(), *mtime)));
+                    }
+                    // The artist folder holds album folders; never a library root itself.
+                    if let (Some(artist), Some(artist_dir)) = (grandparent, dir.parent())
+                        && !roots.iter().any(|r| r == artist_dir)
+                        && roots.iter().any(|r| artist_dir.starts_with(r))
+                    {
+                        let files = local::find(
+                            ItemKind::Artist,
+                            &place(listing(artist_dir), &[], true, None),
+                        );
+                        add(*artist, files, None);
+                    }
+                }
+                _ => {}
+            }
+        }
+
+        let stored: Vec<StoredLocal> = sqlx::query_as(
+            "SELECT id, local_poster, local_backdrop, local_nfo, local_mtime FROM items WHERE library_id = ?",
+        )
+        .bind(library_id)
+        .fetch_all(&self.db)
+        .await?;
+        let text = |p: &Option<PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned());
+        for (id, poster, backdrop, nfo, mtime) in stored {
+            let (files, track) = found.remove(&id).unwrap_or_default();
+            let mut new_poster = text(&files.poster);
+            let mut new_mtime = files.mtime;
+            // Album without a cover file: the picture embedded in its first track, if any.
+            if new_poster.is_none()
+                && let Some((track, track_mtime)) = track
+            {
+                let embedded = format!("embedded:{track}");
+                let has_picture =
+                    if poster.as_deref() == Some(embedded.as_str()) && mtime == track_mtime {
+                        true
+                    } else {
+                        tokio::task::spawn_blocking(move || {
+                            use lofty::prelude::TaggedFileExt;
+                            lofty::read_from_path(&track)
+                                .is_ok_and(|f| f.tags().iter().any(|t| !t.pictures().is_empty()))
+                        })
+                        .await?
+                    };
+                if has_picture {
+                    new_poster = Some(embedded);
+                    new_mtime = new_mtime.max(track_mtime);
+                }
+            }
+            let (new_backdrop, new_nfo) = (text(&files.backdrop), text(&files.nfo));
+            if (&new_poster, &new_backdrop, &new_nfo, new_mtime)
+                == (&poster, &backdrop, &nfo, mtime)
+            {
+                continue;
+            }
+            let nfo_changed = new_nfo.is_some() && (new_nfo != nfo || new_mtime != mtime);
+            let colors = match (&new_poster, new_poster != poster) {
+                (Some(source), true) if !source.starts_with("embedded:") => {
+                    let source = PathBuf::from(source);
+                    tokio::task::spawn_blocking(move || {
+                        crate::metadata::palette::from_file(&source)
+                    })
+                    .await?
+                    .ok()
+                    .and_then(|p| serde_json::to_string(&p).ok())
+                }
+                _ => None,
+            };
+            sqlx::query(
+                "UPDATE items SET local_poster = ?1, local_backdrop = ?2, local_nfo = ?3, local_mtime = ?4,
+                    colors = coalesce(?5, colors),
+                    metadata_status = CASE WHEN ?6 AND metadata_status != 'none' THEN 'pending' ELSE metadata_status END,
+                    details_status = CASE WHEN ?6 THEN 'pending' ELSE details_status END
+                 WHERE id = ?7",
+            )
+            .bind(&new_poster)
+            .bind(&new_backdrop)
+            .bind(&new_nfo)
+            .bind(new_mtime)
+            .bind(colors)
+            .bind(nfo_changed)
+            .bind(id)
+            .execute(&self.db)
+            .await?;
+        }
+        Ok(())
+    }
+}
+
+/// Media files `(path, size, modified unix seconds)`, artwork and NFO files `(path, modified)`,
+/// and unreadable subfolders.
+type Walked = (Vec<(PathBuf, i64, i64)>, Vec<(PathBuf, i64)>, Vec<PathBuf>);
 
 /// Collects media files under `root`: (path, size, modified unix seconds), plus unreadable subfolders.
 /// Errors when `root` itself is missing or unreadable.
 fn walk(root: &str, kind: LibraryKind) -> std::io::Result<Walked> {
     std::fs::read_dir(root)?;
     let mut files = Vec::new();
+    let mut sidecars = Vec::new();
     let mut unreadable = Vec::new();
     let entries = WalkDir::new(root)
         .follow_links(true)
@@ -378,16 +591,18 @@ fn walk(root: &str, kind: LibraryKind) -> std::io::Result<Walked> {
             unreadable.push(entry.path().to_path_buf());
             continue;
         };
+        let modified = meta
+            .modified()
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs() as i64);
         if parse::is_media(kind, entry.path(), meta.len()) {
-            let modified = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map_or(0, |d| d.as_secs() as i64);
             files.push((entry.into_path(), meta.len() as i64, modified));
+        } else if local::is_sidecar(entry.path()) {
+            sidecars.push((entry.into_path(), modified));
         }
     }
-    Ok((files, unreadable))
+    Ok((files, sidecars, unreadable))
 }
 
 /// Item chains for a batch of files (`None` when a file cannot be parsed).

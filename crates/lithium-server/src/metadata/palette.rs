@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -22,7 +22,7 @@ pub struct Palette {
 
 /// Palette of the image at `path`.
 pub fn from_file(path: &Path) -> Result<Palette> {
-    let image = image::open(path).with_context(|| format!("cannot decode {}", path.display()))?;
+    let image = super::images::decode(path)?;
     Ok(from_pixels(
         image.thumbnail(48, 72).to_rgb8().pixels().map(|p| p.0),
     ))

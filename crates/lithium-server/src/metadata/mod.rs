@@ -777,7 +777,20 @@ impl Agent {
     }
 
     /// Stores a match: fields, images and status `matched`.
-    pub async fn apply(&self, item_id: i64, matched: Matched, use_title: bool) -> Result<()> {
+    pub async fn apply(&self, item_id: i64, mut matched: Matched, use_title: bool) -> Result<()> {
+        // The owner's own artwork wins: nothing is downloaded where a local file exists.
+        let (local_poster, local_backdrop): (bool, bool) = sqlx::query_as(
+            "SELECT local_poster IS NOT NULL, local_backdrop IS NOT NULL FROM items WHERE id = ?",
+        )
+        .bind(item_id)
+        .fetch_one(&self.db)
+        .await?;
+        if local_poster {
+            matched.poster_url = None;
+        }
+        if local_backdrop {
+            matched.backdrop_url = None;
+        }
         let poster = images::download(
             &self.http,
             &self.images_dir,
@@ -819,7 +832,8 @@ impl Agent {
             "UPDATE items SET
                 title = coalesce(?, title), sort_title = coalesce(?, sort_title),
                 year = coalesce(?, year), overview = ?, air_date = ?, genres = ?, external_ids = ?,
-                poster = ?, backdrop = ?, colors = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW},
+                poster = ?, backdrop = ?, colors = CASE WHEN local_poster IS NOT NULL THEN colors ELSE ? END,
+                provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW},
                 details_status = 'pending'
              WHERE id = ?"
         ))

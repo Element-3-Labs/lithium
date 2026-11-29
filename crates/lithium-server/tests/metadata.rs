@@ -1245,3 +1245,187 @@ async fn fill_in_missing_does_nothing_when_complete() {
         "no provider called"
     );
 }
+
+/// Every file under `dir` with its content hash, for "nothing was changed" checks.
+fn snapshot(dir: &std::path::Path) -> std::collections::BTreeMap<std::path::PathBuf, String> {
+    use sha2::Digest;
+    walkdir::WalkDir::new(dir)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_file())
+        .map(|e| {
+            let bytes = std::fs::read(e.path()).unwrap();
+            let hash: String = sha2::Sha256::digest(&bytes)
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect();
+            (e.path().to_path_buf(), hash)
+        })
+        .collect()
+}
+
+fn png_bytes(width: u32, height: u32, red: u8) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    image::RgbImage::from_pixel(width, height, image::Rgb([red, 40, 160]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    bytes
+}
+
+#[tokio::test]
+async fn local_artwork_wins_and_media_folders_stay_untouched() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let media = tempfile::tempdir().unwrap();
+    let movie_dir = media.path().join("The Matrix (1999)");
+    std::fs::create_dir_all(&movie_dir).unwrap();
+    std::fs::write(movie_dir.join("The Matrix (1999) 1080p.mkv"), "").unwrap();
+    let local_poster = png_bytes(300, 450, 10);
+    std::fs::write(movie_dir.join("Poster.JPG"), &local_poster).unwrap();
+    std::fs::write(movie_dir.join("fanart.jpg"), png_bytes(640, 360, 20)).unwrap();
+    let before = snapshot(media.path());
+
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let movie = &f.top(id).await[0];
+    assert_eq!(movie["metadata_status"], "matched");
+    assert_eq!(
+        f.requests("/tmdbimg/matrix.png"),
+        0,
+        "no provider poster where a local one exists"
+    );
+    let url = movie["poster_url"].as_str().unwrap().to_owned();
+    let served =
+        common::text_bytes(call(&f.app, Method::GET, &url, Some(&f.token), None).await).await;
+    assert_eq!(
+        served, local_poster,
+        "the original local file is served as is"
+    );
+    let resized = call(
+        &f.app,
+        Method::GET,
+        &format!("{url}&width=160"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(
+        image::load_from_memory(&common::text_bytes(resized).await)
+            .unwrap()
+            .width(),
+        160
+    );
+    assert!(movie["backdrop_url"].is_string());
+    assert!(movie["colors"].is_object(), "palette from the local poster");
+
+    // Nothing was written into the media folder.
+    assert_eq!(snapshot(media.path()), before);
+
+    // Replacing the poster shows up at the next scan.
+    std::thread::sleep(std::time::Duration::from_millis(1100));
+    std::fs::write(movie_dir.join("Poster.JPG"), png_bytes(300, 450, 200)).unwrap();
+    call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/libraries/{id}/scan"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    f.settle(id).await;
+    assert_ne!(f.top(id).await[0]["poster_url"].as_str().unwrap(), url);
+}
+
+#[tokio::test]
+async fn albums_use_embedded_cover_art() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let album = media.path().join("Daft Punk/Discovery");
+    std::fs::create_dir_all(&album).unwrap();
+    let cover = album.join("cover-source.png");
+    std::fs::write(&cover, png_bytes(200, 200, 90)).unwrap();
+    let track = album.join("01 - One More Time.mp3");
+    let ok = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=duration=1",
+            "-i",
+        ])
+        .arg(&cover)
+        .args([
+            "-map",
+            "0",
+            "-map",
+            "1",
+            "-c:a",
+            "libmp3lame",
+            "-c:v",
+            "png",
+            "-id3v2_version",
+            "3",
+            "-disposition:v",
+            "attached_pic",
+        ])
+        .arg(&track)
+        .status()
+        .is_ok_and(|s| s.success());
+    if !ok {
+        eprintln!("ffmpeg unavailable; skipping");
+        return;
+    }
+    // Only the track: the cover must come from inside it.
+    std::fs::remove_file(&cover).unwrap();
+    let body = json!({ "name": "Music", "kind": "music", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let artist = &f.top(id).await[0];
+    let albums = f.children(&artist["id"]).await;
+    let url = albums[0]["poster_url"]
+        .as_str()
+        .expect("album has the embedded cover")
+        .to_owned();
+    let response = call(
+        &f.app,
+        Method::GET,
+        &format!("{url}&width=160"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let image = image::load_from_memory(&common::text_bytes(response).await).unwrap();
+    assert_eq!(image.width(), 160);
+}

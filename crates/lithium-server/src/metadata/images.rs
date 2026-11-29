@@ -105,10 +105,82 @@ pub async fn variant(
     Ok(Some((resized, "image/jpeg")))
 }
 
+/// Content type from a file extension.
+pub fn content_type(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .as_deref()
+    {
+        Some("png") => "image/png",
+        Some("webp") => "image/webp",
+        _ => "image/jpeg",
+    }
+}
+
+/// An image from the owner's folders, resized into the server cache (`cache_dir`) when
+/// `width` is given. The source is only ever read. `version` (its mtime) keys the variants,
+/// so a replaced file gets new ones.
+pub async fn local_variant(
+    cache_dir: &Path,
+    source: &Path,
+    label: &str,
+    version: i64,
+    width: Option<u32>,
+) -> Result<Option<(PathBuf, &'static str)>> {
+    if !tokio::fs::try_exists(source).await? {
+        return Ok(None);
+    }
+    let Some(width) = width else {
+        return Ok(Some((source.to_path_buf(), content_type(source))));
+    };
+    let width = bucket(width);
+    let resized = cache_dir.join(format!("{label}-{version}_w{width}.jpg"));
+    if !tokio::fs::try_exists(&resized).await? {
+        tokio::fs::create_dir_all(cache_dir).await?;
+        let (source, target) = (source.to_path_buf(), resized.clone());
+        tokio::task::spawn_blocking(move || resize(&source, &target, width)).await??;
+    }
+    Ok(Some((resized, "image/jpeg")))
+}
+
+/// Extracts the cover embedded in an audio file to `target` (front cover first).
+/// `false` when the file has no picture.
+pub fn extract_embedded(track: &Path, target: &Path) -> Result<bool> {
+    use lofty::picture::PictureType;
+    use lofty::prelude::TaggedFileExt;
+    let file = lofty::read_from_path(track)?;
+    let pictures: Vec<_> = file.tags().iter().flat_map(|t| t.pictures()).collect();
+    let Some(picture) = pictures
+        .iter()
+        .find(|p| p.pic_type() == PictureType::CoverFront)
+        .or(pictures.first())
+    else {
+        return Ok(false);
+    };
+    if let Some(dir) = target.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    let tmp = target.with_extension("tmp");
+    std::fs::write(&tmp, picture.data())?;
+    std::fs::rename(&tmp, target)?;
+    Ok(true)
+}
+
+/// Decodes by content, not extension: extracted album art has none, and local files can be
+/// mislabelled (a PNG named `poster.jpg`).
+pub fn decode(path: &Path) -> Result<image::DynamicImage> {
+    image::ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(anyhow::Error::from)
+        .and_then(|reader| Ok(reader.decode()?))
+        .with_context(|| format!("cannot decode {}", path.display()))
+}
+
 /// Writes a JPEG at most `width` pixels wide (never upscaled).
 fn resize(original: &Path, target: &Path, width: u32) -> Result<()> {
-    let image =
-        image::open(original).with_context(|| format!("cannot decode {}", original.display()))?;
+    let image = decode(original)?;
     let image = if image.width() > width {
         let height =
             (u64::from(image.height()) * u64::from(width) / u64::from(image.width())).max(1) as u32;

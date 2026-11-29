@@ -1,5 +1,6 @@
 //! Libraries: folders of media indexed into items.
 
+pub mod local;
 pub mod parse;
 pub mod scan;
 
@@ -113,10 +114,10 @@ async fn with_folders(
     .await?;
     stats.samples = sqlx::query_as(&format!(
         "SELECT id, title,
-            CASE WHEN poster IS NOT NULL
-                 THEN '/api/v1/items/' || id || '/images/poster?v=' || coalesce(metadata_updated_at, '') END AS poster_url
+            CASE WHEN coalesce(local_poster, poster) IS NOT NULL
+                 THEN '/api/v1/items/' || id || '/images/poster?v=' || local_mtime || '-' || coalesce(metadata_updated_at, '') END AS poster_url
          FROM items WHERE library_id = ? AND parent_id IS NULL AND {age}
-         ORDER BY poster IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
+         ORDER BY coalesce(local_poster, poster) IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
     ))
     .bind(row.id)
     .fetch_all(&state.db)

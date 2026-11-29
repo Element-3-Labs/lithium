@@ -95,6 +95,11 @@ pub fn parse_movie(rel: &Path) -> Movie {
     }
 }
 
+/// Whether a folder name is a season folder ("Season 2", "S02", "Specials").
+pub fn is_season_folder(name: &str) -> bool {
+    SEASON_FOLDER.is_match(name)
+}
+
 /// `None` when the file has no episode marker or no show name can be found.
 pub fn parse_episode(rel: &Path) -> Option<Episode> {
     let name = clean(stem(rel));

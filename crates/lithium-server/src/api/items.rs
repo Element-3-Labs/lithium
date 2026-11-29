@@ -129,10 +129,10 @@ const ITEM_COLUMNS: &str =
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
-    CASE WHEN i.poster IS NOT NULL
-         THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
-    CASE WHEN i.backdrop IS NOT NULL
-         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
+    CASE WHEN coalesce(i.local_poster, i.poster) IS NOT NULL
+         THEN '/api/v1/items/' || i.id || '/images/poster?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS poster_url,
+    CASE WHEN coalesce(i.local_backdrop, i.backdrop) IS NOT NULL
+         THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
     i.colors,
     coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
@@ -316,18 +316,12 @@ pub async fn image(
     ApiQuery(query): ApiQuery<ImageQuery>,
 ) -> Result<Response, ApiError> {
     visible_item(&state, &current, id).await?;
-    let column = match kind.as_str() {
+    let kind = match kind.as_str() {
         "poster" => "poster",
         "backdrop" => "backdrop",
         _ => return Err(ApiError::NotFound),
     };
-    let file: Option<String> =
-        sqlx::query_scalar(&format!("SELECT {column} FROM items WHERE id = ?"))
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
-    let file = file.ok_or(ApiError::NotFound)?;
-    let (path, content_type) = images::variant(&state.metadata.images_dir, id, &file, query.width)
+    let (path, content_type) = image_file(&state, id, kind, query.width)
         .await?
         .ok_or(ApiError::NotFound)?;
     let bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
@@ -339,6 +333,50 @@ pub async fn image(
         bytes,
     )
         .into_response())
+}
+
+/// The file to serve for an item's `kind` image: the owner's own artwork first (read-only;
+/// resized copies and extracted album art go to the server cache), then the stored copy.
+async fn image_file(
+    state: &AppState,
+    id: i64,
+    kind: &str,
+    width: Option<u32>,
+) -> Result<Option<(std::path::PathBuf, &'static str)>, ApiError> {
+    let (local, stored, version): (Option<String>, Option<String>, i64) = sqlx::query_as(&format!(
+        "SELECT local_{kind}, {kind}, local_mtime FROM items WHERE id = ?"
+    ))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    let cache = state.metadata.images_dir.join(id.to_string());
+    if let Some(local) = local {
+        let source = match local.strip_prefix("embedded:") {
+            Some(track) => {
+                let target = cache.join(format!("embedded-{version}.img"));
+                let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
+                let (track, out) = (std::path::PathBuf::from(track), target.clone());
+                let ok = exists
+                    || tokio::task::spawn_blocking(move || images::extract_embedded(&track, &out))
+                        .await
+                        .map_err(anyhow::Error::from)?
+                        .unwrap_or(false);
+                ok.then_some(target)
+            }
+            None => Some(std::path::PathBuf::from(local)),
+        };
+        if let Some(source) = source
+            && let Some(found) =
+                images::local_variant(&cache, &source, &format!("local-{kind}"), version, width)
+                    .await?
+        {
+            return Ok(Some(found));
+        }
+    }
+    match stored {
+        Some(file) => Ok(images::variant(&state.metadata.images_dir, id, &file, width).await?),
+        None => Ok(None),
+    }
 }
 
 fn matchable(kind: ItemKind) -> Result<(), ApiError> {
