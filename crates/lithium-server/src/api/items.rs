@@ -139,9 +139,9 @@ const ITEM_COLUMNS: &str =
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
-    CASE WHEN coalesce(i.local_poster, i.poster) IS NOT NULL
+    CASE WHEN coalesce(i.local_poster, i.poster, i.poster_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/poster?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS poster_url,
-    CASE WHEN coalesce(i.local_backdrop, i.backdrop) IS NOT NULL
+    CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
     i.colors,
     coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
@@ -349,10 +349,9 @@ pub async fn image(
         "backdrop" => "backdrop",
         _ => return Err(ApiError::NotFound),
     };
-    let (path, content_type) = image_file(&state, id, kind, query.width)
+    let (bytes, content_type) = image_file(&state, id, kind, query.width)
         .await?
         .ok_or(ApiError::NotFound)?;
-    let bytes = tokio::fs::read(&path).await.map_err(anyhow::Error::from)?;
     Ok((
         [
             (header::CONTENT_TYPE, content_type),
@@ -370,13 +369,14 @@ async fn image_file(
     id: i64,
     kind: &str,
     width: Option<u32>,
-) -> Result<Option<(std::path::PathBuf, &'static str)>, ApiError> {
-    let (local, stored, version): (Option<String>, Option<String>, i64) = sqlx::query_as(&format!(
-        "SELECT local_{kind}, {kind}, local_mtime FROM items WHERE id = ?"
-    ))
-    .bind(id)
-    .fetch_one(&state.db)
-    .await?;
+) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
+    let (local, stored, remote, version): (Option<String>, Option<String>, Option<String>, i64) =
+        sqlx::query_as(&format!(
+            "SELECT local_{kind}, {kind}, {kind}_remote, local_mtime FROM items WHERE id = ?"
+        ))
+        .bind(id)
+        .fetch_one(&state.db)
+        .await?;
     let cache = state.metadata.images_dir.join(id.to_string());
     if let Some(local) = local {
         let source = match local.strip_prefix("embedded:") {
@@ -394,16 +394,48 @@ async fn image_file(
             None => Some(std::path::PathBuf::from(local)),
         };
         if let Some(source) = source
-            && let Some(found) =
+            && let Some((path, content_type)) =
                 images::local_variant(&cache, &source, &format!("local-{kind}"), version, width)
                     .await?
         {
-            return Ok(Some(found));
+            return Ok(Some((read(&path).await?, content_type)));
         }
     }
-    match stored {
-        Some(file) => Ok(images::variant(&state.metadata.images_dir, id, &file, width).await?),
-        None => Ok(None),
+    if let Some(file) = stored
+        && let Some((path, content_type)) =
+            images::variant(&state.metadata.images_dir, id, &file, width).await?
+    {
+        return Ok(Some((read(&path).await?, content_type)));
+    }
+    // Not stored (the library keeps no artwork): from the provider, through a memory cache.
+    let Some(url) = remote else { return Ok(None) };
+    let bytes = state
+        .metadata
+        .remote_image(&url, width)
+        .await
+        .map_err(|e| {
+            tracing::debug!(error = format!("{e:#}"), "remote image unavailable");
+            ApiError::NotFound
+        })?;
+    Ok(bytes.map(|bytes| {
+        let content_type = if width.is_some() {
+            "image/jpeg"
+        } else {
+            content_type_of(&bytes)
+        };
+        (bytes.to_vec(), content_type)
+    }))
+}
+
+async fn read(path: &std::path::Path) -> Result<Vec<u8>, ApiError> {
+    Ok(tokio::fs::read(path).await.map_err(anyhow::Error::from)?)
+}
+
+fn content_type_of(bytes: &[u8]) -> &'static str {
+    match image::guess_format(bytes) {
+        Ok(image::ImageFormat::Png) => "image/png",
+        Ok(image::ImageFormat::WebP) => "image/webp",
+        _ => "image/jpeg",
     }
 }
 

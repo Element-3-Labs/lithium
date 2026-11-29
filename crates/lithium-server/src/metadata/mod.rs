@@ -7,6 +7,7 @@ pub mod nfo;
 pub mod omdb;
 pub mod palette;
 pub mod ratings;
+pub mod storage;
 pub mod tmdb;
 pub mod tvdb;
 pub mod tvmaze;
@@ -290,6 +291,8 @@ pub struct Agent {
     tvdb: tvdb::Tvdb,
     /// OMDb is skipped until then after refusing the key.
     omdb_paused_until: Mutex<Option<Instant>>,
+    /// Images of libraries that don't store artwork.
+    remote_images: Mutex<storage::RemoteCache>,
 }
 
 impl Agent {
@@ -307,6 +310,7 @@ impl Agent {
             state: Mutex::new((false, false)),
             tvdb: tvdb::Tvdb::default(),
             omdb_paused_until: Mutex::new(None),
+            remote_images: Mutex::new(storage::RemoteCache::new(200 * 1024 * 1024)),
         }))
     }
 
@@ -400,6 +404,7 @@ impl Agent {
             info!(items = processed, "metadata updated");
         }
         self.details(&settings).await?;
+        self.artwork_pass().await?;
         self.finish().await
     }
 
@@ -430,10 +435,10 @@ impl Agent {
                 let ids: BTreeMap<String, String> =
                     serde_json::from_str(&external_ids).unwrap_or_default();
                 let nfo = match local_nfo {
-                    Some(path) => {
+                    Some(path) if !storage::is_ours(&self.db, &path).await => {
                         tokio::task::spawn_blocking(move || nfo::read(Path::new(&path))).await?
                     }
-                    None => None,
+                    _ => None,
                 };
                 let local = nfo.map(|n| n.details(region)).unwrap_or_default();
                 match self
@@ -590,6 +595,18 @@ impl Agent {
             .await?;
         }
         tx.commit().await?;
+        self.queue_nfo(item_id).await
+    }
+
+    /// Queues an NFO rewrite after the item's info changed, when its library writes NFOs.
+    async fn queue_nfo(&self, item_id: i64) -> Result<()> {
+        sqlx::query(
+            "UPDATE items SET artwork_pending = CASE WHEN artwork_pending = 1 THEN 1 ELSE 2 END
+             WHERE id = ? AND (SELECT write_nfo FROM libraries WHERE id = items.library_id)",
+        )
+        .bind(item_id)
+        .execute(&self.db)
+        .await?;
         Ok(())
     }
 
@@ -645,12 +662,13 @@ impl Agent {
         settings: &ProviderSettings,
         shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
     ) -> Result<()> {
+        // An NFO Lithium wrote echoes provider data; only the owner's own NFO wins.
         let nfo = match &item.local_nfo {
-            Some(path) => {
+            Some(path) if !storage::is_ours(&self.db, path).await => {
                 let path = PathBuf::from(path);
                 tokio::task::spawn_blocking(move || nfo::read(&path)).await?
             }
-            None => None,
+            _ => None,
         };
         let by_nfo = match (&nfo, &item.provider_id) {
             (Some(nfo), None) => self.provider_id_from_nfo(item.kind, nfo, settings).await?,
@@ -889,42 +907,23 @@ impl Agent {
     }
 
     /// Stores a match: fields, images and status `matched`.
-    pub async fn apply(&self, item_id: i64, mut matched: Matched, use_title: bool) -> Result<()> {
-        // The owner's own artwork wins: nothing is downloaded where a local file exists.
-        let (local_poster, local_backdrop): (bool, bool) = sqlx::query_as(
-            "SELECT local_poster IS NOT NULL, local_backdrop IS NOT NULL FROM items WHERE id = ?",
-        )
-        .bind(item_id)
-        .fetch_one(&self.db)
-        .await?;
-        if local_poster {
-            matched.poster_url = None;
-        }
-        if local_backdrop {
-            matched.backdrop_url = None;
-        }
-        let poster = images::download(
-            &self.http,
-            &self.images_dir,
-            item_id,
-            "poster",
-            matched.poster_url.as_deref(),
-        )
-        .await?;
-        let backdrop = images::download(
-            &self.http,
-            &self.images_dir,
+    pub async fn apply(&self, item_id: i64, matched: Matched, use_title: bool) -> Result<()> {
+        // Stored per the library's settings; the owner's own artwork wins and is never touched.
+        let poster = self
+            .store_artwork(
+                item_id,
+                "poster",
+                storage::Source::Download(matched.poster_url.as_deref()),
+            )
+            .await?;
+        self.store_artwork(
             item_id,
             "backdrop",
-            matched.backdrop_url.as_deref(),
+            storage::Source::Download(matched.backdrop_url.as_deref()),
         )
         .await?;
-        if let Some(file) = &poster {
-            images::prerender(&self.images_dir, item_id, file).await;
-        }
-        let colors = match &poster {
-            Some(file) => {
-                let path = self.images_dir.join(item_id.to_string()).join(file);
+        let colors = match poster {
+            Some(path) => {
                 match tokio::task::spawn_blocking(move || palette::from_file(&path)).await? {
                     Ok(palette) => Some(serde_json::to_string(&palette)?),
                     Err(e) => {
@@ -942,12 +941,13 @@ impl Agent {
         let title = Some(matched.title.trim()).filter(|t| use_title && !t.is_empty());
         sqlx::query(&format!(
             "UPDATE items SET
-                title = coalesce(?, title), sort_title = coalesce(?, sort_title),
-                year = coalesce(?, year), overview = ?, air_date = ?, genres = ?, external_ids = ?,
-                poster = ?, backdrop = ?, colors = CASE WHEN local_poster IS NOT NULL THEN colors ELSE ? END,
-                provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW},
+                title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
+                year = coalesce(?3, year), overview = ?4, air_date = ?5, genres = ?6, external_ids = ?7,
+                poster_remote = ?8, backdrop_remote = ?9,
+                colors = CASE WHEN ?10 IS NOT NULL THEN ?10 WHEN local_poster IS NOT NULL THEN colors END,
+                provider_id = ?11, metadata_status = 'matched', metadata_updated_at = {NOW},
                 details_status = 'pending'
-             WHERE id = ?"
+             WHERE id = ?12"
         ))
         .bind(title)
         .bind(title.map(parse::sort_title))
@@ -956,15 +956,15 @@ impl Agent {
         .bind(&matched.air_date)
         .bind(json!(matched.genres).to_string())
         .bind(json!(matched.external_ids).to_string())
-        .bind(poster)
-        .bind(backdrop)
+        .bind(&matched.poster_url)
+        .bind(&matched.backdrop_url)
         .bind(colors)
         .bind(&matched.provider_id)
         .bind(item_id)
         .execute(&self.db)
         .await?;
         debug!(item_id, title = matched.title, "metadata matched");
-        Ok(())
+        self.queue_nfo(item_id).await
     }
 
     async fn set_status(&self, item_id: i64, status: &str) -> Result<()> {

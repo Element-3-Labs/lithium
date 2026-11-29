@@ -536,7 +536,8 @@ async fn images_are_resized_and_cached() {
 
     let original = call(&f.app, Method::GET, url, Some(&f.token), None).await;
     assert_eq!(original.status(), StatusCode::OK);
-    assert_eq!(original.headers()[header::CONTENT_TYPE], "image/png");
+    // Stored compressed (JPEG, quality 85 by default) rather than the provider's PNG.
+    assert_eq!(original.headers()[header::CONTENT_TYPE], "image/jpeg");
     assert!(
         original.headers()[header::CACHE_CONTROL]
             .to_str()
@@ -1596,4 +1597,238 @@ async fn nfo_info_is_used_without_any_provider() {
     );
     assert!(f.requests("/tvmaze/lookup/shows") >= 1);
     assert_eq!(f.top(shows).await[0]["external_ids"]["tvmaze"], "169");
+}
+
+async fn patch_library(f: &Fixture, id: i64, body: Value) -> StatusCode {
+    let response = call(
+        &f.app,
+        Method::PATCH,
+        &format!("/api/v1/libraries/{id}"),
+        Some(&f.token),
+        Some(body),
+    )
+    .await;
+    let status = response.status();
+    f.state.metadata.wait_idle().await;
+    status
+}
+
+async fn served(f: &Fixture, url: &str) -> Vec<u8> {
+    common::text_bytes(call(&f.app, Method::GET, url, Some(&f.token), None).await).await
+}
+
+#[tokio::test]
+async fn artwork_storage_modes_move_artwork_and_only_touch_our_files() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let media = tempfile::tempdir().unwrap();
+    let matrix_dir = media.path().join("The Matrix (1999)");
+    let reloaded_dir = media.path().join("Matrix Reloaded (2003)");
+    std::fs::create_dir_all(&matrix_dir).unwrap();
+    std::fs::create_dir_all(&reloaded_dir).unwrap();
+    std::fs::write(matrix_dir.join("The Matrix (1999).mkv"), "").unwrap();
+    std::fs::write(reloaded_dir.join("Matrix Reloaded (2003).mkv"), "").unwrap();
+    // The owner's own fanart for the first movie: never replaced or removed.
+    let owners_fanart = png_bytes(640, 360, 7);
+    std::fs::write(matrix_dir.join("fanart.jpg"), &owners_fanart).unwrap();
+
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let matrix = || async {
+        f.top(id)
+            .await
+            .into_iter()
+            .find(|m| m["title"] == "The Matrix")
+            .unwrap()
+    };
+
+    // Server cache (default): compressed JPEG in the data folder, nothing in the media folder.
+    let item = matrix().await;
+    let cached = f
+        .data
+        .path()
+        .join(format!("images/{}/poster.jpg", item["id"]));
+    let stored = image::load_from_memory(&std::fs::read(&cached).unwrap()).unwrap();
+    assert!(stored.width() <= 1000);
+    assert!(!matrix_dir.join("poster.jpg").exists());
+
+    // Next to the media: poster.jpg appears, the cache copy goes, the owner's fanart stays.
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_storage": "media" })).await,
+        StatusCode::OK
+    );
+    let written = matrix_dir.join("poster.jpg");
+    assert!(written.exists(), "poster written next to the media");
+    assert!(!cached.exists(), "server copy removed");
+    assert_eq!(
+        std::fs::read(matrix_dir.join("fanart.jpg")).unwrap(),
+        owners_fanart
+    );
+    let item = matrix().await;
+    assert_eq!(
+        served(&f, item["poster_url"].as_str().unwrap()).await,
+        std::fs::read(&written).unwrap()
+    );
+    let ledger: Vec<(String,)> = sqlx::query_as("SELECT path FROM written_files ORDER BY path")
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap();
+    assert!(
+        ledger.iter().all(|(p,)| !p.ends_with("fanart.jpg")),
+        "the owner's file is not in the ledger"
+    );
+
+    // NFO files too, readable by Kodi (and by Lithium).
+    assert_eq!(
+        patch_library(&f, id, json!({ "write_nfo": true })).await,
+        StatusCode::OK
+    );
+    let nfo_path = matrix_dir.join("The Matrix (1999).nfo");
+    let nfo =
+        lithium_server::metadata::nfo::parse(&std::fs::read_to_string(&nfo_path).unwrap()).unwrap();
+    assert_eq!(
+        (nfo.title.as_deref(), nfo.tmdb.as_deref()),
+        (Some("The Matrix"), Some("603"))
+    );
+
+    // The owner replaces the written poster of the second movie: from now on it's theirs.
+    let reloaded_poster = reloaded_dir.join("poster.jpg");
+    let owners_poster = png_bytes(300, 450, 99);
+    std::fs::write(&reloaded_poster, &owners_poster).unwrap();
+
+    // Don't store: our files go (the edited one stays), images come from the provider on demand.
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_storage": "none" })).await,
+        StatusCode::OK
+    );
+    assert!(!written.exists(), "our unchanged poster removed");
+    assert_eq!(
+        std::fs::read(&reloaded_poster).unwrap(),
+        owners_poster,
+        "the edited poster stays"
+    );
+    assert!(nfo_path.exists(), "NFO writing is still on");
+    let item = matrix().await;
+    let before = f.requests("/tmdbimg/matrix.png");
+    let url = format!("{}&width=320", item["poster_url"].as_str().unwrap());
+    assert_eq!(
+        image::load_from_memory(&served(&f, &url).await)
+            .unwrap()
+            .width(),
+        320
+    );
+    served(&f, &url).await;
+    assert_eq!(
+        f.requests("/tmdbimg/matrix.png"),
+        before + 1,
+        "fetched once, then from memory"
+    );
+
+    // NFO writing off: our NFO goes.
+    assert_eq!(
+        patch_library(&f, id, json!({ "write_nfo": false })).await,
+        StatusCode::OK
+    );
+    assert!(!nfo_path.exists());
+
+    // Back to the server cache.
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_storage": "cache" })).await,
+        StatusCode::OK
+    );
+    assert!(
+        f.data
+            .path()
+            .join(format!("images/{}/poster.jpg", item["id"]))
+            .exists()
+    );
+    assert_eq!(
+        std::fs::read(matrix_dir.join("fanart.jpg")).unwrap(),
+        owners_fanart
+    );
+    assert_eq!(std::fs::read(&reloaded_poster).unwrap(), owners_poster);
+    let files: Vec<String> = walkdir::WalkDir::new(media.path())
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|e| e.file_type().is_file())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    let mut files = files;
+    files.sort();
+    assert_eq!(
+        files,
+        [
+            "Matrix Reloaded (2003).mkv",
+            "The Matrix (1999).mkv",
+            "fanart.jpg",
+            "poster.jpg"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn quality_changes_and_read_only_folders() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (id, media) = f
+        .library("movies", &["The Matrix (1999)/The Matrix (1999).mkv"])
+        .await;
+    let item = &f.top(id).await[0];
+    let cached = f.data.path().join(format!("images/{}", item["id"]));
+
+    // Keep originals: the provider's PNG as is.
+    let before = f.requests("/tmdbimg/matrix.png");
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_quality": null })).await,
+        StatusCode::OK
+    );
+    assert!(cached.join("poster.png").exists(), "original kept");
+    assert_eq!(
+        f.requests("/tmdbimg/matrix.png"),
+        before + 1,
+        "a compressed copy can't give the original back"
+    );
+    // Back to 70: compressed from the original copy, no download needed.
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_quality": 70 })).await,
+        StatusCode::OK
+    );
+    assert!(cached.join("poster.jpg").exists());
+    assert_eq!(f.requests("/tmdbimg/matrix.png"), before + 1);
+    let quality: (Option<i64>,) = sqlx::query_as("SELECT artwork_quality FROM items WHERE id = ?")
+        .bind(item["id"].as_i64())
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(quality.0, Some(70));
+
+    assert_eq!(
+        patch_library(&f, id, json!({ "artwork_quality": 30 })).await,
+        StatusCode::BAD_REQUEST
+    );
+
+    // A folder Lithium can't write to: refused, nothing changes.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(media.path(), std::fs::Permissions::from_mode(0o555)).unwrap();
+        let status = patch_library(&f, id, json!({ "artwork_storage": "media" })).await;
+        std::fs::set_permissions(media.path(), std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        let library = f.get(&format!("/api/v1/libraries/{id}")).await;
+        assert_eq!(library["artwork_storage"], "cache");
+    }
 }

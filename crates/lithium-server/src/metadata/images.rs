@@ -17,7 +17,21 @@ pub fn bucket(width: u32) -> u32 {
         .unwrap_or(WIDTHS[WIDTHS.len() - 1])
 }
 
-fn item_dir(images_dir: &Path, item_id: i64) -> PathBuf {
+/// Removes an item's stored `kind` image and its resized variants from the cache.
+pub async fn clear(images_dir: &Path, item_id: i64, kind: &str) -> Result<()> {
+    let dir = item_dir(images_dir, item_id);
+    if let Ok(mut entries) = tokio::fs::read_dir(&dir).await {
+        while let Some(entry) = entries.next_entry().await? {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&format!("{kind}.")) || name.starts_with(&format!("{kind}_w")) {
+                tokio::fs::remove_file(entry.path()).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+pub fn item_dir(images_dir: &Path, item_id: i64) -> PathBuf {
     images_dir.join(item_id.to_string())
 }
 

@@ -1,5 +1,6 @@
 //! Libraries: folders of media indexed into items.
 
+pub mod artwork;
 pub mod local;
 pub mod parse;
 pub mod scan;
@@ -51,6 +52,12 @@ pub struct Library {
     pub last_scan_at: Option<String>,
     /// Problem found by the last scan, e.g. an unavailable folder.
     pub last_scan_error: Option<String>,
+    /// Where downloaded artwork is kept.
+    pub artwork_storage: artwork::ArtworkStorage,
+    /// JPEG quality of stored artwork (40 to 100); null keeps originals.
+    pub artwork_quality: Option<i64>,
+    /// Whether Lithium writes .nfo files next to the media.
+    pub write_nfo: bool,
     pub stats: LibraryStats,
 }
 
@@ -65,6 +72,8 @@ pub struct LibraryStats {
     pub metadata_pending: i64,
     /// Items still queued by a metadata refresh.
     pub metadata_refreshing: i64,
+    /// Items whose artwork or NFO is still being moved after a settings change.
+    pub artwork_moving: i64,
     /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
     pub samples: Vec<LibrarySample>,
@@ -85,9 +94,13 @@ struct LibraryRow {
     created_at: String,
     last_scan_at: Option<String>,
     last_scan_error: Option<String>,
+    artwork_storage: artwork::ArtworkStorage,
+    artwork_quality: Option<i64>,
+    write_nfo: bool,
 }
 
-const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error";
+const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error,
+    artwork_storage, artwork_quality, write_nfo";
 
 async fn with_folders(
     state: &AppState,
@@ -107,17 +120,18 @@ async fn with_folders(
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1
                 AND metadata_status IN ('pending', 'failed')) AS metadata_pending,
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing"
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving"
     ))
     .bind(row.id)
     .fetch_one(&state.db)
     .await?;
     stats.samples = sqlx::query_as(&format!(
         "SELECT id, title,
-            CASE WHEN coalesce(local_poster, poster) IS NOT NULL
+            CASE WHEN coalesce(local_poster, poster, poster_remote) IS NOT NULL
                  THEN '/api/v1/items/' || id || '/images/poster?v=' || local_mtime || '-' || coalesce(metadata_updated_at, '') END AS poster_url
          FROM items WHERE library_id = ? AND parent_id IS NULL AND {age}
-         ORDER BY coalesce(local_poster, poster) IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
+         ORDER BY coalesce(local_poster, poster, poster_remote) IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
     ))
     .bind(row.id)
     .fetch_all(&state.db)
@@ -132,6 +146,9 @@ async fn with_folders(
         created_at: row.created_at,
         last_scan_at: row.last_scan_at,
         last_scan_error: row.last_scan_error,
+        artwork_storage: row.artwork_storage,
+        artwork_quality: row.artwork_quality,
+        write_nfo: row.write_nfo,
     })
 }
 

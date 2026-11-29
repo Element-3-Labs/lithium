@@ -911,6 +911,8 @@ export interface components {
             password: string;
             username: string;
         };
+        /** @enum {string} */
+        ArtworkStorage: "cache" | "media" | "none";
         AudioStream: {
             /** Format: int64 */
             channels?: number | null;
@@ -1145,6 +1147,13 @@ export interface components {
             total: number;
         };
         Library: {
+            /**
+             * Format: int64
+             * @description JPEG quality of stored artwork (40 to 100); null keeps originals.
+             */
+            artwork_quality?: number | null;
+            /** @description Where downloaded artwork is kept. */
+            artwork_storage: components["schemas"]["ArtworkStorage"];
             created_at: string;
             /** @description Absolute folder paths on the server. */
             folders: string[];
@@ -1159,6 +1168,8 @@ export interface components {
             /** @description True while a scan is running. */
             scanning: boolean;
             stats: components["schemas"]["LibraryStats"];
+            /** @description Whether Lithium writes .nfo files next to the media. */
+            write_nfo: boolean;
         };
         LibraryAccess: {
             /** @description Users (role `user`) who may see the library. Owner and admins always can. */
@@ -1173,6 +1184,11 @@ export interface components {
             title: string;
         };
         LibraryStats: {
+            /**
+             * Format: int64
+             * @description Items whose artwork or NFO is still being moved after a settings change.
+             */
+            artwork_moving: number;
             /** Format: int64 */
             file_count: number;
             /**
@@ -1497,9 +1513,17 @@ export interface components {
             sessions: components["schemas"]["SessionInfo"][];
         };
         UpdateLibrary: {
+            /**
+             * Format: int64
+             * @description JPEG quality of stored artwork, 40 to 100; null keeps originals.
+             */
+            artwork_quality?: number | null;
+            artwork_storage?: null | components["schemas"]["ArtworkStorage"];
             /** @description Replaces the folder list. */
             folders?: string[] | null;
             name?: string | null;
+            /** @description Write .nfo files next to the media (only where none exists). */
+            write_nfo?: boolean | null;
         };
         UpdateMe: components["schemas"]["ProfileFields"] & {
             /** @description Show paths, ids and expert settings in the UI. */
@@ -2634,7 +2658,10 @@ export interface operations {
     };
     delete_library: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description Also remove the artwork and .nfo files Lithium wrote into the folders (unchanged ones only). */
+                remove_written_files?: boolean;
+            };
             header?: never;
             path: {
                 /** @description Library id */

@@ -523,7 +523,14 @@ impl Scanner {
             {
                 continue;
             }
-            let nfo_changed = new_nfo.is_some() && (new_nfo != nfo || new_mtime != mtime);
+            // An NFO Lithium wrote is not the owner's information: writing it changes nothing.
+            let nfo_changed = match &new_nfo {
+                Some(path) => {
+                    (new_nfo != nfo || new_mtime != mtime)
+                        && !crate::metadata::storage::is_ours(&self.db, path).await
+                }
+                None => false,
+            };
             let colors = match (&new_poster, new_poster != poster) {
                 (Some(source), true) if !source.starts_with("embedded:") => {
                     let source = PathBuf::from(source);

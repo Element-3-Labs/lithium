@@ -24,6 +24,27 @@ pub struct UpdateLibrary {
     pub name: Option<String>,
     /// Replaces the folder list.
     pub folders: Option<Vec<String>>,
+    /// Where downloaded artwork is kept; `media` writes files into the library folders.
+    pub artwork_storage: Option<library::artwork::ArtworkStorage>,
+    /// JPEG quality of stored artwork, 40 to 100; null keeps originals.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub artwork_quality: Option<Option<i64>>,
+    /// Write .nfo files next to the media (only where none exists).
+    pub write_nfo: Option<bool>,
+}
+
+/// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(d).map(Some)
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DeleteQuery {
+    /// Also remove the artwork and .nfo files Lithium wrote into the folders (unchanged ones only).
+    #[serde(default)]
+    pub remove_written_files: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema)]
@@ -147,7 +168,54 @@ pub async fn update(
         .map(library::validate_folders)
         .transpose()?;
 
+    if let Some(Some(quality)) = body.artwork_quality
+        && !(40..=100).contains(&quality)
+    {
+        return Err(ApiError::BadRequest(
+            "artwork_quality must be 40 to 100".into(),
+        ));
+    }
+    let storage_changed = body
+        .artwork_storage
+        .is_some_and(|s| s != existing.artwork_storage);
+    let quality_changed = body
+        .artwork_quality
+        .is_some_and(|q| q != existing.artwork_quality);
+    let nfo_changed = body.write_nfo.is_some_and(|w| w != existing.write_nfo);
+    let writes = body.artwork_storage == Some(library::artwork::ArtworkStorage::Media)
+        || body.write_nfo == Some(true);
+    if writes && (storage_changed || nfo_changed) {
+        let folders = folders.clone().unwrap_or_else(|| existing.folders.clone());
+        library::artwork::check_writable(&folders)
+            .await
+            .map_err(ApiError::BadRequest)?;
+    }
+
     let mut tx = crate::db::begin_write(&state.db).await?;
+    if storage_changed || quality_changed || nfo_changed {
+        sqlx::query(
+            "UPDATE libraries SET artwork_storage = coalesce(?1, artwork_storage),
+                artwork_quality = CASE WHEN ?2 THEN ?3 ELSE artwork_quality END,
+                write_nfo = coalesce(?4, write_nfo)
+             WHERE id = ?5",
+        )
+        .bind(body.artwork_storage)
+        .bind(body.artwork_quality.is_some())
+        .bind(body.artwork_quality.flatten())
+        .bind(body.write_nfo)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        // Artwork follows storage and quality (1); NFO files follow the NFO setting (2).
+        sqlx::query(
+            "UPDATE items SET artwork_pending = CASE WHEN ?1 THEN 1 WHEN artwork_pending = 1 THEN 1 ELSE 2 END
+             WHERE library_id = ?2 AND kind != 'track'",
+        )
+        .bind(storage_changed || quality_changed)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     if let Some(name) = name {
         sqlx::query("UPDATE libraries SET name = ? WHERE id = ?")
             .bind(name)
@@ -177,6 +245,9 @@ pub async fn update(
     if folders_changed {
         after_folder_change(&state, Some(id)).await;
     }
+    if storage_changed || quality_changed || nfo_changed {
+        state.metadata.request();
+    }
     Ok(Json(library::visible_library(&state, &current, id).await?))
 }
 
@@ -186,7 +257,7 @@ pub async fn update(
     delete,
     path = "/libraries/{id}",
     tag = "libraries",
-    params(("id" = i64, Path, description = "Library id")),
+    params(("id" = i64, Path, description = "Library id"), DeleteQuery),
     responses(
         (status = 204, description = "Library deleted"),
         (status = 403, body = crate::error::Problem),
@@ -197,8 +268,19 @@ pub async fn delete(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
+    crate::error::ApiQuery(query): crate::error::ApiQuery<DeleteQuery>,
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
+    if query.remove_written_files {
+        let written: Vec<String> =
+            sqlx::query_scalar("SELECT path FROM written_files WHERE library_id = ?")
+                .bind(id)
+                .fetch_all(&state.db)
+                .await?;
+        for path in written {
+            library::artwork::remove_ours(&state.db, std::path::Path::new(&path)).await?;
+        }
+    }
     let result = sqlx::query("DELETE FROM libraries WHERE id = ?")
         .bind(id)
         .execute(&state.db)
