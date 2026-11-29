@@ -44,6 +44,8 @@ pub struct SubtitleTrack {
     pub image: bool,
     /// WebVTT for text subtitles, timed for this session.
     pub url: Option<String>,
+    /// A subtitle file outside the video: next to it, or downloaded by Lithium.
+    pub external: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -102,7 +104,10 @@ pub async fn start(
         .start(current.user.id, id, &file.path, &decision, start)
         .await
         .map_err(starting)?;
-    Ok(Json(session_response(&session, decision, &info, start)))
+    let external = crate::subtitles::external(&state.db, id, &file.path).await?;
+    Ok(Json(session_response(
+        &session, decision, &info, start, &external,
+    )))
 }
 
 /// Why a session couldn't start, for the client.
@@ -123,6 +128,7 @@ pub(crate) fn session_response(
     decision: decide::Decision,
     info: &crate::media::MediaInfo,
     start: f64,
+    external: &[crate::subtitles::External],
 ) -> PlaybackSession {
     let base = format!("/api/v1/playback/{}", session.id);
     let url = if decision.method == Method::Direct {
@@ -166,8 +172,20 @@ pub(crate) fn session_response(
                     default: s.default,
                     image,
                     url: (!image).then(|| format!("{base}/subtitles/{}.vtt", s.index)),
+                    external: false,
                 }
             })
+            // External files get negative indexes: -1, -2, … (served as `x0.vtt`, `x1.vtt`, …).
+            .chain(external.iter().enumerate().map(|(n, e)| SubtitleTrack {
+                index: -(n as i64) - 1,
+                language: e.language.clone(),
+                title: e.path.file_name().map(|n| n.to_string_lossy().into_owned()),
+                forced: e.forced,
+                default: false,
+                image: false,
+                url: Some(format!("{base}/subtitles/x{n}.vtt")),
+                external: true,
+            }))
             .collect(),
     }
 }
@@ -303,12 +321,28 @@ pub async fn subtitles(
     ApiPath((id, name)): ApiPath<(String, String)>,
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
-    let stream: i64 = name
-        .strip_suffix(".vtt")
-        .and_then(|n| n.parse().ok())
-        .ok_or(ApiError::NotFound)?;
+    let name = name.strip_suffix(".vtt").ok_or(ApiError::NotFound)?;
+    // `x<n>`: the n-th external subtitle file, in the order the session listed them.
+    let (input, stream) = match name.strip_prefix('x') {
+        Some(n) => {
+            let n: usize = n.parse().map_err(|_| ApiError::NotFound)?;
+            if session.file_id <= 0 {
+                return Err(ApiError::NotFound);
+            }
+            let external =
+                crate::subtitles::external(&state.db, session.file_id, &session.input).await?;
+            (
+                external.into_iter().nth(n).ok_or(ApiError::NotFound)?.path,
+                0,
+            )
+        }
+        None => (
+            session.input.clone(),
+            name.parse().map_err(|_| ApiError::NotFound)?,
+        ),
+    };
     let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
-        .args(command::webvtt_args(&session.input, session.start, stream))
+        .args(command::webvtt_args(&input, session.start, stream))
         .kill_on_drop(true)
         .output();
     let output = tokio::time::timeout(Duration::from_secs(120), run)

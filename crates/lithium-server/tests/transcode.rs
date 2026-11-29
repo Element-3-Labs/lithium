@@ -352,3 +352,50 @@ async fn conversions_are_capped() {
             .contains("already converting")
     );
 }
+
+#[tokio::test]
+async fn subtitle_files_next_to_the_video_are_tracks() {
+    let Some(f) = fixture(None).await else { return };
+    let sidecar = f._media.path().join("Test Pattern (2024).fr.forced.srt");
+    std::fs::write(&sidecar, "1\n00:00:02,000 --> 00:00:04,000\nBonjour\n").unwrap();
+    let before = std::fs::read(&sidecar).unwrap();
+
+    let (status, session) = f.play(json!({ "capabilities": chrome() })).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let tracks = session["subtitle_tracks"].as_array().unwrap();
+    let external: Vec<&Value> = tracks.iter().filter(|t| t["external"] == true).collect();
+    assert_eq!(external.len(), 1, "{tracks:?}");
+    assert_eq!(external[0]["index"], -1);
+    assert_eq!(external[0]["language"], "fre");
+    assert_eq!(external[0]["forced"], true);
+    let vtt = common::text(
+        call(
+            &f.app,
+            Method::GET,
+            external[0]["url"].as_str().unwrap(),
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        vtt.starts_with("WEBVTT") && vtt.contains("Bonjour"),
+        "{vtt}"
+    );
+    assert_eq!(
+        std::fs::read(&sidecar).unwrap(),
+        before,
+        "the file is only read"
+    );
+    let missing = external[0]["url"]
+        .as_str()
+        .unwrap()
+        .replace("x0.vtt", "x5.vtt");
+    assert_eq!(
+        call(&f.app, Method::GET, &missing, None, None)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}

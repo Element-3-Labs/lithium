@@ -2148,6 +2148,8 @@ export interface components {
         };
         SubtitleTrack: {
             default: boolean;
+            /** @description A subtitle file outside the video: next to it, or downloaded by Lithium. */
+            external: boolean;
             forced: boolean;
             /** @description Image subtitles (PGS, VobSub) are burned into the picture when chosen. */
             image: boolean;

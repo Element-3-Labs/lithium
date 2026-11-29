@@ -273,7 +273,11 @@ pub async fn play(
         .await
         .map_err(crate::api::stream::starting)?;
     Ok(Json(crate::api::stream::session_response(
-        &session, decision, &info, start,
+        &session,
+        decision,
+        &info,
+        start,
+        &[],
     )))
 }
 

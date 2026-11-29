@@ -14,6 +14,7 @@ pub mod media;
 pub mod metadata;
 pub mod playback;
 pub mod public_name;
+pub mod subtitles;
 mod ui;
 
 use std::future::Future;
