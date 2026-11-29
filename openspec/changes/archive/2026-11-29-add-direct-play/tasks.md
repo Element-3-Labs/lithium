@@ -18,4 +18,4 @@
 ## 4. Docs and integration check
 
 - [x] 4.1 Document streaming, media info, playback state and the ffprobe setting in the server README; verify by playing a sample through the running binary with curl range requests and ffprobe output
-- [ ] 4.2 Verify `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass and CI is green
+- [x] 4.2 Verify `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test` pass and CI is green
