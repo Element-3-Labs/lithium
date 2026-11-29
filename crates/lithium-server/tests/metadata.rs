@@ -343,6 +343,10 @@ async fn movies_wait_for_a_tmdb_key() {
     assert_eq!(movie["air_date"], "1999-03-30");
     assert!(movie["poster_url"].is_string());
     assert!(movie["backdrop_url"].is_null());
+    // The mock poster is solid red: background is a dark red, accent a readable red.
+    let colors = &movie["colors"];
+    assert!(colors["background"].as_str().unwrap().starts_with('#'));
+    assert_eq!(colors["text"].as_str().unwrap().len(), 7);
 }
 
 #[tokio::test]

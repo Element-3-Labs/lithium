@@ -2,6 +2,7 @@
 
 pub mod images;
 pub mod musicbrainz;
+pub mod palette;
 pub mod tmdb;
 pub mod tvmaze;
 
@@ -459,12 +460,29 @@ impl Agent {
             matched.backdrop_url.as_deref(),
         )
         .await?;
+        let colors = match &poster {
+            Some(file) => {
+                let path = self.images_dir.join(item_id.to_string()).join(file);
+                match tokio::task::spawn_blocking(move || palette::from_file(&path)).await? {
+                    Ok(palette) => Some(serde_json::to_string(&palette)?),
+                    Err(e) => {
+                        warn!(
+                            item_id,
+                            error = format!("{e:#}"),
+                            "cannot read artwork palette"
+                        );
+                        None
+                    }
+                }
+            }
+            None => None,
+        };
         let title = Some(matched.title.trim()).filter(|t| use_title && !t.is_empty());
         sqlx::query(&format!(
             "UPDATE items SET
                 title = coalesce(?, title), sort_title = coalesce(?, sort_title),
                 year = coalesce(?, year), overview = ?, air_date = ?, genres = ?, external_ids = ?,
-                poster = ?, backdrop = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW}
+                poster = ?, backdrop = ?, colors = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW}
              WHERE id = ?"
         ))
         .bind(title)
@@ -476,6 +494,7 @@ impl Agent {
         .bind(json!(matched.external_ids).to_string())
         .bind(poster)
         .bind(backdrop)
+        .bind(colors)
         .bind(&matched.provider_id)
         .bind(item_id)
         .execute(&self.db)

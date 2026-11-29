@@ -45,6 +45,9 @@ pub struct Item {
     /// Image URL; add `width=` for a resized JPEG.
     pub poster_url: Option<String>,
     pub backdrop_url: Option<String>,
+    /// Palette derived from the poster, for artwork-adaptive UIs.
+    #[schema(value_type = Option<crate::metadata::palette::Palette>)]
+    pub colors: Option<DbJson<crate::metadata::palette::Palette>>,
     /// Signed-in user's resume position in seconds (0 when not started or finished).
     pub position: f64,
     /// Whether the signed-in user watched (or listened to) this item.
@@ -94,6 +97,7 @@ const ITEM_COLUMNS: &str =
          THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
     CASE WHEN i.backdrop IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
+    i.colors,
     coalesce(s.position, 0.0) AS position, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (
