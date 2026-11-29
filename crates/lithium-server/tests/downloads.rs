@@ -24,7 +24,16 @@ async fn seeder(dir: &std::path::Path) -> (Arc<librqbit::Session>, SocketAddr, V
     let content: Vec<u8> = (0..3 * 1024 * 1024u32)
         .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
         .collect();
-    let file = dir.join("Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
+    seed_file(dir, "Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv", content).await
+}
+
+/// A local session seeding `content` as `name`.
+async fn seed_file(
+    dir: &std::path::Path,
+    name: &str,
+    content: Vec<u8>,
+) -> (Arc<librqbit::Session>, SocketAddr, Vec<u8>, Vec<u8>) {
+    let file = dir.join(name);
     std::fs::write(&file, &content).unwrap();
     let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
     let torrent = librqbit::create_torrent(
@@ -343,4 +352,218 @@ async fn download_settings_are_validated() {
             "{bad}"
         );
     }
+}
+
+/// Adds the seeded torrent and waits until the engine knows its files.
+async fn add_and_wait_for_files(app: &Router, token: &str, base: &str) -> (i64, serde_json::Value) {
+    let body = serde_json::json!({ "link": format!("{base}/t.torrent") });
+    let added = json(
+        call(
+            app,
+            Method::POST,
+            "/api/v1/downloads",
+            Some(token),
+            Some(body),
+        )
+        .await,
+    )
+    .await;
+    let id = added["id"].as_i64().unwrap();
+    for _ in 0..100 {
+        let response = call(
+            app,
+            Method::GET,
+            &format!("/api/v1/downloads/{id}/files"),
+            Some(token),
+            None,
+        )
+        .await;
+        if response.status() == StatusCode::OK {
+            return (id, json(response).await);
+        }
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    panic!("the files never became known");
+}
+
+#[tokio::test]
+async fn streams_serve_ranges_from_the_torrent_and_need_the_secret() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_seeder, peer, torrent, content) = seeder(seed_dir.path()).await;
+    let base = torrent_server(torrent).await;
+    let (app, state, _data, _downloads) = app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let (id, files) = add_and_wait_for_files(&app, &owner, &base).await;
+    assert_eq!(
+        files[0]["name"],
+        "Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv"
+    );
+    assert_eq!(files[0]["video"], true);
+    assert_eq!(files[0]["size"], content.len());
+
+    let (url, file) = state.torrents.prepare_stream(id, None).await.unwrap();
+    assert_eq!(file.index, 0);
+    let client = reqwest::Client::new();
+    let part = client
+        .get(&url)
+        .header("range", "bytes=1000000-1000099")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(part.status(), reqwest::StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        part.headers()["content-range"],
+        format!("bytes 1000000-1000099/{}", content.len())
+    );
+    assert_eq!(
+        part.bytes().await.unwrap().as_ref(),
+        &content[1_000_000..1_000_100]
+    );
+    let tail = client
+        .get(&url)
+        .header("range", "bytes=-10")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(
+        tail.bytes().await.unwrap().as_ref(),
+        &content[content.len() - 10..]
+    );
+    let whole = client.get(&url).send().await.unwrap();
+    assert_eq!(whole.status(), reqwest::StatusCode::OK);
+    assert_eq!(whole.bytes().await.unwrap().len(), content.len());
+    let beyond = client
+        .get(&url)
+        .header("range", format!("bytes={}-", content.len()))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(beyond.status(), reqwest::StatusCode::RANGE_NOT_SATISFIABLE);
+
+    let mut parts: Vec<&str> = url.rsplitn(3, '/').collect();
+    parts.reverse();
+    let guessed = url.replace(&parts[0][parts[0].len() - 64..], &"0".repeat(64));
+    assert_ne!(guessed, url);
+    assert_eq!(
+        client.get(&guessed).send().await.unwrap().status(),
+        reqwest::StatusCode::NOT_FOUND
+    );
+
+    // Random bytes aren't media: probing fails as "not downloaded yet".
+    let body = serde_json::json!({ "capabilities": {} });
+    let response = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/downloads/{id}/playback"),
+        Some(&owner),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    let response = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/downloads/{id}/playback"),
+        Some(&owner),
+        Some(serde_json::json!({ "capabilities": {}, "file": 7 })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn downloads_play_directly_or_converted_while_downloading() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let video = seed_dir.path().join("source.mkv");
+    let made = std::process::Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=4:size=320x240:rate=24",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=4"])
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+            "-c:a",
+            "aac",
+            "-shortest",
+        ])
+        .arg(&video)
+        .status();
+    if !made.is_ok_and(|s| s.success()) {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    let content = std::fs::read(&video).unwrap();
+    let (_seeder, peer, torrent, _) = seed_file(
+        seed_dir.path(),
+        "Clip.2024.1080p.WEB-DL.mkv",
+        content.clone(),
+    )
+    .await;
+    let base = torrent_server(torrent).await;
+    let (app, _state, _data, _downloads) = app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let (id, _) = add_and_wait_for_files(&app, &owner, &base).await;
+
+    let direct = serde_json::json!({ "capabilities": { "containers": ["mkv", "matroska"], "video_codecs": ["h264"], "audio_codecs": ["aac"] } });
+    let session = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/downloads/{id}/playback"),
+            Some(&owner),
+            Some(direct),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(session["method"], "direct", "{session}");
+    let file = call(
+        &app,
+        Method::GET,
+        session["url"].as_str().unwrap(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(file.status(), StatusCode::OK);
+    assert_eq!(common::text_bytes(file).await, content);
+
+    let converted = serde_json::json!({ "capabilities": { "hls": true, "video_codecs": ["h264"], "audio_codecs": ["aac"] } });
+    let session = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/downloads/{id}/playback"),
+            Some(&owner),
+            Some(converted),
+        )
+        .await,
+    )
+    .await;
+    assert_ne!(session["method"], "direct", "{session}");
+    let playlist = call(
+        &app,
+        Method::GET,
+        session["url"].as_str().unwrap(),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(
+        playlist.status(),
+        StatusCode::OK,
+        "FFmpeg reads the torrent through the loopback stream"
+    );
 }

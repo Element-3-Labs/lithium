@@ -155,7 +155,7 @@ pub fn normalize(raw: &Value, file: &Path) -> Option<MediaInfo> {
     (!info.video.is_empty() || !info.audio.is_empty()).then_some(info)
 }
 
-fn container(file: &Path) -> String {
+pub(crate) fn container(file: &Path) -> String {
     let ext = file
         .extension()
         .and_then(|e| e.to_str())

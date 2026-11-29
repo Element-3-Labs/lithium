@@ -18,7 +18,7 @@ use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::playback::command;
 use crate::playback::decide::{self, Method, PlaybackRequest, codec_name, is_image_subtitle};
 use crate::playback::encoders::Encoders;
-use crate::playback::session::{SessionInfo, StartError};
+use crate::playback::session::{Session, SessionInfo, StartError};
 
 /// How long the first playlist request waits for the first segment.
 const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
@@ -101,24 +101,36 @@ pub async fn start(
         .transcoder
         .start(current.user.id, id, &file.path, &decision, start)
         .await
-        .map_err(|e| match e {
-            StartError::Busy(_) => {
-                ApiError::Rejected(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
-            }
-            StartError::Spawn(_) => ApiError::Rejected(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "FFmpeg is not available on the server, so this file can’t be converted.".into(),
-            ),
-            StartError::Io(e) => ApiError::Internal(e.into()),
-        })?;
+        .map_err(starting)?;
+    Ok(Json(session_response(&session, decision, &info, start)))
+}
 
+/// Why a session couldn't start, for the client.
+pub(crate) fn starting(e: StartError) -> ApiError {
+    match e {
+        StartError::Busy(_) => ApiError::Rejected(StatusCode::SERVICE_UNAVAILABLE, e.to_string()),
+        StartError::Spawn(_) => ApiError::Rejected(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "FFmpeg is not available on the server, so this file can’t be converted.".into(),
+        ),
+        StartError::Io(e) => ApiError::Internal(e.into()),
+    }
+}
+
+/// What the client needs to play a started session: its URL, tracks and the decision's reasons.
+pub(crate) fn session_response(
+    session: &Session,
+    decision: decide::Decision,
+    info: &crate::media::MediaInfo,
+    start: f64,
+) -> PlaybackSession {
     let base = format!("/api/v1/playback/{}", session.id);
     let url = if decision.method == Method::Direct {
         format!("{base}/file")
     } else {
         format!("{base}/master.m3u8")
     };
-    Ok(Json(PlaybackSession {
+    PlaybackSession {
         session_id: session.id.clone(),
         method: decision.method,
         url,
@@ -157,7 +169,16 @@ pub async fn start(
                 }
             })
             .collect(),
-    }))
+    }
+}
+
+/// The torrent and file of a loopback stream URL (`http://127.0.0.1:…/{secret}/{hash}/{file}`).
+fn torrent_input(input: &std::path::Path) -> Option<(String, usize)> {
+    let url = input.to_str()?.strip_prefix("http://127.0.0.1:")?;
+    let mut parts = url.rsplit('/');
+    let file = parts.next()?.parse().ok()?;
+    let hash = parts.next()?.to_owned();
+    Some((hash, file))
 }
 
 fn valid_name(name: &str) -> bool {
@@ -188,6 +209,15 @@ pub async fn session_file(
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     if name == "file" {
+        // A torrent being streamed: read it through the engine (see acquire::streaming).
+        if let Some((hash, file)) = torrent_input(&session.input) {
+            let stream = state
+                .torrents
+                .open_stream(&hash, file)
+                .await
+                .map_err(|_| ApiError::NotFound)?;
+            return Ok(crate::acquire::streaming::respond(stream, request.headers()).await);
+        }
         return match ServeFile::new(&session.input).oneshot(request).await {
             Ok(response) => Ok(response.into_response()),
             Err(never) => match never {},

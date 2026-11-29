@@ -242,6 +242,31 @@ pub struct Engine {
     /// Why the engine can't run (e.g. the bound interface is missing).
     pub error: std::sync::Mutex<Option<String>>,
     monitor_started: std::sync::atomic::AtomicBool,
+    /// Loopback server FFmpeg reads torrent streams from, started on first use.
+    stream_server: tokio::sync::OnceCell<super::streaming::StreamServer>,
+}
+
+/// A file inside a download.
+#[derive(Debug, Clone, serde::Serialize, utoipa::ToSchema)]
+pub struct TorrentFile {
+    pub index: usize,
+    /// Path inside the torrent.
+    pub name: String,
+    pub size: u64,
+    /// A video the player can be given (samples excluded).
+    pub video: bool,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StreamError {
+    #[error("no such download")]
+    NotFound,
+    #[error("still looking for peers: the files aren't known yet")]
+    NotReady,
+    #[error("this download has no video to play")]
+    NoVideo,
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
 }
 
 impl Engine {
@@ -259,6 +284,7 @@ impl Engine {
             session: tokio::sync::Mutex::new(None),
             error: std::sync::Mutex::new(None),
             monitor_started: std::sync::atomic::AtomicBool::new(false),
+            stream_server: tokio::sync::OnceCell::new(),
         })
     }
 
@@ -459,6 +485,88 @@ impl Engine {
                 .execute(&self.db)
                 .await;
         }
+    }
+
+    /// The files of a download the engine has metadata for.
+    pub async fn torrent_files(self: &Arc<Self>, id: i64) -> Result<Vec<TorrentFile>, StreamError> {
+        let (_, handle) = self.handle(id).await?.ok_or(StreamError::NotReady)?;
+        handle
+            .with_metadata(|m| {
+                m.file_infos
+                    .iter()
+                    .enumerate()
+                    .map(|(index, f)| {
+                        let name = f.relative_filename.to_string_lossy().into_owned();
+                        TorrentFile {
+                            index,
+                            video: super::streaming::is_video(&name, f.len),
+                            name,
+                            size: f.len,
+                        }
+                    })
+                    .collect()
+            })
+            .map_err(|_| StreamError::NotReady)
+    }
+
+    /// Gets a download ready to stream `file` (default: its largest video), resuming it if it was
+    /// paused or done seeding. Returns the loopback URL FFmpeg reads, and the file.
+    pub async fn prepare_stream(
+        self: &Arc<Self>,
+        id: i64,
+        file: Option<usize>,
+    ) -> Result<(String, TorrentFile), StreamError> {
+        let row: Option<(String, String)> =
+            sqlx::query_as("SELECT info_hash, state FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await
+                .map_err(anyhow::Error::from)?;
+        let (hash, state) = row.ok_or(StreamError::NotFound)?;
+        let files = self.torrent_files(id).await?;
+        let chosen = match file {
+            Some(index) => files.into_iter().find(|f| f.index == index && f.video),
+            None => files.into_iter().filter(|f| f.video).max_by_key(|f| f.size),
+        }
+        .ok_or(StreamError::NoVideo)?;
+        if matches!(state.as_str(), "paused" | "completed") {
+            self.resume_download(id).await?;
+        }
+        let engine = Arc::clone(self);
+        let server = self
+            .stream_server
+            .get_or_try_init(|| super::streaming::StreamServer::start(engine))
+            .await?;
+        Ok((server.url(&hash, chosen.index), chosen))
+    }
+
+    /// A streaming reader for one file of a torrent, fetching pieces at the read position first.
+    pub async fn open_stream(
+        &self,
+        info_hash: &str,
+        file: usize,
+    ) -> Result<super::streaming::Stream> {
+        let session = self
+            .session
+            .lock()
+            .await
+            .clone()
+            .ok_or_else(|| anyhow!("the engine isn't running"))?;
+        let key = TorrentIdOrHash::try_from(info_hash).map_err(|_| anyhow!("bad hash"))?;
+        let handle = session.get(key).ok_or_else(|| anyhow!("unknown torrent"))?;
+        let (len, name) = handle
+            .with_metadata(|m| {
+                m.file_infos
+                    .get(file)
+                    .map(|f| (f.len, f.relative_filename.to_string_lossy().into_owned()))
+            })?
+            .ok_or_else(|| anyhow!("no file {file}"))?;
+        let reader = handle.stream(file).await?;
+        Ok(super::streaming::Stream {
+            reader: Box::pin(reader),
+            len,
+            name,
+        })
     }
 
     /// A download's files (absolute path, size), from the engine, else from the downloads folder.

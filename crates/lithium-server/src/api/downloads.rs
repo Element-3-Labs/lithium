@@ -177,6 +177,106 @@ pub async fn import(
     Ok(StatusCode::ACCEPTED)
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct DownloadPlayback {
+    /// Index from `GET /downloads/{id}/files`; the largest video when absent.
+    pub file: Option<usize>,
+    #[serde(flatten)]
+    pub request: crate::playback::decide::PlaybackRequest,
+}
+
+fn streaming(e: torrents::StreamError) -> ApiError {
+    match e {
+        torrents::StreamError::NotFound => ApiError::NotFound,
+        torrents::StreamError::NotReady => ApiError::Conflict(e.to_string()),
+        torrents::StreamError::NoVideo => ApiError::BadRequest(e.to_string()),
+        torrents::StreamError::Other(e) => {
+            ApiError::Rejected(StatusCode::SERVICE_UNAVAILABLE, format!("{e:#}"))
+        }
+    }
+}
+
+/// A download's files, once the engine knows them.
+#[utoipa::path(operation_id = "list_download_files", get, path = "/downloads/{id}/files", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses(
+        (status = 200, body = Vec<torrents::TorrentFile>),
+        (status = 404, body = crate::error::Problem),
+        (status = 409, description = "Still looking for peers", body = crate::error::Problem),
+    ))]
+pub async fn files(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Vec<torrents::TorrentFile>>, ApiError> {
+    current.require_admin()?;
+    if state.torrents.get(id).await?.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    Ok(Json(
+        state.torrents.torrent_files(id).await.map_err(streaming)?,
+    ))
+}
+
+/// Plays a download's video while it downloads: the pieces at the playback position come first.
+#[utoipa::path(operation_id = "play_download", post, path = "/downloads/{id}/playback", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = DownloadPlayback,
+    responses(
+        (status = 200, body = crate::api::stream::PlaybackSession),
+        (status = 400, description = "No video in this download", body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 409, description = "Still looking for peers", body = crate::error::Problem),
+        (status = 422, description = "This device cannot play the file", body = crate::error::Problem),
+        (status = 503, description = "The start of the file hasn't arrived yet, or FFmpeg is missing", body = crate::error::Problem),
+    ))]
+pub async fn play(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<DownloadPlayback>,
+) -> Result<Json<crate::api::stream::PlaybackSession>, ApiError> {
+    current.require_admin()?;
+    let (url, file) = state
+        .torrents
+        .prepare_stream(id, body.file)
+        .await
+        .map_err(streaming)?;
+    let input = std::path::PathBuf::from(url);
+    let mut info = crate::media::probe(&state.ffprobe, &input)
+        .await
+        .map_err(|e| match e {
+            crate::media::ProbeError::NotInstalled(_) => ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "ffprobe is not available on the server".into(),
+            ),
+            // Usually the first pieces haven't arrived yet.
+            crate::media::ProbeError::NotMedia(_) => ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "The start of the file hasn't downloaded yet. Try again in a moment.".into(),
+            ),
+            crate::media::ProbeError::Other(e) => ApiError::Internal(e),
+        })?;
+    // The stream URL has no extension; the container comes from the file's name.
+    info.container = crate::media::container(std::path::Path::new(&file.name));
+    let mut request = body.request;
+    request.preferred_audio_language = current.user.audio_language.clone();
+    let decision = crate::playback::decide::decide(&info, &request)
+        .map_err(|message| ApiError::Rejected(StatusCode::UNPROCESSABLE_ENTITY, message))?;
+    let start = request
+        .start
+        .unwrap_or(0.0)
+        .clamp(0.0, info.duration.unwrap_or(f64::MAX).max(0.0));
+    // Negative ids keep download sessions apart from library files.
+    let session = state
+        .transcoder
+        .start(current.user.id, -id, &input, &decision, start)
+        .await
+        .map_err(crate::api::stream::starting)?;
+    Ok(Json(crate::api::stream::session_response(
+        &session, decision, &info, start,
+    )))
+}
+
 /// Pauses a download.
 #[utoipa::path(operation_id = "pause_download", post, path = "/downloads/{id}/pause", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id")),

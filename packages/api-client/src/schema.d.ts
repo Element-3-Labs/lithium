@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A download's files, once the engine knows them. */
+        get: operations["list_download_files"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/import": {
         parameters: {
             query?: never;
@@ -135,6 +152,23 @@ export interface paths {
         put?: never;
         /** Pauses a download. */
         post: operations["pause_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Plays a download's video while it downloads: the pieces at the playback position come first. */
+        post: operations["play_download"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1457,6 +1491,10 @@ export interface components {
              */
             wanted_id?: number | null;
         };
+        DownloadPlayback: components["schemas"]["PlaybackRequest"] & {
+            /** @description Index from `GET /downloads/{id}/files`; the largest video when absent. */
+            file?: number | null;
+        };
         /** @description Download settings with their defaults. */
         DownloadSettings: {
             /** @description File name for imported episodes: {show} {season} {episode} {episode_title} {quality}. */
@@ -2145,6 +2183,16 @@ export interface components {
             error?: string | null;
             ok: boolean;
         };
+        /** @description A file inside a download. */
+        TorrentFile: {
+            index: number;
+            /** @description Path inside the torrent. */
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** @description A video the player can be given (samples excluded). */
+            video: boolean;
+        };
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
@@ -2601,6 +2649,45 @@ export interface operations {
             };
         };
     };
+    list_download_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorrentFile"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Still looking for peers */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     import_download: {
         parameters: {
             query?: never;
@@ -2659,6 +2746,76 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    play_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DownloadPlayback"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            /** @description No video in this download */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Still looking for peers */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This device cannot play the file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The start of the file hasn't arrived yet, or FFmpeg is missing */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

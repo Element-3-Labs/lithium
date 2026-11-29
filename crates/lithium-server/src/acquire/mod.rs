@@ -6,4 +6,5 @@ pub mod indexer;
 pub mod monitor;
 pub mod quality;
 pub mod release;
+pub mod streaming;
 pub mod torrents;
