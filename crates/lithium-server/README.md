@@ -39,6 +39,7 @@ Every setting is optional. Sources, from lowest to highest precedence:
 | `ui_dir` | `LITHIUM_UI_DIR` | `--ui-dir` | none (web UI disabled) |
 | `log` | `LITHIUM_LOG` | `--log` | `info` (an [env-filter](https://docs.rs/tracing-subscriber/latest/tracing_subscriber/filter/struct.EnvFilter.html) string) |
 | `log_format` | `LITHIUM_LOG_FORMAT` | `--log-format` | `pretty` (or `json`) |
+| `ffprobe` | `LITHIUM_FFPROBE` | `--ffprobe` | `ffprobe` (found on `PATH`) |
 | — | `LITHIUM_CONFIG` | `--config` | `<data dir>/lithium.toml` |
 
 Example `lithium.toml`:
@@ -133,6 +134,13 @@ The key is write-only: reads return only `tmdb_api_key_set`. Until a key is set,
 - **Images:** posters and backdrops are downloaded once into `<data dir>/images/`. `poster_url` and `backdrop_url` accept `?width=N`, which returns a JPEG resized to the next of 160, 320, 480, 640, 960, 1280 or 1920 pixels (cached on disk).
 - **Network and privacy:** requests go to api.themoviedb.org, image.tmdb.org, api.tvmaze.com, static.tvmaze.com, musicbrainz.org and coverartarchive.org. They contain only titles, years and provider ids, never user data. MusicBrainz is limited to 1 request per second and TVmaze to 2.
 
+## Playback
+
+- **Direct play:** `GET /api/v1/files/{id}/stream` serves the original file with HTTP range requests (seeking), `HEAD` and caching headers. File ids are in `GET /api/v1/items/{id}` → `files`. Browsers use the session cookie; apps send the bearer token.
+- **Media info:** `GET /api/v1/files/{id}/info` returns container, duration, bitrate and video/audio/subtitle streams (codecs, resolution, HDR, languages), so a client can tell whether it can play the file as is. The info is read with `ffprobe` on first request and cached. Install FFmpeg, or point to it with `ffprobe` (file), `LITHIUM_FFPROBE` or `--ffprobe`. Without it, this endpoint returns `503`; streaming still works.
+- **Progress:** players report `PUT /api/v1/items/{id}/progress` with `{"position": 1200, "duration": 6000}` (seconds). Past 90% the item is marked watched. `PUT` / `DELETE /api/v1/items/{id}/watched` marks an item, or a whole show, season, artist or album, watched or unwatched.
+- **State in responses:** items include the signed-in user's `position`, `watched`, `play_count`, `last_played_at`, and `unwatched_count` for parents. `GET /api/v1/me/continue` lists started, unfinished items.
+
 ## Endpoints
 
 | Path | Description |
@@ -149,6 +157,8 @@ The key is write-only: reads return only `tmdb_api_key_set`. Until a key is set,
 | `GET /api/v1/items/{id}/images/{poster,backdrop}?width=` | Artwork, optionally resized. |
 | `POST /api/v1/items/{id}/metadata/refresh`, `PUT .../metadata/match` | Look up again, or match to a provider id (admins). |
 | `GET, PUT /api/v1/settings/metadata` | TMDB key (write-only) and metadata language (admins). |
+| `GET /api/v1/files/{id}/stream`, `/api/v1/files/{id}/info` | Direct play with range requests; media information. |
+| `PUT /api/v1/items/{id}/progress`, `PUT, DELETE /api/v1/items/{id}/watched`, `GET /api/v1/me/continue` | Per-user playback state. |
 | `GET /api/v1/filesystem?path=` | Subfolders of a server path, for picking library folders (admins). |
 | `GET /api/v1/events` | WebSocket event stream. The first message is `hello`; later messages are `{"type", "data"}`. |
 | any other path | The web UI build from `ui_dir`, with single-page-app fallback. |
