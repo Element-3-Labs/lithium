@@ -153,3 +153,32 @@ fn operation_ids_are_unique_and_query_params_are_in_query() {
         }
     }
 }
+
+#[test]
+fn every_schema_reference_resolves() {
+    fn refs(value: &serde_json::Value, out: &mut Vec<String>) {
+        match value {
+            serde_json::Value::Object(map) => {
+                for (key, v) in map {
+                    match (key.as_str(), v.as_str()) {
+                        ("$ref", Some(r)) => out.push(r.to_owned()),
+                        _ => refs(v, out),
+                    }
+                }
+            }
+            serde_json::Value::Array(items) => items.iter().for_each(|v| refs(v, out)),
+            _ => {}
+        }
+    }
+    let doc: serde_json::Value =
+        serde_json::from_str(&lithium_server::api::openapi_document()).unwrap();
+    let mut all = Vec::new();
+    refs(&doc, &mut all);
+    let schemas = &doc["components"]["schemas"];
+    for reference in all {
+        let name = reference
+            .strip_prefix("#/components/schemas/")
+            .unwrap_or(&reference);
+        assert!(schemas.get(name).is_some(), "unresolved {reference}");
+    }
+}

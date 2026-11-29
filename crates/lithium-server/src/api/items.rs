@@ -354,6 +354,7 @@ fn matchable(kind: ItemKind) -> Result<(), ApiError> {
 #[into_params(parameter_in = Query)]
 pub struct RefreshQuery {
     /// `missing` (default): fill in what's absent. `replace`: fetch everything again.
+    #[param(inline)]
     pub mode: Option<metadata::RefreshMode>,
 }
 

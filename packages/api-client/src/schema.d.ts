@@ -272,7 +272,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Re-runs metadata matching for an item (and a show's seasons and episodes). */
+        /** Refreshes an item's metadata (and a show's seasons and episodes), keeping its match. */
         post: operations["refresh_item_metadata"];
         delete?: never;
         options?: never;
@@ -423,6 +423,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/metadata/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refreshes the metadata of a whole library, keeping matches. */
+        post: operations["refresh_library_metadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/scan": {
         parameters: {
             query?: never;
@@ -562,6 +579,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/metadata/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refreshes the metadata of every library, keeping matches. */
+        post: operations["refresh_all_metadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -571,6 +605,40 @@ export interface paths {
         };
         /** The OpenAPI 3.1 document describing this API. */
         get: operations["openapi_json"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person and the titles they appear in, within the libraries you can see. */
+        get: operations["get_person"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/people/{id}/photo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A person's photo, downloaded from the provider the first time it's asked for. */
+        get: operations["get_person_photo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -915,6 +983,18 @@ export interface components {
             role?: null | components["schemas"]["Role"];
             username: string;
         };
+        /** @description A person credited on an item. */
+        CreditEntry: {
+            /** @description Character played (actors); empty otherwise. */
+            character: string;
+            name: string;
+            /** Format: int64 */
+            person_id: number;
+            photo_url?: string | null;
+            role: components["schemas"]["CreditRole"];
+        };
+        /** @enum {string} */
+        CreditRole: "actor" | "director" | "writer" | "creator";
         Device: {
             created_at: string;
             /** @description True for the session making this request. */
@@ -1048,6 +1128,8 @@ export interface components {
             year?: number | null;
         };
         ItemDetail: components["schemas"]["Item"] & {
+            /** @description Actors in billing order, then creators, directors and writers. */
+            credits: components["schemas"]["CreditEntry"][];
             files: components["schemas"]["MediaFile"][];
         };
         /** @enum {string} */
@@ -1101,6 +1183,11 @@ export interface components {
              * @description Items whose metadata is still pending or failed.
              */
             metadata_pending: number;
+            /**
+             * Format: int64
+             * @description Items still queued by a metadata refresh.
+             */
+            metadata_refreshing: number;
             /** @description Up to eight top-level items for card artwork: items with posters first, newest matches first. */
             samples: components["schemas"]["LibrarySample"][];
             /**
@@ -1170,6 +1257,23 @@ export interface components {
             background: string;
             /** @description Black or white, whichever reads better on `accent`. */
             text: string;
+        };
+        Person: {
+            /** @description Titles crediting the person that you can see, newest first. */
+            credits: components["schemas"]["PersonCredit"][];
+            /** Format: int64 */
+            id: number;
+            name: string;
+            photo_url?: string | null;
+        };
+        PersonCredit: {
+            item: components["schemas"]["Item"];
+            roles: components["schemas"]["PersonRole"][];
+        };
+        PersonRole: {
+            /** @description Character played (actors); empty otherwise. */
+            character: string;
+            role: components["schemas"]["CreditRole"];
         };
         PlaybackRequest: {
             /**
@@ -1259,6 +1363,11 @@ export interface components {
              * @description Playback position in seconds.
              */
             position: number;
+        };
+        /** @description How many items a refresh queued. */
+        Queued: {
+            /** Format: int64 */
+            items: number;
         };
         RemovePin: {
             password: string;
@@ -2079,7 +2188,10 @@ export interface operations {
     };
     refresh_item_metadata: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description `missing` (default): fill in what's absent. `replace`: fetch everything again. */
+                mode?: "missing" | "replace";
+            };
             header?: never;
             path: {
                 /** @description Item id */
@@ -2089,12 +2201,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Refresh started */
+            /** @description Refresh queued */
             202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["Queued"];
+                };
             };
             400: {
                 headers: {
@@ -2722,6 +2836,48 @@ export interface operations {
             };
         };
     };
+    refresh_library_metadata: {
+        parameters: {
+            query?: {
+                /** @description `missing` (default): fill in what's absent. `replace`: fetch everything again. */
+                mode?: "missing" | "replace";
+            };
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queued"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     scan_library: {
         parameters: {
             query?: never;
@@ -3052,6 +3208,37 @@ export interface operations {
             };
         };
     };
+    refresh_all_metadata: {
+        parameters: {
+            query?: {
+                /** @description `missing` (default): fill in what's absent. `replace`: fetch everything again. */
+                mode?: "missing" | "replace";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refresh queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Queued"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     openapi_json: {
         parameters: {
             query?: never;
@@ -3068,6 +3255,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Person id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Person"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_person_photo: {
+        parameters: {
+            query?: {
+                /** @description Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920. */
+                width?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Person id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Photo (JPEG when resized) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
