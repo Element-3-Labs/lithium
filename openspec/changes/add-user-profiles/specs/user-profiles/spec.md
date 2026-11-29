@@ -67,3 +67,10 @@ A non-switchable target or a wrong PIN SHALL respond `401` and leave the caller 
 #### Scenario: No PIN, no switching
 - **WHEN** a device tries to switch to an account without a PIN
 - **THEN** the server responds `401`
+
+### Requirement: Library access per person
+Admins SHALL be able to read and replace the libraries a `user` account can see with `GET` and `PUT /api/v1/users/{id}/libraries` (`library_ids`). Owners and admins see every library, so setting theirs SHALL respond `400`. Unknown library ids SHALL respond `400`. Users SHALL get `403`.
+
+#### Scenario: Grant from the person
+- **WHEN** the owner sets Sam's libraries to Movies and Music
+- **THEN** Sam's library list contains exactly Movies and Music

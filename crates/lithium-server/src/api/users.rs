@@ -7,7 +7,7 @@ use serde::Deserialize;
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::api::me::remote_has_no_password;
+use crate::api::me::{ProfileFields, apply_profile, remote_has_no_password};
 use crate::api::session::is_unique_violation;
 use crate::auth::{self, CurrentUser, NOW, Role, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
@@ -28,6 +28,8 @@ pub struct UpdateUser {
     pub role: Option<Role>,
     /// New password; signs the account out everywhere. Not for remote accounts.
     pub password: Option<String>,
+    #[serde(flatten)]
+    pub profile: ProfileFields,
 }
 
 async fn find(state: &AppState, id: i64) -> Result<User, ApiError> {
@@ -128,7 +130,7 @@ pub async fn get(
     Ok(Json(find(&state, id).await?))
 }
 
-/// Updates an account's display name, role or password.
+/// Updates an account's display name, role, password or profile details.
 #[utoipa::path(
     operation_id = "update_user",
     patch,
@@ -184,6 +186,7 @@ pub async fn update(
     };
 
     let mut tx = state.db.begin().await?;
+    apply_profile(&mut tx, &target, body.profile).await?;
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash)

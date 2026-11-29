@@ -24,6 +24,7 @@ Implements part of PRD **FR-15** (per-user language preferences, optional profil
   - A user can set a 4 to 8 digit PIN (with their password).
   - On a signed-in device, `/profiles` lists accounts that can be switched to: accounts with a PIN.
   - Switching checks the PIN and replaces the device's session.
+- **Roles stay as they are:** owner, admin (manages the server) and user (sees the libraries an admin grants). Admins can now manage a person's library access from the person, not only from each library.
 - **Web UI:**
   - Settings → Account gains photo, email, languages and PIN.
   - Avatars appear in the navigation and on Users.

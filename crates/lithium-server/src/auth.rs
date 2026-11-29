@@ -45,7 +45,20 @@ pub enum UserKind {
     Remote,
 }
 
-/// An account as returned by the API.
+/// Which subtitles the player shows when a file opens.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum SubtitleMode {
+    /// No subtitles.
+    Off,
+    /// Only forced subtitles (foreign dialogue, signs).
+    Forced,
+    /// Always, in `subtitle_language` when available.
+    Always,
+}
+
+/// An account as returned by the API (to the account itself and admins).
 #[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct User {
     pub id: i64,
@@ -63,10 +76,28 @@ pub struct User {
     pub advanced: bool,
     /// UI preference: the setup checklist was hidden.
     pub setup_dismissed: bool,
+    /// Optional contact email (not used to send mail yet).
+    pub email: Option<String>,
+    /// Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default.
+    pub audio_language: Option<String>,
+    pub subtitle_mode: SubtitleMode,
+    /// Preferred subtitle language (ISO 639-2) for `subtitle_mode` `always`.
+    pub subtitle_language: Option<String>,
+    /// Whether a PIN is set for switching to this profile on shared devices.
+    pub has_pin: bool,
+    /// Profile photo URL; it changes whenever the photo does. Null without a photo.
+    pub avatar_url: Option<String>,
 }
 
-pub const USER_COLUMNS: &str =
-    "id, uid, kind, home_name, username, display_name, role, created_at, advanced, setup_dismissed";
+/// Columns of [`User`], qualified and aliased so they work in `RETURNING` and in joins.
+pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS kind,
+    users.home_name AS home_name, users.username AS username, users.display_name AS display_name,
+    users.role AS role, users.created_at AS created_at, users.advanced AS advanced,
+    users.setup_dismissed AS setup_dismissed, users.email AS email,
+    users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
+    users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
+    (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
+     FROM user_avatars a WHERE a.user_id = users.id) AS avatar_url";
 
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]
@@ -131,6 +162,42 @@ pub fn validate_display_name(display_name: &str) -> Result<String, ApiError> {
         Err(ApiError::BadRequest(
             "display_name must be 1 to 100 characters".into(),
         ))
+    }
+}
+
+/// An email to store: `None` clears it. At most 254 characters, one `@`, no spaces, a dot
+/// in the domain.
+pub fn validate_email(email: &str) -> Result<Option<String>, ApiError> {
+    let email = email.trim();
+    if email.is_empty() {
+        return Ok(None);
+    }
+    let valid = email.len() <= 254
+        && !email.chars().any(char::is_whitespace)
+        && email.split_once('@').is_some_and(|(local, domain)| {
+            !local.is_empty()
+                && !domain.contains('@')
+                && domain.split('.').count() >= 2
+                && domain.split('.').all(|part| !part.is_empty())
+        });
+    if valid {
+        Ok(Some(email.to_owned()))
+    } else {
+        Err(ApiError::BadRequest(
+            "email must look like name@example.com".into(),
+        ))
+    }
+}
+
+/// An ISO 639-2 language code to store (three lowercase letters); `None` clears it.
+pub fn validate_language(code: &str) -> Result<Option<String>, ApiError> {
+    let code = code.trim().to_ascii_lowercase();
+    match code.len() {
+        0 => Ok(None),
+        3 if code.chars().all(|c| c.is_ascii_lowercase()) => Ok(Some(code)),
+        _ => Err(ApiError::BadRequest(
+            "languages are three-letter ISO 639-2 codes, like eng or fre".into(),
+        )),
     }
 }
 
@@ -225,14 +292,13 @@ pub async fn resolve_session(
     db: &SqlitePool,
     token: &str,
 ) -> Result<Option<CurrentUser>, ApiError> {
-    let row: Option<SessionRow> = sqlx::query_as(
+    let row: Option<SessionRow> = sqlx::query_as(&format!(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
-                u.id, u.uid, u.kind, u.home_name, u.username, u.display_name, u.role,
-                u.created_at, u.advanced, u.setup_dismissed
-         FROM sessions s JOIN users u ON u.id = s.user_id
-         WHERE s.token_hash = ?",
-    )
+                {USER_COLUMNS}
+         FROM sessions s JOIN users ON users.id = s.user_id
+         WHERE s.token_hash = ?"
+    ))
     .bind(token_hash(token))
     .fetch_optional(db)
     .await?;
@@ -363,6 +429,32 @@ mod tests {
         }
         for bad in ["", "al ice", "émile", "a/b", &"x".repeat(65)] {
             assert!(validate_username(bad).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn email_and_language_rules() {
+        assert_eq!(validate_email("  ").unwrap(), None);
+        assert_eq!(
+            validate_email(" a@b.ch ").unwrap().as_deref(),
+            Some("a@b.ch")
+        );
+        for bad in [
+            "a",
+            "a@b",
+            "@b.ch",
+            "a@@b.ch",
+            "a b@c.ch",
+            "a@b..ch",
+            "a@.ch",
+            &format!("{}@b.ch", "x".repeat(250)),
+        ] {
+            assert!(validate_email(bad).is_err(), "{bad}");
+        }
+        assert_eq!(validate_language("").unwrap(), None);
+        assert_eq!(validate_language("FRE").unwrap().as_deref(), Some("fre"));
+        for bad in ["fr", "fren", "f1e"] {
+            assert!(validate_language(bad).is_err(), "{bad}");
         }
     }
 

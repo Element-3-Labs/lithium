@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::{self, CurrentUser, USER_COLUMNS, User, UserKind};
+use crate::api::session::is_unique_violation;
+use crate::auth::{self, CurrentUser, SubtitleMode, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -17,6 +18,75 @@ pub struct UpdateMe {
     pub advanced: Option<bool>,
     /// Hide the setup checklist.
     pub setup_dismissed: Option<bool>,
+    #[serde(flatten)]
+    pub profile: ProfileFields,
+}
+
+/// Profile details editable by the account itself and by admins.
+/// Omitted fields keep their value; an empty string clears one.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+pub struct ProfileFields {
+    /// Contact email, unique on this server. Not for accounts from another server.
+    pub email: Option<String>,
+    /// Preferred audio language, ISO 639-2 (e.g. `fre`).
+    pub audio_language: Option<String>,
+    pub subtitle_mode: Option<SubtitleMode>,
+    /// Preferred subtitle language, ISO 639-2.
+    pub subtitle_language: Option<String>,
+}
+
+/// Validates and stores `fields` for `user` (inside the caller's transaction).
+pub(crate) async fn apply_profile(
+    conn: &mut sqlx::SqliteConnection,
+    user: &User,
+    fields: ProfileFields,
+) -> Result<(), ApiError> {
+    let email = fields
+        .email
+        .as_deref()
+        .map(auth::validate_email)
+        .transpose()?;
+    if user.kind == UserKind::Remote && matches!(email, Some(Some(_))) {
+        return Err(ApiError::BadRequest(
+            "accounts from another server have no email here".into(),
+        ));
+    }
+    let audio = fields
+        .audio_language
+        .as_deref()
+        .map(auth::validate_language)
+        .transpose()?;
+    let subtitles = fields
+        .subtitle_language
+        .as_deref()
+        .map(auth::validate_language)
+        .transpose()?;
+    sqlx::query(
+        "UPDATE users SET
+            email = CASE WHEN ?1 THEN ?2 ELSE email END,
+            audio_language = CASE WHEN ?3 THEN ?4 ELSE audio_language END,
+            subtitle_mode = coalesce(?5, subtitle_mode),
+            subtitle_language = CASE WHEN ?6 THEN ?7 ELSE subtitle_language END
+         WHERE id = ?8",
+    )
+    .bind(email.is_some())
+    .bind(email.flatten())
+    .bind(audio.is_some())
+    .bind(audio.flatten())
+    .bind(fields.subtitle_mode)
+    .bind(subtitles.is_some())
+    .bind(subtitles.flatten())
+    .bind(user.id)
+    .execute(conn)
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            ApiError::Conflict("another account already uses this email".into())
+        } else {
+            e.into()
+        }
+    })?;
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -41,13 +111,17 @@ pub async fn get_me(current: CurrentUser) -> Json<User> {
     Json(current.user)
 }
 
-/// Updates the signed-in user's display name and UI preferences.
+/// Updates the signed-in user's name, profile details and UI preferences.
 #[utoipa::path(
     patch,
     path = "/me",
     tag = "me",
     request_body = UpdateMe,
-    responses((status = 200, body = User), (status = 400, body = crate::error::Problem))
+    responses(
+        (status = 200, body = User),
+        (status = 400, body = crate::error::Problem),
+        (status = 409, description = "Email used by another account", body = crate::error::Problem),
+    )
 )]
 pub async fn update_me(
     State(state): State<AppState>,
@@ -59,6 +133,8 @@ pub async fn update_me(
         .as_deref()
         .map(auth::validate_display_name)
         .transpose()?;
+    let mut tx = state.db.begin().await?;
+    apply_profile(&mut tx, &current.user, body.profile).await?;
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), advanced = coalesce(?, advanced),
                           setup_dismissed = coalesce(?, setup_dismissed)
@@ -68,8 +144,9 @@ pub async fn update_me(
     .bind(body.advanced)
     .bind(body.setup_dismissed)
     .bind(current.user.id)
-    .fetch_one(&state.db)
+    .fetch_one(&mut *tx)
     .await?;
+    tx.commit().await?;
     Ok(Json(user))
 }
 

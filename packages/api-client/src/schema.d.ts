@@ -419,7 +419,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Updates the signed-in user's display name and UI preferences. */
+        /** Updates the signed-in user's name, profile details and UI preferences. */
         patch: operations["update_me"];
         trace?: never;
     };
@@ -697,7 +697,7 @@ export interface paths {
         delete: operations["delete_user"];
         options?: never;
         head?: never;
-        /** Updates an account's display name, role or password. */
+        /** Updates an account's display name, role, password or profile details. */
         patch: operations["update_user"];
         trace?: never;
     };
@@ -1067,6 +1067,19 @@ export interface components {
             title: string;
             type: string;
         };
+        /**
+         * @description Profile details editable by the account itself and by admins.
+         *     Omitted fields keep their value; an empty string clears one.
+         */
+        ProfileFields: {
+            /** @description Preferred audio language, ISO 639-2 (e.g. `fre`). */
+            audio_language?: string | null;
+            /** @description Contact email, unique on this server. Not for accounts from another server. */
+            email?: string | null;
+            /** @description Preferred subtitle language, ISO 639-2. */
+            subtitle_language?: string | null;
+            subtitle_mode?: null | components["schemas"]["SubtitleMode"];
+        };
         Progress: {
             /**
              * Format: double
@@ -1130,6 +1143,11 @@ export interface components {
         };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        /**
+         * @description Which subtitles the player shows when a file opens.
+         * @enum {string}
+         */
+        SubtitleMode: "off" | "forced" | "always";
         SubtitleStream: {
             codec: string;
             default: boolean;
@@ -1160,7 +1178,7 @@ export interface components {
             folders?: string[] | null;
             name?: string | null;
         };
-        UpdateMe: {
+        UpdateMe: components["schemas"]["ProfileFields"] & {
             /** @description Show paths, ids and expert settings in the UI. */
             advanced?: boolean | null;
             display_name?: string | null;
@@ -1177,19 +1195,27 @@ export interface components {
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
         };
-        UpdateUser: {
+        UpdateUser: components["schemas"]["ProfileFields"] & {
             display_name?: string | null;
             /** @description New password; signs the account out everywhere. Not for remote accounts. */
             password?: string | null;
             role?: null | components["schemas"]["Role"];
         };
-        /** @description An account as returned by the API. */
+        /** @description An account as returned by the API (to the account itself and admins). */
         User: {
             /** @description UI preference: show paths, ids and expert settings. */
             advanced: boolean;
+            /** @description Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default. */
+            audio_language?: string | null;
+            /** @description Profile photo URL; it changes whenever the photo does. Null without a photo. */
+            avatar_url?: string | null;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
+            /** @description Optional contact email (not used to send mail yet). */
+            email?: string | null;
+            /** @description Whether a PIN is set for switching to this profile on shared devices. */
+            has_pin: boolean;
             /** @description Remote accounts: the name of the person's home server. */
             home_name?: string | null;
             /** Format: int64 */
@@ -1198,6 +1224,9 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
+            /** @description Preferred subtitle language (ISO 639-2) for `subtitle_mode` `always`. */
+            subtitle_language?: string | null;
+            subtitle_mode: components["schemas"]["SubtitleMode"];
             /** @description Global id of the person (UUID), the same on every server they use. */
             uid: string;
             username: string;
@@ -2398,6 +2427,15 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Email used by another account */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
