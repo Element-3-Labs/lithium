@@ -30,6 +30,16 @@ const subtitle = ref<number | null>(null)
 const quality = ref<number | null>(null)
 const audioOnly = computed(() => props.item?.kind === 'track')
 const title = computed(() => props.item?.title ?? props.download?.title ?? '')
+/** Subtitle search works on library files. */
+const canFind = computed(() => props.fileId != null && !props.download)
+const finding = ref(false)
+
+/** A subtitle was downloaded: restart where we are and show it. */
+async function subtitleAdded(language: string) {
+  await open(position.value)
+  const added = session.value?.subtitle_tracks.filter((t) => t.external && sameLanguage(t.language, language)).at(-1)
+  if (added) chooseSubtitle(added.index)
+}
 const duration = computed(() => session.value?.duration ?? 0)
 const offset = computed(() => (session.value?.method === 'direct' ? 0 : (session.value?.start ?? 0)))
 const textSubtitle = computed(() => session.value?.subtitle_tracks.find((t) => t.index === subtitle.value && !t.image) ?? null)
@@ -325,16 +335,20 @@ onBeforeUnmount(() => {
           </DropdownMenuContent>
         </DropdownMenu>
 
-        <DropdownMenu v-if="session && session.subtitle_tracks.length">
+        <DropdownMenu v-if="session && (session.subtitle_tracks.length || canFind)">
           <DropdownMenuTrigger as-child><Button variant="ghost" size="icon-lg" aria-label="Subtitles"><Captions /></Button></DropdownMenuTrigger>
           <DropdownMenuContent align="end" side="top" class="w-72">
             <DropdownMenuLabel>Subtitles</DropdownMenuLabel>
             <DropdownMenuRadioGroup :model-value="String(subtitle)">
               <DropdownMenuRadioItem value="null" @select="chooseSubtitle(null)">Off</DropdownMenuRadioItem>
               <DropdownMenuRadioItem v-for="track in session.subtitle_tracks" :key="track.index" :value="String(track.index)" @select="chooseSubtitle(track.index)">
-                {{ trackLabel(track, `Track ${track.index}`) }}<span v-if="track.forced" class="text-xs text-muted-foreground">&nbsp;· forced</span>
+                {{ track.external ? (languageName(track.language) ?? track.title) : trackLabel(track, `Track ${track.index}`) }}<span v-if="track.forced" class="text-xs text-muted-foreground">&nbsp;· forced</span>
               </DropdownMenuRadioItem>
             </DropdownMenuRadioGroup>
+            <template v-if="canFind">
+              <DropdownMenuSeparator />
+              <DropdownMenuItem @select="finding = true">Find subtitles…</DropdownMenuItem>
+            </template>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -352,6 +366,7 @@ onBeforeUnmount(() => {
         <Button v-if="!audioOnly" variant="ghost" size="icon-lg" aria-label="Full screen" @click="fullscreen"><Maximize /></Button>
       </div>
     </div>
+    <SubtitleSearch v-if="canFind && fileId != null" v-model:open="finding" :file-id="fileId" @added="subtitleAdded" />
   </div>
 </template>
 

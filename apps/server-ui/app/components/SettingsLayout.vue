@@ -12,6 +12,7 @@ const sections = computed(() => [
         { to: '/settings/indexers', label: 'Indexers' },
         { to: '/settings/quality', label: 'Quality' },
         { to: '/settings/downloads', label: 'Downloads' },
+        { to: '/settings/subtitles', label: 'Subtitles' },
       ]
     : []),
 ])

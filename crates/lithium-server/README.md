@@ -216,6 +216,20 @@ Lithium has a built-in torrent client (librqbit). Usenet releases are refused un
   - when to stop sharing: a share ratio (default 1.0) and/or a number of minutes (0 means no limit);
   - Advanced: the listening port (default 6881) and a network interface to bind to, for a VPN. If that interface is missing, the client stops rather than using another connection.
 
+## Subtitles
+
+- **Subtitle files next to a video** (`Movie (2010).fr.forced.srt`, `Movie (2010) - English SDH.srt`) are offered as tracks in the player.
+  - The language, "forced" and "SDH" are read from the name.
+  - Lithium only reads these files.
+- **OpenSubtitles.** With an API key (Settings → Subtitles, or `PUT /api/v1/settings/subtitles`), the player's "Find subtitles…" searches by:
+  1. the file's OpenSubtitles hash (results made for that exact file come first);
+  2. then the movie's or episode's ids;
+  3. then the title.
+
+  `GET /api/v1/files/{id}/subtitles/search?language=fre` searches and `POST /api/v1/files/{id}/subtitles` downloads. An OpenSubtitles account is optional and raises the daily download quota. The key and password are write-only.
+- **Storage.** Downloaded subtitles are stored in `<data dir>/subtitles/`, never next to your media. `DELETE /api/v1/files/{id}/subtitles/{subtitle}` removes one.
+- **Automatic languages.** For the languages you choose (none by default), Lithium downloads the best match after each import when the file lacks them. Only matches made for that file or title are taken.
+
 ## Content ratings
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.
