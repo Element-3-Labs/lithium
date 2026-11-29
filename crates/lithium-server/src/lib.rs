@@ -6,6 +6,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod events;
+pub mod library;
 mod ui;
 
 use std::future::Future;
@@ -36,6 +37,7 @@ pub struct AppState {
     pub identity: Arc<db::Identity>,
     pub events: events::EventBus,
     pub throttle: auth::LoginThrottle,
+    pub scanner: Arc<library::scan::Scanner>,
 }
 
 impl AppState {
@@ -45,10 +47,12 @@ impl AppState {
             .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db).await?);
+        let events = events::EventBus::default();
         Ok(Self {
+            scanner: library::scan::Scanner::new(db.clone(), events.clone()),
             db,
             identity,
-            events: events::EventBus::default(),
+            events,
             throttle: auth::LoginThrottle::default(),
         })
     }
@@ -86,6 +90,11 @@ pub async fn run_until(
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
     let state = AppState::open(&config.data_dir).await?;
+    state
+        .scanner
+        .start()
+        .await
+        .context("cannot start library scanner")?;
 
     let addr = (config.host, config.port);
     let listener = TcpListener::bind(addr)

@@ -1,0 +1,197 @@
+//! Libraries: folders of media indexed into items.
+
+pub mod parse;
+pub mod scan;
+
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::auth::{CurrentUser, Role};
+use crate::error::ApiError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum LibraryKind {
+    Movies,
+    Shows,
+    Music,
+    Other,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum ItemKind {
+    Movie,
+    Show,
+    Season,
+    Episode,
+    Artist,
+    Album,
+    Track,
+    Video,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Library {
+    pub id: i64,
+    pub name: String,
+    pub kind: LibraryKind,
+    /// Absolute folder paths on the server.
+    pub folders: Vec<String>,
+    pub created_at: String,
+    /// True while a scan is running.
+    pub scanning: bool,
+    /// End of the last completed scan (ISO 8601, UTC).
+    pub last_scan_at: Option<String>,
+    /// Problem found by the last scan, e.g. an unavailable folder.
+    pub last_scan_error: Option<String>,
+}
+
+#[derive(sqlx::FromRow)]
+struct LibraryRow {
+    id: i64,
+    name: String,
+    kind: LibraryKind,
+    created_at: String,
+    last_scan_at: Option<String>,
+    last_scan_error: Option<String>,
+}
+
+const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error";
+
+async fn with_folders(state: &AppState, row: LibraryRow) -> Result<Library, ApiError> {
+    let folders =
+        sqlx::query_scalar("SELECT path FROM library_folders WHERE library_id = ? ORDER BY path")
+            .bind(row.id)
+            .fetch_all(&state.db)
+            .await?;
+    Ok(Library {
+        scanning: state.scanner.is_scanning(row.id),
+        id: row.id,
+        name: row.name,
+        kind: row.kind,
+        folders,
+        created_at: row.created_at,
+        last_scan_at: row.last_scan_at,
+        last_scan_error: row.last_scan_error,
+    })
+}
+
+pub fn is_admin(user: &CurrentUser) -> bool {
+    matches!(user.user.role, Role::Owner | Role::Admin)
+}
+
+/// The library if it exists and `user` may see it; `404` otherwise (hidden looks missing).
+pub async fn visible_library(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+) -> Result<Library, ApiError> {
+    let row: Option<LibraryRow> = sqlx::query_as(&format!(
+        "SELECT {LIBRARY_COLUMNS} FROM libraries l
+         WHERE id = ? AND (? OR EXISTS (
+             SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = ?))"
+    ))
+    .bind(id)
+    .bind(is_admin(user))
+    .bind(user.user.id)
+    .fetch_optional(&state.db)
+    .await?;
+    with_folders(state, row.ok_or(ApiError::NotFound)?).await
+}
+
+/// Every library `user` may see, by name.
+pub async fn visible_libraries(
+    state: &AppState,
+    user: &CurrentUser,
+) -> Result<Vec<Library>, ApiError> {
+    let rows: Vec<LibraryRow> = sqlx::query_as(&format!(
+        "SELECT {LIBRARY_COLUMNS} FROM libraries l
+         WHERE ? OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = ?)
+         ORDER BY name COLLATE NOCASE, id"
+    ))
+    .bind(is_admin(user))
+    .bind(user.user.id)
+    .fetch_all(&state.db)
+    .await?;
+    let mut libraries = Vec::with_capacity(rows.len());
+    for row in rows {
+        libraries.push(with_folders(state, row).await?);
+    }
+    Ok(libraries)
+}
+
+/// Checks each folder is an absolute, readable directory; trims trailing separators and duplicates.
+pub fn validate_folders(folders: &[String]) -> Result<Vec<String>, ApiError> {
+    if folders.is_empty() {
+        return Err(ApiError::BadRequest(
+            "folders must contain at least one folder".into(),
+        ));
+    }
+    let mut valid: Vec<String> = Vec::new();
+    for folder in folders {
+        let trimmed = folder.trim();
+        let trimmed = match trimmed.trim_end_matches(['/', '\\']) {
+            "" => trimmed,
+            t => t,
+        };
+        let path = Path::new(trimmed);
+        let readable = path.is_absolute() && path.is_dir() && std::fs::read_dir(path).is_ok();
+        if !readable {
+            return Err(ApiError::BadRequest(format!(
+                "folder {folder} must be an absolute path to an existing, readable directory"
+            )));
+        }
+        if !valid.iter().any(|v| v == trimmed) {
+            valid.push(trimmed.to_owned());
+        }
+    }
+    Ok(valid)
+}
+
+pub fn validate_name(name: &str) -> Result<String, ApiError> {
+    let trimmed = name.trim();
+    if (1..=100).contains(&trimmed.chars().count()) {
+        Ok(trimmed.to_owned())
+    } else {
+        Err(ApiError::BadRequest(
+            "name must be 1 to 100 characters".into(),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_validation() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().to_str().unwrap().to_owned();
+        let with_slash = format!("{path}/");
+        assert_eq!(
+            validate_folders(&[with_slash, path.clone()]).unwrap(),
+            vec![path.clone()]
+        );
+
+        let file = dir.path().join("file.txt");
+        std::fs::write(&file, "").unwrap();
+        for bad in [file.to_str().unwrap(), "relative/path", "/does/not/exist"] {
+            let err = validate_folders(&[bad.to_owned()]).unwrap_err();
+            assert!(
+                matches!(&err, ApiError::BadRequest(d) if d.contains(bad)),
+                "{bad}"
+            );
+        }
+        assert!(validate_folders(&[]).is_err());
+        assert_eq!(
+            validate_folders(&["/".to_owned()]).unwrap(),
+            vec!["/".to_owned()]
+        );
+    }
+}

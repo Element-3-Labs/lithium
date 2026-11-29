@@ -47,6 +47,11 @@ impl EventBus {
         let _ = self.tx.send(message.into());
     }
 
+    /// A receiver of every event published from now on (serialized JSON messages).
+    pub fn subscribe(&self) -> broadcast::Receiver<Arc<str>> {
+        self.tx.subscribe()
+    }
+
     /// Closes every event connection (server shutdown).
     pub fn shutdown(&self) {
         self.shutdown.send_replace(true);

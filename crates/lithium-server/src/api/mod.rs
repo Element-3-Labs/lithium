@@ -1,6 +1,9 @@
 //! The versioned HTTP API under `/api/v1`.
 
+mod filesystem;
 mod health;
+mod items;
+mod libraries;
 mod me;
 pub(crate) mod session;
 mod users;
@@ -32,6 +35,8 @@ pub const PREFIX: &str = "/api/v1";
         (name = "auth", description = "First-run setup, sign-in and sign-out"),
         (name = "me", description = "The signed-in user"),
         (name = "users", description = "Account management (owner and admins)"),
+        (name = "libraries", description = "Libraries, folders, access and scans"),
+        (name = "items", description = "Browsing library contents"),
     )
 )]
 struct ApiDoc;
@@ -78,6 +83,18 @@ pub fn router(state: AppState) -> Router<AppState> {
         .routes(routes!(me::revoke_device))
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::get, users::update, users::delete))
+        .routes(routes!(libraries::list, libraries::create))
+        .routes(routes!(
+            libraries::get,
+            libraries::update,
+            libraries::delete
+        ))
+        .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::get_access, libraries::set_access))
+        .routes(routes!(items::list))
+        .routes(routes!(items::get))
+        .routes(routes!(items::children))
+        .routes(routes!(filesystem::list))
         .route_layer(middleware::from_fn_with_state(state, require_auth));
 
     let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
