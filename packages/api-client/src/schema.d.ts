@@ -85,7 +85,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Decides how to play a file on this client and starts a playback session. */
-        post: operations["start"];
+        post: operations["start_playback"];
         delete?: never;
         options?: never;
         head?: never;
@@ -466,7 +466,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Stops a playback session. */
-        delete: operations["stop"];
+        delete: operations["stop_playback"];
         options?: never;
         head?: never;
         patch?: never;
@@ -550,7 +550,7 @@ export interface paths {
             cookie?: never;
         };
         /** Video encoders in use and active playback sessions (admins). */
-        get: operations["status"];
+        get: operations["transcoding_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1173,7 +1173,7 @@ export interface operations {
             };
         };
     };
-    start: {
+    start_playback: {
         parameters: {
             query?: never;
             header?: never;
@@ -2144,7 +2144,7 @@ export interface operations {
             };
         };
     };
-    stop: {
+    stop_playback: {
         parameters: {
             query?: never;
             header?: never;
@@ -2373,7 +2373,7 @@ export interface operations {
             };
         };
     };
-    status: {
+    transcoding_status: {
         parameters: {
             query?: never;
             header?: never;

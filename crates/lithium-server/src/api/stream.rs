@@ -67,6 +67,7 @@ pub struct PlaybackSession {
 #[utoipa::path(
     post,
     path = "/files/{id}/playback",
+    operation_id = "start_playback",
     tag = "playback",
     params(("id" = i64, Path, description = "Media file id")),
     request_body = PlaybackRequest,
@@ -306,6 +307,7 @@ pub async fn subtitles(
 #[utoipa::path(
     delete,
     path = "/playback/{session}",
+    operation_id = "stop_playback",
     tag = "playback",
     security(()),
     params(("session" = String, Path, description = "Session id")),
@@ -329,7 +331,7 @@ pub struct TranscodingStatus {
 }
 
 /// Video encoders in use and active playback sessions (admins).
-#[utoipa::path(get, path = "/system/transcoding", tag = "playback", responses((status = 200, body = TranscodingStatus), (status = 403, body = crate::error::Problem)))]
+#[utoipa::path(get, path = "/system/transcoding", operation_id = "transcoding_status", tag = "playback", responses((status = 200, body = TranscodingStatus), (status = 403, body = crate::error::Problem)))]
 pub async fn status(
     State(state): State<AppState>,
     current: CurrentUser,
