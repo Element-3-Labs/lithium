@@ -5,7 +5,12 @@ const { isAdmin } = useSession()
 const sections = computed(() => [
   { to: '/settings', label: 'Account' },
   { to: '/settings/devices', label: 'Devices' },
-  ...(isAdmin.value ? [{ to: '/settings/metadata', label: 'Posters and info' }] : []),
+  ...(isAdmin.value
+    ? [
+        { to: '/settings/server', label: 'Server' },
+        { to: '/settings/metadata', label: 'Posters and info' },
+      ]
+    : []),
 ])
 </script>
 

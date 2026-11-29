@@ -98,3 +98,24 @@ describe('languageName', () => {
     expect(languageName('und')).toBeNull()
   })
 })
+
+import { expiresIn, inviteLink } from '~/utils/invite'
+
+describe('invites', () => {
+  it('a pending invite counts as inviting the household', () => {
+    const base = { libraries: 1, tmdbKeySet: true, accounts: 1 }
+    expect(nextStep(setupSteps(base))?.id).toBe('household')
+    expect(nextStep(setupSteps({ ...base, invites: 1 }))).toBeUndefined()
+  })
+  it('builds the join link on this server', () => {
+    expect(inviteLink('http://den.local:8730/', 'inv_a-b_c')).toBe('http://den.local:8730/join/inv_a-b_c')
+  })
+  it('says when an invite stops working', () => {
+    const now = Date.parse('2026-01-01T00:00:00Z')
+    expect(expiresIn('2026-01-08T00:00:00Z', now)).toBe('Expires in 7 days')
+    expect(expiresIn('2026-01-02T00:00:00Z', now)).toBe('Expires in 1 day')
+    expect(expiresIn('2026-01-01T05:30:00Z', now)).toBe('Expires in 5 h')
+    expect(expiresIn('2026-01-01T00:20:00Z', now)).toBe('Expires in less than an hour')
+    expect(expiresIn('2025-12-31T00:00:00Z', now)).toBe('Expired')
+  })
+})

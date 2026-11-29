@@ -18,7 +18,7 @@
 
 ## 5. Web UI
 
-- [ ] 5.1 Invite dialog and pending list on Users, `/join/[code]` page, setup checklist step, Settings → Server; Vitest for the link helper; e2e invites a household member
+- [x] 5.1 Invite dialog and pending list on Users, `/join/[code]` page, setup checklist step, Settings → Server; Vitest for the link helper; e2e invites a household member
 
 ## 6. Docs and checks
 

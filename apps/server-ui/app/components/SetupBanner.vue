@@ -7,19 +7,22 @@ const api = useApi()
 const dismissed = computed(() => user.value?.setup_dismissed ?? false)
 const tmdbKeySet = ref(true)
 const accounts = ref(2)
+const invites = ref(0)
 
 onMounted(async () => {
   if (!isAdmin.value || dismissed.value) return
-  const [settings, users] = await Promise.all([
+  const [settings, users, pending] = await Promise.all([
     unwrap(api.GET('/api/v1/settings/metadata')),
     unwrap(api.GET('/api/v1/users')),
+    unwrap(api.GET('/api/v1/invites')),
   ])
   tmdbKeySet.value = settings.tmdb_api_key_set
   accounts.value = users.length
+  invites.value = pending.length
 })
 
 const steps = computed(() =>
-  setupSteps({ libraries: libraries.value.length, tmdbKeySet: tmdbKeySet.value, accounts: accounts.value }),
+  setupSteps({ libraries: libraries.value.length, tmdbKeySet: tmdbKeySet.value, accounts: accounts.value, invites: invites.value }),
 )
 const next = computed(() => nextStep(steps.value))
 const action = computed(
@@ -28,7 +31,7 @@ const action = computed(
       owner: { label: 'Create account', to: '/setup' },
       library: { label: 'Add a library', to: '/libraries?add=1' },
       tmdb: { label: 'Add TMDB key', to: '/settings/metadata' },
-      household: { label: 'Add a person', to: '/users?add=1' },
+      household: { label: 'Invite someone', to: '/users?invite=1' },
     })[next.value?.id ?? 'owner'],
 )
 const done = computed(() => steps.value.filter((s) => s.done).length)
