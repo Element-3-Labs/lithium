@@ -539,3 +539,268 @@ async fn adding_is_checked_and_admin_only() {
     let response = call(&f.app, Method::GET, "/api/v1/wanted", Some(&user), None).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+impl Fixture {
+    fn folder(&self, kind: &str) -> std::path::PathBuf {
+        self._media.path().join(kind)
+    }
+
+    /// A finished download for `wanted` with `files` (relative path, content) in the downloads folder.
+    async fn finished(
+        &self,
+        wanted: &Value,
+        name: &str,
+        season: Option<i64>,
+        files: &[(&str, &str)],
+    ) -> i64 {
+        let root = self._data.path().join("downloads").join(name);
+        for (path, content) in files {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        sqlx::query_scalar(
+            "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, wanted_id, season)
+             VALUES (lower(hex(randomblob(20))), ?, 'magnet:', 'seeding', '2026-01-01', '2026-01-01', ?, ?) RETURNING id",
+        )
+        .bind(name)
+        .bind(wanted["id"].as_i64())
+        .bind(season)
+        .fetch_one(&self.state.db)
+        .await
+        .unwrap()
+    }
+
+    async fn import(&self, id: i64) -> Value {
+        lithium_server::acquire::import::import(&self.state, id)
+            .await
+            .unwrap();
+        let downloads = self.downloads().await;
+        downloads.into_iter().find(|d| d["id"] == id).unwrap()
+    }
+}
+
+/// Every file under `dir` with its content, to prove nothing else changed.
+fn snapshot(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        if path.is_dir() {
+            pending.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+        } else {
+            out.push((
+                path.strip_prefix(dir).unwrap().display().to_string(),
+                std::fs::read(&path).unwrap(),
+            ));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[tokio::test]
+async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+    let id = f
+        .finished(
+            &movie,
+            name,
+            None,
+            &[
+                (&format!("{name}.mkv"), "the movie, in 1080p"),
+                (&format!("{name}.en.srt"), "subtitles"),
+                ("Sample/sample.mkv", "sample"),
+            ],
+        )
+        .await;
+    let downloads = f._data.path().join("downloads");
+    let before = snapshot(&downloads);
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert!(download["imported_at"].is_string());
+    let folder = f.folder("movies").join("The Matrix (1999)");
+    assert_eq!(
+        std::fs::read_to_string(folder.join(format!("{name}.mkv"))).unwrap(),
+        "the movie, in 1080p"
+    );
+    assert!(folder.join(format!("{name}.en.srt")).exists());
+    assert!(!folder.join("sample.mkv").exists(), "samples are skipped");
+    assert_eq!(
+        snapshot(&downloads),
+        before,
+        "the seeding source is untouched"
+    );
+    let entry = f.wanted(&movie["id"]).await;
+    assert_eq!(entry["status"], "available", "{entry}");
+    assert_eq!(entry["quality"], "bluray-1080p");
+
+    // Renaming on, older versions replaced: the 1080p Lithium imported goes, the owner's own file stays.
+    let uri = format!("/api/v1/libraries/{}", f.movies);
+    let (status, library) = f
+        .send(
+            Method::PATCH,
+            &uri,
+            Some(json!({ "rename_imports": true, "replace_upgrades": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    assert_eq!(library["rename_imports"], true);
+    std::fs::write(folder.join("The.Matrix.1999.720p.HDTV.mkv"), "owner's copy").unwrap();
+    let better = "The.Matrix.1999.2160p.WEB-DL.x265-UHD";
+    let id = f
+        .finished(
+            &movie,
+            better,
+            None,
+            &[(&format!("{better}.mkv"), "the movie, in 4K")],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("The Matrix (1999) - WEB-DL 2160p.mkv")).unwrap(),
+        "the movie, in 4K"
+    );
+    assert!(
+        !folder.join(format!("{name}.mkv")).exists(),
+        "Lithium's older import was replaced"
+    );
+    assert!(
+        !folder.join(format!("{name}.en.srt")).exists(),
+        "with its subtitles"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("The.Matrix.1999.720p.HDTV.mkv")).unwrap(),
+        "owner's copy"
+    );
+}
+
+#[tokio::test]
+async fn packs_import_targeted_episodes_without_overwriting() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let season = f.folder("shows").join("Breaking Bad").join("Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::write(season.join("Breaking.Bad.S01E02.mkv"), "the owner's file").unwrap();
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01.720p",
+            Some(1),
+            &[
+                ("Breaking.Bad.S01E01.mkv", "one"),
+                ("Breaking.Bad.S01E02.mkv", "two"),
+                ("Breaking.Bad.S01E03.mkv", "three"),
+                ("Breaking.Bad.S02E01.mkv", "not in this season"),
+            ],
+        )
+        .await;
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E01.mkv")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E02.mkv")).unwrap(),
+        "the owner's file"
+    );
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E02 (2).mkv")).unwrap(),
+        "two"
+    );
+    assert!(
+        !f.folder("shows")
+            .join("Breaking Bad")
+            .join("Season 02")
+            .exists()
+    );
+    let entry = f.wanted(&show["id"]).await;
+    let statuses: Vec<&str> = entry["episodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        statuses,
+        ["available", "available", "available", "missing"],
+        "{entry}"
+    );
+}
+
+#[tokio::test]
+async fn failed_imports_report_and_retry() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let id = f
+        .finished(&movie, "The.Matrix.1999.1080p.WEB-DL", None, &[])
+        .await;
+    let download = f.import(id).await;
+    assert!(
+        download["import_error"]
+            .as_str()
+            .unwrap()
+            .contains("can't be found"),
+        "{download}"
+    );
+    // Not grabbed again while the owner can fix and retry the import.
+    assert_eq!(f.wanted(&movie["id"]).await["status"], "downloading");
+
+    let dir = f
+        ._data
+        .path()
+        .join("downloads")
+        .join("The.Matrix.1999.1080p.WEB-DL");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("The.Matrix.1999.1080p.WEB-DL.mkv"), "found").unwrap();
+    let (status, _) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/downloads/{id}/import"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    f.state.monitor.wait_idle().await;
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert!(download["imported_at"].is_string(), "{download}");
+
+    let manual = f
+        .send(
+            Method::POST,
+            "/api/v1/downloads",
+            Some(json!({ "link": format!("magnet:?xt=urn:btih:{}", "8".repeat(40)) })),
+        )
+        .await
+        .1;
+    let (status, _) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/downloads/{}/import", manual["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "only wanted downloads are imported"
+    );
+}

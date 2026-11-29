@@ -163,6 +163,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(indexers::search))
         .routes(routes!(downloads::list, downloads::add))
         .routes(routes!(downloads::remove))
+        .routes(routes!(downloads::import))
         .routes(routes!(downloads::pause))
         .routes(routes!(downloads::resume))
         .routes(routes!(downloads::get_settings, downloads::update_settings))

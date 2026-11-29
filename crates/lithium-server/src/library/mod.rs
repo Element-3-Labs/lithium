@@ -60,6 +60,10 @@ pub struct Library {
     pub write_nfo: bool,
     /// Quality profile used for this library's titles by default.
     pub quality_profile_id: Option<i64>,
+    /// Name imported downloads with the templates instead of keeping release names.
+    pub rename_imports: bool,
+    /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
+    pub replace_upgrades: bool,
     pub stats: LibraryStats,
 }
 
@@ -100,10 +104,12 @@ struct LibraryRow {
     artwork_quality: Option<i64>,
     write_nfo: bool,
     quality_profile_id: Option<i64>,
+    rename_imports: bool,
+    replace_upgrades: bool,
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error,
-    artwork_storage, artwork_quality, write_nfo, quality_profile_id";
+    artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades";
 
 async fn with_folders(
     state: &AppState,
@@ -153,6 +159,8 @@ async fn with_folders(
         artwork_quality: row.artwork_quality,
         write_nfo: row.write_nfo,
         quality_profile_id: row.quality_profile_id,
+        rename_imports: row.rename_imports,
+        replace_upgrades: row.replace_upgrades,
     })
 }
 

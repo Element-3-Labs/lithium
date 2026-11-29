@@ -34,6 +34,10 @@ pub struct UpdateLibrary {
     pub write_nfo: Option<bool>,
     /// Quality profile used for this library's titles by default.
     pub quality_profile_id: Option<i64>,
+    /// Name imported downloads with the templates.
+    pub rename_imports: Option<bool>,
+    /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
+    pub replace_upgrades: Option<bool>,
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
@@ -234,6 +238,15 @@ pub async fn update(
         .execute(&mut *tx)
         .await?;
     }
+    sqlx::query(
+        "UPDATE libraries SET rename_imports = coalesce(?, rename_imports),
+            replace_upgrades = coalesce(?, replace_upgrades) WHERE id = ?",
+    )
+    .bind(body.rename_imports)
+    .bind(body.replace_upgrades)
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     if let Some(name) = name {
         sqlx::query("UPDATE libraries SET name = ? WHERE id = ?")
             .bind(name)

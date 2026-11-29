@@ -189,7 +189,7 @@ pub fn normalize(title: &str) -> String {
 
 // ---- helpers ----
 
-fn stem(path: &Path) -> &str {
+pub fn stem(path: &Path) -> &str {
     path.file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or_default()

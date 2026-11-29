@@ -55,6 +55,10 @@ pub struct UpdateDownloadSettings {
     pub interface: Option<String>,
     pub seed_ratio: Option<f64>,
     pub seed_minutes: Option<i64>,
+    /// An empty string goes back to the default.
+    pub movie_template: Option<String>,
+    /// An empty string goes back to the default.
+    pub episode_template: Option<String>,
 }
 
 fn adding(e: AddError) -> ApiError {
@@ -135,6 +139,44 @@ pub async fn add(
     Ok((StatusCode::CREATED, Json(download)))
 }
 
+/// Imports a finished download into its wanted entry's library again (after a failed import).
+#[utoipa::path(operation_id = "import_download", post, path = "/downloads/{id}/import", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses(
+        (status = 202, description = "Import queued"),
+        (status = 400, description = "Not finished, or not for a wanted movie or show", body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    ))]
+pub async fn import(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    let (wanted, completed): (Option<i64>, Option<String>) =
+        sqlx::query_as("SELECT wanted_id, completed_at FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    if wanted.is_none() {
+        return Err(ApiError::BadRequest(
+            "only downloads for a wanted movie or show are imported".into(),
+        ));
+    }
+    if completed.is_none() {
+        return Err(ApiError::BadRequest("the download hasn't finished".into()));
+    }
+    sqlx::query("UPDATE downloads SET import_error = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    state
+        .monitor
+        .request(&state, crate::acquire::monitor::Job::Import(id));
+    Ok(StatusCode::ACCEPTED)
+}
+
 /// Pauses a download.
 #[utoipa::path(operation_id = "pause_download", post, path = "/downloads/{id}/pause", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id")),
@@ -207,6 +249,30 @@ pub async fn update_settings(
     ApiJson(body): ApiJson<UpdateDownloadSettings>,
 ) -> Result<Json<DownloadSettings>, ApiError> {
     current.require_admin()?;
+    for template in [&body.movie_template, &body.episode_template]
+        .into_iter()
+        .flatten()
+    {
+        if template.len() > 200 || template.contains(['/', '\\']) {
+            return Err(ApiError::BadRequest(
+                "a template is a file name: up to 200 characters, without / or \\".into(),
+            ));
+        }
+    }
+    for (key, template) in [
+        (torrents::SETTING_MOVIE_TEMPLATE, &body.movie_template),
+        (torrents::SETTING_EPISODE_TEMPLATE, &body.episode_template),
+    ] {
+        if let Some(template) = template {
+            let template = template.trim();
+            set_setting(&state.db, key, (!template.is_empty()).then_some(template)).await?;
+        }
+    }
+    let engine_changed = body.folder.is_some()
+        || body.port.is_some()
+        || body.interface.is_some()
+        || body.seed_ratio.is_some()
+        || body.seed_minutes.is_some();
     if let Some(folder) = &body.folder {
         let path = std::path::Path::new(folder.trim());
         if !path.is_absolute() {
@@ -263,9 +329,11 @@ pub async fn update_settings(
         )
         .await?;
     }
-    state.torrents.restart().await;
-    if let Err(e) = state.torrents.resume().await {
-        tracing::warn!(error = format!("{e:#}"), "downloads not resumed");
+    if engine_changed {
+        state.torrents.restart().await;
+        if let Err(e) = state.torrents.resume().await {
+            tracing::warn!(error = format!("{e:#}"), "downloads not resumed");
+        }
     }
     Ok(Json(torrents::settings(&state.db, &state.data_dir).await?))
 }

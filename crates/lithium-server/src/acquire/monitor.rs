@@ -124,8 +124,7 @@ pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatu
     };
     let cutoff = cutoff.map_or(usize::MAX, |c| quality::rank(&c));
     let downloads: Vec<DownloadTarget> = sqlx::query_as(
-        // shortcut: finished downloads count until the import change records `imported_at`.
-        "SELECT season, episodes FROM downloads WHERE wanted_id = ? AND state != 'failed'",
+        "SELECT season, episodes FROM downloads WHERE wanted_id = ? AND state != 'failed' AND imported_at IS NULL",
     )
     .bind(wanted.id)
     .fetch_all(db)
@@ -669,6 +668,8 @@ pub enum Job {
     /// Search every monitored entry.
     AllMissing,
     Rss,
+    /// Import a finished download into its library.
+    Import(i64),
 }
 
 #[derive(Default)]
@@ -740,7 +741,12 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
                 }
             }
         }
+        Job::Import(id) => super::import::import(state, id).await?,
         Job::Rss => {
+            // Imports missed while the server was down, or whose event was dropped.
+            for id in super::import::pending(&state.db).await? {
+                super::import::import(state, id).await?;
+            }
             let grabbed = rss(state).await?;
             if grabbed > 0 {
                 info!(grabbed, "RSS grabs");
@@ -750,11 +756,31 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
     Ok(())
 }
 
-/// Checks recent releases every [`RSS_EVERY`].
-pub fn spawn_rss(state: AppState) {
+/// Imports downloads as they finish, and checks recent releases every [`RSS_EVERY`]: first right away,
+/// which also imports what finished while the server was down.
+pub fn spawn(state: AppState) {
+    let mut events = state.events.subscribe();
+    let listener = state.clone();
     tokio::spawn(async move {
-        let mut every =
-            tokio::time::interval_at(tokio::time::Instant::now() + RSS_EVERY, RSS_EVERY);
+        loop {
+            match events.recv().await {
+                Ok(message) => {
+                    let Ok(event) = serde_json::from_str::<serde_json::Value>(&message) else {
+                        continue;
+                    };
+                    if event["type"] == "download.completed"
+                        && let Some(id) = event["data"]["id"].as_i64()
+                    {
+                        listener.monitor.request(&listener, Job::Import(id));
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(RSS_EVERY);
         loop {
             every.tick().await;
             state.monitor.request(&state, Job::Rss);

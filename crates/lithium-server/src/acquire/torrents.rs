@@ -24,6 +24,11 @@ pub const SETTING_PORT: &str = "torrent_port";
 pub const SETTING_INTERFACE: &str = "torrent_interface";
 pub const SETTING_SEED_RATIO: &str = "seed_ratio";
 pub const SETTING_SEED_MINUTES: &str = "seed_minutes";
+pub const SETTING_MOVIE_TEMPLATE: &str = "import_movie_template";
+pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
+pub const DEFAULT_MOVIE_TEMPLATE: &str = "{title} ({year}) - {quality}";
+pub const DEFAULT_EPISODE_TEMPLATE: &str =
+    "{show} - S{season}E{episode} - {episode_title} - {quality}";
 
 /// Network behaviour; tests turn everything off and point at a local peer.
 #[derive(Debug, Clone)]
@@ -56,6 +61,10 @@ pub struct DownloadSettings {
     pub seed_ratio: f64,
     /// Stop seeding after this many minutes; 0 has no time limit.
     pub seed_minutes: i64,
+    /// File name for imported movies in libraries that rename: {title} {year} {quality}.
+    pub movie_template: String,
+    /// File name for imported episodes: {show} {season} {episode} {episode_title} {quality}.
+    pub episode_template: String,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -77,6 +86,12 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
             .await?
             .and_then(|m| m.parse().ok())
             .unwrap_or(0),
+        movie_template: get(SETTING_MOVIE_TEMPLATE)
+            .await?
+            .unwrap_or_else(|| DEFAULT_MOVIE_TEMPLATE.into()),
+        episode_template: get(SETTING_EPISODE_TEMPLATE)
+            .await?
+            .unwrap_or_else(|| DEFAULT_EPISODE_TEMPLATE.into()),
     })
 }
 
@@ -108,6 +123,10 @@ pub struct Download {
     pub season: Option<i64>,
     /// Episode numbers; empty with a season means a season pack.
     pub episodes: Vec<i64>,
+    /// When its files were imported into the library.
+    pub imported_at: Option<String>,
+    /// Why the import failed; `POST /downloads/{id}/import` tries again.
+    pub import_error: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -126,10 +145,12 @@ struct Row {
     wanted_id: Option<i64>,
     season: Option<i64>,
     episodes: Option<sqlx::types::Json<Vec<i64>>>,
+    imported_at: Option<String>,
+    import_error: Option<String>,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
-    wanted_id, season, episodes";
+    wanted_id, season, episodes, imported_at, import_error";
 
 /// What to add: a magnet link or the bytes of a .torrent file, with where it came from.
 pub struct NewDownload {
@@ -440,6 +461,47 @@ impl Engine {
         }
     }
 
+    /// A download's files (absolute path, size), from the engine, else from the downloads folder.
+    pub async fn files(&self, id: i64) -> Result<Vec<(PathBuf, u64)>> {
+        let Some((hash, name)): Option<(String, String)> =
+            sqlx::query_as("SELECT info_hash, name FROM downloads WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&self.db)
+                .await?
+        else {
+            return Ok(Vec::new());
+        };
+        let session = self.session.lock().await.clone();
+        let handle = session.and_then(|s| s.get(TorrentIdOrHash::try_from(hash.as_str()).ok()?));
+        if let Some(handle) = handle
+            && let Ok(files) = handle.with_metadata(|m| {
+                m.file_infos
+                    .iter()
+                    .map(|f| (handle.output_folder().join(&f.relative_filename), f.len))
+                    .collect::<Vec<_>>()
+            })
+        {
+            return Ok(files);
+        }
+        let root = PathBuf::from(settings(&self.db, &self.data_dir).await?.folder).join(&name);
+        let mut files = Vec::new();
+        let mut pending = vec![root];
+        while let Some(path) = pending.pop() {
+            let Ok(meta) = tokio::fs::metadata(&path).await else {
+                continue;
+            };
+            if meta.is_dir() {
+                let mut entries = tokio::fs::read_dir(&path).await?;
+                while let Some(entry) = entries.next_entry().await? {
+                    pending.push(entry.path());
+                }
+            } else {
+                files.push((path, meta.len()));
+            }
+        }
+        Ok(files)
+    }
+
     pub async fn get(&self, id: i64) -> Result<Option<Download>> {
         Ok(self.list().await?.into_iter().find(|d| d.id == id))
     }
@@ -502,6 +564,8 @@ impl Engine {
                     wanted_id: row.wanted_id,
                     season: row.season,
                     episodes: row.episodes.map(|e| e.0).unwrap_or_default(),
+                    imported_at: row.imported_at,
+                    import_error: row.import_error,
                 }
             })
             .collect())

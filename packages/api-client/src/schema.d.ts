@@ -107,6 +107,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Imports a finished download into its wanted entry's library again (after a failed import). */
+        post: operations["import_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/pause": {
         parameters: {
             query?: never;
@@ -1408,6 +1425,10 @@ export interface components {
             eta_seconds?: number | null;
             /** Format: int64 */
             id: number;
+            /** @description Why the import failed; `POST /downloads/{id}/import` tries again. */
+            import_error?: string | null;
+            /** @description When its files were imported into the library. */
+            imported_at?: string | null;
             /** Format: int64 */
             indexer_id?: number | null;
             info_hash: string;
@@ -1438,9 +1459,13 @@ export interface components {
         };
         /** @description Download settings with their defaults. */
         DownloadSettings: {
+            /** @description File name for imported episodes: {show} {season} {episode} {episode_title} {quality}. */
+            episode_template: string;
             folder: string;
             /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
             interface?: string | null;
+            /** @description File name for imported movies in libraries that rename: {title} {year} {quality}. */
+            movie_template: string;
             /** Format: int32 */
             port: number;
             /**
@@ -1660,6 +1685,10 @@ export interface components {
              * @description Quality profile used for this library's titles by default.
              */
             quality_profile_id?: number | null;
+            /** @description Name imported downloads with the templates instead of keeping release names. */
+            rename_imports: boolean;
+            /** @description After an upgrade, delete the older file when Lithium imported it and it is unchanged. */
+            replace_upgrades: boolean;
             /** @description True while a scan is running. */
             scanning: boolean;
             stats: components["schemas"]["LibraryStats"];
@@ -2121,9 +2150,13 @@ export interface components {
             sessions: components["schemas"]["SessionInfo"][];
         };
         UpdateDownloadSettings: {
+            /** @description An empty string goes back to the default. */
+            episode_template?: string | null;
             folder?: string | null;
             /** @description An empty string removes the interface binding. */
             interface?: string | null;
+            /** @description An empty string goes back to the default. */
+            movie_template?: string | null;
             /** Format: int32 */
             port?: number | null;
             /** Format: int64 */
@@ -2146,6 +2179,10 @@ export interface components {
              * @description Quality profile used for this library's titles by default.
              */
             quality_profile_id?: number | null;
+            /** @description Name imported downloads with the templates. */
+            rename_imports?: boolean | null;
+            /** @description After an upgrade, delete the older file when Lithium imported it and it is unchanged. */
+            replace_upgrades?: boolean | null;
             /** @description Write .nfo files next to the media (only where none exists). */
             write_nfo?: boolean | null;
         };
@@ -2553,6 +2590,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Not finished, or not for a wanted movie or show */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
             404: {
                 headers: {

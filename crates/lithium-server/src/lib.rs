@@ -164,7 +164,7 @@ pub async fn run_until(
         .context("cannot start library scanner")?;
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
-    acquire::monitor::spawn_rss(state.clone());
+    acquire::monitor::spawn(state.clone());
     if let Err(e) = state.torrents.resume().await {
         warn!(error = format!("{e:#}"), "downloads not resumed");
     }
