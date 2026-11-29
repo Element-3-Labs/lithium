@@ -27,9 +27,8 @@ pub const SETTING_LANGUAGE: &str = "metadata_language";
 pub const DEFAULT_LANGUAGE: &str = "en-US";
 const BATCH: i64 = 50;
 
-/// Contact URL in the User-Agent; MusicBrainz throttles clients without one.
-// shortcut: placeholder until Lithium has a public home page; set it before the first release.
-pub const PROJECT_URL: &str = "https://example.org/lithium";
+/// Project contact in the User-Agent; MusicBrainz throttles clients without one.
+pub const PROJECT_CONTACT: &str = "hello@lithium.stream";
 
 /// Base URLs of the providers (overridden in tests).
 #[derive(Debug, Clone)]
@@ -100,7 +99,7 @@ pub struct Http {
 impl Http {
     pub fn new(urls: ProviderUrls) -> Result<Self> {
         let client = reqwest::Client::builder()
-            .user_agent(format!("Lithium/{} ( {PROJECT_URL} )", crate::VERSION))
+            .user_agent(format!("Lithium/{} ( {PROJECT_CONTACT} )", crate::VERSION))
             .timeout(Duration::from_secs(15))
             .build()?;
         Ok(Self {
