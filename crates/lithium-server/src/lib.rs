@@ -1,12 +1,16 @@
 //! lithium-server: media library, acquisition and streaming server.
 
 pub mod config;
+pub mod db;
 
 use std::future::Future;
+use std::path::Path;
+use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
 use axum::Router;
+use sqlx::SqlitePool;
 use tokio::net::TcpListener;
 use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
 use tracing::{Level, info, warn};
@@ -19,6 +23,24 @@ pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// How long in-flight requests may take to finish after a shutdown signal.
 const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
+
+/// Shared state available to every request handler.
+#[derive(Clone)]
+pub struct AppState {
+    pub db: SqlitePool,
+    pub identity: Arc<db::Identity>,
+}
+
+impl AppState {
+    /// Creates the data directory if needed, opens the database and loads the identity.
+    pub async fn open(data_dir: &Path) -> Result<Self> {
+        std::fs::create_dir_all(data_dir)
+            .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
+        let db = db::open(data_dir).await?;
+        let identity = Arc::new(db::identity(&db).await?);
+        Ok(Self { db, identity })
+    }
+}
 
 /// Installs the global log subscriber (stdout, pretty or JSON lines).
 pub fn init_logging(config: &Config) -> Result<()> {
@@ -33,8 +55,8 @@ pub fn init_logging(config: &Config) -> Result<()> {
 }
 
 /// Builds the HTTP application.
-pub fn build_router() -> Router {
-    Router::new().layer(
+pub fn build_router(state: AppState) -> Router {
+    Router::new().with_state(state).layer(
         TraceLayer::new_for_http()
             .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
             .on_response(DefaultOnResponse::new().level(Level::INFO)),
@@ -51,17 +73,23 @@ pub async fn run_until(
     config: Config,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
-    std::fs::create_dir_all(&config.data_dir)
-        .with_context(|| format!("cannot create data directory {}", config.data_dir.display()))?;
+    let state = AppState::open(&config.data_dir).await?;
 
     let addr = (config.host, config.port);
     let listener = TcpListener::bind(addr)
         .await
         .with_context(|| format!("cannot listen on {}:{}", config.host, config.port))?;
-    info!(address = %listener.local_addr()?, version = VERSION, "lithium-server listening");
+    info!(
+        address = %listener.local_addr()?,
+        version = VERSION,
+        server_id = %state.identity.server_id,
+        server_name = %state.identity.name,
+        "lithium-server listening"
+    );
 
     let (drain_tx, drain_rx) = tokio::sync::oneshot::channel();
-    let server = axum::serve(listener, build_router()).with_graceful_shutdown(async move {
+    let app = build_router(state.clone());
+    let server = axum::serve(listener, app).with_graceful_shutdown(async move {
         shutdown.await;
         info!("shutting down");
         let _ = drain_tx.send(());
@@ -76,6 +104,7 @@ pub async fn run_until(
             }
         } => warn!("in-flight requests did not finish within {}s", SHUTDOWN_DRAIN.as_secs()),
     }
+    state.db.close().await;
     info!("stopped");
     Ok(())
 }

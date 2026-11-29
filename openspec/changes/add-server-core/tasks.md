@@ -14,8 +14,8 @@
 
 ## 3. Storage and identity
 
-- [ ] 3.1 Add sqlx (sqlite, tokio), `db.rs` pool with WAL/foreign keys/busy timeout, and embedded migrations with `0001_init.sql` (`server_identity`); verify a test creates a fresh database in a temp dir and applies migrations
-- [ ] 3.2 Implement identity creation on first start (UUID + hostname without `.local`) and loading on restart; verify tests cover: restart keeps the same ID, two data dirs get different IDs, migrations are not applied twice
+- [x] 3.1 Add sqlx (sqlite, tokio), `db.rs` pool with WAL/foreign keys/busy timeout, and embedded migrations with `0001_init.sql` (`server_identity`); verify a test creates a fresh database in a temp dir and applies migrations
+- [x] 3.2 Implement identity creation on first start (UUID + hostname without `.local`) and loading on restart; verify tests cover: restart keeps the same ID, two data dirs get different IDs, migrations are not applied twice
 
 ## 4. API surface
 
