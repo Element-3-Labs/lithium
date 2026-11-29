@@ -69,3 +69,14 @@ When a poster is stored for an item, the server SHALL derive a palette from it: 
 #### Scenario: Small logo is not the accent
 - **WHEN** a mostly yellow poster with a small green logo is downloaded
 - **THEN** the accent is yellow, not green
+
+### Requirement: Ratings from providers
+With a TMDB key, the metadata agent SHALL fetch a content rating:
+- for movies, from TMDB release dates;
+- for shows, from TMDB TV content ratings, found through the show's TVDB or IMDb id.
+
+It SHALL prefer the metadata language's region, then US, then any region whose rating maps to an age. Items matched before this change SHALL get ratings in the background without a full refresh.
+
+#### Scenario: Movie certification
+- **WHEN** a movie is matched on TMDB and its US release is rated `PG-13`
+- **THEN** the item has content rating `PG-13` and minimum age 13
