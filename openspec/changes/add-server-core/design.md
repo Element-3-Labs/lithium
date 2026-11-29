@@ -75,7 +75,7 @@ Embedding the UI in the binary (`rust-embed`) is left to the packaging change; t
 - [Unauthenticated API and event stream bound to `0.0.0.0`] → Acceptable while they expose only health/version/identity. `add-auth-users` must protect `/api/v1/events` and every new endpoint by default (deny unless marked public).
 - [Runtime-checked SQL can break at runtime] → Every query has an integration test. Revisit `query!` + offline cache when the schema grows.
 - [Broadcast capacity 1024 may be too small for scan bursts] → Lagging clients are disconnected and reconnect. Batch high-volume events (progress) at the source in later changes.
-- [Hostname as default server name may be ugly (e.g. `MacBook-Pro-3.local`)] → Strip a `.local` suffix. The name becomes editable in the first-run wizard (`add-web-ui-shell`).
+- [Hostname as default server name may be ugly (e.g. `MacBook-Pro-3.local`, `mac.home`)] → Keep only the first hostname label. The name becomes editable in the first-run wizard (`add-web-ui-shell`).
 
 ## Migration Plan
 

@@ -15,7 +15,7 @@
 ## 3. Storage and identity
 
 - [x] 3.1 Add sqlx (sqlite, tokio), `db.rs` pool with WAL/foreign keys/busy timeout, and embedded migrations with `0001_init.sql` (`server_identity`); verify a test creates a fresh database in a temp dir and applies migrations
-- [x] 3.2 Implement identity creation on first start (UUID + hostname without `.local`) and loading on restart; verify tests cover: restart keeps the same ID, two data dirs get different IDs, migrations are not applied twice
+- [x] 3.2 Implement identity creation on first start (UUID + hostname without its domain) and loading on restart; verify tests cover: restart keeps the same ID, two data dirs get different IDs, migrations are not applied twice
 
 ## 4. API surface
 
@@ -32,5 +32,5 @@
 
 ## 7. Docs and integration check
 
-- [ ] 7.1 Document running the server, the config keys, env vars and flags in `crates/lithium-server/README.md`; verify that the documented commands run as written
-- [ ] 7.2 End-to-end check: `cargo run -p lithium-server` with an empty data dir, `curl /api/v1/health`, `curl /api/v1/openapi.json`, connect with a WebSocket client to `/api/v1/events`, restart and confirm the same `server_id`; verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` all pass
+- [x] 7.1 Document running the server, the config keys, env vars and flags in `crates/lithium-server/README.md`; verify that the documented commands run as written
+- [x] 7.2 End-to-end check: `cargo run -p lithium-server` with an empty data dir, `curl /api/v1/health`, `curl /api/v1/openapi.json`, connect with a WebSocket client to `/api/v1/events`, restart and confirm the same `server_id`; verify `cargo fmt --check`, `cargo clippy -D warnings` and `cargo test` all pass

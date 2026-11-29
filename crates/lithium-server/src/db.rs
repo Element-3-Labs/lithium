@@ -60,10 +60,13 @@ pub async fn identity(pool: &SqlitePool) -> Result<Identity> {
     Ok(Identity { server_id, name })
 }
 
-/// The machine's hostname without a `.local` suffix, or "Lithium".
+/// The machine's hostname without its domain (`mac.home` → `mac`), or "Lithium".
 fn default_server_name() -> String {
-    let host = gethostname::gethostname().to_string_lossy().into_owned();
-    let host = host.strip_suffix(".local").unwrap_or(&host).trim();
+    server_name_from(&gethostname::gethostname().to_string_lossy())
+}
+
+fn server_name_from(hostname: &str) -> String {
+    let host = hostname.split('.').next().unwrap_or_default().trim();
     if host.is_empty() {
         "Lithium".into()
     } else {
@@ -114,9 +117,12 @@ mod tests {
     }
 
     #[test]
-    fn server_name_is_never_empty_or_dot_local() {
-        let name = default_server_name();
-        assert!(!name.is_empty());
-        assert!(!name.ends_with(".local"));
+    fn server_name_drops_the_domain() {
+        assert_eq!(server_name_from("mac.home"), "mac");
+        assert_eq!(server_name_from("MacBook-Pro.local"), "MacBook-Pro");
+        assert_eq!(server_name_from("nas"), "nas");
+        assert_eq!(server_name_from(""), "Lithium");
+        assert_eq!(server_name_from(".lan"), "Lithium");
+        assert!(!default_server_name().is_empty());
     }
 }
