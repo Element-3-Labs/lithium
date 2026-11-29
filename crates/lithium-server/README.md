@@ -149,6 +149,18 @@ Lithium ships no indexer definitions. Add the Torznab (torrents) or Newznab (Use
   - an indexer that fails or takes more than 20 s only records its error.
 - Release names are parsed: resolution, source, codec, HDR, audio, languages, group, proper/repack, season and episodes.
 
+## Quality profiles
+
+A profile says what to grab, and is set in Settings → Quality or `/api/v1/quality-profiles`:
+- allowed qualities, from CAM up to 2160p Remux (`GET /api/v1/qualities`);
+- a cutoff, after which upgrades stop;
+- accepted audio languages (MULTi always counts);
+- size limits in MB per hour of runtime;
+- minimum seeders;
+- preferred words with points, and rejected words.
+
+Three defaults ship: "Any HD", "1080p" and "4K". Each library has a default profile (`quality_profile_id`), and a profile in use can't be removed. `GET /api/v1/releases/search?profile=<id>` returns each release's decision, accepted or rejected with plain reasons, best first.
+
 ## Content ratings
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.

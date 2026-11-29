@@ -14,6 +14,8 @@ const folders = ref<string[]>([])
 const storage = ref<Schemas['ArtworkStorage']>('cache')
 const quality = ref<number | null>(85)
 const writeNfo = ref(false)
+const qualityProfile = ref<number | null>(null)
+const qualityProfiles = ref<Schemas['QualityProfile'][]>([])
 const error = ref('')
 const saving = ref(false)
 /** Writing into the owner's folders needs a yes first. */
@@ -38,6 +40,8 @@ watch(open, (isOpen) => {
   storage.value = props.library?.artwork_storage ?? 'cache'
   quality.value = props.library ? (props.library.artwork_quality ?? null) : 85
   writeNfo.value = props.library?.write_nfo ?? false
+  qualityProfile.value = props.library?.quality_profile_id ?? null
+  if (props.library) unwrap(api.GET('/api/v1/quality-profiles')).then((p) => (qualityProfiles.value = p))
   error.value = ''
   confirming.value = false
 }, { immediate: true })
@@ -59,7 +63,14 @@ async function save() {
       ? await unwrap(
           api.PATCH('/api/v1/libraries/{id}', {
             params: { path: { id: props.library.id } },
-            body: { name: name.value, folders: folders.value, artwork_storage: storage.value, artwork_quality: quality.value, write_nfo: writeNfo.value },
+            body: {
+              name: name.value,
+              folders: folders.value,
+              artwork_storage: storage.value,
+              artwork_quality: quality.value,
+              write_nfo: writeNfo.value,
+              quality_profile_id: qualityProfile.value ?? undefined,
+            },
           }),
         )
       : await unwrap(api.POST('/api/v1/libraries', { body: { name: name.value, kind: kind.value, folders: folders.value } }))
@@ -85,6 +96,12 @@ async function save() {
       </DialogHeader>
       <form id="library-form" class="py-2" @submit.prevent="save">
         <LibraryFields v-model:kind="kind" v-model:name="name" v-model:folders="folders" :kind-locked="!!library" />
+ <div v-if="library && qualityProfiles.length" class="mt-6 flex flex-col gap-2 border-t pt-6">
+          <Label for="library-quality">Quality profile for new downloads</Label>
+          <select id="library-quality" v-model="qualityProfile" class="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm">
+            <option v-for="p in qualityProfiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+          </select>
+        </div>
         <ArtworkFields v-if="library" v-model:storage="storage" v-model:quality="quality" v-model:write-nfo="writeNfo" class="mt-6" />
       </form>
       <div v-if="confirming" ref="confirmBox" class="flex flex-col gap-3 rounded-lg border border-warning/60 bg-surface-raised p-5" role="alert">

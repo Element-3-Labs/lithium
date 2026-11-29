@@ -11,14 +11,19 @@ const adding = ref(false)
 const form = reactive({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '' })
 const error = ref('')
 const query = ref('')
-const results = ref<Schemas['Release'][] | null>(null)
+const results = ref<Schemas['FoundRelease'][] | null>(null)
+const profiles = ref<Schemas['QualityProfile'][]>([])
+const profile = ref<number | null>(null)
 const searching = ref(false)
 
 async function load() {
   indexers.value = await unwrap(api.GET('/api/v1/indexers'))
   loaded.value = true
 }
-onMounted(load)
+onMounted(async () => {
+  await load()
+  profiles.value = await unwrap(api.GET('/api/v1/quality-profiles'))
+})
 
 async function add() {
   error.value = ''
@@ -53,7 +58,7 @@ async function remove(indexer: Schemas['Indexer']) {
 async function search() {
   searching.value = true
   try {
-    results.value = await unwrap(api.GET('/api/v1/releases/search', { params: { query: { q: query.value } } }))
+    results.value = await unwrap(api.GET('/api/v1/releases/search', { params: { query: { q: query.value, profile: profile.value ?? undefined } } }))
   } catch (e) {
     toast.error((e as Error).message)
   } finally {
@@ -116,6 +121,10 @@ const searchTypes = (indexer: Schemas['Indexer']) =>
       <Label for="release-search">Try a search</Label>
       <div class="flex gap-3">
         <Input id="release-search" v-model="query" required placeholder="The Matrix 1999" class="h-11" />
+        <select v-model="profile" aria-label="Judge with a quality profile" class="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm">
+          <option :value="null">No profile</option>
+          <option v-for="p in profiles" :key="p.id" :value="p.id">{{ p.name }}</option>
+        </select>
         <Button type="submit" variant="secondary" class="h-11" :disabled="searching">Search</Button>
       </div>
       <p v-if="results && !results.length" class="text-muted-foreground">Nothing found.</p>
@@ -125,6 +134,9 @@ const searchTypes = (indexer: Schemas['Indexer']) =>
           <span class="text-muted-foreground tabular-nums">{{ r.size ? formatBytes(r.size) : '' }}</span>
           <span v-if="r.seeders != null" class="text-muted-foreground tabular-nums">{{ r.seeders }} seeders</span>
           <span class="text-muted-foreground">{{ r.indexer }}</span>
+          <span v-if="r.decision" class="w-full text-xs" :class="r.decision.accepted ? 'text-success' : 'text-muted-foreground'">
+            {{ r.decision.accepted ? `Accepted · ${r.decision.quality}` : r.decision.rejections.join(' · ') }}
+          </span>
         </li>
       </ul>
     </form>
