@@ -11,4 +11,4 @@
 
 ## 3. Docs and checks
 
-- [ ] 3.1 README, PRD; fmt, clippy, tests, typecheck, build, e2e; verify on the owner's library
+- [x] 3.1 README, PRD; fmt, clippy, tests, typecheck, build, e2e; verify on the owner's library

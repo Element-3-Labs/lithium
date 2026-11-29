@@ -183,6 +183,9 @@ A **source** is a place media is read from or written to:
 
 - Manual fix-up: re-match, edit fields, lock fields, choose poster or background.
 - Images are cached locally and resized on demand (WebP/AVIF).
+- Cast and crew (TMDB, TVmaze, optional TheTVDB), with people pages listing what each person appears in on the server.
+- Scores: TMDB and TVmaze by default; IMDb, Rotten Tomatoes and Metacritic with an optional OMDb key.
+- Refresh per item, per library or everything, either filling in missing info or replacing all of it; matches are always kept.
 
 ### FR-11 Renaming and organization [v1]
 - Token-based naming templates, *arr compatible (e.g. `{Series Title} ({Year})/Season {season:00}/{Series Title} - S{season:00}E{episode:00} - {Episode Title} [{Quality Full}]`).

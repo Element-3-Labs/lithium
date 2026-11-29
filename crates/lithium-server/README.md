@@ -85,6 +85,21 @@ Later sign-ins use `POST /api/v1/auth/login` with `username`, `password` and an 
 - **Kids profiles:** admins give a `user` account a `max_age` (0 to 21) with `PATCH /api/v1/users/{id}`. In movies and shows libraries, that account then sees only titles rated at or below it, everywhere (lists, details, images, files, playback, continue watching, library cards); unrated titles are hidden. Seasons and episodes follow their show; music and other libraries follow library access only. Kids profiles appear on the profile switcher without a PIN.
 - **Invites:** `POST /api/v1/invites` (admins) with a role, `library_ids` and `expires_in_days` (1–30, default 7) returns a single-use `code` once. The person opens `/join/<code>` in the web UI, or calls `POST /api/v1/join/{code}` with a username, display name and password, and is signed in with those grants. `GET /api/v1/invites` lists pending invites; `DELETE /api/v1/invites/{id}` revokes one.
 
+## Details, cast and scores
+
+For matched movies and shows the metadata agent also fetches runtime, tagline, studios or networks, scores, and cast and crew:
+
+| Source | Needs | Adds |
+|---|---|---|
+| TMDB | the TMDB key | movies and shows: score, cast with photos, directors, writers, creators, age rating, runtime, tagline, studios |
+| TVmaze | nothing | shows: score, cast with photos, network |
+| TheTVDB | optional key and subscriber PIN | shows: cast, age rating (TVDB has no audience score) |
+| OMDb | optional key (1,000 titles a day on the free tier) | IMDb, Rotten Tomatoes and Metacritic scores |
+
+Keys are set in Settings → Posters and info (`PUT /api/v1/settings/metadata`) and are write-only. Saving a key fetches details again for everything matched. When OMDb refuses the key or the day's limit is reached, it pauses for 24 hours. Each person is stored once (`GET /api/v1/people/{id}` lists their titles you can see); their photo is downloaded the first time it's viewed.
+
+**Refresh** (admins): `POST /api/v1/items/{id}/metadata/refresh`, `/api/v1/libraries/{id}/metadata/refresh` or `/api/v1/metadata/refresh`, with `?mode=missing` (default: search unmatched items again and fetch only what's absent) or `?mode=replace` (fetch everything again, artwork included). Both keep matches: matched items are fetched by their provider id, never searched by title. Library stats report `metadata_refreshing`, and `metadata.progress` events count down.
+
 ## Content ratings
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.
@@ -201,6 +216,8 @@ While running, the server advertises itself over mDNS as `_lithium._tcp` with TX
 | `PUT, DELETE /api/v1/me/avatar`, `/api/v1/users/{id}/avatar` | Profile photos (any signed-in user reads; admins manage others'). |
 | `PUT, DELETE /api/v1/me/pin`, `GET /api/v1/profiles`, `POST /api/v1/auth/switch` | Profile PIN and switching on shared screens. |
 | `GET, PUT /api/v1/users/{id}/libraries` | Libraries a person can see (admins). |
+| `POST /api/v1/items/{id}/metadata/refresh`, `/api/v1/libraries/{id}/metadata/refresh`, `/api/v1/metadata/refresh` | Refresh metadata, `?mode=missing` or `replace` (admins). |
+| `GET /api/v1/people/{id}`, `/api/v1/people/{id}/photo` | A person, their titles you can see, and their photo. |
 | `PUT, DELETE /api/v1/items/{id}/rating` | Set a content rating by hand, or go back to the provider's (admins). |
 | `/api/v1/invites`, `/api/v1/invites/{id}` | Create, list and revoke invite links (admins). |
 | `GET, POST /api/v1/join/{code}` | What an invite offers; accept it and create the account. Public. |
