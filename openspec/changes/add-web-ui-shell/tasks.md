@@ -2,7 +2,7 @@
 
 ## 1. Foundations
 
-- [ ] 1.1 Server: add library `stats` (counts, total size, metadata pending, sample artwork) with tests; verify `cargo test` passes
+- [x] 1.1 Server: add library `stats` (counts, total size, metadata pending, sample artwork) with tests; verify `cargo test` passes
 - [ ] 1.2 Scaffold `apps/server-ui` (Nuxt 4 SPA, Tailwind v4, shadcn-vue base components, theme tokens, dev proxy for /api incl. WebSocket) and `packages/api-client` (generated schema + client) with a regenerate script; verify `pnpm --filter server-ui build` and typecheck pass
 - [ ] 1.3 Write the impeccable surface brief for `apps/server-ui` with the direction contract; verify all six blocks are present
 

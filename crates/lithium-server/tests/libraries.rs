@@ -240,3 +240,43 @@ async fn folder_picker_lists_visible_subdirectories() {
     let home = call(&app, Method::GET, "/api/v1/filesystem", Some(&owner), None).await;
     assert_eq!(home.status(), StatusCode::OK);
 }
+
+#[tokio::test]
+async fn libraries_report_statistics() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let media = tempfile::tempdir().unwrap();
+    for (name, bytes) in [
+        ("Up (2009).mkv", 100),
+        ("Heat (1995).mkv", 200),
+        ("Alien (1979).mkv", 300),
+    ] {
+        std::fs::write(media.path().join(name), vec![0u8; bytes]).unwrap();
+    }
+    let id = create_library(&app, &owner, "movies", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(id).await;
+
+    let library = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{id}"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let stats = &library["stats"];
+    assert_eq!(stats["item_count"], 3);
+    assert_eq!(stats["file_count"], 3);
+    assert_eq!(stats["total_size"], 600);
+    assert_eq!(
+        stats["metadata_pending"], 3,
+        "no TMDB key: movies stay pending"
+    );
+    assert_eq!(stats["artwork"], json!([]));
+}

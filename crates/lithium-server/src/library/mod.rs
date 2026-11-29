@@ -50,6 +50,21 @@ pub struct Library {
     pub last_scan_at: Option<String>,
     /// Problem found by the last scan, e.g. an unavailable folder.
     pub last_scan_error: Option<String>,
+    pub stats: LibraryStats,
+}
+
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
+pub struct LibraryStats {
+    /// Top-level items: movies, shows, artists or videos.
+    pub item_count: i64,
+    pub file_count: i64,
+    /// Total size of the media files in bytes.
+    pub total_size: i64,
+    /// Items whose metadata is still pending or failed.
+    pub metadata_pending: i64,
+    /// Up to six poster URLs of top-level items, most recently matched first.
+    #[sqlx(skip)]
+    pub artwork: Vec<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -70,7 +85,27 @@ async fn with_folders(state: &AppState, row: LibraryRow) -> Result<Library, ApiE
             .bind(row.id)
             .fetch_all(&state.db)
             .await?;
+    let mut stats: LibraryStats = sqlx::query_as(
+        "SELECT
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL) AS item_count,
+            (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
+            (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
+            (SELECT count(*) FROM items WHERE library_id = ?1
+                AND metadata_status IN ('pending', 'failed')) AS metadata_pending",
+    )
+    .bind(row.id)
+    .fetch_one(&state.db)
+    .await?;
+    stats.artwork = sqlx::query_scalar(
+        "SELECT '/api/v1/items/' || id || '/images/poster?v=' || coalesce(metadata_updated_at, '')
+         FROM items WHERE library_id = ? AND parent_id IS NULL AND poster IS NOT NULL
+         ORDER BY metadata_updated_at DESC, id LIMIT 6",
+    )
+    .bind(row.id)
+    .fetch_all(&state.db)
+    .await?;
     Ok(Library {
+        stats,
         scanning: state.scanner.is_scanning(row.id),
         id: row.id,
         name: row.name,
