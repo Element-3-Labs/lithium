@@ -14,7 +14,7 @@ The server SHALL start with no configuration file, environment variables or flag
 - **AND** it creates the default data directory if it does not exist
 
 ### Requirement: Layered configuration
-The server SHALL read settings from, in increasing order of precedence: built-in defaults, a TOML config file, `LITHIUM_*` environment variables, and command-line flags. The config file SHALL default to `lithium.toml` in the data directory and SHALL be optional. The configurable settings SHALL include at least: data directory, bind address, port, web UI directory, log level, log format, the path of the `ffprobe` program (default: `ffprobe` found on `PATH`), and whether LAN discovery is enabled (default: on).
+The server SHALL read settings from, in increasing order of precedence: built-in defaults, a TOML config file, `LITHIUM_*` environment variables, and command-line flags. The config file SHALL default to `lithium.toml` in the data directory and SHALL be optional. The configurable settings SHALL include at least: data directory, bind address, port, web UI directory, log level, log format, the path of the `ffprobe` program (default: `ffprobe` found on `PATH`), whether LAN discovery is enabled (default: on), the path of the `ffmpeg` program (default: `ffmpeg` on `PATH`), hardware acceleration (`auto` or `none`, default `auto`) and the maximum number of simultaneous conversions (default 4).
 
 #### Scenario: Environment overrides file
 - **WHEN** the config file sets `port = 9000` and `LITHIUM_PORT=9100` is set
@@ -36,6 +36,10 @@ The server SHALL read settings from, in increasing order of precedence: built-in
 #### Scenario: Discovery off
 - **WHEN** the server is started with `LITHIUM_DISCOVERY=false`
 - **THEN** it does not advertise itself on the network
+
+#### Scenario: Software encoding only
+- **WHEN** the server is started with `LITHIUM_HARDWARE_ACCELERATION=none`
+- **THEN** conversions use the software encoders
 
 ### Requirement: Persistent storage
 The server SHALL store its state in a database file inside the data directory. On every start it SHALL apply pending schema migrations before accepting requests. A failed migration SHALL stop startup and leave the database unchanged.
