@@ -2,8 +2,8 @@
 
 ## 1. Toolchain and CI
 
-- [ ] 1.1 Add `rust-toolchain.toml` (stable, rustfmt, clippy) and `rust-version = "1.85"` to the workspace; verify `cargo check` passes
-- [ ] 1.2 Add `.github/workflows/ci.yml` (fmt check, clippy `-D warnings`, test) per design D9; verify the workflow runs green on push
+- [x] 1.1 Add `rust-toolchain.toml` (stable, rustfmt, clippy) and `rust-version = "1.85"` to the workspace; verify `cargo check` passes
+- [x] 1.2 Add `.github/workflows/ci.yml` (fmt check, clippy `-D warnings`, test) per design D9; verify the workflow runs green on push
 
 ## 2. Configuration and startup
 
