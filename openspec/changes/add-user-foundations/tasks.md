@@ -2,7 +2,7 @@
 
 ## 1. Identity
 
-- [ ] 1.1 `identity.rs`: keypair load-or-create (0600), z-base-32 public key; health `public_key`, mDNS `key`; tests (persists, differs per dir, corrupt file errors, encoding vector)
+- [x] 1.1 `identity.rs`: keypair load-or-create (0600), z-base-32 public key; health `public_key`, mDNS `key`; tests (persists, differs per dir, corrupt file errors, encoding vector)
 
 ## 2. Accounts
 

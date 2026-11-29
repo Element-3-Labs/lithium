@@ -17,6 +17,8 @@ async fn health_reports_status_version_and_identity() {
     assert_eq!(body["version"], lithium_server::VERSION);
     assert_eq!(body["server_id"], identity.server_id.as_str());
     assert_eq!(body["server_name"], identity.name.as_str());
+    assert_eq!(body["public_key"], identity.public_key.as_str());
+    assert_eq!(identity.public_key.len(), 52);
 }
 
 #[tokio::test]

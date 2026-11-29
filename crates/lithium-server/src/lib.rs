@@ -7,6 +7,7 @@ pub mod db;
 pub mod discovery;
 pub mod error;
 pub mod events;
+pub mod identity;
 pub mod library;
 pub mod media;
 pub mod metadata;
@@ -60,7 +61,7 @@ impl AppState {
         std::fs::create_dir_all(data_dir)
             .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
         let db = db::open(data_dir).await?;
-        let identity = Arc::new(db::identity(&db).await?);
+        let identity = Arc::new(db::identity(&db, data_dir).await?);
         let events = events::EventBus::default();
         let metadata = metadata::Agent::new(
             db.clone(),
@@ -148,6 +149,7 @@ pub async fn run_until(
         version = VERSION,
         server_id = %state.identity.server_id,
         server_name = %state.identity.name,
+        public_key = %state.identity.public_key,
         "lithium-server listening"
     );
 

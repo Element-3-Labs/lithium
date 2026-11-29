@@ -9,6 +9,7 @@ fn advertised_server_is_found_with_its_records() {
     let identity = Identity {
         server_id: uuid_like(),
         name: "Test Den".into(),
+        public_key: "ybndrfg8ejkmcpqxot1uwisza345h769ybndrfg8ejkmcpqxot1u".into(),
     };
     let Ok(advertisement) = advertise(&identity, 18731) else {
         eprintln!("mDNS unavailable here; skipping");
@@ -38,6 +39,10 @@ fn advertised_server_is_found_with_its_records() {
     };
     assert_eq!(info.get_port(), 18731);
     assert_eq!(info.get_property_val_str("name"), Some("Test Den"));
+    assert_eq!(
+        info.get_property_val_str("key"),
+        Some(identity.public_key.as_str())
+    );
     assert_eq!(info.get_property_val_str("api"), Some("/api/v1"));
     assert_eq!(
         info.get_property_val_str("version"),

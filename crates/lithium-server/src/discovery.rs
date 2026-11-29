@@ -24,6 +24,7 @@ pub fn advertise(identity: &Identity, port: u16) -> Result<Advertisement> {
     let properties = [
         ("id", identity.server_id.as_str()),
         ("name", identity.name.as_str()),
+        ("key", identity.public_key.as_str()),
         ("version", VERSION),
         ("api", "/api/v1"),
     ];

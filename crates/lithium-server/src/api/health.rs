@@ -22,6 +22,8 @@ pub struct Health {
     pub server_id: String,
     /// Display name of the server.
     pub server_name: String,
+    /// The server's public key (z-base-32): its identity towards other servers.
+    pub public_key: String,
 }
 
 /// Server health and identity.
@@ -36,8 +38,13 @@ pub struct Health {
     )
 )]
 pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>) {
-    let db_ok = sqlx::query("SELECT 1").execute(&state.db).await.is_ok();
-    let (code, status) = if db_ok {
+    // The name can be changed at runtime, so it is read from the database.
+    let name: Option<(String,)> =
+        sqlx::query_as("SELECT name FROM server_identity WHERE id = 'self'")
+            .fetch_one(&state.db)
+            .await
+            .ok();
+    let (code, status) = if name.is_some() {
         (StatusCode::OK, HealthStatus::Ok)
     } else {
         (StatusCode::SERVICE_UNAVAILABLE, HealthStatus::Degraded)
@@ -46,7 +53,8 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         status,
         version: VERSION,
         server_id: state.identity.server_id.clone(),
-        server_name: state.identity.name.clone(),
+        server_name: name.map_or_else(|| state.identity.name.clone(), |(name,)| name),
+        public_key: state.identity.public_key.clone(),
     };
     (code, Json(body))
 }

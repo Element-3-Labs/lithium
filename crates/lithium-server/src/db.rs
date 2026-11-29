@@ -35,11 +35,15 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool> {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Identity {
     pub server_id: String,
+    /// Display name at startup; renaming updates the database (see `api::server_settings`).
     pub name: String,
+    /// Public key of the server keypair in `data_dir`, z-base-32.
+    pub public_key: String,
 }
 
-/// Returns the server identity, creating it on first call.
-pub async fn identity(pool: &SqlitePool) -> Result<Identity> {
+/// Returns the server identity, creating it (and the keypair in `data_dir`) on first call.
+pub async fn identity(pool: &SqlitePool, data_dir: &Path) -> Result<Identity> {
+    let public_key = crate::identity::ServerKey::load_or_create(data_dir)?.public_key();
     sqlx::query(
         "INSERT INTO server_identity (id, server_id, name, created_at)
          VALUES ('self', ?, ?, datetime('now'))
@@ -57,7 +61,11 @@ pub async fn identity(pool: &SqlitePool) -> Result<Identity> {
     .fetch_one(pool)
     .await
     .context("cannot read server identity")?;
-    Ok(Identity { server_id, name })
+    Ok(Identity {
+        server_id,
+        name,
+        public_key,
+    })
 }
 
 /// The machine's hostname without its domain (`mac.home` → `mac`), or "Lithium".
@@ -96,11 +104,11 @@ mod tests {
     async fn restart_keeps_identity_and_migrations() {
         let dir = tempfile::tempdir().unwrap();
         let pool = open(dir.path()).await.unwrap();
-        let first = identity(&pool).await.unwrap();
+        let first = identity(&pool, dir.path()).await.unwrap();
         pool.close().await;
 
         let pool = open(dir.path()).await.unwrap();
-        assert_eq!(identity(&pool).await.unwrap(), first);
+        assert_eq!(identity(&pool, dir.path()).await.unwrap(), first);
         let (applied,): (i64,) = sqlx::query_as("SELECT count(*) FROM _sqlx_migrations")
             .fetch_one(&pool)
             .await
@@ -111,9 +119,14 @@ mod tests {
     #[tokio::test]
     async fn different_data_dirs_get_different_ids() {
         let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let id_a = identity(&open(a.path()).await.unwrap()).await.unwrap();
-        let id_b = identity(&open(b.path()).await.unwrap()).await.unwrap();
+        let id_a = identity(&open(a.path()).await.unwrap(), a.path())
+            .await
+            .unwrap();
+        let id_b = identity(&open(b.path()).await.unwrap(), b.path())
+            .await
+            .unwrap();
         assert_ne!(id_a.server_id, id_b.server_id);
+        assert_ne!(id_a.public_key, id_b.public_key);
     }
 
     #[test]
