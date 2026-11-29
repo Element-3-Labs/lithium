@@ -45,9 +45,14 @@ pub struct User {
     pub role: Role,
     /// Creation time (ISO 8601, UTC).
     pub created_at: String,
+    /// UI preference: show paths, ids and expert settings.
+    pub advanced: bool,
+    /// UI preference: the setup checklist was hidden.
+    pub setup_dismissed: bool,
 }
 
-pub const USER_COLUMNS: &str = "id, username, display_name, role, created_at";
+pub const USER_COLUMNS: &str =
+    "id, username, display_name, role, created_at, advanced, setup_dismissed";
 
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]
@@ -201,7 +206,7 @@ pub async fn resolve_session(
     let row: Option<SessionRow> = sqlx::query_as(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
-                u.id, u.username, u.display_name, u.role, u.created_at
+                u.id, u.username, u.display_name, u.role, u.created_at, u.advanced, u.setup_dismissed
          FROM sessions s JOIN users u ON u.id = s.user_id
          WHERE s.token_hash = ?",
     )

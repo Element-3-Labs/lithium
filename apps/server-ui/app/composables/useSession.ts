@@ -26,7 +26,13 @@ export function useSession() {
     await navigateTo('/login')
   }
 
+  /** Saves UI preferences on the server; updates locally first so toggles feel instant. */
+  async function updatePreferences(preferences: { advanced?: boolean; setup_dismissed?: boolean }) {
+    if (user.value) user.value = { ...user.value, ...preferences }
+    user.value = await unwrap(api.PATCH('/api/v1/me', { body: preferences }))
+  }
+
   const isAdmin = computed(() => user.value?.role === 'owner' || user.value?.role === 'admin')
 
-  return { user, needsSetup, isAdmin, load, signOut }
+  return { user, needsSetup, isAdmin, load, signOut, updatePreferences }
 }

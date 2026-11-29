@@ -50,6 +50,8 @@ pub struct Item {
     pub colors: Option<DbJson<crate::metadata::palette::Palette>>,
     /// Signed-in user's resume position in seconds (0 when not started or finished).
     pub position: f64,
+    /// Duration in seconds last reported by a player, if any (for drawing resume progress).
+    pub duration: Option<f64>,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -99,7 +101,7 @@ const ITEM_COLUMNS: &str =
     CASE WHEN i.backdrop IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
     i.colors,
-    coalesce(s.position, 0.0) AS position, coalesce(s.watched, 0) AS watched,
+    coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (
         SELECT count(*) FROM items d

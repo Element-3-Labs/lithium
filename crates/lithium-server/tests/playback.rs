@@ -236,6 +236,7 @@ async fn progress_is_per_user_and_finishing_marks_watched() {
     )
     .await;
     assert_eq!(item["position"], 1200.0);
+    assert_eq!(item["duration"], 6000.0, "{item}");
     assert_eq!(item["watched"], false);
     assert!(item["last_played_at"].is_string());
     let kid_view = f

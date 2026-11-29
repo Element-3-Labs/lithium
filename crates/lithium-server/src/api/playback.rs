@@ -68,21 +68,23 @@ pub async fn progress(
     let finished = body.position >= body.duration * WATCHED_RATIO;
     let sql = if finished {
         format!(
-            "INSERT INTO user_item_state (user_id, item_id, position, watched, play_count, last_played_at)
-             VALUES (?1, ?2, 0, 1, 1, {NOW})
+            "INSERT INTO user_item_state (user_id, item_id, position, duration, watched, play_count, last_played_at)
+             VALUES (?1, ?2, 0, ?4, 1, 1, {NOW})
              ON CONFLICT (user_id, item_id) DO UPDATE SET
-                position = 0, watched = 1, play_count = play_count + 1, last_played_at = {NOW}"
+                position = 0, duration = ?4, watched = 1, play_count = play_count + 1, last_played_at = {NOW}"
         )
     } else {
         format!(
-            "INSERT INTO user_item_state (user_id, item_id, position, last_played_at) VALUES (?1, ?2, ?3, {NOW})
-             ON CONFLICT (user_id, item_id) DO UPDATE SET position = ?3, last_played_at = {NOW}"
+            "INSERT INTO user_item_state (user_id, item_id, position, duration, last_played_at)
+             VALUES (?1, ?2, ?3, ?4, {NOW})
+             ON CONFLICT (user_id, item_id) DO UPDATE SET position = ?3, duration = ?4, last_played_at = {NOW}"
         )
     };
     sqlx::query(&sql)
         .bind(current.user.id)
         .bind(id)
         .bind(body.position)
+        .bind(body.duration)
         .execute(&state.db)
         .await?;
     Ok(Json(visible_item(&state, &current, id).await?))

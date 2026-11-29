@@ -13,6 +13,10 @@ use crate::error::{ApiError, ApiJson, ApiPath};
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateMe {
     pub display_name: Option<String>,
+    /// Show paths, ids and expert settings in the UI.
+    pub advanced: Option<bool>,
+    /// Hide the setup checklist.
+    pub setup_dismissed: Option<bool>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -37,7 +41,7 @@ pub async fn get_me(current: CurrentUser) -> Json<User> {
     Json(current.user)
 }
 
-/// Updates the signed-in user's display name.
+/// Updates the signed-in user's display name and UI preferences.
 #[utoipa::path(
     patch,
     path = "/me",
@@ -50,14 +54,19 @@ pub async fn update_me(
     current: CurrentUser,
     ApiJson(body): ApiJson<UpdateMe>,
 ) -> Result<Json<User>, ApiError> {
-    let Some(display_name) = body.display_name else {
-        return Ok(Json(current.user));
-    };
-    let display_name = auth::validate_display_name(&display_name)?;
+    let display_name = body
+        .display_name
+        .as_deref()
+        .map(auth::validate_display_name)
+        .transpose()?;
     let user = sqlx::query_as(&format!(
-        "UPDATE users SET display_name = ? WHERE id = ? RETURNING {USER_COLUMNS}"
+        "UPDATE users SET display_name = coalesce(?, display_name), advanced = coalesce(?, advanced),
+                          setup_dismissed = coalesce(?, setup_dismissed)
+         WHERE id = ? RETURNING {USER_COLUMNS}"
     ))
     .bind(display_name)
+    .bind(body.advanced)
+    .bind(body.setup_dismissed)
     .bind(current.user.id)
     .fetch_one(&state.db)
     .await?;

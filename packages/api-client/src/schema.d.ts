@@ -349,7 +349,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Updates the signed-in user's display name. */
+        /** Updates the signed-in user's display name and UI preferences. */
         patch: operations["update_me"];
         trace?: never;
     };
@@ -578,6 +578,11 @@ export interface components {
              */
             child_count: number;
             colors?: null | components["schemas"]["Palette"];
+            /**
+             * Format: double
+             * @description Duration in seconds last reported by a player, if any (for drawing resume progress).
+             */
+            duration?: number | null;
             /** @description Ids at providers: tmdb, imdb, tvmaze, thetvdb, musicbrainz. */
             external_ids: {
                 [key: string]: string;
@@ -782,7 +787,11 @@ export interface components {
             name?: string | null;
         };
         UpdateMe: {
+            /** @description Show paths, ids and expert settings in the UI. */
+            advanced?: boolean | null;
             display_name?: string | null;
+            /** @description Hide the setup checklist. */
+            setup_dismissed?: boolean | null;
         };
         UpdateMetadataSettings: {
             language?: string | null;
@@ -797,12 +806,16 @@ export interface components {
         };
         /** @description An account as returned by the API. */
         User: {
+            /** @description UI preference: show paths, ids and expert settings. */
+            advanced: boolean;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
             /** Format: int64 */
             id: number;
             role: components["schemas"]["Role"];
+            /** @description UI preference: the setup checklist was hidden. */
+            setup_dismissed: boolean;
             username: string;
         };
         VideoStream: {

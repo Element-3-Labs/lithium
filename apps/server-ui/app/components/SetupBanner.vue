@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import { Check, X } from '@lucide/vue'
-import { useLocalStorage } from '@vueuse/core'
 
-const { isAdmin } = useSession()
+const { user, isAdmin, updatePreferences } = useSession()
 const { libraries, loaded } = useLibraries()
 const api = useApi()
-const dismissed = useLocalStorage('lithium-setup-dismissed', false)
+const dismissed = computed(() => user.value?.setup_dismissed ?? false)
 const tmdbKeySet = ref(true)
 const accounts = ref(2)
 
@@ -55,7 +54,7 @@ const done = computed(() => steps.value.filter((s) => s.done).length)
     </ol>
     <div class="flex items-center gap-2">
       <Button as-child><NuxtLink :to="action.to">{{ action.label }}</NuxtLink></Button>
-      <Button variant="ghost" size="icon" aria-label="Hide setup checklist" @click="dismissed = true"><X /></Button>
+      <Button variant="ghost" size="icon" aria-label="Hide setup checklist" @click="updatePreferences({ setup_dismissed: true })"><X /></Button>
     </div>
   </section>
 </template>

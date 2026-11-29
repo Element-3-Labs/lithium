@@ -323,3 +323,24 @@ async fn users_can_rename_themselves() {
     let me = json(call(&app, Method::PATCH, "/api/v1/me", Some(&token), Some(body)).await).await;
     assert_eq!(me["display_name"], "The Boss");
 }
+
+#[tokio::test]
+async fn ui_preferences_are_stored_per_user() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let token = setup_owner(&app).await;
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&token), None).await).await;
+    assert_eq!(
+        (me["advanced"].as_bool(), me["setup_dismissed"].as_bool()),
+        (Some(false), Some(false))
+    );
+
+    let body = json!({ "advanced": true });
+    let me = json(call(&app, Method::PATCH, "/api/v1/me", Some(&token), Some(body)).await).await;
+    assert_eq!(me["advanced"], true);
+    assert_eq!(me["display_name"], "Owner", "other fields untouched");
+
+    let other_device = login(&app, "owner", PASSWORD).await;
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&other_device), None).await).await;
+    assert_eq!(me["advanced"], true, "follows the user to other devices");
+}
