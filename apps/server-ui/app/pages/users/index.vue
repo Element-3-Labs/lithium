@@ -64,7 +64,7 @@ async function remove() {
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 class="text-3xl font-semibold tracking-tight">Users</h1>
-        <p class="mt-2 text-muted-foreground">Everyone who can sign in to this server. Choose what each person sees from a library’s menu.</p>
+        <p class="mt-2 text-muted-foreground">Everyone who can use this server. People who manage see everything; for the others, choose their libraries with Edit.</p>
       </div>
       <div class="flex flex-wrap gap-3">
         <Button size="lg" variant="secondary" @click="adding = true"><Plus /> Add a person</Button>
@@ -75,11 +75,13 @@ async function remove() {
     <div v-if="!loaded" class="flex flex-col gap-3"><Skeleton v-for="n in 3" :key="n" class="h-20 rounded-xl" /></div>
     <ul v-else class="flex flex-col gap-3">
       <li v-for="user in users" :key="user.id" class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-6 py-5">
-        <span class="grid size-11 place-items-center rounded-full bg-surface-raised text-lg font-semibold" aria-hidden="true">{{ user.display_name.charAt(0).toUpperCase() }}</span>
+        <UserAvatar :name="user.display_name" :seed="user.uid" :url="user.avatar_url" />
         <div class="min-w-0 flex-1">
           <p class="font-medium">{{ user.display_name }} <span v-if="user.id === me?.id" class="text-muted-foreground">(you)</span></p>
           <p class="text-sm text-muted-foreground">
             {{ roleLabel[user.role] }} · <template v-if="user.kind === 'remote'">from {{ user.home_name }}</template><template v-else>signs in as {{ user.username }}</template>
+            <template v-if="user.email"> · {{ user.email }}</template>
+            <template v-if="user.has_pin"> · has a PIN</template>
           </p>
         </div>
         <div class="flex gap-2">

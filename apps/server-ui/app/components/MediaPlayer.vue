@@ -10,6 +10,7 @@ import { AudioLines, Captions, Gauge, Maximize, Pause, Play, RotateCcw, RotateCw
 const props = defineProps<{ item: Schemas['ItemDetail']; fileId: number }>()
 const emit = defineEmits<{ close: []; progress: [item: Schemas['Item']] }>()
 const api = useApi()
+const { user } = useSession()
 const advanced = useAdvanced()
 
 const root = ref<HTMLElement | null>(null)
@@ -79,9 +80,9 @@ async function open(at: number) {
   const current = session.value
   audioStream.value = current.audio_stream ?? null
   if (!previous) {
-    // First open: show forced subtitles in the audio's language, as players do.
+    // First open: follow the user's subtitle preference (forced subtitles by default).
     const language = current.audio_tracks.find((t) => t.index === current.audio_stream)?.language
-    subtitle.value = current.subtitle_tracks.find((t) => t.forced && !t.image && (!language || t.language === language))?.index ?? null
+    subtitle.value = initialSubtitle(current.subtitle_tracks, language, user.value ?? { subtitle_mode: 'forced' })
   }
   position.value = at
   await nextTick()

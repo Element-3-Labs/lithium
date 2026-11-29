@@ -10,8 +10,8 @@
 
 ## 2. Web UI
 
-- [ ] 2.1 `UserAvatar`, Settings → Account (photo, email, languages, PIN), Users and UserDialog (with the libraries they can see), nav
-- [ ] 2.2 Profile picker with PIN pad; subtitle preference in the player; Vitest and e2e
+- [x] 2.1 `UserAvatar`, Settings → Account (photo, email, languages, PIN), Users and UserDialog (with the libraries they can see), nav
+- [x] 2.2 Profile picker with PIN pad; subtitle preference in the player; Vitest and e2e
 
 ## 3. Docs and checks
 

@@ -119,3 +119,27 @@ describe('invites', () => {
     expect(expiresIn('2025-12-31T00:00:00Z', now)).toBe('Expired')
   })
 })
+
+import { avatarColor, initial } from '~/utils/avatar'
+import { initialSubtitle, sameLanguage } from '~/utils/playback'
+
+describe('profiles', () => {
+  it('gives each person a stable initials colour', () => {
+    expect(avatarColor('a1b2')).toBe(avatarColor('a1b2'))
+    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f'].map(avatarColor)).size).toBeGreaterThan(2)
+    expect(initial('  sam')).toBe('S')
+  })
+  it('picks the first subtitles from the preference', () => {
+    const tracks = [
+      { index: 3, language: 'eng', forced: true, image: false },
+      { index: 4, language: 'fra', forced: false, image: false },
+      { index: 5, language: 'fre', forced: false, image: true },
+    ]
+    expect(initialSubtitle(tracks, 'eng', { subtitle_mode: 'off' })).toBeNull()
+    expect(initialSubtitle(tracks, 'eng', { subtitle_mode: 'forced' })).toBe(3)
+    expect(initialSubtitle(tracks, 'eng', { subtitle_mode: 'always', subtitle_language: 'fre' })).toBe(4)
+    expect(initialSubtitle(tracks, 'eng', { subtitle_mode: 'always', subtitle_language: 'jpn' })).toBe(3)
+    expect(initialSubtitle(tracks, 'jpn', { subtitle_mode: 'forced' })).toBeNull()
+    expect(sameLanguage('ger', 'deu')).toBe(true)
+  })
+})

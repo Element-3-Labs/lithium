@@ -37,6 +37,8 @@ pub struct RemovePin {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Profile {
     pub id: i64,
+    /// Global id; apps derive the initials colour from it.
+    pub uid: String,
     pub display_name: String,
     pub avatar_url: Option<String>,
     /// Whether switching asks for a PIN.
@@ -177,6 +179,7 @@ pub async fn list(
             .into_iter()
             .map(|u| Profile {
                 id: u.id,
+                uid: u.uid,
                 display_name: u.display_name,
                 avatar_url: u.avatar_url,
                 has_pin: u.has_pin,

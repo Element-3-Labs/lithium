@@ -1186,6 +1186,8 @@ export interface components {
             has_pin: boolean;
             /** Format: int64 */
             id: number;
+            /** @description Global id; apps derive the initials colour from it. */
+            uid: string;
         };
         /**
          * @description Profile details editable by the account itself and by admins.

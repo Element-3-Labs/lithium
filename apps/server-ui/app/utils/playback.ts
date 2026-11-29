@@ -89,3 +89,32 @@ export function languageName(code: string | null | undefined): string | null {
     return code
   }
 }
+
+/** Languages offered in preferences (ISO 639-2/B, as most files carry them). */
+export const PREFERRED_LANGUAGES = ['eng', 'fre', 'ger', 'spa', 'ita', 'por', 'dut', 'jpn', 'kor', 'chi', 'rus', 'swe', 'nor', 'dan', 'fin', 'pol']
+
+/** Whether two ISO 639-2 codes name the same language (`fre` = `fra`). */
+export function sameLanguage(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false
+  return (ISO_639_2[a] ?? a) === (ISO_639_2[b] ?? b)
+}
+
+type SubtitleTrack = { index: number; language?: string | null; forced: boolean; image: boolean }
+
+/**
+ * Subtitles to show when a file opens, from the user's preference:
+ * `off` none; `always` the first text track in their language; otherwise (or with no match)
+ * forced subtitles in the audio's language, as players do.
+ */
+export function initialSubtitle(
+  tracks: SubtitleTrack[],
+  audioLanguage: string | null | undefined,
+  preference: { subtitle_mode: 'off' | 'forced' | 'always'; subtitle_language?: string | null },
+): number | null {
+  if (preference.subtitle_mode === 'off') return null
+  if (preference.subtitle_mode === 'always') {
+    const wanted = tracks.find((t) => !t.image && sameLanguage(t.language, preference.subtitle_language))
+    if (wanted) return wanted.index
+  }
+  return tracks.find((t) => t.forced && !t.image && (!audioLanguage || sameLanguage(t.language, audioLanguage)))?.index ?? null
+}
