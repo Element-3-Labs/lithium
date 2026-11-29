@@ -5,7 +5,7 @@ mod downloads;
 mod files;
 mod filesystem;
 mod health;
-mod indexers;
+pub(crate) mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;
@@ -13,12 +13,13 @@ pub(crate) mod me;
 mod people;
 mod playback;
 mod profiles;
-mod quality_profiles;
+pub(crate) mod quality_profiles;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
 mod stream;
 mod users;
+mod wanted;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -53,6 +54,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "playback", description = "Streaming, media info and per-user playback state"),
         (name = "settings", description = "Server settings (admins)"),
         (name = "acquisition", description = "Indexers, releases and downloads (admins)"),
+        (name = "monitoring", description = "Wanted movies and shows, searched for automatically (admins)"),
     )
 )]
 struct ApiDoc;
@@ -166,7 +168,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(downloads::get_settings, downloads::update_settings))
         .routes(routes!(quality_profiles::qualities))
         .routes(routes!(quality_profiles::list, quality_profiles::create))
-        .routes(routes!(quality_profiles::update, quality_profiles::delete));
+        .routes(routes!(quality_profiles::update, quality_profiles::delete))
+        .routes(routes!(wanted::discover))
+        .routes(routes!(wanted::list, wanted::add))
+        .routes(routes!(wanted::get, wanted::update, wanted::remove))
+        .routes(routes!(wanted::search_one))
+        .routes(routes!(wanted::search_every))
+        .routes(routes!(wanted::releases));
     (public, private)
 }
 

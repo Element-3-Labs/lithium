@@ -1,0 +1,607 @@
+//! Wanted movies and shows (admins): add from TMDB or TVmaze, monitor, search.
+
+use std::collections::BTreeMap;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
+
+use crate::AppState;
+use crate::acquire::decide::{self, Existing};
+use crate::acquire::indexer::SearchQuery;
+use crate::acquire::monitor::{
+    self, Job, Status, TargetStatus, WANTED_COLUMNS, WANTED_FROM, Wanted,
+};
+use crate::api::indexers::{FoundRelease, search_all};
+use crate::api::session::is_unique_violation;
+use crate::auth::{CurrentUser, NOW};
+use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
+use crate::metadata::{provider_settings, tmdb, tvmaze};
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct DiscoverQuery {
+    /// `movie` (TMDB) or `show` (TVmaze).
+    pub kind: String,
+    pub q: String,
+}
+
+/// A movie or show found at the provider.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Discovered {
+    pub provider_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub overview: Option<String>,
+    pub poster_url: Option<String>,
+    /// Set when it is already on the wanted list.
+    pub wanted_id: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct WantedEntry {
+    pub id: i64,
+    pub library_id: i64,
+    /// `movie` or `show`.
+    pub kind: String,
+    pub provider_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub poster_url: Option<String>,
+    pub external_ids: BTreeMap<String, String>,
+    /// Its own profile; null uses the library's.
+    pub quality_profile_id: Option<i64>,
+    /// The profile that applies.
+    pub profile_id: Option<i64>,
+    /// `all`, `future` (shows) or `none`.
+    pub monitor: String,
+    pub added_at: String,
+    /// The movie's status; for a show, the most pressing among aired, monitored episodes.
+    pub status: Status,
+    /// The movie's quality in the library.
+    pub quality: Option<String>,
+    /// Aired, monitored episodes not in the library.
+    pub missing: i64,
+    /// Episodes (shows, in `GET /wanted/{id}` only).
+    pub episodes: Vec<TargetStatus>,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ListQuery {
+    /// `movie` or `show`.
+    pub kind: Option<String>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct AddWanted {
+    pub library_id: i64,
+    /// `movie` or `show`.
+    pub kind: String,
+    /// TMDB id (movies) or TVmaze id (shows).
+    pub provider_id: String,
+    /// `all` (default), `future` (shows) or `none`.
+    pub monitor: Option<String>,
+    pub quality_profile_id: Option<i64>,
+    /// Search the indexers right away (default true).
+    pub search: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EpisodeMonitor {
+    pub season: i64,
+    pub episode: i64,
+    pub monitored: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateWanted {
+    /// `all`, `future` (shows) or `none`; for shows, sets every episode accordingly.
+    pub monitor: Option<String>,
+    /// Null goes back to the library's profile.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub quality_profile_id: Option<Option<i64>>,
+    /// Per-episode toggles, applied after `monitor`.
+    pub episodes: Option<Vec<EpisodeMonitor>>,
+}
+
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(d).map(Some)
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct ReleasesQuery {
+    /// Shows: the season, and the episode (leave it out for season packs).
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
+}
+
+fn check_kind(kind: &str) -> Result<(), ApiError> {
+    match kind {
+        "movie" | "show" => Ok(()),
+        _ => Err(ApiError::BadRequest("kind must be movie or show".into())),
+    }
+}
+
+fn check_monitor(kind: &str, monitor: &str) -> Result<(), ApiError> {
+    match (kind, monitor) {
+        (_, "all" | "none") | ("show", "future") => Ok(()),
+        _ => Err(ApiError::BadRequest(
+            "monitor must be all, none, or future for shows".into(),
+        )),
+    }
+}
+
+async fn tmdb_key(state: &AppState) -> Result<(String, String), ApiError> {
+    let settings = provider_settings(&state.db).await?;
+    let key = settings.tmdb_key.ok_or_else(|| {
+        ApiError::BadRequest(
+            "movies need a TMDB key: add one in Settings → Posters and info".into(),
+        )
+    })?;
+    Ok((key, settings.language))
+}
+
+fn provider_error(e: anyhow::Error) -> ApiError {
+    ApiError::Rejected(
+        StatusCode::BAD_GATEWAY,
+        format!("the provider can't be reached: {e:#}"),
+    )
+}
+
+async fn entry(
+    state: &AppState,
+    wanted: Wanted,
+    with_episodes: bool,
+) -> Result<WantedEntry, ApiError> {
+    let targets = monitor::targets(&state.db, &wanted).await?;
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(&state.db)
+        .await?;
+    let (status, quality, missing) = if wanted.kind == "movie" {
+        let movie = &targets[0];
+        (
+            movie.status,
+            movie.quality.clone(),
+            i64::from(movie.status == Status::Missing),
+        )
+    } else {
+        let aired: Vec<&TargetStatus> = targets
+            .iter()
+            .filter(|t| t.monitored && t.air_date.as_deref().is_some_and(|d| d <= today.as_str()))
+            .collect();
+        let count = |s: Status| aired.iter().filter(|t| t.status == s).count();
+        let status = [Status::Missing, Status::Downloading, Status::Upgradable]
+            .into_iter()
+            .find(|s| count(*s) > 0)
+            .unwrap_or(Status::Available);
+        (status, None, count(Status::Missing) as i64)
+    };
+    Ok(WantedEntry {
+        id: wanted.id,
+        library_id: wanted.library_id,
+        kind: wanted.kind.clone(),
+        provider_id: wanted.provider_id,
+        title: wanted.title,
+        year: wanted.year,
+        poster_url: wanted.poster_url,
+        external_ids: wanted.external_ids.0,
+        quality_profile_id: wanted.quality_profile_id,
+        profile_id: wanted.profile_id,
+        monitor: wanted.monitor,
+        added_at: wanted.added_at,
+        status,
+        quality,
+        missing,
+        episodes: if with_episodes && wanted.kind == "show" {
+            targets
+        } else {
+            Vec::new()
+        },
+    })
+}
+
+/// Sets every episode's flag from the show's monitor setting. Specials (season 0) are only monitored by hand.
+async fn apply_monitor(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    id: i64,
+    monitor: &str,
+) -> Result<(), ApiError> {
+    let rule = match monitor {
+        "all" => "season > 0",
+        "future" => "season > 0 AND (air_date IS NULL OR air_date > date('now'))",
+        _ => "0",
+    };
+    sqlx::query(&format!(
+        "UPDATE wanted_episodes SET monitored = ({rule}) WHERE wanted_id = ?"
+    ))
+    .bind(id)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+async fn found(state: &AppState, id: i64) -> Result<Wanted, ApiError> {
+    monitor::find(&state.db, id)
+        .await?
+        .ok_or(ApiError::NotFound)
+}
+
+/// Searches TMDB (movies) or TVmaze (shows) for titles to add.
+#[utoipa::path(operation_id = "discover_search", get, path = "/discover/search", tag = "monitoring", params(DiscoverQuery),
+    responses((status = 200, body = Vec<Discovered>), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
+pub async fn discover(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<DiscoverQuery>,
+) -> Result<Json<Vec<Discovered>>, ApiError> {
+    current.require_admin()?;
+    check_kind(&query.kind)?;
+    let q = query.q.trim();
+    if q.is_empty() {
+        return Err(ApiError::BadRequest("q is required".into()));
+    }
+    let http = &state.metadata.http;
+    let found = if query.kind == "movie" {
+        let (key, language) = tmdb_key(&state).await?;
+        tmdb::search_movies(http, &key, &language, q).await
+    } else {
+        tvmaze::search_shows(http, q).await
+    }
+    .map_err(provider_error)?;
+    let provider = if query.kind == "movie" {
+        "tmdb"
+    } else {
+        "tvmaze"
+    };
+    let mut out = Vec::with_capacity(found.len());
+    for m in found {
+        let wanted_id = sqlx::query_scalar(
+            "SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
+        )
+        .bind(&query.kind)
+        .bind(provider)
+        .bind(&m.provider_id)
+        .fetch_optional(&state.db)
+        .await?;
+        out.push(Discovered {
+            provider_id: m.provider_id,
+            title: m.title,
+            year: m.year,
+            overview: m.overview,
+            poster_url: m.poster_url,
+            wanted_id,
+        });
+    }
+    Ok(Json(out))
+}
+
+/// The wanted list with each entry's status.
+#[utoipa::path(operation_id = "list_wanted", get, path = "/wanted", tag = "monitoring", params(ListQuery),
+    responses((status = 200, body = Vec<WantedEntry>), (status = 403, body = crate::error::Problem)))]
+pub async fn list(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<ListQuery>,
+) -> Result<Json<Vec<WantedEntry>>, ApiError> {
+    current.require_admin()?;
+    let rows: Vec<Wanted> = sqlx::query_as(&format!(
+        "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE ?1 IS NULL OR w.kind = ?1 ORDER BY w.title COLLATE NOCASE"
+    ))
+    .bind(&query.kind)
+    .fetch_all(&state.db)
+    .await?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(entry(&state, row, false).await?);
+    }
+    Ok(Json(out))
+}
+
+/// Adds a movie or show to a library's wanted list, and searches for it unless `search` is false.
+#[utoipa::path(operation_id = "add_wanted", post, path = "/wanted", tag = "monitoring", request_body = AddWanted,
+    responses(
+        (status = 201, body = WantedEntry),
+        (status = 400, description = "Wrong library kind, unknown title, or no TMDB key for movies", body = crate::error::Problem),
+        (status = 409, description = "Already wanted", body = crate::error::Problem),
+    ))]
+pub async fn add(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<AddWanted>,
+) -> Result<(StatusCode, Json<WantedEntry>), ApiError> {
+    current.require_admin()?;
+    check_kind(&body.kind)?;
+    let monitor = body.monitor.clone().unwrap_or_else(|| "all".into());
+    check_monitor(&body.kind, &monitor)?;
+    let library_kind: String = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+        .bind(body.library_id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or_else(|| ApiError::BadRequest("no such library".into()))?;
+    let expected = if body.kind == "movie" {
+        "movies"
+    } else {
+        "shows"
+    };
+    if library_kind != expected {
+        return Err(ApiError::BadRequest(format!(
+            "a {} goes in a {expected} library",
+            body.kind
+        )));
+    }
+    if let Some(id) = body.quality_profile_id {
+        crate::api::quality_profiles::find(&state, id)
+            .await
+            .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
+    }
+    let unknown =
+        || ApiError::BadRequest(format!("the provider has no {} with this id", body.kind));
+    let http = &state.metadata.http;
+    let (matched, show) = if body.kind == "movie" {
+        let (key, language) = tmdb_key(&state).await?;
+        let movie = tmdb::movie(http, &key, &language, &body.provider_id)
+            .await
+            .map_err(provider_error)?
+            .ok_or_else(unknown)?;
+        (movie, None)
+    } else {
+        let show = tvmaze::show(http, &body.provider_id)
+            .await
+            .map_err(provider_error)?
+            .ok_or_else(unknown)?;
+        (show.show.clone(), Some(show))
+    };
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, external_ids, poster_url,
+                             quality_profile_id, monitor, added_at, refreshed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
+    ))
+    .bind(body.library_id)
+    .bind(&body.kind)
+    .bind(if body.kind == "movie" { "tmdb" } else { "tvmaze" })
+    .bind(&matched.provider_id)
+    .bind(&matched.title)
+    .bind(matched.year)
+    .bind(sqlx::types::Json(&matched.external_ids))
+    .bind(&matched.poster_url)
+    .bind(body.quality_profile_id)
+    .bind(&monitor)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| {
+        if is_unique_violation(&e) {
+            ApiError::Conflict("it is already on the wanted list".into())
+        } else {
+            e.into()
+        }
+    })?;
+    if let Some(show) = &show {
+        monitor::save_episodes(&mut tx, id, show, false).await?;
+        apply_monitor(&mut tx, id, &monitor).await?;
+    }
+    tx.commit().await?;
+    if body.search.unwrap_or(true) && monitor != "none" {
+        state.monitor.request(&state, Job::Entry(id));
+    }
+    state
+        .events
+        .publish("wanted.changed", serde_json::json!({ "id": id }));
+    let wanted = found(&state, id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(entry(&state, wanted, true).await?),
+    ))
+}
+
+/// One wanted entry with its episodes.
+#[utoipa::path(operation_id = "get_wanted", get, path = "/wanted/{id}", tag = "monitoring",
+    params(("id" = i64, Path, description = "Wanted id")),
+    responses((status = 200, body = WantedEntry), (status = 404, body = crate::error::Problem)))]
+pub async fn get(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<WantedEntry>, ApiError> {
+    current.require_admin()?;
+    let wanted = found(&state, id).await?;
+    Ok(Json(entry(&state, wanted, true).await?))
+}
+
+/// Changes what is monitored, or the quality profile.
+#[utoipa::path(operation_id = "update_wanted", patch, path = "/wanted/{id}", tag = "monitoring", request_body = UpdateWanted,
+    params(("id" = i64, Path, description = "Wanted id")),
+    responses((status = 200, body = WantedEntry), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn update(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<UpdateWanted>,
+) -> Result<Json<WantedEntry>, ApiError> {
+    current.require_admin()?;
+    let wanted = found(&state, id).await?;
+    if let Some(monitor) = &body.monitor {
+        check_monitor(&wanted.kind, monitor)?;
+    }
+    if let Some(Some(profile)) = body.quality_profile_id {
+        crate::api::quality_profiles::find(&state, profile)
+            .await
+            .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
+    }
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    if let Some(monitor) = &body.monitor {
+        sqlx::query("UPDATE wanted SET monitor = ? WHERE id = ?")
+            .bind(monitor)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+        apply_monitor(&mut tx, id, monitor).await?;
+    }
+    if let Some(profile) = body.quality_profile_id {
+        sqlx::query("UPDATE wanted SET quality_profile_id = ? WHERE id = ?")
+            .bind(profile)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    for e in body.episodes.iter().flatten() {
+        sqlx::query(
+            "UPDATE wanted_episodes SET monitored = ? WHERE wanted_id = ? AND season = ? AND episode = ?",
+        )
+        .bind(e.monitored)
+        .bind(id)
+        .bind(e.season)
+        .bind(e.episode)
+        .execute(&mut *tx)
+        .await?;
+    }
+    tx.commit().await?;
+    state
+        .events
+        .publish("wanted.changed", serde_json::json!({ "id": id }));
+    let wanted = found(&state, id).await?;
+    Ok(Json(entry(&state, wanted, true).await?))
+}
+
+/// Removes an entry from the wanted list. Files and downloads stay.
+#[utoipa::path(operation_id = "remove_wanted", delete, path = "/wanted/{id}", tag = "monitoring",
+    params(("id" = i64, Path, description = "Wanted id")),
+    responses((status = 204, description = "Removed"), (status = 404, body = crate::error::Problem)))]
+pub async fn remove(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    let removed = sqlx::query("DELETE FROM wanted WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?
+        .rows_affected();
+    if removed == 0 {
+        return Err(ApiError::NotFound);
+    }
+    state
+        .events
+        .publish("wanted.changed", serde_json::json!({ "id": id }));
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Searches the indexers for what this entry is missing, in the background.
+#[utoipa::path(operation_id = "search_wanted", post, path = "/wanted/{id}/search", tag = "monitoring",
+    params(("id" = i64, Path, description = "Wanted id")),
+    responses((status = 202, description = "Search queued"), (status = 404, body = crate::error::Problem)))]
+pub async fn search_one(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    found(&state, id).await?;
+    state.monitor.request(&state, Job::Entry(id));
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Searches for everything missing on the wanted list, in the background.
+#[utoipa::path(operation_id = "search_all_wanted", post, path = "/wanted/search", tag = "monitoring",
+    responses((status = 202, description = "Search queued")))]
+pub async fn search_every(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    state.monitor.request(&state, Job::AllMissing);
+    Ok(StatusCode::ACCEPTED)
+}
+
+/// Releases for a movie or an episode, judged with its profile and the quality already in the library.
+#[utoipa::path(operation_id = "wanted_releases", get, path = "/wanted/{id}/releases", tag = "monitoring",
+    params(("id" = i64, Path, description = "Wanted id"), ReleasesQuery),
+    responses((status = 200, body = Vec<FoundRelease>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn releases(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<ReleasesQuery>,
+) -> Result<Json<Vec<FoundRelease>>, ApiError> {
+    current.require_admin()?;
+    let wanted = found(&state, id).await?;
+    let ids = &wanted.external_ids.0;
+    let search = if wanted.kind == "movie" {
+        SearchQuery {
+            q: Some(match wanted.year {
+                Some(year) => format!("{} {year}", wanted.title),
+                None => wanted.title.clone(),
+            }),
+            kind: Some("movie".into()),
+            imdb: ids.get("imdb").cloned(),
+            tmdb: Some(wanted.provider_id.clone()),
+            ..Default::default()
+        }
+    } else {
+        let season = query
+            .season
+            .ok_or_else(|| ApiError::BadRequest("give the season".into()))?;
+        SearchQuery {
+            q: Some(wanted.title.clone()),
+            kind: Some("show".into()),
+            tvdb: ids.get("thetvdb").cloned(),
+            season: Some(season),
+            episode: query.episode,
+            ..Default::default()
+        }
+    };
+    let targets = monitor::targets(&state.db, &wanted).await?;
+    let existing = targets
+        .iter()
+        .find(|t| {
+            t.season == query.season.filter(|_| wanted.kind == "show")
+                && t.episode == query.episode.filter(|_| wanted.kind == "show")
+        })
+        .and_then(|t| t.quality.clone())
+        .filter(|q| q != "unknown");
+    let rules = match wanted.profile_id {
+        Some(profile) => Some(
+            crate::api::quality_profiles::find(&state, profile)
+                .await?
+                .rules(),
+        ),
+        None => None,
+    };
+    let runtime = match (wanted.kind.as_str(), query.episode) {
+        ("movie", _) => 110,
+        (_, Some(_)) => 45,
+        _ => {
+            45 * targets
+                .iter()
+                .filter(|t| t.season == query.season)
+                .count()
+                .max(1) as i64
+        }
+    };
+    let mut found: Vec<FoundRelease> = search_all(&state, &search)
+        .await?
+        .into_iter()
+        .map(|release| FoundRelease {
+            decision: rules.as_ref().map(|r| {
+                let existing = existing.as_deref().map(|quality| Existing {
+                    quality,
+                    proper: false,
+                });
+                decide::evaluate(&release, r, runtime, existing)
+            }),
+            release,
+        })
+        .collect();
+    found.sort_by_key(|f| {
+        f.decision
+            .as_ref()
+            .map(|d| (std::cmp::Reverse(d.accepted), std::cmp::Reverse(d.score)))
+    });
+    Ok(Json(found))
+}

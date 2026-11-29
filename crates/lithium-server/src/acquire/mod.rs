@@ -2,6 +2,7 @@
 
 pub mod decide;
 pub mod indexer;
+pub mod monitor;
 pub mod quality;
 pub mod release;
 pub mod torrents;

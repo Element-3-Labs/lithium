@@ -54,6 +54,8 @@ pub struct AppState {
     pub dns: Arc<dyn public_name::TxtLookup>,
     /// The embedded torrent engine.
     pub torrents: Arc<acquire::torrents::Engine>,
+    /// Searches for wanted movies and shows.
+    pub monitor: Arc<acquire::monitor::Monitor>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -78,6 +80,7 @@ impl AppState {
         )?;
         Ok(Self {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
+            monitor: Arc::default(),
             torrents: acquire::torrents::Engine::new(
                 db.clone(),
                 events.clone(),
@@ -161,6 +164,7 @@ pub async fn run_until(
         .context("cannot start library scanner")?;
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
+    acquire::monitor::spawn_rss(state.clone());
     if let Err(e) = state.torrents.resume().await {
         warn!(error = format!("{e:#}"), "downloads not resumed");
     }

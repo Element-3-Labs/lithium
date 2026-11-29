@@ -15,6 +15,10 @@ struct Search {
 struct SearchResult {
     id: i64,
     release_date: Option<String>,
+    #[serde(default)]
+    title: String,
+    overview: Option<String>,
+    poster_path: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -87,6 +91,40 @@ pub async fn search_movie(
         }
     }
     Ok(None)
+}
+
+/// Movies matching a title, best first, for picking one by hand.
+pub async fn search_movies(
+    http: &Http,
+    key: &str,
+    language: &str,
+    query: &str,
+) -> Result<Vec<Matched>> {
+    let search: Search = http
+        .json(get(http, key, "/search/movie", language).query(&[("query", query)]))
+        .await?
+        .unwrap_or_default();
+    Ok(search
+        .results
+        .into_iter()
+        .map(|r| {
+            let release = non_empty(r.release_date);
+            Matched {
+                provider_id: r.id.to_string(),
+                title: r.title,
+                year: release.as_deref().and_then(|d| d.get(..4)?.parse().ok()),
+                overview: non_empty(r.overview),
+                air_date: release,
+                external_ids: std::collections::BTreeMap::from([(
+                    "tmdb".to_owned(),
+                    r.id.to_string(),
+                )]),
+                poster_url: non_empty(r.poster_path)
+                    .map(|p| format!("{}{p}", http.urls.tmdb_images)),
+                ..Default::default()
+            }
+        })
+        .collect())
 }
 
 /// Movie details; `None` when TMDB does not know the id.

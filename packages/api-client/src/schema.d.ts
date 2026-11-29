@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/discover/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Searches TMDB (movies) or TVmaze (shows) for titles to add. */
+        get: operations["discover_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads": {
         parameters: {
             query?: never;
@@ -1112,6 +1129,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/wanted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The wanted list with each entry's status. */
+        get: operations["list_wanted"];
+        put?: never;
+        /** Adds a movie or show to a library's wanted list, and searches for it unless `search` is false. */
+        post: operations["add_wanted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wanted/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Searches for everything missing on the wanted list, in the background. */
+        post: operations["search_all_wanted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wanted/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One wanted entry with its episodes. */
+        get: operations["get_wanted"];
+        put?: never;
+        post?: never;
+        /** Removes an entry from the wanted list. Files and downloads stay. */
+        delete: operations["remove_wanted"];
+        options?: never;
+        head?: never;
+        /** Changes what is monitored, or the quality profile. */
+        patch: operations["update_wanted"];
+        trace?: never;
+    };
+    "/api/v1/wanted/{id}/releases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Releases for a movie or an episode, judged with its profile and the quality already in the library. */
+        get: operations["wanted_releases"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wanted/{id}/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Searches the indexers for what this entry is missing, in the background. */
+        post: operations["search_wanted"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1123,6 +1228,10 @@ export interface components {
             username: string;
         };
         AddDownload: {
+            /** @description Episode numbers; leave out with a season for a season pack. */
+            episodes?: number[] | null;
+            /** @description The search result's guid, so it is never grabbed again for the same wanted entry. */
+            guid?: string | null;
             /** Format: int64 */
             indexer_id?: number | null;
             /** @description A magnet link or a `.torrent` URL (typically a search result's `download`). */
@@ -1131,7 +1240,28 @@ export interface components {
             protocol?: string | null;
             release_title?: string | null;
             /** Format: int64 */
+            season?: number | null;
+            /** Format: int64 */
             size?: number | null;
+            /**
+             * Format: int64
+             * @description The wanted movie or show it is for.
+             */
+            wanted_id?: number | null;
+        };
+        AddWanted: {
+            /** @description `movie` or `show`. */
+            kind: string;
+            /** Format: int64 */
+            library_id: number;
+            /** @description `all` (default), `future` (shows) or `none`. */
+            monitor?: string | null;
+            /** @description TMDB id (movies) or TVmaze id (shows). */
+            provider_id: string;
+            /** Format: int64 */
+            quality_profile_id?: number | null;
+            /** @description Search the indexers right away (default true). */
+            search?: boolean | null;
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
@@ -1246,6 +1376,20 @@ export interface components {
             name: string;
             path: string;
         };
+        /** @description A movie or show found at the provider. */
+        Discovered: {
+            overview?: string | null;
+            poster_url?: string | null;
+            provider_id: string;
+            title: string;
+            /**
+             * Format: int64
+             * @description Set when it is already on the wanted list.
+             */
+            wanted_id?: number | null;
+            /** Format: int64 */
+            year?: number | null;
+        };
         /** @description A download as shown to admins. */
         Download: {
             added_at: string;
@@ -1257,6 +1401,8 @@ export interface components {
             download_speed: number;
             /** Format: int64 */
             downloaded: number;
+            /** @description Episode numbers; empty with a season means a season pack. */
+            episodes: number[];
             error?: string | null;
             /** Format: int64 */
             eta_seconds?: number | null;
@@ -1275,6 +1421,8 @@ export interface components {
             ratio: number;
             release_title?: string | null;
             /** Format: int64 */
+            season?: number | null;
+            /** Format: int64 */
             size?: number | null;
             /** @description queued, downloading, seeding, paused, completed or failed. */
             state: string;
@@ -1282,6 +1430,11 @@ export interface components {
             upload_speed: number;
             /** Format: int64 */
             uploaded: number;
+            /**
+             * Format: int64
+             * @description The wanted movie or show it was grabbed for.
+             */
+            wanted_id?: number | null;
         };
         /** @description Download settings with their defaults. */
         DownloadSettings: {
@@ -1311,6 +1464,13 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+        };
+        EpisodeMonitor: {
+            /** Format: int64 */
+            episode: number;
+            monitored: boolean;
+            /** Format: int64 */
+            season: number;
         };
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
@@ -1904,7 +2064,7 @@ export interface components {
             needs_setup: boolean;
         };
         /** @enum {string} */
-        Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        Status: "missing" | "downloading" | "available" | "upgradable";
         /**
          * @description Which subtitles the player shows when a file opens.
          * @enum {string}
@@ -1937,6 +2097,19 @@ export interface components {
             pin?: string | null;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description One movie, or one episode of a show. */
+        TargetStatus: {
+            air_date?: string | null;
+            /** Format: int64 */
+            episode?: number | null;
+            monitored: boolean;
+            /** @description Quality of the file in the library. */
+            quality?: string | null;
+            /** Format: int64 */
+            season?: number | null;
+            status: components["schemas"]["Status"];
+            title?: string | null;
         };
         TestResult: {
             caps: components["schemas"]["Caps"];
@@ -2011,6 +2184,17 @@ export interface components {
             pin?: string | null;
             role?: null | components["schemas"]["Role"];
         };
+        UpdateWanted: {
+            /** @description Per-episode toggles, applied after `monitor`. */
+            episodes?: components["schemas"]["EpisodeMonitor"][] | null;
+            /** @description `all`, `future` (shows) or `none`; for shows, sets every episode accordingly. */
+            monitor?: string | null;
+            /**
+             * Format: int64
+             * @description Null goes back to the library's profile.
+             */
+            quality_profile_id?: number | null;
+        };
         /** @description An account as returned by the API (to the account itself and admins). */
         User: {
             /** @description UI preference: show paths, ids and expert settings. */
@@ -2070,6 +2254,46 @@ export interface components {
             profile?: string | null;
             /** Format: int64 */
             width?: number | null;
+        };
+        WantedEntry: {
+            added_at: string;
+            /** @description Episodes (shows, in `GET /wanted/{id}` only). */
+            episodes: components["schemas"]["TargetStatus"][];
+            external_ids: {
+                [key: string]: string;
+            };
+            /** Format: int64 */
+            id: number;
+            /** @description `movie` or `show`. */
+            kind: string;
+            /** Format: int64 */
+            library_id: number;
+            /**
+             * Format: int64
+             * @description Aired, monitored episodes not in the library.
+             */
+            missing: number;
+            /** @description `all`, `future` (shows) or `none`. */
+            monitor: string;
+            poster_url?: string | null;
+            /**
+             * Format: int64
+             * @description The profile that applies.
+             */
+            profile_id?: number | null;
+            provider_id: string;
+            /** @description The movie's quality in the library. */
+            quality?: string | null;
+            /**
+             * Format: int64
+             * @description Its own profile; null uses the library's.
+             */
+            quality_profile_id?: number | null;
+            /** @description The movie's status; for a show, the most pressing among aired, monitored episodes. */
+            status: components["schemas"]["Status"];
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
         };
     };
     responses: never;
@@ -2181,6 +2405,45 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    discover_search: {
+        parameters: {
+            query: {
+                /** @description `movie` (TMDB) or `show` (TVmaze). */
+                kind: string;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Discovered"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5310,6 +5573,267 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_wanted: {
+        parameters: {
+            query?: {
+                /** @description `movie` or `show`. */
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddWanted"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedEntry"];
+                };
+            };
+            /** @description Wrong library kind, unknown title, or no TMDB key for movies */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already wanted */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_all_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Wanted id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedEntry"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Wanted id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Wanted id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateWanted"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WantedEntry"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    wanted_releases: {
+        parameters: {
+            query?: {
+                /** @description Shows: the season, and the episode (leave it out for season packs). */
+                season?: number;
+                episode?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Wanted id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoundRelease"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search_wanted: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Wanted id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Search queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

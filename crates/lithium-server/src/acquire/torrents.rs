@@ -103,6 +103,11 @@ pub struct Download {
     pub ratio: f64,
     pub added_at: String,
     pub completed_at: Option<String>,
+    /// The wanted movie or show it was grabbed for.
+    pub wanted_id: Option<i64>,
+    pub season: Option<i64>,
+    /// Episode numbers; empty with a season means a season pack.
+    pub episodes: Vec<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -118,9 +123,13 @@ struct Row {
     error: Option<String>,
     added_at: String,
     completed_at: Option<String>,
+    wanted_id: Option<i64>,
+    season: Option<i64>,
+    episodes: Option<sqlx::types::Json<Vec<i64>>>,
 }
 
-const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at";
+const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
+    wanted_id, season, episodes";
 
 /// What to add: a magnet link or the bytes of a .torrent file, with where it came from.
 pub struct NewDownload {
@@ -129,6 +138,68 @@ pub struct NewDownload {
     pub release_title: Option<String>,
     pub indexer_id: Option<i64>,
     pub size: Option<i64>,
+    /// The indexer's id for the release, remembered with the target.
+    pub guid: Option<String>,
+    pub target: Option<Target>,
+}
+
+/// The wanted movie, episodes or season a download is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub wanted_id: i64,
+    pub season: Option<i64>,
+    /// Empty with a season: a season pack.
+    pub episodes: Vec<i64>,
+}
+
+/// Turns a magnet link or a `.torrent` URL into what [`Engine::add`] takes.
+/// Indexers often answer a `.torrent` link with a redirect to a magnet, so redirects are followed by hand.
+pub async fn resolve_link(link: &str) -> Result<(String, Option<axum::body::Bytes>), AddError> {
+    let link = link.trim().to_owned();
+    if link.starts_with("magnet:") {
+        return Ok((link, None));
+    }
+    if !(link.starts_with("http://") || link.starts_with("https://")) {
+        return Err(AddError::Invalid(
+            "give a magnet link or a .torrent URL".into(),
+        ));
+    }
+    let fetch_error =
+        |e: reqwest::Error| AddError::Invalid(format!("cannot fetch the torrent: {e}"));
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| AddError::Other(e.into()))?;
+    let response = client.get(&link).send().await.map_err(fetch_error)?;
+    let location = response
+        .headers()
+        .get(reqwest::header::LOCATION)
+        .and_then(|l| l.to_str().ok())
+        .map(str::to_owned);
+    match (response.status(), location) {
+        (status, Some(magnet)) if status.is_redirection() && magnet.starts_with("magnet:") => {
+            Ok((magnet, None))
+        }
+        (status, Some(next)) if status.is_redirection() => {
+            let bytes = client
+                .get(&next)
+                .send()
+                .await
+                .and_then(|r| r.error_for_status())
+                .map_err(fetch_error)?
+                .bytes()
+                .await
+                .map_err(fetch_error)?;
+            Ok((link, Some(bytes)))
+        }
+        (status, _) if status.is_success() => {
+            Ok((link, Some(response.bytes().await.map_err(fetch_error)?)))
+        }
+        (status, _) => Err(AddError::Invalid(format!(
+            "cannot fetch the torrent: the indexer answered {status}"
+        ))),
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -293,8 +364,8 @@ impl Engine {
             .or(new.release_title.clone())
             .unwrap_or_else(|| hash.clone());
         let id: i64 = sqlx::query_scalar(&format!(
-            "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, wanted_id, season, episodes, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
         ))
         .bind(&hash)
         .bind(&name)
@@ -302,9 +373,29 @@ impl Engine {
         .bind(&new.release_title)
         .bind(new.indexer_id)
         .bind(new.size)
+        .bind(new.target.as_ref().map(|t| t.wanted_id))
+        .bind(new.target.as_ref().and_then(|t| t.season))
+        .bind(
+            new.target
+                .as_ref()
+                .filter(|t| !t.episodes.is_empty())
+                .map(|t| sqlx::types::Json(t.episodes.clone())),
+        )
         .fetch_one(&self.db)
         .await
         .map_err(|e| if crate::api::session::is_unique_violation(&e) { AddError::Duplicate } else { AddError::Other(e.into()) })?;
+        if let Some(target) = &new.target {
+            sqlx::query(&format!(
+                "INSERT INTO grab_history (wanted_id, info_hash, guid, title, grabbed_at) VALUES (?, ?, ?, ?, {NOW})"
+            ))
+            .bind(target.wanted_id)
+            .bind(&hash)
+            .bind(&new.guid)
+            .bind(new.release_title.as_deref().unwrap_or(&name))
+            .execute(&self.db)
+            .await
+            .map_err(|e| AddError::Other(e.into()))?;
+        }
         let this = Arc::clone(self);
         let add = match add {
             AddTorrent::Url(url) => AddTorrent::Url(url.into_owned().into()),
@@ -408,6 +499,9 @@ impl Engine {
                     },
                     added_at: row.added_at,
                     completed_at: row.completed_at,
+                    wanted_id: row.wanted_id,
+                    season: row.season,
+                    episodes: row.episodes.map(|e| e.0).unwrap_or_default(),
                 }
             })
             .collect())

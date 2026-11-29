@@ -7,7 +7,9 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::acquire::torrents::{self, AddError, Download, DownloadSettings, NewDownload};
+use crate::acquire::torrents::{
+    self, AddError, Download, DownloadSettings, NewDownload, Target, resolve_link,
+};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::set_setting;
@@ -28,6 +30,13 @@ pub struct AddDownload {
     pub release_title: Option<String>,
     pub indexer_id: Option<i64>,
     pub size: Option<i64>,
+    /// The search result's guid, so it is never grabbed again for the same wanted entry.
+    pub guid: Option<String>,
+    /// The wanted movie or show it is for.
+    pub wanted_id: Option<i64>,
+    pub season: Option<i64>,
+    /// Episode numbers; leave out with a season for a season pack.
+    pub episodes: Option<Vec<i64>>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -96,57 +105,32 @@ pub async fn add(
             "Usenet releases need an external Usenet client, which isn't supported yet".into(),
         ));
     }
-    let link = body.link.trim().to_owned();
-    let mut new = NewDownload {
-        source: link.clone(),
-        torrent: None,
+    if let Some(id) = body.wanted_id
+        && sqlx::query_scalar::<_, i64>("SELECT id FROM wanted WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .is_none()
+    {
+        return Err(ApiError::BadRequest(
+            "wanted_id is not on the wanted list".into(),
+        ));
+    }
+    let (source, torrent) = resolve_link(&body.link).await.map_err(adding)?;
+    let target = body.wanted_id.map(|wanted_id| Target {
+        wanted_id,
+        season: body.season,
+        episodes: body.episodes.clone().unwrap_or_default(),
+    });
+    let new = NewDownload {
+        source,
+        torrent,
         release_title: body.release_title,
         indexer_id: body.indexer_id,
         size: body.size,
+        guid: body.guid,
+        target,
     };
-    if !link.starts_with("magnet:") {
-        if !(link.starts_with("http://") || link.starts_with("https://")) {
-            return Err(ApiError::BadRequest(
-                "give a magnet link or a .torrent URL".into(),
-            ));
-        }
-        // Indexers often answer a .torrent link with a redirect to a magnet.
-        let client = reqwest::Client::builder()
-            .redirect(reqwest::redirect::Policy::none())
-            .timeout(std::time::Duration::from_secs(30))
-            .build()
-            .map_err(anyhow::Error::from)?;
-        let response = client
-            .get(&link)
-            .send()
-            .await
-            .map_err(|e| ApiError::BadRequest(format!("cannot fetch the torrent: {e}")))?;
-        let location = response
-            .headers()
-            .get(reqwest::header::LOCATION)
-            .and_then(|l| l.to_str().ok())
-            .map(str::to_owned);
-        match (response.status(), location) {
-            (status, Some(magnet)) if status.is_redirection() && magnet.starts_with("magnet:") => {
-                new.source = magnet
-            }
-            (status, Some(next)) if status.is_redirection() => {
-                let bytes = reqwest::get(&next)
-                    .await
-                    .and_then(|r| r.error_for_status())
-                    .map_err(|e| ApiError::BadRequest(format!("cannot fetch the torrent: {e}")))?;
-                new.torrent = Some(bytes.bytes().await.map_err(anyhow::Error::from)?);
-            }
-            (status, _) if status.is_success() => {
-                new.torrent = Some(response.bytes().await.map_err(anyhow::Error::from)?)
-            }
-            (status, _) => {
-                return Err(ApiError::BadRequest(format!(
-                    "cannot fetch the torrent: the indexer answered {status}"
-                )));
-            }
-        }
-    }
     let download = state.torrents.add(new).await.map_err(adding)?;
     Ok((StatusCode::CREATED, Json(download)))
 }

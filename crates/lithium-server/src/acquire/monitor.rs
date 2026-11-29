@@ -1,0 +1,869 @@
+//! Wanted movies and shows: status from the library, automatic search, RSS and grabbing.
+
+use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::path::Path;
+use std::sync::Mutex;
+use std::time::Duration;
+
+use anyhow::Result;
+use serde::Serialize;
+use sqlx::SqlitePool;
+use sqlx::types::Json as DbJson;
+use tracing::{info, warn};
+use utoipa::ToSchema;
+
+use super::decide::{self, Existing, ProfileRules};
+use super::indexer::{Release, SearchQuery};
+use super::quality;
+use super::release::{self, ReleaseInfo};
+use super::torrents::{AddError, NewDownload, Target, resolve_link};
+use crate::AppState;
+use crate::auth::NOW;
+use crate::metadata::tvmaze;
+
+/// How often the indexers' recent releases are checked.
+pub const RSS_EVERY: Duration = Duration::from_secs(15 * 60);
+/// Episode lists older than this are fetched again.
+const EPISODES_STALE_HOURS: i64 = 24;
+/// A season with at least this many searchable episodes is searched as a pack first.
+const PACK_FROM: usize = 3;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Status {
+    /// Not in the library.
+    Missing,
+    /// A download for it is in progress or not yet imported.
+    Downloading,
+    /// In the library at or above the cutoff (or at a quality Lithium can't tell).
+    Available,
+    /// In the library below the profile's cutoff.
+    Upgradable,
+}
+
+impl Status {
+    fn searchable(self) -> bool {
+        matches!(self, Status::Missing | Status::Upgradable)
+    }
+}
+
+/// A wanted entry with the profile that applies to it.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct Wanted {
+    pub id: i64,
+    pub library_id: i64,
+    pub kind: String,
+    pub provider: String,
+    pub provider_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub external_ids: DbJson<BTreeMap<String, String>>,
+    pub poster_url: Option<String>,
+    pub quality_profile_id: Option<i64>,
+    pub monitor: String,
+    pub added_at: String,
+    pub refreshed_at: Option<String>,
+    /// The entry's profile, else the library's, else the first one.
+    pub profile_id: Option<i64>,
+}
+
+pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
+    w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
+    coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id";
+pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
+
+pub async fn find(db: &SqlitePool, id: i64) -> Result<Option<Wanted>> {
+    Ok(sqlx::query_as(&format!(
+        "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE w.id = ?"
+    ))
+    .bind(id)
+    .fetch_optional(db)
+    .await?)
+}
+
+/// One movie, or one episode of a show.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct TargetStatus {
+    pub season: Option<i64>,
+    pub episode: Option<i64>,
+    pub title: Option<String>,
+    pub air_date: Option<String>,
+    pub monitored: bool,
+    pub status: Status,
+    /// Quality of the file in the library.
+    pub quality: Option<String>,
+}
+
+impl TargetStatus {
+    fn aired(&self, today: &str) -> bool {
+        self.air_date.as_deref().is_some_and(|d| d <= today)
+    }
+
+    /// Monitored, out (for episodes), wanted and not being downloaded.
+    fn searchable(&self, kind: &str, today: &str) -> bool {
+        self.monitored && (kind == "movie" || self.aired(today)) && self.status.searchable()
+    }
+}
+
+/// A linked download's season and episodes.
+type DownloadTarget = (Option<i64>, Option<DbJson<Vec<i64>>>);
+/// Season, episode, title, air date, monitored.
+type EpisodeRow = (i64, i64, Option<String>, Option<String>, bool);
+
+/// The status of every target of an entry: the movie, or each episode.
+pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatus>> {
+    let cutoff: Option<String> = match wanted.profile_id {
+        Some(id) => {
+            sqlx::query_scalar("SELECT cutoff FROM quality_profiles WHERE id = ?")
+                .bind(id)
+                .fetch_optional(db)
+                .await?
+        }
+        None => None,
+    };
+    let cutoff = cutoff.map_or(usize::MAX, |c| quality::rank(&c));
+    let downloads: Vec<DownloadTarget> = sqlx::query_as(
+        // shortcut: finished downloads count until the import change records `imported_at`.
+        "SELECT season, episodes FROM downloads WHERE wanted_id = ? AND state != 'failed'",
+    )
+    .bind(wanted.id)
+    .fetch_all(db)
+    .await?;
+    let downloads: Vec<(Option<i64>, Vec<i64>)> = downloads
+        .into_iter()
+        .map(|(s, e)| (s, e.map(|e| e.0).unwrap_or_default()))
+        .collect();
+
+    if wanted.kind == "movie" {
+        let paths: Vec<String> = sqlx::query_scalar(
+            "SELECT f.path FROM items i JOIN media_files f ON f.item_id = i.id
+             WHERE i.kind = 'movie' AND json_extract(i.external_ids, '$.tmdb') = ?",
+        )
+        .bind(&wanted.provider_id)
+        .fetch_all(db)
+        .await?;
+        let quality = best_quality(&paths);
+        return Ok(vec![TargetStatus {
+            season: None,
+            episode: None,
+            title: Some(wanted.title.clone()),
+            air_date: None,
+            monitored: wanted.monitor != "none",
+            status: status(quality.as_deref(), cutoff, !downloads.is_empty()),
+            quality,
+        }]);
+    }
+
+    let files: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT s.index_number, e.index_number, f.path
+         FROM items sh
+         JOIN items s ON s.parent_id = sh.id AND s.kind = 'season'
+         JOIN items e ON e.parent_id = s.id AND e.kind = 'episode'
+         JOIN media_files f ON f.item_id = e.id
+         WHERE sh.kind = 'show' AND json_extract(sh.external_ids, '$.tvmaze') = ?
+           AND s.index_number IS NOT NULL AND e.index_number IS NOT NULL",
+    )
+    .bind(&wanted.provider_id)
+    .fetch_all(db)
+    .await?;
+    let mut by_episode: HashMap<(i64, i64), Vec<String>> = HashMap::new();
+    for (season, episode, path) in files {
+        by_episode.entry((season, episode)).or_default().push(path);
+    }
+    let episodes: Vec<EpisodeRow> = sqlx::query_as(
+        "SELECT season, episode, title, air_date, monitored FROM wanted_episodes
+         WHERE wanted_id = ? ORDER BY season, episode",
+    )
+    .bind(wanted.id)
+    .fetch_all(db)
+    .await?;
+    Ok(episodes
+        .into_iter()
+        .map(|(season, episode, title, air_date, monitored)| {
+            let quality = by_episode
+                .get(&(season, episode))
+                .and_then(|paths| best_quality(paths));
+            let downloading = downloads
+                .iter()
+                .any(|(s, eps)| covers(*s, eps, season, episode));
+            TargetStatus {
+                season: Some(season),
+                episode: Some(episode),
+                title,
+                air_date,
+                monitored,
+                status: status(quality.as_deref(), cutoff, downloading),
+                quality,
+            }
+        })
+        .collect())
+}
+
+/// The best quality among files, read from their names.
+fn best_quality(paths: &[String]) -> Option<String> {
+    paths
+        .iter()
+        .map(|p| {
+            let name = Path::new(p)
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            quality::of(&release::parse(&name))
+        })
+        .max_by_key(|q| quality::rank(q))
+        .map(str::to_owned)
+}
+
+fn status(quality: Option<&str>, cutoff: usize, downloading: bool) -> Status {
+    match quality {
+        _ if downloading => Status::Downloading,
+        None => Status::Missing,
+        // shortcut: a file whose name tells no quality is kept as is; probing its resolution would allow upgrades.
+        Some("unknown") => Status::Available,
+        Some(q) if quality::rank(q) >= cutoff => Status::Available,
+        Some(_) => Status::Upgradable,
+    }
+}
+
+/// Whether a download for `season`/`episodes` (none: a pack) covers an episode.
+fn covers(season: Option<i64>, episodes: &[i64], s: i64, e: i64) -> bool {
+    season == Some(s) && (episodes.is_empty() || episodes.contains(&e))
+}
+
+/// Lowercase letters and digits only; "&" reads as "and".
+pub fn normalize(title: &str) -> String {
+    title
+        .to_lowercase()
+        .replace('&', "and")
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+/// Whether a release names this entry: same title, and a year within one for movies.
+fn names(info: &ReleaseInfo, wanted: &Wanted) -> bool {
+    let wanted_title = normalize(&wanted.title);
+    let mut title = normalize(&info.title);
+    // "Show 2019 S01E01" parses the year into the title for some names.
+    if let Some(year) = wanted.year {
+        title = title
+            .strip_suffix(&year.to_string())
+            .map(str::to_owned)
+            .unwrap_or(title);
+    }
+    if title != wanted_title {
+        return false;
+    }
+    match (wanted.kind.as_str(), info.year, wanted.year) {
+        ("movie", Some(found), Some(year)) => (found - year).abs() <= 1,
+        ("movie", None, _) => false,
+        _ => true,
+    }
+}
+
+/// What a release would be grabbed for: `None` for a movie, `(season, [])` for a pack.
+fn release_target(info: &ReleaseInfo, kind: &str) -> Option<Option<(i64, Vec<i64>)>> {
+    match (kind, info.season) {
+        ("movie", None) => Some(None),
+        ("show", Some(season)) => Some(Some((season, info.episodes.clone()))),
+        _ => None,
+    }
+}
+
+/// Picks the best accepted release and starts its download. Returns its title.
+async fn grab_best(
+    state: &AppState,
+    wanted: &Wanted,
+    rules: &ProfileRules,
+    existing: Option<&str>,
+    releases: Vec<Release>,
+    target: Option<(i64, Vec<i64>)>,
+    episode_count: i64,
+) -> Result<Option<String>> {
+    let runtime = if wanted.kind == "movie" {
+        110
+    } else {
+        45 * episode_count.max(1)
+    };
+    let existing = existing
+        .filter(|q| *q != "unknown")
+        .map(|quality| Existing {
+            quality,
+            proper: false,
+        });
+    let mut judged: Vec<(i64, Release)> = Vec::new();
+    for release in releases {
+        if release.protocol != "torrent" || release.download.is_none() {
+            continue;
+        }
+        let tried: bool = sqlx::query_scalar(
+            "SELECT EXISTS (SELECT 1 FROM grab_history WHERE info_hash = ? OR guid = ?)
+                 OR EXISTS (SELECT 1 FROM downloads WHERE info_hash = ?)",
+        )
+        .bind(release.info_hash.as_deref().map(str::to_lowercase))
+        .bind(&release.guid)
+        .bind(release.info_hash.as_deref().map(str::to_lowercase))
+        .fetch_one(&state.db)
+        .await?;
+        if tried {
+            continue;
+        }
+        let decision = decide::evaluate(&release, rules, runtime, existing);
+        if decision.accepted {
+            judged.push((decision.score, release));
+        }
+    }
+    judged.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    for (_, release) in judged {
+        let link = release.download.clone().expect("filtered");
+        let (source, torrent) = match resolve_link(&link).await {
+            Ok(resolved) => resolved,
+            Err(e) => {
+                warn!(release = release.title, error = %e, "release not fetched");
+                continue;
+            }
+        };
+        let new = NewDownload {
+            source,
+            torrent,
+            release_title: Some(release.title.clone()),
+            indexer_id: Some(release.indexer_id),
+            size: release.size,
+            guid: Some(release.guid.clone()),
+            target: Some(Target {
+                wanted_id: wanted.id,
+                season: target.as_ref().map(|t| t.0),
+                episodes: target.as_ref().map(|t| t.1.clone()).unwrap_or_default(),
+            }),
+        };
+        match state.torrents.add(new).await {
+            Ok(_) => {
+                info!(wanted = wanted.title, release = release.title, "grabbed");
+                state
+                    .events
+                    .publish("wanted.changed", serde_json::json!({ "id": wanted.id }));
+                return Ok(Some(release.title));
+            }
+            Err(AddError::Duplicate | AddError::Invalid(_)) => continue,
+            Err(AddError::Other(e)) => return Err(e),
+        }
+    }
+    Ok(None)
+}
+
+async fn rules(state: &AppState, wanted: &Wanted) -> Result<Option<ProfileRules>> {
+    let Some(id) = wanted.profile_id else {
+        return Ok(None);
+    };
+    Ok(crate::api::quality_profiles::find(state, id)
+        .await
+        .ok()
+        .map(|p| p.rules()))
+}
+
+async fn today(db: &SqlitePool) -> Result<String> {
+    Ok(sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(db)
+        .await?)
+}
+
+fn id(wanted: &Wanted, key: &str) -> Option<String> {
+    wanted.external_ids.0.get(key).cloned()
+}
+
+async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
+    crate::api::indexers::search_all(state, &query)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))
+}
+
+/// Searches the indexers for everything an entry is missing, and grabs what fits. Returns the grabbed titles.
+pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<String>> {
+    let Some(rules) = rules(state, wanted).await? else {
+        return Ok(Vec::new());
+    };
+    let today = today(&state.db).await?;
+    let mut grabbed = Vec::new();
+    if wanted.kind == "movie" {
+        let target = targets(&state.db, wanted).await?.remove(0);
+        if !target.searchable("movie", &today) {
+            return Ok(grabbed);
+        }
+        let releases = search(
+            state,
+            SearchQuery {
+                q: Some(match wanted.year {
+                    Some(year) => format!("{} {year}", wanted.title),
+                    None => wanted.title.clone(),
+                }),
+                kind: Some("movie".into()),
+                imdb: id(wanted, "imdb"),
+                tmdb: Some(wanted.provider_id.clone()),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let releases = releases
+            .into_iter()
+            .filter(|r| names(&r.info, wanted) && release_target(&r.info, "movie").is_some())
+            .collect();
+        grabbed.extend(
+            grab_best(
+                state,
+                wanted,
+                &rules,
+                target.quality.as_deref(),
+                releases,
+                None,
+                1,
+            )
+            .await?,
+        );
+        return Ok(grabbed);
+    }
+
+    let searchable: Vec<TargetStatus> = targets(&state.db, wanted)
+        .await?
+        .into_iter()
+        .filter(|t| t.searchable("show", &today))
+        .collect();
+    let mut seasons: BTreeMap<i64, Vec<&TargetStatus>> = BTreeMap::new();
+    for t in &searchable {
+        seasons.entry(t.season.unwrap_or(0)).or_default().push(t);
+    }
+    let query = |season: i64, episode: Option<i64>| SearchQuery {
+        q: Some(wanted.title.clone()),
+        kind: Some("show".into()),
+        tvdb: id(wanted, "thetvdb"),
+        season: Some(season),
+        episode,
+        ..Default::default()
+    };
+    for (season, episodes) in seasons {
+        // A pack only replaces episodes that are all missing, so upgrades go episode by episode.
+        let all_missing = season_all_missing(&state.db, wanted, season, &today).await?;
+        if episodes.len() >= PACK_FROM && all_missing {
+            let packs = search(state, query(season, None))
+                .await?
+                .into_iter()
+                .filter(|r| {
+                    names(&r.info, wanted)
+                        && r.info.season == Some(season)
+                        && r.info.episodes.is_empty()
+                })
+                .collect();
+            let count = episodes.len() as i64;
+            if let Some(title) = grab_best(
+                state,
+                wanted,
+                &rules,
+                None,
+                packs,
+                Some((season, Vec::new())),
+                count,
+            )
+            .await?
+            {
+                grabbed.push(title);
+                continue;
+            }
+        }
+        for t in episodes {
+            let episode = t.episode.unwrap_or(0);
+            let releases = search(state, query(season, Some(episode)))
+                .await?
+                .into_iter()
+                .filter(|r| {
+                    names(&r.info, wanted)
+                        && r.info.season == Some(season)
+                        && r.info.episodes.contains(&episode)
+                })
+                .collect();
+            let target = Some((season, vec![episode]));
+            grabbed.extend(
+                grab_best(
+                    state,
+                    wanted,
+                    &rules,
+                    t.quality.as_deref(),
+                    releases,
+                    target,
+                    1,
+                )
+                .await?,
+            );
+        }
+    }
+    Ok(grabbed)
+}
+
+/// Every aired, monitored episode of the season is missing (and there is at least one).
+async fn season_all_missing(
+    db: &SqlitePool,
+    wanted: &Wanted,
+    season: i64,
+    today: &str,
+) -> Result<bool> {
+    let wanted_here: Vec<TargetStatus> = targets(db, wanted)
+        .await?
+        .into_iter()
+        .filter(|t| t.season == Some(season) && t.monitored && t.aired(today))
+        .collect();
+    Ok(!wanted_here.is_empty() && wanted_here.iter().all(|t| t.status == Status::Missing))
+}
+
+/// Checks the indexers' recent releases against every monitored entry.
+pub async fn rss(state: &AppState) -> Result<usize> {
+    refresh_stale_shows(state).await;
+    let releases = search(state, SearchQuery::default()).await?;
+    if releases.is_empty() {
+        return Ok(0);
+    }
+    let entries: Vec<Wanted> = sqlx::query_as(&format!(
+        "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM} WHERE w.monitor != 'none'"
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    let today = today(&state.db).await?;
+    let mut grabbed = 0;
+    for wanted in entries {
+        let Some(rules) = rules(state, &wanted).await? else {
+            continue;
+        };
+        // Releases naming this entry, grouped by what they would be grabbed for.
+        let mut groups: BTreeMap<Option<(i64, Vec<i64>)>, Vec<Release>> = BTreeMap::new();
+        for release in &releases {
+            if names(&release.info, &wanted)
+                && let Some(target) = release_target(&release.info, &wanted.kind)
+            {
+                groups.entry(target).or_default().push(release.clone());
+            }
+        }
+        for (target, group) in groups {
+            let statuses = targets(&state.db, &wanted).await?;
+            let (eligible, existing, count) = match &target {
+                None => {
+                    let movie = &statuses[0];
+                    (movie.searchable("movie", &today), movie.quality.clone(), 1)
+                }
+                Some((season, episodes)) if episodes.is_empty() => (
+                    season_all_missing(&state.db, &wanted, *season, &today).await?,
+                    None,
+                    statuses
+                        .iter()
+                        .filter(|t| t.season == Some(*season))
+                        .count() as i64,
+                ),
+                Some((season, episodes)) => {
+                    let covered: Vec<&TargetStatus> = statuses
+                        .iter()
+                        .filter(|t| {
+                            t.season == Some(*season)
+                                && t.episode.is_some_and(|e| episodes.contains(&e))
+                        })
+                        .collect();
+                    (
+                        covered.len() == episodes.len()
+                            && covered.iter().all(|t| t.searchable("show", &today)),
+                        covered
+                            .iter()
+                            .filter_map(|t| t.quality.clone())
+                            .min_by_key(|q| quality::rank(q)),
+                        episodes.len() as i64,
+                    )
+                }
+            };
+            if eligible
+                && grab_best(
+                    state,
+                    &wanted,
+                    &rules,
+                    existing.as_deref(),
+                    group,
+                    target,
+                    count,
+                )
+                .await?
+                .is_some()
+            {
+                grabbed += 1;
+            }
+        }
+    }
+    Ok(grabbed)
+}
+
+async fn refresh_stale_shows(state: &AppState) {
+    let stale: Vec<i64> = sqlx::query_scalar(&format!(
+        "SELECT id FROM wanted WHERE kind = 'show'
+         AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at) > {EPISODES_STALE_HOURS} / 24.0)"
+    ))
+    .fetch_all(&state.db)
+    .await
+    .unwrap_or_default();
+    for id in stale {
+        if let Err(e) = refresh_episodes(state, id).await {
+            warn!(
+                wanted = id,
+                error = format!("{e:#}"),
+                "episodes not refreshed"
+            );
+        }
+    }
+}
+
+/// Fetches a show's episode list again. New episodes are monitored unless the show monitors nothing.
+pub async fn refresh_episodes(state: &AppState, wanted_id: i64) -> Result<()> {
+    let Some(wanted) = find(&state.db, wanted_id).await? else {
+        return Ok(());
+    };
+    let Some(show) = tvmaze::show(&state.metadata.http, &wanted.provider_id).await? else {
+        return Ok(());
+    };
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    save_episodes(&mut tx, wanted_id, &show, wanted.monitor != "none").await?;
+    sqlx::query(&format!(
+        "UPDATE wanted SET title = ?, year = ?, poster_url = coalesce(?, poster_url), refreshed_at = {NOW} WHERE id = ?"
+    ))
+    .bind(&show.show.title)
+    .bind(show.show.year)
+    .bind(&show.show.poster_url)
+    .bind(wanted_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(())
+}
+
+/// Adds episodes not known yet (monitored as `monitor_new` says) and updates the others' titles and dates.
+pub async fn save_episodes(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    wanted_id: i64,
+    show: &tvmaze::ShowMatch,
+    monitor_new: bool,
+) -> Result<()> {
+    for ((season, episode), e) in &show.episodes {
+        sqlx::query(
+            "INSERT INTO wanted_episodes (wanted_id, season, episode, title, air_date, monitored)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT (wanted_id, season, episode) DO UPDATE SET title = excluded.title, air_date = excluded.air_date",
+        )
+        .bind(wanted_id)
+        .bind(season)
+        .bind(episode)
+        .bind(&e.title)
+        .bind(&e.air_date)
+        .bind(monitor_new && *season > 0)
+        .execute(&mut **tx)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Work for the monitor task.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Job {
+    /// Search one entry now.
+    Entry(i64),
+    /// Search every monitored entry.
+    AllMissing,
+    Rss,
+}
+
+#[derive(Default)]
+struct Queue {
+    jobs: VecDeque<Job>,
+    running: bool,
+}
+
+/// Runs searches one at a time, so two never grab for the same target.
+#[derive(Default)]
+pub struct Monitor {
+    queue: Mutex<Queue>,
+}
+
+impl Monitor {
+    pub fn request(&self, state: &AppState, job: Job) {
+        let mut queue = self.queue.lock().expect("monitor queue");
+        if !queue.jobs.contains(&job) {
+            queue.jobs.push_back(job);
+        }
+        if !queue.running {
+            queue.running = true;
+            let state = state.clone();
+            tokio::spawn(async move { state.monitor.work(&state).await });
+        }
+    }
+
+    async fn work(&self, state: &AppState) {
+        loop {
+            let job = {
+                let mut queue = self.queue.lock().expect("monitor queue");
+                match queue.jobs.pop_front() {
+                    Some(job) => job,
+                    None => {
+                        queue.running = false;
+                        return;
+                    }
+                }
+            };
+            if let Err(e) = run(state, job).await {
+                warn!(?job, error = format!("{e:#}"), "monitor job failed");
+            }
+        }
+    }
+
+    /// Waits until queued work is done (tests).
+    pub async fn wait_idle(&self) {
+        while self.queue.lock().expect("monitor queue").running {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+async fn run(state: &AppState, job: Job) -> Result<()> {
+    match job {
+        Job::Entry(id) => {
+            if let Some(wanted) = find(&state.db, id).await? {
+                search_entry(state, &wanted).await?;
+            }
+        }
+        Job::AllMissing => {
+            let ids: Vec<i64> =
+                sqlx::query_scalar("SELECT id FROM wanted WHERE monitor != 'none' ORDER BY id")
+                    .fetch_all(&state.db)
+                    .await?;
+            for id in ids {
+                if let Some(wanted) = find(&state.db, id).await? {
+                    search_entry(state, &wanted).await?;
+                }
+            }
+        }
+        Job::Rss => {
+            let grabbed = rss(state).await?;
+            if grabbed > 0 {
+                info!(grabbed, "RSS grabs");
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks recent releases every [`RSS_EVERY`].
+pub fn spawn_rss(state: AppState) {
+    tokio::spawn(async move {
+        let mut every =
+            tokio::time::interval_at(tokio::time::Instant::now() + RSS_EVERY, RSS_EVERY);
+        loop {
+            every.tick().await;
+            state.monitor.request(&state, Job::Rss);
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn wanted(kind: &str, title: &str, year: Option<i64>) -> Wanted {
+        Wanted {
+            id: 1,
+            library_id: 1,
+            kind: kind.into(),
+            provider: String::new(),
+            provider_id: String::new(),
+            title: title.into(),
+            year,
+            external_ids: DbJson(BTreeMap::new()),
+            poster_url: None,
+            quality_profile_id: None,
+            monitor: "all".into(),
+            added_at: String::new(),
+            refreshed_at: None,
+            profile_id: None,
+        }
+    }
+
+    #[test]
+    fn release_names_match_titles() {
+        let movie = wanted("movie", "Spider-Man: Into the Spider-Verse", Some(2018));
+        assert!(names(
+            &release::parse("Spider-Man.Into.the.Spider-Verse.2018.1080p.BluRay.x264-GRP"),
+            &movie
+        ));
+        assert!(names(
+            &release::parse("Spider-Man.Into.the.Spider-Verse.2019.1080p.WEB-DL"),
+            &movie
+        ));
+        assert!(!names(
+            &release::parse("Spider-Man.Into.the.Spider-Verse.2014.1080p.WEB-DL"),
+            &movie
+        ));
+        assert!(!names(
+            &release::parse("Spider-Man.Into.the.Spider-Verse.1080p.WEB-DL"),
+            &movie
+        ));
+        assert!(!names(
+            &release::parse("Spider-Man.2002.1080p.BluRay"),
+            &movie
+        ));
+
+        let show = wanted("show", "Law & Order", Some(1990));
+        assert!(names(
+            &release::parse("Law.and.Order.S01E02.720p.HDTV"),
+            &show
+        ));
+        assert!(names(
+            &release::parse("Law.&.Order.S01E02.720p.HDTV"),
+            &show
+        ));
+        assert!(!names(
+            &release::parse("Law.and.Order.SVU.S01E02.720p.HDTV"),
+            &show
+        ));
+    }
+
+    #[test]
+    fn release_targets() {
+        let info = release::parse("Show.S02.1080p.WEB-DL");
+        assert_eq!(release_target(&info, "show"), Some(Some((2, vec![]))));
+        let info = release::parse("Show.S02E03E04.1080p.WEB-DL");
+        assert_eq!(release_target(&info, "show"), Some(Some((2, vec![3, 4]))));
+        assert_eq!(release_target(&info, "movie"), None);
+        assert_eq!(
+            release_target(&release::parse("Movie.2010.1080p"), "show"),
+            None
+        );
+    }
+
+    #[test]
+    fn statuses() {
+        let cutoff = quality::rank("bluray-1080p");
+        assert_eq!(status(None, cutoff, false), Status::Missing);
+        assert_eq!(status(None, cutoff, true), Status::Downloading);
+        assert_eq!(
+            status(Some("webdl-720p"), cutoff, false),
+            Status::Upgradable
+        );
+        assert_eq!(
+            status(Some("bluray-1080p"), cutoff, false),
+            Status::Available
+        );
+        assert_eq!(status(Some("unknown"), cutoff, false), Status::Available);
+    }
+
+    #[test]
+    fn downloads_cover_episodes() {
+        assert!(covers(Some(1), &[], 1, 5));
+        assert!(covers(Some(1), &[5, 6], 1, 6));
+        assert!(!covers(Some(1), &[5], 1, 6));
+        assert!(!covers(Some(2), &[], 1, 1));
+        assert!(!covers(None, &[], 1, 1));
+    }
+
+    #[test]
+    fn normalizes_titles() {
+        assert_eq!(normalize("The Office (US)"), "theofficeus");
+        assert_eq!(normalize("Law & Order"), "lawandorder");
+    }
+}

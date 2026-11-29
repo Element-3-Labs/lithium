@@ -15,6 +15,11 @@ struct SearchHit {
 }
 
 #[derive(Deserialize)]
+struct FullHit {
+    show: Show,
+}
+
+#[derive(Deserialize)]
 struct ShowRef {
     id: i64,
     premiered: Option<String>,
@@ -108,6 +113,35 @@ pub async fn search_show(http: &Http, query: &str, year: Option<i64>) -> Result<
     Ok(best.map(|h| h.show.id.to_string()))
 }
 
+/// Shows matching a name, best first, for picking one by hand.
+pub async fn search_shows(http: &Http, query: &str) -> Result<Vec<Matched>> {
+    let hits: Vec<FullHit> = get(http, "/search/shows", &[("q", query)])
+        .await?
+        .unwrap_or_default();
+    Ok(hits.into_iter().map(|h| summary(h.show)).collect())
+}
+
+fn summary(show: Show) -> Matched {
+    let mut external_ids = BTreeMap::from([("tvmaze".to_owned(), show.id.to_string())]);
+    if let Some(tvdb) = show.externals.thetvdb {
+        external_ids.insert("thetvdb".into(), tvdb.to_string());
+    }
+    if let Some(imdb) = show.externals.imdb {
+        external_ids.insert("imdb".into(), imdb);
+    }
+    Matched {
+        provider_id: show.id.to_string(),
+        title: show.name,
+        year: year_of(&show.premiered),
+        overview: text(show.summary),
+        air_date: show.premiered,
+        genres: show.genres,
+        external_ids,
+        poster_url: image(show.image),
+        backdrop_url: None,
+    }
+}
+
 /// Show, seasons and episodes; `None` when TVmaze does not know the id.
 pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
     let Ok(id) = id.parse::<i64>() else {
@@ -123,24 +157,7 @@ pub async fn show(http: &Http, id: &str) -> Result<Option<ShowMatch>> {
         .await?
         .unwrap_or_default();
 
-    let mut external_ids = BTreeMap::from([("tvmaze".to_owned(), show.id.to_string())]);
-    if let Some(tvdb) = show.externals.thetvdb {
-        external_ids.insert("thetvdb".into(), tvdb.to_string());
-    }
-    if let Some(imdb) = show.externals.imdb {
-        external_ids.insert("imdb".into(), imdb);
-    }
-    let show_match = Matched {
-        provider_id: show.id.to_string(),
-        title: show.name,
-        year: year_of(&show.premiered),
-        overview: text(show.summary),
-        air_date: show.premiered,
-        genres: show.genres,
-        external_ids,
-        poster_url: image(show.image),
-        backdrop_url: None,
-    };
+    let show_match = summary(show);
 
     let seasons = seasons
         .into_iter()
