@@ -55,3 +55,10 @@ Admins SHALL list the releases for a movie or an episode with each decision and 
 #### Scenario: Grab a rejected release by hand
 - **WHEN** an admin grabs a release that the profile rejected
 - **THEN** the download starts, linked to the episode
+
+### Requirement: Movie release dates
+Wanted movies SHALL carry their cinema, digital and physical release dates from TMDB, for the metadata language's region or else the earliest anywhere, refreshed at least daily.
+
+#### Scenario: Digital date announced
+- **WHEN** TMDB adds a digital release date for a wanted movie
+- **THEN** the wanted movie shows it after the next refresh
