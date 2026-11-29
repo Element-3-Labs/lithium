@@ -25,5 +25,5 @@
 
 ## 5. Integration, review and docs
 
-- [ ] 5.1 CI job for the web UI (install, typecheck, test, generate) and README for running dev and serving the build; verify CI green
-- [ ] 5.2 Impeccable finish: captures at desktop/phone/TV, detector, finish reviewer, fixes, DESIGN.md via documenter; verify a ship verdict and DESIGN.md + `.impeccable/design.json` exist
+- [x] 5.1 CI job for the web UI (install, typecheck, test, generate) and README for running dev and serving the build; verify CI green
+- [x] 5.2 Impeccable finish: captures at desktop/phone/TV, detector, finish reviewer, fixes, DESIGN.md via documenter; verify a ship verdict and DESIGN.md + `.impeccable/design.json` exist

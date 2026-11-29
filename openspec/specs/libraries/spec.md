@@ -21,11 +21,15 @@ Admins (owner or admin role) SHALL create, read, update and delete libraries thr
 - **THEN** its items disappear from the API and every file in its folders is still on disk
 
 ### Requirement: Library response
-A library SHALL be returned with its id, name, kind, folders, creation time, whether a scan is running, the time of the last completed scan and the last scan error (if any).
+A library SHALL be returned with its id, name, kind, folders, creation time, whether a scan is running, the time of the last completed scan and the last scan error (if any). It SHALL also include statistics: the number of top-level items, the number of media files, their total size in bytes, the number of items whose metadata is pending or failed, and up to eight sample top-level items (id, title, poster URL when one exists; items with posters first) for card artwork.
 
 #### Scenario: Scan status is visible
 - **WHEN** a client reads a library right after creating it
 - **THEN** the response shows whether a scan is running and, once done, the last scan time
+
+#### Scenario: Card statistics
+- **WHEN** a client lists libraries after a movie library with 3 movies was scanned
+- **THEN** that library reports 3 items, its file count and total size, and its 3 items as samples with their titles
 
 ### Requirement: Per-library access
 The owner and admins SHALL see every library. A user SHALL see only libraries they were granted. `GET` and `PUT /api/v1/libraries/{id}/access` (admins only) SHALL read and replace the list of user ids granted access. A library a user cannot see SHALL respond `404` to that user, for the library and for all of its items.
