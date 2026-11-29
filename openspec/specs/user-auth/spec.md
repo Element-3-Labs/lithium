@@ -28,7 +28,11 @@ Usernames SHALL be 1 to 64 characters from letters, digits, `.`, `_` and `-`, an
 - **THEN** the server responds `409`
 
 ### Requirement: Sign-in with device sessions
-`POST /api/v1/auth/login` with valid credentials and an optional device name SHALL create a device session and respond `200` with an opaque token and the user (id, username, display name, role). The response SHALL also set an HttpOnly, SameSite=Strict session cookie carrying the same token. Wrong credentials SHALL respond `401` with the same body whether the username exists or not. The server SHALL store only a hash of each token.
+`POST /api/v1/auth/login` with valid credentials and an optional device name SHALL create a device session. It SHALL respond `200` with an opaque token and the user.
+
+The response SHALL also set an HttpOnly, SameSite=Strict session cookie carrying the same token. Only `local` accounts SHALL be able to sign in with a password.
+
+Wrong credentials, and any sign-in attempt for a `remote` account, SHALL respond `401` with the same body as an unknown username. The server SHALL store only a hash of each token.
 
 #### Scenario: Successful sign-in
 - **WHEN** a client signs in with a correct username and password
@@ -37,6 +41,10 @@ Usernames SHALL be 1 to 64 characters from letters, digits, `.`, `_` and `-`, an
 #### Scenario: Unknown user and wrong password look the same
 - **WHEN** a client signs in once with an unknown username and once with a wrong password
 - **THEN** both responses are `401` with identical bodies
+
+#### Scenario: Remote accounts have no password
+- **WHEN** someone tries to sign in with the username of a remote account
+- **THEN** the server responds `401`
 
 ### Requirement: Authenticated requests
 A request SHALL be authenticated by `Authorization: Bearer <token>` or by the session cookie. The authenticated user SHALL be available at `GET /api/v1/me`. A revoked, unknown or malformed token SHALL be treated as absent.

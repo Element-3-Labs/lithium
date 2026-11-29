@@ -13,11 +13,18 @@ All API endpoints SHALL live under `/api/v1` and SHALL exchange JSON (`applicati
 - **THEN** the server responds `404` with an error body in the standard error format
 
 ### Requirement: Health endpoint
-`GET /api/v1/health` SHALL respond `200` with a JSON body containing `status` (`"ok"`), `version` (server version), `server_id` and `server_name`. It SHALL respond `503` with `status` `"degraded"` when the database is unreachable.
+`GET /api/v1/health` SHALL respond `200` with a JSON body containing:
+- `status` (`"ok"`);
+- `version` (server version);
+- `server_id`;
+- `server_name`;
+- `public_key`.
+
+It SHALL respond `503` with `status` `"degraded"` when the database is unreachable.
 
 #### Scenario: Healthy server
 - **WHEN** a client calls `GET /api/v1/health` on a running server
-- **THEN** it receives `200` and a body with `status` `"ok"`, the server version, server ID and server name
+- **THEN** it receives `200` and a body with `status` `"ok"`, the server version, server ID, server name and public key
 
 ### Requirement: OpenAPI document
 `GET /api/v1/openapi.json` SHALL return an OpenAPI 3.1 document that describes every `/api/v1` HTTP endpoint the server exposes, including request and response schemas.

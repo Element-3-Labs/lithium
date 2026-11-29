@@ -53,15 +53,24 @@ The server SHALL store its state in a database file inside the data directory. O
 - **THEN** previously stored state is still present and no migration is applied twice
 
 ### Requirement: Stable server identity
-On first start the server SHALL generate a unique server ID (UUID) and a display name (default: the machine's hostname) and persist both. Both SHALL stay the same across restarts.
+On first start the server SHALL generate and persist:
+- a unique server ID (UUID);
+- a display name (default: the machine's hostname);
+- an Ed25519 keypair, stored in `identity.key` in the data directory and readable only by its owner.
+
+All three SHALL stay the same across restarts. The public key, shown as z-base-32, SHALL identify the server to other servers. A key file that cannot be read SHALL stop startup with an error rather than be replaced. The owner and admins SHALL be able to rename the server through `PUT /api/v1/settings/server`.
 
 #### Scenario: Identity survives restart
 - **WHEN** the server is restarted with the same data directory
-- **THEN** it reports the same server ID as before
+- **THEN** it reports the same server ID and public key as before
 
 #### Scenario: Different data directories
 - **WHEN** two servers start with different data directories
-- **THEN** they report different server IDs
+- **THEN** they report different server IDs and public keys
+
+#### Scenario: Corrupt key file
+- **WHEN** `identity.key` exists but has the wrong size
+- **THEN** startup fails with an error naming the file
 
 ### Requirement: Startup failures are explicit
 If the server cannot bind its address, or cannot create or write its data directory, it SHALL exit with a non-zero status and an error message naming the cause (e.g. the address in use, or the path and permission problem).
