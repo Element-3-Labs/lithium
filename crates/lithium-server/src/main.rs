@@ -12,10 +12,15 @@ async fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    println!(
-        "lithium-server {} (data: {})",
-        lithium_server::VERSION,
-        config.data_dir.display()
-    );
-    ExitCode::SUCCESS
+    if let Err(e) = lithium_server::init_logging(&config) {
+        eprintln!("lithium-server: {e:#}");
+        return ExitCode::FAILURE;
+    }
+    match lithium_server::run(config).await {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            tracing::error!("{e:#}");
+            ExitCode::FAILURE
+        }
+    }
 }
