@@ -1,0 +1,45 @@
+## ADDED Requirements
+
+### Requirement: Wanted movies and shows
+Admins SHALL search TMDB (movies) or TVmaze (shows) through `GET /api/v1/discover/search` and add a result to a library's wanted list. Adding the same title twice SHALL respond `409`. Adding a movie without a TMDB key SHALL respond `400`. Removing a wanted entry SHALL never delete files or downloads.
+
+#### Scenario: Add a show
+- **WHEN** an admin adds a show found on TVmaze to a TV library
+- **THEN** it is listed as wanted, with its seasons and episodes
+
+### Requirement: Episode monitoring
+A wanted show SHALL monitor all episodes, future episodes only, or none, and each episode SHALL be toggleable. Episode lists SHALL be refreshed at least daily, and new episodes SHALL be monitored unless monitoring is `none`.
+
+#### Scenario: Future only
+- **WHEN** a show is added with "future episodes"
+- **THEN** its existing episodes are not monitored, and an episode announced later is
+
+### Requirement: Wanted status
+Each wanted movie and episode SHALL report `missing`, `downloading`, `available` or `upgradable`. The status SHALL come from the library item with the same provider id, the quality of its file compared to the profile's cutoff, and the active downloads linked to it.
+
+#### Scenario: Below cutoff
+- **WHEN** the library has the movie in 720p and the profile's cutoff is 1080p
+- **THEN** the movie is `upgradable`
+
+### Requirement: Automatic search and grab
+Lithium SHALL search for wanted targets:
+- when they are added, unless the admin turns it off;
+- on demand;
+- every 15 minutes from indexers' recent-release feeds.
+
+It SHALL grab the highest-scoring accepted torrent release whose title matches the target. It SHALL never grab a release whose info hash was already downloaded or tried, and never search a target that has an active download. Season packs SHALL be grabbed only when every aired, monitored episode of the season is missing.
+
+#### Scenario: Grab on add
+- **WHEN** a movie is added and an indexer has an accepted release for it
+- **THEN** a download linked to the movie starts
+
+#### Scenario: Rejected releases only
+- **WHEN** every found release is rejected by the profile
+- **THEN** nothing is grabbed and the movie stays `missing`
+
+### Requirement: Manual search
+Admins SHALL list the releases for a movie or an episode with each decision and its reasons, and grab any of them. The download SHALL be linked to that target.
+
+#### Scenario: Grab a rejected release by hand
+- **WHEN** an admin grabs a release that the profile rejected
+- **THEN** the download starts, linked to the episode
