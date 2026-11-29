@@ -19,8 +19,14 @@ export function useLibraries() {
   /** Refreshes on scan and metadata events (debounced), so cards stay live. */
   function follow() {
     useEvents((event) => {
-      if (event.type !== 'library.scan' && event.type !== 'metadata.updated') return
+      if (event.type !== 'library.scan' && event.type !== 'metadata.updated' && event.type !== 'metadata.progress') return
       const id = event.data.library_id as number
+      if (event.type === 'metadata.progress') {
+        // Live count; the card refreshes when the refresh is done.
+        const library = libraries.value.find((l) => l.id === id)
+        if (library) library.stats.metadata_refreshing = event.data.remaining as number
+        if (event.data.remaining) return
+      }
       if (event.type === 'library.scan') {
         const library = libraries.value.find((l) => l.id === id)
         if (event.data.state === 'started' || event.data.state === 'progress') {

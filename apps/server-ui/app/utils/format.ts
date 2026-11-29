@@ -35,3 +35,27 @@ export function timeAgo(iso: string | null | undefined, now = Date.now()): strin
   if (hours < 24) return `${hours} h ago`
   return plural(Math.round(hours / 24), 'day') + ' ago'
 }
+
+/** 136 → "2 h 16 min"; 47 → "47 min" */
+export function formatRuntime(minutes: number | null | undefined): string | null {
+  if (!minutes) return null
+  const h = Math.floor(minutes / 60)
+  const m = minutes % 60
+  return h ? (m ? `${h} h ${m} min` : `${h} h`) : `${m} min`
+}
+
+const SCORE_SOURCES: Record<string, string> = {
+  tmdb: 'TMDB',
+  tvmaze: 'TVmaze',
+  imdb: 'IMDb',
+  rotten_tomatoes: 'Rotten Tomatoes',
+  metacritic: 'Metacritic',
+}
+
+/** { source: 'rotten_tomatoes', value: 88, max: 100 } → { source: 'Rotten Tomatoes', value: '88%' } */
+export function formatScore(score: { source: string; value: number; max: number }): { source: string; value: string } {
+  const source = SCORE_SOURCES[score.source] ?? score.source
+  if (score.source === 'rotten_tomatoes') return { source, value: `${Math.round(score.value)}%` }
+  if (score.max === 100) return { source, value: String(Math.round(score.value)) }
+  return { source, value: score.value.toFixed(1) }
+}

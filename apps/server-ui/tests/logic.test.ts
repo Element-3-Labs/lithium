@@ -143,3 +143,20 @@ describe('profiles', () => {
     expect(sameLanguage('ger', 'deu')).toBe(true)
   })
 })
+
+import { formatRuntime, formatScore } from '~/utils/format'
+
+describe('rich metadata formatting', () => {
+  it('formats runtimes', () => {
+    expect(formatRuntime(136)).toBe('2 h 16 min')
+    expect(formatRuntime(120)).toBe('2 h')
+    expect(formatRuntime(47)).toBe('47 min')
+    expect(formatRuntime(null)).toBeNull()
+  })
+  it('formats scores per source', () => {
+    expect(formatScore({ source: 'tmdb', value: 8.217, max: 10 })).toEqual({ source: 'TMDB', value: '8.2' })
+    expect(formatScore({ source: 'imdb', value: 8, max: 10 })).toEqual({ source: 'IMDb', value: '8.0' })
+    expect(formatScore({ source: 'rotten_tomatoes', value: 88, max: 100 })).toEqual({ source: 'Rotten Tomatoes', value: '88%' })
+    expect(formatScore({ source: 'metacritic', value: 73, max: 100 })).toEqual({ source: 'Metacritic', value: '73' })
+  })
+})

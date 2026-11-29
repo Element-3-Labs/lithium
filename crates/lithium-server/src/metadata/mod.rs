@@ -241,7 +241,7 @@ pub async fn queue_refresh(db: &SqlitePool, scope: RefreshScope, mode: RefreshMo
     let needs_match = "(metadata_status IN ('unmatched', 'failed')
         OR (metadata_status = 'matched' AND poster IS NULL AND kind IN ('movie', 'show', 'artist', 'album')))";
     let needs_details = "(kind IN ('movie', 'show') AND metadata_status = 'matched'
-        AND (scores = '[]' OR content_rating IS NULL
+        AND (scores = '[]' OR (content_rating IS NULL AND ?2)
              OR NOT EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = items.id)))";
     let sql = match mode {
         RefreshMode::Replace => format!(
@@ -450,6 +450,10 @@ impl Agent {
                 done += 1;
             }
             self.progress(&libraries).await?;
+            for &library_id in &libraries {
+                self.events
+                    .publish("metadata.updated", json!({ "library_id": library_id }));
+            }
         }
         if done > 0 {
             info!(items = done, "details updated");

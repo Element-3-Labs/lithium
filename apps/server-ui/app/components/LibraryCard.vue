@@ -3,7 +3,7 @@ import type { Schemas } from '@lithium/api-client'
 import { Clapperboard, Ellipsis, Film, Music, Tv } from '@lucide/vue'
 
 const props = defineProps<{ library: Schemas['Library'] }>()
-const emit = defineEmits<{ edit: []; access: []; rescan: []; delete: [] }>()
+const emit = defineEmits<{ edit: []; access: []; rescan: []; refresh: [mode: 'missing' | 'replace']; delete: [] }>()
 const advanced = useAdvanced()
 
 const icon = computed(() => ({ movies: Film, shows: Tv, music: Music, other: Clapperboard })[props.library.kind])
@@ -68,10 +68,14 @@ const count = computed(() => {
           <DropdownMenuTrigger as-child>
             <Button variant="ghost" size="icon" :aria-label="`Options for ${library.name}`"><Ellipsis /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" class="w-48">
+          <DropdownMenuContent align="end" class="w-56">
             <DropdownMenuItem @select="emit('edit')">Edit name and folders</DropdownMenuItem>
             <DropdownMenuItem @select="emit('access')">Who can see it</DropdownMenuItem>
             <DropdownMenuItem @select="emit('rescan')">Look for new files</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
+            <DropdownMenuItem @select="emit('refresh', 'missing')">Fill in missing info</DropdownMenuItem>
+            <DropdownMenuItem @select="emit('refresh', 'replace')">Replace all info</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem class="text-danger focus:text-danger" @select="emit('delete')">Remove library</DropdownMenuItem>
           </DropdownMenuContent>

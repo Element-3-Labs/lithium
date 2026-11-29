@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Schemas } from '@lithium/api-client'
-import { Check, Play, RotateCcw } from '@lucide/vue'
+import { Check, Ellipsis, Play, RotateCcw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 const route = useRoute()
@@ -14,6 +14,8 @@ const playing = ref<{ item: Schemas['ItemDetail']; fileId: number } | null>(null
 const notFound = ref(false)
 const matchId = ref('')
 const rating = reactive({ content_rating: '', min_age: '' })
+const matchOpen = ref(false)
+const ratingOpen = ref(false)
 /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
 const nextUp = ref<Schemas['Item'] | null>(null)
 
@@ -28,6 +30,8 @@ const facts = computed(() => {
   if (!i) return []
   return [
     i.year,
+    formatRuntime(i.runtime),
+    ...i.studios.slice(0, 1),
     i.kind === 'episode' && i.index_number != null ? `Episode ${i.index_number}` : null,
     i.air_date && i.kind === 'episode' ? new Date(i.air_date).toLocaleDateString('en-US', { dateStyle: 'medium' }) : null,
     i.child_count ? plural(i.child_count, { show: 'season', season: 'episode', artist: 'album', album: 'track' }[i.kind as string] ?? 'item') : null,
@@ -89,15 +93,16 @@ async function setWatched(watched: boolean) {
   await load()
 }
 
-async function refreshMetadata() {
-  await unwrap(api.POST('/api/v1/items/{id}/metadata/refresh', { params: { path: { id: id.value } } }))
-  toast('Looking this up again. The page updates when it’s done.')
+async function refreshMetadata(mode: 'missing' | 'replace') {
+  const { items } = await unwrap(api.POST('/api/v1/items/{id}/metadata/refresh', { params: { path: { id: id.value }, query: { mode } } }))
+  toast(items ? 'Refreshing info. The page updates when it’s done.' : 'Nothing is missing here.')
 }
 
 async function matchTo() {
   try {
     item.value = await unwrap(api.PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id: id.value } }, body: { provider_id: matchId.value.trim() } }))
     matchId.value = ''
+    matchOpen.value = false
     toast.success('Matched.')
   } catch (e) {
     toast.error((e as Error).message)
@@ -110,6 +115,7 @@ async function saveRating() {
     const updated = await unwrap(api.PUT('/api/v1/items/{id}/rating', { params: { path: { id: id.value } }, body }))
     if (item.value) item.value = { ...item.value, ...updated }
     Object.assign(rating, { content_rating: '', min_age: '' })
+    ratingOpen.value = false
     toast.success(`Rated ${updated.content_rating} (ages ${updated.min_age}+).`)
   } catch (e) {
     toast.error((e as Error).message)
@@ -119,6 +125,7 @@ async function saveRating() {
 async function resetRating() {
   const updated = await unwrap(api.DELETE('/api/v1/items/{id}/rating', { params: { path: { id: id.value } } }))
   if (item.value) item.value = { ...item.value, ...updated }
+  ratingOpen.value = false
   toast('Using the provider’s rating again. It updates shortly.')
 }
 
@@ -145,6 +152,8 @@ useEvents((event) => {
           <span v-if="item.content_rating" class="rounded-sm border border-current px-1.5 text-sm leading-6" :title="item.min_age != null ? `Ages ${item.min_age} and up` : undefined">{{ item.content_rating }}</span>
           <span v-if="facts.length">{{ facts.join(' · ') }}</span>
         </p>
+        <ScoreChips :scores="item.scores" />
+        <p v-if="item.tagline" class="text-lg text-foreground/80 italic">{{ item.tagline }}</p>
         <p v-if="item.overview" class="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{{ item.overview }}</p>
         <div class="flex flex-wrap gap-3 pt-2">
           <Button v-if="playable" size="lg" @click="play(item)"><Play class="fill-current" /> {{ resumeLabel }}</Button>
@@ -153,6 +162,19 @@ useEvents((event) => {
           <Button size="lg" variant="secondary" @click="setWatched(!item.watched)">
             <Check /> {{ item.watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched' }}
           </Button>
+          <DropdownMenu v-if="isAdmin && matchable">
+            <DropdownMenuTrigger as-child>
+              <Button size="lg" variant="secondary" aria-label="More actions"><Ellipsis /></Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" class="w-60">
+              <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
+              <DropdownMenuItem @select="refreshMetadata('missing')">Fill in missing info</DropdownMenuItem>
+              <DropdownMenuItem @select="refreshMetadata('replace')">Replace all info</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem @select="matchOpen = true">Fix match…</DropdownMenuItem>
+              <DropdownMenuItem v-if="ratable" @select="ratingOpen = true">Change rating…</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
         </div>
       </div>
     </header>
@@ -180,6 +202,8 @@ useEvents((event) => {
       </div>
     </section>
 
+    <CastRow :credits="item.credits" />
+
     <section v-if="advanced && (item.files.length || (isAdmin && matchable))" class="flex flex-col gap-6 rounded-xl bg-surface p-8" aria-labelledby="details">
       <h2 id="details" class="text-lg font-semibold">Details</h2>
       <dl class="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
@@ -198,27 +222,54 @@ useEvents((event) => {
           <dd>{{ value }}</dd>
         </template>
       </dl>
-      <form v-if="isAdmin && matchable" class="flex flex-wrap items-end gap-3" @submit.prevent="matchTo">
-        <div class="flex flex-col gap-2">
-          <Label for="match-id">{{ { movie: 'TMDB id', show: 'TVmaze id', artist: 'MusicBrainz id', album: 'MusicBrainz id' }[item.kind as string] }}</Label>
-          <Input id="match-id" v-model="matchId" required class="h-10 w-64" />
-        </div>
-        <Button type="submit" variant="secondary">Match to this id</Button>
-        <Button type="button" variant="ghost" @click="refreshMetadata">Look it up again</Button>
-      </form>
-      <form v-if="isAdmin && ratable" class="flex flex-wrap items-end gap-3" @submit.prevent="saveRating">
-        <div class="flex flex-col gap-2">
-          <Label for="rating">Rating</Label>
-          <Input id="rating" v-model="rating.content_rating" required maxlength="20" placeholder="PG-13, 12, TV-Y7…" class="h-10 w-48" />
-        </div>
-        <div class="flex flex-col gap-2">
-          <Label for="rating-age">Ages <span class="font-normal text-muted-foreground">(if not standard)</span></Label>
-          <Input id="rating-age" v-model="rating.min_age" type="number" min="0" max="21" class="h-10 w-28" />
-        </div>
-        <Button type="submit" variant="secondary">Set rating</Button>
-        <Button v-if="item.rating_source === 'manual'" type="button" variant="ghost" @click="resetRating">Use TMDB’s rating</Button>
-      </form>
     </section>
+
+    <Dialog v-model:open="matchOpen">
+      <DialogContent class="p-8 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle class="text-xl">Fix match</DialogTitle>
+          <DialogDescription>If this shows the wrong {{ item.kind }}, give the id it has at {{ { movie: 'TMDB', show: 'TVmaze', artist: 'MusicBrainz', album: 'MusicBrainz' }[item.kind as string] }}. It’s the number (or code) in the address of its page there.</DialogDescription>
+        </DialogHeader>
+        <form id="match-form" class="flex flex-col gap-2 py-2" @submit.prevent="matchTo">
+          <Label for="match-id">{{ { movie: 'TMDB id', show: 'TVmaze id', artist: 'MusicBrainz id', album: 'MusicBrainz id' }[item.kind as string] }}</Label>
+          <Input id="match-id" v-model="matchId" required class="h-11" />
+        </form>
+        <DialogFooter>
+          <Button variant="ghost" @click="matchOpen = false">Cancel</Button>
+          <Button type="submit" form="match-form">Match</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+
+    <Dialog v-model:open="ratingOpen">
+      <DialogContent class="p-8 sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle class="text-xl">Change rating</DialogTitle>
+          <DialogDescription>
+            {{ item.content_rating ? `Now ${item.content_rating}, ages ${item.min_age}+ (${item.rating_source === 'manual' ? 'set by hand' : 'from the provider'}).` : 'Unrated: hidden from kids profiles.' }}
+            A rating set here is never replaced by a refresh.
+          </DialogDescription>
+        </DialogHeader>
+        <form id="rating-form" class="flex flex-wrap items-end gap-3 py-2" @submit.prevent="saveRating">
+          <div class="flex flex-col gap-2">
+            <Label for="rating">Rating</Label>
+            <Input id="rating" v-model="rating.content_rating" required maxlength="20" placeholder="PG-13, 12, TV-Y7…" class="h-11 w-44" />
+          </div>
+          <div class="flex flex-col gap-2">
+            <Label for="rating-age">Ages <span class="font-normal text-muted-foreground">(if not standard)</span></Label>
+            <Input id="rating-age" v-model="rating.min_age" type="number" min="0" max="21" class="h-11 w-28" />
+          </div>
+        </form>
+        <DialogFooter class="sm:justify-between">
+          <Button v-if="item.rating_source === 'manual'" variant="ghost" @click="resetRating">Use the provider’s rating</Button>
+          <span v-else />
+          <div class="flex gap-2">
+            <Button variant="ghost" @click="ratingOpen = false">Cancel</Button>
+            <Button type="submit" form="rating-form">Save rating</Button>
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
 
     <MediaPlayer v-if="playing" :item="playing.item" :file-id="playing.fileId" @close="playing = null; load()" />
   </article>

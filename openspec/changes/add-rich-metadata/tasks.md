@@ -7,7 +7,7 @@
 
 ## 2. Web UI
 
-- [ ] 2.1 Item page (scores, details, cast row, admin menu with refresh, fix match, rating), people page, library refresh with progress, extra sources in settings; Vitest and e2e
+- [x] 2.1 Item page (scores, details, cast row, admin menu with refresh, fix match, rating), people page, library refresh with progress, extra sources in settings; Vitest and e2e
 
 ## 3. Docs and checks
 

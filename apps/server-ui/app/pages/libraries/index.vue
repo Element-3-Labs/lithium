@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Schemas } from '@lithium/api-client'
-import { Plus } from '@lucide/vue'
+import { ChevronDown, Plus, RefreshCw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
 
 useHead({ title: 'Libraries · Lithium' })
@@ -20,6 +20,21 @@ async function rescan(library: Schemas['Library']) {
   await unwrap(api.POST('/api/v1/libraries/{id}/scan', { params: { path: { id: library.id } } }))
   library.scanning = true
   toast(`Looking for new files in ${library.name}.`)
+}
+
+/** Refreshes metadata of one library, or of all when `library` is null. */
+async function refreshInfo(library: Schemas['Library'] | null, mode: 'missing' | 'replace') {
+  try {
+    const query = { params: { query: { mode } } }
+    const { items } = library
+      ? await unwrap(api.POST('/api/v1/libraries/{id}/metadata/refresh', { params: { path: { id: library.id }, query: { mode } } }))
+      : await unwrap(api.POST('/api/v1/metadata/refresh', query))
+    const where = library ? library.name : 'all libraries'
+    toast(items ? `Refreshing info for ${plural(items, 'item')} in ${where}.` : `Nothing is missing in ${where}.`)
+    await refresh()
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
 }
 
 async function remove() {
@@ -43,7 +58,22 @@ async function remove() {
         <h1 class="text-3xl font-semibold tracking-tight">Libraries</h1>
         <p class="mt-2 text-muted-foreground">The folders Lithium watches, and how each one is doing.</p>
       </div>
-      <Button size="lg" @click="adding = true"><Plus /> Add library</Button>
+      <div class="flex flex-wrap gap-3">
+        <DropdownMenu v-if="libraries.length">
+          <DropdownMenuTrigger as-child>
+            <Button size="lg" variant="secondary"><RefreshCw /> Refresh all info <ChevronDown /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" class="w-64">
+            <DropdownMenuItem class="flex-col items-start" @select="refreshInfo(null, 'missing')">
+              Fill in missing info<span class="text-xs text-muted-foreground">Quick: only what’s absent</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem class="flex-col items-start" @select="refreshInfo(null, 'replace')">
+              Replace all info<span class="text-xs text-muted-foreground">Downloads everything again</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        <Button size="lg" @click="adding = true"><Plus /> Add library</Button>
+      </div>
     </header>
 
     <div v-if="!loaded" class="grid gap-6 md:grid-cols-2 2xl:grid-cols-3">
@@ -57,6 +87,7 @@ async function remove() {
         @edit="editing = library"
         @access="sharing = library"
         @rescan="rescan(library)"
+        @refresh="(mode) => refreshInfo(library, mode)"
         @delete="removing = library"
       />
     </div>
