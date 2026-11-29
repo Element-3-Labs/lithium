@@ -35,7 +35,12 @@ fn openapi_json() {}
 /// Builds the API router; routes and their OpenAPI documentation are registered together.
 pub fn router() -> Router<AppState> {
     let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
-        .nest(PREFIX, OpenApiRouter::new().routes(routes!(health::health)))
+        .nest(
+            PREFIX,
+            OpenApiRouter::new()
+                .routes(routes!(health::health))
+                .routes(routes!(crate::events::events)),
+        )
         .split_for_parts();
 
     let json = doc.to_json().expect("OpenAPI document serializes");

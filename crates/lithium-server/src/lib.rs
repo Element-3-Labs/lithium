@@ -4,6 +4,7 @@ pub mod api;
 pub mod config;
 pub mod db;
 pub mod error;
+pub mod events;
 
 use std::future::Future;
 use std::path::Path;
@@ -31,6 +32,7 @@ const SHUTDOWN_DRAIN: Duration = Duration::from_secs(10);
 pub struct AppState {
     pub db: SqlitePool,
     pub identity: Arc<db::Identity>,
+    pub events: events::EventBus,
 }
 
 impl AppState {
@@ -40,7 +42,11 @@ impl AppState {
             .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db).await?);
-        Ok(Self { db, identity })
+        Ok(Self {
+            db,
+            identity,
+            events: events::EventBus::default(),
+        })
     }
 }
 
@@ -91,9 +97,11 @@ pub async fn run_until(
 
     let (drain_tx, drain_rx) = tokio::sync::oneshot::channel();
     let app = build_router(state.clone());
+    let events = state.events.clone();
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {
         shutdown.await;
         info!("shutting down");
+        events.shutdown();
         let _ = drain_tx.send(());
     });
 

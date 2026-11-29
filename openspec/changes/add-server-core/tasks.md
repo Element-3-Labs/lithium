@@ -24,7 +24,7 @@
 
 ## 5. Event stream
 
-- [ ] 5.1 Implement `EventBus` (broadcast, capacity 1024) and the `/api/v1/events` WebSocket handler with hello, forwarding, 30 s ping and lag disconnect (design D6); verify integration tests over a real listener: hello on connect, broadcast reaches two clients, a lagging client is closed while another keeps receiving
+- [x] 5.1 Implement `EventBus` (broadcast, capacity 1024) and the `/api/v1/events` WebSocket handler with hello, forwarding, 30 s ping and lag disconnect (design D6); verify integration tests over a real listener: hello on connect, broadcast reaches two clients, a lagging client is closed while another keeps receiving
 
 ## 6. Web UI hosting
 

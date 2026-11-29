@@ -1,0 +1,130 @@
+//! Server events, broadcast to WebSocket clients at `/api/v1/events`.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::response::Response;
+use serde_json::{Value, json};
+use tokio::sync::{broadcast, watch};
+use tokio::time::{Instant, timeout};
+
+use crate::{AppState, VERSION};
+
+/// Events a client may fall behind by before it is disconnected.
+const CAPACITY: usize = 1024;
+const PING_EVERY: Duration = Duration::from_secs(30);
+const PONG_TIMEOUT: Duration = Duration::from_secs(60);
+/// A send blocked this long (client not reading) closes the connection.
+const SEND_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// WebSocket close codes (RFC 6455 §7.4).
+const CLOSE_GOING_AWAY: u16 = 1001;
+const CLOSE_TRY_AGAIN_LATER: u16 = 1013;
+
+/// Fan-out of server events to every connected client.
+#[derive(Clone)]
+pub struct EventBus {
+    tx: broadcast::Sender<Arc<str>>,
+    shutdown: Arc<watch::Sender<bool>>,
+}
+
+impl Default for EventBus {
+    fn default() -> Self {
+        Self {
+            tx: broadcast::channel(CAPACITY).0,
+            shutdown: Arc::new(watch::channel(false).0),
+        }
+    }
+}
+
+impl EventBus {
+    /// Sends `{"type": kind, "data": data}` to every connected client.
+    pub fn publish(&self, kind: &str, data: Value) {
+        let message = json!({ "type": kind, "data": data }).to_string();
+        // An error only means nobody is listening.
+        let _ = self.tx.send(message.into());
+    }
+
+    /// Closes every event connection (server shutdown).
+    pub fn shutdown(&self) {
+        self.shutdown.send_replace(true);
+    }
+}
+
+/// Real-time server events over WebSocket.
+///
+/// The first message is `hello`; every later message is `{"type": string, "data": object}`.
+#[utoipa::path(
+    get,
+    path = "/events",
+    tag = "system",
+    responses((status = 101, description = "Switching to the WebSocket event stream"))
+)]
+pub async fn events(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
+    ws.on_upgrade(move |socket| stream(socket, state))
+}
+
+async fn stream(mut socket: WebSocket, state: AppState) {
+    let mut rx = state.events.tx.subscribe();
+    let mut shutdown = state.events.shutdown.subscribe();
+    let hello = json!({
+        "type": "hello",
+        "data": { "version": VERSION, "server_id": state.identity.server_id },
+    });
+    if !send(&mut socket, Message::Text(hello.to_string().into())).await {
+        return;
+    }
+
+    let mut ping = tokio::time::interval_at(Instant::now() + PING_EVERY, PING_EVERY);
+    let mut last_pong = Instant::now();
+    loop {
+        tokio::select! {
+            event = rx.recv() => match event {
+                Ok(message) => {
+                    if !send(&mut socket, Message::Text(message.as_ref().into())).await {
+                        return;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {
+                    return close(socket, CLOSE_TRY_AGAIN_LATER, "too far behind, reconnect").await;
+                }
+                Err(broadcast::error::RecvError::Closed) => return,
+            },
+            incoming = socket.recv() => match incoming {
+                Some(Ok(Message::Pong(_))) => last_pong = Instant::now(),
+                Some(Ok(Message::Close(_)) | Err(_)) | None => return,
+                // Client messages are reserved for later (subscriptions).
+                Some(Ok(_)) => {}
+            },
+            _ = ping.tick() => {
+                if last_pong.elapsed() > PONG_TIMEOUT
+                    || !send(&mut socket, Message::Ping(Default::default())).await
+                {
+                    return;
+                }
+            }
+            // `.is_ok()` drops the non-Send watch guard before the next await.
+            _ = async { shutdown.wait_for(|stopping| *stopping).await.is_ok() } => {
+                return close(socket, CLOSE_GOING_AWAY, "server shutting down").await;
+            }
+        }
+    }
+}
+
+/// Sends one message; `false` when the client is gone or stopped reading.
+async fn send(socket: &mut WebSocket, message: Message) -> bool {
+    matches!(
+        timeout(SEND_TIMEOUT, socket.send(message)).await,
+        Ok(Ok(()))
+    )
+}
+
+async fn close(mut socket: WebSocket, code: u16, reason: &'static str) {
+    let frame = CloseFrame {
+        code,
+        reason: reason.into(),
+    };
+    let _ = send(&mut socket, Message::Close(Some(frame))).await;
+}
