@@ -307,3 +307,48 @@ pub async fn set_access(
     tx.commit().await?;
     Ok(Json(body))
 }
+
+/// Refreshes the metadata of a whole library, keeping matches.
+#[utoipa::path(
+    operation_id = "refresh_library_metadata",
+    post,
+    path = "/libraries/{id}/metadata/refresh",
+    tag = "libraries",
+    params(("id" = i64, Path, description = "Library id"), crate::api::items::RefreshQuery),
+    responses(
+        (status = 202, description = "Refresh queued", body = crate::api::items::Queued),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn refresh_metadata(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    crate::error::ApiQuery(query): crate::error::ApiQuery<crate::api::items::RefreshQuery>,
+) -> Result<(StatusCode, Json<crate::api::items::Queued>), ApiError> {
+    current.require_admin()?;
+    library::visible_library(&state, &current, id).await?;
+    crate::api::items::queue(&state, crate::metadata::RefreshScope::Library(id), query).await
+}
+
+/// Refreshes the metadata of every library, keeping matches.
+#[utoipa::path(
+    operation_id = "refresh_all_metadata",
+    post,
+    path = "/metadata/refresh",
+    tag = "libraries",
+    params(crate::api::items::RefreshQuery),
+    responses(
+        (status = 202, description = "Refresh queued", body = crate::api::items::Queued),
+        (status = 403, body = crate::error::Problem),
+    )
+)]
+pub async fn refresh_all_metadata(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    crate::error::ApiQuery(query): crate::error::ApiQuery<crate::api::items::RefreshQuery>,
+) -> Result<(StatusCode, Json<crate::api::items::Queued>), ApiError> {
+    current.require_admin()?;
+    crate::api::items::queue(&state, crate::metadata::RefreshScope::All, query).await
+}

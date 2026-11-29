@@ -8,6 +8,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 pub(crate) mod me;
+mod people;
 mod playback;
 mod profiles;
 mod server_settings;
@@ -125,6 +126,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         ))
         .routes(routes!(libraries::scan))
         .routes(routes!(libraries::get_access, libraries::set_access))
+        .routes(routes!(libraries::refresh_metadata))
+        .routes(routes!(libraries::refresh_all_metadata))
+        .routes(routes!(people::get))
+        .routes(routes!(people::photo))
         .routes(routes!(items::list))
         .routes(routes!(items::get))
         .routes(routes!(items::children))

@@ -87,7 +87,24 @@ pub struct ItemDetail {
     #[serde(flatten)]
     pub item: Item,
     pub files: Vec<MediaFile>,
+    /// Actors in billing order, then creators, directors and writers.
+    pub credits: Vec<CreditEntry>,
 }
+
+/// A person credited on an item.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct CreditEntry {
+    pub person_id: i64,
+    pub name: String,
+    pub role: crate::metadata::details::CreditRole,
+    /// Character played (actors); empty otherwise.
+    pub character: String,
+    pub photo_url: Option<String>,
+}
+
+/// URL of a person's photo, or null (`p` is the people row).
+pub(crate) const PERSON_PHOTO_URL: &str =
+    "CASE WHEN p.photo_source IS NOT NULL THEN '/api/v1/people/' || p.id || '/photo' END";
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ItemPage {
@@ -227,7 +244,20 @@ pub async fn get(
             size,
         })
         .collect();
-    Ok(Json(ItemDetail { item, files }))
+    let credits = sqlx::query_as(&format!(
+        "SELECT c.person_id, p.name, c.role, c.character, {PERSON_PHOTO_URL} AS photo_url
+         FROM item_credits c JOIN people p ON p.id = c.person_id
+         WHERE c.item_id = ?
+         ORDER BY CASE c.role WHEN 'actor' THEN 0 WHEN 'creator' THEN 1 WHEN 'director' THEN 2 ELSE 3 END, c.position"
+    ))
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(ItemDetail {
+        item,
+        files,
+        credits,
+    }))
 }
 
 /// Direct children of an item, by number then title.
@@ -320,15 +350,39 @@ fn matchable(kind: ItemKind) -> Result<(), ApiError> {
     }
 }
 
-/// Re-runs metadata matching for an item (and a show's seasons and episodes).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct RefreshQuery {
+    /// `missing` (default): fill in what's absent. `replace`: fetch everything again.
+    pub mode: Option<metadata::RefreshMode>,
+}
+
+/// How many items a refresh queued.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Queued {
+    pub items: u64,
+}
+
+/// Queues a refresh and starts the metadata agent.
+pub(crate) async fn queue(
+    state: &AppState,
+    scope: metadata::RefreshScope,
+    query: RefreshQuery,
+) -> Result<(StatusCode, Json<Queued>), ApiError> {
+    let items = metadata::queue_refresh(&state.db, scope, query.mode.unwrap_or_default()).await?;
+    state.metadata.request();
+    Ok((StatusCode::ACCEPTED, Json(Queued { items })))
+}
+
+/// Refreshes an item's metadata (and a show's seasons and episodes), keeping its match.
 #[utoipa::path(
     operation_id = "refresh_item_metadata",
     post,
     path = "/items/{id}/metadata/refresh",
     tag = "items",
-    params(("id" = i64, Path, description = "Item id")),
+    params(("id" = i64, Path, description = "Item id"), RefreshQuery),
     responses(
-        (status = 202, description = "Refresh started"),
+        (status = 202, description = "Refresh queued", body = Queued),
         (status = 400, body = crate::error::Problem),
         (status = 403, body = crate::error::Problem),
         (status = 404, body = crate::error::Problem),
@@ -338,21 +392,12 @@ pub async fn refresh(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
-) -> Result<StatusCode, ApiError> {
+    ApiQuery(query): ApiQuery<RefreshQuery>,
+) -> Result<(StatusCode, Json<Queued>), ApiError> {
     current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
-    sqlx::query(
-        "UPDATE items SET metadata_status = 'pending'
-         WHERE id = ? OR parent_id = ? OR parent_id IN (SELECT id FROM items WHERE parent_id = ? AND kind = 'season')",
-    )
-    .bind(id)
-    .bind(id)
-    .bind(id)
-    .execute(&state.db)
-    .await?;
-    state.metadata.request();
-    Ok(StatusCode::ACCEPTED)
+    queue(&state, metadata::RefreshScope::Item(id), query).await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

@@ -62,6 +62,8 @@ pub struct LibraryStats {
     pub total_size: i64,
     /// Items whose metadata is still pending or failed.
     pub metadata_pending: i64,
+    /// Items still queued by a metadata refresh.
+    pub metadata_refreshing: i64,
     /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
     pub samples: Vec<LibrarySample>,
@@ -103,7 +105,8 @@ async fn with_folders(
             (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1
-                AND metadata_status IN ('pending', 'failed')) AS metadata_pending"
+                AND metadata_status IN ('pending', 'failed')) AS metadata_pending,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing"
     ))
     .bind(row.id)
     .fetch_one(&state.db)

@@ -251,6 +251,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/tvdb/series/{id}/extended", get(tvdb_series))
         .route("/omdb/", get(omdb))
         .route("/tmdbimg/matrix.png", get(|| async { png(1000, 1500) }))
+        .route("/tmdbimg/keanu.jpg", get(|| async { png(342, 513) }))
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
@@ -785,7 +786,10 @@ async fn movies_get_details_scores_and_credits() {
         )
         .await;
     let movies = f.top(id).await;
-    let matrix = movies.iter().find(|m| m["title"] == "The Matrix").unwrap();
+    let matrix = movies
+        .iter()
+        .find(|m| m["title"] == "The Matrix")
+        .unwrap_or_else(|| panic!("{movies:#?}"));
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(matrix["tagline"], "Welcome to the Real World.");
     assert_eq!(matrix["studios"], json!(["Warner Bros. Pictures"]));
@@ -932,4 +936,277 @@ async fn omdb_refusal_pauses_it_without_failing_details() {
     );
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(f.requests("/omdb"), 1, "paused after the first refusal");
+}
+
+async fn post(f: &Fixture, uri: &str, token: &str) -> (StatusCode, Value) {
+    let response = call(&f.app, Method::POST, uri, Some(token), None).await;
+    let status = response.status();
+    (status, json(response).await)
+}
+
+#[tokio::test]
+async fn item_credits_people_pages_and_photos() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (id, _media) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Matrix Reloaded (2003).mkv"],
+        )
+        .await;
+    let movies = f.top(id).await;
+    let matrix = movies
+        .iter()
+        .find(|m| m["title"] == "The Matrix")
+        .unwrap_or_else(|| panic!("{movies:#?}"));
+    let reloaded = movies
+        .iter()
+        .find(|m| m["title"] == "The Matrix Reloaded")
+        .unwrap();
+
+    let detail = f.get(&format!("/api/v1/items/{}", matrix["id"])).await;
+    let credits = detail["credits"].as_array().unwrap();
+    let roles: Vec<_> = credits
+        .iter()
+        .map(|c| (c["name"].as_str().unwrap(), c["role"].as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        roles,
+        [
+            ("Keanu Reeves", "actor"),
+            ("Laurence Fishburne", "actor"),
+            ("Lilly Wachowski", "director"),
+            ("Lilly Wachowski", "writer")
+        ]
+    );
+    let keanu = &credits[0];
+    assert_eq!(keanu["character"], "Neo");
+    let photo = keanu["photo_url"].as_str().unwrap().to_owned();
+    assert!(credits[1]["photo_url"].is_null());
+
+    // The photo is downloaded on first view, then served from the cache.
+    let response = call(
+        &f.app,
+        Method::GET,
+        &format!("{photo}?width=160"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let image = image::load_from_memory(&common::text_bytes(response).await).unwrap();
+    assert_eq!(image.width(), 160);
+    let before = f.requests("/tmdbimg/keanu");
+    call(&f.app, Method::GET, &photo, Some(&f.token), None).await;
+    assert_eq!(f.requests("/tmdbimg/keanu"), before);
+    assert_eq!(before, 1);
+
+    // The person page lists both movies; a kids profile only sees the one rated for them.
+    let person = f
+        .get(&format!("/api/v1/people/{}", keanu["person_id"]))
+        .await;
+    assert_eq!(person["name"], "Keanu Reeves");
+    let titles: Vec<_> = person["credits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["item"]["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(titles, ["The Matrix Reloaded", "The Matrix"]);
+    assert_eq!(
+        person["credits"][1]["roles"],
+        json!([{ "role": "actor", "character": "Neo" }])
+    );
+
+    let rating = format!("/api/v1/items/{}/rating", reloaded["id"]);
+    call(
+        &f.app,
+        Method::PUT,
+        &rating,
+        Some(&f.token),
+        Some(json!({ "content_rating": "PG" })),
+    )
+    .await;
+    let (kid_id, kid) = create_user(&f.app, &f.token, "kid", "user").await;
+    let libs = json!({ "library_ids": [id] });
+    call(
+        &f.app,
+        Method::PUT,
+        &format!("/api/v1/users/{kid_id}/libraries"),
+        Some(&f.token),
+        Some(libs),
+    )
+    .await;
+    call(
+        &f.app,
+        Method::PATCH,
+        &format!("/api/v1/users/{kid_id}"),
+        Some(&f.token),
+        Some(json!({ "max_age": 12 })),
+    )
+    .await;
+    let response = call(
+        &f.app,
+        Method::GET,
+        &format!("/api/v1/people/{}", keanu["person_id"]),
+        Some(&kid),
+        None,
+    )
+    .await;
+    let titles: Vec<_> = json(response).await["credits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["item"]["title"].clone())
+        .collect();
+    assert_eq!(titles, [json!("The Matrix Reloaded")]);
+    // Someone only in the R-rated movie is not found for the kid.
+    let fishburne = credits[1]["person_id"].clone();
+    let response = call(
+        &f.app,
+        Method::GET,
+        &format!("/api/v1/people/{fishburne}"),
+        Some(&kid),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(
+        call(
+            &f.app,
+            Method::GET,
+            "/api/v1/people/99999",
+            Some(&f.token),
+            None
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn refresh_modes_for_items_libraries_and_everything() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (movies, _m) = f
+        .library(
+            "movies",
+            &["The Matrix (1999).mkv", "Nothing Known (2001).mkv"],
+        )
+        .await;
+    let (shows, _s) = f
+        .library(
+            "shows",
+            &["Breaking Bad/Season 1/Breaking Bad - S01E01.mkv"],
+        )
+        .await;
+
+    // Fill in missing: only the unmatched movie (and anything without details) is queued.
+    let (status, queued) = post(
+        &f,
+        &format!("/api/v1/libraries/{movies}/metadata/refresh"),
+        &f.token,
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(queued["items"], 1, "only the unmatched movie");
+    f.settle(movies).await;
+
+    // Replace everything: fetched again by id, never searched.
+    let matrix_searches = || {
+        f.mock
+            .log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.starts_with("/tmdb/search") && r.contains("Matrix"))
+            .count()
+    };
+    let searches = matrix_searches();
+    let details = f.requests("/tmdb/movie/603");
+    let (_, queued) = post(
+        &f,
+        &format!("/api/v1/libraries/{movies}/metadata/refresh?mode=replace"),
+        &f.token,
+    )
+    .await;
+    assert_eq!(queued["items"], 2);
+    f.settle(movies).await;
+    assert_eq!(
+        matrix_searches(),
+        searches,
+        "matched movies are not searched again"
+    );
+    assert!(
+        f.requests("/tmdb/movie/603") >= details + 2,
+        "match and details fetched again"
+    );
+    let matrix = f
+        .top(movies)
+        .await
+        .into_iter()
+        .find(|m| m["title"] == "The Matrix")
+        .unwrap();
+    assert_eq!(matrix["metadata_status"], "matched");
+
+    // Everything: movies and the show with its season and episode.
+    let (_, queued) = post(&f, "/api/v1/metadata/refresh?mode=replace", &f.token).await;
+    assert_eq!(queued["items"], 2 + 3);
+    f.settle(movies).await;
+    f.settle(shows).await;
+    let libraries = f.get("/api/v1/libraries").await;
+    assert!(
+        libraries
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|l| l["stats"]["metadata_refreshing"] == 0)
+    );
+
+    // An item: the show and its children.
+    let show = &f.top(shows).await[0];
+    let (_, queued) = post(
+        &f,
+        &format!("/api/v1/items/{}/metadata/refresh?mode=replace", show["id"]),
+        &f.token,
+    )
+    .await;
+    assert_eq!(queued["items"], 3);
+
+    let (_, kid) = create_user(&f.app, &f.token, "kid", "user").await;
+    assert_eq!(
+        post(&f, "/api/v1/metadata/refresh", &kid).await.0,
+        StatusCode::FORBIDDEN
+    );
+    let response = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/metadata/refresh?mode=everything",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn fill_in_missing_does_nothing_when_complete() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (movies, _m) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    let before = f.mock.log.lock().unwrap().len();
+    let (_, queued) = post(
+        &f,
+        &format!("/api/v1/libraries/{movies}/metadata/refresh"),
+        &f.token,
+    )
+    .await;
+    assert_eq!(queued["items"], 0);
+    f.settle(movies).await;
+    assert_eq!(
+        f.mock.log.lock().unwrap().len(),
+        before,
+        "no provider called"
+    );
 }

@@ -202,6 +202,67 @@ pub async fn provider_settings(db: &SqlitePool) -> Result<ProviderSettings> {
     })
 }
 
+// ---- refresh ----
+
+/// How much a refresh fetches.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum RefreshMode {
+    /// Search unmatched items again; fetch only what's absent (poster, scores, rating, credits).
+    #[default]
+    Missing,
+    /// Fetch everything again, artwork included. Matches are kept.
+    Replace,
+}
+
+/// What a refresh covers.
+#[derive(Debug, Clone, Copy)]
+pub enum RefreshScope {
+    /// The item and its seasons and episodes.
+    Item(i64),
+    Library(i64),
+    All,
+}
+
+/// Items that have metadata at all.
+const REFRESHABLE: &str = "kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')";
+
+/// Marks items for a refresh and returns how many were queued; the agent does the work.
+pub async fn queue_refresh(db: &SqlitePool, scope: RefreshScope, mode: RefreshMode) -> Result<u64> {
+    let (scope_sql, id) = match scope {
+        RefreshScope::Item(id) => (
+            "(id = ?1 OR parent_id = ?1 OR parent_id IN (SELECT id FROM items WHERE parent_id = ?1))",
+            id,
+        ),
+        RefreshScope::Library(id) => ("library_id = ?1", id),
+        RefreshScope::All => ("?1 = ?1", 0),
+    };
+    // Absent pieces, as SQL conditions on the current row.
+    let needs_match = "(metadata_status IN ('unmatched', 'failed')
+        OR (metadata_status = 'matched' AND poster IS NULL AND kind IN ('movie', 'show', 'artist', 'album')))";
+    let needs_details = "(kind IN ('movie', 'show') AND metadata_status = 'matched'
+        AND (scores = '[]' OR content_rating IS NULL
+             OR NOT EXISTS (SELECT 1 FROM item_credits c WHERE c.item_id = items.id)))";
+    let sql = match mode {
+        RefreshMode::Replace => format!(
+            "UPDATE items SET metadata_status = 'pending', refresh_mode = 'replace',
+                details_status = CASE WHEN kind IN ('movie', 'show') THEN 'pending' ELSE details_status END
+             WHERE {scope_sql} AND {REFRESHABLE}"
+        ),
+        RefreshMode::Missing => format!(
+            "UPDATE items SET refresh_mode = 'missing',
+                metadata_status = CASE WHEN {needs_match} THEN 'pending' ELSE metadata_status END,
+                details_status = CASE WHEN {needs_details} THEN 'pending' ELSE details_status END
+             WHERE {scope_sql} AND {REFRESHABLE} AND ({needs_match} OR {needs_details})"
+        ),
+    };
+    Ok(sqlx::query(&sql)
+        .bind(id)
+        .execute(db)
+        .await?
+        .rows_affected())
+}
+
 // ---- agent ----
 
 #[derive(sqlx::FromRow)]
