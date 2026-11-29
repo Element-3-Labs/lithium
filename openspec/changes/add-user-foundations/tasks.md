@@ -10,7 +10,7 @@
 
 ## 3. Invites
 
-- [ ] 3.1 Migration `0010_invites.sql` and `api/invites.rs` (create, list, revoke, public lookup, accept); tests (round trip, single use, expiry, revoke, non-admin 403, hashed code, validation)
+- [x] 3.1 Migration `0010_invites.sql` and `api/invites.rs` (create, list, revoke; public lookup and accept at `/join/{code}`); tests (round trip, single use, expiry, revoke, non-admin 403, hashed code, validation)
 
 ## 4. Server settings and public name
 

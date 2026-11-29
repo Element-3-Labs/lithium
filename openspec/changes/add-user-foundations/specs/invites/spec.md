@@ -20,7 +20,7 @@ The response SHALL include the invite code once. The server SHALL store only a h
 - **THEN** the server responds `403`
 
 ### Requirement: Inspect an invite
-`GET /api/v1/invites/{code}` SHALL be public. It SHALL return:
+`GET /api/v1/join/{code}` SHALL be public. It SHALL return:
 - the server name;
 - the inviter's display name;
 - the role;
@@ -34,7 +34,7 @@ An unknown, expired or revoked code SHALL respond `404`. A used code SHALL respo
 - **THEN** the server responds `404`
 
 ### Requirement: Accept an invite
-`POST /api/v1/invites/{code}/accept` SHALL be public. It takes a username, display name, password and optional device name.
+`POST /api/v1/join/{code}` SHALL be public. It takes a username, display name, password and optional device name.
 
 It SHALL follow the credential rules and, in one transaction:
 - create a local account with the invite's role;

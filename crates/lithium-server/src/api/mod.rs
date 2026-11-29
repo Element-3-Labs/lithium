@@ -3,6 +3,7 @@
 mod files;
 mod filesystem;
 mod health;
+mod invites;
 pub(crate) mod items;
 mod libraries;
 pub(crate) mod me;
@@ -80,6 +81,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
         .routes(routes!(session::login))
+        // The invite code is the authorization.
+        .routes(routes!(invites::info, invites::accept))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
         .routes(routes!(stream::subtitles))
@@ -93,6 +96,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::revoke_device))
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::get, users::update, users::delete))
+        .routes(routes!(invites::list, invites::create))
+        .routes(routes!(invites::revoke))
         .routes(routes!(libraries::list, libraries::create))
         .routes(routes!(
             libraries::get,

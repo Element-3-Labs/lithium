@@ -178,7 +178,15 @@ pub async fn verify_password(password: String, hash: Option<String>) -> bool {
 
 /// A new random device token (`lit_` + 32 random bytes, base64url).
 pub fn new_token() -> String {
-    format!("lit_{}", URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>()))
+    random_secret("lit_")
+}
+
+/// `prefix` + 32 random bytes, base64url.
+pub fn random_secret(prefix: &str) -> String {
+    format!(
+        "{prefix}{}",
+        URL_SAFE_NO_PAD.encode(rand::random::<[u8; 32]>())
+    )
 }
 
 /// SHA-256 of a token, hex encoded. Tokens are random, so a fast hash is enough.
