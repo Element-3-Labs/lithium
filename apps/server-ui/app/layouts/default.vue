@@ -29,6 +29,6 @@ follow()
     <main class="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12">
       <slot />
     </main>
-    <Sonner rich-colors position="bottom-right" />
+    <Toaster rich-colors position="bottom-right" />
   </div>
 </template>
