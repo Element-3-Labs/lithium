@@ -1,0 +1,301 @@
+//! Playback sessions: one FFmpeg process per (user, file, start position), writing HLS into a folder.
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::process::Stdio;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::process::Child;
+use tokio::sync::OnceCell;
+use tracing::{info, warn};
+use utoipa::ToSchema;
+
+use super::command;
+use super::decide::{Decision, Method};
+use super::encoders::{self, Encoders};
+use crate::config::HardwareAcceleration;
+
+pub struct Session {
+    pub id: String,
+    pub user_id: i64,
+    pub file_id: i64,
+    /// Position in the file where this session's timeline starts (seconds).
+    pub start: f64,
+    pub method: Method,
+    /// The source file.
+    pub input: PathBuf,
+    /// HLS output folder (remux and transcode).
+    pub dir: Option<PathBuf>,
+    child: Mutex<Option<Child>>,
+    last_access: Mutex<Instant>,
+    /// Last error line FFmpeg printed, if it failed.
+    pub failure: Arc<Mutex<Option<String>>>,
+}
+
+impl Session {
+    fn touch(&self) {
+        *self.last_access.lock().expect("session lock") = Instant::now();
+    }
+
+    /// `Some(message)` once FFmpeg has exited with an error.
+    pub fn failed(&self) -> Option<String> {
+        let mut child = self.child.lock().expect("session lock");
+        let exited = child.as_mut().and_then(|c| c.try_wait().ok().flatten());
+        match exited {
+            Some(status) if !status.success() => Some(
+                self.failure
+                    .lock()
+                    .expect("failure lock")
+                    .clone()
+                    .unwrap_or_else(|| format!("conversion stopped ({status})")),
+            ),
+            _ => None,
+        }
+    }
+
+    fn running(&self) -> bool {
+        let mut child = self.child.lock().expect("session lock");
+        child
+            .as_mut()
+            .is_some_and(|c| matches!(c.try_wait(), Ok(None)))
+    }
+
+    fn stop(&self) {
+        if let Some(mut child) = self.child.lock().expect("session lock").take() {
+            let _ = child.start_kill();
+        }
+        if let Some(dir) = &self.dir {
+            let dir = dir.clone();
+            tokio::spawn(async move {
+                // Give FFmpeg a moment to release its files.
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                let _ = tokio::fs::remove_dir_all(dir).await;
+            });
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum StartError {
+    #[error("The server is already converting {0} videos. Try again when one finishes.")]
+    Busy(usize),
+    #[error("cannot start ffmpeg: {0}")]
+    Spawn(String),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SessionInfo {
+    pub id: String,
+    pub user_id: i64,
+    pub file_id: i64,
+    pub method: Method,
+    pub start: f64,
+    pub idle_seconds: u64,
+}
+
+pub struct Transcoder {
+    pub ffmpeg: PathBuf,
+    root: PathBuf,
+    mode: HardwareAcceleration,
+    encoders: OnceCell<Encoders>,
+    max: usize,
+    idle: Duration,
+    sessions: Mutex<HashMap<String, Arc<Session>>>,
+}
+
+impl Transcoder {
+    /// Sessions write under `root`, which is emptied first (leftovers from a previous run).
+    pub fn new(
+        ffmpeg: PathBuf,
+        root: PathBuf,
+        mode: HardwareAcceleration,
+        max: usize,
+        idle: Duration,
+    ) -> Arc<Self> {
+        let _ = std::fs::remove_dir_all(&root);
+        Arc::new(Self {
+            ffmpeg,
+            root,
+            mode,
+            encoders: OnceCell::new(),
+            max,
+            idle,
+            sessions: Mutex::default(),
+        })
+    }
+
+    /// Encoders found on this machine (detected once, on first use).
+    pub async fn encoders(&self) -> &Encoders {
+        self.encoders
+            .get_or_init(|| async {
+                let found = encoders::detect(&self.ffmpeg, self.mode).await;
+                info!(h264 = found.h264, hevc = ?found.hevc, "video encoders");
+                found
+            })
+            .await
+    }
+
+    /// Starts a session, replacing this user's previous session on the same file.
+    pub async fn start(
+        &self,
+        user_id: i64,
+        file_id: i64,
+        input: &Path,
+        decision: &Decision,
+        start: f64,
+    ) -> Result<Arc<Session>, StartError> {
+        let previous: Vec<Arc<Session>> = {
+            let mut sessions = self.sessions.lock().expect("sessions lock");
+            let ids: Vec<String> = sessions
+                .values()
+                .filter(|s| s.user_id == user_id && s.file_id == file_id)
+                .map(|s| s.id.clone())
+                .collect();
+            ids.iter().filter_map(|id| sessions.remove(id)).collect()
+        };
+        previous.iter().for_each(|s| s.stop());
+
+        let id = uuid::Uuid::new_v4().simple().to_string();
+        let mut session = Session {
+            id: id.clone(),
+            user_id,
+            file_id,
+            start,
+            method: decision.method,
+            input: input.to_path_buf(),
+            dir: None,
+            child: Mutex::new(None),
+            last_access: Mutex::new(Instant::now()),
+            failure: Arc::default(),
+        };
+
+        if decision.method != Method::Direct {
+            let running = self
+                .sessions
+                .lock()
+                .expect("sessions lock")
+                .values()
+                .filter(|s| s.running())
+                .count();
+            if running >= self.max {
+                return Err(StartError::Busy(running));
+            }
+            let dir = self.root.join(&id);
+            tokio::fs::create_dir_all(&dir).await?;
+            let encoders = self.encoders().await.clone();
+            let args = command::hls_args(input, start, decision, &encoders, &dir);
+            let mut child = tokio::process::Command::new(&self.ffmpeg)
+                .args(&args)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .kill_on_drop(true)
+                .spawn()
+                .map_err(|e| StartError::Spawn(e.to_string()))?;
+            if let Some(stderr) = child.stderr.take() {
+                let failure = Arc::clone(&session.failure);
+                let session_id = id.clone();
+                tokio::spawn(async move {
+                    let mut lines = BufReader::new(stderr).lines();
+                    while let Ok(Some(line)) = lines.next_line().await {
+                        warn!(session = session_id, "ffmpeg: {line}");
+                        *failure.lock().expect("failure lock") = Some(line);
+                    }
+                });
+            }
+            info!(session = id, method = ?decision.method, start, "playback session started");
+            session.child = Mutex::new(Some(child));
+            session.dir = Some(dir);
+        }
+
+        let session = Arc::new(session);
+        self.sessions
+            .lock()
+            .expect("sessions lock")
+            .insert(id, Arc::clone(&session));
+        Ok(session)
+    }
+
+    /// A live session, marked as used.
+    pub fn get(&self, id: &str) -> Option<Arc<Session>> {
+        let session = self
+            .sessions
+            .lock()
+            .expect("sessions lock")
+            .get(id)
+            .cloned()?;
+        session.touch();
+        Some(session)
+    }
+
+    pub fn stop(&self, id: &str) -> bool {
+        let session = self.sessions.lock().expect("sessions lock").remove(id);
+        session.map(|s| s.stop()).is_some()
+    }
+
+    /// Stops sessions idle for longer than the idle timeout.
+    pub fn reap(&self) {
+        let expired: Vec<Arc<Session>> = {
+            let mut sessions = self.sessions.lock().expect("sessions lock");
+            let ids: Vec<String> = sessions
+                .values()
+                .filter(|s| s.last_access.lock().expect("session lock").elapsed() > self.idle)
+                .map(|s| s.id.clone())
+                .collect();
+            ids.iter().filter_map(|id| sessions.remove(id)).collect()
+        };
+        for session in expired {
+            info!(session = session.id, "playback session idle; stopped");
+            session.stop();
+        }
+    }
+
+    /// Checks for idle sessions every few seconds.
+    pub fn spawn_reaper(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval((this.idle / 4).max(Duration::from_millis(250)));
+            loop {
+                tick.tick().await;
+                this.reap();
+            }
+        });
+    }
+
+    pub fn shutdown(&self) {
+        let sessions: Vec<Arc<Session>> = self
+            .sessions
+            .lock()
+            .expect("sessions lock")
+            .drain()
+            .map(|(_, s)| s)
+            .collect();
+        sessions.iter().for_each(|s| s.stop());
+    }
+
+    pub fn active(&self) -> Vec<SessionInfo> {
+        self.sessions
+            .lock()
+            .expect("sessions lock")
+            .values()
+            .map(|s| SessionInfo {
+                id: s.id.chars().take(8).collect(),
+                user_id: s.user_id,
+                file_id: s.file_id,
+                method: s.method,
+                start: s.start,
+                idle_seconds: s
+                    .last_access
+                    .lock()
+                    .expect("session lock")
+                    .elapsed()
+                    .as_secs(),
+            })
+            .collect()
+    }
+}

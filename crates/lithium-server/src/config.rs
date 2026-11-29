@@ -10,6 +10,15 @@ use serde::Deserialize;
 pub const DEFAULT_PORT: u16 = 8730;
 pub const CONFIG_FILE_NAME: &str = "lithium.toml";
 
+/// Whether to look for hardware video encoders.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ValueEnum)]
+#[serde(rename_all = "lowercase")]
+pub enum HardwareAcceleration {
+    #[default]
+    Auto,
+    None,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ValueEnum)]
 #[serde(rename_all = "lowercase")]
 pub enum LogFormat {
@@ -52,6 +61,15 @@ pub struct Cli {
     /// Advertise the server on the local network (mDNS) [default: true]
     #[arg(long, env = "LITHIUM_DISCOVERY")]
     pub discovery: Option<bool>,
+    /// ffmpeg program used for direct stream and transcoding [default: ffmpeg on PATH]
+    #[arg(long, env = "LITHIUM_FFMPEG")]
+    pub ffmpeg: Option<PathBuf>,
+    /// Use hardware video encoders when available [default: auto]
+    #[arg(long, env = "LITHIUM_HARDWARE_ACCELERATION", value_enum)]
+    pub hardware_acceleration: Option<HardwareAcceleration>,
+    /// Maximum simultaneous conversions [default: 4]
+    #[arg(long, env = "LITHIUM_MAX_TRANSCODES")]
+    pub max_transcodes: Option<usize>,
 }
 
 /// Settings accepted in the TOML file.
@@ -66,6 +84,9 @@ struct FileConfig {
     log_format: Option<LogFormat>,
     ffprobe: Option<PathBuf>,
     discovery: Option<bool>,
+    ffmpeg: Option<PathBuf>,
+    hardware_acceleration: Option<HardwareAcceleration>,
+    max_transcodes: Option<usize>,
 }
 
 /// Resolved configuration.
@@ -79,6 +100,9 @@ pub struct Config {
     pub log_format: LogFormat,
     pub ffprobe: PathBuf,
     pub discovery: bool,
+    pub ffmpeg: PathBuf,
+    pub hardware_acceleration: HardwareAcceleration,
+    pub max_transcodes: usize,
 }
 
 impl Config {
@@ -114,6 +138,19 @@ impl Config {
                 .or(file.ffprobe)
                 .unwrap_or_else(|| "ffprobe".into()),
             discovery: cli.discovery.or(file.discovery).unwrap_or(true),
+            ffmpeg: cli
+                .ffmpeg
+                .or(file.ffmpeg)
+                .unwrap_or_else(|| "ffmpeg".into()),
+            hardware_acceleration: cli
+                .hardware_acceleration
+                .or(file.hardware_acceleration)
+                .unwrap_or_default(),
+            max_transcodes: cli
+                .max_transcodes
+                .or(file.max_transcodes)
+                .unwrap_or(4)
+                .max(1),
         })
     }
 }
@@ -166,6 +203,20 @@ mod tests {
         assert_eq!(config.log_format, LogFormat::Pretty);
         assert_eq!(config.ffprobe, PathBuf::from("ffprobe"));
         assert!(config.discovery);
+        assert_eq!(config.ffmpeg, PathBuf::from("ffmpeg"));
+        assert_eq!(config.hardware_acceleration, HardwareAcceleration::Auto);
+        assert_eq!(config.max_transcodes, 4);
+    }
+
+    #[test]
+    fn transcoding_settings_from_file() {
+        let dir = dir_with_config(
+            "hardware_acceleration = \"none\"\nmax_transcodes = 2\nffmpeg = \"/opt/ff/ffmpeg\"\n",
+        );
+        let config = Config::load(cli_in(dir.path())).unwrap();
+        assert_eq!(config.hardware_acceleration, HardwareAcceleration::None);
+        assert_eq!(config.max_transcodes, 2);
+        assert_eq!(config.ffmpeg, PathBuf::from("/opt/ff/ffmpeg"));
     }
 
     #[test]

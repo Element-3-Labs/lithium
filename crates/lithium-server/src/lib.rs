@@ -10,6 +10,7 @@ pub mod events;
 pub mod library;
 pub mod media;
 pub mod metadata;
+pub mod playback;
 mod ui;
 
 use std::future::Future;
@@ -44,6 +45,8 @@ pub struct AppState {
     pub metadata: Arc<metadata::Agent>,
     /// ffprobe program used for media information.
     pub ffprobe: std::path::PathBuf,
+    /// Playback sessions (FFmpeg direct stream and transcode).
+    pub transcoder: Arc<playback::session::Transcoder>,
 }
 
 impl AppState {
@@ -69,6 +72,13 @@ impl AppState {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
             metadata,
             ffprobe: "ffprobe".into(),
+            transcoder: playback::session::Transcoder::new(
+                "ffmpeg".into(),
+                data_dir.join("transcode"),
+                config::HardwareAcceleration::Auto,
+                4,
+                std::time::Duration::from_secs(60),
+            ),
             db,
             identity,
             events,
@@ -110,6 +120,19 @@ pub async fn run_until(
 ) -> Result<()> {
     let mut state = AppState::open(&config.data_dir).await?;
     state.ffprobe = config.ffprobe.clone();
+    state.transcoder = playback::session::Transcoder::new(
+        config.ffmpeg.clone(),
+        config.data_dir.join("transcode"),
+        config.hardware_acceleration,
+        config.max_transcodes,
+        Duration::from_secs(60),
+    );
+    state.transcoder.spawn_reaper();
+    let transcoder = Arc::clone(&state.transcoder);
+    // Detect encoders in the background so the first playback doesn't wait for it.
+    tokio::spawn(async move {
+        transcoder.encoders().await;
+    });
     state
         .scanner
         .start()
@@ -169,6 +192,7 @@ pub async fn run_until(
     if let Some(advertisement) = advertisement {
         tokio::task::spawn_blocking(move || advertisement.stop()).await?;
     }
+    state.transcoder.shutdown();
     state.db.close().await;
     info!("stopped");
     Ok(())

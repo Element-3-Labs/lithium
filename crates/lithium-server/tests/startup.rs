@@ -12,6 +12,9 @@ fn config(data_dir: &std::path::Path, port: u16) -> Config {
         log_format: LogFormat::Pretty,
         ffprobe: "ffprobe".into(),
         discovery: false,
+        ffmpeg: "ffmpeg".into(),
+        hardware_acceleration: lithium_server::config::HardwareAcceleration::None,
+        max_transcodes: 1,
     }
 }
 

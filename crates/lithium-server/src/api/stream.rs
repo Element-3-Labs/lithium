@@ -1,0 +1,342 @@
+//! Adaptive playback API: decide per client, then serve through a session URL.
+
+use std::time::Duration;
+
+use axum::Json;
+use axum::extract::{Request, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use serde::Serialize;
+use tower::ServiceExt;
+use tower_http::services::ServeFile;
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::api::files::{media_info, visible_file};
+use crate::auth::CurrentUser;
+use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::playback::command;
+use crate::playback::decide::{self, Method, PlaybackRequest, codec_name, is_image_subtitle};
+use crate::playback::encoders::Encoders;
+use crate::playback::session::{SessionInfo, StartError};
+
+/// How long the first playlist request waits for the first segment.
+const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AudioTrack {
+    pub index: i64,
+    /// e.g. "Dolby Digital 5.1".
+    pub name: String,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub default: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SubtitleTrack {
+    pub index: i64,
+    pub language: Option<String>,
+    pub title: Option<String>,
+    pub forced: bool,
+    pub default: bool,
+    /// Image subtitles (PGS, VobSub) are burned into the picture when chosen.
+    pub image: bool,
+    /// WebVTT for text subtitles, timed for this session.
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlaybackSession {
+    pub session_id: String,
+    pub method: Method,
+    /// `…/file` for direct play, `…/master.m3u8` (HLS) otherwise. Authorized by the session id.
+    pub url: String,
+    /// Where this session's timeline starts in the file (seconds).
+    pub start: f64,
+    pub duration: Option<f64>,
+    /// Why this method was chosen, in plain words.
+    pub reasons: Vec<String>,
+    /// The audio stream being played.
+    pub audio_stream: Option<i64>,
+    pub audio_tracks: Vec<AudioTrack>,
+    pub subtitle_tracks: Vec<SubtitleTrack>,
+}
+
+/// Decides how to play a file on this client and starts a playback session.
+#[utoipa::path(
+    post,
+    path = "/files/{id}/playback",
+    tag = "playback",
+    params(("id" = i64, Path, description = "Media file id")),
+    request_body = PlaybackRequest,
+    responses(
+        (status = 200, body = PlaybackSession),
+        (status = 404, body = crate::error::Problem),
+        (status = 422, description = "This device cannot play the file", body = crate::error::Problem),
+        (status = 503, description = "Too many conversions running, or FFmpeg missing", body = crate::error::Problem),
+    )
+)]
+pub async fn start(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(request): ApiJson<PlaybackRequest>,
+) -> Result<Json<PlaybackSession>, ApiError> {
+    let file = visible_file(&state, &current, id).await?;
+    if !tokio::fs::try_exists(&file.path).await.unwrap_or(false) {
+        state.scanner.request(file.library_id);
+        return Err(ApiError::NotFound);
+    }
+    let info = media_info(&state, id, &file).await?;
+    let decision = decide::decide(&info, &request)
+        .map_err(|message| ApiError::Rejected(StatusCode::UNPROCESSABLE_ENTITY, message))?;
+    let start = request
+        .start
+        .unwrap_or(0.0)
+        .clamp(0.0, info.duration.unwrap_or(f64::MAX).max(0.0));
+    let session = state
+        .transcoder
+        .start(current.user.id, id, &file.path, &decision, start)
+        .await
+        .map_err(|e| match e {
+            StartError::Busy(_) => {
+                ApiError::Rejected(StatusCode::SERVICE_UNAVAILABLE, e.to_string())
+            }
+            StartError::Spawn(_) => ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "FFmpeg is not available on the server, so this file can’t be converted.".into(),
+            ),
+            StartError::Io(e) => ApiError::Internal(e.into()),
+        })?;
+
+    let base = format!("/api/v1/playback/{}", session.id);
+    let url = if decision.method == Method::Direct {
+        format!("{base}/file")
+    } else {
+        format!("{base}/master.m3u8")
+    };
+    Ok(Json(PlaybackSession {
+        session_id: session.id.clone(),
+        method: decision.method,
+        url,
+        start,
+        duration: info.duration,
+        reasons: decision.reasons,
+        audio_stream: decision.audio.map(|(index, _)| index),
+        audio_tracks: info
+            .audio
+            .iter()
+            .map(|a| AudioTrack {
+                index: a.index,
+                name: match a.channels {
+                    Some(1) => format!("{} mono", codec_name(&a.codec)),
+                    Some(2) | None => format!("{} stereo", codec_name(&a.codec)),
+                    Some(n) => format!("{} {}.1", codec_name(&a.codec), n - 1),
+                },
+                language: a.language.clone(),
+                title: a.title.clone(),
+                default: a.default,
+            })
+            .collect(),
+        subtitle_tracks: info
+            .subtitles
+            .iter()
+            .map(|s| {
+                let image = is_image_subtitle(&s.codec);
+                SubtitleTrack {
+                    index: s.index,
+                    language: s.language.clone(),
+                    title: s.title.clone(),
+                    forced: s.forced,
+                    default: s.default,
+                    image,
+                    url: (!image).then(|| format!("{base}/subtitles/{}.vtt", s.index)),
+                }
+            })
+            .collect(),
+    }))
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+}
+
+/// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment.
+#[utoipa::path(
+    get,
+    path = "/playback/{session}/{name}",
+    tag = "playback",
+    security(()),
+    params(("session" = String, Path, description = "Session id (authorizes the request)"), ("name" = String, Path, description = "File name")),
+    responses(
+        (status = 200, description = "Playlist, segment or media file"),
+        (status = 404, body = crate::error::Problem),
+        (status = 503, description = "Still preparing, or the conversion failed", body = crate::error::Problem),
+    )
+)]
+pub async fn session_file(
+    State(state): State<AppState>,
+    ApiPath((id, name)): ApiPath<(String, String)>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
+    if name == "file" {
+        return match ServeFile::new(&session.input).oneshot(request).await {
+            Ok(response) => Ok(response.into_response()),
+            Err(never) => match never {},
+        };
+    }
+    let dir = session.dir.clone().ok_or(ApiError::NotFound)?;
+    if !valid_name(&name) {
+        return Err(ApiError::NotFound);
+    }
+
+    if name.ends_with(".m3u8") {
+        // The first request waits until FFmpeg has written a playable segment.
+        let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
+        loop {
+            let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
+                .await
+                .unwrap_or_default();
+            let ready = index.contains("#EXTINF")
+                && tokio::fs::try_exists(dir.join("master.m3u8"))
+                    .await
+                    .unwrap_or(false);
+            if ready {
+                break;
+            }
+            if let Some(failure) = session.failed() {
+                tracing::warn!(session = id, failure, "conversion failed");
+                return Err(ApiError::Rejected(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The server couldn’t convert this file.".into(),
+                ));
+            }
+            if tokio::time::Instant::now() > deadline {
+                return Err(ApiError::Rejected(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "The file is still being prepared. Try again.".into(),
+                ));
+            }
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        }
+        let text = tokio::fs::read_to_string(dir.join(&name))
+            .await
+            .map_err(|_| ApiError::NotFound)?;
+        return Ok((
+            [
+                (header::CONTENT_TYPE, "application/vnd.apple.mpegurl"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            text,
+        )
+            .into_response());
+    }
+
+    let path = dir.join(&name);
+    if !tokio::fs::try_exists(&path).await.unwrap_or(false) {
+        return Err(ApiError::NotFound);
+    }
+    match ServeFile::new(&path).oneshot(request).await {
+        Ok(response) => {
+            let mut response = response.into_response();
+            if name.ends_with(".m4s") {
+                response.headers_mut().insert(
+                    header::CONTENT_TYPE,
+                    "video/iso.segment".parse().expect("static header"),
+                );
+            }
+            Ok(response)
+        }
+        Err(never) => match never {},
+    }
+}
+
+/// A text subtitle track as WebVTT, timed for the session's start.
+#[utoipa::path(
+    get,
+    path = "/playback/{session}/subtitles/{name}",
+    tag = "playback",
+    security(()),
+    params(("session" = String, Path, description = "Session id"), ("name" = String, Path, description = "`<stream index>.vtt`")),
+    responses((status = 200, description = "WebVTT", content_type = "text/vtt"), (status = 404, body = crate::error::Problem))
+)]
+pub async fn subtitles(
+    State(state): State<AppState>,
+    ApiPath((id, name)): ApiPath<(String, String)>,
+) -> Result<Response, ApiError> {
+    let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
+    let stream: i64 = name
+        .strip_suffix(".vtt")
+        .and_then(|n| n.parse().ok())
+        .ok_or(ApiError::NotFound)?;
+    let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
+        .args(command::webvtt_args(&session.input, session.start, stream))
+        .kill_on_drop(true)
+        .output();
+    let output = tokio::time::timeout(Duration::from_secs(120), run)
+        .await
+        .map_err(|_| {
+            ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "Subtitles took too long to prepare.".into(),
+            )
+        })?
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    if !output.status.success() {
+        tracing::warn!(stream, error = %String::from_utf8_lossy(&output.stderr), "subtitle extraction failed");
+        return Err(ApiError::Rejected(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "These subtitles can’t be shown as text.".into(),
+        ));
+    }
+    Ok((
+        [(header::CONTENT_TYPE, "text/vtt; charset=utf-8")],
+        output.stdout,
+    )
+        .into_response())
+}
+
+/// Stops a playback session.
+#[utoipa::path(
+    delete,
+    path = "/playback/{session}",
+    tag = "playback",
+    security(()),
+    params(("session" = String, Path, description = "Session id")),
+    responses((status = 204, description = "Stopped"), (status = 404, body = crate::error::Problem))
+)]
+pub async fn stop(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<String>,
+) -> Result<StatusCode, ApiError> {
+    if state.transcoder.stop(&id) {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TranscodingStatus {
+    pub encoders: Encoders,
+    pub sessions: Vec<SessionInfo>,
+}
+
+/// Video encoders in use and active playback sessions (admins).
+#[utoipa::path(get, path = "/system/transcoding", tag = "playback", responses((status = 200, body = TranscodingStatus), (status = 403, body = crate::error::Problem)))]
+pub async fn status(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<TranscodingStatus>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(TranscodingStatus {
+        encoders: state.transcoder.encoders().await.clone(),
+        sessions: state.transcoder.active(),
+    }))
+}

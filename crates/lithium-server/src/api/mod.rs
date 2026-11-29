@@ -9,6 +9,7 @@ mod me;
 mod playback;
 pub(crate) mod session;
 mod settings;
+mod stream;
 mod users;
 
 use axum::Router;
@@ -78,7 +79,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
     let public = OpenApiRouter::new()
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
-        .routes(routes!(session::login));
+        .routes(routes!(session::login))
+        // Playback session URLs: the unguessable session id is the authorization.
+        .routes(routes!(stream::session_file))
+        .routes(routes!(stream::subtitles))
+        .routes(routes!(stream::stop));
     let private = OpenApiRouter::new()
         .routes(routes!(crate::events::events))
         .routes(routes!(session::logout))
@@ -108,6 +113,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::progress))
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
+        .routes(routes!(stream::start))
+        .routes(routes!(stream::status))
         .routes(routes!(filesystem::list));
     (public, private)
 }

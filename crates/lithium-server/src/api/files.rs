@@ -15,14 +15,18 @@ use crate::error::{ApiError, ApiPath};
 use crate::library;
 use crate::media::{self, MediaInfo, ProbeError};
 
-struct File {
-    path: PathBuf,
-    library_id: i64,
+pub(crate) struct File {
+    pub path: PathBuf,
+    pub library_id: i64,
     probe: Option<String>,
 }
 
 /// A file the user may see; `404` otherwise.
-async fn visible_file(state: &AppState, user: &CurrentUser, id: i64) -> Result<File, ApiError> {
+pub(crate) async fn visible_file(
+    state: &AppState,
+    user: &CurrentUser,
+    id: i64,
+) -> Result<File, ApiError> {
     let row: Option<(String, i64, Option<String>)> =
         sqlx::query_as("SELECT path, library_id, probe FROM media_files WHERE id = ?")
             .bind(id)
@@ -86,12 +90,22 @@ pub async fn info(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<MediaInfo>, ApiError> {
     let file = visible_file(&state, &current, id).await?;
+    let info = media_info(&state, id, &file).await?;
+    Ok(Json(info))
+}
+
+/// Media info of a file: cached after the first probe (a changed file gets a new row).
+pub(crate) async fn media_info(
+    state: &AppState,
+    id: i64,
+    file: &File,
+) -> Result<MediaInfo, ApiError> {
     if let Some(cached) = file
         .probe
         .as_deref()
         .and_then(|p| serde_json::from_str(p).ok())
     {
-        return Ok(Json(cached));
+        return Ok(cached);
     }
     let info = media::probe(&state.ffprobe, &file.path)
         .await
@@ -114,5 +128,5 @@ pub async fn info(
         .bind(id)
         .execute(&state.db)
         .await?;
-    Ok(Json(info))
+    Ok(info)
 }

@@ -75,6 +75,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decides how to play a file on this client and starts a playback session. */
+        post: operations["start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/files/{id}/stream": {
         parameters: {
             query?: never;
@@ -438,6 +455,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playback/{session}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stops a playback session. */
+        delete: operations["stop"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/{session}/subtitles/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A text subtitle track as WebVTT, timed for the session's start. */
+        get: operations["subtitles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playback/{session}/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment. */
+        get: operations["session_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -468,6 +536,23 @@ export interface paths {
         put?: never;
         /** Creates the owner account (first run only) and signs it in. */
         post: operations["setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/system/transcoding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Video encoders in use and active playback sessions (admins). */
+        get: operations["status"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -527,6 +612,38 @@ export interface components {
             sample_rate?: number | null;
             title?: string | null;
         };
+        AudioTrack: {
+            default: boolean;
+            /** Format: int64 */
+            index: number;
+            language?: string | null;
+            /** @description e.g. "Dolby Digital 5.1". */
+            name: string;
+            title?: string | null;
+        };
+        /** @description What the client can play, as it reports it. */
+        Capabilities: {
+            /** @description e.g. `aac`, `flac`, `opus`, `mp3`, `ac3`, `eac3`, `alac`. */
+            audio_codecs?: string[];
+            /** @description Containers playable as files, e.g. `mp4`, `webm`, `mp3`, `flac`. */
+            containers?: string[];
+            /** @description Decodes and displays HDR10. */
+            hdr?: boolean;
+            /** @description Plays HLS with fMP4 segments (natively or via MSE). */
+            hls?: boolean;
+            /**
+             * Format: int64
+             * @description Most audio channels it outputs, e.g. 2, 6, 8.
+             */
+            max_audio_channels?: number | null;
+            /**
+             * Format: int64
+             * @description Largest video height it decodes, e.g. 2160.
+             */
+            max_height?: number | null;
+            /** @description e.g. `h264`, `hevc`, `av1`, `vp9`. */
+            video_codecs?: string[];
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -555,6 +672,12 @@ export interface components {
         Directory: {
             name: string;
             path: string;
+        };
+        Encoders: {
+            /** @description H.264 encoder, e.g. `h264_videotoolbox` or `libx264`. */
+            h264: string;
+            /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
+            hevc?: string | null;
         };
         Health: {
             /** @description Stable server ID (UUID). */
@@ -732,6 +855,8 @@ export interface components {
             /** @description Whether a TMDB API key is configured. The key itself is never returned. */
             tmdb_api_key_set: boolean;
         };
+        /** @enum {string} */
+        Method: "direct" | "remux" | "transcode";
         Palette: {
             /** @description Vivid accent with at least 3:1 contrast against `background`. */
             accent: string;
@@ -739,6 +864,51 @@ export interface components {
             background: string;
             /** @description Black or white, whichever reads better on `accent`. */
             text: string;
+        };
+        PlaybackRequest: {
+            /**
+             * Format: int64
+             * @description Audio stream index (from media info); default track when absent.
+             */
+            audio_stream?: number | null;
+            capabilities: components["schemas"]["Capabilities"];
+            /**
+             * Format: int64
+             * @description Bitrate cap in bits per second (quality on request); original quality when absent.
+             */
+            max_bitrate?: number | null;
+            /**
+             * Format: double
+             * @description Start position in seconds.
+             */
+            start?: number | null;
+            /**
+             * Format: int64
+             * @description Subtitle stream index; image subtitles are burned into the picture.
+             */
+            subtitle_stream?: number | null;
+        };
+        PlaybackSession: {
+            /**
+             * Format: int64
+             * @description The audio stream being played.
+             */
+            audio_stream?: number | null;
+            audio_tracks: components["schemas"]["AudioTrack"][];
+            /** Format: double */
+            duration?: number | null;
+            method: components["schemas"]["Method"];
+            /** @description Why this method was chosen, in plain words. */
+            reasons: string[];
+            session_id: string;
+            /**
+             * Format: double
+             * @description Where this session's timeline starts in the file (seconds).
+             */
+            start: number;
+            subtitle_tracks: components["schemas"]["SubtitleTrack"][];
+            /** @description `…/file` for direct play, `…/master.m3u8` (HLS) otherwise. Authorized by the session id. */
+            url: string;
         };
         /** @description RFC 9457 problem details body. */
         Problem: {
@@ -768,6 +938,18 @@ export interface components {
             token: string;
             user: components["schemas"]["User"];
         };
+        SessionInfo: {
+            /** Format: int64 */
+            file_id: number;
+            id: string;
+            /** Format: int64 */
+            idle_seconds: number;
+            method: components["schemas"]["Method"];
+            /** Format: double */
+            start: number;
+            /** Format: int64 */
+            user_id: number;
+        };
         SetupRequest: {
             device_name?: string | null;
             display_name: string;
@@ -786,6 +968,22 @@ export interface components {
             index: number;
             language?: string | null;
             title?: string | null;
+        };
+        SubtitleTrack: {
+            default: boolean;
+            forced: boolean;
+            /** @description Image subtitles (PGS, VobSub) are burned into the picture when chosen. */
+            image: boolean;
+            /** Format: int64 */
+            index: number;
+            language?: string | null;
+            title?: string | null;
+            /** @description WebVTT for text subtitles, timed for this session. */
+            url?: string | null;
+        };
+        TranscodingStatus: {
+            encoders: components["schemas"]["Encoders"];
+            sessions: components["schemas"]["SessionInfo"][];
         };
         UpdateLibrary: {
             /** @description Replaces the folder list. */
@@ -965,6 +1163,58 @@ export interface operations {
                 };
             };
             /** @description ffprobe is not available */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This device cannot play the file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many conversions running, or FFmpeg missing */
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -1894,6 +2144,108 @@ export interface operations {
             };
         };
     };
+    stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stopped */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    subtitles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id */
+                session: string;
+                /** @description `<stream index>.vtt` */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description WebVTT */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/vtt": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    session_file: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Session id (authorizes the request) */
+                session: string;
+                /** @description File name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Playlist, segment or media file */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Still preparing, or the conversion failed */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_metadata: {
         parameters: {
             query?: never;
@@ -2012,6 +2364,33 @@ export interface operations {
             };
             /** @description Setup already done */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TranscodingStatus"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
