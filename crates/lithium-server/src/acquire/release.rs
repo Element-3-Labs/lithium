@@ -403,6 +403,6 @@ mod tests {
         assert_eq!(r.title, "Just A Title");
         assert_eq!(r.resolution, None);
         assert_eq!(p("Movie.Name.WEBRip.x264").title, "Movie Name");
-        assert_eq!(p("Some.Show.S01E01.REPACK.720p.HDTV-GRP").repack, true);
+        assert!(p("Some.Show.S01E01.REPACK.720p.HDTV-GRP").repack);
     }
 }
