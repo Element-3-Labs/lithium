@@ -358,6 +358,13 @@ const kidMovies = await kidPage.evaluate(async () => {
 if (kidMovies.length !== 1 || !kidMovies[0].includes('Night Sky')) throw new Error(`kid sees ${kidMovies.join(', ')}`)
 await kidContext.close()
 
+step('indexers settings')
+await page.goto(`${base}/settings/indexers`)
+await page.getByText('No indexers yet.').waitFor()
+await page.getByRole('button', { name: 'Add an indexer' }).click()
+await page.getByLabel('Feed URL').waitFor()
+await page.screenshot({ path: `${out}/settings-indexers.png` })
+
 step('server settings: public name instructions')
 await page.goto(`${base}/settings/server`)
 await page.getByLabel('Public name').fill('lithium-e2e.invalid')

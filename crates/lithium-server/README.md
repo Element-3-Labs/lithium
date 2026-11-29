@@ -137,6 +137,18 @@ Keys are set in Settings → Posters and info (`PUT /api/v1/settings/metadata`) 
 
 **Refresh** (admins): `POST /api/v1/items/{id}/metadata/refresh`, `/api/v1/libraries/{id}/metadata/refresh` or `/api/v1/metadata/refresh`, with `?mode=missing` (default: search unmatched items again and fetch only what's absent) or `?mode=replace` (fetch everything again, artwork included). Both keep matches: matched items are fetched by their provider id, never searched by title. Library stats report `metadata_refreshing`, and `metadata.progress` events count down.
 
+## Indexers and release search
+
+Lithium ships no indexer definitions. Add the Torznab (torrents) or Newznab (Usenet) feeds you already use, for example from Prowlarr or Jackett, in Settings → Indexers or with `POST /api/v1/indexers` (`name`, `kind`, `url`, `api_key`).
+- Keys are write-only.
+- Each indexer is tested on save (`t=caps`); `POST /api/v1/indexers/{id}/test` checks it again.
+- `GET /api/v1/releases/search` queries every enabled indexer in parallel:
+  - by text (`q`), or by `kind=movie&imdb=`/`tmdb=`, or `kind=show&tvdb=&season=&episode=`;
+  - ids are used when the indexer supports them, with text fallbacks;
+  - results are de-duplicated by info hash;
+  - an indexer that fails or takes more than 20 s only records its error.
+- Release names are parsed: resolution, source, codec, HDR, audio, languages, group, proper/repack, season and episodes.
+
 ## Content ratings
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.

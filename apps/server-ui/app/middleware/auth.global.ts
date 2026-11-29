@@ -1,5 +1,5 @@
 const PUBLIC = new Set(['/login', '/setup'])
-const ADMIN = ['/libraries', '/users', '/settings/metadata', '/settings/server']
+const ADMIN = ['/libraries', '/users', '/settings/metadata', '/settings/server', '/settings/indexers']
 
 export default defineNuxtRouteMiddleware(async (to) => {
   if (to.path.length > 1 && to.path.endsWith('/')) return navigateTo({ ...to, path: to.path.replace(/\/+$/, '') }, { replace: true })

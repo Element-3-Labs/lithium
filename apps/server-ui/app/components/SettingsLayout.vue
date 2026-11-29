@@ -9,6 +9,7 @@ const sections = computed(() => [
     ? [
         { to: '/settings/server', label: 'Server' },
         { to: '/settings/metadata', label: 'Posters and info' },
+        { to: '/settings/indexers', label: 'Indexers' },
       ]
     : []),
 ])
