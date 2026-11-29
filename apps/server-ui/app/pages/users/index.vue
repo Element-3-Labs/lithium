@@ -1,0 +1,78 @@
+<script setup lang="ts">
+import type { Schemas } from '@lithium/api-client'
+import { Plus } from '@lucide/vue'
+import { toast } from 'vue-sonner'
+
+useHead({ title: 'Users · Lithium' })
+const api = useApi()
+const route = useRoute()
+const { user: me } = useSession()
+const users = ref<Schemas['User'][]>([])
+const loaded = ref(false)
+const adding = ref(route.query.add === '1')
+const editing = ref<Schemas['User'] | null>(null)
+const removing = ref<Schemas['User'] | null>(null)
+const editOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) })
+const removeOpen = computed({ get: () => !!removing.value, set: (v) => !v && (removing.value = null) })
+const roleLabel = { owner: 'Owner', admin: 'Manages', user: 'Watches' } as const
+
+async function load() {
+  users.value = await unwrap(api.GET('/api/v1/users'))
+  loaded.value = true
+}
+onMounted(load)
+
+async function remove() {
+  const user = removing.value
+  if (!user) return
+  try {
+    await unwrap(api.DELETE('/api/v1/users/{id}', { params: { path: { id: user.id } } }))
+    toast.success(`${user.display_name} removed.`)
+    await load()
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-10">
+    <header class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-3xl font-semibold tracking-tight">Users</h1>
+        <p class="mt-2 text-muted-foreground">Everyone who can sign in to this server. Choose what each person sees from a library’s menu.</p>
+      </div>
+      <Button size="lg" @click="adding = true"><Plus /> Add a person</Button>
+    </header>
+
+    <div v-if="!loaded" class="flex flex-col gap-3"><Skeleton v-for="n in 3" :key="n" class="h-20 rounded-xl" /></div>
+    <ul v-else class="flex flex-col gap-3">
+      <li v-for="user in users" :key="user.id" class="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-6 py-5">
+        <span class="grid size-11 place-items-center rounded-full bg-surface-raised text-lg font-semibold" aria-hidden="true">{{ user.display_name.charAt(0).toUpperCase() }}</span>
+        <div class="min-w-0 flex-1">
+          <p class="font-medium">{{ user.display_name }} <span v-if="user.id === me?.id" class="text-muted-foreground">(you)</span></p>
+          <p class="text-sm text-muted-foreground">{{ roleLabel[user.role] }} · signs in as {{ user.username }}</p>
+        </div>
+        <div class="flex gap-2">
+          <Button variant="secondary" @click="editing = user">Edit</Button>
+          <Button v-if="user.role !== 'owner' && user.id !== me?.id" variant="ghost" class="text-danger hover:text-danger" @click="removing = user">Remove</Button>
+        </div>
+      </li>
+    </ul>
+
+    <UserDialog v-model:open="adding" @saved="load" />
+    <UserDialog v-if="editing" v-model:open="editOpen" :user="editing" @saved="load" />
+    <AlertDialog v-model:open="removeOpen">
+      <AlertDialogContent class="p-8">
+        <AlertDialogHeader>
+          <AlertDialogTitle>Remove {{ removing?.display_name }}?</AlertDialogTitle>
+          <AlertDialogDescription>They’re signed out everywhere and their watch history is deleted. Your media is not touched.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Keep them</AlertDialogCancel>
+          <AlertDialogAction class="bg-danger text-destructive-foreground hover:bg-danger/90" @click="remove">Remove</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </div>
+</template>
