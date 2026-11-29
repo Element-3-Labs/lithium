@@ -284,10 +284,16 @@ async fn scan_events_are_published() {
     let mut events = f.state.events.subscribe();
     f.state.scanner.scan(id).await.unwrap();
     let started: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+    let progress: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
     let finished: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
     assert_eq!(
         started["data"],
         json!({ "library_id": id, "state": "started" })
+    );
+    // Nothing changed: the one file counts as processed straight away.
+    assert_eq!(
+        progress["data"],
+        json!({ "library_id": id, "state": "progress", "found": 1, "processed": 1 })
     );
     assert_eq!(finished["type"], "library.scan");
     assert_eq!(finished["data"]["state"], "finished");
@@ -361,4 +367,36 @@ async fn browsing_sorts_searches_and_pages() {
     )
     .await;
     assert_eq!(missing.status(), 404);
+}
+
+#[tokio::test]
+async fn first_scan_reports_progress_up_to_the_total() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    for n in 0..450 {
+        touch(media.path(), &format!("Movie {n} (2001).mkv"));
+    }
+    let body = json!({ "name": "Big", "kind": "movies", "folders": [media.path()] });
+    let mut events = f.state.events.subscribe();
+    call(
+        &f.app,
+        Method::POST,
+        "/api/v1/libraries",
+        Some(&f.token),
+        Some(body),
+    )
+    .await;
+    let mut processed = Vec::new();
+    loop {
+        let event: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+        match event["data"]["state"].as_str() {
+            Some("progress") => {
+                assert_eq!(event["data"]["found"], 450);
+                processed.push(event["data"]["processed"].as_u64().unwrap());
+            }
+            Some("finished") => break,
+            _ => {}
+        }
+    }
+    assert_eq!(processed, [0, 200, 400, 450]);
 }

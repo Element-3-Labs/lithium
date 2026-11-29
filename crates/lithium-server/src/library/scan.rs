@@ -26,7 +26,7 @@ const DEBOUNCE: Duration = Duration::from_secs(5);
 /// Rescan interval, for folders whose changes are not reported (e.g. network shares).
 const RESCAN_EVERY: Duration = Duration::from_secs(60 * 60);
 /// Files imported per database transaction.
-const BATCH: usize = 500;
+const BATCH: usize = 200;
 
 #[derive(Debug, Default, Clone, PartialEq, Eq, Serialize)]
 pub struct ScanReport {
@@ -289,6 +289,15 @@ impl Scanner {
             seen.insert(path);
         }
 
+        // Unchanged files count as processed; new and changed ones are added batch by batch.
+        let mut processed = seen.len() - work.len();
+        let progress = |processed: usize| {
+            self.events.publish(
+                "library.scan",
+                json!({ "library_id": library_id, "state": "progress", "found": seen.len(), "processed": processed }),
+            );
+        };
+        progress(processed);
         for batch in work.chunks(BATCH) {
             let nodes = chains(kind, batch).await?;
             let mut tx = self.db.begin().await?;
@@ -312,6 +321,8 @@ impl Scanner {
                 }
             }
             tx.commit().await?;
+            processed += batch.len();
+            progress(processed);
         }
 
         let mut tx = self.db.begin().await?;

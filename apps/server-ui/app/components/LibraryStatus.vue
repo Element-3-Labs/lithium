@@ -3,10 +3,18 @@ import type { Schemas } from '@lithium/api-client'
 
 /** One plain sentence about how a library is doing. */
 const props = defineProps<{ library: Schemas['Library'] }>()
+const { progress } = useLibraries()
+const counts = computed(() => progress.value[props.library.id])
+const percent = computed(() => (counts.value && counts.value.found ? (counts.value.processed / counts.value.found) * 100 : null))
 
 const status = computed(() => {
   const { library } = props
-  if (library.scanning) return { tone: 'text-info', text: 'Looking through your files…' }
+  if (library.scanning) {
+    const c = counts.value
+    if (!c) return { tone: 'text-info', text: 'Looking through your folders…' }
+    if (c.processed >= c.found) return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · finishing up…` }
+    return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · added ${c.processed.toLocaleString('en-US')} so far` }
+  }
   if (library.last_scan_error) return { tone: 'text-danger', text: 'A folder can’t be reached. Its items are kept.' }
   if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
   if (library.stats.item_count === 0) return { tone: 'text-muted-foreground', text: 'No media found in its folders yet.' }
@@ -26,7 +34,8 @@ const status = computed(() => {
   <div class="flex flex-col gap-2">
     <p class="text-sm" :class="status.tone" role="status">{{ status.text }}</p>
     <div v-if="library.scanning" class="h-1.5 overflow-hidden rounded-full bg-surface-raised" aria-hidden="true">
-      <div class="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-info" />
+      <div v-if="percent !== null" class="h-full rounded-full bg-info transition-[width] duration-200" :style="{ width: `${percent}%` }" />
+      <div v-else class="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-info" />
     </div>
   </div>
 </template>
