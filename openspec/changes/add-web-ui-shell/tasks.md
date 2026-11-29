@@ -9,19 +9,19 @@
 
 ## 2. Session and setup
 
-- [ ] 2.1 `useApi` (401 redirect, problem details), `useSession`, route middleware, sign-in page and sign-out; verify Vitest tests for error mapping and guard decisions
-- [ ] 2.2 Setup wizard (owner, first library with folder browser, TMDB key, done); verify end-to-end against a blank server in the browser
+- [x] 2.1 `useApi` (401 redirect, problem details), `useSession`, route middleware, sign-in page and sign-out; verify Vitest tests for error mapping and guard decisions
+- [x] 2.2 Setup wizard (owner, first library with folder browser, TMDB key, done); verify end-to-end against a blank server in the browser
 
 ## 3. Shell and libraries
 
-- [ ] 3.1 Navigation shell (sidebar / phone menu), setup checklist banner, Advanced toggle, TV mode and spatial navigation; verify Vitest tests for checklist logic and spatial navigation
-- [ ] 3.2 Libraries page (cards with artwork, stats, live status via events), add/edit/delete/rescan dialogs with folder browser, access management; verify in the browser with a scanning library
+- [x] 3.1 Navigation shell (sidebar / phone menu), setup checklist banner, Advanced toggle, TV mode and spatial navigation; verify Vitest tests for checklist logic and spatial navigation
+- [x] 3.2 Libraries page (cards with artwork, stats, live status via events), add/edit/delete/rescan dialogs with folder browser, access management; verify in the browser with a scanning library
 
 ## 4. Browse, play, users, settings
 
-- [ ] 4.0 `useArtworkTheme` and its use on item pages and focused tiles (smooth, reduced-motion aware, contrast-safe); verify by opening two items with different posters
-- [ ] 4.1 Library browse grid with search, item page with children, player with resume/progress and unsupported-format message, watched toggle; verify playback and resume in the browser
-- [ ] 4.2 Users admin pages, settings (account, devices, metadata); verify create user → grant library → sign in as that user
+- [x] 4.0 `useArtworkTheme` and its use on item pages and focused tiles (smooth, reduced-motion aware, contrast-safe); verify by opening two items with different posters
+- [x] 4.1 Library browse grid with search, item page with children, player with resume/progress and unsupported-format message, watched toggle; verify playback and resume in the browser
+- [x] 4.2 Users admin pages, settings (account, devices, metadata); verify create user → grant library → sign in as that user
 
 ## 5. Integration, review and docs
 

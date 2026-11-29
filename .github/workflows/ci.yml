@@ -23,3 +23,22 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - name: API client is up to date with the server
+        run: |
+          cargo run -q -p lithium-server -- --openapi > packages/api-client/openapi.json
+          npx --yes openapi-typescript@7.13.0 packages/api-client/openapi.json -o packages/api-client/src/schema.d.ts
+          git diff --exit-code packages/api-client/src/schema.d.ts
+
+  web-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter server-ui typecheck
+      - run: pnpm --filter server-ui test
+      - run: pnpm --filter server-ui build
