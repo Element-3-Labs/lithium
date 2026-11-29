@@ -66,6 +66,10 @@ pub struct WantedEntry {
     pub missing: i64,
     /// Episodes (shows, in `GET /wanted/{id}` only).
     pub episodes: Vec<TargetStatus>,
+    /// Movies' release dates (YYYY-MM-DD).
+    pub cinema_date: Option<String>,
+    pub digital_date: Option<String>,
+    pub physical_date: Option<String>,
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -202,6 +206,9 @@ async fn entry(
         } else {
             Vec::new()
         },
+        cinema_date: wanted.cinema_date,
+        digital_date: wanted.digital_date,
+        physical_date: wanted.physical_date,
     })
 }
 
@@ -386,6 +393,11 @@ pub async fn add(
         apply_monitor(&mut tx, id, &monitor).await?;
     }
     tx.commit().await?;
+    if body.kind == "movie"
+        && let Err(e) = monitor::refresh_movie(&state, id).await
+    {
+        tracing::warn!(error = format!("{e:#}"), "release dates not fetched");
+    }
     if body.search.unwrap_or(true) && monitor != "none" {
         state.monitor.request(&state, Job::Entry(id));
     }

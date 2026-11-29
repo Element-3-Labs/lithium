@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Wanted episodes' air dates and wanted movies' releases between two days, with their status. */
+        get: operations["my_calendar"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -1406,6 +1423,25 @@ export interface components {
             name: string;
             title?: string | null;
         };
+        CalendarEntry: {
+            date: string;
+            /** Format: int64 */
+            episode?: number | null;
+            episode_title?: string | null;
+            /** @description `episode` or `movie`. */
+            kind: string;
+            poster_url?: string | null;
+            /** @description `air` for episodes; `cinema`, `digital` or `physical` for movies. */
+            release: string;
+            /** Format: int64 */
+            season?: number | null;
+            status: components["schemas"]["CalendarStatus"];
+            title: string;
+            /** Format: int64 */
+            wanted_id: number;
+        };
+        /** @enum {string} */
+        CalendarStatus: "upcoming" | "available" | "downloading" | "missing";
         /** @description What the client can play, as it reports it. */
         Capabilities: {
             /** @description e.g. `aac`, `flac`, `opus`, `mp3`, `ac3`, `eac3`, `alac`. */
@@ -2464,6 +2500,9 @@ export interface components {
         };
         WantedEntry: {
             added_at: string;
+            /** @description Movies' release dates (YYYY-MM-DD). */
+            cinema_date?: string | null;
+            digital_date?: string | null;
             /** @description Episodes (shows, in `GET /wanted/{id}` only). */
             episodes: components["schemas"]["TargetStatus"][];
             external_ids: {
@@ -2482,6 +2521,7 @@ export interface components {
             missing: number;
             /** @description `all`, `future` (shows) or `none`. */
             monitor: string;
+            physical_date?: string | null;
             poster_url?: string | null;
             /**
              * Format: int64
@@ -2614,6 +2654,46 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    my_calendar: {
+        parameters: {
+            query: {
+                /** @description First day, `YYYY-MM-DD`. */
+                from: string;
+                /** @description Last day, included. */
+                to: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarEntry"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

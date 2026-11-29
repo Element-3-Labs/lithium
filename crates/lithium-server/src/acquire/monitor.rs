@@ -64,12 +64,16 @@ pub struct Wanted {
     pub monitor: String,
     pub added_at: String,
     pub refreshed_at: Option<String>,
+    pub cinema_date: Option<String>,
+    pub digital_date: Option<String>,
+    pub physical_date: Option<String>,
     /// The entry's profile, else the library's, else the first one.
     pub profile_id: Option<i64>,
 }
 
 pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
     w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
+    w.cinema_date, w.digital_date, w.physical_date,
     coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id";
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
@@ -514,7 +518,7 @@ async fn season_all_missing(
 
 /// Checks the indexers' recent releases against every monitored entry.
 pub async fn rss(state: &AppState) -> Result<usize> {
-    refresh_stale_shows(state).await;
+    refresh_stale(state).await;
     let releases = search(state, SearchQuery::default()).await?;
     if releases.is_empty() {
         return Ok(0);
@@ -593,23 +597,59 @@ pub async fn rss(state: &AppState) -> Result<usize> {
     Ok(grabbed)
 }
 
-async fn refresh_stale_shows(state: &AppState) {
-    let stale: Vec<i64> = sqlx::query_scalar(&format!(
-        "SELECT id FROM wanted WHERE kind = 'show'
-         AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at) > {EPISODES_STALE_HOURS} / 24.0)"
+/// Fetches shows' episodes and movies' release dates again once a day.
+async fn refresh_stale(state: &AppState) {
+    let stale: Vec<(i64, String)> = sqlx::query_as(&format!(
+        "SELECT id, kind FROM wanted
+         WHERE refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at) > {EPISODES_STALE_HOURS} / 24.0"
     ))
     .fetch_all(&state.db)
     .await
     .unwrap_or_default();
-    for id in stale {
-        if let Err(e) = refresh_episodes(state, id).await {
+    for (id, kind) in stale {
+        let refreshed = if kind == "show" {
+            refresh_episodes(state, id).await
+        } else {
+            refresh_movie(state, id).await
+        };
+        if let Err(e) = refreshed {
             warn!(
                 wanted = id,
                 error = format!("{e:#}"),
-                "episodes not refreshed"
+                "wanted entry not refreshed"
             );
         }
     }
+}
+
+/// Fetches a movie's title, poster and release dates again (needs the TMDB key).
+pub async fn refresh_movie(state: &AppState, wanted_id: i64) -> Result<()> {
+    let Some(wanted) = find(&state.db, wanted_id).await? else {
+        return Ok(());
+    };
+    let settings = crate::metadata::provider_settings(&state.db).await?;
+    let Some(key) = settings.tmdb_key else {
+        return Ok(());
+    };
+    let http = &state.metadata.http;
+    let movie =
+        crate::metadata::tmdb::movie(http, &key, &settings.language, &wanted.provider_id).await?;
+    let region = crate::metadata::tmdb::region(&settings.language);
+    let dates =
+        crate::metadata::tmdb::release_dates(http, &key, &wanted.provider_id, &region).await?;
+    sqlx::query(&format!(
+        "UPDATE wanted SET title = coalesce(?, title), poster_url = coalesce(?, poster_url),
+            cinema_date = ?, digital_date = ?, physical_date = ?, refreshed_at = {NOW} WHERE id = ?"
+    ))
+    .bind(movie.as_ref().map(|m| &m.title))
+    .bind(movie.as_ref().and_then(|m| m.poster_url.as_ref()))
+    .bind(dates.cinema)
+    .bind(dates.digital)
+    .bind(dates.physical)
+    .bind(wanted_id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
 }
 
 /// Fetches a show's episode list again. New episodes are monitored unless the show monitors nothing.
@@ -807,6 +847,9 @@ mod tests {
             monitor: "all".into(),
             added_at: String::new(),
             refreshed_at: None,
+            cinema_date: None,
+            digital_date: None,
+            physical_date: None,
             profile_id: None,
         }
     }

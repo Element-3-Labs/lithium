@@ -699,6 +699,9 @@ mod tests {
             monitor: "all".into(),
             added_at: String::new(),
             refreshed_at: None,
+            cinema_date: None,
+            digital_date: None,
+            physical_date: None,
             profile_id: None,
         }
     }

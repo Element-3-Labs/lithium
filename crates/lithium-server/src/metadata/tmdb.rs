@@ -175,6 +175,64 @@ struct CountryReleases {
 struct Release {
     #[serde(default)]
     certification: String,
+    #[serde(rename = "type", default)]
+    kind: i64,
+    release_date: Option<String>,
+}
+
+/// When a movie comes out, as `YYYY-MM-DD`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ReleaseDates {
+    pub cinema: Option<String>,
+    pub digital: Option<String>,
+    pub physical: Option<String>,
+}
+
+/// The country of a language tag (`en-US` → `US`), else `US`.
+pub fn region(language: &str) -> String {
+    language
+        .split_once('-')
+        .map(|(_, r)| r.to_ascii_uppercase())
+        .filter(|r| r.len() == 2)
+        .unwrap_or_else(|| "US".into())
+}
+
+/// Cinema (limited or wide), digital and physical release dates in `region`; for a type the
+/// region lacks, the earliest date anywhere.
+pub async fn release_dates(http: &Http, key: &str, id: &str, region: &str) -> Result<ReleaseDates> {
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(ReleaseDates::default());
+    };
+    let found: Option<Results<CountryReleases>> = http
+        .json(get(
+            http,
+            key,
+            &format!("/movie/{id}/release_dates"),
+            "en-US",
+        ))
+        .await?;
+    Ok(pick_dates(
+        &found.map_or_else(Vec::new, |r| r.results),
+        region,
+    ))
+}
+
+fn pick_dates(countries: &[CountryReleases], region: &str) -> ReleaseDates {
+    let earliest = |kinds: &[i64], only: Option<&str>| {
+        countries
+            .iter()
+            .filter(|c| only.is_none_or(|r| c.iso_3166_1 == r))
+            .flat_map(|c| &c.release_dates)
+            .filter(|r| kinds.contains(&r.kind))
+            .filter_map(|r| r.release_date.as_deref()?.get(..10).map(str::to_owned))
+            .min()
+    };
+    let date = |kinds: &[i64]| earliest(kinds, Some(region)).or_else(|| earliest(kinds, None));
+    ReleaseDates {
+        cinema: date(&[2, 3]),
+        digital: date(&[4]),
+        physical: date(&[5]),
+    }
 }
 
 #[derive(Deserialize)]

@@ -132,6 +132,14 @@ async fn tmdb_movie(Path(id): Path<String>) -> Response {
     .into_response()
 }
 
+async fn tmdb_release_dates() -> Response {
+    axum::Json(json!({ "results": [
+        { "iso_3166_1": "US", "release_dates": [{ "type": 3, "release_date": "2099-03-31T00:00:00.000Z", "certification": "R" }] },
+        { "iso_3166_1": "GB", "release_dates": [{ "type": 4, "release_date": "2099-06-01T00:00:00.000Z" }, { "type": 3, "release_date": "2099-03-20T00:00:00.000Z" }] },
+    ] }))
+    .into_response()
+}
+
 fn show_json() -> Value {
     json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "summary": null, "genres": [],
         "image": null, "externals": { "thetvdb": 81189, "imdb": "tt0903747" } })
@@ -194,6 +202,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/torrent/{c}", get(torrent_file))
         .route("/tmdb/search/movie", get(tmdb_search))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
+        .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
@@ -858,4 +867,78 @@ async fn failed_imports_report_and_retry() {
         StatusCode::BAD_REQUEST,
         "only wanted downloads are imported"
     );
+}
+
+#[tokio::test]
+async fn the_calendar_lists_episodes_and_movie_releases_with_their_status() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    assert_eq!(
+        movie["cinema_date"], "2099-03-31",
+        "the region's date wins: {movie}"
+    );
+    assert_eq!(
+        movie["digital_date"], "2099-06-01",
+        "else the earliest anywhere"
+    );
+    assert!(movie["physical_date"].is_null());
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+
+    let (status, past) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar?from=2008-01-15&to=2008-02-15",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{past}");
+    let past = past.as_array().unwrap();
+    let days: Vec<(&str, i64, &str)> = past
+        .iter()
+        .map(|e| {
+            (
+                e["date"].as_str().unwrap(),
+                e["episode"].as_i64().unwrap(),
+                e["status"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        days,
+        [
+            ("2008-01-20", 1, "missing"),
+            ("2008-01-27", 2, "missing"),
+            ("2008-02-10", 3, "missing")
+        ]
+    );
+    assert_eq!(past[0]["wanted_id"], show["id"]);
+    assert_eq!(past[0]["episode_title"], "Pilot");
+
+    let (_, future) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar?from=2099-03-01&to=2099-04-30",
+            None,
+        )
+        .await;
+    assert_eq!(future[0]["release"], "cinema");
+    assert_eq!(future[0]["status"], "upcoming");
+    assert_eq!(future.as_array().unwrap().len(), 1);
+
+    for bad in [
+        "from=2099-01-01&to=2099-12-31",
+        "from=2099-02-01&to=2099-01-01",
+        "from=soon&to=later",
+    ] {
+        let (status, _) = f
+            .send(Method::GET, &format!("/api/v1/calendar?{bad}"), None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
 }
