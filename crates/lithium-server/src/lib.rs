@@ -1,5 +1,6 @@
 //! lithium-server: media library, acquisition and streaming server.
 
+pub mod acquire;
 pub mod api;
 pub mod auth;
 pub mod config;
