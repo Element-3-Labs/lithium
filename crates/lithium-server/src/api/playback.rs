@@ -153,11 +153,12 @@ pub async fn continue_watching(
     State(state): State<AppState>,
     current: CurrentUser,
 ) -> Result<Json<Vec<Item>>, ApiError> {
-    let items = sqlx::query_as(&item_select(
-        "WHERE s.position > 0 AND s.watched = 0
+    let age = crate::library::age_filter("i", current.user.max_age);
+    let items = sqlx::query_as(&item_select(&format!(
+        "WHERE {age} AND s.position > 0 AND s.watched = 0
            AND (?2 OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = i.library_id AND a.user_id = ?1))
-         ORDER BY s.last_played_at DESC, i.id LIMIT ?3",
-    ))
+         ORDER BY s.last_played_at DESC, i.id LIMIT ?3"
+    )))
     .bind(current.user.id)
     .bind(is_admin(&current))
     .bind(CONTINUE_LIMIT)

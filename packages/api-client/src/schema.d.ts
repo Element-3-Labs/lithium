@@ -297,6 +297,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/rating": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets a movie's or show's rating by hand (admins). Providers never replace it. */
+        put: operations["set_item_rating"];
+        post?: never;
+        /** Drops a manual rating; the provider's rating is fetched again. */
+        delete: operations["reset_item_rating"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/watched": {
         parameters: {
             query?: never;
@@ -961,6 +979,8 @@ export interface components {
              */
             child_count: number;
             colors?: null | components["schemas"]["Palette"];
+            /** @description Movies and shows: certification as shown, e.g. `PG-13` or `12`. */
+            content_rating?: string | null;
             /**
              * Format: double
              * @description Duration in seconds last reported by a player, if any (for drawing resume progress).
@@ -984,6 +1004,11 @@ export interface components {
             library_id: number;
             /** @description `pending`, `matched`, `unmatched`, `failed` or `none`. */
             metadata_status: string;
+            /**
+             * Format: int64
+             * @description Minimum age derived from the rating; null when unrated.
+             */
+            min_age?: number | null;
             overview?: string | null;
             /** Format: int64 */
             parent_id?: number | null;
@@ -996,6 +1021,8 @@ export interface components {
             position: number;
             /** @description Image URL; add `width=` for a resized JPEG. */
             poster_url?: string | null;
+            /** @description `provider` or `manual` (set by an admin; providers never replace it). */
+            rating_source?: string | null;
             title: string;
             /**
              * Format: int64
@@ -1261,6 +1288,15 @@ export interface components {
             password: string;
             pin: string;
         };
+        SetRating: {
+            /** @description Certification as shown, e.g. `PG` or `12`. */
+            content_rating: string;
+            /**
+             * Format: int64
+             * @description Minimum age (0 to 21); derived from the rating when omitted.
+             */
+            min_age?: number | null;
+        };
         SetupRequest: {
             device_name?: string | null;
             display_name: string;
@@ -1334,6 +1370,12 @@ export interface components {
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
             display_name?: string | null;
+            /**
+             * Format: int64
+             * @description Kids profile: highest minimum age shown (0 to 21), or null for no limit.
+             *     Only for role `user`; becoming an admin clears it.
+             */
+            max_age?: number | null;
             /** @description New password; signs the account out everywhere. Not for remote accounts. */
             password?: string | null;
             /** @description PIN for switching to this profile on shared devices (4 to 8 digits); empty removes it. */
@@ -1360,6 +1402,11 @@ export interface components {
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["UserKind"];
+            /**
+             * Format: int64
+             * @description Kids profile: highest minimum age of movies and shows shown. Null for no limit.
+             */
+            max_age?: number | null;
             role: components["schemas"]["Role"];
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
@@ -2063,6 +2110,102 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_item_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetRating"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reset_item_rating: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

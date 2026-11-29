@@ -64,6 +64,34 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>) -> Res
     axum::Json(body).into_response()
 }
 
+async fn tmdb_release_dates(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    if id != "603" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(json!({ "id": 603, "results": [
+        { "iso_3166_1": "DE", "release_dates": [{ "certification": "16", "type": 3 }] },
+        { "iso_3166_1": "US", "release_dates": [{ "certification": "", "type": 1 }, { "certification": "R", "type": 3 }] },
+    ] }))
+    .into_response()
+}
+
+async fn tmdb_find(axum::extract::Path(id): axum::extract::Path<String>, Query(q): Q) -> Response {
+    let found = id == "81189" && q.get("external_source").is_some_and(|s| s == "tvdb_id");
+    let tv = if found {
+        json!([{ "id": 1396 }])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "tv_results": tv, "movie_results": [] })).into_response()
+}
+
+async fn tmdb_tv_ratings() -> Response {
+    axum::Json(json!({ "id": 1396, "results": [
+        { "iso_3166_1": "US", "rating": "TV-MA" }, { "iso_3166_1": "FR", "rating": "16" },
+    ] }))
+    .into_response()
+}
+
 async fn tvmaze_search(Query(q): Q) -> Response {
     match q.get("q").map(String::as_str) {
         Some("Breaking Bad") => {
@@ -149,6 +177,9 @@ async fn start_mock() -> (ProviderUrls, Mock) {
     let app = Router::new()
         .route("/tmdb/search/movie", get(tmdb_search))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
+        .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
+        .route("/tmdb/find/{id}", get(tmdb_find))
+        .route("/tmdb/tv/1396/content_ratings", get(tmdb_tv_ratings))
         .route("/tmdbimg/matrix.png", get(|| async { png(1000, 1500) }))
         .route("/tvmaze/search/shows", get(tvmaze_search))
         .route("/tvmaze/shows/{id}", get(tvmaze_show))
@@ -557,4 +588,66 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn ratings_come_from_tmdb_and_manual_ones_stick() {
+    let f = fixture().await;
+    let (movies, _m) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    let (shows, _s) = f
+        .library(
+            "shows",
+            &["Breaking Bad/Season 1/Breaking Bad - S01E01.mkv"],
+        )
+        .await;
+    // Without a key, shows are matched but not rated.
+    let show = &f.top(shows).await[0];
+    assert_eq!(show["metadata_status"], "matched");
+    assert!(show["content_rating"].is_null());
+
+    f.set_tmdb_key("test-key").await;
+    f.state.metadata.wait_idle().await;
+    let movie = &f.top(movies).await[0];
+    assert_eq!(
+        (movie["content_rating"].as_str(), movie["min_age"].as_i64()),
+        (Some("R"), Some(17)),
+        "US preferred for en-US"
+    );
+    assert_eq!(movie["rating_source"], "provider");
+    let show = &f.top(shows).await[0];
+    assert_eq!(
+        (show["content_rating"].as_str(), show["min_age"].as_i64()),
+        (Some("TV-MA"), Some(17))
+    );
+
+    // A manual rating survives a refresh.
+    let uri = format!("/api/v1/items/{}/rating", movie["id"]);
+    let body = json!({ "content_rating": "PG" });
+    let rated = json(call(&f.app, Method::PUT, &uri, Some(&f.token), Some(body)).await).await;
+    assert_eq!(
+        (
+            rated["content_rating"].as_str(),
+            rated["min_age"].as_i64(),
+            rated["rating_source"].as_str()
+        ),
+        (Some("PG"), Some(8), Some("manual"))
+    );
+    let refresh = format!("/api/v1/items/{}/metadata/refresh", movie["id"]);
+    call(&f.app, Method::POST, &refresh, Some(&f.token), None).await;
+    f.state.metadata.wait_idle().await;
+    assert_eq!(f.top(movies).await[0]["content_rating"], "PG");
+
+    // Resetting fetches the provider's again.
+    let reset = json(call(&f.app, Method::DELETE, &uri, Some(&f.token), None).await).await;
+    assert!(reset["rating_source"].is_null());
+    f.state.metadata.wait_idle().await;
+    assert_eq!(f.top(movies).await[0]["content_rating"], "R");
+
+    for bad in [
+        json!({ "content_rating": "Weird" }),
+        json!({ "content_rating": "PG", "min_age": 40 }),
+    ] {
+        let response = call(&f.app, Method::PUT, &uri, Some(&f.token), Some(bad)).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
 }

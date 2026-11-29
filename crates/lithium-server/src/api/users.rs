@@ -30,8 +30,18 @@ pub struct UpdateUser {
     pub password: Option<String>,
     /// PIN for switching to this profile on shared devices (4 to 8 digits); empty removes it.
     pub pin: Option<String>,
+    /// Kids profile: highest minimum age shown (0 to 21), or null for no limit.
+    /// Only for role `user`; becoming an admin clears it.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub max_age: Option<Option<i64>>,
     #[serde(flatten)]
     pub profile: ProfileFields,
+}
+
+/// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
+fn present<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(d).map(Some)
 }
 
 async fn find(state: &AppState, id: i64) -> Result<User, ApiError> {
@@ -187,6 +197,20 @@ pub async fn update(
         None => None,
     };
 
+    let role = body.role.unwrap_or(target.role);
+    let max_age = match body.max_age {
+        Some(Some(_)) if role != Role::User => {
+            return Err(ApiError::BadRequest(
+                "only people who watch can have an age limit".into(),
+            ));
+        }
+        Some(Some(age)) if !(0..=21).contains(&age) => {
+            return Err(ApiError::BadRequest("max_age must be 0 to 21".into()));
+        }
+        Some(limit) => limit,
+        None if role != Role::User => None,
+        None => target.max_age,
+    };
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
@@ -198,12 +222,13 @@ pub async fn update(
     }
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
-                          password_hash = coalesce(?, password_hash)
+                          password_hash = coalesce(?, password_hash), max_age = ?
          WHERE id = ? RETURNING {USER_COLUMNS}"
     ))
     .bind(display_name)
     .bind(body.role)
     .bind(&hash)
+    .bind(max_age)
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;

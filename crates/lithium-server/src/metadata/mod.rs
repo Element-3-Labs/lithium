@@ -3,6 +3,7 @@
 pub mod images;
 pub mod musicbrainz;
 pub mod palette;
+pub mod ratings;
 pub mod tmdb;
 pub mod tvmaze;
 
@@ -301,6 +302,83 @@ impl Agent {
         if processed > 0 {
             info!(items = processed, "metadata updated");
         }
+        if let Some(key) = &settings.tmdb_key {
+            self.rate(key, ratings::region(&settings.language)).await?;
+        }
+        Ok(())
+    }
+
+    /// Fetches content ratings for matched movies and shows that don't have one yet.
+    /// Failures are retried on the next run; manual ratings are left alone.
+    async fn rate(&self, key: &str, region: &str) -> Result<()> {
+        sqlx::query("UPDATE items SET rating_status = 'pending' WHERE rating_status = 'failed'")
+            .execute(&self.db)
+            .await?;
+        let mut rated = 0usize;
+        loop {
+            let batch: Vec<(i64, ItemKind, String)> = sqlx::query_as(
+                "SELECT id, kind, external_ids FROM items
+                 WHERE rating_status = 'pending' AND metadata_status = 'matched'
+                   AND kind IN ('movie', 'show') AND rating_source IS NOT 'manual'
+                 ORDER BY id LIMIT ?",
+            )
+            .bind(BATCH)
+            .fetch_all(&self.db)
+            .await?;
+            if batch.is_empty() {
+                break;
+            }
+            for (id, kind, external_ids) in batch {
+                let ids: BTreeMap<String, String> =
+                    serde_json::from_str(&external_ids).unwrap_or_default();
+                let found = match kind {
+                    ItemKind::Movie => match ids.get("tmdb") {
+                        Some(tmdb_id) => tmdb::movie_ratings(&self.http, key, tmdb_id).await,
+                        None => Ok(Vec::new()),
+                    },
+                    _ => {
+                        tmdb::show_ratings(
+                            &self.http,
+                            key,
+                            ids.get("thetvdb").map(String::as_str),
+                            ids.get("imdb").map(String::as_str),
+                        )
+                        .await
+                    }
+                };
+                let (rating, age, status) = match &found {
+                    Ok(found) => match ratings::pick(found, region) {
+                        Some((rating, age)) => (Some(rating), Some(age), "done"),
+                        None => (None, None, "done"),
+                    },
+                    Err(e) => {
+                        warn!(
+                            item_id = id,
+                            error = format!("{e:#}"),
+                            "rating lookup failed"
+                        );
+                        (None, None, "failed")
+                    }
+                };
+                sqlx::query(
+                    "UPDATE items SET content_rating = coalesce(?1, content_rating),
+                        min_age = CASE WHEN ?1 IS NULL THEN min_age ELSE ?2 END,
+                        rating_source = CASE WHEN ?1 IS NULL THEN rating_source ELSE 'provider' END,
+                        rating_status = ?3
+                     WHERE id = ?4 AND rating_source IS NOT 'manual'",
+                )
+                .bind(rating)
+                .bind(age)
+                .bind(status)
+                .bind(id)
+                .execute(&self.db)
+                .await?;
+                rated += 1;
+            }
+        }
+        if rated > 0 {
+            info!(items = rated, "content ratings updated");
+        }
         Ok(())
     }
 
@@ -484,7 +562,8 @@ impl Agent {
             "UPDATE items SET
                 title = coalesce(?, title), sort_title = coalesce(?, sort_title),
                 year = coalesce(?, year), overview = ?, air_date = ?, genres = ?, external_ids = ?,
-                poster = ?, backdrop = ?, colors = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW}
+                poster = ?, backdrop = ?, colors = ?, provider_id = ?, metadata_status = 'matched', metadata_updated_at = {NOW},
+                rating_status = CASE WHEN rating_source = 'manual' THEN rating_status ELSE 'pending' END
              WHERE id = ?"
         ))
         .bind(title)

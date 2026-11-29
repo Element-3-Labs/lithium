@@ -58,6 +58,12 @@ pub struct Item {
     pub last_played_at: Option<String>,
     /// For shows, seasons, artists and albums: playable items below not yet watched.
     pub unwatched_count: Option<i64>,
+    /// Movies and shows: certification as shown, e.g. `PG-13` or `12`.
+    pub content_rating: Option<String>,
+    /// Minimum age derived from the rating; null when unrated.
+    pub min_age: Option<i64>,
+    /// `provider` or `manual` (set by an admin; providers never replace it).
+    pub rating_source: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -96,6 +102,7 @@ const ITEM_COLUMNS: &str =
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
+    i.content_rating, i.min_age, i.rating_source,
     CASE WHEN i.poster IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/poster?v=' || coalesce(i.metadata_updated_at, '') END AS poster_url,
     CASE WHEN i.backdrop IS NOT NULL
@@ -123,7 +130,8 @@ pub(crate) async fn visible_item(
     user: &CurrentUser,
     id: i64,
 ) -> Result<Item, ApiError> {
-    let item: Item = sqlx::query_as(&item_select("WHERE i.id = ?2"))
+    let age = library::age_filter("i", user.user.max_age);
+    let item: Item = sqlx::query_as(&item_select(&format!("WHERE i.id = ?2 AND {age}")))
         .bind(user.user.id)
         .bind(id)
         .fetch_optional(&state.db)
@@ -155,7 +163,10 @@ pub async fn list(
         .q
         .map(|q| q.trim().to_lowercase())
         .filter(|q| !q.is_empty());
-    let filter = "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)";
+    let filter = format!(
+        "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0) AND {}",
+        library::age_filter("i", current.user.max_age)
+    );
 
     // ?1 (the user) is unused here; it keeps the numbering shared with the item query.
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
@@ -225,9 +236,10 @@ pub async fn children(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
     visible_item(&state, &current, id).await?;
-    let children = sqlx::query_as(&item_select(
-        "WHERE i.parent_id = ?2 ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
-    ))
+    let children = sqlx::query_as(&item_select(&format!(
+        "WHERE i.parent_id = ?2 AND {} ORDER BY i.index_number IS NULL, i.index_number, i.sort_title, i.id",
+        library::age_filter("i", current.user.max_age)
+    )))
     .bind(current.user.id)
     .bind(id)
     .fetch_all(&state.db)
@@ -386,4 +398,106 @@ pub async fn match_item(
     }
     state.metadata.request(); // a show's seasons and episodes follow
     get(State(state), current, ApiPath(id)).await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct SetRating {
+    /// Certification as shown, e.g. `PG` or `12`.
+    pub content_rating: String,
+    /// Minimum age (0 to 21); derived from the rating when omitted.
+    pub min_age: Option<i64>,
+}
+
+fn ratable(kind: ItemKind) -> Result<(), ApiError> {
+    match kind {
+        ItemKind::Movie | ItemKind::Show => Ok(()),
+        _ => Err(ApiError::BadRequest(
+            "only movies and shows have content ratings".into(),
+        )),
+    }
+}
+
+/// Sets a movie's or show's rating by hand (admins). Providers never replace it.
+#[utoipa::path(
+    operation_id = "set_item_rating",
+    put,
+    path = "/items/{id}/rating",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    request_body = SetRating,
+    responses(
+        (status = 200, body = Item),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn set_rating(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<SetRating>,
+) -> Result<Json<Item>, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    ratable(item.kind)?;
+    let rating = body.content_rating.trim();
+    if !(1..=20).contains(&rating.chars().count()) {
+        return Err(ApiError::BadRequest(
+            "content_rating must be 1 to 20 characters".into(),
+        ));
+    }
+    let age = body
+        .min_age
+        .or_else(|| crate::metadata::ratings::min_age(rating))
+        .ok_or_else(|| {
+            ApiError::BadRequest(format!("unknown rating {rating:?}; give min_age too"))
+        })?;
+    if !(0..=21).contains(&age) {
+        return Err(ApiError::BadRequest("min_age must be 0 to 21".into()));
+    }
+    sqlx::query(
+        "UPDATE items SET content_rating = ?, min_age = ?, rating_source = 'manual', rating_status = 'done'
+         WHERE id = ?",
+    )
+    .bind(rating)
+    .bind(age)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// Drops a manual rating; the provider's rating is fetched again.
+#[utoipa::path(
+    operation_id = "reset_item_rating",
+    delete,
+    path = "/items/{id}/rating",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    responses(
+        (status = 200, body = Item),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn reset_rating(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Item>, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    ratable(item.kind)?;
+    sqlx::query(
+        "UPDATE items SET content_rating = NULL, min_age = NULL, rating_source = NULL,
+                          rating_status = 'pending'
+         WHERE id = ?",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    state.metadata.request();
+    Ok(Json(visible_item(&state, &current, id).await?))
 }

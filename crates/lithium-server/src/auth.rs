@@ -87,6 +87,8 @@ pub struct User {
     pub has_pin: bool,
     /// Profile photo URL; it changes whenever the photo does. Null without a photo.
     pub avatar_url: Option<String>,
+    /// Kids profile: highest minimum age of movies and shows shown. Null for no limit.
+    pub max_age: Option<i64>,
 }
 
 /// Columns of [`User`], qualified and aliased so they work in `RETURNING` and in joins.
@@ -96,12 +98,14 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.setup_dismissed AS setup_dismissed, users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
+    users.max_age AS max_age,
     (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id) AS avatar_url";
 
 /// SQL condition (on `users`) for accounts that can be switched to on a shared device
-/// without a password: local accounts with a PIN.
-pub const SWITCHABLE: &str = "users.kind = 'local' AND users.pin_hash IS NOT NULL";
+/// without a password: local accounts with a PIN, and kids profiles (PIN optional).
+pub const SWITCHABLE: &str =
+    "users.kind = 'local' AND (users.pin_hash IS NOT NULL OR users.max_age IS NOT NULL)";
 
 /// The signed-in user of a request, set by [`require_auth`].
 #[derive(Debug, Clone)]

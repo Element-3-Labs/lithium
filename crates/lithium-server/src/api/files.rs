@@ -27,11 +27,14 @@ pub(crate) async fn visible_file(
     user: &CurrentUser,
     id: i64,
 ) -> Result<File, ApiError> {
-    let row: Option<(String, i64, Option<String>)> =
-        sqlx::query_as("SELECT path, library_id, probe FROM media_files WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?;
+    let row: Option<(String, i64, Option<String>)> = sqlx::query_as(&format!(
+        "SELECT f.path, f.library_id, f.probe FROM media_files f JOIN items i ON i.id = f.item_id
+         WHERE f.id = ? AND {}",
+        library::age_filter("i", user.user.max_age)
+    ))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
     let (path, library_id, probe) = row.ok_or(ApiError::NotFound)?;
     library::visible_library(state, user, library_id).await?;
     Ok(File {

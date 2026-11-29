@@ -118,3 +118,100 @@ pub async fn movie(http: &Http, key: &str, language: &str, id: &str) -> Result<O
         }
     }))
 }
+
+#[derive(Deserialize)]
+struct Results<T> {
+    #[serde(default = "Vec::new")]
+    results: Vec<T>,
+}
+
+#[derive(Deserialize)]
+struct CountryReleases {
+    iso_3166_1: String,
+    #[serde(default)]
+    release_dates: Vec<Release>,
+}
+
+#[derive(Deserialize)]
+struct Release {
+    #[serde(default)]
+    certification: String,
+}
+
+#[derive(Deserialize)]
+struct CountryRating {
+    iso_3166_1: String,
+    #[serde(default)]
+    rating: String,
+}
+
+#[derive(Deserialize, Default)]
+struct Found {
+    #[serde(default)]
+    tv_results: Vec<FoundTv>,
+}
+
+#[derive(Deserialize)]
+struct FoundTv {
+    id: i64,
+}
+
+/// (country, certification) pairs of a TMDB movie; empty when TMDB has none.
+pub async fn movie_ratings(http: &Http, key: &str, id: &str) -> Result<Vec<(String, String)>> {
+    let releases: Option<Results<CountryReleases>> = http
+        .json(get(
+            http,
+            key,
+            &format!("/movie/{id}/release_dates"),
+            "en-US",
+        ))
+        .await?;
+    Ok(releases
+        .map_or_else(Vec::new, |r| r.results)
+        .into_iter()
+        .flat_map(|country| {
+            country
+                .release_dates
+                .into_iter()
+                .filter(|r| !r.certification.trim().is_empty())
+                .map(move |r| (country.iso_3166_1.clone(), r.certification))
+        })
+        .collect())
+}
+
+/// (country, rating) pairs of a show, found on TMDB by its TVDB or IMDb id.
+pub async fn show_ratings(
+    http: &Http,
+    key: &str,
+    tvdb: Option<&str>,
+    imdb: Option<&str>,
+) -> Result<Vec<(String, String)>> {
+    let lookups = [(tvdb, "tvdb_id"), (imdb, "imdb_id")];
+    for (id, source) in lookups {
+        let Some(id) = id else { continue };
+        let found: Found = http
+            .json(
+                get(http, key, &format!("/find/{id}"), "en-US")
+                    .query(&[("external_source", source)]),
+            )
+            .await?
+            .unwrap_or_default();
+        if let Some(tv) = found.tv_results.first() {
+            let ratings: Option<Results<CountryRating>> = http
+                .json(get(
+                    http,
+                    key,
+                    &format!("/tv/{}/content_ratings", tv.id),
+                    "en-US",
+                ))
+                .await?;
+            return Ok(ratings
+                .map_or_else(Vec::new, |r| r.results)
+                .into_iter()
+                .filter(|r| !r.rating.trim().is_empty())
+                .map(|r| (r.iso_3166_1, r.rating))
+                .collect());
+        }
+    }
+    Ok(Vec::new())
+}

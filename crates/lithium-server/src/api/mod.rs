@@ -131,6 +131,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::image))
         .routes(routes!(items::refresh))
         .routes(routes!(items::match_item))
+        .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
             server_settings::get_server,

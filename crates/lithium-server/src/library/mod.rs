@@ -86,30 +86,35 @@ struct LibraryRow {
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error";
 
-async fn with_folders(state: &AppState, row: LibraryRow) -> Result<Library, ApiError> {
+async fn with_folders(
+    state: &AppState,
+    row: LibraryRow,
+    max_age: Option<i64>,
+) -> Result<Library, ApiError> {
+    let age = age_filter("items", max_age);
     let folders =
         sqlx::query_scalar("SELECT path FROM library_folders WHERE library_id = ? ORDER BY path")
             .bind(row.id)
             .fetch_all(&state.db)
             .await?;
-    let mut stats: LibraryStats = sqlx::query_as(
+    let mut stats: LibraryStats = sqlx::query_as(&format!(
         "SELECT
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL) AS item_count,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND {age}) AS item_count,
             (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1
-                AND metadata_status IN ('pending', 'failed')) AS metadata_pending",
-    )
+                AND metadata_status IN ('pending', 'failed')) AS metadata_pending"
+    ))
     .bind(row.id)
     .fetch_one(&state.db)
     .await?;
-    stats.samples = sqlx::query_as(
+    stats.samples = sqlx::query_as(&format!(
         "SELECT id, title,
             CASE WHEN poster IS NOT NULL
                  THEN '/api/v1/items/' || id || '/images/poster?v=' || coalesce(metadata_updated_at, '') END AS poster_url
-         FROM items WHERE library_id = ? AND parent_id IS NULL
-         ORDER BY poster IS NULL, metadata_updated_at DESC, sort_title LIMIT 8",
-    )
+         FROM items WHERE library_id = ? AND parent_id IS NULL AND {age}
+         ORDER BY poster IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
+    ))
     .bind(row.id)
     .fetch_all(&state.db)
     .await?;
@@ -124,6 +129,22 @@ async fn with_folders(state: &AppState, row: LibraryRow) -> Result<Library, ApiE
         last_scan_at: row.last_scan_at,
         last_scan_error: row.last_scan_error,
     })
+}
+
+/// SQL condition hiding movies and shows above a kids profile's age (`max_age`) from the item
+/// aliased `item`. Seasons and episodes follow their show; unrated movies and shows are hidden;
+/// music and other libraries are governed by library access only. Always true without a limit.
+pub fn age_filter(item: &str, max_age: Option<i64>) -> String {
+    match max_age {
+        None => "1".into(),
+        Some(max_age) => format!(
+            "((SELECT kind FROM libraries WHERE id = {item}.library_id) IN ('music', 'other')
+              OR coalesce({item}.min_age,
+                          (SELECT p.min_age FROM items p WHERE p.id = {item}.parent_id),
+                          (SELECT g.min_age FROM items p JOIN items g ON g.id = p.parent_id
+                           WHERE p.id = {item}.parent_id)) <= {max_age})"
+        ),
+    }
 }
 
 pub fn is_admin(user: &CurrentUser) -> bool {
@@ -146,7 +167,7 @@ pub async fn visible_library(
     .bind(user.user.id)
     .fetch_optional(&state.db)
     .await?;
-    with_folders(state, row.ok_or(ApiError::NotFound)?).await
+    with_folders(state, row.ok_or(ApiError::NotFound)?, user.user.max_age).await
 }
 
 /// Every library `user` may see, by name.
@@ -165,7 +186,7 @@ pub async fn visible_libraries(
     .await?;
     let mut libraries = Vec::with_capacity(rows.len());
     for row in rows {
-        libraries.push(with_folders(state, row).await?);
+        libraries.push(with_folders(state, row, user.user.max_age).await?);
     }
     Ok(libraries)
 }
