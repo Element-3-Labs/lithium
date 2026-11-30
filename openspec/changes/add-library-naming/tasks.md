@@ -7,5 +7,5 @@
 
 ## 2. UI
 
-- [ ] 2.1 `TemplateField.vue`: input, token chips inserting at the cursor, live preview and warning
-- [ ] 2.2 Use it in Settings → Downloads and in each library's rename settings ("Use the server's naming" toggle)
+- [x] 2.1 `TemplateField.vue`: input, token chips inserting at the cursor, live preview and warning
+- [x] 2.2 Use it in Settings → Downloads and in each library's rename settings ("Use the server's naming" toggle)

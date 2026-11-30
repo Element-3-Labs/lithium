@@ -17,6 +17,11 @@ const writeNfo = ref(false)
 const qualityProfile = ref<number | null>(null)
 const renameImports = ref(false)
 const replaceUpgrades = ref(false)
+/** This library's own naming, instead of the server's (Settings → Downloads). */
+const ownNaming = ref(false)
+const template = ref('')
+const serverTemplate = ref('')
+const templateKind = computed(() => (kind.value === 'movies' ? 'movie' : 'show'))
 const qualityProfiles = ref<Schemas['QualityProfile'][]>([])
 const error = ref('')
 const saving = ref(false)
@@ -47,7 +52,16 @@ watch(open, (isOpen) => {
   qualityProfile.value = props.library?.quality_profile_id ?? null
   renameImports.value = props.library?.rename_imports ?? false
   replaceUpgrades.value = props.library?.replace_upgrades ?? false
-  if (props.library) unwrap(api.GET('/api/v1/quality-profiles')).then((p) => (qualityProfiles.value = p))
+  const own = kind.value === 'movies' ? props.library?.movie_template : props.library?.episode_template
+  ownNaming.value = !!own
+  template.value = own ?? ''
+  if (props.library) {
+    unwrap(api.GET('/api/v1/quality-profiles')).then((p) => (qualityProfiles.value = p))
+    unwrap(api.GET('/api/v1/settings/downloads')).then((s) => {
+      serverTemplate.value = kind.value === 'movies' ? s.movie_template : s.episode_template
+      if (!template.value) template.value = serverTemplate.value
+    })
+  }
   error.value = ''
   confirming.value = false
 }, { immediate: true })
@@ -78,6 +92,7 @@ async function save() {
               quality_profile_id: qualityProfile.value ?? undefined,
               rename_imports: renameImports.value,
               replace_upgrades: replaceUpgrades.value,
+              ...(downloads.value ? { [`${templateKind.value === 'movie' ? 'movie' : 'episode'}_template`]: ownNaming.value ? template.value : null } : {}),
             },
           }),
         )
@@ -115,8 +130,18 @@ async function save() {
           </div>
           <label class="flex cursor-pointer items-start gap-3">
             <input v-model="renameImports" type="checkbox" class="mt-1 size-4 accent-[var(--primary)]" />
-            <span>Rename downloaded files<span class="block text-sm text-muted-foreground">Gives new downloads clean names, like “Breaking Bad - S01E02 - Cat’s in the Bag - HDTV 720p”. Files already here keep their names.</span></span>
+            <span>Rename downloaded files<span class="block text-sm text-muted-foreground">Gives new downloads clean names and folders, like “Breaking Bad/Season 01/Breaking Bad - S01E02 - Cat’s in the Bag”. Files already here keep their names.</span></span>
           </label>
+          <div v-if="renameImports" class="ml-7 flex flex-col gap-3">
+            <label class="flex cursor-pointer items-center gap-3 text-sm">
+              <input v-model="ownNaming" type="checkbox" class="size-4 accent-[var(--primary)]" /> Name this library its own way
+            </label>
+            <TemplateField v-if="ownNaming" id="library-template" v-model="template" :label="kind === 'movies' ? 'Movies' : 'Episodes'" :kind="templateKind" />
+            <p v-else class="text-sm text-muted-foreground">
+              Uses the server’s naming<template v-if="serverTemplate">: <span class="font-mono">{{ serverTemplate }}</span></template>.
+              <NuxtLink to="/settings/downloads" class="underline underline-offset-4">Change it</NuxtLink>
+            </p>
+          </div>
           <label class="flex cursor-pointer items-start gap-3">
             <input v-model="replaceUpgrades" type="checkbox" class="mt-1 size-4 accent-[var(--primary)]" />
             <span>Remove the older version after an upgrade<span class="block text-sm text-muted-foreground">Only versions Lithium downloaded itself, and only if nobody changed them. Your own files are always kept.</span></span>
