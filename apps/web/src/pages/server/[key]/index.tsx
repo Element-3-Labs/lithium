@@ -89,6 +89,46 @@ export default function Page() {
         <StatTile label="Total size" value={formatBytes(stats.total_size)} detail={`${stats.files.toLocaleString('en-US')} files`} />
       </div>
 
+      {stats.recently_added.length > 0 && (
+        <Panel title="Recently added">
+          <ul className="flex gap-4 overflow-x-auto pb-2">
+            {stats.recently_added.map((t) => (
+              <li key={t.id} className="w-28 flex-none">
+                <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
+                  {t.poster_url ? <ServerImg server={key} src={`${t.poster_url}&width=240`} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
+                  <span className="truncate text-sm">{t.show ?? t.title}</span>
+                  <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {stats.attention.length > 0 && (
+        <Panel title="Needs attention">
+          <ul className="flex flex-col gap-5">
+            {stats.attention.map((a) => (
+              <li key={a.kind} className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">
+                    {ATTENTION[a.kind]?.label ?? a.kind} <span className="text-muted-foreground">· {a.count.toLocaleString('en-US')}</span>
+                  </span>
+                  <span className="text-sm text-muted-foreground">{ATTENTION[a.kind]?.help}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {a.examples.map((e) => (
+                    <Link key={e.item_id} to={title(e.item_id)} className="rounded-full bg-surface-raised px-3 py-1 text-sm hover:text-foreground">
+                      {e.title}
+                    </Link>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
       {!!activity?.now_playing.length && (
         <Panel title="Now playing">
           <ul className="grid gap-4 md:grid-cols-2">
@@ -192,46 +232,6 @@ export default function Page() {
           <BarList rows={stats.directors.map((p) => ({ label: p.name, count: p.count, href: `/people/${encodeURIComponent(key)}/${p.id}` }))} />
         </Panel>
       </div>
-
-      {stats.recently_added.length > 0 && (
-        <Panel title="Recently added">
-          <ul className="flex gap-4 overflow-x-auto pb-2">
-            {stats.recently_added.map((t) => (
-              <li key={t.id} className="w-28 flex-none">
-                <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
-                  {t.poster_url ? <ServerImg server={key} src={`${t.poster_url}&width=240`} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
-                  <span className="truncate text-sm">{t.show ?? t.title}</span>
-                  <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
-
-      {stats.attention.length > 0 && (
-        <Panel title="Needs attention">
-          <ul className="flex flex-col gap-5">
-            {stats.attention.map((a) => (
-              <li key={a.kind} className="flex flex-col gap-2">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="font-medium">
-                    {ATTENTION[a.kind]?.label ?? a.kind} <span className="text-muted-foreground">· {a.count.toLocaleString('en-US')}</span>
-                  </span>
-                  <span className="text-sm text-muted-foreground">{ATTENTION[a.kind]?.help}</span>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {a.examples.map((e) => (
-                    <Link key={e.item_id} to={title(e.item_id)} className="rounded-full bg-surface-raised px-3 py-1 text-sm hover:text-foreground">
-                      {e.title}
-                    </Link>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
 
       <p className="text-sm text-muted-foreground">
         Manage the libraries in <Link to={serverPath(key, '/libraries')} className="underline">Libraries</Link>.
