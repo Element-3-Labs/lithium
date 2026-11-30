@@ -93,6 +93,11 @@ async fn torznab(
             ("The.Matrix.1999.1080p.BluRay.x264-GRP", 'b', 8 * GB),
             ("The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP", 'c', 8 * GB),
         ]),
+        (Some("search"), _, _) if q.get("cat").map(String::as_str) == Some("3000") => feed(&[
+            ("Sia - 1000 Forms of Fear (2014) [MP3 320]", 'a', 150_000_000),
+            ("Sia - 1000 Forms of Fear (2014) [FLAC]", 'b', 450_000_000),
+            ("Other Artist - 1000 Forms of Fear (2014) [FLAC 24bit]", 'c', 900_000_000),
+        ]),
         (Some("tvsearch"), Some(_), None) => feed(&[("Breaking.Bad.S01.1080p.BluRay.x264-PACK", 'd', 10 * GB)]),
         (Some("tvsearch"), Some(_), Some(ep)) => {
             let c = char::from_digit(ep.parse().unwrap(), 10).unwrap();
@@ -110,6 +115,29 @@ async fn torznab(
         body,
     )
         .into_response()
+}
+
+fn sia_album() -> Value {
+    json!({ "id": "rg-sia", "title": "1000 Forms of Fear", "first-release-date": "2014-07-04", "score": 100,
+            "artist-credit": [{ "name": "Sia", "joinphrase": "" }] })
+}
+
+async fn mb_release_group(Query(q): Q) -> Response {
+    let query = q.get("query").cloned().unwrap_or_default();
+    let groups = if query.contains("1000") && query.contains("primarytype:album") {
+        json!([sia_album()])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "release-groups": groups })).into_response()
+}
+
+async fn mb_release_group_by_id(Path(id): Path<String>) -> Response {
+    if id == "rg-sia" {
+        axum::Json(sia_album()).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
 }
 
 async fn tmdb_search(Query(q): Q) -> Response {
@@ -268,6 +296,7 @@ struct Fixture {
     _media: TempDir,
     movies: i64,
     shows: i64,
+    music: i64,
 }
 
 async fn fixture(tmdb_key: bool) -> Fixture {
@@ -278,6 +307,8 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/t/api", get(torznab).with_state(base.clone()))
         .route("/torrent/{c}", get(torrent_file))
         .route("/tmdb/search/movie", get(tmdb_search))
+        .route("/mb/release-group", get(mb_release_group))
+        .route("/mb/release-group/{id}", get(mb_release_group_by_id))
         .route("/tmdb/movie/{id}", get(tmdb_movie))
         .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tmdb/discover/movie", get(tmdb_discover))
@@ -303,7 +334,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         tmdb_api: format!("{base}/tmdb"),
         tmdb_images: format!("{base}/img"),
         tvmaze_api: format!("{base}/tvmaze"),
-        musicbrainz_api: offline.clone(),
+        musicbrainz_api: format!("{base}/mb"),
         cover_art: offline.clone(),
         tvdb_api: offline.clone(),
         omdb_api: offline,
@@ -372,8 +403,10 @@ async fn fixture(tmdb_key: bool) -> Fixture {
     };
     let movies = library("movies").await;
     let shows = library("shows").await;
+    let music = library("music").await;
     state.scanner.wait_idle(movies).await;
     state.scanner.wait_idle(shows).await;
+    state.scanner.wait_idle(music).await;
     Fixture {
         app,
         state,
@@ -382,6 +415,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         _media: media,
         movies,
         shows,
+        music,
     }
 }
 
@@ -1434,4 +1468,79 @@ async fn discover_lists_upcoming_movies_and_airing_shows() {
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
+    let f = fixture(false).await;
+    let (status, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=album&q=sia%201000",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found[0]["provider_id"], "rg-sia");
+    assert_eq!(found[0]["artist"], "Sia");
+
+    let album = json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.shows });
+    assert_eq!(
+        f.add(album).await.0,
+        StatusCode::BAD_REQUEST,
+        "albums go in music libraries"
+    );
+    let (status, entry) = f
+        .add(json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.music }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{entry}");
+    assert_eq!(entry["artist"], "Sia");
+    assert_eq!(entry["year"], 2014);
+
+    // "Music: Any": the FLAC beats the MP3, and another artist's album is never taken.
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1, "{downloads:?}");
+    assert_eq!(
+        downloads[0]["release_title"],
+        "Sia - 1000 Forms of Fear (2014) [FLAC]"
+    );
+    assert_eq!(f.wanted(&entry["id"]).await["status"], "downloading");
+    let grabbed = downloads[0]["id"].as_i64().unwrap();
+    f.send(
+        Method::DELETE,
+        &format!("/api/v1/downloads/{grabbed}"),
+        None,
+    )
+    .await;
+
+    let name = "Sia - 1000 Forms of Fear (2014) [FLAC]";
+    let id = f
+        .finished(
+            &entry,
+            name,
+            None,
+            &[
+                ("01 - Chandelier.flac", "track one"),
+                ("02 - Big Girls Cry.flac", "track two"),
+                ("cover.jpg", "cover"),
+                ("rip.log", "log"),
+            ],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let folder = f
+        .folder("music")
+        .join("Sia")
+        .join("1000 Forms of Fear (2014)");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("01 - Chandelier.flac")).unwrap(),
+        "track one"
+    );
+    assert!(folder.join("02 - Big Girls Cry.flac").exists());
+    assert!(folder.join("cover.jpg").exists());
+    assert!(!folder.join("rip.log").exists());
+    let entry = f.wanted(&entry["id"]).await;
+    assert_eq!(entry["status"], "available", "{entry}");
+    assert_eq!(entry["quality"], "flac");
 }

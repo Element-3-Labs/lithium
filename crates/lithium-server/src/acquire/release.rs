@@ -25,6 +25,8 @@ pub struct ReleaseInfo {
     /// `truehd`, `dtshd`, `dts`, `eac3`, `ac3`, `aac`, `flac`, `opus`, `mp3`.
     pub audio: Option<String>,
     pub atmos: bool,
+    /// Music: `24bit` (hi-res lossless), `320` or `v0` (MP3 bitrates).
+    pub bitrate: Option<String>,
     /// `7.1`, `5.1`, `2.0`.
     pub channels: Option<String>,
     /// ISO 639-2 audio languages named in the title; `mul` for MULTi.
@@ -51,6 +53,9 @@ static GROUP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-([A-Za-z0-9]+)(?:\[[^\]]*\])?$").unwrap());
 static EDITION: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)\b(extended(?:[ .](?:cut|edition))?|director'?s[ .]cut|unrated|remastered|imax|theatrical(?:[ .]cut)?|uncut)\b").unwrap()
+});
+static HI_RES: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b24[ \-]?bit\b|\b24[ \-/]?(?:44|48|88|96|176|192)\b|\bhi[ \-]?res\b").unwrap()
 });
 static CHANNELS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([1-7])[ .]([01])\b").unwrap());
 
@@ -100,6 +105,8 @@ pub fn parse(name: &str) -> ReleaseInfo {
         .strip_suffix(".torrent")
         .or_else(|| name.strip_suffix(".nzb"))
         .or_else(|| name.strip_suffix(".mkv"))
+        .or_else(|| name.strip_suffix(".flac"))
+        .or_else(|| name.strip_suffix(".mp3"))
         .unwrap_or(name);
     let words = words(name);
     let has = |w: &str| words.iter().any(|x| x == w);
@@ -269,6 +276,16 @@ pub fn parse(name: &str) -> ReleaseInfo {
     }
     .map(str::to_owned);
     info.atmos = has("atmos");
+    info.bitrate = if HI_RES.is_match(name) {
+        Some("24bit")
+    } else if has("320") || has("320kbps") || lower.contains("320kbps") {
+        Some("320")
+    } else if has("v0") || lower.contains("v0 vbr") {
+        Some("v0")
+    } else {
+        None
+    }
+    .map(str::to_owned);
     info.channels = CHANNELS
         .captures(name)
         .map(|c| format!("{}.{}", &c[1], &c[2]));
@@ -311,7 +328,7 @@ fn return_static(value: &str) -> &'static str {
 
 fn first_technical_word(name: &str) -> Option<usize> {
     static TECH: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)[ .\-_](?:web|webrip|web-dl|bluray|hdtv|dvdrip|x264|x265|hevc|remux|multi|french|proper|repack)\b").unwrap()
+        Regex::new(r"(?i)[ .\-_\[(](?:web|webrip|web-dl|bluray|hdtv|dvdrip|x264|x265|hevc|remux|multi|french|proper|repack|flac|mp3|aac|320|v0|24bit)\b").unwrap()
     });
     TECH.find(name).map(|m| m.start())
 }
@@ -460,5 +477,22 @@ mod tests {
         assert_eq!(r.resolution, None);
         assert_eq!(p("Movie.Name.WEBRip.x264").title, "Movie Name");
         assert!(p("Some.Show.S01E01.REPACK.720p.HDTV-GRP").repack);
+    }
+
+    #[test]
+    fn music_releases() {
+        let hi_res = p("Sia - 1000 Forms of Fear (2014) [FLAC 24bit]");
+        assert_eq!(hi_res.title, "Sia - 1000 Forms of Fear");
+        assert_eq!(hi_res.year, Some(2014));
+        assert_eq!(hi_res.audio.as_deref(), Some("flac"));
+        assert_eq!(hi_res.bitrate.as_deref(), Some("24bit"));
+        let no_year = p("Sia - 1000 Forms of Fear [MP3 320]");
+        assert_eq!(no_year.title, "Sia - 1000 Forms of Fear");
+        assert_eq!(no_year.bitrate.as_deref(), Some("320"));
+        assert_eq!(
+            p("Artist-Album-24-96-WEB-FLAC-2020-GRP").bitrate.as_deref(),
+            Some("24bit")
+        );
+        assert_eq!(p("Movie.2020.1080p.x264").bitrate, None);
     }
 }

@@ -20,6 +20,9 @@ use crate::auth::NOW;
 use crate::library::{ItemKind, LibraryKind, parse};
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "sub", "vtt"];
+/// Album artwork that comes along with the tracks.
+const COVER_NAMES: &[&str] = &["cover", "folder", "front"];
+const COVER_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png"];
 
 /// Finished downloads for a wanted entry that are neither imported nor failed to import.
 pub async fn pending(db: &SqlitePool) -> Result<Vec<i64>> {
@@ -82,7 +85,8 @@ struct LibraryRow {
     episode_template: Option<String>,
 }
 
-/// One video to import, with the episode it is (shows) and its subtitles.
+/// One video (or track) to import, with the episode it is (shows) and the files that go with it:
+/// its subtitles, or an album's covers.
 #[derive(Debug, PartialEq)]
 struct Planned {
     video: PathBuf,
@@ -149,7 +153,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     };
     let plan = plan(library.kind, &wanted.kind, &files, &targeted);
     if plan.is_empty() {
-        bail!("no video file in the download matches what was wanted");
+        bail!("no media file in the download matches what was wanted");
     }
 
     let settings = torrents::settings(&state.db, &state.data_dir).await?;
@@ -165,7 +169,8 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
 
     let mut imported_videos = Vec::new();
     for planned in &plan {
-        let (dir, stem) = if library.rename_imports {
+        // shortcut: albums keep their file names; an album naming template would rename tracks.
+        let (dir, stem) = if library.rename_imports && wanted.kind != "album" {
             let template = if wanted.kind == "movie" {
                 library
                     .movie_template
@@ -238,7 +243,8 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
         imported_videos.push((planned.episode, video));
     }
 
-    if library.replace_upgrades {
+    // shortcut: albums are never replaced, as lossy tracks don't tell their quality (see monitor::album_quality).
+    if library.replace_upgrades && wanted.kind != "album" {
         for (episode, video) in &imported_videos {
             remove_older(&state.db, &wanted, *episode, video).await?;
         }
@@ -247,7 +253,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     state.scanner.request(wanted.library_id);
     state.scanner.wait_idle(wanted.library_id).await;
     match_item(state, &wanted, &imported_videos[0].1).await?;
-    for (_, video) in &imported_videos {
+    for (_, video) in imported_videos.iter().filter(|_| wanted.kind != "album") {
         if let Err(e) = fetch_subtitles(state, video).await {
             warn!(video = %video.display(), error = format!("{e:#}"), "automatic subtitles failed");
         }
@@ -322,6 +328,7 @@ async fn fetch_subtitles(state: &AppState, video: &Path) -> Result<()> {
 
 /// Which files to import: the largest video for a movie; for a show, each video naming a targeted
 /// episode (a lone video in a one-episode download is that episode). Subtitles follow their video.
+/// An album takes every track, its covers going with the first.
 fn plan(
     library: LibraryKind,
     kind: &str,
@@ -347,6 +354,35 @@ fn plan(
             .cloned()
             .collect()
     };
+    if kind == "album" {
+        let covers: Vec<PathBuf> = files
+            .iter()
+            .map(|(p, _)| p)
+            .filter(|p| {
+                let lower = |s: Option<&std::ffi::OsStr>| {
+                    s.map(|s| s.to_string_lossy().to_lowercase())
+                        .unwrap_or_default()
+                };
+                COVER_NAMES.contains(&lower(p.file_stem()).as_str())
+                    && COVER_EXTENSIONS.contains(&lower(p.extension()).as_str())
+            })
+            .cloned()
+            .collect();
+        let mut tracks: Vec<Planned> = videos
+            .iter()
+            .map(|(track, size)| Planned {
+                video: track.clone(),
+                size: *size,
+                episode: None,
+                subtitles: Vec::new(),
+            })
+            .collect();
+        tracks.sort_by(|a, b| a.video.cmp(&b.video));
+        if let Some(first) = tracks.first_mut() {
+            first.subtitles = covers;
+        }
+        return tracks;
+    }
     if kind == "movie" {
         return videos
             .iter()
@@ -391,9 +427,20 @@ pub fn ids(wanted: &Wanted) -> std::collections::BTreeMap<String, String> {
     ids
 }
 
-/// Files of the movie or show already in the library: (file path, library folder, season).
+/// Files of the movie, show or album already in the library: (file path, library folder, season).
 async fn existing(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<(String, String, Option<i64>)>> {
-    Ok(if wanted.kind == "movie" {
+    Ok(if wanted.kind == "album" {
+        sqlx::query_as(
+            "SELECT f.path, lf.path, NULL FROM items a JOIN items t ON t.parent_id = a.id
+             JOIN media_files f ON f.item_id = t.id
+             JOIN library_folders lf ON lf.id = f.folder_id
+             WHERE a.library_id = ? AND a.kind = 'album' AND json_extract(a.external_ids, '$.musicbrainz') = ?",
+        )
+        .bind(wanted.library_id)
+        .bind(&wanted.provider_id)
+        .fetch_all(db)
+        .await?
+    } else if wanted.kind == "movie" {
         sqlx::query_as(
             "SELECT f.path, lf.path, NULL FROM items i JOIN media_files f ON f.item_id = i.id
              JOIN library_folders lf ON lf.id = f.folder_id
@@ -449,6 +496,21 @@ async fn destination(
     first_folder: &Path,
 ) -> Result<PathBuf> {
     let existing = existing(db, wanted).await?;
+    if wanted.kind == "album" {
+        // The album's own folder, else Artist/Album (Year), reusing the artist's folder.
+        if let Some(parent) = existing
+            .first()
+            .and_then(|(path, _, _)| Path::new(path).parent())
+        {
+            return Ok(parent.to_path_buf());
+        }
+        let artist = wanted.artist.as_deref().unwrap_or("Unknown Artist");
+        let album = match wanted.year {
+            Some(year) => format!("{} ({year})", wanted.title),
+            None => wanted.title.clone(),
+        };
+        return Ok(existing_case(first_folder, &sanitize(artist)).join(sanitize(&album)));
+    }
     let season = episode.map(|(s, _)| s);
     // An episode of the same season already in the library: its folder.
     if let Some((path, _, _)) = existing
@@ -646,7 +708,7 @@ async fn remove_older(
     Ok(())
 }
 
-/// Matches the imported item (the movie, or the episode's show) to the wanted entry's provider id.
+/// Matches the imported item (the movie, the episode's show or the track's album) to the wanted entry's provider id.
 async fn match_item(state: &AppState, wanted: &Wanted, video: &Path) -> Result<()> {
     let item: Option<i64> = sqlx::query_scalar("SELECT item_id FROM media_files WHERE path = ?")
         .bind(video.to_string_lossy())
@@ -657,6 +719,13 @@ async fn match_item(state: &AppState, wanted: &Wanted, video: &Path) -> Result<(
     };
     let (target, kind, key) = if wanted.kind == "movie" {
         (Some(item), ItemKind::Movie, "tmdb")
+    } else if wanted.kind == "album" {
+        let album = sqlx::query_scalar("SELECT parent_id FROM items WHERE id = ?")
+            .bind(item)
+            .fetch_optional(&state.db)
+            .await?
+            .flatten();
+        (album, ItemKind::Album, "musicbrainz")
     } else {
         let show = sqlx::query_scalar(
             "SELECT s.parent_id FROM items e JOIN items s ON s.id = e.parent_id WHERE e.id = ?",
@@ -733,6 +802,29 @@ mod tests {
         let lone = super::tests::files(&[("x/episode.mkv", GB)]);
         let plan = super::plan(LibraryKind::Shows, "show", &lone, &BTreeSet::from([(2, 5)]));
         assert_eq!(plan[0].episode, Some((2, 5)));
+    }
+
+    #[test]
+    fn albums_take_every_track_and_the_cover() {
+        let files = files(&[
+            ("A/CD2/01 Five.flac", 30_000_000),
+            ("A/CD1/01 One.flac", 30_000_000),
+            ("A/cover.jpg", 200_000),
+            ("A/scan/back.jpg", 200_000),
+            ("A/album.log", 2_000),
+            ("A/album.cue", 2_000),
+        ]);
+        let plan = plan(LibraryKind::Music, "album", &files, &BTreeSet::new());
+        let tracks: Vec<_> = plan.iter().map(|p| p.video.clone()).collect();
+        assert_eq!(
+            tracks,
+            [
+                PathBuf::from("/dl/A/CD1/01 One.flac"),
+                PathBuf::from("/dl/A/CD2/01 Five.flac")
+            ]
+        );
+        assert_eq!(plan[0].subtitles, [PathBuf::from("/dl/A/cover.jpg")]);
+        assert!(plan[1].subtitles.is_empty());
     }
 
     #[test]

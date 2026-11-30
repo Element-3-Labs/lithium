@@ -1,4 +1,4 @@
-//! Wanted movies and shows: status from the library, automatic search, RSS and grabbing.
+//! Wanted movies, shows and albums: status from the library, automatic search, RSS and grabbing.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::path::Path;
@@ -67,13 +67,15 @@ pub struct Wanted {
     pub cinema_date: Option<String>,
     pub digital_date: Option<String>,
     pub physical_date: Option<String>,
+    /// Albums: the artist.
+    pub artist: Option<String>,
     /// The entry's profile, else the library's, else the first one.
     pub profile_id: Option<i64>,
 }
 
 pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
     w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
-    w.cinema_date, w.digital_date, w.physical_date,
+    w.cinema_date, w.digital_date, w.physical_date, w.artist,
     coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id";
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
@@ -106,7 +108,7 @@ impl TargetStatus {
 
     /// Monitored, out (for episodes), wanted and not being downloaded.
     fn searchable(&self, kind: &str, today: &str) -> bool {
-        self.monitored && (kind == "movie" || self.aired(today)) && self.status.searchable()
+        self.monitored && (kind != "show" || self.aired(today)) && self.status.searchable()
     }
 }
 
@@ -115,7 +117,7 @@ type DownloadTarget = (Option<i64>, Option<DbJson<Vec<i64>>>);
 /// Season, episode, title, air date, monitored.
 type EpisodeRow = (i64, i64, Option<String>, Option<String>, bool);
 
-/// The status of every target of an entry: the movie, or each episode.
+/// The status of every target of an entry: the movie or album, or each episode.
 pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatus>> {
     let cutoff: Option<String> = match wanted.profile_id {
         Some(id) => {
@@ -138,15 +140,23 @@ pub async fn targets(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<TargetStatu
         .map(|(s, e)| (s, e.map(|e| e.0).unwrap_or_default()))
         .collect();
 
-    if wanted.kind == "movie" {
-        let paths: Vec<String> = sqlx::query_scalar(
+    if wanted.kind != "show" {
+        let sql = if wanted.kind == "album" {
+            "SELECT f.path FROM items a JOIN items t ON t.parent_id = a.id JOIN media_files f ON f.item_id = t.id
+             WHERE a.kind = 'album' AND json_extract(a.external_ids, '$.musicbrainz') = ?"
+        } else {
             "SELECT f.path FROM items i JOIN media_files f ON f.item_id = i.id
-             WHERE i.kind = 'movie' AND json_extract(i.external_ids, '$.tmdb') = ?",
-        )
-        .bind(&wanted.provider_id)
-        .fetch_all(db)
-        .await?;
-        let quality = best_quality(&paths);
+             WHERE i.kind = 'movie' AND json_extract(i.external_ids, '$.tmdb') = ?"
+        };
+        let paths: Vec<String> = sqlx::query_scalar(sql)
+            .bind(&wanted.provider_id)
+            .fetch_all(db)
+            .await?;
+        let quality = if wanted.kind == "album" {
+            album_quality(&paths)
+        } else {
+            best_quality(&paths)
+        };
         return Ok(vec![TargetStatus {
             season: None,
             episode: None,
@@ -218,6 +228,27 @@ fn best_quality(paths: &[String]) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// An album's quality from its tracks: lossless files are FLAC; lossy ones can't be told apart by name.
+// shortcut: lossy tracks count as "unknown" (kept as is); reading their bitrate from the probe would allow upgrades.
+fn album_quality(paths: &[String]) -> Option<String> {
+    let lossless = |p: &String| {
+        Path::new(p)
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| {
+                matches!(
+                    e.to_ascii_lowercase().as_str(),
+                    "flac" | "alac" | "wav" | "aiff" | "aif" | "ape" | "wv"
+                )
+            })
+    };
+    match paths {
+        [] => None,
+        _ if paths.iter().all(lossless) => Some("flac".into()),
+        _ => Some("unknown".into()),
+    }
+}
+
 fn status(quality: Option<&str>, cutoff: usize, downloading: bool) -> Status {
     match quality {
         _ if downloading => Status::Downloading,
@@ -244,9 +275,18 @@ pub fn normalize(title: &str) -> String {
         .collect()
 }
 
-/// Whether a release names this entry: same title, and a year within one for movies.
+/// Whether a release names this entry: same title, and a year within one for movies. An album's
+/// release starts with the artist and contains the album's title.
 fn names(info: &ReleaseInfo, wanted: &Wanted) -> bool {
     let wanted_title = normalize(&wanted.title);
+    if wanted.kind == "album" {
+        let found = normalize(&info.title);
+        let artist = normalize(wanted.artist.as_deref().unwrap_or_default());
+        return !artist.is_empty()
+            && !wanted_title.is_empty()
+            && found.starts_with(&artist)
+            && found[artist.len()..].contains(&wanted_title);
+    }
     let mut title = normalize(&info.title);
     // "Show 2019 S01E01" parses the year into the title for some names.
     if let Some(year) = wanted.year {
@@ -268,7 +308,7 @@ fn names(info: &ReleaseInfo, wanted: &Wanted) -> bool {
 /// What a release would be grabbed for: `None` for a movie, `(season, [])` for a pack.
 fn release_target(info: &ReleaseInfo, kind: &str) -> Option<Option<(i64, Vec<i64>)>> {
     match (kind, info.season) {
-        ("movie", None) => Some(None),
+        ("movie" | "album", None) => Some(None),
         ("show", Some(season)) => Some(Some((season, info.episodes.clone()))),
         _ => None,
     }
@@ -378,6 +418,30 @@ fn id(wanted: &Wanted, key: &str) -> Option<String> {
     wanted.external_ids.0.get(key).cloned()
 }
 
+/// The indexer search for a movie or an album.
+pub fn search_query(wanted: &Wanted) -> SearchQuery {
+    if wanted.kind == "album" {
+        let artist = wanted.artist.clone().unwrap_or_default();
+        return SearchQuery {
+            q: Some(format!("{artist} {}", wanted.title).trim().to_owned()),
+            kind: Some("album".into()),
+            artist: Some(artist).filter(|a| !a.is_empty()),
+            album: Some(wanted.title.clone()),
+            ..Default::default()
+        };
+    }
+    SearchQuery {
+        q: Some(match wanted.year {
+            Some(year) => format!("{} {year}", wanted.title),
+            None => wanted.title.clone(),
+        }),
+        kind: Some("movie".into()),
+        imdb: id(wanted, "imdb"),
+        tmdb: Some(wanted.provider_id.clone()),
+        ..Default::default()
+    }
+}
+
 async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
     crate::api::indexers::search_all(state, &query)
         .await
@@ -391,28 +455,15 @@ pub async fn search_entry(state: &AppState, wanted: &Wanted) -> Result<Vec<Strin
     };
     let today = today(&state.db).await?;
     let mut grabbed = Vec::new();
-    if wanted.kind == "movie" {
+    if wanted.kind != "show" {
         let target = targets(&state.db, wanted).await?.remove(0);
-        if !target.searchable("movie", &today) {
+        if !target.searchable(&wanted.kind, &today) {
             return Ok(grabbed);
         }
-        let releases = search(
-            state,
-            SearchQuery {
-                q: Some(match wanted.year {
-                    Some(year) => format!("{} {year}", wanted.title),
-                    None => wanted.title.clone(),
-                }),
-                kind: Some("movie".into()),
-                imdb: id(wanted, "imdb"),
-                tmdb: Some(wanted.provider_id.clone()),
-                ..Default::default()
-            },
-        )
-        .await?;
+        let releases = search(state, search_query(wanted)).await?;
         let releases = releases
             .into_iter()
-            .filter(|r| names(&r.info, wanted) && release_target(&r.info, "movie").is_some())
+            .filter(|r| names(&r.info, wanted) && release_target(&r.info, &wanted.kind).is_some())
             .collect();
         grabbed.extend(
             grab_best(
@@ -550,8 +601,12 @@ pub async fn rss(state: &AppState) -> Result<usize> {
             let statuses = targets(&state.db, &wanted).await?;
             let (eligible, existing, count) = match &target {
                 None => {
-                    let movie = &statuses[0];
-                    (movie.searchable("movie", &today), movie.quality.clone(), 1)
+                    let single = &statuses[0];
+                    (
+                        single.searchable(&wanted.kind, &today),
+                        single.quality.clone(),
+                        1,
+                    )
                 }
                 Some((season, episodes)) if episodes.is_empty() => (
                     season_all_missing(&state.db, &wanted, *season, &today).await?,
@@ -604,7 +659,7 @@ pub async fn rss(state: &AppState) -> Result<usize> {
 async fn refresh_stale(state: &AppState) {
     let stale: Vec<(i64, String)> = sqlx::query_as(&format!(
         "SELECT id, kind FROM wanted
-         WHERE refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at) > {EPISODES_STALE_HOURS} / 24.0"
+         WHERE kind != 'album' AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at)  > {EPISODES_STALE_HOURS} / 24.0)"
     ))
     .fetch_all(&state.db)
     .await
@@ -853,6 +908,7 @@ mod tests {
             cinema_date: None,
             digital_date: None,
             physical_date: None,
+            artist: None,
             profile_id: None,
         }
     }
@@ -894,6 +950,29 @@ mod tests {
             &release::parse("Law.and.Order.SVU.S01E02.720p.HDTV"),
             &show
         ));
+
+        let album = Wanted {
+            artist: Some("Sia".into()),
+            ..wanted("album", "1000 Forms of Fear", Some(2014))
+        };
+        for (name, ok) in [
+            ("Sia - 1000 Forms of Fear (2014) [FLAC 24bit]", true),
+            ("Sia-1000_Forms_Of_Fear-(Deluxe_Edition)-WEB-2014-GRP", true),
+            ("Sia - 1000 Forms of Fear [MP3 320]", true),
+            ("Other Artist - 1000 Forms of Fear [FLAC]", false),
+            ("Sia - This Is Acting (2016) [FLAC]", false),
+        ] {
+            assert_eq!(names(&release::parse(name), &album), ok, "{name}");
+        }
+        assert_eq!(album_quality(&[]), None);
+        assert_eq!(
+            album_quality(&["/a/01.flac".into()]).as_deref(),
+            Some("flac")
+        );
+        assert_eq!(
+            album_quality(&["/a/01.flac".into(), "/a/02.mp3".into()]).as_deref(),
+            Some("unknown")
+        );
     }
 
     #[test]

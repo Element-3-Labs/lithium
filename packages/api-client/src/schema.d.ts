@@ -148,7 +148,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Searches TMDB (movies) or TVmaze (shows) for titles to add. */
+        /** Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add. */
         get: operations["discover_search"];
         put?: never;
         post?: never;
@@ -1960,13 +1960,13 @@ export interface components {
             wanted_id?: number | null;
         };
         AddWanted: {
-            /** @description `movie` or `show`. */
+            /** @description `movie`, `show` or `album`. */
             kind: string;
             /** Format: int64 */
             library_id: number;
             /** @description `all` (default), `future` (shows) or `none`. */
             monitor?: string | null;
-            /** @description TMDB id (movies) or TVmaze id (shows). */
+            /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
             provider_id: string;
             /** Format: int64 */
             quality_profile_id?: number | null;
@@ -2055,6 +2055,7 @@ export interface components {
         };
         /** @description Which parameters each search type supports, from `t=caps`. */
         Caps: {
+            audio?: string[];
             movie?: string[];
             search?: string[];
             tv?: string[];
@@ -2175,8 +2176,10 @@ export interface components {
             name: string;
             path: string;
         };
-        /** @description A movie or show found at the provider. */
+        /** @description A movie, show or album found at the provider. */
         Discovered: {
+            /** @description Albums: the artist. */
+            artist?: string | null;
             overview?: string | null;
             poster_url?: string | null;
             provider_id: string;
@@ -3066,6 +3069,8 @@ export interface components {
         };
         /** @description A rung of the quality ladder, lowest first. */
         QualityLevel: {
+            /** @description Music quality (FLAC, MP3…), as opposed to video. */
+            audio: boolean;
             id: string;
             label: string;
         };
@@ -3132,6 +3137,8 @@ export interface components {
             atmos: boolean;
             /** @description `truehd`, `dtshd`, `dts`, `eac3`, `ac3`, `aac`, `flac`, `opus`, `mp3`. */
             audio?: string | null;
+            /** @description Music: `24bit` (hi-res lossless), `320` or `v0` (MP3 bitrates). */
+            bitrate?: string | null;
             /** @description `7.1`, `5.1`, `2.0`. */
             channels?: string | null;
             /** @description `h264`, `hevc`, `av1`, `vc1`, `mpeg2` or `xvid`. */
@@ -3647,6 +3654,8 @@ export interface components {
         };
         WantedEntry: {
             added_at: string;
+            /** @description Albums: the artist. */
+            artist?: string | null;
             /** @description Movies' release dates (YYYY-MM-DD). */
             cinema_date?: string | null;
             digital_date?: string | null;
@@ -3657,7 +3666,7 @@ export interface components {
             };
             /** Format: int64 */
             id: number;
-            /** @description `movie` or `show`. */
+            /** @description `movie`, `show` or `album`. */
             kind: string;
             /** Format: int64 */
             library_id: number;
@@ -3676,14 +3685,14 @@ export interface components {
              */
             profile_id?: number | null;
             provider_id: string;
-            /** @description The movie's quality in the library. */
+            /** @description The movie's or album's quality in the library. */
             quality?: string | null;
             /**
              * Format: int64
              * @description Its own profile; null uses the library's.
              */
             quality_profile_id?: number | null;
-            /** @description The movie's status; for a show, the most pressing among aired, monitored episodes. */
+            /** @description The movie's or album's status; for a show, the most pressing among aired, monitored episodes. */
             status: components["schemas"]["WantedStatus"];
             title: string;
             /** Format: int64 */
@@ -4041,7 +4050,7 @@ export interface operations {
     discover_search: {
         parameters: {
             query: {
-                /** @description `movie` (TMDB) or `show` (TVmaze). */
+                /** @description `movie` (TMDB), `show` (TVmaze) or `album` (MusicBrainz). */
                 kind: string;
                 q: string;
             };
@@ -7535,8 +7544,11 @@ export interface operations {
             query?: {
                 /** @description Free text. */
                 q?: string;
-                /** @description `movie` or `show`; with ids, uses the indexer's movie or TV search. */
+                /** @description `movie`, `show` or `album`; with ids (or an artist), uses the indexer's movie, TV or audio search. */
                 kind?: string;
+                /** @description Albums: the artist and the album title. */
+                artist?: string;
+                album?: string;
                 imdb?: string;
                 tmdb?: string;
                 tvdb?: string;
@@ -8692,7 +8704,7 @@ export interface operations {
     list_wanted: {
         parameters: {
             query?: {
-                /** @description `movie` or `show`. */
+                /** @description `movie`, `show` or `album`. */
                 kind?: string;
             };
             header?: never;

@@ -87,6 +87,8 @@ pub struct Matched {
     pub original_title: Option<String>,
     pub popularity: f64,
     pub runtime: Option<i64>,
+    /// Albums: the credited artist.
+    pub artist: Option<String>,
 }
 
 /// Spaces out calls to one provider.

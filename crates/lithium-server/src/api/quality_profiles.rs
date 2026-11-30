@@ -57,6 +57,8 @@ const COLUMNS: &str = "id, name, qualities, cutoff, languages, min_mb_per_hour, 
 pub struct QualityLevel {
     pub id: String,
     pub label: String,
+    /// Music quality (FLAC, MP3…), as opposed to video.
+    pub audio: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -139,6 +141,7 @@ pub async fn qualities(_current: CurrentUser) -> Json<Vec<QualityLevel>> {
             .map(|q| QualityLevel {
                 id: (*q).to_owned(),
                 label: quality::label(q),
+                audio: quality::is_audio(q),
             })
             .collect(),
     )

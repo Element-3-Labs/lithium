@@ -3,7 +3,7 @@
 use super::release::ReleaseInfo;
 
 /// Every quality, lowest first. The position is the rank.
-pub const LADDER: [&str; 19] = [
+pub const LADDER: [&str; 25] = [
     "unknown",
     "cam",
     "sdtv",
@@ -23,7 +23,22 @@ pub const LADDER: [&str; 19] = [
     "webdl-2160p",
     "bluray-2160p",
     "remux-2160p",
+    // Music: only compared with each other.
+    "mp3",
+    "aac",
+    "mp3-v0",
+    "mp3-320",
+    "flac",
+    "flac-24",
 ];
+
+/// Music qualities on the ladder.
+pub fn is_audio(id: &str) -> bool {
+    matches!(
+        id,
+        "mp3" | "aac" | "mp3-v0" | "mp3-320" | "flac" | "flac-24"
+    )
+}
 
 /// Rank of a quality id (0 for unknown ids).
 pub fn rank(id: &str) -> usize {
@@ -32,6 +47,15 @@ pub fn rank(id: &str) -> usize {
 
 /// Human name: "Blu-ray 1080p", "WEB-DL 2160p", "Remux 2160p", "DVD".
 pub fn label(id: &str) -> String {
+    match id {
+        "mp3" => return "MP3".into(),
+        "aac" => return "AAC".into(),
+        "mp3-v0" => return "MP3 V0".into(),
+        "mp3-320" => return "MP3 320".into(),
+        "flac" => return "FLAC".into(),
+        "flac-24" => return "FLAC 24-bit".into(),
+        _ => {}
+    }
     let (source, resolution) = id.split_once('-').unwrap_or((id, ""));
     let source = match source {
         "bluray" => "Blu-ray",
@@ -53,6 +77,18 @@ pub fn label(id: &str) -> String {
 
 /// The quality of a parsed release.
 pub fn of(info: &ReleaseInfo) -> &'static str {
+    // Music names an audio format and no picture ("WEB" is a common music source too).
+    if info.resolution.is_none() && info.codec.is_none() {
+        match (info.audio.as_deref(), info.bitrate.as_deref()) {
+            (Some("flac"), Some("24bit")) => return "flac-24",
+            (Some("flac"), _) => return "flac",
+            (Some("mp3"), Some("320")) => return "mp3-320",
+            (Some("mp3"), Some("v0")) => return "mp3-v0",
+            (Some("mp3"), _) => return "mp3",
+            (Some("aac" | "opus"), _) => return "aac",
+            _ => {}
+        }
+    }
     let source = info.source.as_deref();
     let resolution = info.resolution.as_deref();
     match (source, resolution) {
@@ -111,6 +147,20 @@ mod tests {
             assert_eq!(of(&parse(title)), quality, "{title}");
         }
         assert!(rank("webdl-1080p") > rank("bluray-720p"));
+        for (title, quality) in [
+            ("Sia - 1000 Forms of Fear (2014) [FLAC 24bit]", "flac-24"),
+            ("Sia-1000_Forms_Of_Fear-WEB-FLAC-2014-GRP", "flac"),
+            ("Sia - 1000 Forms of Fear (2014) [MP3 320]", "mp3-320"),
+            ("Sia - 1000 Forms of Fear 2014 MP3 V0", "mp3-v0"),
+            ("Sia - 1000 Forms of Fear 2014 WEB AAC", "aac"),
+            ("Movie.2020.1080p.WEB-DL.AAC.x264", "webdl-1080p"),
+        ] {
+            assert_eq!(of(&parse(title)), quality, "{title}");
+        }
+        assert!(rank("flac-24") > rank("flac") && rank("flac") > rank("mp3-320"));
+        assert!(rank("mp3-320") > rank("mp3-v0") && rank("mp3-v0") > rank("mp3"));
+        assert_eq!(label("flac-24"), "FLAC 24-bit");
+        assert!(is_audio("aac") && !is_audio("webdl-1080p"));
         assert!(rank("remux-2160p") > rank("bluray-2160p"));
         assert_eq!(label("bluray-1080p"), "Blu-ray 1080p");
         assert_eq!(label("dvd"), "DVD");

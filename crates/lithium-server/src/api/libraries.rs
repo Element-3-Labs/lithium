@@ -116,7 +116,9 @@ pub async fn create(
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO libraries (name, kind, created_at, quality_profile_id)
-         VALUES (?, ?, {NOW}, (SELECT id FROM quality_profiles ORDER BY id LIMIT 1)) RETURNING id"
+         VALUES (?1, ?2, {NOW}, coalesce(
+             CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
+             (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
     .bind(&name)
     .bind(body.kind)

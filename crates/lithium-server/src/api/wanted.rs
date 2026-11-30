@@ -1,4 +1,4 @@
-//! Wanted movies and shows (admins): add from TMDB or TVmaze, monitor, search.
+//! Wanted movies, shows and albums (admins): add from TMDB, TVmaze or MusicBrainz, monitor, search.
 
 use std::collections::BTreeMap;
 
@@ -18,21 +18,23 @@ use crate::api::indexers::{FoundRelease, search_all};
 use crate::api::session::is_unique_violation;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
-use crate::metadata::{provider_settings, tmdb, tvmaze};
+use crate::metadata::{musicbrainz, provider_settings, tmdb, tvmaze};
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DiscoverQuery {
-    /// `movie` (TMDB) or `show` (TVmaze).
+    /// `movie` (TMDB), `show` (TVmaze) or `album` (MusicBrainz).
     pub kind: String,
     pub q: String,
 }
 
-/// A movie or show found at the provider.
+/// A movie, show or album found at the provider.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Discovered {
     pub provider_id: String,
     pub title: String,
+    /// Albums: the artist.
+    pub artist: Option<String>,
     pub year: Option<i64>,
     pub overview: Option<String>,
     pub poster_url: Option<String>,
@@ -44,10 +46,12 @@ pub struct Discovered {
 pub struct WantedEntry {
     pub id: i64,
     pub library_id: i64,
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: String,
     pub provider_id: String,
     pub title: String,
+    /// Albums: the artist.
+    pub artist: Option<String>,
     pub year: Option<i64>,
     pub poster_url: Option<String>,
     pub external_ids: BTreeMap<String, String>,
@@ -58,9 +62,9 @@ pub struct WantedEntry {
     /// `all`, `future` (shows) or `none`.
     pub monitor: String,
     pub added_at: String,
-    /// The movie's status; for a show, the most pressing among aired, monitored episodes.
+    /// The movie's or album's status; for a show, the most pressing among aired, monitored episodes.
     pub status: Status,
-    /// The movie's quality in the library.
+    /// The movie's or album's quality in the library.
     pub quality: Option<String>,
     /// Aired, monitored episodes not in the library.
     pub missing: i64,
@@ -75,16 +79,16 @@ pub struct WantedEntry {
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListQuery {
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct AddWanted {
     pub library_id: i64,
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: String,
-    /// TMDB id (movies) or TVmaze id (shows).
+    /// TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums).
     pub provider_id: String,
     /// `all` (default), `future` (shows) or `none`.
     pub monitor: Option<String>,
@@ -128,8 +132,19 @@ pub struct ReleasesQuery {
 
 fn check_kind(kind: &str) -> Result<(), ApiError> {
     match kind {
-        "movie" | "show" => Ok(()),
-        _ => Err(ApiError::BadRequest("kind must be movie or show".into())),
+        "movie" | "show" | "album" => Ok(()),
+        _ => Err(ApiError::BadRequest(
+            "kind must be movie, show or album".into(),
+        )),
+    }
+}
+
+/// Where titles of a kind come from.
+pub fn provider(kind: &str) -> &'static str {
+    match kind {
+        "movie" => "tmdb",
+        "album" => "musicbrainz",
+        _ => "tvmaze",
     }
 }
 
@@ -168,12 +183,12 @@ async fn entry(
     let today: String = sqlx::query_scalar("SELECT date('now')")
         .fetch_one(&state.db)
         .await?;
-    let (status, quality, missing) = if wanted.kind == "movie" {
-        let movie = &targets[0];
+    let (status, quality, missing) = if wanted.kind != "show" {
+        let single = &targets[0];
         (
-            movie.status,
-            movie.quality.clone(),
-            i64::from(movie.status == Status::Missing),
+            single.status,
+            single.quality.clone(),
+            i64::from(single.status == Status::Missing),
         )
     } else {
         let aired: Vec<&TargetStatus> = targets
@@ -193,6 +208,7 @@ async fn entry(
         kind: wanted.kind.clone(),
         provider_id: wanted.provider_id,
         title: wanted.title,
+        artist: wanted.artist,
         year: wanted.year,
         poster_url: wanted.poster_url,
         external_ids: wanted.external_ids.0,
@@ -240,7 +256,7 @@ async fn found(state: &AppState, id: i64) -> Result<Wanted, ApiError> {
         .ok_or(ApiError::NotFound)
 }
 
-/// Searches TMDB (movies) or TVmaze (shows) for titles to add.
+/// Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add.
 #[utoipa::path(operation_id = "discover_search", get, path = "/discover/search", tag = "monitoring", params(DiscoverQuery),
     responses((status = 200, body = Vec<Discovered>), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn discover(
@@ -252,22 +268,28 @@ pub async fn discover(
     Ok(Json(search_titles(&state, &query.kind, &query.q).await?))
 }
 
-/// Movies (TMDB) or shows (TVmaze) matching `q`, each noting whether it is already wanted.
-async fn search_titles(state: &AppState, kind: &str, q: &str) -> Result<Vec<Discovered>, ApiError> {
+/// Movies (TMDB), shows (TVmaze) or albums (MusicBrainz) matching `q`, each noting whether it is already wanted.
+pub async fn search_titles(
+    state: &AppState,
+    kind: &str,
+    q: &str,
+) -> Result<Vec<Discovered>, ApiError> {
     check_kind(kind)?;
     let q = q.trim();
     if q.is_empty() {
         return Err(ApiError::BadRequest("q is required".into()));
     }
     let http = &state.metadata.http;
-    let found = if kind == "movie" {
-        let (key, language) = tmdb_key(state).await?;
-        tmdb::search_movies(http, &key, &language, q).await
-    } else {
-        tvmaze::search_shows(http, q).await
+    let found = match kind {
+        "movie" => {
+            let (key, language) = tmdb_key(state).await?;
+            tmdb::search_movies(http, &key, &language, q).await
+        }
+        "album" => musicbrainz::search_albums(http, q).await,
+        _ => tvmaze::search_shows(http, q).await,
     }
     .map_err(provider_error)?;
-    let provider = if kind == "movie" { "tmdb" } else { "tvmaze" };
+    let provider = provider(kind);
     let mut out = Vec::with_capacity(found.len());
     for m in found {
         let wanted_id = sqlx::query_scalar(
@@ -281,6 +303,7 @@ async fn search_titles(state: &AppState, kind: &str, q: &str) -> Result<Vec<Disc
         out.push(Discovered {
             provider_id: m.provider_id,
             title: m.title,
+            artist: m.artist,
             year: m.year,
             overview: m.overview,
             poster_url: m.poster_url,
@@ -414,7 +437,11 @@ pub async fn check_library(state: &AppState, library_id: i64, kind: &str) -> Res
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::BadRequest("no such library".into()))?;
-    let expected = if kind == "movie" { "movies" } else { "shows" };
+    let expected = match kind {
+        "movie" => "movies",
+        "album" => "music",
+        _ => "shows",
+    };
     if library_kind != expected {
         return Err(ApiError::BadRequest(format!(
             "a {kind} goes in a {expected} library"
@@ -432,7 +459,7 @@ pub async fn ensure_entry(
 ) -> Result<i64, ApiError> {
     check_kind(kind)?;
     check_library(state, library_id, kind).await?;
-    let provider = if kind == "movie" { "tmdb" } else { "tvmaze" };
+    let provider = provider(kind);
     let existing = sqlx::query_scalar(
         "SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
     )
@@ -473,6 +500,12 @@ pub async fn create_entry(
             .map_err(provider_error)?
             .ok_or_else(unknown)?;
         (movie, None)
+    } else if kind == "album" {
+        let album = musicbrainz::album(http, provider_id)
+            .await
+            .map_err(provider_error)?
+            .ok_or_else(unknown)?;
+        (album, None)
     } else {
         let show = tvmaze::show(http, provider_id)
             .await
@@ -483,12 +516,12 @@ pub async fn create_entry(
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, external_ids, poster_url,
-                             quality_profile_id, monitor, added_at, refreshed_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
+                             quality_profile_id, monitor, added_at, refreshed_at, artist)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}, ?) RETURNING id"
     ))
     .bind(library_id)
     .bind(kind)
-    .bind(if kind == "movie" { "tmdb" } else { "tvmaze" })
+    .bind(provider(kind))
     .bind(&matched.provider_id)
     .bind(&matched.title)
     .bind(matched.year)
@@ -496,6 +529,7 @@ pub async fn create_entry(
     .bind(&matched.poster_url)
     .bind(quality_profile_id)
     .bind(monitor)
+    .bind(&matched.artist)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
@@ -664,17 +698,8 @@ pub async fn releases(
     current.require_admin()?;
     let wanted = found(&state, id).await?;
     let ids = &wanted.external_ids.0;
-    let search = if wanted.kind == "movie" {
-        SearchQuery {
-            q: Some(match wanted.year {
-                Some(year) => format!("{} {year}", wanted.title),
-                None => wanted.title.clone(),
-            }),
-            kind: Some("movie".into()),
-            imdb: ids.get("imdb").cloned(),
-            tmdb: Some(wanted.provider_id.clone()),
-            ..Default::default()
-        }
+    let search = if wanted.kind != "show" {
+        monitor::search_query(&wanted)
     } else {
         let season = query
             .season
@@ -750,6 +775,7 @@ mod tests {
             overview: None,
             poster_url: None,
             wanted_id: None,
+            artist: None,
         }
     }
 

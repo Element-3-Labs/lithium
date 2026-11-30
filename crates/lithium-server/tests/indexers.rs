@@ -250,7 +250,10 @@ async fn quality_profiles_and_decisions_in_search() {
         .iter()
         .map(|p| p["name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["Any HD", "1080p", "4K"]);
+    assert_eq!(
+        names,
+        ["Any HD", "1080p", "4K", "Music: Lossless", "Music: Any"]
+    );
     let any_hd = profiles[0]["id"].clone();
     let media = tempfile::tempdir().unwrap();
     let library = common::create_library(&app, &owner, "movies", media.path()).await;

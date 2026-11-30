@@ -31,6 +31,8 @@ pub struct Caps {
     pub movie: Vec<String>,
     #[serde(default)]
     pub tv: Vec<String>,
+    #[serde(default)]
+    pub audio: Vec<String>,
 }
 
 /// A release an indexer offers.
@@ -60,8 +62,11 @@ pub struct Release {
 pub struct SearchQuery {
     /// Free text.
     pub q: Option<String>,
-    /// `movie` or `show`; with ids, uses the indexer's movie or TV search.
+    /// `movie`, `show` or `album`; with ids (or an artist), uses the indexer's movie, TV or audio search.
     pub kind: Option<String>,
+    /// Albums: the artist and the album title.
+    pub artist: Option<String>,
+    pub album: Option<String>,
     pub imdb: Option<String>,
     pub tmdb: Option<String>,
     pub tvdb: Option<String>,
@@ -92,12 +97,20 @@ pub fn params(query: &SearchQuery, caps: &Caps, categories: &[i64]) -> Vec<(Stri
     let default_cats: &[i64] = match query.kind.as_deref() {
         Some("movie") => &[2000],
         Some("show") => &[5000],
+        Some("album") => &[3000],
         _ => &[],
     };
-    let cats = if categories.is_empty() {
-        default_cats
-    } else {
-        categories
+    // An indexer set up for films and TV keeps its categories for those; albums only take its audio ones.
+    let audio_cats: Vec<i64> = categories
+        .iter()
+        .copied()
+        .filter(|c| (3000..4000).contains(c))
+        .collect();
+    let cats = match query.kind.as_deref() {
+        Some("album") if audio_cats.is_empty() => default_cats,
+        Some("album") => &audio_cats[..],
+        _ if categories.is_empty() => default_cats,
+        _ => categories,
     };
     match query.kind.as_deref() {
         Some("movie") if !caps.movie.is_empty() => {
@@ -130,6 +143,17 @@ pub fn params(query: &SearchQuery, caps: &Caps, categories: &[i64]) -> Vec<(Stri
             }
             if let Some(episode) = query.episode {
                 push("ep", episode.to_string());
+            }
+        }
+        Some("album") if !caps.audio.is_empty() && query.artist.is_some() => {
+            push("t", "music".into());
+            for (key, value) in [("artist", &query.artist), ("album", &query.album)] {
+                if let Some(value) = value.as_ref().filter(|_| supports(&caps.audio, key)) {
+                    push(key, value.clone());
+                }
+            }
+            if !supports(&caps.audio, "artist") {
+                push("q", text);
             }
         }
         _ => {
@@ -178,7 +202,7 @@ pub fn parse_caps(xml: &str) -> Result<Caps> {
                         "{}",
                         attr(&e, "description").unwrap_or_else(|| "indexer error".into())
                     ),
-                    "search" | "movie-search" | "tv-search" => {
+                    "search" | "movie-search" | "tv-search" | "audio-search" => {
                         if attr(&e, "available").as_deref() != Some("yes") {
                             continue;
                         }
@@ -191,6 +215,7 @@ pub fn parse_caps(xml: &str) -> Result<Caps> {
                         match name.as_str() {
                             "search" => caps.search = params,
                             "movie-search" => caps.movie = params,
+                            "audio-search" => caps.audio = params,
                             _ => caps.tv = params,
                         }
                     }
@@ -478,6 +503,36 @@ mod tests {
         assert!(
             params(&episode, &plain, &[]).contains(&("q".into(), "Breaking Bad S01E02".into()))
         );
+        // Albums: audio search when offered, else text; only audio categories.
+        let album = SearchQuery {
+            kind: Some("album".into()),
+            q: Some("Sia 1000 Forms of Fear".into()),
+            artist: Some("Sia".into()),
+            album: Some("1000 Forms of Fear".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            params(&album, &caps, &[2000, 5000]),
+            [
+                ("t".into(), "search".into()),
+                ("q".into(), "Sia 1000 Forms of Fear".into()),
+                ("cat".into(), "3000".into())
+            ]
+        );
+        let audio = Caps {
+            audio: vec!["q".into(), "artist".into(), "album".into()],
+            ..Caps::default()
+        };
+        assert_eq!(
+            params(&album, &audio, &[3040, 2000]),
+            [
+                ("t".into(), "music".into()),
+                ("artist".into(), "Sia".into()),
+                ("album".into(), "1000 Forms of Fear".into()),
+                ("cat".into(), "3040".into())
+            ]
+        );
+        assert_eq!(parse_caps(CAPS).unwrap().audio, Vec::<String>::new());
         assert_eq!(endpoint("http://h:9696/1/"), "http://h:9696/1/api");
         assert_eq!(endpoint("http://h/torznab/api"), "http://h/torznab/api");
     }

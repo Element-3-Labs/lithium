@@ -25,7 +25,7 @@ import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/l
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { Link, useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
-import { WANTED_STATUS } from '@/lib/wanted'
+import { LIBRARY_KIND, WANTED_STATUS, type WantedKind } from '@/lib/wanted'
 
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -71,7 +71,7 @@ export default function WantedEntry() {
   })
 
   const library = libraries.find((l) => l.id === entry?.library_id)
-  const fittingLibraries = libraries.filter((l) => l.kind === (entry?.kind === 'movie' ? 'movies' : 'shows'))
+  const fittingLibraries = libraries.filter((l) => entry && l.kind === LIBRARY_KIND[entry.kind as WantedKind])
   async function moveTo(libraryId: number) {
     const updated = await update({ library_id: libraryId })
     if (updated?.library_id === libraryId) toast.success(`New downloads go to ${libraries.find((l) => l.id === libraryId)?.name}. Files already there stay.`)
@@ -127,12 +127,13 @@ export default function WantedEntry() {
       ) : (
         <>
           <header className="flex flex-col gap-8 sm:flex-row">
-            {entry.poster_url && <img src={providerImage(entry.poster_url)} alt={entry.title} referrerPolicy="no-referrer" className="aspect-[2/3] w-44 shrink-0 rounded-lg object-cover shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]" />}
+            {entry.poster_url && <img src={providerImage(entry.poster_url)} alt={entry.title} referrerPolicy="no-referrer" className={cn('w-44 shrink-0 rounded-lg object-cover shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]', entry.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')} />}
             <div className="flex min-w-0 flex-1 flex-col gap-6">
               <div>
                 <h2 className="text-2xl font-semibold tracking-tight">
                   {entry.title} {!!entry.year && <span className="font-normal text-muted-foreground">{entry.year}</span>}
                 </h2>
+                {entry.artist && <p className="mt-1 text-lg text-muted-foreground">{entry.artist}</p>}
                 <p className={cn('mt-2', WANTED_STATUS[entry.status].tone)}>
                   {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
                   {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
@@ -160,7 +161,7 @@ export default function WantedEntry() {
                       </>
                     ) : (
                       <>
-                        <option value="all">Yes, and upgrade it</option>
+                        <option value="all">{entry.kind === 'album' ? 'Yes' : 'Yes, and upgrade it'}</option>
                         <option value="none">Not now</option>
                       </>
                     )}
@@ -182,7 +183,7 @@ export default function WantedEntry() {
                 <Button disabled={entry.monitor === 'none'} onClick={() => void searchNow()}>
                   <Search /> Search now
                 </Button>
-                {entry.kind === 'movie' && (
+                {entry.kind !== 'show' && (
                   <Button variant="secondary" aria-expanded={releasesFor === 'movie'} onClick={() => toggleReleases('movie')}>
                     Choose a release
                   </Button>

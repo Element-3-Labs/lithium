@@ -53,6 +53,15 @@ struct ReleaseGroup {
     first_release_date: Option<String>,
     #[serde(default)]
     genres: Vec<Named>,
+    #[serde(rename = "artist-credit", default)]
+    artist_credit: Vec<Credit>,
+}
+
+#[derive(Deserialize)]
+struct Credit {
+    name: String,
+    #[serde(default)]
+    joinphrase: String,
 }
 
 async fn get<T: DeserializeOwned>(
@@ -91,7 +100,13 @@ fn artist_match(artist: Artist) -> Matched {
 }
 
 fn album_match(http: &Http, group: ReleaseGroup) -> Matched {
+    let artist: String = group
+        .artist_credit
+        .iter()
+        .map(|c| format!("{}{}", c.name, c.joinphrase))
+        .collect();
     Matched {
+        artist: Some(artist).filter(|a| !a.is_empty()),
         poster_url: Some(format!(
             "{}/release-group/{}/front-500",
             http.urls.cover_art, group.id
@@ -157,6 +172,46 @@ pub async fn album_candidates(
         .collect())
 }
 
+/// Albums and EPs for free text (an album title, an artist, or both), most relevant first.
+pub async fn search_albums(http: &Http, text: &str) -> Result<Vec<Matched>> {
+    // Loose words, so "sia 1000 forms" finds the album by its title and its artist together.
+    let words: String = text
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == '\'' {
+                c
+            } else {
+                ' '
+            }
+        })
+        .collect();
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    if words.is_empty() {
+        return Ok(Vec::new());
+    }
+    let query = format!(
+        "(releasegroup:({words}) OR artist:({words})) AND (primarytype:album OR primarytype:ep)"
+    );
+    let search: GroupSearch = get(
+        http,
+        "/release-group",
+        &[("query", &query), ("limit", "25")],
+    )
+    .await?
+    .unwrap_or_default();
+    Ok(search
+        .groups
+        .into_iter()
+        .map(|g| {
+            let score = g.score.unwrap_or(100);
+            Matched {
+                popularity: score as f64,
+                ..album_match(http, g)
+            }
+        })
+        .collect())
+}
+
 /// Candidates MusicBrainz itself trusts for automatic matching (relevance at least 90).
 pub fn trusted(candidates: Vec<Matched>) -> Vec<Matched> {
     candidates
@@ -175,7 +230,7 @@ pub async fn album(http: &Http, mbid: &str) -> Result<Option<Matched>> {
     let group: Option<ReleaseGroup> = get(
         http,
         &format!("/release-group/{mbid}"),
-        &[("inc", "genres")],
+        &[("inc", "genres+artist-credits")],
     )
     .await?;
     Ok(group.map(|g| album_match(http, g)))

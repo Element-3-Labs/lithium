@@ -162,17 +162,24 @@ export default function Page() {
             <legend className="mb-2 text-sm font-medium">
               Allowed qualities <span className="font-normal text-muted-foreground">(lowest first)</span>
             </legend>
-            {ladder.map((q) => (
-              <label key={q.id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1.5">
-                <input
-                  type="checkbox"
-                  value={q.id}
-                  checked={form.qualities.includes(q.id)}
-                  onChange={(e) => setQualities(toggled(form.qualities, q.id, e.target.checked))}
-                  className="size-4 accent-[var(--primary)]"
-                />
-                {q.label}
-              </label>
+            {[false, true].map((audio) => (
+              <div key={String(audio)} className="flex flex-col gap-1">
+                <p className="mt-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{audio ? 'Music' : 'Video'}</p>
+                {ladder
+                  .filter((q) => q.audio === audio)
+                  .map((q) => (
+                    <label key={q.id} className="flex cursor-pointer items-center gap-3 rounded-md px-1 py-1.5">
+                      <input
+                        type="checkbox"
+                        value={q.id}
+                        checked={form.qualities.includes(q.id)}
+                        onChange={(e) => setQualities(toggled(form.qualities, q.id, e.target.checked))}
+                        className="size-4 accent-[var(--primary)]"
+                      />
+                      {q.label}
+                    </label>
+                  ))}
+              </div>
             ))}
           </fieldset>
           <div className="flex flex-col gap-2">
