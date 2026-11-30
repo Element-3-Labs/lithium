@@ -7,14 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:ui": "pnpm --filter server-ui dev",
-    "build:ui": "pnpm --filter server-ui build",
+    "dev:ui": "pnpm --filter web dev",
+    "build:ui": "pnpm --filter web build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "generate:api": "pnpm --filter @lithium/api-client generate",
-    "dev:client": "pnpm --filter client web",
-    "build:client:web": "pnpm --filter client build:web",
     "dev:desktop": "pnpm --filter desktop dev",
-    "build:desktop": "./scripts/desktop-sidecar.sh && pnpm --filter desktop build"
+    "build:desktop": "./scripts/desktop-sidecar.sh && pnpm --filter desktop build",
+    "build:android": "pnpm --filter android build"
   }
 }

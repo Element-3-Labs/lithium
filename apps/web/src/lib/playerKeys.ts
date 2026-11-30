@@ -1,0 +1,55 @@
+export type PlayerAction =
+  | 'toggle'
+  | 'back10'
+  | 'forward30'
+  | 'volumeUp'
+  | 'volumeDown'
+  | 'fullscreen'
+  | 'mute'
+  | 'nextSubtitle'
+  | 'info'
+  | 'nextEpisode'
+  | 'closePanel'
+  | 'close'
+
+export type PlayerKeyState = { controlsVisible: boolean; tv: boolean; panelOpen: boolean }
+
+/**
+ * What a key does in the player, or `null` to leave it alone. On a TV with the controls showing,
+ * arrows move focus between the controls (spatial navigation) instead of seeking or changing volume.
+ */
+export function playerAction(key: string, { controlsVisible, tv, panelOpen }: PlayerKeyState): PlayerAction | null {
+  const arrowsNavigate = tv && controlsVisible
+  switch (key.length === 1 ? key.toLowerCase() : key) {
+    case ' ':
+    case 'k':
+    case 'MediaPlayPause':
+      return 'toggle'
+    case 'ArrowLeft':
+      return arrowsNavigate ? null : 'back10'
+    case 'j':
+      return 'back10'
+    case 'ArrowRight':
+      return arrowsNavigate ? null : 'forward30'
+    case 'l':
+      return 'forward30'
+    case 'ArrowUp':
+      return arrowsNavigate ? null : 'volumeUp'
+    case 'ArrowDown':
+      return arrowsNavigate ? null : 'volumeDown'
+    case 'f':
+      return 'fullscreen'
+    case 'm':
+      return 'mute'
+    case 's':
+      return 'nextSubtitle'
+    case 'i':
+      return 'info'
+    case 'n':
+      return 'nextEpisode'
+    case 'Escape':
+      return panelOpen ? 'closePanel' : 'close'
+    default:
+      return null
+  }
+}

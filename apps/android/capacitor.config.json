@@ -1,0 +1,12 @@
+{
+  "appId": "computer.lithium.tv",
+  "appName": "Lithium",
+  "webDir": "../web/dist",
+  "android": {
+    "allowMixedContent": true
+  },
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}

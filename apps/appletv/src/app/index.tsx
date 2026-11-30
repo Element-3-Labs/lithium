@@ -4,8 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Shelf } from '@/components/Shelf'
 import { Body, Button, ErrorText, Loading, Screen } from '@/components/ui'
-import { unwrap } from '@/lib/api'
-import { isDesktop, openServerUi } from '@/lib/desktop'
+import { unwrap } from '@lithium/core'
 import { useSession } from '@/lib/session'
 import { colors, space, type } from '@/theme'
 
@@ -52,7 +51,6 @@ export default function Home() {
           <Body muted>{user?.display_name}</Body>
         </View>
         <View style={{ flexDirection: 'row', gap: space.md }}>
-          {isDesktop && server && user?.role !== 'user' && <Button label="Server settings" onPress={() => openServerUi(server)} />}
           <Button label="Switch profile" onPress={() => router.push('/profiles')} />
           <Button label="Sign out" onPress={async () => { await signOut(); router.replace('/sign-in') }} />
         </View>

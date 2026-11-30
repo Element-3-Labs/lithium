@@ -1,0 +1,128 @@
+import { formatDuration } from '@lithium/core'
+import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { ServerImg } from '@/lib/image'
+import { endsAt, remaining } from '@/lib/playerTime'
+import { cn } from '@/lib/utils'
+import Scrubber from './Scrubber'
+
+type Props = {
+  visible: boolean
+  title: string
+  subtitle?: string
+  poster?: string | null
+  server: string | null
+  audioOnly: boolean
+  paused: boolean
+  position: number
+  duration: number
+  buffered: { start: number; end: number }[]
+  volume: number
+  muted: boolean
+  fullscreen: boolean
+  fileId?: number
+  onClose: () => void
+  onSeek: (seconds: number) => void
+  onToggle: () => void
+  onNext?: () => void
+  onEpisodes?: () => void
+  onSettings: () => void
+  onInfo: () => void
+  onVolume: (volume: number) => void
+  onMute: () => void
+  onFullscreen: () => void
+}
+
+/** The player's controls, Plex-style: back and info on top; title, transport and options at the bottom. */
+export default function Controls(props: Props) {
+  const { visible, title, subtitle, poster, server, audioOnly, paused, position, duration, volume, muted, fullscreen } = props
+  const shown = visible ? 'opacity-100' : 'pointer-events-none opacity-0'
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+  const FullscreenIcon = fullscreen ? Minimize : Maximize
+  const fullscreenLabel = fullscreen ? 'Exit full screen' : 'Full screen'
+
+  return (
+    <>
+      <div className={cn('absolute inset-x-0 top-0 z-10 flex items-center gap-2 bg-gradient-to-b from-black/90 to-transparent px-6 pt-5 pb-16 transition-opacity duration-200', shown)}>
+        <Button variant="ghost" size="icon-lg" aria-label="Close player" onClick={props.onClose}>
+          <ArrowLeft className="size-6" />
+        </Button>
+        <span className="flex-1" />
+        <Button variant="ghost" size="icon-lg" aria-label="Stream info" onClick={props.onInfo}>
+          <Info className="size-5" />
+        </Button>
+        {!audioOnly && (
+          <Button variant="ghost" size="icon-lg" aria-label={fullscreenLabel} onClick={props.onFullscreen}>
+            <FullscreenIcon className="size-5" />
+          </Button>
+        )}
+      </div>
+
+      <div className={cn('absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-8 pt-24 pb-6 transition-opacity duration-200', shown)}>
+        <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
+        <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
+          <span>{formatDuration(position)}</span>
+          {duration > 0 && <span className="text-xs text-white/60">Ends at {endsAt(new Date(), position, duration)}</span>}
+          <span aria-label="Time left">−{formatDuration(remaining(position, duration))}</span>
+        </div>
+
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
+          <div className="flex min-w-0 items-center gap-4">
+            {poster && <ServerImg server={server ?? undefined} src={`${poster}&width=160`} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />}
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold">{title}</p>
+              {subtitle && <p className="truncate text-sm text-white/70">{subtitle}</p>}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => props.onSeek(position - 10)}>
+              <RotateCcw className="size-6" />
+            </Button>
+            <Button size="icon-lg" className="size-16 rounded-full" aria-label={paused ? 'Play' : 'Pause'} data-autofocus onClick={props.onToggle}>
+              {paused ? <Play className="size-7 fill-current" /> : <Pause className="size-7 fill-current" />}
+            </Button>
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => props.onSeek(position + 30)}>
+              <RotateCw className="size-6" />
+            </Button>
+            {props.onNext && (
+              <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Next episode" onClick={props.onNext}>
+                <SkipForward className="size-6" />
+              </Button>
+            )}
+          </div>
+
+          <div className="flex items-center justify-end gap-1">
+            {props.onEpisodes && (
+              <Button variant="ghost" size="icon-lg" aria-label="Episodes" onClick={props.onEpisodes}>
+                <ListVideo className="size-5" />
+              </Button>
+            )}
+            <Button variant="ghost" size="icon-lg" aria-label="Settings" onClick={props.onSettings}>
+              <Settings className="size-5" />
+            </Button>
+            <Button variant="ghost" size="icon-lg" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
+              <VolumeIcon className="size-5" />
+            </Button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={muted ? 0 : volume}
+              aria-label="Volume"
+              aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+              className="hidden w-24 cursor-pointer accent-[var(--primary)] md:block"
+              onChange={(event) => props.onVolume(Number(event.target.value))}
+            />
+            {!audioOnly && (
+              <Button variant="ghost" size="icon-lg" aria-label={fullscreenLabel} onClick={props.onFullscreen}>
+                <FullscreenIcon className="size-5" />
+              </Button>
+            )}
+          </div>
+        </div>
+      </div>
+    </>
+  )
+}

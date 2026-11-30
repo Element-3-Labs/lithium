@@ -1,5 +1,5 @@
 import { Image, type ImageStyle, type StyleProp } from 'react-native'
-import { absolute } from '@/lib/address'
+import { absolute } from '@lithium/core'
 import { useSession } from '@/lib/session'
 
 /** An image from the server, which needs the session token. */

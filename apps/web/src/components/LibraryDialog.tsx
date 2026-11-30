@@ -1,0 +1,265 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import ArtworkFields from '@/components/ArtworkFields'
+import LibraryFields from '@/components/LibraryFields'
+import TemplateField from '@/components/TemplateField'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { api } from '@/lib/connection'
+import { Link } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
+
+type Library = Schemas['Library']
+
+function initial(library: Library | undefined) {
+  const kind = library?.kind ?? 'movies'
+  const own = kind === 'movies' ? library?.movie_template : library?.episode_template
+  return {
+    kind,
+    name: library?.name ?? 'Movies',
+    folders: [...(library?.folders ?? [])],
+    storage: library?.artwork_storage ?? ('cache' as Schemas['ArtworkStorage']),
+    quality: library ? (library.artwork_quality ?? null) : (85 as number | null),
+    writeNfo: library?.write_nfo ?? false,
+    qualityProfile: library?.quality_profile_id ?? null,
+    renameImports: library?.rename_imports ?? false,
+    replaceUpgrades: library?.replace_upgrades ?? false,
+    /** This library's own naming, instead of the server's (Settings → Downloads). */
+    ownNaming: !!own,
+    template: own ?? '',
+  }
+}
+
+/** Add a library, or edit one (name, folders, artwork and info). */
+export default function LibraryDialog({
+  library,
+  open,
+  onOpenChange,
+  onSaved,
+}: {
+  library?: Library
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSaved?: (library: Library) => void
+}) {
+  const serverKey = useServerKey()
+  const [form, setForm] = useState(() => initial(library))
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
+  const [serverTemplate, setServerTemplate] = useState('')
+  const [qualityProfiles, setQualityProfiles] = useState<Schemas['QualityProfile'][]>([])
+  const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
+  /** Writing into the owner's folders needs a yes first. */
+  const [confirming, setConfirming] = useState(false)
+  const confirmBox = useRef<HTMLDivElement>(null)
+
+  // Reset while rendering, so the fields mount with this opening's values (the edit dialog mounts open).
+  const [wasOpen, setWasOpen] = useState(false)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open) {
+      setForm(initial(library))
+      setError('')
+      setConfirming(false)
+    }
+  }
+
+  const editedId = library?.id
+  const editedKind = library?.kind
+  useEffect(() => {
+    if (!open || editedId === undefined) return
+    const kind = editedKind
+    void unwrap(api().GET('/api/v1/quality-profiles')).then(setQualityProfiles)
+    void unwrap(api().GET('/api/v1/settings/downloads')).then((s) => {
+      const server = kind === 'movies' ? s.movie_template : s.episode_template
+      setServerTemplate(server)
+      setForm((f) => (f.template ? f : { ...f, template: server }))
+    })
+  }, [open, editedId, editedKind])
+
+  useEffect(() => {
+    if (!confirming) return
+    confirmBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    confirmBox.current?.querySelector('button')?.focus()
+  }, [confirming])
+
+  const { kind, storage, writeNfo } = form
+  const templateKind = kind === 'movies' ? 'movie' : 'show'
+  const addsFiles = !!library && ((storage === 'media' && library.artwork_storage !== 'media') || (writeNfo && !library.write_nfo))
+  const removesFiles = !!library && form.replaceUpgrades && !library.replace_upgrades
+  const downloads = kind === 'movies' || kind === 'shows'
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    if (!form.folders.length) {
+      setError('Choose at least one folder.')
+      return
+    }
+    if ((addsFiles || removesFiles) && !confirming) {
+      setConfirming(true)
+      return
+    }
+    setConfirming(false)
+    setSaving(true)
+    setError('')
+    try {
+      const naming = form.ownNaming ? form.template : null
+      const saved = library
+        ? await unwrap(
+            api().PATCH('/api/v1/libraries/{id}', {
+              params: { path: { id: library.id } },
+              body: {
+                name: form.name,
+                folders: form.folders,
+                artwork_storage: form.storage,
+                artwork_quality: form.quality,
+                write_nfo: form.writeNfo,
+                quality_profile_id: form.qualityProfile ?? undefined,
+                rename_imports: form.renameImports,
+                replace_upgrades: form.replaceUpgrades,
+                ...(downloads ? (templateKind === 'movie' ? { movie_template: naming } : { episode_template: naming }) : {}),
+              },
+            }),
+          )
+        : await unwrap(api().POST('/api/v1/libraries', { body: { name: form.name, kind: form.kind, folders: form.folders } }))
+      toast.success(library ? 'Library saved.' : `${saved.name} added. Lithium is looking through it now.`)
+      onSaved?.(saved)
+      onOpenChange(false)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-xl">{library ? `Edit ${library.name}` : 'Add a library'}</DialogTitle>
+          <DialogDescription>{library ? 'Change its name or the folders it reads.' : 'Pick what kind of media it holds and the folder it lives in.'}</DialogDescription>
+        </DialogHeader>
+        <form id="library-form" className="py-2" onSubmit={(e) => void save(e)}>
+          <LibraryFields
+            kind={form.kind}
+            onKindChange={(kind) => set({ kind })}
+            name={form.name}
+            onNameChange={(name) => set({ name })}
+            folders={form.folders}
+            onFoldersChange={(folders) => set({ folders })}
+            kindLocked={!!library}
+          />
+          {library && downloads && (
+            <fieldset className="mt-6 flex flex-col gap-4 border-t pt-6">
+              <legend className="sr-only">Downloads</legend>
+              <h3 className="font-semibold" aria-hidden="true">
+                Downloads
+              </h3>
+              {qualityProfiles.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="library-quality">Quality profile for new downloads</Label>
+                  <select
+                    id="library-quality"
+                    value={form.qualityProfile ?? ''}
+                    onChange={(e) => set({ qualityProfile: Number(e.target.value) })}
+                    className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
+                  >
+                    {qualityProfiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={form.renameImports} onChange={(e) => set({ renameImports: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
+                <span>
+                  Rename downloaded files
+                  <span className="block text-sm text-muted-foreground">
+                    Gives new downloads clean names and folders, like “Breaking Bad/01/E02 Cat’s in the Bag”. Files already here keep their names.
+                  </span>
+                </span>
+              </label>
+              {form.renameImports && (
+                <div className="ml-7 flex flex-col gap-3">
+                  <label className="flex cursor-pointer items-center gap-3 text-sm">
+                    <input type="checkbox" checked={form.ownNaming} onChange={(e) => set({ ownNaming: e.target.checked })} className="size-4 accent-[var(--primary)]" /> Name this library its own way
+                  </label>
+                  {form.ownNaming ? (
+                    <TemplateField id="library-template" value={form.template} onChange={(template) => set({ template })} label={kind === 'movies' ? 'Movies' : 'Episodes'} kind={templateKind} />
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      Uses the server’s naming
+                      {serverTemplate && (
+                        <>
+                          : <span className="font-mono">{serverTemplate}</span>
+                        </>
+                      )}
+                      .{' '}
+                      <Link to={serverPath(serverKey, '/settings/downloads')} className="underline underline-offset-4">
+                        Change it
+                      </Link>
+                    </p>
+                  )}
+                </div>
+              )}
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={form.replaceUpgrades} onChange={(e) => set({ replaceUpgrades: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
+                <span>
+                  Remove the older version after an upgrade
+                  <span className="block text-sm text-muted-foreground">Only versions Lithium downloaded itself, and only if nobody changed them. Your own files are always kept.</span>
+                </span>
+              </label>
+            </fieldset>
+          )}
+          {library && (
+            <ArtworkFields
+              storage={form.storage}
+              onStorageChange={(storage) => set({ storage })}
+              quality={form.quality}
+              onQualityChange={(quality) => set({ quality })}
+              writeNfo={form.writeNfo}
+              onWriteNfoChange={(writeNfo) => set({ writeNfo })}
+              className="mt-6"
+            />
+          )}
+        </form>
+        {confirming && (
+          <div ref={confirmBox} className="flex flex-col gap-3 rounded-lg border border-warning/60 bg-surface-raised p-5" role="alert">
+            <p className="font-medium">{addsFiles ? 'Lithium will add files to these folders.' : 'Lithium will remove older versions it downloaded.'}</p>
+            <p className="text-sm text-muted-foreground">
+              {addsFiles && `${[storage === 'media' ? 'Artwork such as poster.jpg and fanart.jpg' : '', writeNfo ? '.nfo files' : ''].filter(Boolean).join(' and ')}, only where none exists. `}
+              {removesFiles && 'When a better version of a movie or episode arrives, the older one Lithium downloaded is deleted. '}
+              Lithium never changes or removes files it didn’t add, or files you edited.
+            </p>
+            <div className="flex gap-2">
+              <Button type="submit" form="library-form">
+                {addsFiles ? 'Yes, add files' : 'Yes, remove older versions'}
+              </Button>
+              <Button variant="ghost" onClick={() => setConfirming(false)}>
+                Not now
+              </Button>
+            </div>
+          </div>
+        )}
+        {error && (
+          <p className="text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button type="submit" form="library-form" disabled={saving}>
+            {library ? 'Save' : 'Add library'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}

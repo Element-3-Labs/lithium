@@ -1,0 +1,10 @@
+export type PlayerMeta = { title: string; subtitle?: string; poster?: string | null; overview?: string | null }
+
+export type PlayerEpisode = { ref: string; label: string; title: string; watched: boolean; progress: number; poster?: string | null; server: string }
+
+export type PlayerEpisodes = { items: PlayerEpisode[]; current: string; onPlay: (ref: string) => void }
+
+export type PlayerNext = { label: string; title: string; poster?: string | null; server: string; play: () => void }
+
+/** Intro and credits times (seconds in the file), when the server knows them. */
+export type PlayerMarkers = { intro?: { start: number; end: number }; credits?: { start: number } }

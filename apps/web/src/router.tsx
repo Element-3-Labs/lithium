@@ -1,0 +1,86 @@
+import { setUnauthorizedHandler } from '@lithium/core'
+import { type ComponentType, useEffect, useState } from 'react'
+import { createBrowserRouter, createHashRouter, Navigate, Outlet, type RouteObject, useLocation, useMatches } from 'react-router'
+import BareLayout from './layouts/Bare'
+import ServerLayout from './components/ServerLayout'
+import DefaultLayout from './layouts/Default'
+import { mode } from './lib/connection'
+import { guard } from './lib/guard'
+import { routePath } from './lib/routes'
+import { loadSession, session } from './lib/session'
+import { isAdminOf, patchServer, servers, setActive } from './lib/servers'
+
+/** What a page module may export besides its component. */
+type PageModule = {
+  default: ComponentType
+  /** `bare`: centred, without navigation (sign-in, setup, invites, profiles). */
+  layout?: 'default' | 'bare'
+  /** Remount on query changes too, not only on path changes. */
+  keyByFullPath?: boolean
+}
+type Handle = { layout: 'default' | 'bare'; keyByFullPath: boolean }
+
+const modules = import.meta.glob<PageModule>('./pages/**/*.tsx')
+
+const pages: RouteObject[] = Object.entries(modules).map(([file, load]) => ({
+  path: routePath(file),
+  lazy: async () => {
+    const page = await load()
+    return { Component: page.default, handle: { layout: page.layout ?? 'default', keyByFullPath: !!page.keyByFullPath } satisfies Handle }
+  },
+}))
+
+/** Loads the session, applies the access rules, then shows the page in its layout. */
+function Root() {
+  const location = useLocation()
+  const matches = useMatches()
+  const loaded = session.loaded.use()
+  const list = servers.use()
+  const needsSetup = session.needsSetup.use()
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    loadSession().catch((e: Error) => setError(e.message))
+  }, [])
+
+  if (error) return <p className="grid min-h-dvh place-items-center text-muted-foreground">{error}</p>
+  if (!loaded) return null
+  // Key-less API calls go to the server being administered, signed in to or set up.
+  const administered = /^\/server\/([^/]+)/.exec(location.pathname)?.[1]
+  const signingIn = location.pathname === '/login' || location.pathname === '/setup' ? new URLSearchParams(location.search).get('server') : null
+  if (administered) setActive(decodeURIComponent(administered))
+  else if (signingIn) setActive(signingIn)
+  else if (location.pathname === '/setup' || location.pathname === '/login') setActive(list.find((s) => s.url === '')?.key ?? list[0]?.key ?? null)
+  // Elsewhere (viewer pages) key-less calls use the first server; personal settings pick theirs.
+  else if (!location.pathname.startsWith('/settings')) setActive(null)
+  const redirect = guard(location.pathname, location.search, {
+    disconnected: mode === 'app' && list.length === 0,
+    needsSetup,
+    signedIn: list.some((s) => s.user),
+    adminOf: (key) => isAdminOf(list.find((s) => s.key === key)),
+  })
+  if (redirect) return <Navigate to={redirect} replace />
+
+  const handle = matches.at(-1)?.handle as Handle | undefined
+  const page = <Outlet key={handle?.keyByFullPath ? location.pathname + location.search : location.pathname} />
+  if (handle?.layout === 'bare') return <BareLayout>{page}</BareLayout>
+  // A server's administration pages share its name and section links.
+  return <DefaultLayout>{/^\/server\/[^/]+\/./.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
+}
+
+// TV apps that load the UI from files (Tizen, webOS, Xbox's packaged folder) open `…/index.html`
+// and have no server to answer other paths: routes live in the hash there.
+const fromFiles = location.protocol === 'file:' || location.pathname.endsWith('/index.html')
+const createRouter = fromFiles ? createHashRouter : createBrowserRouter
+export const router = createRouter([{ element: <Root />, children: pages, HydrateFallback: () => null }])
+
+// A refused session (expired or revoked) signs out of that server only, and asks to sign in to it again.
+setUnauthorizedHandler(async (url) => {
+  const list = servers.get()
+  const server = list.find((s) => s.url && url.startsWith(s.url + '/')) ?? list.find((s) => s.url === '' && url.startsWith(location.origin + '/'))
+  if (!server) return
+  patchServer(server.key, { user: null, ...(server.url ? { token: null } : {}) })
+  const { pathname, search } = router.state.location
+  if (pathname.startsWith('/login') || pathname.startsWith('/setup') || pathname.startsWith('/connect')) return
+  await router.navigate(`/login?server=${encodeURIComponent(server.key)}&next=${encodeURIComponent(pathname + search)}`)
+})

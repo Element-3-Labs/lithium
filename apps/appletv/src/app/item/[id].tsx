@@ -6,14 +6,9 @@ import { AuthImage } from '@/components/AuthImage'
 import { Focusable } from '@/components/Focusable'
 import { Poster } from '@/components/Poster'
 import { Body, Button, ErrorText, Loading, Screen } from '@/components/ui'
-import { unwrap } from '@/lib/api'
+import { formatDuration, formatRuntime, unwrap } from '@lithium/core'
 import { useSession } from '@/lib/session'
 import { colors, radius, space, type } from '@/theme'
-
-function minutes(seconds: number) {
-  const m = Math.round(seconds / 60)
-  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`
-}
 
 export default function Item() {
   const { id } = useLocalSearchParams<{ id: string }>()
@@ -48,7 +43,7 @@ export default function Item() {
     setItem({ ...item, watched: !item.watched, position: 0 })
   }
 
-  const facts = [item.year, item.runtime ? minutes(item.runtime * 60) : item.duration ? minutes(item.duration) : null, item.content_rating, item.genres.slice(0, 3).join(', ')].filter(Boolean)
+  const facts = [item.year, formatRuntime(item.runtime ?? (item.duration ? Math.round(item.duration / 60) : null)), item.content_rating, item.genres.slice(0, 3).join(', ')].filter(Boolean)
   return (
     <Screen>
       {item.backdrop_url && (
@@ -68,9 +63,9 @@ export default function Item() {
           {item.tagline ? <Body style={{ fontStyle: 'italic' }}>{item.tagline}</Body> : null}
           {item.overview ? <Body>{item.overview}</Body> : null}
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md, marginTop: space.sm }}>
-            {file && <Button label={resume ? `Resume from ${minutes(item.position)}` : 'Play'} primary autoFocus onPress={() => play(resume ? item.position : 0)} />}
-            {resume && <Button label="Play from the start" onPress={() => play(0)} />}
-            {(file || item.kind === 'show' || item.kind === 'season') && <Button label={item.watched ? 'Mark as unwatched' : 'Mark as watched'} onPress={toggleWatched} />}
+            {file && <Button label={resume ? `Resume from ${formatDuration(item.position)}` : 'Play'} primary autoFocus onPress={() => play(resume ? item.position : 0)} />}
+            {resume && <Button label="From the start" onPress={() => play(0)} />}
+            {(file || item.kind === 'show' || item.kind === 'season') && <Button label={item.watched ? 'Mark unwatched' : file ? 'Mark watched' : 'Mark all watched'} onPress={toggleWatched} />}
           </View>
           <ErrorText>{error}</ErrorText>
         </View>

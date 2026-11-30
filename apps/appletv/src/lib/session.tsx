@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { Platform } from 'react-native'
-import { client, unwrap } from './api'
+import { createClient as client, unwrap } from '@lithium/core'
 import { storage } from './storage'
 
 type User = Schemas['User']

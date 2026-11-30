@@ -3,9 +3,9 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Button, ErrorText, Loading } from '@/components/ui'
-import { absolute } from '@/lib/address'
-import { unwrap } from '@/lib/api'
-import { capabilities } from '@/lib/capabilities'
+import { absolute } from '@lithium/core'
+import { unwrap } from '@lithium/core'
+import { APPLE } from '@lithium/core'
 import { useSession } from '@/lib/session'
 import { Player } from '@/player/Player'
 import { colors, space, type } from '@/theme'
@@ -32,7 +32,7 @@ export default function Play() {
       setError('')
       try {
         const next = await unwrap(
-          api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body: { capabilities: capabilities(), start: at, audio_stream: audioStream } }),
+          api.POST('/api/v1/files/{id}/playback', { params: { path: { id: Number(params.file) } }, body: { capabilities: APPLE, start: at, audio_stream: audioStream } }),
         )
         setSession(next)
         setAudio(next.audio_stream ?? null)

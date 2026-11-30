@@ -1,0 +1,169 @@
+import type { Schemas } from '@lithium/api-client'
+import { type ApiClient, createClient, normalizeAddress } from '@lithium/core'
+import { createStore } from './store'
+
+type User = Schemas['User']
+
+/**
+ * A server this device is signed in to (or was). `url` is `''` for the server that serves this
+ * page (served mode: its session cookie, `token: null`); other servers use a device token.
+ */
+export type ServerEntry = {
+  /** The server's public key: stable across address changes. */
+  key: string
+  url: string
+  name: string
+  token: string | null
+  /** The signed-in account on that server; `null` until (or after) signing in. */
+  user: User | null
+}
+
+const STORE = 'lithium-servers'
+/** The single-server keys of earlier versions, migrated into the list once. */
+const LEGACY = { server: 'lithium-server', token: 'lithium-token' }
+
+function read(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+function write(key: string, value: string | null) {
+  try {
+    if (value === null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    // Private mode: the list lasts until the page closes.
+  }
+}
+
+function load(): ServerEntry[] {
+  try {
+    const stored = JSON.parse(read(STORE) ?? '[]') as ServerEntry[]
+    if (Array.isArray(stored)) return stored.filter((s) => typeof s.key === 'string' && typeof s.url === 'string')
+  } catch {
+    // A damaged list starts empty.
+  }
+  return []
+}
+
+/** Every server on this device, in the order they were added (the page's own server first). */
+export const servers = createStore<ServerEntry[]>(load())
+
+function save() {
+  // The page's own server is found again at each load; it's stored only when it carries a token
+  // (linked from another device), which this browser has no cookie for.
+  write(STORE, JSON.stringify(servers.get().filter((s) => s.url !== '' || s.token).map((s) => ({ ...s, user: null }))))
+}
+
+/** Old single-server storage (address + token) becomes the first entry; its key is filled in on load. */
+export function legacyServer(): { url: string; token: string | null } | null {
+  const url = read(LEGACY.server)
+  if (!url) return null
+  const token = read(LEGACY.token)
+  write(LEGACY.server, null)
+  write(LEGACY.token, null)
+  return { url, token }
+}
+
+const clients = new Map<string, ApiClient>()
+let active: string | null = null
+
+/** The server key-less calls use: the server being administered or set up, else the first one. */
+export function activeKey(): string | null {
+  const list = servers.get()
+  if (active && list.some((s) => s.key === active)) return active
+  return list[0]?.key ?? null
+}
+
+/** Makes `key` the server that key-less `api()` calls and personal settings use. */
+export function setActive(key: string | null) {
+  active = key
+}
+
+export function entry(key?: string | null): ServerEntry | undefined {
+  const wanted = key ?? activeKey()
+  return servers.get().find((s) => s.key === wanted)
+}
+
+/** The API client of server `key` (default: the active server). */
+export function api(key?: string | null): ApiClient {
+  const server = entry(key)
+  const id = server?.key ?? ''
+  let client = clients.get(id)
+  if (!client) {
+    client = createClient(server?.url ?? '', server?.token ?? null)
+    clients.set(id, client)
+  }
+  return client
+}
+
+/** An absolute URL for a path on server `key` (default: the active one), for media elements and links. */
+export function absolute(path: string, key?: string | null): string {
+  return /^https?:\/\//.test(path) ? path : `${entry(key)?.url ?? ''}${path}`
+}
+
+/** Adds or updates a server. */
+export function putServer(next: ServerEntry) {
+  clients.delete(next.key)
+  servers.set((list) => (list.some((s) => s.key === next.key) ? list.map((s) => (s.key === next.key ? next : s)) : [...list, next]))
+  save()
+}
+
+/** Updates part of a server's entry (its token after signing in, its user, its name). */
+export function patchServer(key: string, change: Partial<ServerEntry>) {
+  const current = servers.get().find((s) => s.key === key)
+  if (current) putServer({ ...current, ...change })
+}
+
+/** Remembers the token from signing in to the active server (its own page's server uses the cookie). */
+export function setToken(token: string | null) {
+  const server = entry()
+  // The page's own server signs in with its cookie; drop any token linked from another device.
+  if (server) patchServer(server.key, { token: server.url === '' ? null : token })
+}
+
+/** Forgets a server and its sign-in on this device. */
+export function removeServer(key: string) {
+  clients.delete(key)
+  servers.set((list) => list.filter((s) => s.key !== key))
+  if (active === key) active = null
+  save()
+}
+
+/** What a Lithium server tells about itself, or an error if none answers at `base`. */
+export async function probeServer(base: string): Promise<{ key: string; name: string; needsSetup: boolean }> {
+  try {
+    const [health, setup] = await Promise.all(
+      ['/api/v1/health', '/api/v1/setup'].map((path) => fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000), credentials: base ? 'omit' : 'include' })),
+    )
+    const body = (await health!.json()) as { public_key?: unknown; server_name?: unknown }
+    const state = (await setup!.json()) as { needs_setup?: unknown }
+    if (health!.ok && typeof body.public_key === 'string') {
+      return { key: body.public_key, name: typeof body.server_name === 'string' ? body.server_name : '', needsSetup: state.needs_setup === true }
+    }
+  } catch {
+    // Falls through to the message below.
+  }
+  throw new Error('No Lithium server answers at that address.')
+}
+
+/** Checks what a person typed and returns the server's base URL and identity. */
+export async function checkServer(input: string): Promise<{ url: string; key: string; name: string; needsSetup: boolean }> {
+  const url = normalizeAddress(input)
+  if (!url) throw new Error('That doesn’t look like an address.')
+  return { url, ...(await probeServer(url)) }
+}
+
+/** Signed-in servers, for components. */
+export function useServers(): ServerEntry[] {
+  return servers.use().filter((s) => s.user)
+}
+
+/** Every server on the device, signed in or not. */
+export function useAllServers(): ServerEntry[] {
+  return servers.use()
+}
+
+export const isAdminOf = (server: ServerEntry | undefined) => server?.user?.role === 'owner' || server?.user?.role === 'admin'

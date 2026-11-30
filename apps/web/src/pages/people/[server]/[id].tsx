@@ -1,0 +1,81 @@
+import type { Schemas } from '@lithium/api-client'
+import { type ApiError, initial, plural, unwrap } from '@lithium/core'
+import { useEffect, useState } from 'react'
+import { useParams } from 'react-router'
+import PosterTile from '@/components/PosterTile'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useTitle } from '@/lib/head'
+import { ServerImg } from '@/lib/image'
+import { api } from '@/lib/servers'
+
+const roleLabel = (role: Schemas['PersonRole']) =>
+  role.role === 'actor' ? (role.character ? `as ${role.character}` : 'Actor') : { director: 'Director', writer: 'Writer', creator: 'Creator' }[role.role]
+
+export default function Page() {
+  const params = useParams()
+  const id = params.id
+  const server = decodeURIComponent(params.server ?? '')
+  const [person, setPerson] = useState<Schemas['Person'] | null>(null)
+  const [notFound, setNotFound] = useState(false)
+  useTitle(`${person?.name ?? 'Person'} · Lithium`)
+
+  const credits = person?.credits ?? []
+  const groups = [
+    { title: 'Movies', credits: credits.filter((c) => c.item.kind === 'movie') },
+    { title: 'Shows', credits: credits.filter((c) => c.item.kind === 'show') },
+  ].filter((g) => g.credits.length)
+
+  useEffect(() => {
+    setNotFound(false)
+    void unwrap(api(server).GET('/api/v1/people/{id}', { params: { path: { id: Number(id) } } })).then(setPerson, (e: ApiError) => {
+      if (e.status === 404) setNotFound(true)
+      else throw e
+    })
+  }, [server, id])
+
+  if (notFound)
+    return (
+      <div className="rounded-xl bg-surface p-10">
+        <h1 className="text-xl font-semibold">Nobody to show here</h1>
+        <p className="mt-2 text-muted-foreground">This person isn’t in anything you can watch on this server.</p>
+      </div>
+    )
+
+  if (!person)
+    return (
+      <div className="flex items-center gap-8" aria-busy="true">
+        <Skeleton className="size-40 rounded-full" />
+        <Skeleton className="h-12 w-72" />
+      </div>
+    )
+
+  return (
+    <article className="flex flex-col gap-12">
+      <header className="flex flex-wrap items-center gap-8">
+        <span className="relative grid size-40 flex-none place-items-center overflow-hidden rounded-full bg-surface-raised text-5xl font-semibold text-muted-foreground shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]">
+          {person.photo_url ? <ServerImg server={server} src={`${person.photo_url}?width=320`} alt={person.name} className="absolute inset-0 size-full object-cover" /> : initial(person.name)}
+        </span>
+        <div>
+          <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{person.name}</h1>
+          <p className="mt-3 text-muted-foreground">In {plural(person.credits.length, 'title')} on this server</p>
+        </div>
+      </header>
+
+      {groups.map((group) => (
+        <section key={group.title} aria-labelledby={`group-${group.title}`}>
+          <h2 id={`group-${group.title}`} className="mb-6 text-2xl font-semibold tracking-tight">
+            {group.title}
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
+            {group.credits.map((credit) => (
+              <div key={credit.item.id} className="flex flex-col gap-1">
+                <PosterTile item={credit.item} server={server} />
+                <p className="truncate text-sm text-muted-foreground">{credit.roles.map(roleLabel).join(' · ')}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      ))}
+    </article>
+  )
+}

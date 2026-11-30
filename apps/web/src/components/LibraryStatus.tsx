@@ -1,0 +1,67 @@
+import { plural, timeAgo } from '@lithium/core'
+import { useEvents } from '@/lib/events'
+import { type Library, libraryRef, useLibraries } from '@/lib/libraries'
+import { createStore } from '@/lib/store'
+import { cn } from '@/lib/utils'
+
+/** Files left to move while a library is being organized, from the server's events (shared by all cards). */
+const organizing = createStore<Record<string, number>>({})
+
+/** One plain sentence about how a library is doing. */
+export default function LibraryStatus({ library }: { library: Library }) {
+  const ref = libraryRef(library)
+  const { progress } = useLibraries()
+  const counts = progress[ref]
+  const left = organizing.use()[ref]
+  useEvents((event) => {
+    if (event.server !== library.server || event.data?.library_id !== library.id) return
+    if (event.type === 'organize.progress') organizing.set((o) => ({ ...o, [ref]: event.data.remaining as number }))
+    if (event.type === 'organize.finished') organizing.set(({ [ref]: _done, ...rest }) => rest)
+  })
+  const percent = counts && counts.found ? (counts.processed / counts.found) * 100 : null
+
+  const status = ((): { tone: string; text: string } => {
+    if (library.scanning) {
+      const c = counts
+      if (!c) return { tone: 'text-info', text: 'Looking through your folders…' }
+      if (c.processed >= c.found) return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · finishing up…` }
+      return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · added ${c.processed.toLocaleString('en-US')} so far` }
+    }
+    if (left !== undefined) return { tone: 'text-info', text: `Organizing · ${plural(left, 'file')} left` }
+    if (library.last_scan_error) return { tone: 'text-danger', text: 'A folder can’t be reached. Its items are kept.' }
+    if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
+    if (library.stats.artwork_moving > 0) return { tone: 'text-info', text: `Moving artwork · ${library.stats.artwork_moving.toLocaleString('en-US')} left` }
+    if (library.stats.metadata_refreshing > 0) return { tone: 'text-info', text: `Refreshing info · ${library.stats.metadata_refreshing.toLocaleString('en-US')} left` }
+    if (library.stats.item_count === 0) return { tone: 'text-muted-foreground', text: 'No media found in its folders yet.' }
+    if (library.stats.metadata_pending > 0)
+      return {
+        tone: 'text-warning',
+        text:
+          library.kind === 'movies'
+            ? `${plural(library.stats.metadata_pending, 'movie')} waiting for posters`
+            : `Finding artwork for ${plural(library.stats.metadata_pending, 'item')}`,
+      }
+    return { tone: 'text-success', text: `Up to date · scanned ${timeAgo(library.last_scan_at)}` }
+  })()
+
+  return (
+    <div className="flex flex-col gap-2">
+      {/* React hoists and dedupes this stylesheet; the indeterminate bar below needs it. */}
+      <style href="library-status-slide" precedence="default">
+        {'@keyframes slide { from { transform: translateX(-100%) } to { transform: translateX(300%) } }'}
+      </style>
+      <p className={cn('text-sm', status.tone)} role="status">
+        {status.text}
+      </p>
+      {library.scanning && (
+        <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" aria-hidden="true">
+          {percent !== null ? (
+            <div className="h-full rounded-full bg-info transition-[width] duration-200" style={{ width: `${percent}%` }} />
+          ) : (
+            <div className="h-full w-1/3 animate-[slide_1.4s_ease-in-out_infinite] rounded-full bg-info" />
+          )}
+        </div>
+      )}
+    </div>
+  )
+}

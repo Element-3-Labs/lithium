@@ -6,7 +6,7 @@ import { useSession } from '@/lib/session'
 import { space } from '@/theme'
 
 export default function SignIn() {
-  const { server, serverName, signIn, forgetServer } = useSession()
+  const { server, signIn, forgetServer } = useSession()
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -28,7 +28,8 @@ export default function SignIn() {
 
   return (
     <Screen style={{ justifyContent: 'center', maxWidth: 720 }}>
-      <Title>Sign in to {serverName ?? 'Lithium'}</Title>
+      <Title>Sign in to Lithium</Title>
+      <Body muted>Use the account the owner made for you.</Body>
       <View style={{ gap: space.md }}>
         <Field label="Username" value={username} onChangeText={setUsername} autoFocus textContentType="username" />
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry textContentType="password" onSubmitEditing={submit} />

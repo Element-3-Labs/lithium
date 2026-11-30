@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { FlatList, Text, useWindowDimensions, View } from 'react-native'
 import { Poster } from '@/components/Poster'
 import { ErrorText, Loading } from '@/components/ui'
-import { unwrap } from '@/lib/api'
+import { unwrap } from '@lithium/core'
 import { useSession } from '@/lib/session'
 import { colors, posterWidth, space, type } from '@/theme'
 

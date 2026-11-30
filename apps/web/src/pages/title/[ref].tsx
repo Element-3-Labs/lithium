@@ -1,0 +1,645 @@
+import type { Schemas } from '@lithium/api-client'
+import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
+import { Check, Ellipsis, Play, RotateCcw } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router'
+import { toast } from 'sonner'
+import CastRow from '@/components/CastRow'
+import FocusBackdrop from '@/components/FocusBackdrop'
+import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
+import MediaPlayer from '@/components/MediaPlayer'
+import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
+import PosterTile from '@/components/PosterTile'
+import ScoreChips from '@/components/ScoreChips'
+import SourcePicker from '@/components/SourcePicker'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useArtworkTheme } from '@/hooks/useArtworkTheme'
+import { useHeroDetail } from '@/hooks/useHeroPoster'
+import { useEvents } from '@/lib/events'
+import { useTitle } from '@/lib/head'
+import { ServerImg } from '@/lib/image'
+import { Link } from '@/lib/nav'
+import { api, isAdminOf, servers, useServers } from '@/lib/servers'
+import { useAdvanced } from '@/lib/session'
+import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
+import { cn } from '@/lib/utils'
+
+type Item = Schemas['Item']
+type ItemDetail = Schemas['ItemDetail']
+
+// One page instance per title, so moving between titles (show → season) transitions too.
+export const keyByFullPath = true
+
+/** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
+const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
+
+const PROVIDER: Record<string, string> = { movie: 'TMDB', show: 'TVmaze', artist: 'MusicBrainz', album: 'MusicBrainz' }
+const PROVIDER_ID: Record<string, string> = { movie: 'TMDB id', show: 'TVmaze id', artist: 'MusicBrainz id', album: 'MusicBrainz id' }
+const CHILD_NOUN: Record<string, string> = { show: 'season', season: 'episode', artist: 'album', album: 'track' }
+const CHILDREN_HEADING: Record<string, string> = { show: 'Seasons', season: 'Episodes', artist: 'Albums', album: 'Tracks' }
+
+function pickEpisode(episodes: MergedChild[]) {
+  return episodes.find((e) => latest(e.sources)) ?? episodes.find((e) => !watchedAnywhere(e.sources)) ?? episodes[0] ?? null
+}
+
+/** The children of every source, merged by number; a server that fails is left out. */
+async function childrenOf(sources: Source[]): Promise<MergedChild[]> {
+  const lists = await Promise.all(
+    sources.map(async ({ server, item }) => ({
+      server,
+      items: await unwrap(api(server).GET('/api/v1/items/{id}/children', { params: { path: { id: item.id } } })).catch((): Item[] => []),
+    })),
+  )
+  return mergeChildren(lists)
+}
+
+/**
+ * The copies of a title on every signed-in server, in server order: the item of an `s-` reference,
+ * else the items carrying the provider id, then their season and episode by number.
+ */
+async function resolve(ref: string): Promise<Source[]> {
+  const parsed = parseRef(ref)
+  if (!parsed) return []
+  if (parsed.by === 'server') {
+    try {
+      return [{ server: parsed.server, item: await unwrap(api(parsed.server).GET('/api/v1/items/{id}', { params: { path: { id: parsed.id } } })) }]
+    } catch (e) {
+      if ((e as ApiError).status === 404) return []
+      throw e
+    }
+  }
+  const keys = servers.get().filter((s) => s.user).map((s) => s.key)
+  const found = await Promise.all(
+    keys.map((server) =>
+      unwrap(api(server).GET('/api/v1/items/lookup', { params: { query: { [parsed.provider]: parsed.id } } })).then(
+        (items) => items.map((item): Source => ({ server, item })),
+        (): Source[] => [],
+      ),
+    ),
+  )
+  // shortcut: TMDB numbers movies and shows separately, so one id can name both; the first top-level
+  // kind wins. Carrying the kind in the reference would settle it.
+  const kind = (found.flat().find((s) => TOP_LEVEL.includes(s.item.kind)) ?? found.flat()[0])?.item.kind
+  let sources = found.flat().filter((s) => s.item.kind === kind)
+  if (parsed.season !== undefined) sources = (await childrenOf(sources)).find((c) => c.index === parsed.season)?.sources ?? []
+  if (parsed.episode !== undefined) sources = (await childrenOf(sources)).find((c) => c.index === parsed.episode)?.sources ?? []
+  return sources
+}
+
+/** An episode's place in its show: the merged season, and the episode after it (the next season's first after a finale). */
+type Series = { show: string; season: number | null; episodes: MergedChild[]; next: MergedChild | null; nextSeason: number | null }
+
+async function seriesOf(from: string, episode: ItemDetail): Promise<Series | null> {
+  const get = (id: number) => unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id } } }))
+  if (episode.kind !== 'episode' || episode.parent_id == null) return null
+  const season = await get(episode.parent_id)
+  if (season.parent_id == null) return null
+  const show = await get(season.parent_id)
+  const ref = providerRef(show)
+  const shows = (ref ? await resolve(ref) : []).filter((s) => s.item.kind === 'show')
+  const seasons = await childrenOf(shows.length ? shows : [{ server: from, item: show }])
+  const at = seasons.findIndex((s) => s.index === season.index_number)
+  const episodes = await childrenOf(at >= 0 ? seasons[at]!.sources : [{ server: from, item: season }])
+  let next = episodes[episodes.findIndex((e) => e.index === episode.index_number) + 1] ?? null
+  let nextSeason = season.index_number ?? null
+  if (!next && at >= 0) {
+    // After a finale: the next season's first episode (specials, season 0, aren't next).
+    const following = seasons.slice(at + 1).find((s) => (s.index ?? 0) > 0)
+    if (following) {
+      next = (await childrenOf(following.sources))[0] ?? null
+      nextSeason = following.index
+    }
+  }
+  return { show: show.title, season: season.index_number ?? null, episodes, next, nextSeason }
+}
+
+export default function Page() {
+  const ref = useParams().ref ?? ''
+  const parsed = parseRef(ref)
+  const [advanced] = useAdvanced()
+  const signedIn = useServers()
+  const heroNamed = useHeroDetail(ref)
+  /** Episode thumbnails by reference, so opening a row moves its picture. */
+  const thumbs = useRef<Record<string, HeroThumbHandle | null>>({})
+  /** This title on every server that has it; details come from the first. */
+  const [sources, setSources] = useState<Source[]>([])
+  const [item, setItem] = useState<ItemDetail | null>(null)
+  const [children, setChildren] = useState<MergedChild[]>([])
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId: number; server: string; series?: Series | null } | null>(null)
+  /** Several copies to choose from before playing. */
+  const [choosing, setChoosing] = useState<{ sources: Source[]; fromStart: boolean } | null>(null)
+  const [notFound, setNotFound] = useState(false)
+  const [matchId, setMatchId] = useState('')
+  const [rating, setRating] = useState({ content_rating: '', min_age: '' })
+  const [matchOpen, setMatchOpen] = useState(false)
+  const [ratingOpen, setRatingOpen] = useState(false)
+  /** For shows and seasons: the episode to play next (in progress, else first unwatched, else first). */
+  const [nextUp, setNextUp] = useState<MergedChild | null>(null)
+  const [seasonOf, setSeasonOf] = useState<number | null>(null)
+  const server = sources[0]?.server ?? ''
+  const id = item?.id ?? 0
+  /** Item management acts on the first copy: only its server's admins see it. */
+  const isAdmin = isAdminOf(signedIn.find((s) => s.key === server))
+  const watched = watchedAnywhere(sources)
+  const resumable = latest(sources)
+
+  useTitle(`${item?.title ?? 'Item'} · Lithium`)
+  useArtworkTheme(item?.colors)
+
+  const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
+  const ratable = !!item && ['movie', 'show'].includes(item.kind)
+  const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind)
+  const facts = item
+    ? [
+        item.year,
+        formatRuntime(item.runtime),
+        ...item.studios.slice(0, 1),
+        item.kind === 'episode' && item.index_number != null ? `Episode ${item.index_number}` : null,
+        item.air_date && item.kind === 'episode' ? new Date(item.air_date).toLocaleDateString('en-US', { dateStyle: 'medium' }) : null,
+        // Merged across servers: a season can have more episodes than its first copy.
+        Math.max(item.child_count, children.length) ? plural(Math.max(item.child_count, children.length), CHILD_NOUN[item.kind] ?? 'item') : null,
+        ...item.genres.slice(0, 3),
+      ].filter(Boolean)
+    : []
+  const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
+  const nextUpLabel = (() => {
+    if (!nextUp) return ''
+    const season = item?.kind === 'season' ? item.index_number : seasonOf
+    const code = season != null && nextUp.index != null ? `S${season} · E${nextUp.index}` : nextUp.title
+    const resume = latest(nextUp.sources)
+    return resume ? `Resume ${code} from ${formatDuration(resume.item.position)}` : `Play ${code}`
+  })()
+  const resumeLabel = resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play'
+
+  async function findNextUp(kind: Item['kind'], kids: MergedChild[]) {
+    setNextUp(null)
+    setSeasonOf(null)
+    if (kind === 'season') setNextUp(pickEpisode(kids))
+    if (kind !== 'show') return
+    const unwatched = (season: MergedChild) => season.sources.some((s) => (s.item.unwatched_count ?? 0) > 0)
+    const season = kids.find((s) => unwatched(s) && (s.index ?? 0) > 0) ?? kids.find((s) => (s.index ?? 0) > 0) ?? kids[0]
+    if (!season) return
+    const episodes = await childrenOf(season.sources)
+    setSeasonOf(season.index)
+    setNextUp(pickEpisode(episodes))
+  }
+
+  async function load() {
+    setNotFound(false)
+    try {
+      const found = await resolve(ref)
+      const first = found[0]
+      if (!first) return setNotFound(true)
+      const loaded = await unwrap(api(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
+      setSources(found)
+      setItem(loaded)
+      const kids = found.some((s) => s.item.child_count) ? await childrenOf(found.filter((s) => s.item.child_count)) : []
+      setChildren(kids)
+      await findNextUp(loaded.kind, kids)
+    } catch (e) {
+      if ((e as ApiError).status === 404) setNotFound(true)
+      else throw e
+    }
+  }
+
+  /** Plays one copy: its first file, from its resume position unless `fromStart`. */
+  async function playSource({ server: from, item: target }: Source, fromStart = false) {
+    setChoosing(null)
+    const detail = await unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
+    const file = detail.files[0]
+    if (!file) return void toast.error('This item has no file to play.')
+    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file.id, server: from })
+    if (detail.kind !== 'episode') return
+    const series = await seriesOf(from, detail).catch(() => null)
+    setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
+  }
+
+  /** Another episode from the player: this server's copy when it has one, else the usual choice. */
+  function playEpisode(child: MergedChild) {
+    const here = child.sources.find((s) => s.server === playing?.server)
+    if (here) void playSource(here)
+    else play(child.sources)
+  }
+
+  /** One copy plays at once; several ask which. */
+  function play(copies: Source[], fromStart = false) {
+    if (copies.length > 1) setChoosing({ sources: copies, fromStart })
+    else if (copies[0]) void playSource(copies[0], fromStart)
+  }
+
+  /** Resumes the copy last played, else plays (asking which copy when there are several). */
+  function resumeOrPlay(copies: Source[]) {
+    const resume = latest(copies)
+    if (resume) void playSource(resume)
+    else play(copies)
+  }
+
+  /** Watched (or not) on every server that has it. */
+  async function setWatched(value: boolean) {
+    await Promise.all(
+      sources.map(({ server: on, item: copy }) => {
+        const path = { params: { path: { id: copy.id } } }
+        return unwrap(value ? api(on).PUT('/api/v1/items/{id}/watched', path) : api(on).DELETE('/api/v1/items/{id}/watched', path))
+      }),
+    )
+    await load()
+  }
+
+  /** Where a season, episode or other child opens: merged by number under a provider reference, else on its server. */
+  function childLink(child: MergedChild): string {
+    const { server: on, item: copy } = child.sources[0]!
+    const base = ref.split('~')[0]!
+    if (parsed?.by === 'provider' && child.index != null) {
+      if (item?.kind === 'show') return childRef(base, child.index)
+      if (item?.kind === 'season' && parsed.season !== undefined) return childRef(base, parsed.season, child.index)
+    }
+    return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${on}-${copy.id}` : titleRef(copy, on)
+  }
+
+  async function refreshMetadata(mode: 'missing' | 'replace') {
+    const { items } = await unwrap(api(server).POST('/api/v1/items/{id}/metadata/refresh', { params: { path: { id }, query: { mode } } }))
+    toast(items ? 'Refreshing info. The page updates when it’s done.' : 'Nothing is missing here.')
+  }
+
+  async function matchTo() {
+    try {
+      setItem(await unwrap(api(server).PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id } }, body: { provider_id: matchId.trim() } })))
+      setMatchId('')
+      setMatchOpen(false)
+      toast.success('Matched.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function saveRating() {
+    try {
+      const body = { content_rating: rating.content_rating.trim(), min_age: rating.min_age === '' ? undefined : Number(rating.min_age) }
+      const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/rating', { params: { path: { id } }, body }))
+      setItem((current) => (current ? { ...current, ...updated } : current))
+      setRating({ content_rating: '', min_age: '' })
+      setRatingOpen(false)
+      toast.success(`Rated ${updated.content_rating} (ages ${updated.min_age}+).`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function resetRating() {
+    const updated = await unwrap(api(server).DELETE('/api/v1/items/{id}/rating', { params: { path: { id } } }))
+    setItem((current) => (current ? { ...current, ...updated } : current))
+    setRatingOpen(false)
+    toast('Using the provider’s rating again. It updates shortly.')
+  }
+
+  useEvents((event) => {
+    if (event.type === 'metadata.updated' && sources.some((s) => s.server === event.server && s.item.library_id === event.data.library_id)) void load()
+  })
+
+  useEffect(() => {
+    void load()
+  }, [])
+
+  // Keyboard and D-pad users land on the page's title.
+  const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
+
+  if (notFound)
+    return (
+      <div className="rounded-xl bg-surface p-10">
+        <h1 className="text-xl font-semibold">This isn’t available</h1>
+        <p className="mt-2 text-muted-foreground">It may have been removed, or it isn’t shared with you.</p>
+      </div>
+    )
+
+  if (!item)
+    return (
+      <div className="grid gap-10 md:grid-cols-[18rem_1fr]">
+        <Skeleton className="aspect-[2/3] rounded-xl" />
+        <Skeleton className="h-40 rounded-xl" />
+      </div>
+    )
+
+  return (
+    <article className="flex flex-col gap-14">
+      <FocusBackdrop item={item} server={server} />
+      <header className="grid gap-10 md:grid-cols-[minmax(12rem,18rem)_1fr] md:items-end">
+        <div
+          className={cn(
+            'overflow-hidden rounded-xl bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]',
+            ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]',
+          )}
+          style={heroNamed ? { viewTransitionName: 'poster' } : undefined}
+        >
+          {item.poster_url && <ServerImg server={server} src={`${item.poster_url}&width=640`} alt={item.title} className="size-full object-cover" />}
+        </div>
+        <div className="flex flex-col gap-5">
+          <h1 ref={heading} tabIndex={-1} className="text-4xl font-semibold tracking-tight text-balance outline-none md:text-5xl">
+            {item.title}
+          </h1>
+          {(facts.length > 0 || item.content_rating) && (
+            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+              {item.content_rating && (
+                <span className="rounded-sm border border-current px-1.5 text-sm leading-6" title={item.min_age != null ? `Ages ${item.min_age} and up` : undefined}>
+                  {item.content_rating}
+                </span>
+              )}
+              {facts.length > 0 && <span>{facts.join(' · ')}</span>}
+            </p>
+          )}
+          <ScoreChips scores={item.scores} />
+          {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
+          {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
+          <div className="flex flex-wrap gap-3 pt-2">
+            {playable ? (
+              <Button size="lg" onClick={() => resumeOrPlay(sources)}>
+                <Play className="fill-current" /> {resumeLabel}
+              </Button>
+            ) : nextUp ? (
+              <Button size="lg" onClick={() => resumeOrPlay(nextUp.sources)}>
+                <Play className="fill-current" /> {nextUpLabel}
+              </Button>
+            ) : null}
+            {playable && resumable && (
+              <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
+                <RotateCcw /> From the start
+              </Button>
+            )}
+            <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
+              <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
+            </Button>
+            {isAdmin && matchable && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="lg" variant="secondary" aria-label="More actions">
+                    <Ellipsis />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="w-60">
+                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
+                  <DropdownMenuItem onSelect={() => void refreshMetadata('missing')}>Fill in missing info</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void refreshMetadata('replace')}>Replace all info</DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setMatchOpen(true)}>Fix match…</DropdownMenuItem>
+                  {ratable && <DropdownMenuItem onSelect={() => setRatingOpen(true)}>Change rating…</DropdownMenuItem>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {children.length > 0 && (
+        <section aria-labelledby="children">
+          <h2 id="children" className="mb-6 text-2xl font-semibold tracking-tight">
+            {childrenHeading}
+          </h2>
+          {item.kind === 'season' || item.kind === 'album' ? (
+            <ol className="flex flex-col gap-2">
+              {children.map((child) => {
+                const link = childLink(child)
+                const { server: on, item: copy } = child.sources[0]!
+                return (
+                  <li key={link}>
+                    <div className="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-surface-raised">
+                      <span className="w-8 text-right text-muted-foreground">{child.index}</span>
+                      {copy.poster_url && item.kind === 'season' && (
+                        <HeroThumb
+                          ref={(thumb) => {
+                            thumbs.current[link] = thumb
+                          }}
+                          id={link}
+                          server={on}
+                          src={`${copy.poster_url}&width=320`}
+                        />
+                      )}
+                      <Link to={`/title/${link}`} className="min-w-0 flex-1" onClick={() => thumbs.current[link]?.claim()}>
+                        <p className="truncate font-medium">{child.title}</p>
+                        {copy.overview && <p className="truncate text-sm text-muted-foreground">{copy.overview}</p>}
+                      </Link>
+                      {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
+                      <Button variant="ghost" size="icon" aria-label={`Play ${child.title}`} onClick={() => resumeOrPlay(child.sources)}>
+                        <Play className="fill-current" />
+                      </Button>
+                    </div>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : (
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
+              {children.map((child) => {
+                const link = childLink(child)
+                return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} />
+              })}
+            </div>
+          )}
+        </section>
+      )}
+
+      <CastRow credits={item.credits} server={server} />
+
+      {advanced && (item.files.length > 0 || (isAdmin && matchable)) && (
+        <section className="flex flex-col gap-6 rounded-xl bg-surface p-8" aria-labelledby="details">
+          <h2 id="details" className="text-lg font-semibold">
+            Details
+          </h2>
+          <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-[10rem_1fr]">
+            {item.files.map((file) => (
+              <Fragment key={file.id}>
+                <dt className="text-muted-foreground">File</dt>
+                <dd className="break-all">
+                  {file.file_name} · {formatBytes(file.size)}
+                </dd>
+              </Fragment>
+            ))}
+            <dt className="text-muted-foreground">Metadata</dt>
+            <dd>{item.metadata_status}</dd>
+            <dt className="text-muted-foreground">Poster</dt>
+            <dd>{item.local_files.poster ? `From your folder: ${item.local_files.poster}` : item.poster_url ? 'Downloaded' : 'None'}</dd>
+            {item.local_files.backdrop && (
+              <>
+                <dt className="text-muted-foreground">Backdrop</dt>
+                <dd>From your folder: {item.local_files.backdrop}</dd>
+              </>
+            )}
+            {item.local_files.nfo && (
+              <>
+                <dt className="text-muted-foreground">Info file</dt>
+                <dd>{item.local_files.nfo} (its info comes first)</dd>
+              </>
+            )}
+            {ratable && (
+              <>
+                <dt className="text-muted-foreground">Rating</dt>
+                <dd>
+                  {item.content_rating
+                    ? `${item.content_rating} · ages ${item.min_age}+ · ${item.rating_source === 'manual' ? 'set by hand' : 'automatic'}`
+                    : 'Unrated (hidden from kids profiles)'}
+                </dd>
+              </>
+            )}
+            {Object.entries(item.external_ids).map(([provider, value]) => (
+              <Fragment key={provider}>
+                <dt className="text-muted-foreground">{provider}</dt>
+                <dd>{value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <Dialog open={matchOpen} onOpenChange={setMatchOpen}>
+        <DialogContent className="p-8 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Fix match</DialogTitle>
+            <DialogDescription>
+              If this shows the wrong {item.kind}, give the id it has at {PROVIDER[item.kind]}. It’s the number (or code) in the address of its page there.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="match-form"
+            className="flex flex-col gap-2 py-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void matchTo()
+            }}
+          >
+            <Label htmlFor="match-id">{PROVIDER_ID[item.kind]}</Label>
+            <Input id="match-id" value={matchId} onChange={(event) => setMatchId(event.target.value)} required className="h-11" />
+          </form>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setMatchOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="match-form">
+              Match
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={ratingOpen} onOpenChange={setRatingOpen}>
+        <DialogContent className="p-8 sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-xl">Change rating</DialogTitle>
+            <DialogDescription>
+              {item.content_rating
+                ? `Now ${item.content_rating}, ages ${item.min_age}+ (${item.rating_source === 'manual' ? 'set by hand' : 'automatic: from your .nfo file or TMDB'}).`
+                : 'Unrated: hidden from kids profiles.'}{' '}
+              A rating set here is never replaced by a refresh.
+            </DialogDescription>
+          </DialogHeader>
+          <form
+            id="rating-form"
+            className="flex flex-wrap items-end gap-3 py-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void saveRating()
+            }}
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="rating">Rating</Label>
+              <Input
+                id="rating"
+                value={rating.content_rating}
+                onChange={(event) => setRating({ ...rating, content_rating: event.target.value })}
+                required
+                maxLength={20}
+                placeholder="PG-13, 12, TV-Y7…"
+                className="h-11 w-44"
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="rating-age">
+                Ages <span className="font-normal text-muted-foreground">(if not standard)</span>
+              </Label>
+              <Input id="rating-age" value={rating.min_age} onChange={(event) => setRating({ ...rating, min_age: event.target.value })} type="number" min="0" max="21" className="h-11 w-28" />
+            </div>
+          </form>
+          <DialogFooter className="sm:justify-between">
+            {item.rating_source === 'manual' ? (
+              <Button variant="ghost" onClick={() => void resetRating()}>
+                Use the provider’s rating
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setRatingOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" form="rating-form">
+                Save rating
+              </Button>
+            </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <SourcePicker sources={choosing?.sources ?? null} onPick={(source) => void playSource(source, choosing?.fromStart)} onClose={() => setChoosing(null)} />
+
+      {playing && (
+        <MediaPlayer
+          // A new episode is a new player (it keeps full screen: the page is what goes full screen).
+          key={`${playing.server}-${playing.item.id}`}
+          item={playing.item}
+          fileId={playing.fileId}
+          server={playing.server}
+          {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
+          onClose={() => {
+            setPlaying(null)
+            void load()
+          }}
+        />
+      )}
+    </article>
+  )
+}
+
+const episodeRef = (child: MergedChild) => String(child.index ?? child.title)
+
+/** What the player shows about the title, and for an episode its season and the next one. */
+function playerContext(item: ItemDetail, server: string, series: Series | null | undefined, playEpisode: (child: MergedChild) => void): { meta: PlayerMeta; episodes?: PlayerEpisodes; next?: PlayerNext } {
+  const copy = (child: MergedChild) => child.sources.find((s) => s.server === server) ?? child.sources[0]!
+  if (item.kind !== 'episode' || !series) {
+    const subtitle = item.kind === 'episode' ? item.title : [item.year, formatRuntime(item.runtime)].filter(Boolean).join(' · ')
+    return { meta: { title: item.title, subtitle: subtitle === item.title ? undefined : subtitle, poster: item.poster_url, overview: item.overview } }
+  }
+  const { next } = series
+  return {
+    meta: { title: series.show, subtitle: `${episodeCode(series.season, item.index_number)} · ${item.title}`, poster: item.poster_url, overview: item.overview },
+    episodes: {
+      items: series.episodes.map((child) => {
+        const { server: on, item: episode } = latest(child.sources) ?? copy(child)
+        return {
+          ref: episodeRef(child),
+          label: episodeCode(series.season, child.index),
+          title: child.title,
+          watched: watchedAnywhere(child.sources),
+          progress: episode.duration ? episode.position / episode.duration : 0,
+          poster: episode.poster_url,
+          server: on,
+        }
+      }),
+      current: String(item.index_number ?? item.title),
+      onPlay: (ref: string) => {
+        const child = series.episodes.find((e) => episodeRef(e) === ref)
+        if (child) playEpisode(child)
+      },
+    },
+    next: next
+      ? {
+          label: episodeCode(series.nextSeason, next.index),
+          title: next.title,
+          poster: copy(next).item.poster_url,
+          server: copy(next).server,
+          play: () => playEpisode(next),
+        }
+      : undefined,
+  }
+}

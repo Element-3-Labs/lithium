@@ -1,0 +1,14 @@
+{
+  "id": "computer.lithium.tv",
+  "version": "0.1.0",
+  "vendor": "Lithium",
+  "type": "web",
+  "main": "index.html",
+  "title": "Lithium",
+  "icon": "icon-80.png",
+  "largeIcon": "icon-130.png",
+  "bgColor": "#141518",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true,
+  "requiredMemory": 250
+}

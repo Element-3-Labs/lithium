@@ -5,7 +5,7 @@ import { Text, View } from 'react-native'
 import { Focusable } from '@/components/Focusable'
 import { PinPad } from '@/components/PinPad'
 import { Body, Button, ErrorText, Loading, Screen, Title } from '@/components/ui'
-import { unwrap } from '@/lib/api'
+import { unwrap } from '@lithium/core'
 import { useSession } from '@/lib/session'
 import { colors, space, type } from '@/theme'
 
@@ -30,7 +30,7 @@ export default function Profiles() {
     } catch (e) {
       setPin('')
       const status = (e as { status?: number }).status
-      setError(status === 401 ? 'That PIN isn’t right.' : status === 429 ? 'Too many wrong tries. Wait a few minutes.' : (e as Error).message)
+      setError(status === 401 ? 'That PIN isn’t right.' : status === 429 ? 'Too many wrong tries. Wait a few minutes and try again.' : (e as Error).message)
     } finally {
       setBusy(false)
     }
@@ -61,7 +61,7 @@ export default function Profiles() {
           </Focusable>
         ))}
       </View>
-      {profiles && !profiles.length && <Body muted>Nobody else can be switched to yet. People appear here once they set a profile PIN.</Body>}
+      {profiles && !profiles.length && <Body muted>Nobody else can be switched to yet. People appear here once they set a profile PIN in Settings.</Body>}
       <Button label={`Back to ${user?.display_name ?? 'Lithium'}`} onPress={() => router.replace('/')} />
     </Screen>
   )

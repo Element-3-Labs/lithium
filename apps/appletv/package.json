@@ -1,19 +1,16 @@
 {
-  "name": "client",
+  "name": "appletv",
   "version": "1.0.0",
   "scripts": {
     "start": "expo start",
-    "web": "expo start --web",
-    "build:web": "expo export --platform web",
-    "android": "expo run:android",
-    "ios": "expo run:ios",
-    "prebuild:tv": "EXPO_TV=1 expo prebuild --clean",
+    "tvos": "expo run:ios",
+    "prebuild": "EXPO_TV=1 expo prebuild --clean --platform ios",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
     "@lithium/api-client": "workspace:*",
-    "@tauri-apps/api": "2.13.0",
+    "@lithium/core": "workspace:*",
     "expo": "~57.0.13",
     "expo-constants": "~57.0.25",
     "expo-linking": "~57.0.14",
@@ -21,14 +18,11 @@
     "expo-secure-store": "~57.0.4",
     "expo-splash-screen": "~57.0.6",
     "expo-status-bar": "~57.0.1",
-    "hls.js": "^1.7.4",
     "react": "19.2.3",
-    "react-dom": "19.2.3",
     "react-native": "npm:react-native-tvos@0.86-stable",
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "~4.26.0",
-    "react-native-video": "^6.20.0",
-    "react-native-web": "~0.21.0"
+    "react-native-video": "^6.20.0"
   },
   "devDependencies": {
     "@react-native-tvos/config-tv": "^0.1.6",

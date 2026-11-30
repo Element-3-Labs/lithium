@@ -1,0 +1,48 @@
+import { Menu } from 'lucide-react'
+import { type ReactNode, useEffect, useState } from 'react'
+import logo from '@/assets/logo.png'
+import AppNav from '@/components/AppNav'
+import NearbyPrompt from '@/components/NearbyPrompt'
+import { Button } from '@/components/ui/button'
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
+import { Toaster } from '@/components/ui/sonner'
+import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
+import { Link } from '@/lib/nav'
+
+export default function DefaultLayout({ children }: { children: ReactNode }) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  useEffect(() => {
+    void refreshLibraries().catch(() => {})
+  }, [])
+  useFollowLibraries()
+
+  return (
+    <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] lg:block">
+        <AppNav />
+      </aside>
+
+      <header className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+        <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+          <SheetTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="Open menu">
+              <Menu />
+            </Button>
+          </SheetTrigger>
+          <SheetContent side="left" className="w-72 bg-surface p-0">
+            <SheetTitle className="sr-only">Menu</SheetTitle>
+            <AppNav onNavigate={() => setMenuOpen(false)} />
+          </SheetContent>
+        </Sheet>
+        <Link to="/" className="flex items-center gap-2 text-lg font-semibold">
+          <img src={logo} alt="" className="size-7" />
+          Lithium
+        </Link>
+      </header>
+
+      <main className="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12">{children}</main>
+      <Toaster richColors position="bottom-right" />
+      <NearbyPrompt />
+    </div>
+  )
+}

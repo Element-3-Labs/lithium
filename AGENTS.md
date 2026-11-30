@@ -4,9 +4,10 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 
 ## Layout
 - `crates/lithium-server` — Rust server (axum, tokio, sqlx/SQLite, librqbit, iroh, FFmpeg).
-- `apps/server-ui` — Nuxt 4 + shadcn-vue + Tailwind v4 web UI, served by the server as static files.
-- `apps/client` — Expo + react-native-tvos (tvOS, Android TV); react-native-web in Tauri 2 (desktop).
-- `packages/*` — shared TS (generated API client, design tokens).
+- `apps/web` — the web UI: React + Vite + shadcn/ui + Tailwind v4. Served by the server as static files, and the base of every platform app.
+- `apps/desktop` (Tauri 2), `apps/android` (Capacitor: Android TV, Google TV, Fire TV), `apps/tizen`, `apps/webos`, `apps/xbox` — thin shells around the web UI.
+- `apps/appletv` — Expo + react-native-tvos: the Apple TV app (no web view on tvOS), mirroring the web UI's TV mode.
+- `packages/*` — shared TS: `core` (logic shared by web and Apple TV), `api-client` (generated), `tokens`.
 - `openspec/` — specs and change proposals.
 
 ## Workflow

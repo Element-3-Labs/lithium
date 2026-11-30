@@ -39,9 +39,10 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter server-ui typecheck
-      - run: pnpm --filter server-ui test
-      - run: pnpm --filter server-ui build
-      - run: pnpm --filter client typecheck
-      - run: pnpm --filter client test
-      - run: pnpm --filter client build:web
+      - run: pnpm --filter @lithium/core typecheck
+      - run: pnpm --filter @lithium/core test
+      - run: pnpm --filter web typecheck
+      - run: pnpm --filter web test
+      - run: pnpm --filter web build
+      - run: pnpm --filter appletv typecheck
+      - run: pnpm --filter appletv test

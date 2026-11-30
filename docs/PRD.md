@@ -387,11 +387,15 @@ pnpm workspaces + Turborepo; Cargo workspace; Biome or ESLint + Prettier for TS;
 ```
 lithium/
 ├── apps/
-│   ├── server-ui/          # Nuxt web UI (served by the server)
-│   └── client/             # Expo RN app (tvOS, Android TV) + Tauri desktop shell
+│   ├── web/                # React web UI (served by the server; base of every app)
+│   ├── desktop/            # Tauri shell (macOS, Windows, Linux) + bundled server
+│   ├── android/            # Capacitor shell (Android TV, Google TV, Fire TV) + ExoPlayer
+│   ├── tizen/ webos/ xbox/ # TV and console shells around the web UI
+│   └── appletv/            # Expo RN tvOS app mirroring the web UI's TV mode
 ├── crates/
 │   └── lithium-server/     # Rust server binary (split into more crates as it grows)
 ├── packages/
+│   ├── core/               # Logic shared by web and Apple TV
 │   ├── api-client/         # Generated TS client from OpenAPI
 │   └── tokens/             # Shared design tokens
 ├── docs/                   # PRD, architecture notes

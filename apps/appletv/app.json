@@ -10,7 +10,6 @@
       [
         "@react-native-tvos/config-tv",
         {
-          "androidTVBanner": "./assets/images/icon-400x240.png",
           "appleTVImages": {
             "icon": "./assets/images/icon-1280x768.png",
             "iconSmall": "./assets/images/icon-400x240.png",
@@ -27,10 +26,6 @@
       "react-native-video",
       "expo-status-bar"
     ],
-    "android": {
-      "package": "computer.lithium.client",
-      "usesCleartextTraffic": true
-    },
     "ios": {
       "bundleIdentifier": "computer.lithium.client",
       "infoPlist": {
@@ -39,11 +34,6 @@
           "NSAllowsLocalNetworking": true
         }
       }
-    },
-    "web": {
-      "bundler": "metro",
-      "output": "single",
-      "favicon": "./assets/images/icon-760x760.png"
     },
     "experiments": {
       "typedRoutes": false

@@ -1,0 +1,274 @@
+import type { Schemas } from '@lithium/api-client'
+import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
+import { Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
+import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import MediaPlayer from '@/components/MediaPlayer'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/connection'
+import { useEvents } from '@/lib/events'
+import { useTitle } from '@/lib/head'
+import { Link } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
+import { cn } from '@/lib/utils'
+
+const stateLabel: Record<string, string> = {
+  queued: 'Looking for peers',
+  downloading: 'Downloading',
+  seeding: 'Seeding',
+  paused: 'Paused',
+  completed: 'Done',
+  failed: 'Failed',
+}
+
+/** "TV Shows · Firefly" for a download that has a destination. */
+const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
+
+export default function Downloads() {
+  const key = useServerKey()
+  useTitle('Downloads · Lithium')
+  const [view, setView] = useState<Schemas['Downloads'] | null>(null)
+  const [magnet, setMagnet] = useState('')
+  const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
+  const [deleteFiles, setDeleteFiles] = useState(false)
+  /** The download whose library is being chosen. */
+  const [placing, setPlacing] = useState<Schemas['Download'] | null>(null)
+  /** What's playing, and the videos to pick from when a download has several. */
+  const [playing, setPlaying] = useState<{ id: number; title: string; file: number } | null>(null)
+  const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
+
+  async function load() {
+    setView(await unwrap(api().GET('/api/v1/downloads')))
+  }
+  useEffect(() => {
+    void load()
+  }, [])
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEvents((event) => {
+    if (event.server !== key || !event.type.startsWith('download.')) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void load(), 300)
+  })
+
+  async function add(e: FormEvent) {
+    e.preventDefault()
+    try {
+      const added = await unwrap(api().POST('/api/v1/downloads', { body: { link: magnet.trim() } }))
+      setMagnet('')
+      toast.success('Added. It starts as soon as peers are found.')
+      await load()
+      setPlacing(added)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function place(chosen: Schemas['Destination'] | null) {
+    const download = placing
+    setPlacing(null)
+    if (!download || !chosen) return
+    try {
+      const updated = await unwrap(api().PUT('/api/v1/downloads/{id}/destination', { params: { path: { id: download.id } }, body: chosen }))
+      toast.success(updated.completed_at ? `Adding to ${updated.library_name}.` : `It goes to ${updated.library_name} when it finishes.`)
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function act(download: Schemas['Download'], action: 'pause' | 'resume') {
+    const path = { params: { path: { id: download.id } } }
+    await unwrap(action === 'pause' ? api().POST('/api/v1/downloads/{id}/pause', path) : api().POST('/api/v1/downloads/{id}/resume', path))
+    await load()
+  }
+
+  async function play(download: Schemas['Download']) {
+    try {
+      const files = await unwrap(api().GET('/api/v1/downloads/{id}/files', { params: { path: { id: download.id } } }))
+      const videos = files.filter((f) => f.video)
+      if (!videos.length) return toast.error('This download has no video to play.')
+      if (videos.length === 1) return start(download, videos[0]!)
+      setChoosing({ download, videos: videos.sort((a, b) => a.name.localeCompare(b.name)) })
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  function start(download: Schemas['Download'], file: Schemas['TorrentFile']) {
+    setChoosing(null)
+    setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index })
+  }
+
+  async function retryImport(download: Schemas['Download']) {
+    await unwrap(api().POST('/api/v1/downloads/{id}/import', { params: { path: { id: download.id } } }))
+    toast.success('Trying again.')
+  }
+
+  async function remove() {
+    const download = removing
+    if (!download) return
+    await unwrap(api().DELETE('/api/v1/downloads/{id}', { params: { path: { id: download.id }, query: { delete_files: deleteFiles } } }))
+    toast.success(deleteFiles ? 'Removed, with its files.' : 'Removed. Its files are kept.')
+    setDeleteFiles(false)
+    await load()
+  }
+
+  return (
+    <div className="flex flex-col gap-10">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="text-2xl font-semibold tracking-tight">Downloads</h2>
+          <p className="mt-2 text-muted-foreground">What the built-in torrent client is fetching and sharing.</p>
+        </div>
+        <Link to={serverPath(key, '/settings/downloads')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+          Download settings
+        </Link>
+      </header>
+
+      {view?.engine_error && (
+        <p className="rounded-lg border border-danger/60 bg-surface px-5 py-4 text-danger" role="alert">
+          {view.engine_error}
+        </p>
+      )}
+
+      <form className="flex flex-wrap gap-3" onSubmit={(e) => void add(e)}>
+        <Input value={magnet} onChange={(e) => setMagnet(e.target.value)} required aria-label="Magnet link or .torrent URL" placeholder="Paste a magnet link or .torrent URL" spellCheck={false} className="h-11 min-w-0 flex-1" />
+        <Button type="submit" className="h-11">
+          Add
+        </Button>
+      </form>
+
+      {!view ? (
+        <div className="flex flex-col gap-3">
+          {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
+        </div>
+      ) : !view.downloads.length ? (
+        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, or paste a magnet link above.</p>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {view.downloads.map((d) => (
+            <li key={d.id} className="flex flex-col gap-3 rounded-xl bg-surface px-6 py-5">
+              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium break-all">{d.release_title ?? d.name}</p>
+                  <p className={cn('text-sm', d.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+                    {stateLabel[d.state] ?? d.state}
+                    {d.state === 'failed' && d.error && ` · ${d.error}`}
+                    {!!d.size && ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`}
+                    {d.state === 'downloading' && formatSpeed(d.download_speed) && ` · ${formatSpeed(d.download_speed)} · ${formatEta(d.eta_seconds)}`}
+                    {['seeding', 'completed'].includes(d.state) && ` · shared ${d.ratio.toFixed(2)}×`}
+                  </p>
+                </div>
+                {d.state !== 'failed' && d.state !== 'queued' && (
+                  <Button variant="ghost" size="icon" aria-label={`Play ${d.name}`} onClick={() => void play(d)}>
+                    <TvMinimalPlay />
+                  </Button>
+                )}
+                {['downloading', 'seeding', 'queued'].includes(d.state) ? (
+                  <Button variant="ghost" size="icon" aria-label={`Pause ${d.name}`} onClick={() => void act(d, 'pause')}>
+                    <Pause />
+                  </Button>
+                ) : ['paused', 'completed'].includes(d.state) ? (
+                  <Button variant="ghost" size="icon" aria-label={`Resume ${d.name}`} onClick={() => void act(d, 'resume')}>
+                    <Play />
+                  </Button>
+                ) : null}
+                <Button variant="ghost" size="icon" aria-label={`Remove ${d.name}`} onClick={() => setRemoving(d)}>
+                  <Trash2 />
+                </Button>
+              </div>
+              {d.import_error ? (
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-danger" role="alert">
+                  Not added to {d.library_name ?? 'your library'}: {d.import_error}
+                  <Button variant="secondary" size="sm" onClick={() => void retryImport(d)}>
+                    Try again
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setPlacing(d)}>
+                    Change library…
+                  </Button>
+                </p>
+              ) : d.imported_at ? (
+                <p className="text-sm text-success">Added to {destination(d) || 'your library'}</p>
+              ) : d.wanted_id ? (
+                <p className="text-sm text-muted-foreground">
+                  {d.completed_at ? 'Adding to' : 'Goes to'} {destination(d)}
+                  {!d.completed_at && (
+                    <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setPlacing(d)}>
+                      Change
+                    </Button>
+                  )}
+                </p>
+              ) : (
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  Not added to a library
+                  <Button variant="secondary" size="sm" onClick={() => setPlacing(d)}>
+                    Choose library…
+                  </Button>
+                </p>
+              )}
+              <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
+                <div className={cn('h-full rounded-full transition-[width] duration-500', d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info')} style={{ width: `${d.progress * 100}%` }} />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Dialog open={!!choosing} onOpenChange={(v) => !v && setChoosing(null)}>
+        <DialogContent className="max-h-[80dvh] overflow-y-auto p-8 sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Which one?</DialogTitle>
+            <DialogDescription>{choosing?.download.name}</DialogDescription>
+          </DialogHeader>
+          <ul className="flex flex-col gap-1">
+            {choosing?.videos.map((f) => (
+              <li key={f.index}>
+                <button type="button" className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-raised focus-visible:bg-surface-raised" onClick={() => start(choosing.download, f)}>
+                  <span className="min-w-0 break-all">{f.name.split('/').pop()}</span>
+                  <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+
+      <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
+
+      {playing && <MediaPlayer download={playing} onClose={() => setPlaying(null)} />}
+
+      <AlertDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {removing?.name}?</AlertDialogTitle>
+            <AlertDialogDescription>It stops downloading and sharing.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <label className="flex cursor-pointer items-center gap-3 text-sm">
+            <input type="checkbox" checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} className="size-4 accent-[var(--primary)]" /> Also delete the downloaded files
+          </label>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void remove()}>
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

@@ -1,0 +1,90 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { type ServerEvent, useEvents } from './events'
+import { api, servers } from './servers'
+import { createStore } from './store'
+
+/** A library, with the key of the server it lives on. */
+export type Library = Schemas['Library'] & { server: string }
+
+/** `server:id`, unique across servers. */
+export const libraryRef = (library: { server: string; id: number }) => `${library.server}:${library.id}`
+
+/** Libraries the person can see on every signed-in server, shared across pages and kept live by events. */
+export const libraries = {
+  list: createStore<Library[]>([]),
+  loaded: createStore(false),
+  /** Live scan counts per `server:id`, from `library.scan` progress events. */
+  progress: createStore<Record<string, { found: number; processed: number }>>({}),
+}
+
+/** Reloads the libraries of one server (or all). A server that can't answer keeps its last list. */
+export async function refreshLibraries(only?: string) {
+  const targets = servers.get().filter((s) => s.user && (!only || s.key === only))
+  const fetched = await Promise.all(
+    targets.map(async (server) => {
+      try {
+        const list = await unwrap(api(server.key).GET('/api/v1/libraries'))
+        return [server.key, list.map((library) => ({ ...library, server: server.key }))] as const
+      } catch {
+        return [server.key, null] as const
+      }
+    }),
+  )
+  const signedIn = new Set(servers.get().filter((s) => s.user).map((s) => s.key))
+  libraries.list.set((current) => {
+    const next = current.filter((l) => signedIn.has(l.server))
+    let merged = next
+    for (const [key, list] of fetched) if (list) merged = [...merged.filter((l) => l.server !== key), ...list]
+    // Servers in device order, then libraries in each server's order.
+    const order = servers.get().map((s) => s.key)
+    return merged.sort((a, b) => order.indexOf(a.server) - order.indexOf(b.server))
+  })
+  libraries.loaded.set(true)
+}
+
+function patch(server: string, id: number, change: (library: Library) => Library) {
+  libraries.list.set((list) => list.map((library) => (library.server === server && library.id === id ? change(library) : library)))
+}
+
+const timers = new Map<string, ReturnType<typeof setTimeout>>()
+
+/** Applies one server event to the shared list; refreshes that server (debounced) when something finished. */
+export function applyLibraryEvent(event: ServerEvent) {
+  if (!['library.scan', 'metadata.updated', 'metadata.progress', 'artwork.progress'].includes(event.type)) return
+  const id = event.data.library_id as number
+  const ref = `${event.server}:${id}`
+  if (event.type === 'artwork.progress') {
+    patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, artwork_moving: event.data.remaining as number } }))
+    if (event.data.remaining) return
+  }
+  if (event.type === 'metadata.progress') {
+    // Live count; the card refreshes when the refresh is done.
+    patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, metadata_refreshing: event.data.remaining as number } }))
+    if (event.data.remaining) return
+  }
+  if (event.type === 'library.scan') {
+    if (event.data.state === 'started' || event.data.state === 'progress') patch(event.server, id, (l) => ({ ...l, scanning: true }))
+    if (event.data.state === 'progress') {
+      libraries.progress.set((p) => ({ ...p, [ref]: { found: event.data.found as number, processed: event.data.processed as number } }))
+      return // counts update live; the card refreshes when the scan finishes
+    }
+    if (event.data.state === 'finished' || event.data.state === 'failed') {
+      libraries.progress.set(({ [ref]: _done, ...rest }) => rest)
+    }
+  }
+  clearTimeout(timers.get(event.server))
+  timers.set(
+    event.server,
+    setTimeout(() => void refreshLibraries(event.server).catch(() => {}), 500),
+  )
+}
+
+/** Keeps the shared list live while the calling component is mounted. */
+export function useFollowLibraries() {
+  useEvents(applyLibraryEvent)
+}
+
+export function useLibraries() {
+  return { libraries: libraries.list.use(), loaded: libraries.loaded.use(), progress: libraries.progress.use() }
+}

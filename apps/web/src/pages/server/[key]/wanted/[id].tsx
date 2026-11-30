@@ -1,0 +1,276 @@
+import type { Schemas } from '@lithium/api-client'
+import { episodeCode, plural, providerImage, unwrap } from '@lithium/core'
+import { ChevronLeft, Search, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useParams } from 'react-router'
+import { toast } from 'sonner'
+import ReleaseList from '@/components/ReleaseList'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/connection'
+import { useEvents } from '@/lib/events'
+import { useTitle } from '@/lib/head'
+import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/lib/libraries'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
+import { Link, useNav } from '@/lib/nav'
+import { cn } from '@/lib/utils'
+import { WANTED_STATUS } from '@/lib/wanted'
+
+function formatDate(date: string) {
+  return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+export default function WantedEntry() {
+  const id = Number(useParams().id)
+  const navigate = useNav()
+  const [entry, setEntry] = useState<Schemas['WantedEntry'] | null>(null)
+  const [profiles, setProfiles] = useState<Schemas['QualityProfile'][]>([])
+  const [ladder, setLadder] = useState<Schemas['QualityLevel'][]>([])
+  const key = useServerKey()
+  const libraries = useLibraries().libraries.filter((l) => l.server === key)
+  /** Which manual search is open: "movie", "s1" (season packs) or "s1e2". */
+  const [releasesFor, setReleasesFor] = useState<string | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const today = new Date().toISOString().slice(0, 10)
+
+  useTitle(`${entry?.title ?? 'Wanted'} · Lithium`)
+
+  async function load() {
+    setEntry(await unwrap(api().GET('/api/v1/wanted/{id}', { params: { path: { id } } })))
+  }
+  useEffect(() => {
+    void (async () => {
+      const [p, l] = await Promise.all([
+        unwrap(api().GET('/api/v1/quality-profiles')),
+        unwrap(api().GET('/api/v1/qualities')),
+        load(),
+        librariesStore.loaded.get() ? null : refreshLibraries(key),
+      ])
+      setProfiles(p)
+      setLadder(l)
+    })()
+  }, [])
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  useEvents((event) => {
+    if (event.server !== key) return
+    if (!(event.type === 'wanted.changed' && event.data.id === id) && !event.type.startsWith('download.')) return
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => void load(), 500)
+  })
+
+  const library = libraries.find((l) => l.id === entry?.library_id)
+  const fittingLibraries = libraries.filter((l) => l.kind === (entry?.kind === 'movie' ? 'movies' : 'shows'))
+  async function moveTo(libraryId: number) {
+    const updated = await update({ library_id: libraryId })
+    if (updated?.library_id === libraryId) toast.success(`New downloads go to ${libraries.find((l) => l.id === libraryId)?.name}. Files already there stay.`)
+  }
+  const libraryProfile = profiles.find((p) => p.id === library?.quality_profile_id)
+  const qualityLabel = (q: string | null | undefined) => (q && q !== 'unknown' ? (ladder.find((l) => l.id === q)?.label ?? q) : '')
+  const by = new Map<number, Schemas['TargetStatus'][]>()
+  for (const e of entry?.episodes ?? []) by.set(e.season ?? 0, [...(by.get(e.season ?? 0) ?? []), e])
+  const seasons = [...by.entries()].sort(([a], [b]) => (a === 0 ? 1 : b === 0 ? -1 : a - b))
+  function episodeStatus(e: Schemas['TargetStatus']) {
+    if (e.status === 'missing' && !e.monitored) return { label: 'Not wanted', tone: 'text-muted-foreground' }
+    if (e.status === 'missing' && (!e.air_date || e.air_date > today)) return { label: e.air_date ? `Airs ${formatDate(e.air_date)}` : 'Not aired yet', tone: 'text-muted-foreground' }
+    return WANTED_STATUS[e.status]
+  }
+
+  /** Saves a change; returns the updated entry, or null after showing the error. */
+  async function update(body: Schemas['UpdateWanted']) {
+    try {
+      const updated = await unwrap(api().PATCH('/api/v1/wanted/{id}', { params: { path: { id } }, body }))
+      setEntry(updated)
+      return updated
+    } catch (e) {
+      toast.error((e as Error).message)
+      return null
+    }
+  }
+  async function searchNow() {
+    await unwrap(api().POST('/api/v1/wanted/{id}/search', { params: { path: { id } } }))
+    toast.success('Searching your indexers. A download starts if a release fits.')
+  }
+  async function remove() {
+    await unwrap(api().DELETE('/api/v1/wanted/{id}', { params: { path: { id } } }))
+    toast.success(`${entry?.title} is no longer wanted. Files and downloads were kept.`)
+    await navigate({ pathname: serverPath(key, '/wanted'), search: entry ? `?kind=${entry.kind}` : '' })
+  }
+  function toggleReleases(key: string) {
+    setReleasesFor((current) => (current === key ? null : key))
+  }
+
+  const selectClass = 'h-10 rounded-md border bg-transparent px-3 text-base md:text-sm'
+
+  return (
+    <div className="flex flex-col gap-10">
+      <Link to={{ pathname: serverPath(key, '/wanted'), search: entry ? `?kind=${entry.kind}` : '' }} className="flex items-center gap-1 self-start text-sm text-muted-foreground hover:text-foreground">
+        <ChevronLeft className="size-4" /> Wanted
+      </Link>
+
+      {!entry ? (
+        <div className="flex gap-8">
+          <Skeleton className="aspect-[2/3] w-44 rounded-lg" />
+          <Skeleton className="h-24 flex-1 rounded-lg" />
+        </div>
+      ) : (
+        <>
+          <header className="flex flex-col gap-8 sm:flex-row">
+            {entry.poster_url && <img src={providerImage(entry.poster_url)} alt={entry.title} referrerPolicy="no-referrer" className="aspect-[2/3] w-44 shrink-0 rounded-lg object-cover shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]" />}
+            <div className="flex min-w-0 flex-1 flex-col gap-6">
+              <div>
+                <h2 className="text-2xl font-semibold tracking-tight">
+                  {entry.title} {!!entry.year && <span className="font-normal text-muted-foreground">{entry.year}</span>}
+                </h2>
+                <p className={cn('mt-2', WANTED_STATUS[entry.status].tone)}>
+                  {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
+                  {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-x-8 gap-y-4">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="wanted-library">Library</Label>
+                  <select id="wanted-library" value={entry.library_id} className={selectClass} onChange={(e) => void moveTo(Number(e.target.value))}>
+                    {fittingLibraries.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="wanted-monitor">{entry.kind === 'show' ? 'Episodes to get' : 'Get it'}</Label>
+                  <select id="wanted-monitor" value={entry.monitor} className={selectClass} onChange={(e) => void update({ monitor: e.target.value as Schemas['UpdateWanted']['monitor'] })}>
+                    {entry.kind === 'show' ? (
+                      <>
+                        <option value="all">All episodes</option>
+                        <option value="future">Only new episodes</option>
+                        <option value="none">None</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="all">Yes, and upgrade it</option>
+                        <option value="none">Not now</option>
+                      </>
+                    )}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="wanted-profile">Quality</Label>
+                  <select id="wanted-profile" value={entry.quality_profile_id ?? ''} className={selectClass} onChange={(e) => void update({ quality_profile_id: e.target.value ? Number(e.target.value) : null })}>
+                    <option value="">Library default{libraryProfile ? ` (${libraryProfile.name})` : ''}</option>
+                    {profiles.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button disabled={entry.monitor === 'none'} onClick={() => void searchNow()}>
+                  <Search /> Search now
+                </Button>
+                {entry.kind === 'movie' && (
+                  <Button variant="secondary" aria-expanded={releasesFor === 'movie'} onClick={() => toggleReleases('movie')}>
+                    Choose a release
+                  </Button>
+                )}
+                <Button variant="ghost" className="text-danger hover:text-danger" onClick={() => setRemoving(true)}>
+                  <Trash2 /> Remove from wanted
+                </Button>
+              </div>
+            </div>
+          </header>
+
+          {releasesFor === 'movie' && (
+            <section aria-label="Releases" className="rounded-xl bg-surface p-6">
+              <ReleaseList wantedId={entry.id} onGrabbed={() => void load()} />
+            </section>
+          )}
+
+          {seasons.map(([season, episodes]) => (
+            <section key={season} aria-labelledby={`season-${season}`} className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 id={`season-${season}`} className="text-xl font-semibold">
+                  {season === 0 ? 'Specials' : `Season ${season}`}
+                </h2>
+                <Button variant="ghost" size="sm" aria-expanded={releasesFor === `s${season}`} onClick={() => toggleReleases(`s${season}`)}>
+                  Find season packs
+                </Button>
+              </div>
+              {releasesFor === `s${season}` && (
+                <div className="rounded-xl bg-surface p-6">
+                  <ReleaseList wantedId={entry.id} season={season} onGrabbed={() => void load()} />
+                </div>
+              )}
+              <ul className="flex flex-col rounded-xl bg-surface">
+                {episodes.map((e) => {
+                  const status = episodeStatus(e)
+                  const key = `s${e.season}e${e.episode}`
+                  return (
+                    <li key={`${e.season}-${e.episode}`} className="border-b px-5 py-3 last:border-b-0">
+                      <div className="flex items-center gap-4">
+                        <input
+                          type="checkbox"
+                          checked={e.monitored}
+                          className="size-4 shrink-0 accent-[var(--primary)]"
+                          aria-label={`Get ${episodeCode(e.season, e.episode)}`}
+                          onChange={(event) => void update({ episodes: [{ season: e.season ?? 0, episode: e.episode ?? 0, monitored: event.target.checked }] })}
+                        />
+                        <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-4">
+                          <p className={cn('truncate sm:flex-1', !e.monitored && 'text-muted-foreground')}>
+                            <span className="mr-3 text-sm text-muted-foreground tabular-nums">{episodeCode(e.season, e.episode)}</span>
+                            {e.title}
+                          </p>
+                          <p className={cn('text-sm', status.tone)}>
+                            {status.label}
+                            {qualityLabel(e.quality) && ` · ${qualityLabel(e.quality)}`}
+                          </p>
+                        </div>
+                        <Button variant="ghost" size="sm" aria-expanded={releasesFor === key} onClick={() => toggleReleases(key)}>
+                          Releases
+                        </Button>
+                      </div>
+                      {releasesFor === key && (
+                        <div className="mt-3">
+                          <ReleaseList wantedId={entry.id} season={e.season} episode={e.episode} onGrabbed={() => void load()} />
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+
+      <AlertDialog open={removing} onOpenChange={setRemoving}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Stop wanting {entry?.title}?</AlertDialogTitle>
+            <AlertDialogDescription>Lithium stops looking for it. Files in your library and downloads in progress are kept.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep it</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void remove()}>
+              Remove
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  )
+}

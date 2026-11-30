@@ -1,0 +1,17 @@
+import { registerPlugin, type PluginListenerHandle } from '@capacitor/core'
+import type { Capabilities } from '@lithium/core'
+import { shell } from './connection'
+
+/** ExoPlayer in the Android app (`apps/android`, NativePlayerPlugin.java). */
+type NativePlayerPlugin = {
+  capabilities(): Promise<Capabilities>
+  play(options: { url: string; hls: boolean; start: number; title: string; subtitle?: string; subtitleLanguage?: string | null }): Promise<{
+    position: number
+    ended: boolean
+    error?: string
+  }>
+  addListener(event: 'progress', listener: (event: { position: number }) => void): Promise<PluginListenerHandle>
+}
+
+/** The native player, inside the Android app only. */
+export const nativePlayer = shell()?.platform === 'android' ? registerPlugin<NativePlayerPlugin>('NativePlayer') : null

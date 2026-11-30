@@ -1,0 +1,178 @@
+import { type FormEvent, useState } from 'react'
+import NearbyList from '@/components/NearbyList'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { isDesktop, startServer } from '@/lib/desktop'
+import { useTitle } from '@/lib/head'
+import { useNav } from '@/lib/nav'
+import { normalizeAddress } from '@lithium/core'
+import { mode } from '@/lib/connection'
+import { addServers, type LinkedServer } from '@/lib/link'
+import { checkServer, probeServer, putServer, useAllServers } from '@/lib/servers'
+
+export const layout = 'bare'
+
+/** Adds a server to this device: the first one in an app, any other one later. */
+export default function Connect() {
+  useTitle('Add a server · Lithium')
+  const navigate = useNav()
+  const known = useAllServers()
+  // Prefilled when another page sends a server found on the network.
+  const [address, setAddress] = useState(() => new URLSearchParams(location.search).get('address') ?? '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState<'connect' | 'local' | 'link' | null>(null)
+  const [linkAddress, setLinkAddress] = useState(mode === 'served' ? location.host : '')
+  const [code, setCode] = useState('')
+  const [linkError, setLinkError] = useState('')
+
+  /** Remembers the server, then its setup (no owner yet) or its sign-in. */
+  async function add(server: { url: string; key: string; name: string; needsSetup: boolean }) {
+    const existing = known.find((s) => s.key === server.key)
+    putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
+    if (existing?.user) return navigate('/', { replace: true })
+    const query = `?server=${encodeURIComponent(server.key)}`
+    await navigate(server.needsSetup ? `/setup${query}` : `/login${query}`, { replace: true })
+  }
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy('connect')
+    setError('')
+    try {
+      await add(await checkServer(address))
+    } catch (e) {
+      setError(`${(e as Error).message} Check the address, and that this device can reach it.`)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  /** Adds every server another device left under a code, already signed in, named after this device. */
+  async function claim(event: FormEvent) {
+    event.preventDefault()
+    setBusy('link')
+    setLinkError('')
+    try {
+      const base = normalizeAddress(linkAddress)
+      if (!base) throw new Error('Type the address shown on the other device.')
+      let response: Response
+      try {
+        response = await fetch(`${base}/api/v1/links/claim`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ code }),
+          signal: AbortSignal.timeout(8000),
+        })
+      } catch {
+        throw new Error('No Lithium server answers at that address.')
+      }
+      if (response.status === 404) throw new Error('That code doesn’t work. Codes work once, for 10 minutes.')
+      if (response.status === 429) throw new Error('Too many wrong codes. Wait a few minutes and try again.')
+      if (!response.ok) throw new Error(`Something went wrong (${response.status}).`)
+      const { servers } = (await response.json()) as { servers: LinkedServer[] }
+      await addServers(servers)
+      await navigate('/', { replace: true })
+    } catch (e) {
+      setLinkError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function local() {
+    setBusy('local')
+    setError('')
+    try {
+      const url = await startServer()
+      await add({ url, ...(await probeServer(url)) })
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div className="flex w-full max-w-md flex-col gap-8 rounded-xl bg-surface p-8 sm:p-10">
+      <form className="flex flex-col gap-6" onSubmit={submit}>
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{known.length ? 'Add a server' : 'Where is your Lithium server?'}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Its address is shown in the server’s web page, under Server → Server settings. You’ll sign in with the account you have there.
+          </p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="server-address">Server address</Label>
+          <Input
+            id="server-address"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder="192.168.1.20 or media.example.com"
+            inputMode="url"
+            autoComplete="url"
+            autoFocus
+            required
+            className="h-11"
+          />
+        </div>
+        {error && (
+          <p className="text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <Button type="submit" size="lg" disabled={!!busy}>
+          {busy === 'connect' ? 'Connecting…' : 'Connect'}
+        </Button>
+        {known.some((s) => s.user) && (
+          <Button type="button" variant="ghost" onClick={() => history.back()}>
+            Cancel
+          </Button>
+        )}
+      </form>
+      <NearbyList
+        onServer={(found) => void probeServer(found.url).then((server) => add({ url: found.url, ...server }), (e: Error) => setError(e.message))}
+        onAdded={() => void navigate('/', { replace: true })}
+      />
+      <form className="flex flex-col gap-4 border-t pt-6" onSubmit={claim}>
+        <div>
+          <h2 className="font-semibold">From another device</h2>
+          <p className="mt-1 text-sm text-muted-foreground">On a device that already has your servers, open Settings → Servers → Link a device, then type what it shows.</p>
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="link-address">Address shown on the other device</Label>
+          <Input id="link-address" value={linkAddress} onChange={(e) => setLinkAddress(e.target.value)} inputMode="url" required className="h-11" />
+        </div>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="link-code">Code</Label>
+          <Input
+            id="link-code"
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/[^\d ]/g, ''))}
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            placeholder="123 456"
+            required
+            className="h-11 font-mono tracking-widest"
+          />
+        </div>
+        {linkError && (
+          <p className="text-sm text-danger" role="alert">
+            {linkError}
+          </p>
+        )}
+        <Button type="submit" variant="secondary" size="lg" disabled={!!busy}>
+          {busy === 'link' ? 'Adding servers…' : 'Add my servers'}
+        </Button>
+      </form>
+      {isDesktop && (
+        <div className="flex flex-col gap-3 border-t pt-6">
+          <p className="text-sm text-muted-foreground">No server yet? This computer can be one, for every screen at home.</p>
+          <Button variant="secondary" size="lg" disabled={!!busy} onClick={() => void local()}>
+            {busy === 'local' ? 'Starting…' : 'On this computer'}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -9,7 +9,9 @@ use std::process::{Child, Command};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+
+mod nearby;
 
 /// How long the server gets to start listening.
 const START_TIMEOUT: Duration = Duration::from_secs(20);
@@ -91,7 +93,7 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
         if let Some(ui) = paths
             .resource_dir()
             .ok()
-            .map(|r| r.join("server-ui"))
+            .map(|r| r.join("web"))
             .filter(|p| p.is_dir())
         {
             command.arg("--ui-dir").arg(ui);
@@ -119,29 +121,59 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
     Ok(format!("http://127.0.0.1:{port}"))
 }
 
-/// Opens a server's web UI (settings, setup wizard) in its own window. It has no access to the app.
+/// Apps and servers found on the network, and this app's name there.
 #[tauri::command]
-fn open_server_ui(app: AppHandle, url: String) -> Result<(), String> {
-    let parsed: tauri::Url = url.parse().map_err(|_| "not a URL")?;
-    if !matches!(parsed.scheme(), "http" | "https") {
-        return Err("only web addresses can be opened".into());
-    }
-    if let Some(window) = app.get_webview_window("server-ui") {
-        window.navigate(parsed).map_err(|e| e.to_string())?;
-        return window.set_focus().map_err(|e| e.to_string());
-    }
-    WebviewWindowBuilder::new(&app, "server-ui", WebviewUrl::External(parsed))
-        .title("Lithium server")
-        .inner_size(1280.0, 860.0)
-        .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+fn nearby_state(nearby: State<'_, nearby::Nearby>) -> nearby::Snapshot {
+    nearby.state()
+}
+
+/// The server names this app offers to nearby devices (never tokens).
+#[tauri::command]
+fn nearby_set_offer(nearby: State<'_, nearby::Nearby>, servers: Vec<String>) {
+    let device = nearby.state().device;
+    nearby.set_offer(nearby::Offer { device, servers });
+}
+
+/// Accepts a nearby device's request with the servers to send it, or declines it (`null`).
+#[tauri::command]
+fn nearby_answer(
+    nearby: State<'_, nearby::Nearby>,
+    id: u64,
+    bundle: Option<serde_json::Value>,
+) -> bool {
+    nearby.answer(id, bundle)
 }
 
 fn main() {
     tauri::Builder::default()
         .manage(Server::default())
-        .invoke_handler(tauri::generate_handler![start_server, open_server_ui])
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let device = hostname::get()
+                .ok()
+                .and_then(|name| name.into_string().ok())
+                .map(|name| name.trim_end_matches(".local").to_owned())
+                .unwrap_or_else(|| "Lithium desktop".into());
+            // Nearby devices are a convenience: without them, link codes still work.
+            match nearby::Nearby::start(&device, move |event| {
+                let _ = match event {
+                    nearby::Event::Request(incoming) => handle.emit("nearby-request", incoming),
+                    nearby::Event::Expired(id) => handle.emit("nearby-expired", id),
+                };
+            }) {
+                Ok(service) => {
+                    app.manage(service);
+                }
+                Err(error) => eprintln!("nearby devices unavailable: {error}"),
+            }
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            start_server,
+            nearby_state,
+            nearby_set_offer,
+            nearby_answer
+        ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")
         .run(|app, event| {

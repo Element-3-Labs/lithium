@@ -1,0 +1,69 @@
+import { useEffect, useRef } from 'react'
+import { entry, servers } from './servers'
+
+/** A server event; `server` is the key of the server that sent it. */
+export type ServerEvent = { type: string; data: Record<string, unknown>; server: string }
+type Listener = (event: ServerEvent) => void
+
+const listeners = new Set<Listener>()
+/** One socket per signed-in server, while any component listens. */
+const sockets = new Map<string, WebSocket>()
+const retries = new Map<string, number>()
+
+function eventsUrl(key: string): string {
+  const base = entry(key)?.url
+  if (base) return `${base.replace(/^http/, 'ws')}/api/v1/events`
+  return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/v1/events`
+}
+
+function connect(key: string) {
+  // Apps can't set headers on a WebSocket: the token travels as a subprotocol (see events.rs).
+  const token = entry(key)?.token
+  const socket = new WebSocket(eventsUrl(key), token ? ['lithium', `bearer.${token}`] : undefined)
+  sockets.set(key, socket)
+  socket.onopen = () => retries.set(key, 0)
+  socket.onmessage = (message) => {
+    try {
+      const event = { ...(JSON.parse(message.data) as Omit<ServerEvent, 'server'>), server: key }
+      listeners.forEach((listener) => listener(event))
+    } catch {
+      // Ignore malformed messages; servers only send JSON.
+    }
+  }
+  socket.onclose = () => {
+    if (sockets.get(key) === socket) sockets.delete(key)
+    if (listeners.size === 0 || !entry(key)?.user) return
+    const retry = Math.min((retries.get(key) ?? 0) + 1, 6)
+    retries.set(key, retry)
+    setTimeout(() => sync(), 500 * 2 ** retry)
+  }
+}
+
+/** Opens sockets for signed-in servers and closes the others (or all, when nobody listens). */
+function sync() {
+  const wanted = new Set(listeners.size ? servers.get().filter((s) => s.user).map((s) => s.key) : [])
+  for (const [key, socket] of sockets) if (!wanted.has(key)) socket.close()
+  for (const key of wanted) if (!sockets.has(key)) connect(key)
+}
+
+let watching = false
+
+/** Calls `listener` for every event of every signed-in server while the calling component is mounted. */
+export function useEvents(listener: Listener) {
+  const latest = useRef(listener)
+  latest.current = listener
+  useEffect(() => {
+    if (!watching) {
+      watching = true
+      // Signing in to or removing a server opens or closes its socket.
+      servers.subscribe(sync)
+    }
+    const forward: Listener = (event) => latest.current(event)
+    listeners.add(forward)
+    sync()
+    return () => {
+      listeners.delete(forward)
+      sync()
+    }
+  }, [])
+}

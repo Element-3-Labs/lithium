@@ -1,0 +1,88 @@
+import type { Schemas } from '@lithium/api-client'
+import { plural } from '@lithium/core'
+import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
+import { useHeroTile } from '@/hooks/useHeroPoster'
+import { ServerImg } from '@/lib/image'
+import { Link } from '@/lib/nav'
+import { titleRef } from '@/lib/titles'
+import { cn } from '@/lib/utils'
+
+type Item = Schemas['Item']
+
+const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard } as const
+
+/**
+ * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
+ * key of the server the item comes from; `reference` replaces the title reference (seasons, episodes).
+ */
+export default function PosterTile({
+  item,
+  server,
+  reference,
+  subtitle,
+  onFeature,
+}: {
+  item: Item
+  server: string
+  reference?: string
+  subtitle?: string
+  onFeature?: (item: Item | null, server: string) => void
+}) {
+  const ref = reference ?? titleRef(item, server)
+  const shape = ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
+  const Fallback = FALLBACK[item.kind]
+  /** Resume progress 0–100, when a player reported the duration. */
+  const { position, duration, watched } = item
+  const progress = !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
+  const { named, claim } = useHeroTile(ref)
+  const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
+
+  return (
+    <Link
+      to={`/title/${ref}`}
+      className="group flex flex-col gap-3 rounded-lg outline-none"
+      onFocus={() => onFeature?.(item, server)}
+      onMouseEnter={() => onFeature?.(item, server)}
+      onBlur={() => onFeature?.(null, server)}
+      onMouseLeave={() => onFeature?.(null, server)}
+      onClick={claim}
+    >
+      <div
+        className={cn(
+          'relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid',
+          shape,
+        )}
+        style={named ? { viewTransitionName: 'poster' } : undefined}
+      >
+        {item.poster_url ? (
+          <ServerImg server={server} src={`${item.poster_url}&width=320`} alt={item.title} className="size-full object-cover" loading="lazy" />
+        ) : (
+          <div className="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
+            <span className="flex flex-col items-center gap-3">
+              <Fallback className="size-8 opacity-60" />
+              {item.title}
+            </span>
+          </div>
+        )}
+        {item.watched ? (
+          <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" aria-label="Watched">
+            <Check className="size-4" />
+          </span>
+        ) : item.unwatched_count ? (
+          <span className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white backdrop-blur-sm" aria-label={`${item.unwatched_count} unwatched`}>
+            {item.unwatched_count}
+          </span>
+        ) : null}
+        {progress !== null && (
+          <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Watched so far">
+            <div className="h-full bg-primary" style={{ width: `${progress}%` }} />
+          </div>
+        )}
+      </div>
+      <div className="min-w-0 px-0.5">
+        <p className="truncate font-medium">{item.title}</p>
+        {caption && <p className="truncate text-sm text-muted-foreground">{caption}</p>}
+      </div>
+    </Link>
+  )
+}

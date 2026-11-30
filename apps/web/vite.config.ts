@@ -1,0 +1,26 @@
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
+import { defineConfig } from 'vitest/config'
+
+// A static SPA served by lithium-server; in dev, /api is proxied to a local server.
+const server = process.env.LITHIUM_URL ?? 'http://localhost:8730'
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), tailwindcss()],
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
+  server: { port: 5180, strictPort: true, proxy: { '/api': { target: server, changeOrigin: true, ws: true } } },
+  test: { environment: 'happy-dom' },
+  // `--mode file`: the build TV apps load from files (Tizen, webOS). Module scripts can't load from
+  // file:// (null origin), so it is one classic script, with relative paths, for TV browsers from
+  // 2023 on (Chromium 94: Tizen 7.0 and webOS 23).
+  ...(mode === 'file' && {
+    base: './',
+    build: {
+      outDir: 'dist-file',
+      target: 'chrome94',
+      modulePreload: false,
+      rolldownOptions: { output: { format: 'iife', codeSplitting: false } },
+    },
+  }),
+}))

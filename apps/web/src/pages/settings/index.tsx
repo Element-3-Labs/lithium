@@ -1,0 +1,324 @@
+import type { Schemas } from '@lithium/api-client'
+import { type ApiError, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import AvatarPicker from '@/components/AvatarPicker'
+import SignOutButton from '@/components/SignOutButton'
+import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/lib/connection'
+import { useTitle } from '@/lib/head'
+import { session, useSession } from '@/lib/session'
+
+const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
+const subtitleModes: { value: Schemas['SubtitleMode']; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'forced', label: 'Only for foreign dialogue and signs' },
+  { value: 'always', label: 'Always' },
+]
+const blankPin = { pin: '', password: '', open: false }
+
+/** Each server's settings are their own: choosing another server reloads the page. */
+export const keyByFullPath = true
+
+export default function Page() {
+  usePersonalServer()
+  useTitle('Settings · Lithium')
+  const { user } = useSession()
+  const isLocal = user?.kind !== 'remote'
+  const [profile, setProfile] = useState({ display_name: '', email: '' })
+  const [languages, setLanguages] = useState({ audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
+  const [passwords, setPasswords] = useState({ current_password: '', new_password: '' })
+  const [pin, setPin] = useState(blankPin)
+  const [errors, setErrors] = useState({ profile: '', password: '', pin: '' })
+
+  useEffect(() => {
+    if (!user) return
+    setProfile({ display_name: user.display_name, email: user.email ?? '' })
+    setLanguages({ audio_language: user.audio_language ?? '', subtitle_mode: user.subtitle_mode, subtitle_language: user.subtitle_language ?? '' })
+  }, [user])
+
+  async function reload() {
+    session.user.set(await unwrap(api().GET('/api/v1/me')))
+  }
+
+  async function saveProfile() {
+    setErrors((e) => ({ ...e, profile: '' }))
+    try {
+      session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } })))
+      toast.success('Saved.')
+    } catch (e) {
+      setErrors((x) => ({ ...x, profile: (e as Error).message }))
+    }
+  }
+
+  async function saveLanguages() {
+    session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { ...languages } })))
+    toast.success('Language preferences saved. They apply the next time you play something.')
+  }
+
+  async function changePassword() {
+    setErrors((e) => ({ ...e, password: '' }))
+    try {
+      await unwrap(api().PUT('/api/v1/me/password', { body: passwords }))
+      setPasswords({ current_password: '', new_password: '' })
+      toast.success('Password changed. Your other devices were signed out.')
+    } catch (e) {
+      setErrors((x) => ({ ...x, password: (e as ApiError).status === 403 ? 'Your current password isn’t right.' : (e as Error).message }))
+    }
+  }
+
+  async function savePin(remove = false) {
+    setErrors((e) => ({ ...e, pin: '' }))
+    try {
+      if (remove) await unwrap(api().DELETE('/api/v1/me/pin', { body: { password: pin.password } }))
+      else await unwrap(api().PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } }))
+      setPin(blankPin)
+      await reload()
+      toast.success(remove ? 'PIN removed. You’re no longer on the profile switcher.' : 'PIN saved. You can now switch to your profile on shared screens.')
+    } catch (e) {
+      setErrors((x) => ({ ...x, pin: (e as ApiError).status === 403 ? 'Your password isn’t right.' : (e as Error).message }))
+    }
+  }
+
+  return (
+    <SettingsLayout title="Your account" description="How you appear to others, how things play for you, and how you sign in.">
+      <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
+        <h3 id="photo-heading" className="font-semibold">
+          Photo
+        </h3>
+        {user && <AvatarPicker name={user.display_name} seed={user.uid} url={user.avatar_url} endpoint="/api/v1/me/avatar" onChanged={() => void reload()} />}
+      </section>
+
+      <form
+        className="mt-10 flex flex-col gap-5 border-t pt-10"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void saveProfile()
+        }}
+      >
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="account-name">Name</Label>
+          <Input id="account-name" value={profile.display_name} onChange={(e) => setProfile({ ...profile, display_name: e.target.value })} required maxLength={100} className="h-11" />
+        </div>
+        {isLocal && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="account-email">
+              Email <span className="font-normal text-muted-foreground">(optional)</span>
+            </Label>
+            <Input
+              id="account-email"
+              value={profile.email}
+              onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+              type="email"
+              maxLength={254}
+              autoComplete="email"
+              className="h-11"
+            />
+            <p className="text-sm text-muted-foreground">Only you and the people who manage this server can see it.</p>
+          </div>
+        )}
+        {errors.profile && (
+          <p className="text-sm text-danger" role="alert">
+            {errors.profile}
+          </p>
+        )}
+        <Button type="submit" variant="secondary" className="self-start">
+          Save
+        </Button>
+      </form>
+
+      <form
+        className="mt-10 flex flex-col gap-5 border-t pt-10"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void saveLanguages()
+        }}
+      >
+        <h3 className="font-semibold">Languages</h3>
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="audio-language">Audio</Label>
+          <select
+            id="audio-language"
+            value={languages.audio_language}
+            onChange={(e) => setLanguages({ ...languages, audio_language: e.target.value })}
+            className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
+          >
+            <option value="">Same as the file</option>
+            {languageChoices.map((l) => (
+              <option key={l.code} value={l.code}>
+                {l.name}
+              </option>
+            ))}
+          </select>
+          <p className="text-sm text-muted-foreground">Plays this language when a file has it.</p>
+        </div>
+        <fieldset className="flex flex-col gap-2">
+          <legend className="mb-2 text-sm font-medium">Subtitles</legend>
+          {subtitleModes.map((mode) => (
+            <label key={mode.value} className="flex cursor-pointer items-center gap-3 py-1">
+              <input
+                type="radio"
+                value={mode.value}
+                checked={languages.subtitle_mode === mode.value}
+                onChange={() => setLanguages({ ...languages, subtitle_mode: mode.value })}
+                className="accent-[var(--primary)]"
+              />
+              {mode.label}
+            </label>
+          ))}
+        </fieldset>
+        {languages.subtitle_mode === 'always' && (
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="subtitle-language">Subtitle language</Label>
+            <select
+              id="subtitle-language"
+              value={languages.subtitle_language}
+              onChange={(e) => setLanguages({ ...languages, subtitle_language: e.target.value })}
+              required
+              className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
+            >
+              <option value="" disabled>
+                Choose a language
+              </option>
+              {languageChoices.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        <Button type="submit" variant="secondary" className="self-start">
+          Save languages
+        </Button>
+      </form>
+
+      {isLocal && (
+        <section aria-labelledby="pin-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <h3 id="pin-heading" className="font-semibold">
+            Profile PIN
+          </h3>
+          <p className="text-muted-foreground">
+            {user?.has_pin
+              ? 'Your PIN is on. Your profile appears on the profile switcher of shared screens, like the living-room TV.'
+              : 'Set a PIN to switch to your profile on shared screens, like the living-room TV, without typing your password.'}
+          </p>
+          {pin.open ? (
+            <form
+              className="flex flex-col gap-5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void savePin()
+              }}
+            >
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="pin-new">{user?.has_pin ? 'New PIN' : 'PIN'}</Label>
+                <Input
+                  id="pin-new"
+                  value={pin.pin}
+                  onChange={(e) => setPin({ ...pin, pin: e.target.value })}
+                  type="password"
+                  inputMode="numeric"
+                  pattern="[0-9]{4,8}"
+                  title="4 to 8 digits"
+                  required
+                  autoComplete="off"
+                  className="h-11 w-48"
+                />
+                <p className="text-sm text-muted-foreground">4 to 8 digits.</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="pin-password">Your password</Label>
+                <Input
+                  id="pin-password"
+                  value={pin.password}
+                  onChange={(e) => setPin({ ...pin, password: e.target.value })}
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  className="h-11"
+                />
+              </div>
+              {errors.pin && (
+                <p className="text-sm text-danger" role="alert">
+                  {errors.pin}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit">Save PIN</Button>
+                {user?.has_pin && (
+                  <Button type="button" variant="ghost" className="text-danger hover:text-danger" disabled={!pin.password} onClick={() => void savePin(true)}>
+                    Remove PIN
+                  </Button>
+                )}
+                <Button type="button" variant="ghost" onClick={() => setPin(blankPin)}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          ) : (
+            <Button variant="secondary" className="self-start" onClick={() => setPin({ ...pin, open: true })}>
+              {user?.has_pin ? 'Change or remove PIN' : 'Set a PIN'}
+            </Button>
+          )}
+        </section>
+      )}
+
+      {isLocal && (
+        <form
+          className="mt-10 flex flex-col gap-5 border-t pt-10"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void changePassword()
+          }}
+        >
+          <h3 className="font-semibold">Change password</h3>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="current-password">Current password</Label>
+            <Input
+              id="current-password"
+              value={passwords.current_password}
+              onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
+              type="password"
+              required
+              autoComplete="current-password"
+              className="h-11"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="new-password">New password</Label>
+            <Input
+              id="new-password"
+              value={passwords.new_password}
+              onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              className="h-11"
+            />
+          </div>
+          {errors.password && (
+            <p className="text-sm text-danger" role="alert">
+              {errors.password}
+            </p>
+          )}
+          <Button type="submit" className="self-start">
+            Change password
+          </Button>
+        </form>
+      )}
+
+      <section aria-labelledby="sign-out-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <h3 id="sign-out-heading" className="font-semibold">
+          Sign out
+        </h3>
+        <p className="text-sm text-muted-foreground">Signs this device out of all your servers. They stay listed, so you can sign in again.</p>
+        <SignOutButton />
+      </section>
+    </SettingsLayout>
+  )
+}

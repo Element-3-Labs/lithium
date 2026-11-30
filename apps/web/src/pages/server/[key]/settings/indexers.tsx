@@ -1,0 +1,472 @@
+import type { Schemas } from '@lithium/api-client'
+import { formatBytes, unwrap } from '@lithium/core'
+import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
+import { api } from '@/lib/connection'
+import { useTitle } from '@/lib/head'
+import { useAdvanced } from '@/lib/session'
+import { cn } from '@/lib/utils'
+
+type Indexer = Schemas['Indexer']
+// Number fields hold the input's text; '' means "not set".
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '' })
+
+const searchTypes = (indexer: Indexer) =>
+  [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
+
+const pill =
+  'cursor-pointer rounded-full border px-4 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-raised has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring'
+
+export default function Page() {
+  useTitle('Indexers · Lithium')
+  const [indexers, setIndexers] = useState<Indexer[]>([])
+  const [loaded, setLoaded] = useState(false)
+  const [advanced] = useAdvanced()
+  const [adding, setAdding] = useState(false)
+  /** The indexer being edited; null while adding. */
+  const [editing, setEditing] = useState<Indexer | null>(null)
+  const [form, setForm] = useState(blank)
+  const [error, setError] = useState('')
+  const [solverUrl, setSolverUrl] = useState('')
+  const [query, setQuery] = useState('')
+  const [results, setResults] = useState<Schemas['FoundRelease'][] | null>(null)
+  const [profiles, setProfiles] = useState<Schemas['QualityProfile'][]>([])
+  const [profile, setProfile] = useState<number | null>(null)
+  const [searching, setSearching] = useState(false)
+  /** The release being grabbed, while its library is chosen. */
+  const [grabbing, setGrabbing] = useState<Schemas['FoundRelease'] | null>(null)
+
+  const set = (patch: Partial<ReturnType<typeof blank>>) => setForm((f) => ({ ...f, ...patch }))
+
+  async function load() {
+    setIndexers(await unwrap(api().GET('/api/v1/indexers')))
+    setLoaded(true)
+  }
+  useEffect(() => {
+    void (async () => {
+      await load()
+      setProfiles(await unwrap(api().GET('/api/v1/quality-profiles')))
+      setSolverUrl((await unwrap(api().GET('/api/v1/settings/indexers'))).solver_url ?? '')
+    })()
+  }, [])
+
+  function startAdding() {
+    setForm(blank())
+    setEditing(null)
+    setError('')
+    setAdding(true)
+  }
+
+  function startEditing(indexer: Indexer) {
+    setForm({
+      ...blank(),
+      name: indexer.name,
+      kind: indexer.kind,
+      url: indexer.url,
+      username: indexer.username ?? '',
+      seed_ratio: indexer.seed_ratio == null ? '' : String(indexer.seed_ratio),
+      seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
+    })
+    setEditing(indexer)
+    setError('')
+    setAdding(true)
+  }
+
+  async function save() {
+    setError('')
+    const optional = (value: string) => value || undefined
+    const seeding = {
+      seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
+      seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
+    }
+    try {
+      const saved = editing
+        ? await unwrap(
+            api().PATCH('/api/v1/indexers/{id}', {
+              params: { path: { id: editing.id } },
+              body: { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: form.username, password: optional(form.password), cookie: optional(form.cookie), ...seeding },
+            }),
+          )
+        : await unwrap(
+            api().POST('/api/v1/indexers', {
+              body: { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: optional(form.username), password: optional(form.password), cookie: optional(form.cookie), ...seeding },
+            }),
+          )
+      setAdding(false)
+      if (saved.last_error) toast.warning(`Saved, but it doesn’t answer yet: ${saved.last_error}`)
+      else toast.success(`${saved.name} works.`)
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  /** Removes a saved password or cookie from the indexer being edited. */
+  async function forget(field: 'password' | 'cookie') {
+    if (!editing) return
+    setEditing(await unwrap(api().PATCH('/api/v1/indexers/{id}', { params: { path: { id: editing.id } }, body: { [field]: '' } })))
+    toast.success(field === 'password' ? 'Password removed.' : 'Cookie removed.')
+    await load()
+  }
+
+  async function saveSolver() {
+    try {
+      const saved = await unwrap(api().PUT('/api/v1/settings/indexers', { body: { solver_url: solverUrl.trim() || null } }))
+      setSolverUrl(saved.solver_url ?? '')
+      toast.success(saved.solver_url ? 'Challenge solver saved.' : 'Challenge solver turned off.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function test(indexer: Indexer) {
+    const result = await unwrap(api().POST('/api/v1/indexers/{id}/test', { params: { path: { id: indexer.id } } }))
+    if (result.ok) toast.success(`${indexer.name} works.`)
+    else toast.error(`${indexer.name}: ${result.error}`)
+    await load()
+  }
+
+  async function toggle(indexer: Indexer, enabled: boolean) {
+    await unwrap(api().PATCH('/api/v1/indexers/{id}', { params: { path: { id: indexer.id } }, body: { enabled } }))
+    await load()
+  }
+
+  async function remove(indexer: Indexer) {
+    await unwrap(api().DELETE('/api/v1/indexers/{id}', { params: { path: { id: indexer.id } } }))
+    toast.success(`${indexer.name} removed.`)
+    await load()
+  }
+
+  async function grab(destination: Schemas['Destination'] | null) {
+    const r = grabbing
+    setGrabbing(null)
+    if (!r?.download) return
+    try {
+      const added = await unwrap(
+        api().POST('/api/v1/downloads', {
+          body: {
+            link: r.download,
+            protocol: r.protocol,
+            release_title: r.title,
+            indexer_id: r.indexer_id,
+            size: r.size ?? undefined,
+            guid: r.guid,
+            ...(destination ? { library_id: destination.library_id, title: destination.title, season: destination.season, episodes: destination.episodes } : {}),
+          },
+        }),
+      )
+      toast.success(added.library_name ? `Downloading. It goes to ${added.library_name} when it finishes.` : 'Added to Downloads.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function search() {
+    setSearching(true)
+    try {
+      setResults(await unwrap(api().GET('/api/v1/releases/search', { params: { query: { q: query, profile: profile ?? undefined } } })))
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSearching(false)
+    }
+  }
+
+  return (
+    <ServerSettingsLayout
+      title="Indexers"
+      description="Where Lithium looks for releases. Add the Torznab or Newznab feeds you use, for example from Prowlarr or Jackett. Lithium comes with none."
+    >
+      {!loaded ? (
+        <div className="flex flex-col gap-3">
+          {[1, 2].map((n) => (
+            <Skeleton key={n} className="h-16 rounded-lg" />
+          ))}
+        </div>
+      ) : indexers.length ? (
+        <ul className="flex flex-col gap-2">
+          {indexers.map((indexer) => {
+            const Icon = indexer.last_error ? CircleAlert : CircleCheck
+            return (
+              <li key={indexer.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
+                <Icon className={cn('size-5 shrink-0', indexer.last_error ? 'text-danger' : 'text-success')} aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-medium">
+                    {indexer.name} <span className="text-sm font-normal text-muted-foreground">· {indexer.kind === 'torznab' ? 'Torrents' : 'Usenet'}</span>
+                  </p>
+                  <p className={cn('truncate text-sm', indexer.last_error ? 'text-danger' : 'text-muted-foreground')}>
+                    {indexer.last_error ?? (searchTypes(indexer) ? `Searches ${searchTypes(indexer)}` : 'Not checked yet')}
+                  </p>
+                </div>
+                <Switch checked={indexer.enabled} aria-label={`Use ${indexer.name}`} onCheckedChange={(v) => void toggle(indexer, v)} />
+                <Button variant="secondary" size="sm" onClick={() => void test(indexer)}>
+                  Test
+                </Button>
+                <Button variant="ghost" size="sm" aria-label={`Edit ${indexer.name}`} onClick={() => startEditing(indexer)}>
+                  Edit
+                </Button>
+                <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => void remove(indexer)}>
+                  Remove
+                </Button>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="text-muted-foreground">No indexers yet.</p>
+      )}
+
+      {adding ? (
+        <form
+          className="mt-8 flex flex-col gap-5 border-t pt-8"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <h3 className="font-semibold">{editing ? `Edit ${editing.name}` : 'Add an indexer'}</h3>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="indexer-name">Name</Label>
+            <Input id="indexer-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} className="h-11" />
+          </div>
+          <fieldset className="flex gap-2">
+            <legend className="mb-2 text-sm font-medium">Type</legend>
+            {(
+              [
+                { v: 'torznab', l: 'Torznab (torrents)' },
+                { v: 'newznab', l: 'Newznab (Usenet)' },
+              ] as const
+            ).map((k) => (
+              <label key={k.v} className={pill}>
+                <input type="radio" value={k.v} checked={form.kind === k.v} onChange={() => set({ kind: k.v })} className="sr-only" />
+                {k.l}
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="indexer-url">Feed URL</Label>
+            <Input
+              id="indexer-url"
+              value={form.url}
+              onChange={(e) => set({ url: e.target.value })}
+              type="url"
+              required
+              placeholder="http://localhost:9696/1/api"
+              spellCheck={false}
+              className="h-11"
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="indexer-key">API key</Label>
+            <Input
+              id="indexer-key"
+              value={form.api_key}
+              onChange={(e) => set({ api_key: e.target.value })}
+              autoComplete="off"
+              spellCheck={false}
+              className="h-11"
+              placeholder={editing?.api_key_set ? 'Saved. Type a new key to replace it.' : ''}
+            />
+          </div>
+          {advanced && (
+            <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
+              <legend className="px-1 text-sm font-medium">Private tracker</legend>
+              <p className="text-sm text-muted-foreground">
+                Only for feeds that need more than an API key. Sites with a sign-in page or picture captchas are best added through Prowlarr or Jackett, which handle the sign-in; add their feed here.
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="indexer-user">Username</Label>
+                  <Input id="indexer-user" value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} className="h-11" />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="indexer-password">Password</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="indexer-password"
+                      value={form.password}
+                      onChange={(e) => set({ password: e.target.value })}
+                      type="password"
+                      autoComplete="new-password"
+                      className="h-11 min-w-0 flex-1"
+                      placeholder={editing?.password_set ? 'Saved' : ''}
+                    />
+                    {editing?.password_set && (
+                      <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              <p className="-mt-2 text-sm text-muted-foreground">Sent as HTTP sign-in (Basic auth), for example to a Jackett behind a password.</p>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="indexer-cookie">Cookie</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="indexer-cookie"
+                    value={form.cookie}
+                    onChange={(e) => set({ cookie: e.target.value })}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="h-11 min-w-0 flex-1 font-mono text-sm"
+                    placeholder={editing?.cookie_set ? 'Saved' : 'uid=…; pass=…'}
+                  />
+                  {editing?.cookie_set && (
+                    <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>
+                      Remove
+                    </Button>
+                  )}
+                </div>
+                <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
+              </div>
+              <div className="flex flex-col gap-3">
+                <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                  <label className="flex items-center gap-2">
+                    shared{' '}
+                    <Input
+                      value={form.seed_ratio}
+                      onChange={(e) => set({ seed_ratio: e.target.value })}
+                      type="number"
+                      min="0"
+                      max="100"
+                      step="0.1"
+                      placeholder="—"
+                      className="h-10 w-24"
+                      aria-label="Minimum share ratio"
+                    />{' '}
+                    times its size
+                  </label>
+                  <label className="flex items-center gap-2">
+                    and for{' '}
+                    <Input
+                      value={form.seed_hours}
+                      onChange={(e) => set({ seed_hours: e.target.value })}
+                      type="number"
+                      min="0"
+                      max="8760"
+                      placeholder="—"
+                      className="h-10 w-24"
+                      aria-label="Minimum seeding hours"
+                    />{' '}
+                    hours
+                  </label>
+                </div>
+                <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
+              </div>
+            </fieldset>
+          )}
+          {error && (
+            <p className="text-sm text-danger" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="flex gap-2">
+            <Button type="submit">{editing ? 'Save and test' : 'Add and test'}</Button>
+            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      ) : (
+        <Button variant="secondary" className="mt-6" onClick={startAdding}>
+          <Plus /> Add an indexer
+        </Button>
+      )}
+
+      {advanced && (
+        <form
+          className="mt-10 flex flex-col gap-3 border-t pt-8"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void saveSolver()
+          }}
+        >
+          <Label htmlFor="solver-url">Challenge solver</Label>
+          <div className="flex gap-3">
+            <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
+            <Button type="submit" variant="secondary" className="h-11">
+              Save
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            A FlareSolverr-compatible service you run. When a site shows a “checking your browser” page, Lithium asks it to get through, then reuses the result for 30 minutes. It sees the addresses Lithium visits, API keys
+            included. Leave empty to turn it off.
+          </p>
+        </form>
+      )}
+
+      {indexers.length > 0 && (
+        <form
+          className="mt-10 flex flex-col gap-4 border-t pt-8"
+          onSubmit={(e) => {
+            e.preventDefault()
+            void search()
+          }}
+        >
+          <Label htmlFor="release-search">Try a search</Label>
+          <div className="flex gap-3">
+            <Input id="release-search" value={query} onChange={(e) => setQuery(e.target.value)} required placeholder="The Matrix 1999" className="h-11" />
+            <select
+              value={profile ?? ''}
+              onChange={(e) => setProfile(e.target.value === '' ? null : Number(e.target.value))}
+              aria-label="Judge with a quality profile"
+              className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
+            >
+              <option value="">No profile</option>
+              {profiles.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" variant="secondary" className="h-11" disabled={searching}>
+              Search
+            </Button>
+          </div>
+          {results && !results.length ? (
+            <p className="text-muted-foreground">Nothing found.</p>
+          ) : results ? (
+            <ul className="flex flex-col gap-1 text-sm">
+              {results.slice(0, 50).map((r) => (
+                <li key={r.guid} className="flex flex-wrap gap-x-3 rounded-md px-3 py-2 odd:bg-background">
+                  <span className="min-w-0 flex-1 break-all">{r.title}</span>
+                  <span className="text-muted-foreground tabular-nums">{r.size ? formatBytes(r.size) : ''}</span>
+                  {r.seeders != null && <span className="text-muted-foreground tabular-nums">{r.seeders} seeders</span>}
+                  <span className="text-muted-foreground">{r.indexer}</span>
+                  {r.download && r.protocol === 'torrent' && (
+                    <Button type="button" variant="secondary" size="sm" onClick={() => setGrabbing(r)}>
+                      Grab
+                    </Button>
+                  )}
+                  {r.decision && (
+                    <span className={cn('w-full text-xs', r.decision.accepted ? 'text-success' : 'text-muted-foreground')}>
+                      {r.decision.accepted ? `Accepted · ${r.decision.quality}` : r.decision.rejections.join(' · ')}
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </form>
+      )}
+      <DownloadDestinationDialog
+        open={!!grabbing}
+        onOpenChange={(v) => !v && setGrabbing(null)}
+        name={grabbing?.title ?? ''}
+        skipLabel="Download without adding"
+        confirmLabel="Download"
+        onChoose={(d) => void grab(d)}
+      />
+    </ServerSettingsLayout>
+  )
+}
