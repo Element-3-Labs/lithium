@@ -89,6 +89,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/connections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Servers you were invited to as a friend, with the token your apps use there. */
+        get: operations["list_connections"];
+        put?: never;
+        /** Accepts a friend link: this server redeems it on the other server for you, over iroh. */
+        post: operations["add_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Forgets a connection, signing out on that server first when it can be reached. */
+        delete: operations["remove_connection"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/connections/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the token still works there: refused means revoked. Refreshes your name there. */
+        post: operations["check_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -240,6 +292,26 @@ export interface paths {
         get: operations["events"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/federation/join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redeems a friend invite for a person of the calling server. Only over iroh: the caller's server
+         *     key comes from the connection's handshake.
+         */
+        post: operations["federation_join"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1415,6 +1487,10 @@ export interface components {
             password: string;
             username: string;
         };
+        AddConnection: {
+            /** @description A friend link: `lithium://join/<server key or public name>/<code>`. */
+            link: string;
+        };
         AddDownload: {
             /** @description Episode numbers; leave out with a season for a season pack. */
             episodes?: number[] | null;
@@ -1525,6 +1601,22 @@ export interface components {
         ChangePassword: {
             current_password: string;
             new_password: string;
+        };
+        /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
+        Connection: {
+            checked_at?: string | null;
+            created_at: string;
+            /** @description Why the last check failed (the server was unreachable). */
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            public_name?: string | null;
+            server_key: string;
+            server_name: string;
+            /** @description `active` or `revoked`. */
+            status: string;
+            /** @description Access token on that server (only ever shown to its owner). */
+            token: string;
         };
         CreateInvite: {
             /**
@@ -1770,6 +1862,8 @@ export interface components {
             /** @description Display name of the admin who created it. */
             created_by: string;
             expires_at: string;
+            /** @description For a friend with their own Lithium server: `lithium://join/<server>/<code>`. Only with the code. */
+            friend_link?: string | null;
             /** Format: int64 */
             id: number;
             library_ids: number[];
@@ -1878,6 +1972,22 @@ export interface components {
              * @description Number of matching items across all pages.
              */
             total: number;
+        };
+        /** @description What a home server sends to redeem an invite for one of its users. */
+        JoinRequest: {
+            code: string;
+            display_name: string;
+            /** @description The home server's name. */
+            home_name: string;
+            /** @description The person's global id on their home server. */
+            uid: string;
+        };
+        /** @description What the home server gets back: the token of the person's account here. */
+        Joined: {
+            public_name?: string | null;
+            server_key: string;
+            server_name: string;
+            token: string;
         };
         Library: {
             /**
@@ -2839,6 +2949,134 @@ export interface operations {
             };
         };
     };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"][];
+                };
+            };
+        };
+    };
+    add_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddConnection"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            /** @description Not a friend link, or unknown or expired */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description That server can't be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     discover_search: {
         parameters: {
             query: {
@@ -3207,6 +3445,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    federation_join: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["JoinRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Joined"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not over a server-to-server connection */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Unknown, revoked or expired */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already used */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
         };
     };

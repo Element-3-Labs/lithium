@@ -43,6 +43,9 @@ pub struct Invite {
     /// The secret code. Only returned once, when the invite is created.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub code: Option<String>,
+    /// For a friend with their own Lithium server: `lithium://join/<server>/<code>`. Only with the code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub friend_link: Option<String>,
 }
 
 /// What someone opening an invite link sees before creating their account.
@@ -92,6 +95,7 @@ impl From<InviteRow> for Invite {
             created_at: row.created_at,
             expires_at: row.expires_at,
             code: None,
+            friend_link: None,
         }
     }
 }
@@ -204,6 +208,16 @@ pub async fn create(
         .await?
         .pop()
         .ok_or(ApiError::NotFound)?;
+    // The verified public name reads better than the key; it's only used once DNS proves it.
+    let name = crate::metadata::setting(&state.db, crate::public_name::SETTING_NAME).await?;
+    let verified = crate::metadata::setting(&state.db, crate::public_name::SETTING_STATUS)
+        .await?
+        .as_deref()
+        == Some("verified");
+    let server = name
+        .filter(|_| verified)
+        .unwrap_or_else(|| state.identity.public_key.clone());
+    invite.friend_link = Some(format!("lithium://join/{server}/{code}"));
     invite.code = Some(code);
     Ok((StatusCode::CREATED, Json(invite)))
 }
@@ -238,9 +252,9 @@ pub async fn revoke(
 }
 
 #[derive(sqlx::FromRow)]
-struct CodeRow {
-    id: i64,
-    role: Role,
+pub(crate) struct CodeRow {
+    pub id: i64,
+    pub role: Role,
     invited_by: String,
     expires_at: String,
     used: bool,
@@ -249,7 +263,7 @@ struct CodeRow {
 }
 
 /// Finds a usable invite by code: unknown, revoked and expired codes are `404`, used ones `409`.
-async fn by_code(state: &AppState, code: &str) -> Result<CodeRow, ApiError> {
+pub(crate) async fn by_code(state: &AppState, code: &str) -> Result<CodeRow, ApiError> {
     let row: Option<CodeRow> = sqlx::query_as(&format!(
         "SELECT i.id, i.role, u.display_name AS invited_by, i.expires_at,
                 i.used_at IS NOT NULL AS used, i.expires_at <= {NOW} AS expired,

@@ -58,6 +58,8 @@ struct Running {
 
 #[derive(Default)]
 pub struct Remote {
+    /// Addresses of servers met before (or given by tests), tried before a lookup by key.
+    known: Mutex<std::collections::HashMap<EndpointId, EndpointAddr>>,
     /// The API served over iroh (set once the router is built).
     app: Mutex<Option<Router>>,
     running: tokio::sync::Mutex<Option<Running>>,
@@ -157,12 +159,26 @@ impl Remote {
             .map(|r| r.endpoint.addr())
     }
 
+    /// Remembers how to reach a server directly.
+    pub fn remember(&self, addr: EndpointAddr) {
+        self.known
+            .lock()
+            .expect("address book")
+            .insert(addr.id, addr);
+    }
+
     /// Sends an HTTP request to another Lithium server over iroh.
     pub async fn request(
         &self,
         peer: impl Into<EndpointAddr>,
         request: Request<Body>,
     ) -> Result<Response<hyper::body::Incoming>> {
+        let mut peer: EndpointAddr = peer.into();
+        if peer.addrs.is_empty()
+            && let Some(known) = self.known.lock().expect("address book").get(&peer.id)
+        {
+            peer = known.clone();
+        }
         let endpoint = self
             .running
             .lock()

@@ -3,6 +3,7 @@
 mod avatars;
 mod calendar;
 mod downloads;
+mod federation;
 mod files;
 mod filesystem;
 mod health;
@@ -96,6 +97,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::login))
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
+        .routes(routes!(federation::join))
         .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
@@ -180,6 +182,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(subtitles::search))
         .routes(routes!(subtitles::remove))
         .routes(routes!(subtitles::get_settings, subtitles::update_settings))
+        .routes(routes!(federation::list, federation::add))
+        .routes(routes!(federation::check))
+        .routes(routes!(federation::remove))
         .routes(routes!(calendar::mine))
         .routes(routes!(calendar::discover))
         .routes(routes!(wanted::discover))
