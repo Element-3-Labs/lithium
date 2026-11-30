@@ -5,6 +5,7 @@ pub mod decide;
 pub mod import;
 pub mod indexer;
 pub mod monitor;
+pub mod naming;
 pub mod quality;
 pub mod release;
 pub mod streaming;

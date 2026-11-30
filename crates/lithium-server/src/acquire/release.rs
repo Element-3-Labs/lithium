@@ -32,6 +32,8 @@ pub struct ReleaseInfo {
     pub group: Option<String>,
     pub proper: bool,
     pub repack: bool,
+    /// "Extended", "Director's Cut", "Unrated", "Remastered", "IMAX", "Theatrical", "Uncut".
+    pub edition: Option<String>,
 }
 
 static SEASON_EPISODES: LazyLock<Regex> = LazyLock::new(|| {
@@ -47,6 +49,9 @@ static RESOLUTION: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)\b(2160p|4k|uhd|1080[pi]|720p|576p|480p)\b").unwrap());
 static GROUP: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"-([A-Za-z0-9]+)(?:\[[^\]]*\])?$").unwrap());
+static EDITION: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(extended(?:[ .](?:cut|edition))?|director'?s[ .]cut|unrated|remastered|imax|theatrical(?:[ .]cut)?|uncut)\b").unwrap()
+});
 static CHANNELS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b([1-7])[ .]([01])\b").unwrap());
 
 /// Lowercase words of a release name, separators removed.
@@ -142,6 +147,29 @@ pub fn parse(name: &str) -> ReleaseInfo {
                 other => return_static(other),
             }
             .to_owned(),
+        );
+        boundary = boundary.min(m.start());
+    }
+
+    if let Some(m) = EDITION.find(name) {
+        let lower = m.as_str().to_lowercase();
+        info.edition = Some(
+            if lower.starts_with("extended") {
+                "Extended"
+            } else if lower.starts_with("director") {
+                "Director's Cut"
+            } else if lower == "unrated" {
+                "Unrated"
+            } else if lower == "remastered" {
+                "Remastered"
+            } else if lower == "imax" {
+                "IMAX"
+            } else if lower.starts_with("theatrical") {
+                "Theatrical"
+            } else {
+                "Uncut"
+            }
+            .into(),
         );
         boundary = boundary.min(m.start());
     }
@@ -306,6 +334,34 @@ mod tests {
 
     fn p(name: &str) -> ReleaseInfo {
         parse(name)
+    }
+
+    #[test]
+    fn editions() {
+        for (name, edition, title) in [
+            (
+                "Aliens.1986.Extended.Edition.1080p.BluRay",
+                Some("Extended"),
+                "Aliens",
+            ),
+            (
+                "Blade.Runner.1982.Directors.Cut.2160p",
+                Some("Director's Cut"),
+                "Blade Runner",
+            ),
+            (
+                "Amadeus Director's Cut 1984 1080p",
+                Some("Director's Cut"),
+                "Amadeus",
+            ),
+            ("Dune.2021.IMAX.2160p.WEB-DL", Some("IMAX"), "Dune"),
+            ("Some.Movie.Unrated.720p", Some("Unrated"), "Some Movie"),
+            ("The.Matrix.1999.1080p", None, "The Matrix"),
+        ] {
+            let r = p(name);
+            assert_eq!(r.edition.as_deref(), edition, "{name}");
+            assert_eq!(r.title, title, "{name}");
+        }
     }
 
     #[test]

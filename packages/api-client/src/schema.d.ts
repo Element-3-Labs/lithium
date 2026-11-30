@@ -1232,7 +1232,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Shows where the movie and episode templates put files, for a sample movie and episode. */
+        /**
+         * Shows where the movie and episode templates put files, for a sample movie and episode, and
+         *     whether Lithium would recognize them there.
+         */
         post: operations["preview_import_templates"];
         delete?: never;
         options?: never;
@@ -2150,6 +2153,7 @@ export interface components {
             /** @description Where downloaded artwork is kept. */
             artwork_storage: components["schemas"]["ArtworkStorage"];
             created_at: string;
+            episode_template?: string | null;
             /** @description Absolute folder paths on the server. */
             folders: string[];
             /** Format: int64 */
@@ -2159,6 +2163,8 @@ export interface components {
             last_scan_at?: string | null;
             /** @description Problem found by the last scan, e.g. an unavailable folder. */
             last_scan_error?: string | null;
+            /** @description This library's naming templates; none uses the server's. */
+            movie_template?: string | null;
             name: string;
             /**
              * Format: int64
@@ -2473,6 +2479,8 @@ export interface components {
             channels?: string | null;
             /** @description `h264`, `hevc`, `av1`, `vc1`, `mpeg2` or `xvid`. */
             codec?: string | null;
+            /** @description "Extended", "Director's Cut", "Unrated", "Remastered", "IMAX", "Theatrical", "Uncut". */
+            edition?: string | null;
             /** @description Episode numbers; empty with a season means a full-season pack. */
             episodes: number[];
             group?: string | null;
@@ -2654,10 +2662,14 @@ export interface components {
             status: components["schemas"]["WantedStatus"];
             title?: string | null;
         };
-        /** @description Paths the templates give for a sample movie and episode. */
+        /** @description Paths the templates give for a sample movie and episode (inside the library). */
         TemplatePreview: {
             episode?: string | null;
+            /** @description False when Lithium wouldn't recognize the episode at that path. */
+            episode_recognized?: boolean | null;
             movie?: string | null;
+            /** @description False when Lithium wouldn't recognize the movie at that path. */
+            movie_recognized?: boolean | null;
         };
         TemplatePreviewInput: {
             episode_template?: string | null;
@@ -2726,8 +2738,11 @@ export interface components {
              */
             artwork_quality?: number | null;
             artwork_storage?: null | components["schemas"]["ArtworkStorage"];
+            episode_template?: string | null;
             /** @description Replaces the folder list. */
             folders?: string[] | null;
+            /** @description This library's naming; null (or empty) goes back to the server's. */
+            movie_template?: string | null;
             name?: string | null;
             /**
              * Format: int64

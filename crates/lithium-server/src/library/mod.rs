@@ -64,6 +64,9 @@ pub struct Library {
     pub rename_imports: bool,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: bool,
+    /// This library's naming templates; none uses the server's.
+    pub movie_template: Option<String>,
+    pub episode_template: Option<String>,
     pub stats: LibraryStats,
 }
 
@@ -106,10 +109,13 @@ struct LibraryRow {
     quality_profile_id: Option<i64>,
     rename_imports: bool,
     replace_upgrades: bool,
+    movie_template: Option<String>,
+    episode_template: Option<String>,
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error,
-    artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades";
+    artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
+    movie_template, episode_template";
 
 async fn with_folders(
     state: &AppState,
@@ -161,6 +167,8 @@ async fn with_folders(
         quality_profile_id: row.quality_profile_id,
         rename_imports: row.rename_imports,
         replace_upgrades: row.replace_upgrades,
+        movie_template: row.movie_template,
+        episode_template: row.episode_template,
     })
 }
 

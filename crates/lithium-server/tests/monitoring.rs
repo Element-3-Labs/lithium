@@ -1147,6 +1147,83 @@ async fn a_title_downloaded_by_hand_is_wanted_without_monitoring() {
 }
 
 #[tokio::test]
+async fn libraries_name_imports_with_their_own_templates() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let library = format!("/api/v1/libraries/{}", f.shows);
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "episode_template": "{show}/{unknown}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, saved) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "rename_imports": true, "episode_template": "{show}/{season}/E{episode} {episode_title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["episode_template"],
+        "{show}/{season}/E{episode} {episode_title}"
+    );
+    assert!(
+        saved["movie_template"].is_null(),
+        "the server's naming for movies"
+    );
+
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01E02.720p",
+            Some(1),
+            &[("Breaking.Bad.S01E02.720p.HDTV.mkv", "two")],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(
+        download["import_error"].is_null(),
+        "scanned and matched: {download}"
+    );
+    let imported = f
+        .folder("shows")
+        .join("Breaking Bad")
+        .join("01")
+        .join("E02 Cat's in the Bag.mkv");
+    assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
+
+    // Back to the server's naming.
+    let (_, saved) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "episode_template": null })),
+        )
+        .await;
+    assert!(saved["episode_template"].is_null());
+
+    let (_, shown) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(json!({ "episode_template": "{show}/{episode_title}", "movie_template": "{title}[ ({year})] {{tmdb-{tmdb}}}" })),
+        )
+        .await;
+    assert_eq!(shown["episode"], "Breaking Bad/Cat's in the Bag.mkv");
+    assert_eq!(shown["episode_recognized"], false);
+    assert_eq!(shown["movie"], "Dune (2021)/Dune (2021) {tmdb-438631}.mkv");
+    assert_eq!(shown["movie_recognized"], true);
+}
+
+#[tokio::test]
 async fn failed_imports_report_and_retry() {
     let f = fixture(true).await;
     let (_, movie) = f

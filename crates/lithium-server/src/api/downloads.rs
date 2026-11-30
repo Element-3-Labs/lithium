@@ -7,10 +7,11 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
+use crate::acquire::access;
+use crate::acquire::naming::{self, Naming};
 use crate::acquire::torrents::{
     self, AddError, Download, DownloadSettings, NewDownload, Target, resolve_link,
 };
-use crate::acquire::{access, import};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::set_setting;
@@ -499,7 +500,7 @@ pub async fn update_settings(
         .map(|t| t.trim())
         .filter(|t| !t.is_empty())
     {
-        import::check_template(template).map_err(ApiError::BadRequest)?;
+        naming::check_template(template).map_err(ApiError::BadRequest)?;
     }
     let folder = body
         .folder
@@ -592,22 +593,59 @@ pub struct TemplatePreviewInput {
     pub episode_template: Option<String>,
 }
 
-/// Paths the templates give for a sample movie and episode.
+/// Paths the templates give for a sample movie and episode (inside the library).
 #[derive(Debug, Serialize, ToSchema)]
 pub struct TemplatePreview {
     pub movie: Option<String>,
     pub episode: Option<String>,
+    /// False when Lithium wouldn't recognize the movie at that path.
+    pub movie_recognized: Option<bool>,
+    /// False when Lithium wouldn't recognize the episode at that path.
+    pub episode_recognized: Option<bool>,
 }
 
-fn preview_path(template: &str, naming: &import::Naming) -> Result<String, ApiError> {
-    import::check_template(template).map_err(ApiError::BadRequest)?;
-    Ok(format!(
-        "{}.mkv",
-        import::render(template, naming).join("/")
-    ))
+fn preview_path(template: &str, naming: &Naming, kind: &str) -> Result<(String, bool), ApiError> {
+    naming::check_template(template).map_err(ApiError::BadRequest)?;
+    let path = naming::library_path(template, naming, kind);
+    let recognized = naming::recognized(&path, naming, kind);
+    Ok((path, recognized))
 }
 
-/// Shows where the movie and episode templates put files, for a sample movie and episode.
+/// Sample titles for previews.
+pub fn sample_movie() -> Naming {
+    Naming {
+        title: "Dune".into(),
+        year: Some(2021),
+        ids: [
+            ("tmdb".into(), "438631".into()),
+            ("imdb".into(), "tt1160419".into()),
+        ]
+        .into(),
+        ..Naming::default()
+    }
+    .with_release("Dune.2021.2160p.BluRay.x265")
+}
+
+pub fn sample_episode() -> Naming {
+    Naming {
+        title: "Breaking Bad".into(),
+        year: Some(2008),
+        season: Some(1),
+        episodes: vec![2],
+        episode_title: Some("Cat's in the Bag".into()),
+        ids: [
+            ("tvmaze".into(), "169".into()),
+            ("tvdb".into(), "81189".into()),
+            ("imdb".into(), "tt0903747".into()),
+        ]
+        .into(),
+        ..Naming::default()
+    }
+    .with_release("Breaking.Bad.S01E02.720p.HDTV.x264")
+}
+
+/// Shows where the movie and episode templates put files, for a sample movie and episode, and
+/// whether Lithium would recognize them there.
 #[utoipa::path(operation_id = "preview_import_templates", post, path = "/settings/downloads/preview", tag = "settings", request_body = TemplatePreviewInput,
     responses((status = 200, body = TemplatePreview), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn preview_templates(
@@ -615,32 +653,22 @@ pub async fn preview_templates(
     ApiJson(body): ApiJson<TemplatePreviewInput>,
 ) -> Result<Json<TemplatePreview>, ApiError> {
     current.require_admin()?;
-    let movie = import::Naming {
-        title: "Dune",
-        year: Some(2021),
-        episode: None,
-        episode_title: None,
-        quality: "Bluray 1080p".into(),
-    };
-    let episode = import::Naming {
-        title: "Breaking Bad",
-        year: Some(2008),
-        episode: Some((1, 2)),
-        episode_title: Some("Cat's in the Bag"),
-        quality: "HDTV 720p".into(),
-    };
     let pick = |t: &Option<String>| {
         t.as_deref()
             .map(str::trim)
             .filter(|t| !t.is_empty())
             .map(str::to_owned)
     };
+    let movie = pick(&body.movie_template)
+        .map(|t| preview_path(&t, &sample_movie(), "movie"))
+        .transpose()?;
+    let episode = pick(&body.episode_template)
+        .map(|t| preview_path(&t, &sample_episode(), "show"))
+        .transpose()?;
     Ok(Json(TemplatePreview {
-        movie: pick(&body.movie_template)
-            .map(|t| preview_path(&t, &movie))
-            .transpose()?,
-        episode: pick(&body.episode_template)
-            .map(|t| preview_path(&t, &episode))
-            .transpose()?,
+        movie_recognized: movie.as_ref().map(|m| m.1),
+        episode_recognized: episode.as_ref().map(|e| e.1),
+        movie: movie.map(|m| m.0),
+        episode: episode.map(|e| e.0),
     }))
 }

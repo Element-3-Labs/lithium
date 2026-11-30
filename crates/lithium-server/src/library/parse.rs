@@ -107,7 +107,13 @@ pub fn is_season_folder(name: &str) -> bool {
 pub fn parse_episode(rel: &Path) -> Option<Episode> {
     let name = clean(stem(rel));
     let folders = parent_names(rel);
-    let season_folder = folders.first().filter(|f| SEASON_FOLDER.is_match(f));
+    // "Season 1", "S01", "Specials", or just "01" inside a show folder.
+    let season_folder = folders.first().filter(|f| {
+        SEASON_FOLDER.is_match(f)
+            || (folders.len() > 1
+                && (1..=2).contains(&f.len())
+                && f.bytes().all(|b| b.is_ascii_digit()))
+    });
     let specials = season_folder.is_some_and(|f| f.eq_ignore_ascii_case("specials"));
     let (start, season, episode) = match EPISODE_SXE
         .captures(&name)
@@ -366,6 +372,16 @@ mod tests {
             ("Doctor Who/Specials/03.mkv", ep("Doctor Who", 0, 3)),
             ("Loose/02 - Title.mkv", None),
             ("Show/Season 1/1917.mkv", None),
+            (
+                "Breaking Bad/01/E02 Cat's in the Bag.mkv",
+                ep("Breaking Bad", 1, 2),
+            ),
+            (
+                "Breaking Bad/1/Breaking Bad S01E03.mkv",
+                ep("Breaking Bad", 1, 3),
+            ),
+            // A show named with a number is still its own folder.
+            ("24/S02E01.mkv", ep("24", 2, 1)),
             ("S01E04.mkv", None),
         ];
         for (path, expected) in cases {

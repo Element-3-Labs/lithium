@@ -38,6 +38,20 @@ pub struct UpdateLibrary {
     pub rename_imports: Option<bool>,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: Option<bool>,
+    /// This library's naming; null (or empty) goes back to the server's.
+    #[serde(default, deserialize_with = "present_text")]
+    #[schema(value_type = Option<String>)]
+    pub movie_template: Option<Option<String>>,
+    #[serde(default, deserialize_with = "present_text")]
+    #[schema(value_type = Option<String>)]
+    pub episode_template: Option<Option<String>>,
+}
+
+fn present_text<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d)
+        .map(|t| Some(t.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty())))
 }
 
 /// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
@@ -198,6 +212,14 @@ pub async fn update(
             .map_err(ApiError::BadRequest)?;
     }
 
+    for template in [&body.movie_template, &body.episode_template]
+        .into_iter()
+        .flatten()
+        .flatten()
+    {
+        crate::acquire::naming::check_template(template).map_err(ApiError::BadRequest)?;
+    }
+
     let mut tx = crate::db::begin_write(&state.db).await?;
     if let Some(profile) = body.quality_profile_id {
         let updated = sqlx::query(
@@ -239,11 +261,18 @@ pub async fn update(
         .await?;
     }
     sqlx::query(
-        "UPDATE libraries SET rename_imports = coalesce(?, rename_imports),
-            replace_upgrades = coalesce(?, replace_upgrades) WHERE id = ?",
+        "UPDATE libraries SET rename_imports = coalesce(?1, rename_imports),
+            replace_upgrades = coalesce(?2, replace_upgrades),
+            movie_template = CASE WHEN ?3 THEN ?4 ELSE movie_template END,
+            episode_template = CASE WHEN ?5 THEN ?6 ELSE episode_template END
+         WHERE id = ?7",
     )
     .bind(body.rename_imports)
     .bind(body.replace_upgrades)
+    .bind(body.movie_template.is_some())
+    .bind(body.movie_template.clone().flatten())
+    .bind(body.episode_template.is_some())
+    .bind(body.episode_template.clone().flatten())
     .bind(id)
     .execute(&mut *tx)
     .await?;

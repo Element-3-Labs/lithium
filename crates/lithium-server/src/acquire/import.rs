@@ -13,14 +13,13 @@ use sqlx::types::Json as DbJson;
 use tracing::{info, warn};
 
 use super::monitor::{self, Wanted};
+use super::naming::{self, Naming, sanitize};
 use super::{quality, release, torrents};
 use crate::AppState;
 use crate::auth::NOW;
 use crate::library::{ItemKind, LibraryKind, parse};
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "sub", "vtt"];
-/// File names are kept well under the usual 255-byte limit.
-const MAX_NAME_BYTES: usize = 180;
 
 /// Finished downloads for a wanted entry that are neither imported nor failed to import.
 pub async fn pending(db: &SqlitePool) -> Result<Vec<i64>> {
@@ -78,6 +77,9 @@ struct LibraryRow {
     kind: LibraryKind,
     rename_imports: bool,
     replace_upgrades: bool,
+    /// None: the server's templates.
+    movie_template: Option<String>,
+    episode_template: Option<String>,
 }
 
 /// One video to import, with the episode it is (shows) and its subtitles.
@@ -110,7 +112,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
         wanted.library_id = library;
     }
     let library: LibraryRow =
-        sqlx::query_as("SELECT kind, rename_imports, replace_upgrades FROM libraries WHERE id = ?")
+        sqlx::query_as("SELECT kind, rename_imports, replace_upgrades, movie_template, episode_template FROM libraries WHERE id = ?")
             .bind(wanted.library_id)
             .fetch_one(&state.db)
             .await?;
@@ -165,21 +167,33 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     for planned in &plan {
         let (dir, stem) = if library.rename_imports {
             let template = if wanted.kind == "movie" {
-                &settings.movie_template
+                library
+                    .movie_template
+                    .as_deref()
+                    .unwrap_or(&settings.movie_template)
             } else {
-                &settings.episode_template
+                library
+                    .episode_template
+                    .as_deref()
+                    .unwrap_or(&settings.episode_template)
             };
+            let in_file = release::parse(parse::stem(&planned.video)).episodes;
             let naming = Naming {
-                title: &wanted.title,
+                title: wanted.title.clone(),
                 year: wanted.year,
-                episode: planned.episode,
-                episode_title: planned
-                    .episode
-                    .and_then(|k| titles.get(&k))
-                    .map(String::as_str),
-                quality: quality_label(&planned.video),
-            };
-            let parts = render(template, &naming);
+                season: planned.episode.map(|(s, _)| s),
+                episodes: match planned.episode {
+                    // Every episode in a multi-episode file, starting with the planned one.
+                    Some((_, e)) if in_file.first() == Some(&e) => in_file,
+                    Some((_, e)) => vec![e],
+                    None => Vec::new(),
+                },
+                episode_title: planned.episode.and_then(|k| titles.get(&k)).cloned(),
+                ids: ids(&wanted),
+                ..Naming::default()
+            }
+            .with_release(parse::stem(&planned.video));
+            let parts = naming::render(template, &naming);
             let (file, folders) = parts.split_last().context("empty template")?;
             let dir = if template.contains('/') {
                 // The template lays out the folders below the library folder.
@@ -369,6 +383,14 @@ fn plan(
     planned
 }
 
+/// The provider ids of a wanted title, for `{tmdb}`, `{imdb}`, `{tvdb}`, `{tvmaze}`.
+pub fn ids(wanted: &Wanted) -> std::collections::BTreeMap<String, String> {
+    let mut ids = wanted.external_ids.0.clone();
+    ids.entry(wanted.provider.clone())
+        .or_insert_with(|| wanted.provider_id.clone());
+    ids
+}
+
 /// Files of the movie or show already in the library: (file path, library folder, season).
 async fn existing(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<(String, String, Option<i64>)>> {
     Ok(if wanted.kind == "movie" {
@@ -457,111 +479,6 @@ async fn destination(
         Some(s) => base.join(format!("Season {s:02}")),
         None => base,
     })
-}
-
-/// What a template's variables are filled with.
-pub struct Naming<'a> {
-    pub title: &'a str,
-    pub year: Option<i64>,
-    pub episode: Option<(i64, i64)>,
-    pub episode_title: Option<&'a str>,
-    /// "Bluray 1080p", or empty when unknown.
-    pub quality: String,
-}
-
-/// The `{quality}` of a downloaded file, from its name.
-fn quality_label(source: &Path) -> String {
-    let quality = quality::of(&release::parse(parse::stem(source)));
-    if quality == "unknown" {
-        String::new()
-    } else {
-        quality::label(quality)
-    }
-}
-
-/// Checks a template before it's saved: a relative path of at most 5 parts, without `\`, `.` or `..`.
-pub fn check_template(template: &str) -> Result<(), String> {
-    if template.len() > 200 {
-        return Err("a template is at most 200 characters".into());
-    }
-    if template.contains('\\') {
-        return Err("use / to separate folders, not \\".into());
-    }
-    if template.starts_with('/') {
-        return Err("a template is a path inside the library: don't start it with /".into());
-    }
-    let parts: Vec<&str> = template.split('/').collect();
-    if parts.len() > 5 {
-        return Err("a template has at most 4 folders".into());
-    }
-    if parts.iter().any(|p| matches!(p.trim(), "" | "." | "..")) {
-        return Err("every folder in a template needs a name (no empty, . or .. parts)".into());
-    }
-    Ok(())
-}
-
-/// Fills a template into path parts: its folders, then the file name (without extension).
-/// {title} {year} {quality} (movies); {show} {season} {episode} {episode_title} {quality} (episodes).
-/// A folder part that fills to nothing is dropped; each part is a safe name on its own.
-pub fn render(template: &str, naming: &Naming) -> Vec<String> {
-    let parts: Vec<&str> = template.split('/').collect();
-    let last = parts.len() - 1;
-    parts
-        .iter()
-        .enumerate()
-        .filter_map(|(i, part)| {
-            let filled = fill(part, naming);
-            (i == last || !filled.is_empty()).then(|| sanitize(&filled))
-        })
-        .collect()
-}
-
-fn fill(part: &str, naming: &Naming) -> String {
-    let (season, number) = naming
-        .episode
-        .map_or((String::new(), String::new()), |(s, e)| {
-            (format!("{s:02}"), format!("{e:02}"))
-        });
-    let filled = part
-        .replace("{title}", naming.title)
-        .replace("{show}", naming.title)
-        .replace(
-            "{year}",
-            &naming.year.map(|y| y.to_string()).unwrap_or_default(),
-        )
-        .replace("{quality}", &naming.quality)
-        .replace("{season}", &season)
-        .replace("{episode_title}", naming.episode_title.unwrap_or_default())
-        .replace("{episode}", &number);
-    // Empty values leave "()" or dangling " - " behind.
-    let mut tidy = filled.replace("()", "");
-    while tidy.contains(" -  - ") || tidy.contains("  ") {
-        tidy = tidy.replace(" -  - ", " - ").replace("  ", " ");
-    }
-    tidy.trim()
-        .trim_end_matches(" -")
-        .trim_end_matches('-')
-        .trim()
-        .to_owned()
-}
-
-/// A safe file or folder name: no path separators, reserved or control characters; at most 180 bytes.
-fn sanitize(name: &str) -> String {
-    let cleaned: String = name
-        .chars()
-        .filter(|c| {
-            !matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') && !c.is_control()
-        })
-        .collect();
-    let mut cleaned = cleaned.trim().trim_matches('.').trim().to_owned();
-    while cleaned.len() > MAX_NAME_BYTES {
-        cleaned.pop();
-    }
-    if cleaned.is_empty() {
-        "Untitled".into()
-    } else {
-        cleaned
-    }
 }
 
 /// The imported name: the original, or `stem` plus what follows the video's stem (".en.srt", ".mkv").
@@ -816,102 +733,6 @@ mod tests {
         let lone = super::tests::files(&[("x/episode.mkv", GB)]);
         let plan = super::plan(LibraryKind::Shows, "show", &lone, &BTreeSet::from([(2, 5)]));
         assert_eq!(plan[0].episode, Some((2, 5)));
-    }
-
-    fn naming<'a>(
-        title: &'a str,
-        year: Option<i64>,
-        episode: Option<(i64, i64)>,
-        episode_title: Option<&'a str>,
-        quality: &str,
-    ) -> Naming<'a> {
-        Naming {
-            title,
-            year,
-            episode,
-            episode_title,
-            quality: quality.into(),
-        }
-    }
-
-    #[test]
-    fn templates_fill_and_tidy() {
-        let quality = quality_label(Path::new("Breaking.Bad.S01E02.720p.HDTV.x264.mkv"));
-        let episode = naming(
-            "Breaking Bad",
-            Some(2008),
-            Some((1, 2)),
-            Some("Cat's in the Bag"),
-            &quality,
-        );
-        assert_eq!(
-            render(torrents::DEFAULT_EPISODE_TEMPLATE, &episode),
-            ["Breaking Bad - S01E02 - Cat's in the Bag - HDTV 720p"]
-        );
-        let movie = naming("Alien: Romulus", None, None, None, "");
-        assert_eq!(
-            render(torrents::DEFAULT_MOVIE_TEMPLATE, &movie),
-            ["Alien Romulus"]
-        );
-    }
-
-    #[test]
-    fn templates_make_folders() {
-        let episode = naming(
-            "Breaking Bad",
-            Some(2008),
-            Some((1, 2)),
-            Some("Cat's in the Bag"),
-            "",
-        );
-        assert_eq!(
-            render(
-                "{show}/season {season}/{episode} - {episode_title}",
-                &episode
-            ),
-            ["Breaking Bad", "season 01", "02 - Cat's in the Bag"]
-        );
-        // A folder that fills to nothing is dropped; a title can't add a folder.
-        let movie = naming("AC/DC: Live", None, None, None, "");
-        assert_eq!(
-            render("{quality}/{title} ({year})/{title}", &movie),
-            ["ACDC Live", "ACDC Live"]
-        );
-        assert_eq!(
-            render("{title}/{quality}", &movie),
-            ["ACDC Live", "Untitled"]
-        );
-    }
-
-    #[test]
-    fn unsafe_templates_are_refused() {
-        for ok in [
-            "{title}",
-            "{show}/Season {season}/{show} S{season}E{episode}",
-            "a/b/c/d/e",
-        ] {
-            assert_eq!(check_template(ok), Ok(()), "{ok}");
-        }
-        for bad in [
-            "/{title}",
-            "../{title}",
-            "{show}/./x",
-            "{show}//x",
-            "{show}/",
-            "a\\b",
-            "a/b/c/d/e/f",
-            &"x".repeat(201),
-        ] {
-            assert!(check_template(bad).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn names_are_safe() {
-        assert_eq!(sanitize("a/b\\c:d*e?f\"g<h>i|j"), "abcdefghij");
-        assert_eq!(sanitize("  ..hidden.. "), "hidden");
-        assert_eq!(sanitize("///"), "Untitled");
-        assert!(sanitize(&"é".repeat(200)).len() <= MAX_NAME_BYTES);
     }
 
     #[test]
