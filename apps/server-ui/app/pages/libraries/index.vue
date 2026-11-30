@@ -13,6 +13,8 @@ const editing = ref<Schemas['Library'] | null>(null)
 const sharing = ref<Schemas['Library'] | null>(null)
 const removing = ref<Schemas['Library'] | null>(null)
 const editOpen = computed({ get: () => !!editing.value, set: (v) => !v && (editing.value = null) })
+const organizing = ref<Schemas['Library'] | null>(null)
+const organizeOpen = computed({ get: () => !!organizing.value, set: (v) => !v && (organizing.value = null) })
 const shareOpen = computed({ get: () => !!sharing.value, set: (v) => !v && (sharing.value = null) })
 const removeWritten = ref(false)
 const removeOpen = computed({ get: () => !!removing.value, set: (v) => !v && (removing.value = null) })
@@ -89,6 +91,7 @@ async function remove() {
         @edit="editing = library"
         @access="sharing = library"
         @rescan="rescan(library)"
+        @organize="organizing = library"
         @refresh="(mode) => refreshInfo(library, mode)"
         @delete="removing = library"
       />
@@ -101,6 +104,7 @@ async function remove() {
 
     <LibraryDialog v-model:open="adding" @saved="refresh" />
     <LibraryDialog v-if="editing" v-model:open="editOpen" :library="editing" @saved="refresh" />
+    <OrganizeDialog v-if="organizing" v-model:open="organizeOpen" :library="organizing" />
     <AccessDialog v-if="sharing" v-model:open="shareOpen" :library="sharing" />
     <AlertDialog v-model:open="removeOpen">
       <AlertDialogContent class="p-8">

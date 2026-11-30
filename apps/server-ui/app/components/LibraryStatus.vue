@@ -5,6 +5,17 @@ import type { Schemas } from '@lithium/api-client'
 const props = defineProps<{ library: Schemas['Library'] }>()
 const { progress } = useLibraries()
 const counts = computed(() => progress.value[props.library.id])
+/** Files left to move while the library is being organized, from the server's events. */
+const organizing = useState<Record<number, number>>('organizing', () => ({}))
+useEvents((event) => {
+  const id = event.data?.library_id as number | undefined
+  if (id !== props.library.id) return
+  if (event.type === 'organize.progress') organizing.value = { ...organizing.value, [id]: event.data.remaining as number }
+  if (event.type === 'organize.finished') {
+    const { [id]: _, ...rest } = organizing.value
+    organizing.value = rest
+  }
+})
 const percent = computed(() => (counts.value && counts.value.found ? (counts.value.processed / counts.value.found) * 100 : null))
 
 const status = computed(() => {
@@ -15,6 +26,8 @@ const status = computed(() => {
     if (c.processed >= c.found) return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · finishing up…` }
     return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · added ${c.processed.toLocaleString('en-US')} so far` }
   }
+  const left = organizing.value[library.id]
+  if (left !== undefined) return { tone: 'text-info', text: `Organizing · ${plural(left, 'file')} left` }
   if (library.last_scan_error) return { tone: 'text-danger', text: 'A folder can’t be reached. Its items are kept.' }
   if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
   if (library.stats.artwork_moving > 0)

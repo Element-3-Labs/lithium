@@ -8,5 +8,5 @@
 
 ## 2. UI
 
-- [ ] 2.1 `OrganizeDialog.vue`: explain, preview, apply with confirmation, progress, undo
-- [ ] 2.2 "Organize files…" in the library menu; "Organizing · N left" on the card
+- [x] 2.1 `OrganizeDialog.vue`: explain, preview, apply with confirmation, progress, undo
+- [x] 2.2 "Organize files…" in the library menu; "Organizing · N left" on the card

@@ -3,7 +3,7 @@ import type { Schemas } from '@lithium/api-client'
 import { Clapperboard, Ellipsis, Film, Music, Tv } from '@lucide/vue'
 
 const props = defineProps<{ library: Schemas['Library'] }>()
-const emit = defineEmits<{ edit: []; access: []; rescan: []; refresh: [mode: 'missing' | 'replace']; delete: [] }>()
+const emit = defineEmits<{ edit: []; access: []; rescan: []; organize: []; refresh: [mode: 'missing' | 'replace']; delete: [] }>()
 const advanced = useAdvanced()
 
 const icon = computed(() => ({ movies: Film, shows: Tv, music: Music, other: Clapperboard })[props.library.kind])
@@ -72,6 +72,7 @@ const count = computed(() => {
             <DropdownMenuItem @select="emit('edit')">Edit name and folders</DropdownMenuItem>
             <DropdownMenuItem @select="emit('access')">Who can see it</DropdownMenuItem>
             <DropdownMenuItem @select="emit('rescan')">Look for new files</DropdownMenuItem>
+            <DropdownMenuItem v-if="library.kind === 'movies' || library.kind === 'shows'" @select="emit('organize')">Organize files…</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
             <DropdownMenuItem @select="emit('refresh', 'missing')">Fill in missing info</DropdownMenuItem>
