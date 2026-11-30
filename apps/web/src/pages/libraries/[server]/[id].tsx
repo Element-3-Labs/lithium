@@ -140,7 +140,7 @@ export default function Page() {
         </div>
         <div className="flex w-full flex-wrap items-center justify-end gap-3 lg:w-auto">
           <Select value={view.sort} onValueChange={(sort) => setView({ sort: sort as Sort, order: naturalOrder(sort as Sort) })}>
-            <SelectTrigger className="h-11 min-w-44" aria-label="Sort by">
+            <SelectTrigger className="data-[size=default]:h-11 min-w-44" aria-label="Sort by">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -172,7 +172,7 @@ export default function Page() {
           </Button>
           {genres.length > 0 && (
             <Select value={view.genre || 'all'} onValueChange={(genre) => setView({ genre: genre === 'all' ? '' : genre })}>
-              <SelectTrigger className="h-11 min-w-40" aria-label="Genre">
+              <SelectTrigger className="data-[size=default]:h-11 min-w-40" aria-label="Genre">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
