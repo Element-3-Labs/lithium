@@ -37,6 +37,16 @@ function isTextEntry(element: Element | null): boolean {
 
 /** Arrow keys move focus to the nearest focusable element in that direction (D-pad / TV remote). */
 export function installSpatialNav(root: Document = document) {
+  // Keyboard mode: every focus shows its ring until the next mouse or touch press.
+  const html = root.documentElement
+  root.addEventListener('pointerdown', () => html.removeAttribute('data-keys'), true)
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      if (event.key === 'Tab' || KEYS[event.key]) html.setAttribute('data-keys', '')
+    },
+    true,
+  )
   root.addEventListener('keydown', (event) => {
     const direction = KEYS[event.key]
     if (!direction || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return

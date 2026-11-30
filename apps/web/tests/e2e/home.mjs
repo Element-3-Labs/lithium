@@ -41,6 +41,21 @@ async function run(name) {
   await row('Recently added').getByRole('link').first().waitFor()
   await page.screenshot({ path: `${out}/home-${name}.png` })
 
+  step('arrow keys after a mouse click show the focus ring; a click hides it')
+  const ring = () => page.evaluate(() => {
+    const a = document.activeElement
+    return getComputedStyle(a.querySelector(':scope > div') ?? a).outlineStyle
+  })
+  await page.mouse.click(1000, 30)
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  if ((await ring()) !== 'solid') throw new Error('no focus ring after arrow keys')
+  // A mouse press ends keyboard mode: the dialog's first control takes focus without a ring.
+  await page.getByRole('button', { name: 'Home settings' }).click()
+  await page.getByRole('dialog', { name: 'Home settings' }).waitFor()
+  if ((await ring()) === 'solid') throw new Error('focus ring after a mouse click')
+  await page.keyboard.press('Escape')
+
   step('rows are single lines; Top watched has no progress bars; shelves link to their library')
   const line = await row('Recently added').evaluate((el) => {
     const tops = [...el.querySelectorAll('a[href^="/title/"]')].map((a) => Math.round(a.getBoundingClientRect().top))

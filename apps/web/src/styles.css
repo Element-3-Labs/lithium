@@ -1,6 +1,13 @@
 @import "tailwindcss";
 
 /*
+ * Keyboard focus = the browser's :focus-visible, or any focus while the person is using keys
+ * (`html[data-keys]`, set by spatialNav). Engines disagree on whether focus moved by a script
+ * (arrow navigation) is "visible"; this makes every focus style show the same everywhere.
+ */
+@custom-variant focus-visible (&:focus-visible, :root[data-keys] &:focus);
+
+/*
  * Lithium theme: the media-server category standard, dark and artwork-forward.
  * --art-* are set per page or focused item from the artwork palette (useArtworkTheme);
  * everything that should follow the artwork reads them, with the charcoal/amber theme as fallback.
@@ -87,7 +94,7 @@
     transition: background-color 200ms ease;
   }
   /* One focus style everywhere, readable from the couch. */
-  :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  :focus-visible, :root[data-keys] :focus { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
   /* 10-foot scale for TV (?tv=1). */
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {
