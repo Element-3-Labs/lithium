@@ -114,7 +114,14 @@ export default function Page() {
                   <span className="font-medium">
                     {ATTENTION[a.kind]?.label ?? a.kind} <span className="text-muted-foreground">· {a.count.toLocaleString('en-US')}</span>
                   </span>
-                  <span className="text-sm text-muted-foreground">{ATTENTION[a.kind]?.help}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {ATTENTION[a.kind]?.help}{' '}
+                    {a.kind === 'unmatched' && (
+                      <Link to={serverPath(key, '/matches')} className="underline">
+                        Review in Matches
+                      </Link>
+                    )}
+                  </span>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {a.examples.map((e) => (

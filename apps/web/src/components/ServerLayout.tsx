@@ -9,6 +9,7 @@ import { cn } from '@/lib/utils'
 const SECTIONS = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
+  { path: '/matches', label: 'Matches' },
   { path: '/wanted', label: 'Wanted' },
   { path: '/calendar', label: 'Calendar' },
   { path: '/downloads', label: 'Downloads' },

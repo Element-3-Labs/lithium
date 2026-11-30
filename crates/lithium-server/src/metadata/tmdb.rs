@@ -17,8 +17,10 @@ struct SearchResult {
     release_date: Option<String>,
     #[serde(default)]
     title: String,
+    original_title: Option<String>,
     overview: Option<String>,
     poster_path: Option<String>,
+    popularity: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -55,42 +57,46 @@ fn non_empty(s: Option<String>) -> Option<String> {
     s.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
 }
 
-/// TMDB id of the best match: same release year first, then the first result.
-pub async fn search_movie(
+/// Movies for a title, for scoring (`scoring::pick`) or picking by hand: searched with the year
+/// when there is one and without it (a file's year can be a remaster's), merged in TMDB's order.
+pub async fn movie_candidates(
     http: &Http,
     key: &str,
     language: &str,
     title: &str,
     year: Option<i64>,
-) -> Result<Option<String>> {
-    let attempts = if year.is_some() {
-        vec![year, None]
-    } else {
-        vec![None]
-    };
-    for attempt in attempts {
+) -> Result<Vec<Matched>> {
+    let mut found: Vec<Matched> = Vec::new();
+    for attempt in year.map(Some).into_iter().chain([None]) {
         let mut request = get(http, key, "/search/movie", language).query(&[("query", title)]);
         if let Some(year) = attempt {
             request = request.query(&[("year", year.to_string())]);
         }
         let search: Search = http.json(request).await?.unwrap_or_default();
-        let same_year = |r: &&SearchResult| {
-            year.is_some_and(|y| {
-                r.release_date
-                    .as_deref()
-                    .is_some_and(|d| d.starts_with(&y.to_string()))
-            })
-        };
-        let best = search
-            .results
-            .iter()
-            .find(same_year)
-            .or(search.results.first());
-        if let Some(best) = best {
-            return Ok(Some(best.id.to_string()));
+        for r in search.results {
+            if found.iter().any(|m| m.provider_id == r.id.to_string()) {
+                continue;
+            }
+            let release = non_empty(r.release_date);
+            found.push(Matched {
+                provider_id: r.id.to_string(),
+                year: release.as_deref().and_then(|d| d.get(..4)?.parse().ok()),
+                original_title: non_empty(r.original_title).filter(|o| *o != r.title),
+                title: r.title,
+                overview: non_empty(r.overview),
+                air_date: release,
+                external_ids: std::collections::BTreeMap::from([(
+                    "tmdb".to_owned(),
+                    r.id.to_string(),
+                )]),
+                poster_url: non_empty(r.poster_path)
+                    .map(|p| format!("{}{p}", http.urls.tmdb_images)),
+                popularity: r.popularity.unwrap_or(0.0),
+                ..Default::default()
+            });
         }
     }
-    Ok(None)
+    Ok(found)
 }
 
 /// Movies matching a title, best first, for picking one by hand.
@@ -100,31 +106,27 @@ pub async fn search_movies(
     language: &str,
     query: &str,
 ) -> Result<Vec<Matched>> {
-    let search: Search = http
-        .json(get(http, key, "/search/movie", language).query(&[("query", query)]))
-        .await?
-        .unwrap_or_default();
-    Ok(search
-        .results
-        .into_iter()
-        .map(|r| {
-            let release = non_empty(r.release_date);
-            Matched {
-                provider_id: r.id.to_string(),
-                title: r.title,
-                year: release.as_deref().and_then(|d| d.get(..4)?.parse().ok()),
-                overview: non_empty(r.overview),
-                air_date: release,
-                external_ids: std::collections::BTreeMap::from([(
-                    "tmdb".to_owned(),
-                    r.id.to_string(),
-                )]),
-                poster_url: non_empty(r.poster_path)
-                    .map(|p| format!("{}{p}", http.urls.tmdb_images)),
-                ..Default::default()
-            }
-        })
-        .collect())
+    movie_candidates(http, key, language, query, None).await
+}
+
+/// A movie's runtime in minutes, to compare with a file's length.
+pub async fn movie_runtime(
+    http: &Http,
+    key: &str,
+    language: &str,
+    id: &str,
+) -> Result<Option<i64>> {
+    #[derive(Deserialize)]
+    struct Runtime {
+        runtime: Option<i64>,
+    }
+    let Ok(id) = id.parse::<i64>() else {
+        return Ok(None);
+    };
+    let movie: Option<Runtime> = http
+        .json(get(http, key, &format!("/movie/{id}"), language))
+        .await?;
+    Ok(movie.and_then(|m| m.runtime).filter(|r| *r > 0))
 }
 
 /// A movie coming out, for the discover calendar.
@@ -250,6 +252,7 @@ pub async fn movie(http: &Http, key: &str, language: &str, id: &str) -> Result<O
             external_ids,
             poster_url: image(m.poster_path),
             backdrop_url: image(m.backdrop_path),
+            ..Default::default()
         }
     }))
 }

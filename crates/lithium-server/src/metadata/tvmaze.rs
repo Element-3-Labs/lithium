@@ -10,11 +10,6 @@ use super::details::{Credit, CreditRole, Details, MAX_ACTORS, PersonIds, Score};
 use super::{Http, Matched, strip_html};
 
 #[derive(Deserialize)]
-struct SearchHit {
-    show: ShowRef,
-}
-
-#[derive(Deserialize)]
 struct FullHit {
     show: Show,
 }
@@ -22,7 +17,6 @@ struct FullHit {
 #[derive(Deserialize)]
 struct ShowRef {
     id: i64,
-    premiered: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +30,8 @@ struct Show {
     image: Option<Image>,
     #[serde(default)]
     externals: Externals,
+    /// TVmaze's popularity (0–100).
+    weight: Option<i64>,
 }
 
 #[derive(Deserialize, Default)]
@@ -101,16 +97,6 @@ fn text(html: Option<String>) -> Option<String> {
 
 fn image(image: Option<Image>) -> Option<String> {
     image.and_then(|i| i.original)
-}
-
-/// TVmaze id of the best match: same premiere year first (when known), then the best score.
-pub async fn search_show(http: &Http, query: &str, year: Option<i64>) -> Result<Option<String>> {
-    let hits: Vec<SearchHit> = get(http, "/search/shows", &[("q", query)])
-        .await?
-        .unwrap_or_default();
-    let same_year = |h: &&SearchHit| year.is_some() && year_of(&h.show.premiered) == year;
-    let best = hits.iter().find(same_year).or(hits.first());
-    Ok(best.map(|h| h.show.id.to_string()))
 }
 
 /// An episode airing, for the discover calendar.
@@ -228,7 +214,8 @@ fn summary(show: Show) -> Matched {
         genres: show.genres,
         external_ids,
         poster_url: image(show.image),
-        backdrop_url: None,
+        popularity: show.weight.unwrap_or(0) as f64,
+        ..Default::default()
     }
 }
 

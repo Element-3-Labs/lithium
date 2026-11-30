@@ -91,6 +91,42 @@ pub struct ItemDetail {
     pub credits: Vec<CreditEntry>,
     /// Files next to the media this item uses (names only); null when none.
     pub local_files: LocalFileNames,
+    /// How sure the automatic match is (0–100); null when never judged.
+    pub match_confidence: Option<i64>,
+    /// Plain-language reasons the match may be wrong; empty when it's clear.
+    pub match_notes: Vec<String>,
+    /// An admin confirmed the match or chose it by hand.
+    pub match_checked: bool,
+    /// The best other candidate, when the match is doubtful.
+    pub match_alternative: Option<MatchCandidate>,
+}
+
+/// A provider entry an item could be matched to.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct MatchCandidate {
+    /// TMDB, TVmaze or MusicBrainz id, as `PUT /items/{id}/metadata/match` takes it.
+    pub provider_id: String,
+    pub title: String,
+    pub year: Option<i64>,
+    pub poster_url: Option<String>,
+    #[serde(default)]
+    pub overview: Option<String>,
+    /// It is the item's current match.
+    #[serde(default)]
+    pub current: bool,
+}
+
+/// An item's match verdict: confidence, reasons, checked, and the alternative.
+pub(crate) fn match_verdict(
+    notes: Option<String>,
+    alternative: Option<String>,
+) -> (Vec<String>, Option<MatchCandidate>) {
+    (
+        notes
+            .and_then(|n| serde_json::from_str(&n).ok())
+            .unwrap_or_default(),
+        alternative.and_then(|a| serde_json::from_str(&a).ok()),
+    )
 }
 
 /// Artwork and info found next to the media, by file name.
@@ -469,11 +505,23 @@ pub async fn get(
     .bind(id)
     .fetch_all(&state.db)
     .await?;
-    let (poster, backdrop, nfo): (Option<String>, Option<String>, Option<String>) =
-        sqlx::query_as("SELECT local_poster, local_backdrop, local_nfo FROM items WHERE id = ?")
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
+    #[allow(clippy::type_complexity)]
+    let (poster, backdrop, nfo, match_confidence, notes, alternative, match_checked): (
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Option<i64>,
+        Option<String>,
+        Option<String>,
+        bool,
+    ) = sqlx::query_as(
+        "SELECT local_poster, local_backdrop, local_nfo, match_confidence, match_notes,
+                match_alternative, match_checked FROM items WHERE id = ?",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    let (match_notes, match_alternative) = match_verdict(notes, alternative);
     let file_name = |path: Option<String>| {
         path.map(|p| match p.strip_prefix("embedded:") {
             Some(_) => "embedded in the first track".to_owned(),
@@ -491,6 +539,10 @@ pub async fn get(
             backdrop: file_name(backdrop),
             nfo: file_name(nfo),
         },
+        match_confidence,
+        match_notes,
+        match_checked,
+        match_alternative,
     }))
 }
 
@@ -757,6 +809,102 @@ pub async fn match_item(
     }
     state.metadata.request(); // a show's seasons and episodes follow
     get(State(state), current, ApiPath(id)).await
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CandidatesQuery {
+    /// What to search for (default: the item's title).
+    pub q: Option<String>,
+    /// Release or first-air year, to rank candidates.
+    pub year: Option<i64>,
+}
+
+/// Provider entries an item could be matched to, best first, the current match marked (admins).
+#[utoipa::path(
+    operation_id = "match_candidates",
+    get,
+    path = "/items/{id}/metadata/candidates",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id"), CandidatesQuery),
+    responses(
+        (status = 200, body = Vec<MatchCandidate>),
+        (status = 400, description = "Not a matchable kind, or no TMDB key for movies", body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 502, description = "The provider could not be reached", body = crate::error::Problem),
+    )
+)]
+pub async fn candidates(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<CandidatesQuery>,
+) -> Result<Json<Vec<MatchCandidate>>, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    matchable(item.kind)?;
+    let q = query
+        .q
+        .as_deref()
+        .map(str::trim)
+        .filter(|q| !q.is_empty())
+        .unwrap_or(&item.title)
+        .to_owned();
+    let found = state
+        .metadata
+        .candidates_for(id, item.kind, &q, query.year)
+        .await
+        .map_err(|e| {
+            tracing::warn!(error = format!("{e:#}"), "match search failed");
+            ApiError::Rejected(
+                StatusCode::BAD_GATEWAY,
+                format!("the provider could not be searched: {e}"),
+            )
+        })?
+        .ok_or_else(|| ApiError::BadRequest("set a TMDB API key to match movies".into()))?;
+    let current_id: Option<String> =
+        sqlx::query_scalar("SELECT provider_id FROM items WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+    Ok(Json(
+        found
+            .into_iter()
+            .map(|m| MatchCandidate {
+                current: current_id.as_deref() == Some(m.provider_id.as_str()),
+                provider_id: m.provider_id,
+                title: m.title,
+                year: m.year,
+                poster_url: m.poster_url,
+                overview: m.overview,
+            })
+            .collect(),
+    ))
+}
+
+/// Marks an item's current match as right, so it leaves the list of doubtful matches (admins).
+#[utoipa::path(
+    operation_id = "confirm_match",
+    post,
+    path = "/items/{id}/metadata/confirm",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    responses((status = 204, description = "Checked"), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem))
+)]
+pub async fn confirm_match(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    let item = visible_item(&state, &current, id).await?;
+    matchable(item.kind)?;
+    sqlx::query("UPDATE items SET match_checked = 1 WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

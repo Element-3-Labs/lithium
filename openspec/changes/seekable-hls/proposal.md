@@ -52,7 +52,7 @@ Plex and Jellyfin show the whole film from the first second and let you seek any
   - `command.rs` (VOD run arguments);
   - `session.rs` (restart, two-stage reaper, throttling).
 - `crates/lithium-server/src/api/stream.rs`: playlist, segment handler, `offset`, subtitles. `acquire/downloads.rs` (torrent sessions stay EVENT). `src/analysis.rs`: the keyframes job.
-- Migration `0032_keyframes.sql`: `media_files.keyframes`.
+- Migration `0033_keyframes.sql`: `media_files.keyframes`.
 - `apps/web`: `components/MediaPlayer.tsx` (offset, hls.js config). `apps/appletv`: `app/play/[file].tsx` (offset, buffer config).
 - `packages/api-client`: `offset` in `PlaybackSession`.
 - Disk: a session keeps its segments up to 30 min idle, roughly one file size per active session.

@@ -79,7 +79,7 @@ The reaper ticks every second.
   - EVENT sessions keep today's behaviour (removed at 60 s).
 
 ### 5. Keyframe index
-- **Storage:** migration `0032_keyframes.sql` adds `media_files.keyframes TEXT` (a JSON array of seconds; `'[]'` = can't be indexed). A changed file gets a new row from the scanner, so the index is invalidated for free.
+- **Storage:** migration `0033_keyframes.sql` adds `media_files.keyframes TEXT` (a JSON array of seconds; `'[]'` = can't be indexed). A changed file gets a new row from the scanner, so the index is invalidated for free.
 - **`playback/keyframes.rs`:**
   - `parse(csv)`: pure. Keeps `K` lines, skips `N/A`, sorts and dedups.
   - `read(ffprobe, path)`.
@@ -100,7 +100,7 @@ The reaper ticks every second.
 - [A slow NAS plus a 4K transcode can take longer than a player's fragment timeout during a restart] → hls.js waits 30 s; measure AVPlayer and ExoPlayer in task 8.
 - [Disk: segments kept up to 30 min idle, about one file size per session] → only for active sessions; `max_transcodes` bounds the number.
 - [A restart rewrites segments that already exist] → wasted work, but the content is identical. `temp_file` renames atomically.
-- [Migration number] → 0032, after thumbnails (0029), the server overview (0030) and activity sharing (0031).
+- [Migration number] → 0033, after thumbnails (0029), the overview (0030), activity sharing (0031) and match confidence (0032).
 - [mpv on desktop ignores `EXT-X-START`] → the `add-desktop-mpv-player` change passes `start` to `mpv_load` for HLS too.
 
 ## Migration Plan

@@ -74,12 +74,6 @@ pub fn quote(value: &str) -> String {
     format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
-fn best<T>(results: Vec<T>, score: impl Fn(&T) -> Option<i64>) -> Option<T> {
-    results
-        .into_iter()
-        .find(|r| score(r).unwrap_or(100) >= MIN_SCORE)
-}
-
 fn year_of(date: Option<&str>) -> Option<i64> {
     date.and_then(|d| d.get(..4)?.parse().ok())
 }
@@ -112,30 +106,63 @@ fn album_match(http: &Http, group: ReleaseGroup) -> Matched {
     }
 }
 
-pub async fn search_artist(http: &Http, name: &str) -> Result<Option<Matched>> {
+/// Artists for a name, MusicBrainz's relevance (0–100) as their popularity.
+pub async fn artist_candidates(http: &Http, name: &str) -> Result<Vec<Matched>> {
     let query = format!("artist:{}", quote(name));
-    let search: ArtistSearch = get(http, "/artist", &[("query", &query), ("limit", "5")])
+    let search: ArtistSearch = get(http, "/artist", &[("query", &query), ("limit", "10")])
         .await?
         .unwrap_or_default();
-    Ok(best(search.artists, |a| a.score).map(artist_match))
+    Ok(search
+        .artists
+        .into_iter()
+        .map(|a| {
+            let score = a.score.unwrap_or(100);
+            Matched {
+                popularity: score as f64,
+                ..artist_match(a)
+            }
+        })
+        .collect())
 }
 
-/// Album (release group) by title, restricted to the artist's MusicBrainz id when known.
-pub async fn search_album(
+/// Albums (release groups) by title, restricted to the artist's MusicBrainz id when known.
+pub async fn album_candidates(
     http: &Http,
     title: &str,
     artist: &str,
     artist_mbid: Option<&str>,
-) -> Result<Option<Matched>> {
+) -> Result<Vec<Matched>> {
     let artist_term = match artist_mbid {
         Some(mbid) => format!("arid:{}", quote(mbid)),
         None => format!("artist:{}", quote(artist)),
     };
     let query = format!("releasegroup:{} AND {artist_term}", quote(title));
-    let search: GroupSearch = get(http, "/release-group", &[("query", &query), ("limit", "5")])
-        .await?
-        .unwrap_or_default();
-    Ok(best(search.groups, |g| g.score).map(|g| album_match(http, g)))
+    let search: GroupSearch = get(
+        http,
+        "/release-group",
+        &[("query", &query), ("limit", "10")],
+    )
+    .await?
+    .unwrap_or_default();
+    Ok(search
+        .groups
+        .into_iter()
+        .map(|g| {
+            let score = g.score.unwrap_or(100);
+            Matched {
+                popularity: score as f64,
+                ..album_match(http, g)
+            }
+        })
+        .collect())
+}
+
+/// Candidates MusicBrainz itself trusts for automatic matching (relevance at least 90).
+pub fn trusted(candidates: Vec<Matched>) -> Vec<Matched> {
+    candidates
+        .into_iter()
+        .filter(|c| c.popularity >= MIN_SCORE as f64)
+        .collect()
 }
 
 pub async fn artist(http: &Http, mbid: &str) -> Result<Option<Matched>> {

@@ -684,6 +684,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/metadata/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Provider entries an item could be matched to, best first, the current match marked (admins). */
+        get: operations["match_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/metadata/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Marks an item's current match as right, so it leaves the list of doubtful matches (admins). */
+        post: operations["confirm_match"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/match": {
         parameters: {
             query?: never;
@@ -978,6 +1012,44 @@ export interface paths {
         put?: never;
         /** Claims the servers left under `code` (once). Wrong codes are throttled like passwords. */
         post: operations["claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Unmatched and doubtful titles no admin has checked yet, least confident first (admins). */
+        get: operations["doubtful_matches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Judges the matches made before scoring existed (or never judged): each is re-fetched and
+         *     weighed against the provider's other candidates in the background, without being changed.
+         *     Ids from the person's own .nfo files are left alone (admins).
+         */
+        post: operations["check_matches"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1988,6 +2060,13 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        Checking: {
+            /**
+             * Format: int64
+             * @description Matches queued to be judged.
+             */
+            items: number;
+        };
         /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
         Connection: {
             checked_at?: string | null;
@@ -2115,6 +2194,37 @@ export interface components {
             /**
              * Format: int64
              * @description Bytes.
+             */
+            total: number;
+        };
+        /** @description A title whose match needs a look. */
+        DoubtfulMatch: {
+            alternative?: null | components["schemas"]["MatchCandidate"];
+            /** Format: int64 */
+            confidence?: number | null;
+            /** @description One of the title's files, to see what it really is. */
+            file?: string | null;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            library: string;
+            /** Format: int64 */
+            library_id: number;
+            /** @description Plain-language reasons; empty for an unmatched title. */
+            notes: string[];
+            poster_url?: string | null;
+            /** @description `matched`, `unmatched` or `failed`. */
+            status: string;
+            /** @description The title as matched (or as read from the files when unmatched). */
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
+        DoubtfulMatches: {
+            items: components["schemas"]["DoubtfulMatch"][];
+            /**
+             * Format: int64
+             * @description Across all pages.
              */
             total: number;
         };
@@ -2475,6 +2585,16 @@ export interface components {
             files: components["schemas"]["MediaFile"][];
             /** @description Files next to the media this item uses (names only); null when none. */
             local_files: components["schemas"]["LocalFileNames"];
+            match_alternative?: null | components["schemas"]["MatchCandidate"];
+            /** @description An admin confirmed the match or chose it by hand. */
+            match_checked: boolean;
+            /**
+             * Format: int64
+             * @description How sure the automatic match is (0–100); null when never judged.
+             */
+            match_confidence?: number | null;
+            /** @description Plain-language reasons the match may be wrong; empty when it's clear. */
+            match_notes: string[];
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
@@ -2662,6 +2782,18 @@ export interface components {
             device_name?: string | null;
             password: string;
             username: string;
+        };
+        /** @description A provider entry an item could be matched to. */
+        MatchCandidate: {
+            /** @description It is the item's current match. */
+            current?: boolean;
+            overview?: string | null;
+            poster_url?: string | null;
+            /** @description TMDB, TVmaze or MusicBrainz id, as `PUT /items/{id}/metadata/match` takes it. */
+            provider_id: string;
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
         };
         MatchRequest: {
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz id (artists, albums). */
@@ -5264,6 +5396,112 @@ export interface operations {
             };
         };
     };
+    match_candidates: {
+        parameters: {
+            query?: {
+                /** @description What to search for (default: the item's title). */
+                q?: string;
+                /** @description Release or first-air year, to rank candidates. */
+                year?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchCandidate"][];
+                };
+            };
+            /** @description Not a matchable kind, or no TMDB key for movies */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The provider could not be reached */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    confirm_match: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Checked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     match_item: {
         parameters: {
             query?: never;
@@ -6280,6 +6518,72 @@ export interface operations {
                 };
             };
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    doubtful_matches: {
+        parameters: {
+            query?: {
+                /** @description Only this library. */
+                library?: number;
+                /** @description Page size (default 50, at most 200). */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoubtfulMatches"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_matches: {
+        parameters: {
+            query?: {
+                /** @description Only this library. */
+                library?: number;
+                /** @description Page size (default 50, at most 200). */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checking"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

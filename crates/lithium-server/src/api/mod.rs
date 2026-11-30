@@ -13,6 +13,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 mod links;
+mod matches;
 pub(crate) mod me;
 mod organize;
 mod people;
@@ -171,6 +172,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::image))
         .routes(routes!(items::refresh))
         .routes(routes!(items::match_item))
+        .routes(routes!(items::candidates))
+        .routes(routes!(items::confirm_match))
+        .routes(routes!(matches::list))
+        .routes(routes!(matches::check))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(

@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, Ellipsis, Play, RotateCcw } from 'lucide-react'
+import { Check, Ellipsis, Play, RotateCcw, TriangleAlert } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
+import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -38,8 +39,6 @@ export const keyByFullPath = true
 /** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
 const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
 
-const PROVIDER: Record<string, string> = { movie: 'TMDB', show: 'TVmaze', artist: 'MusicBrainz', album: 'MusicBrainz' }
-const PROVIDER_ID: Record<string, string> = { movie: 'TMDB id', show: 'TVmaze id', artist: 'MusicBrainz id', album: 'MusicBrainz id' }
 const CHILD_NOUN: Record<string, string> = { show: 'season', season: 'episode', artist: 'album', album: 'track' }
 const CHILDREN_HEADING: Record<string, string> = { show: 'Seasons', season: 'Episodes', artist: 'Albums', album: 'Tracks' }
 
@@ -134,7 +133,6 @@ export default function Page() {
   /** Several copies to choose from before playing. */
   const [choosing, setChoosing] = useState<{ sources: Source[]; fromStart: boolean } | null>(null)
   const [notFound, setNotFound] = useState(false)
-  const [matchId, setMatchId] = useState('')
   const [rating, setRating] = useState({ content_rating: '', min_age: '' })
   const [matchOpen, setMatchOpen] = useState(false)
   const [ratingOpen, setRatingOpen] = useState(false)
@@ -266,12 +264,11 @@ export default function Page() {
     toast(items ? 'Refreshing info. The page updates when it’s done.' : 'Nothing is missing here.')
   }
 
-  async function matchTo() {
+  async function confirmMatch() {
     try {
-      setItem(await unwrap(api(server).PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id } }, body: { provider_id: matchId.trim() } })))
-      setMatchId('')
-      setMatchOpen(false)
-      toast.success('Matched.')
+      await unwrap(api(server).POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id } } }))
+      setItem((current) => (current ? { ...current, match_checked: true } : current))
+      toast.success('Marked as right.')
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -393,6 +390,24 @@ export default function Page() {
         </div>
       </header>
 
+      {isAdmin && matchable && !item.match_checked && (item.match_notes.length > 0 || item.metadata_status === 'unmatched') && (
+        <div className="flex flex-wrap items-center gap-4 rounded-xl border border-warning/40 bg-surface px-5 py-4" role="note">
+          <TriangleAlert className="size-5 shrink-0 text-warning" />
+          <p className="min-w-0 flex-1 text-sm">
+            <span className="font-medium">{item.metadata_status === 'unmatched' ? 'Not matched yet.' : 'This match may be wrong.'}</span>{' '}
+            <span className="text-muted-foreground">{item.match_notes.join(' · ')}</span>
+          </p>
+          {item.metadata_status !== 'unmatched' && (
+            <Button variant="secondary" onClick={() => void confirmMatch()}>
+              Looks right
+            </Button>
+          )}
+          <Button variant="secondary" onClick={() => setMatchOpen(true)}>
+            Fix match…
+          </Button>
+        </div>
+      )}
+
       {children.length > 0 && (
         <section aria-labelledby="children">
           <h2 id="children" className="mb-6 text-2xl font-semibold tracking-tight">
@@ -493,35 +508,9 @@ export default function Page() {
         </section>
       )}
 
-      <Dialog open={matchOpen} onOpenChange={setMatchOpen}>
-        <DialogContent className="p-8 sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle className="text-xl">Fix match</DialogTitle>
-            <DialogDescription>
-              If this shows the wrong {item.kind}, give the id it has at {PROVIDER[item.kind]}. It’s the number (or code) in the address of its page there.
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            id="match-form"
-            className="flex flex-col gap-2 py-2"
-            onSubmit={(event) => {
-              event.preventDefault()
-              void matchTo()
-            }}
-          >
-            <Label htmlFor="match-id">{PROVIDER_ID[item.kind]}</Label>
-            <Input id="match-id" value={matchId} onChange={(event) => setMatchId(event.target.value)} required className="h-11" />
-          </form>
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => setMatchOpen(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" form="match-form">
-              Match
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {isAdmin && matchable && (
+        <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => setItem(detail)} />
+      )}
 
       <Dialog open={ratingOpen} onOpenChange={setRatingOpen}>
         <DialogContent className="p-8 sm:max-w-md">

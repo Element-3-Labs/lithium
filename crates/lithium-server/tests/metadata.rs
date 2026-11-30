@@ -48,6 +48,15 @@ async fn tmdb_search(Query(q): Q) -> Response {
             { "id": 603, "release_date": "1999-03-30" },
         ]),
         Some("Matrix Reloaded") => json!([{ "id": 604, "release_date": "2003-05-15" }]),
+        // A folder named after a remaster: the year finds an obscure namesake, the title alone
+        // finds the famous film first.
+        Some("SEVEN") if q.contains_key("year") => json!([
+            { "id": 2020, "title": "Seven", "release_date": "2020-03-01", "popularity": 1.5 },
+        ]),
+        Some("SEVEN") => json!([
+            { "id": 807, "title": "Se7en", "release_date": "1995-09-22", "popularity": 60.0 },
+            { "id": 2020, "title": "Seven", "release_date": "2020-03-01", "popularity": 1.5 },
+        ]),
         _ => json!([]),
     };
     axum::Json(json!({ "results": results })).into_response()
@@ -64,6 +73,12 @@ async fn tmdb_movie(axum::extract::Path(id): axum::extract::Path<String>, Query(
             "poster_path": "/matrix.png", "backdrop_path": null, "imdb_id": "tt0133093" }),
         "604" => json!({ "id": 604, "title": "The Matrix Reloaded", "overview": "More Neo.",
             "release_date": "2003-05-15", "genres": [], "poster_path": null, "backdrop_path": null, "imdb_id": null }),
+        "807" => {
+            json!({ "id": 807, "title": "Se7en", "overview": "Two detectives.", "runtime": 127,
+            "release_date": "1995-09-22", "genres": [], "poster_path": null, "backdrop_path": null, "imdb_id": "tt0114369" })
+        }
+        "2020" => json!({ "id": 2020, "title": "Seven", "overview": "Someone else.", "runtime": 92,
+            "release_date": "2020-03-01", "genres": [], "poster_path": null, "backdrop_path": null, "imdb_id": null }),
         _ => return StatusCode::NOT_FOUND.into_response(),
     };
     if details && id == "603" {
@@ -166,7 +181,7 @@ async fn tvmaze_lookup(Query(q): Q) -> Response {
 async fn tvmaze_search(Query(q): Q) -> Response {
     match q.get("q").map(String::as_str) {
         Some("Breaking Bad") => {
-            axum::Json(json!([{ "score": 0.9, "show": { "id": 169, "premiered": "2008-01-20" } }]))
+            axum::Json(json!([{ "score": 0.9, "show": { "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "weight": 99 } }]))
                 .into_response()
         }
         Some("Fail Show") => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
@@ -1831,5 +1846,161 @@ async fn quality_changes_and_read_only_folders() {
         assert_eq!(status, StatusCode::BAD_REQUEST);
         let library = f.get(&format!("/api/v1/libraries/{id}")).await;
         assert_eq!(library["artwork_storage"], "cache");
+    }
+}
+
+#[tokio::test]
+async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
+    let f = fixture().await;
+    let (library, _media) = f
+        .library("movies", &["SEVEN (2020)/SEVEN (2020).mkv"])
+        .await;
+    // The file runs 127 minutes (as the background analysis would have read).
+    sqlx::query("UPDATE media_files SET probe = '{\"container\":\"mkv\",\"duration\":7620.0,\"bitrate\":null,\"video\":[],\"audio\":[],\"subtitles\":[]}'")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    f.set_tmdb_key("test-key").await;
+    f.state.metadata.wait_idle().await;
+
+    // Runtime and popularity beat the file's year; the year is the reason to check it.
+    let movie = &f.top(library).await[0];
+    assert_eq!(movie["title"], "Se7en", "{movie}");
+    let id = movie["id"].as_i64().unwrap();
+    let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert!(
+        detail["match_notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "year differs: file 2020, match 1995"),
+        "{detail}"
+    );
+    assert_eq!(detail["match_checked"], false);
+    assert_eq!(detail["match_alternative"]["title"], "Seven");
+
+    let matches = f.get("/api/v1/matches").await;
+    assert_eq!(matches["total"], 1, "{matches}");
+    assert_eq!(matches["items"][0]["title"], "Se7en");
+    assert!(
+        matches["items"][0]["file"]
+            .as_str()
+            .unwrap()
+            .ends_with("SEVEN (2020).mkv")
+    );
+
+    // Searching by hand: best first, the current match marked.
+    let found = f
+        .get(&format!(
+            "/api/v1/items/{id}/metadata/candidates?q=SEVEN&year=2020"
+        ))
+        .await;
+    let found = found.as_array().unwrap();
+    assert_eq!(found.len(), 2);
+    assert!(
+        found
+            .iter()
+            .any(|c| c["provider_id"] == "807" && c["current"] == true)
+    );
+
+    // "Looks right" takes it off the list.
+    let response = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/items/{id}/metadata/confirm"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(f.get("/api/v1/matches").await["total"], 0);
+
+    // Choosing another by hand is certain and checked.
+    let body = json!({ "provider_id": "2020" });
+    let response = call(
+        &f.app,
+        Method::PUT,
+        &format!("/api/v1/items/{id}/metadata/match"),
+        Some(&f.token),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(
+        (
+            detail["title"].as_str(),
+            detail["match_confidence"].as_i64()
+        ),
+        (Some("Seven"), Some(100))
+    );
+    assert_eq!(detail["match_notes"], json!([]));
+    assert_eq!(f.get("/api/v1/matches").await["total"], 0);
+
+    // An old match never judged is weighed on refresh: kept, but flagged with the better one.
+    sqlx::query("UPDATE items SET match_confidence = NULL, match_checked = 0 WHERE id = ?")
+        .bind(id)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let response = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/items/{id}/metadata/refresh"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    f.state.metadata.wait_idle().await;
+    let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(detail["title"], "Seven", "a refresh never changes a match");
+    assert!(
+        detail["match_notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "Se7en (1995) fits better"),
+        "{detail}"
+    );
+    assert_eq!(detail["match_alternative"]["provider_id"], "807");
+    assert_eq!(f.get("/api/v1/matches").await["total"], 1);
+
+    // "Check existing matches" queues the never-judged ones and weighs them the same way.
+    sqlx::query("UPDATE items SET match_confidence = NULL, match_notes = NULL, match_alternative = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let response = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/matches/check",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(json(response).await["items"], 1);
+    f.state.metadata.wait_idle().await;
+    let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(detail["title"], "Seven");
+    assert!(
+        detail["match_notes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|n| n == "Se7en (1995) fits better"),
+        "{detail}"
+    );
+
+    // Admins only.
+    let (_, sam) = common::create_user(&f.app, &f.token, "sam", "user").await;
+    for uri in [
+        "/api/v1/matches".to_owned(),
+        format!("/api/v1/items/{id}/metadata/candidates"),
+    ] {
+        let response = call(&f.app, Method::GET, &uri, Some(&sam), None).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
 }

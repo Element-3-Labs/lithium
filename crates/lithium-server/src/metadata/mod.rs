@@ -7,6 +7,7 @@ pub mod nfo;
 pub mod omdb;
 pub mod palette;
 pub mod ratings;
+pub mod scoring;
 pub mod storage;
 pub mod tmdb;
 pub mod tvdb;
@@ -81,6 +82,11 @@ pub struct Matched {
     pub external_ids: BTreeMap<String, String>,
     pub poster_url: Option<String>,
     pub backdrop_url: Option<String>,
+    /// For scoring candidates (`scoring`): the title in its own language, how popular it is
+    /// (provider scale, compared among one search), and the runtime in minutes when looked up.
+    pub original_title: Option<String>,
+    pub popularity: f64,
+    pub runtime: Option<i64>,
 }
 
 /// Spaces out calls to one provider.
@@ -762,59 +768,149 @@ impl Agent {
         settings: &ProviderSettings,
         shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
     ) -> Result<()> {
-        // Matched before: fetch by that id, so refreshing never changes a match.
+        let matchable = matches!(
+            item.kind,
+            ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album
+        );
+        // Matched before: fetch by that id, so refreshing never changes a match. A match never
+        // judged yet is weighed against the other candidates once (it may be flagged, not moved).
         if let Some(provider_id) = &item.provider_id
-            && matches!(
-                item.kind,
-                ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album
-            )
+            && matchable
             && self
                 .fetch_by_id(item.id, item.kind, provider_id, settings)
                 .await?
         {
+            let judged: Option<i64> =
+                sqlx::query_scalar("SELECT match_confidence FROM items WHERE id = ?")
+                    .bind(item.id)
+                    .fetch_one(&self.db)
+                    .await?;
+            // An id from the person's own .nfo file is what they say it is: not second-guessed.
+            if judged.is_none() && item.local_nfo.is_none() {
+                let (wanted, candidates) = self.candidates(item, settings).await?;
+                let verdict = scoring::assess(&wanted, &candidates, provider_id);
+                self.record(
+                    item.id,
+                    verdict.as_ref(),
+                    &candidates,
+                    Some(provider_id),
+                    provider_id,
+                )
+                .await?;
+            }
             return Ok(());
         }
         match item.kind {
+            ItemKind::Season | ItemKind::Episode => {
+                return self.process_show_child(item, shows).await;
+            }
+            ItemKind::Track | ItemKind::Video => return self.set_status(item.id, "none").await,
+            // Without a key only movies with an NFO get here; they keep the NFO's info.
+            ItemKind::Movie if settings.tmdb_key.is_none() => {
+                return self.set_status(item.id, "unmatched").await;
+            }
+            _ => {}
+        }
+        let (wanted, candidates) = self.candidates(item, settings).await?;
+        let Some(verdict) = scoring::pick(&wanted, &candidates) else {
+            return self.set_status(item.id, "unmatched").await;
+        };
+        let chosen = &candidates[verdict.pick];
+        match item.kind {
             ItemKind::Movie => {
-                // Without a key only movies with an NFO get here; they keep the NFO's info.
+                let key = settings.tmdb_key.as_deref().unwrap_or_default();
+                let matched =
+                    tmdb::movie(&self.http, key, &settings.language, &chosen.provider_id).await?;
+                self.apply(
+                    item.id,
+                    matched.context("TMDB search result vanished")?,
+                    true,
+                )
+                .await?;
+            }
+            ItemKind::Show => {
+                let show = tvmaze::show(&self.http, &chosen.provider_id)
+                    .await?
+                    .context("TVmaze search result vanished")?;
+                self.apply_show(item.id, &show).await?;
+                shows.insert(chosen.provider_id.clone(), Some(show));
+            }
+            _ => self.apply(item.id, chosen.clone(), true).await?,
+        }
+        self.record(
+            item.id,
+            Some(&verdict),
+            &candidates,
+            item.provider_id.as_deref(),
+            &chosen.provider_id,
+        )
+        .await
+    }
+
+    /// The provider's candidates for an item and what its files say it is. Movies get the
+    /// runtime of their three best candidates when the file's length is known.
+    async fn candidates(
+        &self,
+        item: &Work,
+        settings: &ProviderSettings,
+    ) -> Result<(scoring::Wanted, Vec<Matched>)> {
+        let mut wanted = scoring::Wanted {
+            title: item.title.clone(),
+            year: item.year,
+            runtime: None,
+        };
+        let candidates = match item.kind {
+            ItemKind::Movie => {
                 let Some(key) = settings.tmdb_key.as_deref() else {
-                    return self.set_status(item.id, "unmatched").await;
+                    return Ok((wanted, Vec::new()));
                 };
-                let id =
-                    tmdb::search_movie(&self.http, key, &settings.language, &item.title, item.year)
-                        .await?;
-                match id {
-                    Some(id) => {
-                        let matched = tmdb::movie(&self.http, key, &settings.language, &id).await?;
-                        self.apply(
-                            item.id,
-                            matched.context("TMDB search result vanished")?,
-                            true,
-                        )
-                        .await
-                    }
-                    None => self.set_status(item.id, "unmatched").await,
+                // What the file says it is: a match is judged against that, not against itself.
+                let path: Option<String> = sqlx::query_scalar(
+                    "SELECT path FROM media_files WHERE item_id = ? ORDER BY path LIMIT 1",
+                )
+                .bind(item.id)
+                .fetch_optional(&self.db)
+                .await?;
+                if let Some(path) = path {
+                    let parsed = crate::library::parse::parse_movie(Path::new(&path));
+                    wanted.title = parsed.title;
+                    wanted.year = parsed.year.or(item.year);
                 }
+                let mut candidates = tmdb::movie_candidates(
+                    &self.http,
+                    key,
+                    &settings.language,
+                    &wanted.title,
+                    wanted.year,
+                )
+                .await?;
+                let seconds: Option<f64> = sqlx::query_scalar(
+                    "SELECT max(json_extract(probe, '$.duration')) FROM media_files WHERE item_id = ?",
+                )
+                .bind(item.id)
+                .fetch_one(&self.db)
+                .await?;
+                wanted.runtime = seconds
+                    .map(|s| (s / 60.0).round() as i64)
+                    .filter(|m| *m > 0);
+                if wanted.runtime.is_some() {
+                    for index in scoring::ranked(&wanted, &candidates).into_iter().take(3) {
+                        let id = candidates[index].provider_id.clone();
+                        candidates[index].runtime =
+                            tmdb::movie_runtime(&self.http, key, &settings.language, &id).await?;
+                    }
+                }
+                candidates
             }
             ItemKind::Show => {
                 let (query, year) = show_query(&item.title);
-                match tvmaze::search_show(&self.http, &query, year).await? {
-                    Some(id) => {
-                        let show = tvmaze::show(&self.http, &id)
-                            .await?
-                            .context("TVmaze search result vanished")?;
-                        self.apply_show(item.id, &show).await?;
-                        shows.insert(id, Some(show));
-                        Ok(())
-                    }
-                    None => self.set_status(item.id, "unmatched").await,
-                }
+                wanted.title = query.clone();
+                wanted.year = year.or(item.year);
+                tvmaze::search_shows(&self.http, &query).await?
             }
-            ItemKind::Season | ItemKind::Episode => self.process_show_child(item, shows).await,
-            ItemKind::Artist => match musicbrainz::search_artist(&self.http, &item.title).await? {
-                Some(matched) => self.apply(item.id, matched, true).await,
-                None => self.set_status(item.id, "unmatched").await,
-            },
+            ItemKind::Artist => {
+                musicbrainz::trusted(musicbrainz::artist_candidates(&self.http, &item.title).await?)
+            }
             ItemKind::Album => {
                 let artist: Option<(String, Option<String>)> =
                     sqlx::query_as("SELECT title, provider_id FROM items WHERE id = ?")
@@ -822,20 +918,51 @@ impl Agent {
                         .fetch_optional(&self.db)
                         .await?;
                 let (artist_name, artist_mbid) = artist.unwrap_or_default();
-                let matched = musicbrainz::search_album(
-                    &self.http,
-                    &item.title,
-                    &artist_name,
-                    artist_mbid.as_deref(),
+                musicbrainz::trusted(
+                    musicbrainz::album_candidates(
+                        &self.http,
+                        &item.title,
+                        &artist_name,
+                        artist_mbid.as_deref(),
+                    )
+                    .await?,
                 )
-                .await?;
-                match matched {
-                    Some(matched) => self.apply(item.id, matched, true).await,
-                    None => self.set_status(item.id, "unmatched").await,
-                }
             }
-            ItemKind::Track | ItemKind::Video => self.set_status(item.id, "none").await,
-        }
+            _ => Vec::new(),
+        };
+        Ok((wanted, candidates))
+    }
+
+    /// Keeps how sure the match `chosen` is. A person's earlier check survives when the match
+    /// stays the same.
+    async fn record(
+        &self,
+        item_id: i64,
+        verdict: Option<&scoring::Verdict>,
+        candidates: &[Matched],
+        previous: Option<&str>,
+        chosen: &str,
+    ) -> Result<()> {
+        let alternative = verdict.and_then(|v| v.alternative).map(|i| {
+            let c = &candidates[i];
+            json!({ "provider_id": c.provider_id, "title": c.title, "year": c.year, "poster_url": c.poster_url })
+                .to_string()
+        });
+        sqlx::query(
+            "UPDATE items SET match_confidence = ?, match_notes = ?, match_alternative = ?,
+               match_checked = CASE WHEN ? = ? THEN match_checked ELSE 0 END
+             WHERE id = ?",
+        )
+        // Nothing to compare with (the match isn't among the candidates): no verdict, not doubtful.
+        .bind(verdict.map_or(100, |v| v.confidence))
+        .bind(json!(verdict.map(|v| v.notes.clone()).unwrap_or_default()).to_string())
+        .bind(alternative)
+        .bind(previous)
+        .bind(chosen)
+        .bind(item_id)
+        .execute(&self.db)
+        .await?;
+        Ok(())
     }
 
     async fn process_show_child(
@@ -980,6 +1107,53 @@ impl Agent {
         Ok(())
     }
 
+    /// Provider entries for item `item_id` searched as `query` (and `year`), best first, for
+    /// picking by hand. `None` for movies without a TMDB key.
+    pub async fn candidates_for(
+        &self,
+        item_id: i64,
+        kind: ItemKind,
+        query: &str,
+        year: Option<i64>,
+    ) -> Result<Option<Vec<Matched>>> {
+        let settings = provider_settings(&self.db).await?;
+        let candidates = match kind {
+            ItemKind::Movie => {
+                let Some(key) = settings.tmdb_key.as_deref() else {
+                    return Ok(None);
+                };
+                tmdb::movie_candidates(&self.http, key, &settings.language, query, year).await?
+            }
+            ItemKind::Show => tvmaze::search_shows(&self.http, query).await?,
+            // By hand, every MusicBrainz result is offered, not only the ones it trusts.
+            ItemKind::Artist => musicbrainz::artist_candidates(&self.http, query).await?,
+            ItemKind::Album => {
+                let artist: Option<(String, Option<String>)> = sqlx::query_as(
+                    "SELECT a.title, a.provider_id FROM items i JOIN items a ON a.id = i.parent_id WHERE i.id = ?",
+                )
+                .bind(item_id)
+                .fetch_optional(&self.db)
+                .await?;
+                let (name, mbid) = artist.unwrap_or_default();
+                musicbrainz::album_candidates(&self.http, query, &name, mbid.as_deref()).await?
+            }
+            _ => Vec::new(),
+        };
+        let wanted = scoring::Wanted {
+            title: query.to_owned(),
+            year,
+            runtime: None,
+        };
+        let order = scoring::ranked(&wanted, &candidates);
+        let mut candidates: Vec<Option<Matched>> = candidates.into_iter().map(Some).collect();
+        Ok(Some(
+            order
+                .into_iter()
+                .filter_map(|i| candidates[i].take())
+                .collect(),
+        ))
+    }
+
     /// Matches an item to an exact provider entry. `Ok(false)` when the provider does not know the id.
     pub async fn match_exact(
         &self,
@@ -988,8 +1162,21 @@ impl Agent {
         provider_id: &str,
     ) -> Result<bool> {
         let settings = provider_settings(&self.db).await?;
-        self.fetch_by_id(item_id, kind, provider_id, &settings)
-            .await
+        if !self
+            .fetch_by_id(item_id, kind, provider_id, &settings)
+            .await?
+        {
+            return Ok(false);
+        }
+        // Chosen by a person: certain, and checked.
+        sqlx::query(
+            "UPDATE items SET match_confidence = 100, match_notes = '[]', match_alternative = NULL,
+               match_checked = 1 WHERE id = ?",
+        )
+        .bind(item_id)
+        .execute(&self.db)
+        .await?;
+        Ok(true)
     }
 
     /// Applies the provider's record `provider_id` to the item; `false` when the provider
