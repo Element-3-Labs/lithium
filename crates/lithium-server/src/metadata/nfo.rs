@@ -1,4 +1,5 @@
-//! Kodi-format `.nfo` files (as written by Kodi, Jellyfin, Emby and tinyMediaManager). Read-only.
+//! Kodi-format `.nfo` files (as written by Kodi, Jellyfin, Emby and tinyMediaManager): read, and
+//! for a match an admin fixed, written (`ids_nfo`) or updated in place (`set_ids`).
 
 use std::path::Path;
 use std::sync::LazyLock;
@@ -39,6 +40,9 @@ pub struct Nfo {
     pub tmdb: Option<String>,
     pub imdb: Option<String>,
     pub tvdb: Option<String>,
+    pub tvmaze: Option<String>,
+    /// MusicBrainz artist id (`artist.nfo`) or release-group id (`album.nfo`).
+    pub musicbrainz: Option<String>,
     pub scores: Vec<Score>,
     pub actors: Vec<Person>,
     pub directors: Vec<Person>,
@@ -116,7 +120,12 @@ pub fn parse(text: &str) -> Option<Nfo> {
                     (0, root) => {
                         if !matches!(
                             root,
-                            "movie" | "tvshow" | "episodedetails" | "musicvideo" | "artist"
+                            "movie"
+                                | "tvshow"
+                                | "episodedetails"
+                                | "musicvideo"
+                                | "artist"
+                                | "album"
                         ) {
                             return None;
                         }
@@ -191,8 +200,12 @@ pub fn parse(text: &str) -> Option<Nfo> {
                         "tmdb" => nfo.tmdb = value,
                         "imdb" => nfo.imdb = value,
                         "tvdb" => nfo.tvdb = value,
+                        "tvmaze" => nfo.tvmaze = value,
                         _ => {}
                     },
+                    [_, "musicbrainzartistid" | "musicbrainzreleasegroupid"] => {
+                        nfo.musicbrainz = nfo.musicbrainz.take().or(value)
+                    }
                     [_, "ratings", "rating", "value"] => {
                         rating.2 = value.and_then(|v| v.parse().ok())
                     }
@@ -300,11 +313,156 @@ impl Nfo {
             ("tmdb", &self.tmdb),
             ("imdb", &self.imdb),
             ("thetvdb", &self.tvdb),
+            ("tvmaze", &self.tvmaze),
+            ("musicbrainz", &self.musicbrainz),
         ]
         .into_iter()
         .filter_map(|(k, v)| v.clone().map(|v| (k, v)))
         .collect()
     }
+}
+
+/// Top-level elements holding ids, replaced when a match is fixed.
+const ID_ELEMENTS: [&str; 6] = [
+    "uniqueid",
+    "tmdbid",
+    "imdbid",
+    "id",
+    "musicbrainzartistid",
+    "musicbrainzreleasegroupid",
+];
+
+/// XML lines for `ids` (as in `external_ids`: tmdb, imdb, thetvdb, tvmaze, musicbrainz) under
+/// root `root`, indented by `indent`, the first one the default.
+fn id_lines(root: &str, ids: &[(String, String)], indent: &str, newline: &str) -> String {
+    let mut out = String::new();
+    let mut first = true;
+    for (kind, value) in ids {
+        let value = escape(value);
+        let line = match kind.as_str() {
+            "musicbrainz" if root == "artist" => {
+                format!("<musicbrainzartistid>{value}</musicbrainzartistid>")
+            }
+            "musicbrainz" if root == "album" => {
+                format!("<musicbrainzreleasegroupid>{value}</musicbrainzreleasegroupid>")
+            }
+            "musicbrainz" => continue,
+            kind => {
+                let kind = if kind == "thetvdb" { "tvdb" } else { kind };
+                let line =
+                    format!("<uniqueid type=\"{kind}\" default=\"{first}\">{value}</uniqueid>");
+                first = false;
+                line
+            }
+        };
+        out.push_str(newline);
+        out.push_str(indent);
+        out.push_str(&line);
+    }
+    out
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
+/// A small NFO with only the title, year and ids: what keeps a fixed match when the library
+/// doesn't write full NFOs. `root` is `movie`, `tvshow`, `artist` or `album`.
+pub fn ids_nfo(root: &str, title: &str, year: Option<i64>, ids: &[(String, String)]) -> String {
+    let year = year
+        .map(|y| format!("\n  <year>{y}</year>"))
+        .unwrap_or_default();
+    format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<!-- Match chosen in Lithium -->\n<{root}>\n  <title>{}</title>{year}{}\n</{root}>\n",
+        escape(title),
+        id_lines(root, ids, "  ", "\n")
+    )
+}
+
+/// The owner's NFO with its top-level ids replaced by `ids`; every other byte as it was.
+/// `None` when it isn't NFO XML (a plain-text NFO, or unreadable): it is then left alone.
+pub fn set_ids(text: &str, ids: &[(String, String)]) -> Option<String> {
+    if !text.trim_start().starts_with('<') {
+        return None;
+    }
+    let mut reader = Reader::from_str(text);
+    let mut depth = 0usize;
+    let mut root = String::new();
+    let mut after_root_start = None;
+    let mut open: Option<usize> = None;
+    let mut spans: Vec<(usize, usize)> = Vec::new();
+    loop {
+        let before = reader.buffer_position() as usize;
+        let event = reader.read_event().ok()?;
+        let name = |e: &quick_xml::events::BytesStart| {
+            String::from_utf8_lossy(e.local_name().as_ref()).to_lowercase()
+        };
+        match event {
+            Event::Start(e) => {
+                depth += 1;
+                if depth == 1 {
+                    root = name(&e);
+                    after_root_start = Some(reader.buffer_position() as usize);
+                } else if depth == 2 && ID_ELEMENTS.contains(&name(&e).as_str()) {
+                    open = Some(before);
+                }
+            }
+            Event::Empty(e) if depth == 1 && ID_ELEMENTS.contains(&name(&e).as_str()) => {
+                spans.push((before, reader.buffer_position() as usize));
+            }
+            Event::End(_) => {
+                if depth == 2
+                    && let Some(start) = open.take()
+                {
+                    spans.push((start, reader.buffer_position() as usize));
+                }
+                depth = depth.checked_sub(1)?;
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    if !matches!(
+        root.as_str(),
+        "movie" | "tvshow" | "episodedetails" | "musicvideo" | "artist" | "album"
+    ) {
+        return None;
+    }
+    let insert_at = after_root_start?;
+    let newline = if text.contains("\r\n") { "\r\n" } else { "\n" };
+    let bytes = text.as_bytes();
+    // Each id element with its line's indentation and line break, so no blank lines remain.
+    let widen = |(start, end): (usize, usize)| {
+        let mut s = start;
+        while s > 0 && matches!(bytes[s - 1], b' ' | b'\t') {
+            s -= 1;
+        }
+        let mut e = end;
+        while e < bytes.len() && matches!(bytes[e], b' ' | b'\t') {
+            e += 1;
+        }
+        if text[e..].starts_with("\r\n") {
+            e += 2;
+        } else if text[e..].starts_with('\n') {
+            e += 1;
+        }
+        (s, e)
+    };
+    let mut out = String::with_capacity(text.len() + 200);
+    let mut at = 0;
+    out.push_str(&text[..insert_at]);
+    out.push_str(&id_lines(&root, ids, "  ", newline));
+    at = at.max(insert_at);
+    for (start, end) in spans.into_iter().map(widen) {
+        let start = start.max(at);
+        out.push_str(&text[at..start]);
+        at = end.max(at);
+    }
+    out.push_str(&text[at..]);
+    Some(out)
 }
 
 #[cfg(test)]
@@ -470,5 +628,74 @@ mod tests {
         assert_eq!(parse("<html><body>not media</body></html>"), None);
         assert_eq!(parse("<movie><title>Broken</movie>"), None);
         assert_eq!(parse("hello"), None);
+    }
+
+    #[test]
+    fn a_fix_replaces_only_the_top_level_ids_of_the_owners_nfo() {
+        let owner = "<?xml version=\"1.0\"?>\n<movie>\n  <title>SEVEN</title>\n  <plot>My own words &amp; notes.</plot>\n  <uniqueid type=\"tmdb\" default=\"true\">2020</uniqueid>\n  <tmdbid>2020</tmdbid>\n  <actor>\n    <name>Someone</name>\n    <tmdbid>42</tmdbid>\n  </actor>\n  <id/>\n</movie>\n";
+        let ids = vec![
+            ("tmdb".to_owned(), "807".to_owned()),
+            ("imdb".to_owned(), "tt0114369".to_owned()),
+        ];
+        let fixed = set_ids(owner, &ids).unwrap();
+        assert_eq!(
+            fixed,
+            "<?xml version=\"1.0\"?>\n<movie>\n  <uniqueid type=\"tmdb\" default=\"true\">807</uniqueid>\n  <uniqueid type=\"imdb\" default=\"false\">tt0114369</uniqueid>\n  <title>SEVEN</title>\n  <plot>My own words &amp; notes.</plot>\n  <actor>\n    <name>Someone</name>\n    <tmdbid>42</tmdbid>\n  </actor>\n</movie>\n"
+        );
+        let read = parse(&fixed).unwrap();
+        assert_eq!(
+            (read.tmdb.as_deref(), read.imdb.as_deref()),
+            (Some("807"), Some("tt0114369"))
+        );
+        assert_eq!(read.plot.as_deref(), Some("My own words & notes."));
+    }
+
+    #[test]
+    fn windows_line_endings_and_nfos_without_ids() {
+        let fixed = set_ids(
+            "<tvshow>\r\n  <title>Dark</title>\r\n</tvshow>",
+            &[("tvmaze".into(), "17861".into())],
+        )
+        .unwrap();
+        assert_eq!(
+            fixed,
+            "<tvshow>\r\n  <uniqueid type=\"tvmaze\" default=\"true\">17861</uniqueid>\r\n  <title>Dark</title>\r\n</tvshow>"
+        );
+        assert_eq!(parse(&fixed).unwrap().tvmaze.as_deref(), Some("17861"));
+        // Plain-text NFOs (just a link) and other XML are left alone.
+        assert_eq!(set_ids("https://www.imdb.com/title/tt0114369/", &[]), None);
+        assert_eq!(set_ids("<html><body/></html>", &[]), None);
+    }
+
+    #[test]
+    fn ids_only_nfos_read_back_for_movies_and_albums() {
+        let movie = ids_nfo(
+            "movie",
+            "Se7en & Co",
+            Some(1995),
+            &[("tmdb".into(), "807".into())],
+        );
+        let read = parse(&movie).unwrap();
+        assert_eq!(
+            (read.title.as_deref(), read.year, read.tmdb.as_deref()),
+            (Some("Se7en & Co"), Some(1995), Some("807"))
+        );
+        let album = ids_nfo(
+            "album",
+            "Discovery",
+            None,
+            &[(
+                "musicbrainz".into(),
+                "48117b90-a16e-34ca-a514-19c702df1158".into(),
+            )],
+        );
+        assert!(
+            album.contains("<musicbrainzreleasegroupid>48117b90"),
+            "{album}"
+        );
+        assert_eq!(
+            parse(&album).unwrap().musicbrainz.as_deref(),
+            Some("48117b90-a16e-34ca-a514-19c702df1158")
+        );
     }
 }

@@ -238,6 +238,15 @@ async fn mb_artist(Query(q): Q) -> Response {
     axum::Json(json!({ "artists": artists })).into_response()
 }
 
+/// A release group by id: what an `album.nfo` points to.
+async fn mb_release_group_by_id(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    if id != "rg-disc" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(json!({ "id": "rg-disc", "title": "Discovery", "first-release-date": "2001-03-12", "genres": [] }))
+        .into_response()
+}
+
 async fn mb_release_group(Query(q): Q) -> Response {
     let groups = if q
         .get("query")
@@ -285,6 +294,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/img/bb.png", get(|| async { png(680, 1000) }))
         .route("/mb/artist", get(mb_artist))
         .route("/mb/release-group", get(mb_release_group))
+        .route("/mb/release-group/{id}", get(mb_release_group_by_id))
         .route(
             "/caa/release-group/rg-disc/front-500",
             get(|| async { png(500, 500) }),
@@ -1852,7 +1862,7 @@ async fn quality_changes_and_read_only_folders() {
 #[tokio::test]
 async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     let f = fixture().await;
-    let (library, _media) = f
+    let (library, media) = f
         .library("movies", &["SEVEN (2020)/SEVEN (2020).mkv"])
         .await;
     // The file runs 127 minutes (as the background analysis would have read).
@@ -1912,7 +1922,7 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
         None,
     )
     .await;
-    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(f.get("/api/v1/matches").await["total"], 0);
 
     // Choosing another by hand is certain and checked.
@@ -1937,7 +1947,14 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     assert_eq!(detail["match_notes"], json!([]));
     assert_eq!(f.get("/api/v1/matches").await["total"], 0);
 
-    // An old match never judged is weighed on refresh: kept, but flagged with the better one.
+    // An old match (no saved fix) never judged is weighed on refresh: kept, but flagged with the
+    // better one. A saved fix is a choice, never second-guessed, so this one's NFO goes first.
+    std::fs::remove_file(media.path().join("SEVEN (2020)/SEVEN (2020).nfo")).unwrap();
+    sqlx::query("UPDATE items SET local_nfo = NULL, match_saved_to = NULL WHERE id = ?")
+        .bind(id)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
     sqlx::query("UPDATE items SET match_confidence = NULL, match_checked = 0 WHERE id = ?")
         .bind(id)
         .execute(&f.state.db)
@@ -2003,4 +2020,190 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
         let response = call(&f.app, Method::GET, &uri, Some(&sam), None).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
+}
+
+#[tokio::test]
+async fn fixed_matches_are_saved_next_to_the_media_and_come_back() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (library, media) = f
+        .library(
+            "movies",
+            &[
+                "SEVEN (2020)/SEVEN (2020).mkv",
+                "The Matrix (1999)/The Matrix (1999).mkv",
+            ],
+        )
+        .await;
+    // The Matrix has the owner's own NFO, with a wrong id and their own plot.
+    let owner_nfo = media.path().join("The Matrix (1999)/movie.nfo");
+    std::fs::write(
+        &owner_nfo,
+        "<movie>\n  <title>The Matrix</title>\n  <plot>Mine.</plot>\n  <uniqueid type=\"tmdb\" default=\"true\">604</uniqueid>\n</movie>\n",
+    )
+    .unwrap();
+    f.state.scanner.request(library);
+    f.settle(library).await;
+    // Titles found by their file, whatever they are matched to.
+    let id_of = |file: &'static str| {
+        let db = f.state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT item_id FROM media_files WHERE path LIKE '%' || ?")
+                .bind(file)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let fix = |id: i64, provider: &'static str| {
+        let f = &f;
+        async move {
+            let body = json!({ "provider_id": provider });
+            let uri = format!("/api/v1/items/{id}/metadata/match");
+            json(call(&f.app, Method::PUT, &uri, Some(&f.token), Some(body)).await).await
+        }
+    };
+    let tmdb_line = |id: &str| format!("<uniqueid type=\"tmdb\" default=\"true\">{id}</uniqueid>");
+
+    // No NFO yet: a small one with the ids is written next to the film.
+    let seven = id_of("SEVEN (2020).mkv").await;
+    let detail = fix(seven, "807").await;
+    assert_eq!(detail["match_saved_to"], "SEVEN (2020).nfo", "{detail}");
+    let written =
+        std::fs::read_to_string(media.path().join("SEVEN (2020)/SEVEN (2020).nfo")).unwrap();
+    assert!(written.contains(&tmdb_line("807")), "{written}");
+
+    // The owner's NFO: only its ids change.
+    let matrix = id_of("The Matrix (1999).mkv").await;
+    let detail = fix(matrix, "603").await;
+    assert_eq!(detail["match_saved_to"], "movie.nfo");
+    assert_eq!(
+        std::fs::read_to_string(&owner_nfo).unwrap(),
+        format!(
+            "<movie>\n  {}\n  <uniqueid type=\"imdb\" default=\"false\">tt0133093</uniqueid>\n  <title>The Matrix</title>\n  <plot>Mine.</plot>\n</movie>\n",
+            tmdb_line("603")
+        )
+    );
+
+    // With NFO writing off, a refresh keeps the saved fix.
+    let uri = format!("/api/v1/items/{seven}/metadata/refresh?mode=replace");
+    let response = call(&f.app, Method::POST, &uri, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    f.state.metadata.wait_idle().await;
+    assert!(media.path().join("SEVEN (2020)/SEVEN (2020).nfo").exists());
+
+    // The library removed and added again: both come back as fixed, without a search.
+    let response = call(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/v1/libraries/{library}"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let searches = f.requests("/tmdb/search");
+    let body = json!({ "name": "Movies again", "kind": "movies", "folders": [media.path()] });
+    let again = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(again).await;
+    let tmdb: Vec<String> = f
+        .top(again)
+        .await
+        .iter()
+        .map(|i| i["external_ids"]["tmdb"].as_str().unwrap_or("").to_owned())
+        .collect();
+    assert!(
+        tmdb.contains(&"807".to_owned()) && tmdb.contains(&"603".to_owned()),
+        "{tmdb:?}"
+    );
+    assert_eq!(
+        f.requests("/tmdb/search"),
+        searches,
+        "matched from the NFOs, no search"
+    );
+
+    // A folder that can't be written keeps the fix on the server.
+    let seven = id_of("SEVEN (2020).mkv").await;
+    std::fs::remove_file(media.path().join("SEVEN (2020)/SEVEN (2020).nfo")).unwrap();
+    sqlx::query("UPDATE items SET local_nfo = NULL WHERE id = ?")
+        .bind(seven)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let folder = media.path().join("SEVEN (2020)");
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let detail = fix(seven, "2020").await;
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(detail["title"], "Seven");
+    assert!(detail["match_saved_to"].is_null(), "{detail}");
+}
+
+#[tokio::test]
+async fn a_confirmed_album_is_saved_in_album_nfo_and_read_back() {
+    let f = fixture().await;
+    let (library, media) = f
+        .library("music", &["Daft Punk/Discovery/01 - One More Time.mp3"])
+        .await;
+    let artist = &f.top(library).await[0];
+    let album = f.children(&artist["id"]).await[0]["id"].as_i64().unwrap();
+    let response = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/items/{album}/metadata/confirm"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(json(response).await["match_saved_to"], "album.nfo");
+    let written =
+        std::fs::read_to_string(media.path().join("Daft Punk/Discovery/album.nfo")).unwrap();
+    assert!(
+        written.contains("<musicbrainzreleasegroupid>rg-disc</musicbrainzreleasegroupid>"),
+        "{written}"
+    );
+
+    // Added again: the album is matched from its NFO.
+    call(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/v1/libraries/{library}"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    let body = json!({ "name": "Music again", "kind": "music", "folders": [media.path()] });
+    let again = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(again).await;
+    assert!(
+        f.requests("/mb/release-group/rg-disc") > 0,
+        "album.nfo was read"
+    );
+    let artist = &f.top(again).await[0];
+    let album = &f.children(&artist["id"]).await[0];
+    assert_eq!(album["external_ids"]["musicbrainz"], "rg-disc");
 }

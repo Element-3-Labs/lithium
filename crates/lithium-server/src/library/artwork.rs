@@ -168,6 +168,7 @@ pub async fn targets(db: &SqlitePool, item_id: i64) -> Result<Targets> {
         },
         ItemKind::Album => Targets {
             poster: Some(dir.join("cover.jpg")),
+            nfo: Some(dir.join("album.nfo")),
             ..Targets::default()
         },
         ItemKind::Artist => {
@@ -184,7 +185,7 @@ pub async fn targets(db: &SqlitePool, item_id: i64) -> Result<Targets> {
                     Targets {
                         poster: Some(artist.join("folder.jpg")),
                         backdrop: Some(artist.join("fanart.jpg")),
-                        ..Targets::default()
+                        nfo: Some(artist.join("artist.nfo")),
                     }
                 }
                 _ => Targets::default(),

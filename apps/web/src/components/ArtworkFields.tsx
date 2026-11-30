@@ -38,7 +38,7 @@ export default function ArtworkFields(props: {
         <h3 id="artwork-heading" className="font-semibold">
           Artwork and info
         </h3>
-        <p className="mt-1 text-sm text-muted-foreground">Artwork and .nfo files already in your folders are always used first, and never changed.</p>
+        <p className="mt-1 text-sm text-muted-foreground">Artwork and .nfo files already in your folders are always used first. Lithium only changes an .nfo when you fix a match, and then only its ids.</p>
       </div>
       <fieldset className="flex flex-col gap-2">
         <legend className="mb-2 text-sm font-medium">Downloaded artwork</legend>
@@ -98,7 +98,7 @@ export default function ArtworkFields(props: {
         <Switch checked={writeNfo} onCheckedChange={props.onWriteNfoChange} className="mt-0.5" />
         <span>
           <span className="font-medium">Also save info as .nfo files</span>
-          <span className="block text-sm text-muted-foreground">For Kodi, Jellyfin and others. Only where no .nfo exists yet.</span>
+          <span className="block text-sm text-muted-foreground">For Kodi, Jellyfin and others. Only where no .nfo exists yet. A match you fix is always saved in a small .nfo, even with this off.</span>
         </span>
       </label>
     </section>

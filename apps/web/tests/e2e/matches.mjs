@@ -1,4 +1,4 @@
-// Matches: doubtful and unmatched titles listed with reasons; Looks right; the Fix dialog searches.
+// Matches: doubtful and unmatched titles listed with reasons; Looks right (saved in an NFO); the Fix dialog searches.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/matches.mjs
 // The server has the show "Severance" and the film "Night Sky", and an `alex` owner account.
 import { execFileSync } from 'node:child_process'
@@ -59,6 +59,8 @@ async function run(name) {
   step('Looks right takes it off the list')
   await row('Severance').getByRole('button', { name: 'Looks right' }).click()
   await row('Severance').waitFor({ state: 'detached' })
+  // Saved next to the media, and said so.
+  await page.getByText(/Saved in tvshow\.nfo/).waitFor()
   if (sql(`SELECT match_checked FROM items WHERE title = 'Severance' AND kind = 'show'`) !== '1') throw new Error('not checked in the database')
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)

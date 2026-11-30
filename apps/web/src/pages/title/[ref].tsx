@@ -6,6 +6,7 @@ import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import FixMatchDialog from '@/components/FixMatchDialog'
+import { fixSaved } from '@/lib/fixSaved'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -266,9 +267,9 @@ export default function Page() {
 
   async function confirmMatch() {
     try {
-      await unwrap(api(server).POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id } } }))
-      setItem((current) => (current ? { ...current, match_checked: true } : current))
-      toast.success('Marked as right.')
+      const detail = await unwrap(api(server).POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id } } }))
+      setItem(detail)
+      toast.success('Marked as right.', { description: fixSaved(detail) })
     } catch (e) {
       toast.error((e as Error).message)
     }

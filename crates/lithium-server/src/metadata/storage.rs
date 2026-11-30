@@ -377,8 +377,8 @@ impl Agent {
     /// the owner has is never touched.
     async fn sync_nfo(&self, item_id: i64) -> Result<()> {
         let settings = artwork::settings_of_item(&self.db, item_id).await?;
-        let (kind, local): (ItemKind, Option<String>) =
-            sqlx::query_as("SELECT kind, local_nfo FROM items WHERE id = ?")
+        let (kind, local, saved_fix): (ItemKind, Option<String>, Option<String>) =
+            sqlx::query_as("SELECT kind, local_nfo, match_saved_to FROM items WHERE id = ?")
                 .bind(item_id)
                 .fetch_one(&self.db)
                 .await?;
@@ -399,6 +399,10 @@ impl Agent {
             if let Some(path) = local.filter(|_| ours) {
                 artwork::remove_ours(&self.db, Path::new(&path)).await?;
                 self.set_local_nfo(item_id, None).await?;
+                // A match an admin fixed stays saved: the full NFO gives way to the small one.
+                if saved_fix.as_deref() == Some(path.as_str()) {
+                    self.save_fix(item_id).await?;
+                }
             }
             return Ok(());
         }

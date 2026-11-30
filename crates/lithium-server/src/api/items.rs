@@ -99,6 +99,9 @@ pub struct ItemDetail {
     pub match_checked: bool,
     /// The best other candidate, when the match is doubtful.
     pub match_alternative: Option<MatchCandidate>,
+    /// File name of the NFO next to the media holding a fixed or confirmed match; null when
+    /// only this server keeps it.
+    pub match_saved_to: Option<String>,
 }
 
 /// A provider entry an item could be matched to.
@@ -506,7 +509,7 @@ pub async fn get(
     .fetch_all(&state.db)
     .await?;
     #[allow(clippy::type_complexity)]
-    let (poster, backdrop, nfo, match_confidence, notes, alternative, match_checked): (
+    let (poster, backdrop, nfo, match_confidence, notes, alternative, match_checked, saved): (
         Option<String>,
         Option<String>,
         Option<String>,
@@ -514,9 +517,10 @@ pub async fn get(
         Option<String>,
         Option<String>,
         bool,
+        Option<String>,
     ) = sqlx::query_as(
         "SELECT local_poster, local_backdrop, local_nfo, match_confidence, match_notes,
-                match_alternative, match_checked FROM items WHERE id = ?",
+                match_alternative, match_checked, match_saved_to FROM items WHERE id = ?",
     )
     .bind(id)
     .fetch_one(&state.db)
@@ -543,6 +547,7 @@ pub async fn get(
         match_notes,
         match_checked,
         match_alternative,
+        match_saved_to: file_name(saved),
     }))
 }
 
@@ -807,6 +812,8 @@ pub async fn match_item(
             "the provider does not know id {provider_id}"
         )));
     }
+    // Next to the media, so the fix outlives this database (best effort: failures are logged).
+    state.metadata.save_fix(id).await?;
     state.metadata.request(); // a show's seasons and episodes follow
     get(State(state), current, ApiPath(id)).await
 }
@@ -883,20 +890,21 @@ pub async fn candidates(
     ))
 }
 
-/// Marks an item's current match as right, so it leaves the list of doubtful matches (admins).
+/// Marks an item's current match as right, so it leaves the list of doubtful matches, and
+/// saves it next to the media like a fix (admins).
 #[utoipa::path(
     operation_id = "confirm_match",
     post,
     path = "/items/{id}/metadata/confirm",
     tag = "items",
     params(("id" = i64, Path, description = "Item id")),
-    responses((status = 204, description = "Checked"), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem))
+    responses((status = 200, body = ItemDetail), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem))
 )]
 pub async fn confirm_match(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<ItemDetail>, ApiError> {
     current.require_admin()?;
     let item = visible_item(&state, &current, id).await?;
     matchable(item.kind)?;
@@ -904,7 +912,8 @@ pub async fn confirm_match(
         .bind(id)
         .execute(&state.db)
         .await?;
-    Ok(StatusCode::NO_CONTENT)
+    state.metadata.save_fix(id).await?;
+    get(State(state), current, ApiPath(id)).await
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

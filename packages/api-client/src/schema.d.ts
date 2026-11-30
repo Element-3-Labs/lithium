@@ -710,7 +710,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Marks an item's current match as right, so it leaves the list of doubtful matches (admins). */
+        /**
+         * Marks an item's current match as right, so it leaves the list of doubtful matches, and
+         *     saves it next to the media like a fix (admins).
+         */
         post: operations["confirm_match"];
         delete?: never;
         options?: never;
@@ -2595,6 +2598,11 @@ export interface components {
             match_confidence?: number | null;
             /** @description Plain-language reasons the match may be wrong; empty when it's clear. */
             match_notes: string[];
+            /**
+             * @description File name of the NFO next to the media holding a fixed or confirmed match; null when
+             *     only this server keeps it.
+             */
+            match_saved_to?: string | null;
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
@@ -5469,12 +5477,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Checked */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ItemDetail"];
+                };
             };
             400: {
                 headers: {

@@ -720,6 +720,13 @@ impl Agent {
                 }
             }
             ItemKind::Show => {
+                if let Some(id) = nfo
+                    .tvmaze
+                    .as_ref()
+                    .filter(|id| id.chars().all(|c| c.is_ascii_digit()))
+                {
+                    return Ok(Some(id.clone()));
+                }
                 for (source, id) in [("thetvdb", &nfo.tvdb), ("imdb", &nfo.imdb)] {
                     if let Some(id) = id
                         && let Some(found) = tvmaze::lookup(&self.http, source, id).await?
@@ -729,6 +736,7 @@ impl Agent {
                 }
                 Ok(None)
             }
+            ItemKind::Artist | ItemKind::Album => Ok(nfo.musicbrainz.clone()),
             _ => Ok(None),
         }
     }
@@ -1154,6 +1162,110 @@ impl Agent {
         ))
     }
 
+    /// Saves the item's current match next to its media, so it outlives this database: the ids
+    /// go into the owner's own NFO (only those elements change), or into an NFO Lithium writes
+    /// (the full one when the library writes NFOs, else a small ids-only one). Returns the NFO
+    /// path, or `None` when only this server keeps it (no folder, read-only, or not XML).
+    pub async fn save_fix(&self, item_id: i64) -> Result<Option<String>> {
+        // kind, title, year, external ids, provider id, NFO, library writes NFOs, library.
+        #[allow(clippy::type_complexity)]
+        let row: Option<(ItemKind, String, Option<i64>, String, Option<String>, Option<String>, bool, i64)> =
+            sqlx::query_as(
+                "SELECT i.kind, i.title, i.year, i.external_ids, i.provider_id, i.local_nfo, l.write_nfo, l.id
+                 FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.id = ?",
+            )
+            .bind(item_id)
+            .fetch_optional(&self.db)
+            .await?;
+        let Some((kind, title, year, external_ids, provider_id, local_nfo, write_nfo, library_id)) =
+            row
+        else {
+            return Ok(None);
+        };
+        let root = match kind {
+            ItemKind::Movie => "movie",
+            ItemKind::Show => "tvshow",
+            ItemKind::Artist => "artist",
+            ItemKind::Album => "album",
+            _ => return Ok(None),
+        };
+        let ids = fix_ids(kind, &external_ids, provider_id.as_deref());
+        if ids.is_empty() {
+            return Ok(None);
+        }
+        let saved = match local_nfo {
+            // The owner's NFO: only its ids change.
+            Some(path) if !storage::is_ours(&self.db, &path).await => {
+                let file = PathBuf::from(&path);
+                let ids_for = ids.clone();
+                let written = tokio::task::spawn_blocking(move || -> std::io::Result<bool> {
+                    let text = std::fs::read_to_string(&file)?;
+                    let Some(updated) = nfo::set_ids(&text, &ids_for) else {
+                        return Ok(false);
+                    };
+                    let tmp = file.with_extension("lithium-tmp");
+                    std::fs::write(&tmp, updated)?;
+                    std::fs::rename(&tmp, &file)?;
+                    Ok(true)
+                })
+                .await?;
+                match written {
+                    Ok(true) => Some(path),
+                    Ok(false) => None,
+                    Err(e) => {
+                        warn!(item_id, path, error = %e, "fixed match not saved in the NFO");
+                        None
+                    }
+                }
+            }
+            // None yet, or Lithium's own: write the small one now; a library writing NFOs
+            // replaces it with the full one (which carries the same ids).
+            _ => match crate::library::artwork::targets(&self.db, item_id)
+                .await?
+                .nfo
+            {
+                Some(target) => {
+                    let xml = nfo::ids_nfo(root, &title, year, &ids);
+                    match crate::library::artwork::write_ours(
+                        &self.db,
+                        &target,
+                        library_id,
+                        item_id,
+                        "nfo",
+                        xml.as_bytes(),
+                    )
+                    .await
+                    {
+                        Ok(true) => {
+                            let path = target.to_string_lossy().into_owned();
+                            sqlx::query("UPDATE items SET local_nfo = ? WHERE id = ?")
+                                .bind(&path)
+                                .bind(item_id)
+                                .execute(&self.db)
+                                .await?;
+                            if write_nfo {
+                                self.queue_nfo(item_id).await?;
+                            }
+                            Some(path)
+                        }
+                        Ok(false) => None,
+                        Err(e) => {
+                            warn!(item_id, path = %target.display(), error = format!("{e:#}"), "fixed match not saved in an NFO");
+                            None
+                        }
+                    }
+                }
+                None => None,
+            },
+        };
+        sqlx::query("UPDATE items SET match_saved_to = ? WHERE id = ?")
+            .bind(&saved)
+            .bind(item_id)
+            .execute(&self.db)
+            .await?;
+        Ok(saved)
+    }
+
     /// Matches an item to an exact provider entry. `Ok(false)` when the provider does not know the id.
     pub async fn match_exact(
         &self,
@@ -1216,6 +1328,32 @@ impl Agent {
             _ => bail!("items of this kind cannot be matched"),
         }
     }
+}
+
+/// The ids that pin down a match, for its NFO: the provider's own id first (TMDB for movies,
+/// TVmaze for shows, MusicBrainz for music), then the others the item has.
+fn fix_ids(kind: ItemKind, external_ids: &str, provider_id: Option<&str>) -> Vec<(String, String)> {
+    let known: BTreeMap<String, String> = serde_json::from_str(external_ids).unwrap_or_default();
+    let main = match kind {
+        ItemKind::Movie => "tmdb",
+        ItemKind::Show => "tvmaze",
+        _ => "musicbrainz",
+    };
+    let mut ids = Vec::new();
+    if let Some(id) = provider_id
+        .map(str::to_owned)
+        .or_else(|| known.get(main).cloned())
+    {
+        ids.push((main.to_owned(), id));
+    }
+    for key in ["tmdb", "imdb", "thetvdb", "tvmaze"] {
+        if key != main
+            && let Some(value) = known.get(key)
+        {
+            ids.push((key.to_owned(), value.clone()));
+        }
+    }
+    ids
 }
 
 /// Splits "Doctor Who (2005)" into ("Doctor Who", Some(2005)); other parentheses are dropped from the query.

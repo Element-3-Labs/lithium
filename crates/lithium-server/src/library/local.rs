@@ -117,7 +117,7 @@ pub fn find(kind: ItemKind, place: &Place) -> LocalFiles {
         ItemKind::Album => (
             image(place.here, &names(&["cover", "folder", "front", "album"])),
             None,
-            None,
+            nfo(place.here, &names(&["album"])),
         ),
         ItemKind::Artist => (
             image(place.here, &names(&["artist", "folder", "poster"])),

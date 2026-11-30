@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { fixSaved } from '@/lib/fixSaved'
 import { api } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -75,7 +76,7 @@ export default function FixMatchDialog({
   async function choose(providerId: string) {
     try {
       const detail = await unwrap(api(server).PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id: item.id } }, body: { provider_id: providerId.trim() } }))
-      toast.success(`Matched to ${detail.title}.`)
+      toast.success(`Matched to ${detail.title}.`, { description: fixSaved(detail) })
       onMatched(detail)
       onOpenChange(false)
     } catch (e) {
