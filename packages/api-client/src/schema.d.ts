@@ -844,6 +844,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Genres of a library's titles, with how many titles have each, most used first. */
+        get: operations["list_library_genres"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/items": {
         parameters: {
             query?: never;
@@ -5880,6 +5897,36 @@ export interface operations {
             };
         };
     };
+    list_library_genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Count"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_library_items: {
         parameters: {
             query?: {
@@ -5888,8 +5935,20 @@ export interface operations {
                 /** @description Page size (default 100, at most 500). */
                 limit?: number;
                 offset?: number;
-                /** @description `title` (default) or `added`: newest first, a show by its newest episode. */
-                sort?: "title" | "added";
+                /**
+                 * @description `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
+                 *     as a share of its scale) or `played` (the caller's latest play in it).
+                 */
+                sort?: "title" | "added" | "year" | "rating" | "played";
+                /**
+                 * @description `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
+                 *     without the value (no year, rating or play) come last either way.
+                 */
+                order?: "asc" | "desc";
+                /** @description Only titles the caller hasn't finished (a show: at least one unwatched episode). */
+                unwatched?: boolean;
+                /** @description Only titles with this genre. */
+                genre?: string;
             };
             header?: never;
             path: {

@@ -131,17 +131,86 @@ pub struct ItemQuery {
     /// Page size (default 100, at most 500).
     pub limit: Option<i64>,
     pub offset: Option<i64>,
-    /// `title` (default) or `added`: newest first, a show by its newest episode.
+    /// `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
+    /// as a share of its scale) or `played` (the caller's latest play in it).
     #[param(inline)]
     pub sort: Option<ItemSort>,
+    /// `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
+    /// without the value (no year, rating or play) come last either way.
+    #[param(inline)]
+    pub order: Option<SortOrder>,
+    /// Only titles the caller hasn't finished (a show: at least one unwatched episode).
+    pub unwatched: Option<bool>,
+    /// Only titles with this genre.
+    pub genre: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemSort {
     Title,
     Added,
+    Year,
+    Rating,
+    Played,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum SortOrder {
+    Asc,
+    Desc,
+}
+
+/// Best score of item `i` as a share of its scale (0–1); null without scores.
+const RATING: &str =
+    "(SELECT max(json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max'))
+     FROM json_each(i.scores) sc WHERE json_extract(sc.value, '$.max') > 0)";
+
+/// The latest play by the user bound as `?1` of item `i` or of anything in it; null if never.
+const PLAYED: &str = "(SELECT max(u.last_played_at) FROM user_item_state u WHERE u.user_id = ?1 AND (
+       u.item_id = i.id OR u.item_id IN (SELECT c.id FROM items c WHERE c.parent_id = i.id)
+       OR u.item_id IN (SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id)))";
+
+/// `ORDER BY` for a library listing: missing values last in either direction, then by title so
+/// pages never overlap.
+pub fn order_by(sort: ItemSort, order: Option<SortOrder>) -> String {
+    let natural = if sort == ItemSort::Title {
+        SortOrder::Asc
+    } else {
+        SortOrder::Desc
+    };
+    let dir = match order.unwrap_or(natural) {
+        SortOrder::Asc => "ASC",
+        SortOrder::Desc => "DESC",
+    };
+    let key = match sort {
+        ItemSort::Title => return format!("i.sort_title {dir}, i.year {dir}, i.id {dir}"),
+        ItemSort::Added => NEWEST,
+        ItemSort::Year => "i.year",
+        ItemSort::Rating => RATING,
+        ItemSort::Played => PLAYED,
+    };
+    format!("{key} {dir} NULLS LAST, i.sort_title, i.id")
+}
+
+/// `FROM … WHERE` of the playable items under item `i` (episodes of a show, tracks of an
+/// artist) that the user bound as `?1` hasn't finished.
+macro_rules! unwatched_under {
+    () => {
+        "FROM items d
+        WHERE d.kind IN ('movie', 'episode', 'track', 'video')
+          AND (d.parent_id = i.id OR d.parent_id IN (SELECT id FROM items WHERE parent_id = i.id))
+          AND NOT EXISTS (SELECT 1 FROM user_item_state u WHERE u.item_id = d.id AND u.user_id = ?1 AND u.watched = 1)"
+    };
+}
+
+/// Item `i` isn't finished by the user bound as `?1`: for a show or artist, something in it.
+const UNWATCHED: &str = concat!(
+    "(CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN EXISTS (SELECT 1 ",
+    unwatched_under!(),
+    ") ELSE NOT EXISTS (SELECT 1 FROM user_item_state u WHERE u.item_id = i.id AND u.user_id = ?1 AND u.watched = 1) END)"
+);
 
 /// When item `i` last got something new: its own addition, or its newest grandchild's (a
 /// show's episodes, an artist's tracks).
@@ -150,7 +219,7 @@ pub(crate) const NEWEST: &str =
      WHERE c.parent_id = i.id), i.added_at)";
 
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
-const ITEM_COLUMNS: &str =
+const ITEM_COLUMNS: &str = concat!(
     "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
@@ -162,12 +231,10 @@ const ITEM_COLUMNS: &str =
     i.colors,
     coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
-    CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (
-        SELECT count(*) FROM items d
-        WHERE d.kind IN ('movie', 'episode', 'track', 'video')
-          AND (d.parent_id = i.id OR d.parent_id IN (SELECT id FROM items WHERE parent_id = i.id))
-          AND NOT EXISTS (SELECT 1 FROM user_item_state u WHERE u.item_id = d.id AND u.user_id = ?1 AND u.watched = 1)
-    ) END AS unwatched_count";
+    CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) ",
+    unwatched_under!(),
+    ") END AS unwatched_count"
+);
 
 /// `SELECT` of items with the state of the user bound as `?1`; other parameters start at `?2`.
 pub(crate) fn item_select(rest: &str) -> String {
@@ -220,33 +287,69 @@ pub async fn list(
         .q
         .map(|q| q.trim().to_lowercase())
         .filter(|q| !q.is_empty());
+    let genre = query.genre.filter(|g| !g.is_empty());
+    // ?1 user, ?2 library, ?3 search, ?4 genre, ?5 unwatched only; shared by both queries.
     let filter = format!(
-        "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0) AND {}",
+        "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
+         AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
+         AND (NOT ?5 OR {UNWATCHED}) AND {}",
         library::age_filter("i", current.user.max_age)
     );
+    let unwatched = query.unwatched.unwrap_or(false);
 
-    // ?1 (the user) is unused here; it keeps the numbering shared with the item query.
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
         .bind(current.user.id)
         .bind(id)
         .bind(&q)
+        .bind(&genre)
+        .bind(unwatched)
         .fetch_one(&state.db)
         .await?;
-    let order = match query.sort.unwrap_or(ItemSort::Title) {
-        ItemSort::Title => "i.sort_title, i.year, i.id".to_owned(),
-        ItemSort::Added => format!("{NEWEST} DESC, i.id DESC"),
-    };
+    let order = order_by(query.sort.unwrap_or(ItemSort::Title), query.order);
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE {filter} ORDER BY {order} LIMIT ?4 OFFSET ?5"
+        "WHERE {filter} ORDER BY {order} LIMIT ?6 OFFSET ?7"
     )))
     .bind(current.user.id)
     .bind(id)
     .bind(&q)
+    .bind(&genre)
+    .bind(unwatched)
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(ItemPage { items, total }))
+}
+
+/// Genres of a library's titles, with how many titles have each, most used first.
+#[utoipa::path(
+    operation_id = "list_library_genres",
+    get,
+    path = "/libraries/{id}/genres",
+    tag = "items",
+    params(("id" = i64, Path, description = "Library id")),
+    responses((status = 200, body = Vec<super::stats::Count>), (status = 404, body = crate::error::Problem))
+)]
+pub async fn genres(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Vec<super::stats::Count>>, ApiError> {
+    library::visible_library(&state, &current, id).await?;
+    let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
+        "SELECT g.value, count(*) FROM items i, json_each(i.genres) g
+         WHERE i.library_id = ? AND i.parent_id IS NULL AND {}
+         GROUP BY g.value ORDER BY count(*) DESC, g.value",
+        library::age_filter("i", current.user.max_age)
+    ))
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(
+        rows.into_iter()
+            .map(|(label, count)| super::stats::Count { label, count })
+            .collect(),
+    ))
 }
 
 /// One item with its files.
@@ -678,4 +781,32 @@ pub async fn reset_rating(
     .await?;
     state.metadata.request();
     Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+#[cfg(test)]
+mod sort_tests {
+    use super::{ItemSort, SortOrder, order_by};
+
+    #[test]
+    fn each_sort_has_its_natural_order_and_missing_values_last() {
+        assert_eq!(
+            order_by(ItemSort::Title, None),
+            "i.sort_title ASC, i.year ASC, i.id ASC"
+        );
+        assert_eq!(
+            order_by(ItemSort::Title, Some(SortOrder::Desc)),
+            "i.sort_title DESC, i.year DESC, i.id DESC"
+        );
+        assert_eq!(
+            order_by(ItemSort::Year, None),
+            "i.year DESC NULLS LAST, i.sort_title, i.id"
+        );
+        assert_eq!(
+            order_by(ItemSort::Year, Some(SortOrder::Asc)),
+            "i.year ASC NULLS LAST, i.sort_title, i.id"
+        );
+        for sort in [ItemSort::Added, ItemSort::Rating, ItemSort::Played] {
+            assert!(order_by(sort, None).contains(" DESC NULLS LAST, i.sort_title, i.id"));
+        }
+    }
 }
