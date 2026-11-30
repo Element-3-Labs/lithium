@@ -6,11 +6,32 @@ Lets clients browse what a library contains: top-level items with search and pag
 ## Requirements
 
 ### Requirement: Library contents
-`GET /api/v1/libraries/{id}/items` SHALL return the library's top-level items (movies, shows, artists or videos) sorted by title, ignoring a leading "The", "A" or "An" and letter case. It SHALL accept `q` (case-insensitive title search), `limit` (default 100, at most 500) and `offset`, and SHALL return the page with the total count.
+`GET /api/v1/libraries/{id}/items` SHALL return the library's top-level items (movies, shows, artists or videos). It SHALL accept:
+- `q`: case-insensitive title search;
+- `limit` (default 100, at most 500) and `offset`;
+- `sort`, which sets the order:
+  - `title` (the default), ignoring a leading "The", "A" or "An" and letter case;
+  - `added`, a show by its newest episode;
+  - `year`;
+  - `rating`, the best score as a share of its scale;
+  - `played`, the caller's latest play of the item or of any episode or track in it;
+- `order` (`asc` or `desc`; `title` defaults to ascending and the others to descending);
+- `unwatched=true`: only titles the caller hasn't finished. For a show or artist, at least one episode or track is unwatched;
+- `genre`: only titles with that genre.
+
+Titles missing the sorted value (no year, no rating, never played) SHALL come last in either order. Ties SHALL be ordered by title, so pages never overlap. The response SHALL be the page with the total count after filters. `GET /api/v1/libraries/{id}/genres` SHALL list the library's genres with how many titles have each, most used first.
 
 #### Scenario: Search
 - **WHEN** a client lists items with `q=matrix`
 - **THEN** only items whose title contains "matrix" in any letter case are returned, with the matching total
+
+#### Scenario: Best rated first
+- **WHEN** a client lists a library with `sort=rating`
+- **THEN** the highest-rated titles come first and titles without a rating come last
+
+#### Scenario: Unwatched in one genre
+- **WHEN** a client lists with `unwatched=true&genre=Drama`
+- **THEN** only dramas the caller hasn't finished are returned, with their total
 
 #### Scenario: Sort ignores articles
 - **WHEN** a library has "The Matrix", "Alien" and "Zodiac"
