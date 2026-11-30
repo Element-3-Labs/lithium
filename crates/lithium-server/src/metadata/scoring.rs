@@ -102,6 +102,11 @@ fn title_points(wanted: &str, candidate: &Matched) -> f64 {
         .fold(0.0, f64::max)
 }
 
+/// Whether a candidate's title is close enough not to count against it.
+pub fn title_fits(wanted: &str, candidate: &Matched) -> bool {
+    title_points(wanted, candidate) >= 40.0
+}
+
 /// Scores every candidate (0–100, not capped) with the reasons against each.
 fn score(wanted: &Wanted, candidates: &[Matched]) -> Vec<(f64, Vec<String>)> {
     let most_popular = candidates.iter().map(|c| c.popularity).fold(0.0, f64::max);
@@ -222,6 +227,16 @@ fn judge(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn title_fit() {
+        let album = |title: &str| Matched {
+            title: title.into(),
+            ..Matched::default()
+        };
+        assert!(title_fits("Discovery", &album("Discovery")));
+        assert!(!title_fits("Discovery", &album("Random Access Memories")));
+    }
 
     fn film(id: &str, title: &str, year: i64, popularity: f64, runtime: Option<i64>) -> Matched {
         Matched {

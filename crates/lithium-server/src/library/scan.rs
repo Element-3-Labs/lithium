@@ -235,7 +235,10 @@ impl Scanner {
             json!({ "library_id": library_id, "state": "started" }),
         );
         let started = std::time::Instant::now();
-        match self.scan_library(library_id, kind).await {
+        self.metadata.set_scanning(library_id, true);
+        let scanned = self.scan_library(library_id, kind).await;
+        self.metadata.set_scanning(library_id, false);
+        match scanned {
             Ok(report) => {
                 sqlx::query(&format!(
                     "UPDATE libraries SET last_scan_at = {NOW}, last_scan_error = ? WHERE id = ?"

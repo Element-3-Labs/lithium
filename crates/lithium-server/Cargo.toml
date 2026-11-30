@@ -44,9 +44,9 @@ utoipa-axum = "0.2.0"
 uuid = { version = "1.26.1", features = ["v4"] }
 walkdir = "2.5.1"
 fs4 = "1"
+futures-util = "0.3.34"
 
 [dev-dependencies]
-futures-util = "0.3.34"
 http-body-util = "0.1.5"
 image = { version = "0.25.9", default-features = false, features = ["png", "jpeg"] }
 tempfile = "3.27.0"

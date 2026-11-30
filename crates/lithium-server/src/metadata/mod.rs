@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail};
+use futures_util::{StreamExt, TryStreamExt};
 use serde::de::DeserializeOwned;
 use serde_json::json;
 use sqlx::SqlitePool;
@@ -38,6 +39,21 @@ pub const SETTING_OMDB_KEY: &str = "omdb_api_key";
 const OMDB_PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
 pub const DEFAULT_LANGUAGE: &str = "en-US";
 const BATCH: i64 = 50;
+/// Items matched at the same time.
+const CONCURRENT_ITEMS: usize = 4;
+
+/// Matching order: albums after their artists, seasons and episodes after their shows (the
+/// same order as the `ORDER BY` of [`Agent::run`]).
+fn wave(kind: ItemKind) -> u8 {
+    match kind {
+        ItemKind::Album => 1,
+        ItemKind::Season | ItemKind::Episode => 2,
+        _ => 0,
+    }
+}
+
+/// Shows fetched in this run, by TVmaze id (`None`: not found).
+type Shows = tokio::sync::Mutex<HashMap<String, Option<tvmaze::ShowMatch>>>;
 
 /// Project contact in the User-Agent; MusicBrainz throttles clients without one.
 pub const PROJECT_CONTACT: &str = "hello@lithium.stream";
@@ -143,7 +159,20 @@ impl Http {
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<Option<T>> {
+        self.json_limited(request, None).await
+    }
+
+    /// [`Http::json`] for a rate-limited provider: the first request and every retry wait
+    /// their turn, so retries never push the provider past its limit.
+    pub async fn json_limited<T: DeserializeOwned>(
+        &self,
+        request: reqwest::RequestBuilder,
+        limit: Option<&RateLimit>,
+    ) -> Result<Option<T>> {
         let mut retry = request.try_clone();
+        if let Some(limit) = limit {
+            limit.wait().await;
+        }
         let mut response = request.send().await?;
         for _ in 0..5 {
             let busy = matches!(
@@ -160,6 +189,9 @@ impl Http {
                 .unwrap_or(2)
                 .min(30);
             tokio::time::sleep(Duration::from_secs(wait)).await;
+            if let Some(limit) = limit {
+                limit.wait().await;
+            }
             retry = request.try_clone();
             response = request.send().await?;
         }
@@ -316,6 +348,11 @@ pub struct Agent {
     omdb_paused_until: Mutex<Option<Instant>>,
     /// Images of libraries that don't store artwork.
     remote_images: Mutex<storage::RemoteCache>,
+    /// Libraries being scanned, with the scan's start (Unix seconds): items added since may not
+    /// have their NFO and artwork yet.
+    scanning: Mutex<HashMap<i64, i64>>,
+    /// Albums and EPs per artist MusicBrainz id, for the current run.
+    artist_albums: tokio::sync::Mutex<HashMap<String, Vec<Matched>>>,
 }
 
 impl Agent {
@@ -334,7 +371,23 @@ impl Agent {
             tvdb: tvdb::Tvdb::default(),
             omdb_paused_until: Mutex::new(None),
             remote_images: Mutex::new(storage::RemoteCache::new(200 * 1024 * 1024)),
+            scanning: Mutex::default(),
+            artist_albums: tokio::sync::Mutex::new(HashMap::new()),
         }))
+    }
+
+    /// Leaves the items a running scan of `library_id` adds alone until it ends (it requests a
+    /// run then); the library's other items keep being matched.
+    pub fn set_scanning(&self, library_id: i64, scanning: bool) {
+        let mut map = self.scanning.lock().expect("scanning lock");
+        if scanning {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64);
+            map.insert(library_id, now);
+        } else {
+            map.remove(&library_id);
+        }
     }
 
     /// Processes pending items soon; during a run, schedules exactly one more.
@@ -375,9 +428,12 @@ impl Agent {
 
     async fn run(&self) -> Result<()> {
         let settings = provider_settings(&self.db).await?;
-        let mut shows: HashMap<String, Option<tvmaze::ShowMatch>> = HashMap::new();
+        // Fresh each run, so albums added to MusicBrainz since are found.
+        self.artist_albums.lock().await.clear();
+        let shows = Shows::default();
         let mut processed = 0usize;
         loop {
+            let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
             let batch: Vec<Work> = sqlx::query_as(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo FROM items
                  WHERE (metadata_status = 'pending'
@@ -385,26 +441,38 @@ impl Agent {
                             AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
                    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
                    AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
+                   AND NOT EXISTS (SELECT 1 FROM json_each(?) s
+                       WHERE CAST(s.key AS INTEGER) = items.library_id
+                         AND CAST(strftime('%s', items.added_at) AS INTEGER) >= s.value)
                  ORDER BY CASE kind WHEN 'album' THEN 1 WHEN 'season' THEN 2 WHEN 'episode' THEN 2 ELSE 0 END, id
                  LIMIT ?",
             )
             .bind(settings.tmdb_key.is_some())
+            .bind(scanning)
             .bind(BATCH)
             .fetch_all(&self.db)
             .await?;
             if batch.is_empty() {
                 break;
             }
+            // Several at a time: one item's artwork download doesn't hold back the next
+            // item's provider request (each provider keeps its own rate limit). In waves by
+            // kind (the batch's order), so albums start once their artist is matched, and
+            // seasons and episodes once their show is.
+            for wave in batch.chunk_by(|a, b| wave(a.kind) == wave(b.kind)) {
+                // Collected first: a closure inside the stream trips the `Send` check of
+                // the spawned task (rust-lang/rust#102211).
+                let jobs: Vec<_> = wave
+                    .iter()
+                    .map(|item| self.process_or_fail(item, &settings, &shows))
+                    .collect();
+                futures_util::stream::iter(jobs)
+                    .buffer_unordered(CONCURRENT_ITEMS)
+                    .try_collect::<Vec<()>>()
+                    .await?;
+            }
             let mut libraries = Vec::new();
             for item in &batch {
-                if let Err(e) = self.process(item, &settings, &mut shows).await {
-                    warn!(
-                        item_id = item.id,
-                        error = format!("{e:#}"),
-                        "metadata lookup failed"
-                    );
-                    self.set_status(item.id, "failed").await?;
-                }
                 if !libraries.contains(&item.library_id) {
                     libraries.push(item.library_id);
                 }
@@ -679,12 +747,25 @@ impl Agent {
     }
 
     /// Matches an item (by its NFO's ids when it has one), then lets the NFO's info win.
-    async fn process(
+    /// [`Agent::process`]; a lookup that fails marks the item `failed`.
+    async fn process_or_fail(
         &self,
         item: &Work,
         settings: &ProviderSettings,
-        shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
+        shows: &Shows,
     ) -> Result<()> {
+        if let Err(e) = self.process(item, settings, shows).await {
+            warn!(
+                item_id = item.id,
+                error = format!("{e:#}"),
+                "metadata lookup failed"
+            );
+            self.set_status(item.id, "failed").await?;
+        }
+        Ok(())
+    }
+
+    async fn process(&self, item: &Work, settings: &ProviderSettings, shows: &Shows) -> Result<()> {
         // An NFO Lithium wrote echoes provider data; only the owner's own NFO wins.
         let nfo = match &item.local_nfo {
             Some(path) if !storage::is_ours(&self.db, path).await => {
@@ -789,7 +870,7 @@ impl Agent {
         &self,
         item: &Work,
         settings: &ProviderSettings,
-        shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
+        shows: &Shows,
     ) -> Result<()> {
         let matchable = matches!(
             item.kind,
@@ -856,7 +937,10 @@ impl Agent {
                     .await?
                     .context("TVmaze search result vanished")?;
                 self.apply_show(item.id, &show).await?;
-                shows.insert(chosen.provider_id.clone(), Some(show));
+                shows
+                    .lock()
+                    .await
+                    .insert(chosen.provider_id.clone(), Some(show));
             }
             _ => self.apply(item.id, chosen.clone(), true).await?,
         }
@@ -941,6 +1025,22 @@ impl Agent {
                         .fetch_optional(&self.db)
                         .await?;
                 let (artist_name, artist_mbid) = artist.unwrap_or_default();
+                if let Some(mbid) = &artist_mbid {
+                    // One request per artist rather than one search per album.
+                    let mut cache = self.artist_albums.lock().await;
+                    if !cache.contains_key(mbid) {
+                        let albums = musicbrainz::artist_albums(&self.http, mbid).await?;
+                        cache.insert(mbid.clone(), albums);
+                    }
+                    let fitting: Vec<Matched> = cache[mbid]
+                        .iter()
+                        .filter(|a| scoring::title_fits(&item.title, a))
+                        .cloned()
+                        .collect();
+                    if !fitting.is_empty() {
+                        return Ok((wanted, fitting));
+                    }
+                }
                 musicbrainz::trusted(
                     musicbrainz::album_candidates(
                         &self.http,
@@ -988,11 +1088,7 @@ impl Agent {
         Ok(())
     }
 
-    async fn process_show_child(
-        &self,
-        item: &Work,
-        shows: &mut HashMap<String, Option<tvmaze::ShowMatch>>,
-    ) -> Result<()> {
+    async fn process_show_child(&self, item: &Work, shows: &Shows) -> Result<()> {
         let show_id_sql = if item.kind == ItemKind::Season {
             "SELECT s.provider_id, s.metadata_status FROM items s WHERE s.id = ?"
         } else {
@@ -1014,25 +1110,35 @@ impl Agent {
                 )
                 .await;
         };
-        if !shows.contains_key(&provider_id) {
-            let show = tvmaze::show(&self.http, &provider_id).await?;
-            shows.insert(provider_id.clone(), show);
-        }
-        let Some(show) = shows.get(&provider_id).and_then(Option::as_ref) else {
-            return self.set_status(item.id, "unmatched").await;
-        };
-        let matched = match item.kind {
-            ItemKind::Season => show.seasons.get(&item.index_number.unwrap_or(-1)).cloned(),
+        let season: Option<i64> = match item.kind {
+            ItemKind::Season => None,
             _ => {
-                let season: Option<i64> =
-                    sqlx::query_scalar("SELECT index_number FROM items WHERE id = ?")
-                        .bind(item.parent_id)
-                        .fetch_one(&self.db)
-                        .await?;
-                show.episodes
-                    .get(&(season.unwrap_or(-1), item.index_number.unwrap_or(-1)))
-                    .cloned()
+                sqlx::query_scalar("SELECT index_number FROM items WHERE id = ?")
+                    .bind(item.parent_id)
+                    .fetch_one(&self.db)
+                    .await?
             }
+        };
+        let found = {
+            // Held across the fetch, so episodes of one show fetch it once.
+            let mut shows = shows.lock().await;
+            if !shows.contains_key(&provider_id) {
+                let show = tvmaze::show(&self.http, &provider_id).await?;
+                shows.insert(provider_id.clone(), show);
+            }
+            shows
+                .get(&provider_id)
+                .and_then(Option::as_ref)
+                .map(|show| match item.kind {
+                    ItemKind::Season => show.seasons.get(&item.index_number.unwrap_or(-1)).cloned(),
+                    _ => show
+                        .episodes
+                        .get(&(season.unwrap_or(-1), item.index_number.unwrap_or(-1)))
+                        .cloned(),
+                })
+        };
+        let Some(matched) = found else {
+            return self.set_status(item.id, "unmatched").await;
         };
         match matched {
             // Seasons keep "Season N"; TVmaze season names are usually empty or redundant.
@@ -1485,6 +1591,52 @@ mod tests {
             strip_html("<p>Walter &amp; <b>Jesse</b> cook.</p>"),
             "Walter & Jesse cook."
         );
+    }
+
+    #[tokio::test]
+    async fn retries_wait_for_the_rate_limit() {
+        let arrivals = std::sync::Arc::new(std::sync::Mutex::new(Vec::<Instant>::new()));
+        let seen = arrivals.clone();
+        let app = axum::Router::new().route(
+            "/",
+            axum::routing::get(move || {
+                let seen = seen.clone();
+                async move {
+                    let mut seen = seen.lock().unwrap();
+                    seen.push(Instant::now());
+                    if seen.len() <= 2 {
+                        (
+                            reqwest::StatusCode::SERVICE_UNAVAILABLE,
+                            [(reqwest::header::RETRY_AFTER, "0")],
+                            "{}",
+                        )
+                    } else {
+                        (
+                            reqwest::StatusCode::OK,
+                            [(reqwest::header::RETRY_AFTER, "0")],
+                            "{}",
+                        )
+                    }
+                }
+            }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+
+        let http = Http::new(ProviderUrls::default()).unwrap();
+        let limit = RateLimit::per_second(1);
+        let body: Option<serde_json::Value> = http
+            .json_limited(http.client.get(&url), Some(&limit))
+            .await
+            .unwrap();
+        assert!(body.is_some());
+        let arrivals = arrivals.lock().unwrap();
+        assert_eq!(arrivals.len(), 3);
+        for pair in arrivals.windows(2) {
+            let gap = pair[1] - pair[0];
+            assert!(gap >= Duration::from_millis(950), "{gap:?}");
+        }
     }
 
     #[tokio::test(start_paused = true)]

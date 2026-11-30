@@ -1,6 +1,7 @@
 mod common;
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::Router;
@@ -15,6 +16,10 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 // ---- mock providers ----
+
+/// Slow cover downloads in flight now, and at most (only one test asks for slow covers).
+static SLOW_COVERS: AtomicUsize = AtomicUsize::new(0);
+static MOST_SLOW_COVERS: AtomicUsize = AtomicUsize::new(0);
 
 #[derive(Clone)]
 struct Mock {
@@ -264,11 +269,17 @@ async fn mb_release_group_by_id(axum::extract::Path(id): axum::extract::Path<Str
 }
 
 async fn mb_release_group(Query(q): Q) -> Response {
-    let groups = if q
-        .get("query")
-        .is_some_and(|s| s.contains("\"Discovery\"") && s.contains("arid:\"mb-daft\""))
-    {
+    let query = q.get("query").map(String::as_str).unwrap_or_default();
+    let groups = if q.get("artist").is_some_and(|a| a == "mb-daft") {
+        // Browse: the artist's albums and EPs (a compilation is missing).
+        json!([
+            { "id": "rg-disc", "title": "Discovery", "first-release-date": "2001-03-12" },
+            { "id": "rg-home", "title": "Homework", "first-release-date": "1997-01-20" },
+        ])
+    } else if query.contains("\"Discovery\"") && query.contains("arid:\"mb-daft\"") {
         json!([{ "id": "rg-disc", "title": "Discovery", "score": 100, "first-release-date": "2001-03-12" }])
+    } else if query.contains("\"Musique Vol. 1\"") && query.contains("arid:\"mb-daft\"") {
+        json!([{ "id": "rg-musique", "title": "Musique Vol. 1", "score": 100, "first-release-date": "2006-04-04" }])
     } else {
         json!([])
     };
@@ -315,6 +326,17 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route(
             "/caa/release-group/rg-disc/front-500",
             get(|| async { png(500, 500) }),
+        )
+        // Slow covers, to see whether matching overlaps them.
+        .route(
+            "/caa/release-group/{id}/front-500",
+            get(|| async {
+                let now = SLOW_COVERS.fetch_add(1, Ordering::SeqCst) + 1;
+                MOST_SLOW_COVERS.fetch_max(now, Ordering::SeqCst);
+                tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+                SLOW_COVERS.fetch_sub(1, Ordering::SeqCst);
+                png(500, 500)
+            }),
         )
         .layer(axum::middleware::from_fn_with_state(
             mock.clone(),
@@ -671,6 +693,44 @@ async fn music_matches_artist_and_album_cover() {
         log.iter().all(|r| !r.contains("owner")),
         "no user data in provider requests"
     );
+}
+
+#[tokio::test]
+async fn albums_of_one_artist_are_matched_from_one_request() {
+    let f = fixture().await;
+    let (id, _media) = f
+        .library(
+            "music",
+            &[
+                "Daft Punk/Discovery/01 - One More Time.mp3",
+                "Daft Punk/Homework/01 - Daftendirekt.mp3",
+                "Daft Punk/Musique Vol. 1/01 - Musique.mp3",
+            ],
+        )
+        .await;
+    let artist = &f.top(id).await[0];
+    let albums = f.children(&artist["id"]).await;
+    let ids: Vec<&str> = albums
+        .iter()
+        .map(|a| {
+            assert_eq!(a["metadata_status"], "matched", "{a}");
+            a["external_ids"]["musicbrainz"].as_str().unwrap()
+        })
+        .collect();
+    for id in ["rg-disc", "rg-home", "rg-musique"] {
+        assert!(ids.contains(&id), "{ids:?}");
+    }
+    let log = f.mock.log.lock().unwrap().clone();
+    let count = |part: &str| {
+        log.iter()
+            .filter(|r| r.starts_with("/mb/release-group?") && r.contains(part))
+            .count()
+    };
+    assert_eq!(count("artist=mb-daft"), 1, "one browse for the artist");
+    // Only the album missing from the browse is searched.
+    assert_eq!(count("query="), 1, "{log:?}");
+    // Homework's and Musique's covers are slow; matching went on meanwhile.
+    assert!(MOST_SLOW_COVERS.load(Ordering::SeqCst) >= 2);
 }
 
 #[tokio::test]

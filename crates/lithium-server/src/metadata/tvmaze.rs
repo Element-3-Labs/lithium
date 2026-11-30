@@ -78,11 +78,11 @@ async fn get<T: DeserializeOwned>(
     path: &str,
     query: &[(&str, &str)],
 ) -> Result<Option<T>> {
-    http.tvmaze_limit.wait().await;
-    http.json(
+    http.json_limited(
         http.client
             .get(format!("{}{path}", http.urls.tvmaze_api))
             .query(query),
+        Some(&http.tvmaze_limit),
     )
     .await
 }

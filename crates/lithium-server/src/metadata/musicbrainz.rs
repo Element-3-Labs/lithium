@@ -69,13 +69,13 @@ async fn get<T: DeserializeOwned>(
     path: &str,
     query: &[(&str, &str)],
 ) -> Result<Option<T>> {
-    http.musicbrainz_limit.wait().await;
     let request = http
         .client
         .get(format!("{}{path}", http.urls.musicbrainz_api))
         .query(&[("fmt", "json")])
         .query(query);
-    http.json(request).await
+    http.json_limited(request, Some(&http.musicbrainz_limit))
+        .await
 }
 
 /// A value for a quoted Lucene term.
@@ -234,6 +234,29 @@ pub async fn album(http: &Http, mbid: &str) -> Result<Option<Matched>> {
     )
     .await?;
     Ok(group.map(|g| album_match(http, g)))
+}
+
+/// An artist's albums and EPs, newest first.
+pub async fn artist_albums(http: &Http, mbid: &str) -> Result<Vec<Matched>> {
+    #[derive(Deserialize, Default)]
+    struct Browse {
+        #[serde(rename = "release-groups", default)]
+        groups: Vec<ReleaseGroup>,
+    }
+    let found: Browse = get(
+        http,
+        "/release-group",
+        &[("artist", mbid), ("type", "album|ep"), ("limit", "100")],
+    )
+    .await?
+    .unwrap_or_default();
+    let mut albums: Vec<Matched> = found
+        .groups
+        .into_iter()
+        .map(|g| album_match(http, g))
+        .collect();
+    albums.sort_by(|a, b| b.air_date.cmp(&a.air_date));
+    Ok(albums)
 }
 
 #[cfg(test)]
