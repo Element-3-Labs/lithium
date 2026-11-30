@@ -207,6 +207,30 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+/// FFmpeg writes FLAC as `flac` in a playlist's `CODECS` attribute, but the registered
+/// MP4 codec name is `fLaC`. Apple's HLS player (Safari, WKWebView, AVPlayer) rejects
+/// the variant otherwise ("Media failed to decode"); hls.js accepts both.
+fn registered_codecs(playlist: &str) -> String {
+    playlist
+        .lines()
+        .map(|line| match line.split_once("CODECS=\"") {
+            Some((head, rest)) => match rest.split_once('"') {
+                Some((codecs, tail)) => {
+                    let codecs: Vec<&str> = codecs
+                        .split(',')
+                        .map(|c| if c == "flac" { "fLaC" } else { c })
+                        .collect();
+                    format!("{head}CODECS=\"{}\"{tail}", codecs.join(","))
+                }
+                None => line.to_owned(),
+            },
+            None => line.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+        + if playlist.ends_with('\n') { "\n" } else { "" }
+}
+
 /// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment.
 #[utoipa::path(
     get,
@@ -278,6 +302,7 @@ pub async fn session_file(
         let text = tokio::fs::read_to_string(dir.join(&name))
             .await
             .map_err(|_| ApiError::NotFound)?;
+        let text = registered_codecs(&text);
         return Ok((
             [
                 (header::CONTENT_TYPE, "application/vnd.apple.mpegurl"),
@@ -406,4 +431,27 @@ pub async fn status(
         encoders: state.transcoder.encoders().await.clone(),
         sessions: state.transcoder.active(),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::registered_codecs;
+
+    #[test]
+    fn flac_gets_its_registered_codec_name() {
+        let master = "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x798,CODECS=\"avc1.640029,flac\"\nindex.m3u8\n";
+        assert_eq!(
+            registered_codecs(master),
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x798,CODECS=\"avc1.640029,fLaC\"\nindex.m3u8\n"
+        );
+    }
+
+    #[test]
+    fn other_playlists_are_unchanged() {
+        let master =
+            "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,CODECS=\"hvc1.2.4.L150,mp4a.40.2\"\nindex.m3u8";
+        assert_eq!(registered_codecs(master), master);
+        let index = "#EXTM3U\n#EXT-X-MAP:URI=\"init.mp4\"\n#EXTINF:4.0,\nseg00000.m4s\n";
+        assert_eq!(registered_codecs(index), index);
+    }
 }

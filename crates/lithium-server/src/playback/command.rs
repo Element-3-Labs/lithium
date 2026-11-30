@@ -8,8 +8,6 @@ use super::encoders::Encoders;
 /// Segment length in seconds; keyframes are forced on these boundaries when re-encoding.
 pub const SEGMENT_SECONDS: u32 = 4;
 
-const TONEMAP: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscale=p=bt709,tonemap=tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv";
-
 fn s(value: impl ToString) -> String {
     value.to_string()
 }
@@ -48,8 +46,9 @@ pub fn hls_args(
                 if let Some(height) = height {
                     chain.push(format!("scale=-2:{height}"));
                 }
-                if *tonemap {
-                    chain.push(TONEMAP.into());
+                // Without a working chain HDR still plays, with washed-out colours (logged at startup).
+                if let (true, Some(tonemap)) = (*tonemap, &encoders.tonemap) {
+                    chain.push(tonemap.clone());
                 }
                 chain.push(match codec {
                     VideoCodec::H264 => "format=yuv420p".into(),
@@ -206,11 +205,13 @@ pub fn webvtt_args(input: &Path, start: f64, stream: i64) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::playback::decide::Method;
+    use crate::playback::encoders::{SCALE_TONEMAP, ZSCALE_TONEMAP};
 
     fn encoders() -> Encoders {
         Encoders {
             h264: "h264_videotoolbox".into(),
             hevc: Some("hevc_videotoolbox".into()),
+            tonemap: Some(ZSCALE_TONEMAP.into()),
         }
     }
 
@@ -282,6 +283,52 @@ mod tests {
             "{args}"
         );
         assert!(args.contains("-c:a aac -b:a 192000 -ac 2"), "{args}");
+    }
+
+    fn tonemapped_with(tonemap: Option<&str>) -> String {
+        let decision = Decision {
+            method: Method::Transcode,
+            video: Some((
+                0,
+                VideoPlan::Encode {
+                    codec: VideoCodec::H264,
+                    height: None,
+                    bitrate: 8_000_000,
+                    tonemap: true,
+                },
+            )),
+            audio: None,
+            burn_subtitle: None,
+            reasons: vec![],
+        };
+        let encoders = Encoders {
+            tonemap: tonemap.map(Into::into),
+            ..encoders()
+        };
+        hls_args(
+            Path::new("/m/movie.mkv"),
+            0.0,
+            &decision,
+            &encoders,
+            Path::new("/t/abc"),
+        )
+        .join(" ")
+    }
+
+    #[test]
+    fn tonemaps_with_the_scaler_when_zscale_is_missing() {
+        let args = tonemapped_with(Some(SCALE_TONEMAP));
+        assert!(
+            args.contains(&format!("-vf {SCALE_TONEMAP},format=yuv420p")),
+            "{args}"
+        );
+        assert!(!args.contains("zscale"), "{args}");
+    }
+
+    #[test]
+    fn plays_without_tonemapping_when_ffmpeg_has_none() {
+        let args = tonemapped_with(None);
+        assert!(args.contains("-vf format=yuv420p "), "{args}");
     }
 
     #[test]

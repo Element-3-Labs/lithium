@@ -12,6 +12,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 pub(crate) mod me;
+mod organize;
 mod people;
 mod playback;
 mod profiles;
@@ -135,6 +136,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             libraries::delete
         ))
         .routes(routes!(libraries::scan))
+        .routes(routes!(organize::preview, organize::list))
+        .routes(routes!(organize::get))
+        .routes(routes!(organize::apply))
+        .routes(routes!(organize::undo))
         .routes(routes!(libraries::get_access, libraries::set_access))
         .routes(routes!(libraries::refresh_metadata))
         .routes(routes!(libraries::refresh_all_metadata))

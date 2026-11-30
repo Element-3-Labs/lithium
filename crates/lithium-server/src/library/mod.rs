@@ -2,6 +2,7 @@
 
 pub mod artwork;
 pub mod local;
+pub mod organize;
 pub mod parse;
 pub mod scan;
 

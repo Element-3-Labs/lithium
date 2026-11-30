@@ -303,23 +303,29 @@ pub fn sanitize(name: &str) -> String {
     }
 }
 
-/// The path (inside the library) a template gives, as the scanner sees it: a template without
-/// folders goes in Lithium's usual folders ("Title (Year)/", "Show/Season NN/").
-pub fn library_path(template: &str, naming: &Naming, kind: &str) -> String {
-    let parts = render(template, naming);
-    let file = format!("{}.mkv", parts.join("/"));
+/// The folders and file stem (inside the library) a template gives: a template without folders
+/// goes in Lithium's usual folders ("Title (Year)/", "Show/Season NN/").
+pub fn library_parts(template: &str, naming: &Naming, kind: &str) -> Vec<String> {
+    let mut parts = render(template, naming);
     if template.contains('/') {
-        return file;
+        return parts;
     }
-    let base = sanitize(&match (kind, naming.year) {
+    let mut folders = vec![sanitize(&match (kind, naming.year) {
         ("movie", Some(year)) => format!("{} ({year})", naming.title),
         _ => naming.title.clone(),
-    });
+    })];
     match (kind, naming.season) {
-        ("show", Some(0)) => format!("{base}/Specials/{file}"),
-        ("show", Some(season)) => format!("{base}/Season {season:02}/{file}"),
-        _ => format!("{base}/{file}"),
+        ("show", Some(0)) => folders.push("Specials".into()),
+        ("show", Some(season)) => folders.push(format!("Season {season:02}")),
+        _ => {}
     }
+    folders.append(&mut parts);
+    folders
+}
+
+/// The path (inside the library) a template gives a `.mkv` file, as the scanner sees it.
+pub fn library_path(template: &str, naming: &Naming, kind: &str) -> String {
+    format!("{}.mkv", library_parts(template, naming, kind).join("/"))
 }
 
 /// Whether the scanner would recognize a file at `path` (inside the library) as this movie or

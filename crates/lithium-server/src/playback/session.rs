@@ -134,7 +134,12 @@ impl Transcoder {
         self.encoders
             .get_or_init(|| async {
                 let found = encoders::detect(&self.ffmpeg, self.mode).await;
-                info!(h264 = found.h264, hevc = ?found.hevc, "video encoders");
+                info!(h264 = found.h264, hevc = ?found.hevc, tonemap = ?found.tonemap, "video encoders");
+                if found.tonemap.is_none() {
+                    warn!(
+                        "this FFmpeg can't tone-map HDR to SDR (no zscale, and its scale filter is older than FFmpeg 8): HDR plays with washed-out colours on SDR screens"
+                    );
+                }
                 found
             })
             .await

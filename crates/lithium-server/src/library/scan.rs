@@ -58,6 +58,23 @@ struct Node {
     index: Option<i64>,
 }
 
+/// While alive, no scan of the library runs; dropping it scans once.
+pub struct ScanHold {
+    scanner: Arc<Scanner>,
+    library_id: i64,
+}
+
+impl Drop for ScanHold {
+    fn drop(&mut self) {
+        self.scanner
+            .jobs
+            .lock()
+            .expect("jobs lock")
+            .remove(&self.library_id);
+        self.scanner.request(self.library_id);
+    }
+}
+
 /// Runs scans (one at a time per library) and watches library folders.
 pub struct Scanner {
     db: SqlitePool,
@@ -114,6 +131,25 @@ impl Scanner {
                 }
             }
         });
+    }
+
+    /// Keeps scans of `library_id` from running until the hold is dropped (after a running scan
+    /// ends). Requests meanwhile are deferred to one scan when the hold ends.
+    pub async fn hold(self: &Arc<Self>, library_id: i64) -> ScanHold {
+        loop {
+            {
+                let mut jobs = self.jobs.lock().expect("jobs lock");
+                if let std::collections::hash_map::Entry::Vacant(slot) = jobs.entry(library_id) {
+                    slot.insert(false);
+                    break;
+                }
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        ScanHold {
+            scanner: Arc::clone(self),
+            library_id,
+        }
     }
 
     /// Waits until no scan of `library_id` is running or scheduled.

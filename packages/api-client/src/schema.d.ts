@@ -808,6 +808,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/organize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A library's runs, newest first, without their entries. */
+        get: operations["list_organize_runs"];
+        put?: never;
+        /** Previews organizing a library into its naming. Nothing on disk changes. */
+        post: operations["preview_organize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/scan": {
         parameters: {
             query?: never;
@@ -976,6 +994,57 @@ export interface paths {
         get: operations["openapi_json"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organize/{run}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A run with its entries. */
+        get: operations["get_organize_run"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organize/{run}/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Applies a preview in the background: exactly its moves, each checked again. */
+        post: operations["apply_organize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/organize/{run}/undo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Previews putting back the files an applied run moved. */
+        post: operations["undo_organize"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1889,7 +1958,16 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+            /**
+             * @description FFmpeg filter chain that tone-maps HDR (PQ) to SDR; `null` when this FFmpeg has none,
+             *     and HDR then plays on SDR screens with washed-out colours.
+             */
+            tonemap?: string | null;
         };
+        /** @enum {string} */
+        EntryKind: "video" | "sidecar" | "folder_file";
+        /** @enum {string} */
+        EntryStatus: "move" | "in_place" | "skipped" | "done" | "failed";
         EpisodeMonitor: {
             /** Format: int64 */
             episode: number;
@@ -2284,6 +2362,43 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        OrganizeCounts: {
+            done: number;
+            failed: number;
+            in_place: number;
+            moves: number;
+            skipped: number;
+        };
+        /** @description One file of a run, with paths inside its library folder. */
+        OrganizeEntry: {
+            from: string;
+            /** @description The movie or show it belongs to. */
+            group: string;
+            kind: components["schemas"]["EntryKind"];
+            reason?: string | null;
+            status: components["schemas"]["EntryStatus"];
+            to: string;
+        };
+        /** @description A preview of moves, or a run being applied or done. */
+        OrganizeRun: {
+            applied_at?: string | null;
+            counts: components["schemas"]["OrganizeCounts"];
+            created_at: string;
+            /** @description Empty in lists. */
+            entries: components["schemas"]["OrganizeEntry"][];
+            error?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            library_id: number;
+            /** @description planned, applying, done or failed. */
+            state: string;
+            /**
+             * Format: int64
+             * @description Set when this run undoes another.
+             */
+            undo_of?: number | null;
+        };
         Palette: {
             /** @description Vivid accent with at least 3:1 contrast against `background`. */
             accent: string;
@@ -5255,6 +5370,76 @@ export interface operations {
             };
         };
     };
+    list_organize_runs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizeRun"][];
+                };
+            };
+        };
+    };
+    preview_organize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizeRun"];
+                };
+            };
+            /** @description Not a movies or TV library */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Organizing already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     scan_library: {
         parameters: {
             query?: never;
@@ -5650,6 +5835,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    get_organize_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run id */
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizeRun"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    apply_organize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run id */
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizeRun"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a preview, or the library is being organized */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    undo_organize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Run id */
+                run: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizeRun"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not applied yet */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

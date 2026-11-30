@@ -420,7 +420,7 @@ async fn existing(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<(String, Strin
 }
 
 /// `dir/name`, or the folder already in `dir` whose name differs only in case ("Season 01").
-fn existing_case(dir: &Path, name: &str) -> PathBuf {
+pub fn existing_case(dir: &Path, name: &str) -> PathBuf {
     let lower = name.to_lowercase();
     std::fs::read_dir(dir)
         .into_iter()

@@ -197,6 +197,9 @@ pub async fn run_until(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
+    if let Err(e) = library::organize::resume(&state).await {
+        warn!(error = format!("{e:#}"), "organizing not resumed");
+    }
     if let Err(e) = state.torrents.resume().await {
         warn!(error = format!("{e:#}"), "downloads not resumed");
     }
