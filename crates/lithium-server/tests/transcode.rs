@@ -184,6 +184,7 @@ impl Fixture {
         );
         let (_, index) = self.get(&format!("{base}/index.m3u8")).await;
         let index = String::from_utf8(index).unwrap();
+        assert!(index.contains("#EXT-X-START:TIME-OFFSET=0"), "{index}");
         let segment = index
             .lines()
             .find(|l| l.ends_with(".m4s"))
@@ -218,7 +219,7 @@ async fn dolby_audio_is_repackaged_as_lossless_flac() {
     let (status, session) = f.play(json!({ "capabilities": chrome() })).await;
     assert_eq!(status, StatusCode::OK, "{session}");
     assert_eq!(session["method"], "remux");
-    assert!(session["url"].as_str().unwrap().ends_with("/master.m3u8"));
+    assert!(session["url"].as_str().unwrap().ends_with("/index.m3u8"));
     assert!(
         session["reasons"]
             .to_string()

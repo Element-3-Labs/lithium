@@ -24,6 +24,12 @@ pub fn hls_args(
         .map(s)
         .to_vec();
     if start > 0.0 {
+        // Copied video can only start at a keyframe before `start`; converted audio would start
+        // exactly at `start`, seconds later. Apple's player lines both up at their first sample, so
+        // the sound would play early: start the audio from the same keyframe.
+        if matches!(decision.video, Some((_, VideoPlan::Copy { .. }))) {
+            args.push(s("-noaccurate_seek"));
+        }
         args.extend([s("-ss"), format!("{start:.3}")]);
     }
     args.extend([s("-i"), input.to_string_lossy().into_owned()]);
@@ -129,6 +135,13 @@ pub fn hls_args(
 
     if let Some((index, plan)) = &decision.audio {
         args.extend([s("-map"), format!("0:{index}")]);
+        // From the start, converted audio begins at time zero, padded with silence when the track
+        // starts late (some files delay it by a second): players that align first samples stay in
+        // sync. Not after a seek: the filter would drop the audio before `start` that now lines up
+        // with the copied video's keyframe.
+        if start <= 0.0 && !matches!(plan, AudioPlan::Copy) {
+            args.extend([s("-af"), s("aresample=async=1:first_pts=0")]);
+        }
         match plan {
             AudioPlan::Copy => args.extend([s("-c:a"), s("copy")]),
             // FLAC in MP4 is still flagged experimental in FFmpeg's muxer.
@@ -201,6 +214,64 @@ pub fn webvtt_args(input: &Path, start: f64, stream: i64) -> Vec<String> {
     args
 }
 
+/// WebVTT timed from the start of the file, re-timed for a session that starts at `start` s:
+/// cues that ended before it are dropped, the others move earlier by `start`.
+pub fn shift_vtt(vtt: &str, start: f64) -> String {
+    let normalized = vtt.replace("\r\n", "\n");
+    let mut kept = Vec::new();
+    for block in normalized.split("\n\n") {
+        let mut lines: Vec<String> = block.lines().map(str::to_owned).collect();
+        let Some(timing) = lines.iter_mut().find(|l| l.contains("-->")) else {
+            // The header and notes stay as they are.
+            if !block.trim().is_empty() {
+                kept.push(block.to_owned());
+            }
+            continue;
+        };
+        let mut parts = timing.split_whitespace();
+        let (Some(from), Some("-->"), Some(to)) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let settings: Vec<&str> = parts.collect();
+        let (Some(from), Some(to)) = (vtt_seconds(from), vtt_seconds(to)) else {
+            continue;
+        };
+        if to <= start {
+            continue;
+        }
+        let mut line = format!(
+            "{} --> {}",
+            vtt_time((from - start).max(0.0)),
+            vtt_time(to - start)
+        );
+        for setting in settings {
+            line.push(' ');
+            line.push_str(setting);
+        }
+        *timing = line;
+        kept.push(lines.join("\n"));
+    }
+    kept.join("\n\n") + "\n"
+}
+
+/// `hh:mm:ss.ttt` or `mm:ss.ttt` in seconds.
+fn vtt_seconds(time: &str) -> Option<f64> {
+    time.split(':').try_fold(0.0, |total, part| {
+        Some(total * 60.0 + part.parse::<f64>().ok()?)
+    })
+}
+
+fn vtt_time(seconds: f64) -> String {
+    let ms = (seconds * 1000.0).round() as u64;
+    format!(
+        "{:02}:{:02}:{:02}.{:03}",
+        ms / 3_600_000,
+        ms / 60_000 % 60,
+        ms / 1000 % 60,
+        ms % 1000
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -245,6 +316,33 @@ mod tests {
         assert!(
             args.contains("-hls_segment_type fmp4") && args.ends_with("/t/abc/index.m3u8"),
             "{args}"
+        );
+    }
+
+    #[test]
+    fn copied_video_and_converted_audio_start_together() {
+        let decision = Decision {
+            method: Method::Remux,
+            video: Some((0, VideoPlan::Copy { hevc: false })),
+            audio: Some((
+                1,
+                AudioPlan::Aac {
+                    channels: 2,
+                    bitrate: 192_000,
+                },
+            )),
+            burn_subtitle: None,
+            reasons: vec![],
+        };
+        let args = joined(&decision, 1440.0);
+        assert!(args.contains("-noaccurate_seek -ss 1440.000 -i"), "{args}");
+        assert!(args.contains("-map 0:1 -c:a aac"), "{args}");
+        // From the start: no seek to adjust, and a late audio track is padded from zero.
+        let from_start = joined(&decision, 0.0);
+        assert!(!from_start.contains("-noaccurate_seek"), "{from_start}");
+        assert!(
+            from_start.contains("-map 0:1 -af aresample=async=1:first_pts=0 -c:a aac"),
+            "{from_start}"
         );
     }
 
@@ -372,5 +470,15 @@ mod tests {
             args,
             "-hide_banner -loglevel error -nostdin -ss 90.500 -i /m/a.mkv -map 0:3 -f webvtt -"
         );
+    }
+
+    #[test]
+    fn webvtt_moves_to_the_session_start() {
+        let vtt = "WEBVTT\r\n\r\n00:00:05.000 --> 00:00:08.000\r\nGone\r\n\r\n1\n00:01:29.000 --> 00:01:32.250 align:start\nSpans\nthe start\n\n02:00.000 --> 02:01.500\nLater\n";
+        assert_eq!(
+            shift_vtt(vtt, 90.5),
+            "WEBVTT\n\n1\n00:00:00.000 --> 00:00:01.750 align:start\nSpans\nthe start\n\n00:00:29.500 --> 00:00:31.000\nLater\n"
+        );
+        assert!(shift_vtt(vtt, 0.0).contains("00:00:05.000 --> 00:00:08.000\nGone"));
     }
 }

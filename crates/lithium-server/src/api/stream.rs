@@ -1,5 +1,8 @@
 //! Adaptive playback API: decide per client, then serve through a session URL.
 
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Json;
@@ -22,6 +25,8 @@ use crate::playback::session::{Session, SessionInfo, StartError};
 
 /// How long the first playlist request waits for the first segment.
 const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
+/// Segments a growing playlist has before it's first served (see `session_file`).
+const MIN_SEGMENTS: usize = 3;
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct AudioTrack {
@@ -52,7 +57,7 @@ pub struct SubtitleTrack {
 pub struct PlaybackSession {
     pub session_id: String,
     pub method: Method,
-    /// `…/file` for direct play, `…/master.m3u8` (HLS) otherwise. Authorized by the session id.
+    /// `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id.
     pub url: String,
     /// Where this session's timeline starts in the file (seconds).
     pub start: f64,
@@ -134,7 +139,8 @@ pub(crate) fn session_response(
     let url = if decision.method == Method::Direct {
         format!("{base}/file")
     } else {
-        format!("{base}/master.m3u8")
+        // The media playlist: Apple's player rejects HEVC copied from MKV through the master playlist.
+        format!("{base}/index.m3u8")
     };
     PlaybackSession {
         session_id: session.id.clone(),
@@ -207,6 +213,19 @@ fn valid_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
 }
 
+/// A growing (EVENT) playlist looks live to Apple's player, which then starts near its end and
+/// counts time from there; `EXT-X-START` at 0 makes every player start where the session starts.
+fn start_at_beginning(playlist: &str) -> String {
+    if !playlist.contains("#EXT-X-PLAYLIST-TYPE:EVENT") || playlist.contains("#EXT-X-START") {
+        return playlist.to_owned();
+    }
+    playlist.replacen(
+        "#EXTM3U\n",
+        "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n",
+        1,
+    )
+}
+
 /// FFmpeg writes FLAC as `flac` in a playlist's `CODECS` attribute, but the registered
 /// MP4 codec name is `fLaC`. Apple's HLS player (Safari, WKWebView, AVPlayer) rejects
 /// the variant otherwise ("Media failed to decode"); hls.js accepts both.
@@ -271,13 +290,17 @@ pub async fn session_file(
     }
 
     if name.ends_with(".m3u8") {
-        // The first request waits until FFmpeg has written a playable segment.
+        // The first request waits until FFmpeg has written a few segments (or the whole file):
+        // a growing playlist with fewer than three looks too short to Apple's player, which then
+        // waits a whole reload (up to 10 s) before starting.
         let deadline = tokio::time::Instant::now() + FIRST_SEGMENT_WAIT;
         loop {
             let index = tokio::fs::read_to_string(dir.join("index.m3u8"))
                 .await
                 .unwrap_or_default();
-            let ready = index.contains("#EXTINF")
+            let enough = index.matches("#EXTINF").count() >= MIN_SEGMENTS
+                || index.contains("#EXT-X-ENDLIST");
+            let ready = enough
                 && tokio::fs::try_exists(dir.join("master.m3u8"))
                     .await
                     .unwrap_or(false);
@@ -303,6 +326,11 @@ pub async fn session_file(
             .await
             .map_err(|_| ApiError::NotFound)?;
         let text = registered_codecs(&text);
+        let text = if name == "index.m3u8" {
+            start_at_beginning(&text)
+        } else {
+            text
+        };
         return Ok((
             [
                 (header::CONTENT_TYPE, "application/vnd.apple.mpegurl"),
@@ -348,7 +376,8 @@ pub async fn subtitles(
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
     let name = name.strip_suffix(".vtt").ok_or(ApiError::NotFound)?;
     // `x<n>`: the n-th external subtitle file, in the order the session listed them.
-    let (input, stream) = match name.strip_prefix('x') {
+    let vtt = match name.strip_prefix('x') {
+        // `x<n>`: the n-th external subtitle file, in the order the session listed them.
         Some(n) => {
             let n: usize = n.parse().map_err(|_| ApiError::NotFound)?;
             if session.file_id <= 0 {
@@ -356,41 +385,124 @@ pub async fn subtitles(
             }
             let external =
                 crate::subtitles::external(&state.db, session.file_id, &session.input).await?;
-            (
-                external.into_iter().nth(n).ok_or(ApiError::NotFound)?.path,
-                0,
-            )
+            let path = external.into_iter().nth(n).ok_or(ApiError::NotFound)?.path;
+            extract(&state, &path, session.start, 0).await?
         }
-        None => (
-            session.input.clone(),
-            name.parse().map_err(|_| ApiError::NotFound)?,
-        ),
+        None => {
+            let stream: i64 = name.parse().map_err(|_| ApiError::NotFound)?;
+            if session.file_id > 0 {
+                let whole = embedded_track(&state, session.file_id, &session.input, stream).await?;
+                command::shift_vtt(&whole, session.start).into_bytes()
+            } else {
+                extract(&state, &session.input, session.start, stream).await?
+            }
+        }
     };
+    Ok(([(header::CONTENT_TYPE, "text/vtt; charset=utf-8")], vtt).into_response())
+}
+
+/// How long a subtitle request waits for FFmpeg.
+const SUBTITLE_WAIT: Duration = Duration::from_secs(120);
+
+/// Runs FFmpeg for a WebVTT track from `start` s; tied to the request.
+async fn extract(
+    state: &AppState,
+    input: &Path,
+    start: f64,
+    stream: i64,
+) -> Result<Vec<u8>, ApiError> {
     let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
-        .args(command::webvtt_args(&input, session.start, stream))
+        .args(command::webvtt_args(input, start, stream))
         .kill_on_drop(true)
         .output();
-    let output = tokio::time::timeout(Duration::from_secs(120), run)
+    let output = tokio::time::timeout(SUBTITLE_WAIT, run)
         .await
-        .map_err(|_| {
-            ApiError::Rejected(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "Subtitles took too long to prepare.".into(),
-            )
-        })?
+        .map_err(|_| too_slow())?
         .map_err(|e| ApiError::Internal(e.into()))?;
     if !output.status.success() {
         tracing::warn!(stream, error = %String::from_utf8_lossy(&output.stderr), "subtitle extraction failed");
-        return Err(ApiError::Rejected(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "These subtitles can’t be shown as text.".into(),
-        ));
+        return Err(not_text());
     }
-    Ok((
-        [(header::CONTENT_TYPE, "text/vtt; charset=utf-8")],
-        output.stdout,
+    Ok(output.stdout)
+}
+
+fn too_slow() -> ApiError {
+    ApiError::Rejected(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "Subtitles took too long to prepare.".into(),
     )
-        .into_response())
+}
+
+fn not_text() -> ApiError {
+    ApiError::Rejected(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "These subtitles can’t be shown as text.".into(),
+    )
+}
+
+/// One extraction at a time per track; later requests wait for it and read the cache.
+static EXTRACTING: LazyLock<std::sync::Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>> =
+    LazyLock::new(Default::default);
+
+/// A library file's embedded text track as WebVTT from the file's start. Embedded tracks are
+/// spread through the whole file, so FFmpeg reads all of it: done once, then kept on disk.
+/// The extraction carries on when the request gives up, so a slow disk still finishes it.
+async fn embedded_track(
+    state: &AppState,
+    file_id: i64,
+    input: &Path,
+    stream: i64,
+) -> Result<String, ApiError> {
+    let (size, modified): (i64, i64) =
+        sqlx::query_as("SELECT size, modified_at FROM media_files WHERE id = ?")
+            .bind(file_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    // shortcut: cached tracks of removed files stay on disk (a few KB each); sweep them
+    // like the thumbnails if it ever matters.
+    let key = format!("{file_id}-{size}-{modified}-{stream}");
+    let dir = state.data_dir.join("subtitles-cache");
+    let path = dir.join(format!("{key}.vtt"));
+    let lock = {
+        let mut extracting = EXTRACTING.lock().unwrap_or_else(|e| e.into_inner());
+        extracting.retain(|_, lock| Arc::strong_count(lock) > 1);
+        Arc::clone(extracting.entry(key).or_default())
+    };
+    let ffmpeg = state.transcoder.ffmpeg.clone();
+    let input = input.to_path_buf();
+    let job = tokio::spawn(async move {
+        let _one = lock.lock().await;
+        if let Ok(vtt) = tokio::fs::read_to_string(&path).await {
+            return Ok(vtt);
+        }
+        let output = tokio::process::Command::new(&ffmpeg)
+            .args(command::webvtt_args(&input, 0.0, stream))
+            .kill_on_drop(true)
+            .output()
+            .await
+            .map_err(|e| ApiError::Internal(e.into()))?;
+        if !output.status.success() {
+            tracing::warn!(stream, error = %String::from_utf8_lossy(&output.stderr), "subtitle extraction failed");
+            return Err(not_text());
+        }
+        let vtt = String::from_utf8_lossy(&output.stdout).into_owned();
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let tmp = path.with_extension("tmp");
+        tokio::fs::write(&tmp, &vtt)
+            .await
+            .map_err(anyhow::Error::from)?;
+        tokio::fs::rename(&tmp, &path)
+            .await
+            .map_err(anyhow::Error::from)?;
+        Ok(vtt)
+    });
+    tokio::time::timeout(SUBTITLE_WAIT, job)
+        .await
+        .map_err(|_| too_slow())?
+        .map_err(|e| ApiError::Internal(e.into()))?
 }
 
 /// Stops a playback session.
@@ -444,6 +556,17 @@ mod tests {
             registered_codecs(master),
             "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1,RESOLUTION=1920x798,CODECS=\"avc1.640029,fLaC\"\nindex.m3u8\n"
         );
+    }
+
+    #[test]
+    fn growing_playlists_start_at_the_beginning() {
+        let event = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nseg00000.m4s\n";
+        assert_eq!(
+            super::start_at_beginning(event),
+            "#EXTM3U\n#EXT-X-START:TIME-OFFSET=0,PRECISE=YES\n#EXT-X-PLAYLIST-TYPE:EVENT\n#EXTINF:4.0,\nseg00000.m4s\n"
+        );
+        let vod = "#EXTM3U\n#EXT-X-PLAYLIST-TYPE:VOD\n";
+        assert_eq!(super::start_at_beginning(vod), vod);
     }
 
     #[test]
