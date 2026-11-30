@@ -39,7 +39,7 @@ export default function CastRow({ credits, server }: { credits: Schemas['CreditE
         </dl>
       )}
       {actors.length > 0 && (
-        <ul className="-mx-2 flex gap-4 overflow-x-auto px-2 pb-3">
+        <ul className="bleed flex gap-4 overflow-x-auto pt-2 pb-3">
           {actors.map((actor) => (
             <li key={`${actor.person_id}-${actor.character}`} className="w-32 flex-none">
               <Link to={`/people/${encodeURIComponent(server)}/${actor.person_id}`} className="group flex flex-col items-center gap-3 rounded-lg p-2 text-center">

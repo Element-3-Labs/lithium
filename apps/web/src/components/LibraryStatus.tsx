@@ -1,6 +1,7 @@
-import { plural, timeAgo } from '@lithium/core'
+import { formatEta, plural, timeAgo } from '@lithium/core'
 import { useEvents } from '@/lib/events'
 import { type Library, libraryRef, useLibraries } from '@/lib/libraries'
+import { track } from '@/lib/progress'
 import { createStore } from '@/lib/store'
 import { cn } from '@/lib/utils'
 
@@ -18,7 +19,22 @@ export default function LibraryStatus({ library }: { library: Library }) {
     if (event.type === 'organize.progress') organizing.set((o) => ({ ...o, [ref]: event.data.remaining as number }))
     if (event.type === 'organize.finished') organizing.set(({ [ref]: _done, ...rest }) => rest)
   })
-  const percent = counts && counts.found ? (counts.processed / counts.found) * 100 : null
+  // The task under way and how many items it has left, for its bar and time estimate.
+  const task = ((): [string, number] | null => {
+    if (library.scanning) return counts ? ['scan', counts.found - counts.processed] : null
+    if (left !== undefined) return ['organize', left]
+    if (library.stats.artwork_moving > 0) return ['artwork', library.stats.artwork_moving]
+    if (library.stats.metadata_refreshing > 0) return ['refresh', library.stats.metadata_refreshing]
+    if (library.stats.metadata_pending > 0) return ['pending', library.stats.metadata_pending]
+    return null
+  })()
+  const countdown = task ? track(`${ref}:${task[0]}`, task[1]) : null
+  // Found and added counts are exact while scanning; other tasks count down from where they began.
+  const percent = library.scanning ? (counts && counts.found ? (counts.processed / counts.found) * 100 : null) : (countdown?.percent ?? null)
+  // Movies waiting for a TMDB key don't move: no bar until something gets done.
+  const stalled = task?.[0] === 'pending' && library.kind === 'movies' && !countdown?.percent
+  const busy = library.scanning || (task !== null && !stalled)
+  const eta = countdown?.eta != null ? formatEta(countdown.eta) : ''
 
   const status = ((): { tone: string; text: string } => {
     if (library.scanning) {
@@ -52,9 +68,17 @@ export default function LibraryStatus({ library }: { library: Library }) {
       </style>
       <p className={cn('text-sm', status.tone)} role="status">
         {status.text}
+        {busy && eta && <span className="text-muted-foreground"> · {eta}</span>}
       </p>
-      {library.scanning && (
-        <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" aria-hidden="true">
+      {busy && (
+        <div
+          className="h-1.5 overflow-hidden rounded-full bg-surface-raised"
+          role="progressbar"
+          aria-label={status.text}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent !== null ? Math.round(percent) : undefined}
+        >
           {percent !== null ? (
             <div className="h-full rounded-full bg-info transition-[width] duration-200" style={{ width: `${percent}%` }} />
           ) : (
