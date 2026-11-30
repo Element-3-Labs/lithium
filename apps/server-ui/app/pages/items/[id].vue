@@ -2,12 +2,20 @@
 import type { Schemas } from '@lithium/api-client'
 import { Check, Ellipsis, Play, RotateCcw } from '@lucide/vue'
 import { toast } from 'vue-sonner'
+import HeroThumb from '~/components/HeroThumb.vue'
+
+// One page instance per item, so moving between items (show → season) transitions too.
+definePageMeta({ key: (route) => route.fullPath })
 
 const route = useRoute()
 const api = useApi()
 const { isAdmin } = useSession()
 const advanced = useAdvanced()
 const id = computed(() => Number(route.params.id))
+const heroNamed = useHeroDetail(id.value)
+const heading = ref<HTMLElement | null>(null)
+/** Episode thumbnails by item id, so opening a row moves its picture. */
+const thumbs: Record<number, InstanceType<typeof HeroThumb> | null> = {}
 const item = ref<Schemas['ItemDetail'] | null>(null)
 const children = ref<Schemas['Item'][]>([])
 const playing = ref<{ item: Schemas['ItemDetail']; fileId: number } | null>(null)
@@ -62,7 +70,6 @@ async function load() {
     else throw e
   }
 }
-watch(id, load, { immediate: true })
 
 function pickEpisode(episodes: Schemas['Item'][]) {
   return episodes.find((e) => e.position > 0 && !e.watched) ?? episodes.find((e) => !e.watched) ?? episodes[0] ?? null
@@ -132,6 +139,21 @@ async function resetRating() {
 useEvents((event) => {
   if (event.type === 'metadata.updated' && item.value && event.data.library_id === item.value.library_id) load()
 })
+
+/** Loads the poster at the size shown, so the page transitions in with it. */
+async function preloadPoster() {
+  if (!item.value?.poster_url) return
+  const image = new Image()
+  image.src = `${item.value.poster_url}&width=640`
+  await image.decode().catch(() => {})
+}
+
+// Keyboard and D-pad users land on the page's title.
+onMounted(() => watch(heading, (h) => h?.focus({ preventScroll: true }), { immediate: true }))
+
+// The page appears with its content when it arrives quickly (the transition waits for this),
+// else with its skeleton after 400 ms, filling in when the data comes.
+await settleWithin(load().then(preloadPoster))
 </script>
 
 <template>
@@ -143,11 +165,11 @@ useEvents((event) => {
   <article v-else-if="item" class="flex flex-col gap-14">
     <FocusBackdrop :item="item" />
     <header class="grid gap-10 md:grid-cols-[minmax(12rem,18rem)_1fr] md:items-end">
-      <div class="overflow-hidden rounded-xl bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]" :class="['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'">
+      <div class="overflow-hidden rounded-xl bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]" :style="heroNamed ? { viewTransitionName: 'poster' } : undefined" :class="['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'">
         <img v-if="item.poster_url" :src="`${item.poster_url}&width=640`" :alt="item.title" class="size-full object-cover" />
       </div>
       <div class="flex flex-col gap-5">
-        <h1 class="text-4xl font-semibold tracking-tight text-balance md:text-5xl">{{ item.title }}</h1>
+        <h1 ref="heading" tabindex="-1" class="text-4xl font-semibold tracking-tight text-balance outline-none md:text-5xl">{{ item.title }}</h1>
         <p v-if="facts.length || item.content_rating" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
           <span v-if="item.content_rating" class="rounded-sm border border-current px-1.5 text-sm leading-6" :title="item.min_age != null ? `Ages ${item.min_age} and up` : undefined">{{ item.content_rating }}</span>
           <span v-if="facts.length">{{ facts.join(' · ') }}</span>
@@ -187,8 +209,8 @@ useEvents((event) => {
         <li v-for="child in children" :key="child.id">
           <div class="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-surface-raised">
             <span class="w-8 text-right text-muted-foreground">{{ child.index_number }}</span>
-            <img v-if="child.poster_url && item.kind === 'season'" :src="`${child.poster_url}&width=320`" alt="" class="hidden aspect-video w-40 rounded-md object-cover sm:block" loading="lazy" />
-            <NuxtLink :to="`/items/${child.id}`" class="min-w-0 flex-1">
+            <HeroThumb v-if="child.poster_url && item.kind === 'season'" :ref="(c) => (thumbs[child.id] = c as InstanceType<typeof HeroThumb> | null)" :id="child.id" :src="`${child.poster_url}&width=320`" />
+            <NuxtLink :to="`/items/${child.id}`" class="min-w-0 flex-1" @click="thumbs[child.id]?.claim()">
               <p class="truncate font-medium">{{ child.title }}</p>
               <p v-if="child.overview" class="truncate text-sm text-muted-foreground">{{ child.overview }}</p>
             </NuxtLink>

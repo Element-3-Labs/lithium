@@ -15,6 +15,7 @@ const progress = computed(() => {
   const { position, duration, watched } = props.item
   return !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
 })
+const { named, claim } = useHeroTile(() => props.item.id)
 const caption = computed(
   () => props.subtitle ?? (props.item.year ? String(props.item.year) : props.item.child_count ? plural(props.item.child_count, props.item.kind === 'show' ? 'season' : 'item') : ''),
 )
@@ -28,8 +29,9 @@ const caption = computed(
     @mouseenter="emit('feature', item)"
     @blur="emit('feature', null)"
     @mouseleave="emit('feature', null)"
+    @click="claim"
   >
-    <div class="relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid" :class="shape">
+    <div class="relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid" :class="shape" :style="named ? { viewTransitionName: 'poster' } : undefined">
       <img v-if="item.poster_url" :src="`${item.poster_url}&width=320`" :alt="item.title" class="size-full object-cover" loading="lazy" />
       <div v-else class="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
         <span class="flex flex-col items-center gap-3"><component :is="fallback" class="size-8 opacity-60" />{{ item.title }}</span>

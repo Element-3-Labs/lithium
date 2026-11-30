@@ -93,5 +93,15 @@
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { transition: none !important; animation: none !important; }
+    ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
   }
 }
+
+/* Page transitions: a short cross-fade; the selected poster moves into place. */
+::view-transition-old(root),
+::view-transition-new(root) { animation-duration: 220ms; animation-timing-function: ease-out; }
+::view-transition-group(poster) { animation-duration: 320ms; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-old(poster),
+::view-transition-new(poster) { animation-duration: 320ms; height: 100%; object-fit: cover; }
+/* The navigation stays put. */
+::view-transition-group(nav) { animation: none; }

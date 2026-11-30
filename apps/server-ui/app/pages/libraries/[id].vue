@@ -33,24 +33,23 @@ async function load(append = false) {
   }
 }
 
-watch(
-  id,
-  async () => {
-    notFound.value = false
-    try {
-      library.value = await unwrap(api.GET('/api/v1/libraries/{id}', { params: { path: { id: id.value } } }))
-      await load()
-    } catch (e) {
-      if ((e as ApiError).status === 404) notFound.value = true
-      else throw e
-    }
-  },
-  { immediate: true },
-)
+async function open() {
+  notFound.value = false
+  try {
+    library.value = await unwrap(api.GET('/api/v1/libraries/{id}', { params: { path: { id: id.value } } }))
+    await load()
+  } catch (e) {
+    if ((e as ApiError).status === 404) notFound.value = true
+    else throw e
+  }
+}
+watch(id, open)
 watch(debounced, () => load())
 useEvents((event) => {
   if (event.type === 'metadata.updated' && event.data.library_id === id.value && !query.value) load()
 })
+
+await settleWithin(open())
 </script>
 
 <template>

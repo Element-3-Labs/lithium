@@ -8,20 +8,17 @@ const { featured, feature } = useFocusArtwork()
 const continueItems = ref<Schemas['Item'][]>([])
 const shelves = ref<Record<number, Schemas['Item'][]>>({})
 
-onMounted(async () => {
-  continueItems.value = await unwrap(api.GET('/api/v1/me/continue'))
-})
-watch(
-  libraries,
-  async (list) => {
-    for (const library of list) {
-      if (shelves.value[library.id]) continue
-      const page = await unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id: library.id }, query: { limit: 18 } } }))
-      shelves.value = { ...shelves.value, [library.id]: page.items }
-    }
-  },
-  { immediate: true },
-)
+async function loadShelves(list: Schemas['Library'][]) {
+  const missing = list.filter((library) => !shelves.value[library.id])
+  const pages = await Promise.all(
+    missing.map((library) => unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id: library.id }, query: { limit: 18 } } }))),
+  )
+  shelves.value = { ...shelves.value, ...Object.fromEntries(missing.map((library, i) => [library.id, pages[i]!.items])) }
+}
+watch(libraries, loadShelves)
+
+const loadContinue = async () => (continueItems.value = await unwrap(api.GET('/api/v1/me/continue')))
+await settleWithin(Promise.all([loadContinue(), loadShelves(libraries.value)]))
 </script>
 
 <template>

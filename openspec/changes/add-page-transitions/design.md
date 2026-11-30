@@ -19,6 +19,14 @@
 - The poster image (`width=640`) is preloaded and decoded inside the same race.
 - `definePageMeta({ key: route => route.fullPath })` gives each item its own page instance, so moving from a show to a season also transitions.
 
+### Telling back from forward
+- The plugin `history-navigation.client.ts` compares the history entry's position when the router's guards run with the page we were on. A different position means the back or forward button.
+- **Alternative considered:** listening for `popstate`. Rejected: it fired after the router's guards in practice.
+
+### Home and library pages wait too
+- Home and library pages use the same 400 ms wait (`settleWithin`). On the way back, their tiles then exist when the new snapshot is taken, and the poster can return to its tile.
+- `useArtworkTheme` applies the colours again on mount. The page being left unmounts after the new page's setup, and resets them.
+
 ### Timing
 - Page cross-fade: 220 ms.
 - Poster move: 320 ms, ease-out (`cubic-bezier(.2,.8,.2,1)`).

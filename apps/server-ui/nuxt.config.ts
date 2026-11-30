@@ -7,6 +7,8 @@ export default defineNuxtConfig({
   compatibilityDate: '2026-11-01',
   ssr: false,
   devtools: { enabled: false },
+  // Page changes cross-fade, and a poster moves into its detail page (skipped with reduced motion).
+  experimental: { viewTransition: true },
   modules: ['shadcn-nuxt'],
   css: ['~/assets/css/main.css'],
   shadcn: { prefix: '', componentDir: './app/components/ui' },

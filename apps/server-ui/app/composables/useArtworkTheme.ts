@@ -17,5 +17,8 @@ export function applyArtwork(palette: Palette | null | undefined) {
 /** Follows `palette` while the calling component is mounted, then restores the default theme. */
 export function useArtworkTheme(palette: () => Palette | null | undefined) {
   watch(palette, applyArtwork, { immediate: true })
+  // A page that loads before it shows is set up before the previous page unmounts and resets
+  // the colors, so they're applied again once it's in place.
+  onMounted(() => applyArtwork(palette() ?? null))
   onBeforeUnmount(() => applyArtwork(null))
 }
