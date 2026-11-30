@@ -55,3 +55,10 @@ It SHALL then sign the new account in, like `POST /api/v1/auth/login`. A code SH
 #### Scenario: Invite used twice
 - **WHEN** a second person accepts an already accepted invite
 - **THEN** the server responds `409` and no account is created
+
+### Requirement: Invite links for friends
+An invite SHALL be usable by a household member through its web link, or by a friend's server through its friend link. Whichever is used first consumes it.
+
+#### Scenario: One use
+- **WHEN** a household member accepts an invite, and a friend's server then redeems it
+- **THEN** the redemption gets `409`
