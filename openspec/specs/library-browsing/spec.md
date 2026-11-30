@@ -19,7 +19,12 @@ Lets clients browse what a library contains: top-level items with search and pag
 - `unwatched=true`: only titles the caller hasn't finished. For a show or artist, at least one episode or track is unwatched;
 - `genre`: only titles with that genre.
 
-Titles missing the sorted value (no year, no rating, never played) SHALL come last in either order. Ties SHALL be ordered by title, so pages never overlap. The response SHALL be the page with the total count after filters. `GET /api/v1/libraries/{id}/genres` SHALL list the library's genres with how many titles have each, most used first.
+Titles missing the sorted value (no year, no rating, never played) SHALL come last in either order. Ties SHALL be ordered by title, so pages never overlap. The response SHALL be the page with the total count after filters. `GET /api/v1/libraries/{id}/genres` SHALL list the library's genres with how many titles have each, most used first. `GET /api/v1/libraries/{id}/items/index`, with the same search, sort, order and filters, SHALL list the groups of the listing in display order, each with its label, the position of its first title and its size:
+- `title`: `#` or a letter `A`–`Z` (first character, articles ignored);
+- `year`: the decade, or `Unknown`;
+- `rating`: the whole score out of 10, or `Unrated`;
+- `added`: the year added;
+- `played`: the year last played, or `Never`.
 
 #### Scenario: Search
 - **WHEN** a client lists items with `q=matrix`
@@ -36,6 +41,10 @@ Titles missing the sorted value (no year, no rating, never played) SHALL come la
 #### Scenario: Sort ignores articles
 - **WHEN** a library has "The Matrix", "Alien" and "Zodiac"
 - **THEN** the order is "Alien", "The Matrix", "Zodiac"
+
+#### Scenario: Where M starts
+- **WHEN** a client asks for the index of a library sorted by title
+- **THEN** the "M" group's position is the position of the first title starting with M in the listing
 
 ### Requirement: Item details
 `GET /api/v1/items/{id}` SHALL return the item's id, library id, parent id, kind, title, year, index number (season, episode or track number), date added, number of children and its files (id, file name, size). It SHALL also return the item's metadata: overview, genres, air date, external ids, metadata status, and the URLs of its poster and backdrop images when they exist. Item lists SHALL include the same metadata fields except files. `GET /api/v1/items/{id}/children` SHALL return its direct children ordered by index number, then title. Items in libraries the user cannot see SHALL respond `404`.
