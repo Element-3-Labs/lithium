@@ -6,7 +6,7 @@ TBD - created by archiving change trickplay-thumbnails. Update Purpose after arc
 ## Requirements
 
 ### Requirement: Thumbnails are made in the background
-The server SHALL make seek preview thumbnails for every video file in movie and show libraries, one file at a time, in the background. A file gets one frame every 10 seconds, scaled to 320 pixels wide and packed in 10×10 JPEG sheets. The work SHALL start at startup and after each finished library scan. A file whose thumbnails fail SHALL be recorded as failed and not retried until it changes.
+The server SHALL make seek preview thumbnails for every video file in movie and show libraries, one file at a time, in the background. A file gets one frame every 10 seconds, scaled to 320 pixels wide and packed in 10×10 JPEG sheets. The work SHALL start at startup and after each finished library scan. It SHALL wait while anything plays (a conversion session, or a direct stream in the last minute), and SHALL stop a running job when playback starts and redo that file later. A file whose thumbnails fail SHALL be recorded as failed and not retried until it changes.
 
 #### Scenario: A scan adds a film
 - **WHEN** a library scan finishes with a new film
@@ -15,6 +15,10 @@ The server SHALL make seek preview thumbnails for every video file in movie and 
 #### Scenario: A file cannot be decoded
 - **WHEN** FFmpeg fails on a file
 - **THEN** the file is marked failed, and the worker moves on to the next file
+
+#### Scenario: Someone starts watching
+- **WHEN** a person starts a film while thumbnails are being made from the same disk
+- **THEN** FFmpeg is stopped within seconds, and the work resumes once nothing has played for a minute
 
 ### Requirement: Clients read the thumbnail layout and sheets
 `GET /api/v1/files/{id}/thumbnails` SHALL return `interval`, `width`, `height`, `columns`, `rows`, `count` and the sheet URLs for a file the user may see. Until the thumbnails exist it SHALL answer 404 and move that file to the front of the work queue. `GET /api/v1/files/{id}/thumbnails/{n}` SHALL serve sheet `n` as `image/jpeg`, with a private cache header. Files the user may not see SHALL answer 404.

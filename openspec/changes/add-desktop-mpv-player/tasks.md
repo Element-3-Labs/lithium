@@ -2,7 +2,7 @@
 
 ## 1. Spike: libmpv in the Tauri window (R3)
 
-- [ ] 1.1 In a throwaway branch, load libmpv in the desktop shell and play a local HEVC MKV into a native view under a transparent web view with a button drawn on top, on macOS, Windows and Linux (X11 + Wayland). Also check whether a maintained Tauri mpv plugin does the same. Verify: screenshots/notes per OS.
+- [ ] 1.1 In a throwaway branch, load libmpv in the desktop shell and play a local HEVC MKV into a native view under a transparent web view with a button drawn on top, on macOS, Windows and Linux (X11 + Wayland). Also check whether a maintained Tauri mpv plugin does the same. Verify: screenshots/notes per OS. Progress: macOS passed (2026-11-30, see design.md); Windows and Linux pending.
   - macOS: done (see design.md Decision 1). Windows, Linux X11 and Wayland still to test.
 - [ ] 1.2 Record the outcome in design.md (Decision 1: own binding vs plugin, z-order approach per OS, any OS that falls back). Verify: design.md updated and committed.
   - macOS recorded; Windows/Linux rows pending 1.1.
@@ -21,7 +21,7 @@
 
 ## 4. Playback settings and audio passthrough
 
-- [ ] 4.1 Add the desktop Playback settings to `apps/web` (a section of Settings, shown when `isDesktop`): Advanced switch, then "Audio passthrough" and "Match refresh rate", all off by default and saved in `localStorage`. Verify: unit test for defaults and save; D-pad-only navigation works.
+- [ ] 4.1 Add the desktop Playback settings to `apps/web` (a section of Settings, shown when `isDesktop`): "Audio passthrough" and "Match refresh rate", shown only when the account's Advanced switch is on, off by default and saved in `localStorage`. Verify: unit test for defaults and save; D-pad-only navigation works.
 - [ ] 4.2 Pass `passthrough` to `mpv_load` and set `audio-spdif=ac3,eac3,dts,dts-hd,truehd` when it's on. Verify: Rust test for the option string; manual check with a receiver or with mpv's `audio-codec-name`/`audio-out-params` showing `spdif`.
 
 ## 5. Refresh-rate matching

@@ -2,13 +2,11 @@
 
 ## Context
 
-> Since `unify-web-client`, the desktop app runs `apps/web` (React). The client paths below (`apps/client/src/player`, `capabilities.web.ts`) now live in `apps/web/src` (`components/MediaPlayer.tsx`, `lib/capabilities.ts`); the native-player hand-off follows `playNative` (Android).
-
-- The desktop shell (`apps/desktop/src-tauri/src/main.rs`) is a single `main` window running the client's web build, with two commands (`start_server`, `open_server_ui`) and only `core:default` permissions.
-- The client chooses its player per platform file: `src/player/Player.web.tsx` (`<video>` + hls.js) on desktop, `Player.tsx` (react-native-video) on TV, both behind `PlayerProps` (`url`, `hls`, `seekTo`, `subtitle`, `onTime`, `onEnd`, `onError`). `isDesktop` (`src/lib/desktop.web.ts`) detects Tauri.
-- `src/lib/capabilities.web.ts` probes the web view. The server's `playback/decide.rs` already understands `dts`, `truehd` and every codec mpv needs. **No server change.**
+- The desktop shell (`apps/desktop/src-tauri/src/main.rs`) is a single `main` window running `apps/web`'s build, with the `start_server` and `nearby_*` commands.
+- `apps/web/src/components/MediaPlayer.tsx` owns the session (open, seek, progress) and draws the controls (`components/player/*`); it plays through `<video>` (native HLS on Apple, hls.js elsewhere) or hands the session to a native player (`lib/nativePlayer.ts`, ExoPlayer on Android). `isDesktop` (`lib/desktop.ts`) detects Tauri.
+- `apps/web/src/lib/capabilities.ts` probes the web view. The server's `playback/decide.rs` already understands `dts`, `truehd` and every codec mpv needs. **No server change.**
 - Stream URLs are authorized by the playback session id in the path (`api/stream.rs`), so mpv can open them with no extra headers.
-- The client has no settings screen yet; device values live in `src/lib/storage`.
+- Settings pages live in `apps/web/src/pages/settings`; the account's Advanced switch sits at the top of them. Device-only values go in `localStorage`.
 
 ## Goals / Non-Goals
 
@@ -40,8 +38,8 @@ Binding: a small private FFI module for the ~12 libmpv functions used (client + 
 ### 2. Thin command surface, no generic "set mpv property"
 Commands: `mpv_load(url, start, audio, passthrough, match_rate)`, `mpv_command(pause|play|seek|audio|subtitle)`, `mpv_stop()`, and events `mpv://time`, `mpv://end`, `mpv://error`. Only these are allowed in `capabilities/default.json`. A generic property setter would let the web view change mpv options such as `script` or `input-ipc-server`, which break the narrow-permission guarantee.
 
-### 3. `Player.desktop` chosen at runtime, not by file extension
-React Native picks files by platform, and desktop and browser are both `web`. `Player.web.tsx` checks `isDesktop && mpvAvailable()` (a command that returns whether libmpv loaded) and renders `MpvPlayer`, else the existing `<video>`. `capabilities()` uses the same check, so the server and the player always agree.
+### 3. mpv chosen at runtime
+The desktop app and the browser run the same `apps/web` build. `MediaPlayer` checks `isDesktop && mpvAvailable()` (a command that returns whether libmpv loaded) and drives mpv under its controls, else the existing `<video>`. `capabilities()` uses the same check, so the server and the player always agree.
 
 ### 4. Subtitles
 External VTT tracks the server already offers are added with `sub-add`; embedded subtitle tracks play from the file itself (direct play keeps them), so the picker lists both.
@@ -57,7 +55,7 @@ After the file loads, read mpv's `container-fps`. Pick the mode with the same re
 The previous mode is stored in the shell state and restored on `mpv_stop`, window close and app exit (same exit hook that stops the server). The picking logic is a pure function with unit tests; the OS calls stay thin.
 
 ### 7. Settings stored on the device
-Passthrough depends on the receiver attached to *this* computer, so `lib/storage` holds the settings, not the user's server profile. The Playback settings screen is reached from the desktop home next to "Server settings". It has an Advanced switch, per AGENTS.md "expert options behind Advanced".
+Passthrough depends on the receiver attached to *this* computer, so `localStorage` holds the settings, not the user's server profile. They form a Playback section of Settings, shown only on desktop. Both are expert options, so they show only when the account's Advanced switch (top of Settings) is on, per AGENTS.md.
 
 ## Risks / Trade-offs
 

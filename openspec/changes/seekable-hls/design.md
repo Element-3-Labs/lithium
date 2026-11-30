@@ -79,15 +79,15 @@ The reaper ticks every second.
   - EVENT sessions keep today's behaviour (removed at 60 s).
 
 ### 5. Keyframe index
-- **Storage:** migration `0029_keyframes.sql` adds `media_files.keyframes TEXT` (a JSON array of seconds; `'[]'` = can't be indexed). A changed file gets a new row from the scanner, so the index is invalidated for free.
+- **Storage:** migration `0031_keyframes.sql` adds `media_files.keyframes TEXT` (a JSON array of seconds; `'[]'` = can't be indexed). A changed file gets a new row from the scanner, so the index is invalidated for free.
 - **`playback/keyframes.rs`:**
   - `parse(csv)`: pure. Keeps `K` lines, skips `N/A`, sorts and dedups.
   - `read(ffprobe, path)`.
-  - `Indexer`: one file at a time. It wakes at startup and on each `library.scan` event with `state: finished` (the `acquire/monitor.rs::spawn` pattern), and takes urgent ids from `prioritize(file_id)` first.
-- **Opening an unindexed file:** `stream::start` calls `prioritize` when a remux needs keyframes it doesn't have.
+  - **Indexing** is a job of the existing background analysis worker (`src/analysis.rs`). It runs after media info and before thumbnails, one file at a time, and wakes at startup and after each finished scan. It pauses during playback like the other jobs. Its urgent queue (`prioritize`) is shared with thumbnails, so a file someone opens goes first.
+- **Opening an unindexed file:** `stream::start` calls `state.analysis.prioritize` when a remux needs keyframes it doesn't have. The playback pause doesn't apply to a prioritized keyframe job: the person waiting needs it, and reading keyframes is a short ffprobe.
 
 ### 6. Timeline offset
-`Session` gains `offset` (0 for direct and VOD, `start` for EVENT). The response adds `offset`. `webvtt_args` shifts by `offset`, and the client computes position = `offset` + player time.
+`Session` gains `offset` (0 for direct and VOD, `start` for EVENT). The response adds `offset`. Subtitles are re-timed by `offset` instead of `start`: the cached track goes through `command::shift_vtt`, and other tracks through `webvtt_args`. The client computes position = `offset` + player time.
 
 ### 7. Client buffers
 - **hls.js:** `maxBufferLength: 60`, `backBufferLength: 30`. Fragment loading allows 30 s to the first byte (a restart). `startPosition` is no longer forced to 0, so `EXT-X-START` applies.
@@ -100,7 +100,7 @@ The reaper ticks every second.
 - [A slow NAS plus a 4K transcode can take longer than a player's fragment timeout during a restart] → hls.js waits 30 s; measure AVPlayer and ExoPlayer in task 8.
 - [Disk: segments kept up to 30 min idle, about one file size per session] → only for active sessions; `max_transcodes` bounds the number.
 - [A restart rewrites segments that already exist] → wasted work, but the content is identical. `temp_file` renames atomically.
-- [Migration number] → 0029 lands after the other in-progress change's 0028.
+- [Migration number] → 0031, after thumbnails (0029) and the server overview (0030).
 - [mpv on desktop ignores `EXT-X-START`] → the `add-desktop-mpv-player` change passes `start` to `mpv_load` for HLS too.
 
 ## Migration Plan

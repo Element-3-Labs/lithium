@@ -86,6 +86,7 @@ Otherwise (a remux of a file not indexed yet, or a torrent stream), `index.m3u8`
 ### Requirement: Subtitles
 The playback response SHALL list subtitle tracks with language, title, whether they are forced, and whether they are text or image.
 - **Text tracks** SHALL be served as WebVTT at `/api/v1/playback/{session}/subtitles/{index}.vtt`, timed on the session's timeline (shifted by the session's `offset`).
+- **Embedded text tracks** of a library file SHALL be extracted from the file at most once while the file is unchanged, kept on the server, and re-timed for each session. Requests for the same track SHALL share one extraction, which SHALL finish even when the request that started it gives up.
 - **Image tracks** (PGS, VobSub, DVB): choosing one SHALL burn it into the video (transcode).
 - **Default:** clients SHALL default to a forced track in the audio's language when there is one.
 
@@ -96,3 +97,7 @@ The playback response SHALL list subtitle tracks with language, title, whether t
 #### Scenario: SRT subtitles
 - **WHEN** a client asks for an SRT track's WebVTT on an EVENT session started at 600 s
 - **THEN** it receives WebVTT whose cues are shifted by 600 s so they match the session's timeline
+
+#### Scenario: Seeking with subtitles on
+- **WHEN** a person seeks five times in a film with embedded subtitles shown
+- **THEN** the server reads the film for the subtitles once, and each new session gets them re-timed without reading it again

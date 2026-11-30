@@ -33,4 +33,5 @@
 
 ## 6. Wrap-up
 
-- [ ] 6.1 Retarget the client tasks of `add-desktop-mpv-player` and `seekable-hls` to `apps/web`/`apps/appletv`. Run the full checks (`cargo fmt --check && cargo clippy -- -D warnings && cargo test`, `pnpm lint && pnpm typecheck && pnpm test`). Verify: all pass.
+- [x] 6.1 Retarget the client tasks of `add-desktop-mpv-player` and `seekable-hls` to `apps/web`/`apps/appletv`. Run the full checks (`cargo fmt --check && cargo clippy -- -D warnings && cargo test`, `pnpm lint && pnpm typecheck && pnpm test`). Verify: all pass.
+  Done 2026-11-30: both changes target `apps/web`/`apps/appletv`; Rust checks, `pnpm typecheck` and `pnpm test` pass. There is no `pnpm lint` script yet.

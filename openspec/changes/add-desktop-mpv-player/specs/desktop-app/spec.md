@@ -25,11 +25,11 @@ With the native player, the desktop app SHALL report: containers mkv, mp4, m4v, 
 - **THEN** the app reports no HDR support and the server tone-maps HDR files
 
 ### Requirement: Playback settings
-The desktop app SHALL have a Playback settings screen, usable with keyboard and D-pad alone. The audio passthrough and refresh-rate matching settings SHALL be shown only when its Advanced switch is on, SHALL default to off, and SHALL be saved on this computer only.
+The desktop app SHALL have a Playback section in Settings, usable with keyboard and D-pad alone. The audio passthrough and refresh-rate matching settings SHALL be shown only when the account's Advanced switch is on, SHALL default to off, and SHALL be saved on this computer only.
 
 #### Scenario: Defaults
-- **WHEN** a person opens Playback settings for the first time
-- **THEN** Advanced is off and both expert settings are off and hidden
+- **WHEN** a person with Advanced off opens Settings on the desktop app
+- **THEN** both expert settings are hidden, and turning Advanced on shows them, both off
 
 ### Requirement: Audio passthrough
 When audio passthrough is on, the native player SHALL send AC3, E-AC3, TrueHD (incl. Atmos) and DTS (incl. DTS-HD) audio to the audio output undecoded. Other codecs SHALL be decoded as usual.
