@@ -4,6 +4,7 @@ import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import JumpBar from '@/components/JumpBar'
 import PosterTile from '@/components/PosterTile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -23,7 +25,8 @@ export default function Page() {
   const id = Number(params.id)
   const server = decodeURIComponent(params.server ?? '')
   const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
-  const [items, setItems] = useState<Schemas['Item'][]>([])
+  /** One entry per title in the list; `undefined` until its page has loaded. */
+  const [items, setItems] = useState<(Schemas['Item'] | undefined)[]>([])
   const [total, setTotal] = useState(0)
   const [query, setQuery] = useState('')
   const [debounced, setDebounced] = useState('')
@@ -53,38 +56,109 @@ export default function Page() {
 
   /** Bumped by every fresh load, so a page that arrives for an older view or search is dropped. */
   const generation = useRef(0)
-  /** More than one page was loaded: the end of the grid then says every title is shown. */
-  const [paged, setPaged] = useState(false)
+  /** Pages asked for in the current generation. */
+  const requested = useRef(new Set<number>())
+  const [index, setIndex] = useState<Group[]>([])
+  const [current, setCurrent] = useState<string | null>(null)
+  /** A jump waiting for its page: the position to focus once its title is there. */
+  const [pendingFocus, setPendingFocus] = useState<number | null>(null)
+  const grid = useRef<HTMLDivElement>(null)
 
-  async function load(append = false) {
-    const mine = append ? generation.current : ++generation.current
-    setLoading(true)
+  /** Loads page `n` (120 titles) of the current list into its place; `fresh` replaces the whole list. */
+  async function loadPage(n: number, mine = generation.current, fresh = false) {
+    if (requested.current.has(n)) return
+    requested.current.add(n)
     try {
       const page = await unwrap(
         api(server).GET('/api/v1/libraries/{id}/items', {
-          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: append ? items.length : 0, ...viewQuery(view) } },
+          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view) } },
         }),
       )
       if (mine !== generation.current) return
-      setItems((current) => (append ? [...current, ...page.items] : page.items))
       setTotal(page.total)
-      setPaged(append)
+      setItems((list) => {
+        const next = !fresh && list.length === page.total ? [...list] : Array.from({ length: page.total }, (_, i) => (fresh ? undefined : list[i]))
+        page.items.forEach((item, i) => (next[n * PAGE + i] = item))
+        return next
+      })
+    } catch (e) {
+      requested.current.delete(n)
+      throw e
+    }
+  }
+
+  /** Starts the list over (new library, view or search): its first page and its jump bar groups. */
+  async function load() {
+    const mine = ++generation.current
+    requested.current = new Set()
+    setLoading(true)
+    // The current titles stay on screen until the new first page replaces them.
+    void unwrap(api(server).GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view) } } })).then(
+      (groups) => mine === generation.current && setIndex(groups),
+      () => setIndex([]),
+    )
+    try {
+      await loadPage(0, mine, true)
     } finally {
       if (mine === generation.current) setLoading(false)
     }
   }
 
-  // Infinite scroll: the next page loads as the end of the grid comes near (scrolling, or a
-  // D-pad moving focus down there), one page at a time.
-  const end = useRef<HTMLDivElement>(null)
-  const more = items.length < total
+  // Pages load as their first cell comes near the screen (scrolling, a D-pad, or a jump).
   useEffect(() => {
-    const marker = end.current
-    if (!marker || !more || loading) return
-    const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void load(true), { rootMargin: '800px 0px' })
-    observer.observe(marker)
+    const container = grid.current
+    if (!container) return
+    const observer = new IntersectionObserver(
+      (entries) => entries.forEach((entry) => entry.isIntersecting && void loadPage(Number((entry.target as HTMLElement).dataset.page))),
+      { rootMargin: '800px 0px' },
+    )
+    container.querySelectorAll<HTMLElement>('[data-page]').forEach((cell) => observer.observe(cell))
     return () => observer.disconnect()
-  }, [more, loading, items.length])
+  }, [items])
+
+  // The jump bar follows the group of the top row in view, read at its last title: a group that
+  // starts mid-row (where a jump lands) is the one shown.
+  useEffect(() => {
+    let frame = 0
+    const follow = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => {
+        const box = grid.current?.getBoundingClientRect()
+        if (!box) return
+        const top = Math.max(box.top, 0)
+        const cells = grid.current!.querySelectorAll<HTMLElement>('[data-index]')
+        const columns = Math.max(1, getComputedStyle(grid.current!).gridTemplateColumns.split(' ').length)
+        // Binary search for the first row still in view (rows are in order), then its last cell.
+        let low = 0
+        let high = Math.max(0, Math.ceil(cells.length / columns) - 1)
+        while (low < high) {
+          const middle = (low + high) >> 1
+          if (cells[middle * columns]!.getBoundingClientRect().bottom <= top) low = middle + 1
+          else high = middle
+        }
+        const cell = cells[Math.min(cells.length - 1, low * columns + columns - 1)]
+        if (cell) setCurrent(groupAt(index, Number(cell.dataset.index)))
+      })
+    }
+    follow()
+    window.addEventListener('scroll', follow, { passive: true })
+    return () => {
+      window.removeEventListener('scroll', follow)
+      cancelAnimationFrame(frame)
+    }
+  }, [index, items.length])
+
+  /** Brings the title at `offset` into view, loads its page if needed, and focuses it. */
+  function jump(offset: number) {
+    grid.current?.querySelector(`[data-index="${offset}"]`)?.scrollIntoView({ block: 'start' })
+    void loadPage(Math.floor(offset / PAGE))
+    setPendingFocus(offset)
+  }
+  useEffect(() => {
+    if (pendingFocus === null || !items[pendingFocus]) return
+    grid.current?.querySelector<HTMLElement>(`[data-index="${pendingFocus}"] a`)?.focus({ preventScroll: true })
+    setPendingFocus(null)
+  }, [pendingFocus, items])
 
   async function open() {
     setNotFound(false)
@@ -110,8 +184,15 @@ export default function Page() {
     void load()
   }, [debounced, viewKey])
 
+  // Updates arrive in bursts (a new library sends hundreds): reload once things settle.
+  const refresh = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(refresh.current), [])
   useEvents((event) => {
-    if (event.type === 'metadata.updated' && event.server === server && event.data.library_id === id && !query) void load()
+    // New posters and info, or a finished scan (a library opened mid-scan fills in when it ends).
+    const finished = event.type === 'library.scan' && event.data.state === 'finished'
+    if ((event.type !== 'metadata.updated' && !finished) || event.server !== server || event.data.library_id !== id || query) return
+    clearTimeout(refresh.current)
+    refresh.current = setTimeout(() => void load(), 1500)
   })
 
   if (notFound)
@@ -193,13 +274,24 @@ export default function Page() {
         </div>
       </header>
 
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
-        {items.map((item) => (
-          <PosterTile key={item.id} item={item} server={server} onFeature={feature} />
-        ))}
-        {loading && Array.from({ length: items.length ? 6 : 12 }, (_, n) => <Skeleton key={`loading-${n}`} className="aspect-[2/3] rounded-lg" />)}
+      <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
+        {items.map((item, i) =>
+          item ? (
+            <div key={item.id} data-index={i}>
+              <PosterTile item={item} server={server} onFeature={feature} />
+            </div>
+          ) : (
+            // Same size as a tile; the first of each unloaded page loads it when near the screen.
+            <div key={`cell-${i}`} data-index={i} data-page={i % PAGE === 0 ? i / PAGE : undefined} className="flex flex-col gap-3" aria-hidden="true">
+              <Skeleton className={cn('rounded-lg', library?.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]')} />
+              <div className="h-11" />
+            </div>
+          ),
+        )}
+        {loading && !items.length && Array.from({ length: 12 }, (_, n) => <Skeleton key={`loading-${n}`} className="aspect-[2/3] rounded-lg" />)}
       </div>
-      {!loading && !items.length && (
+      <JumpBar marks={marks(index, view.sort, view.order)} current={current} onJump={jump} />
+      {!loading && !total && (
         <div className="flex flex-col items-start gap-4">
           <p className="text-muted-foreground">
             {query ? `Nothing in ${library?.name} matches “${query}”.` : filtered ? 'Nothing here matches these filters.' : 'Nothing here yet. Lithium adds items as it finds them.'}
@@ -211,8 +303,6 @@ export default function Page() {
           )}
         </div>
       )}
-      <div ref={end} aria-hidden="true" />
-      {paged && !more && <p className="self-center text-sm text-muted-foreground">All {total.toLocaleString('en-US')} titles shown</p>}
     </div>
   )
 }

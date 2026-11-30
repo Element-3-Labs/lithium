@@ -165,6 +165,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stats::activity))
         .routes(routes!(items::list))
         .routes(routes!(items::genres))
+        .routes(routes!(items::index))
         .routes(routes!(items::get))
         .routes(routes!(items::children))
         .routes(routes!(items::image))

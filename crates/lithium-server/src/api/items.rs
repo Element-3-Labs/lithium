@@ -194,6 +194,46 @@ pub fn order_by(sort: ItemSort, order: Option<SortOrder>) -> String {
     format!("{key} {dir} NULLS LAST, i.sort_title, i.id")
 }
 
+/// SQL for the group a title falls in under `sort` (the library jump bar): `#`/`A`–`Z`, a
+/// decade, a score out of 10, or a year.
+pub fn group_label(sort: ItemSort) -> String {
+    match sort {
+        ItemSort::Title => "CASE WHEN substr(i.sort_title, 1, 1) BETWEEN 'a' AND 'z'
+             THEN upper(substr(i.sort_title, 1, 1)) ELSE '#' END"
+            .to_owned(),
+        ItemSort::Year => {
+            "CASE WHEN i.year IS NULL THEN 'Unknown' ELSE (i.year / 10 * 10) || 's' END".to_owned()
+        }
+        ItemSort::Rating => {
+            format!("coalesce(CAST(CAST({RATING} * 10 AS INTEGER) AS TEXT), 'Unrated')")
+        }
+        ItemSort::Added => format!("substr({NEWEST}, 1, 4)"),
+        ItemSort::Played => format!("coalesce(substr({PLAYED}, 1, 4), 'Never')"),
+    }
+}
+
+/// `WHERE` of a library listing, for both the page and its index. Binds: `?1` user, `?2`
+/// library, `?3` lower-case search, `?4` genre, `?5` unwatched only.
+fn listing_filter(current: &CurrentUser) -> String {
+    format!(
+        "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
+         AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
+         AND (NOT ?5 OR {UNWATCHED}) AND {}",
+        library::age_filter("i", current.user.max_age)
+    )
+}
+
+/// The search, genre and unwatched values of a listing query, as bound by [`listing_filter`].
+fn listing_values(query: &ItemQuery) -> (Option<String>, Option<String>, bool) {
+    let q = query
+        .q
+        .as_deref()
+        .map(|q| q.trim().to_lowercase())
+        .filter(|q| !q.is_empty());
+    let genre = query.genre.clone().filter(|g| !g.is_empty());
+    (q, genre, query.unwatched.unwrap_or(false))
+}
+
 /// `FROM … WHERE` of the playable items under item `i` (episodes of a show, tracks of an
 /// artist) that the user bound as `?1` hasn't finished.
 macro_rules! unwatched_under {
@@ -283,19 +323,8 @@ pub async fn list(
     library::visible_library(&state, &current, id).await?;
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
-    let q = query
-        .q
-        .map(|q| q.trim().to_lowercase())
-        .filter(|q| !q.is_empty());
-    let genre = query.genre.filter(|g| !g.is_empty());
-    // ?1 user, ?2 library, ?3 search, ?4 genre, ?5 unwatched only; shared by both queries.
-    let filter = format!(
-        "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
-         AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND {}",
-        library::age_filter("i", current.user.max_age)
-    );
-    let unwatched = query.unwatched.unwrap_or(false);
+    let (q, genre, unwatched) = listing_values(&query);
+    let filter = listing_filter(&current);
 
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
         .bind(current.user.id)
@@ -319,6 +348,55 @@ pub async fn list(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(ItemPage { items, total }))
+}
+
+/// A group of a library listing, for the jump bar.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct JumpGroup {
+    /// `#`, `A`–`Z`, `1990s`, `8`, `2026`, `Unknown`, `Unrated` or `Never`.
+    pub label: String,
+    /// Position of the group's first title in the listing (as `offset` in it).
+    pub offset: i64,
+    /// Titles in the group.
+    pub count: i64,
+}
+
+/// Where each group of a listing starts (letters for titles, decades for years…), for the same
+/// search, sort, order and filters as the listing, in display order.
+#[utoipa::path(
+    operation_id = "library_items_index",
+    get,
+    path = "/libraries/{id}/items/index",
+    tag = "items",
+    params(("id" = i64, Path, description = "Library id"), ItemQuery),
+    responses((status = 200, body = Vec<JumpGroup>), (status = 404, body = crate::error::Problem))
+)]
+pub async fn index(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<ItemQuery>,
+) -> Result<Json<Vec<JumpGroup>>, ApiError> {
+    library::visible_library(&state, &current, id).await?;
+    let (q, genre, unwatched) = listing_values(&query);
+    let sort = query.sort.unwrap_or(ItemSort::Title);
+    // Rows numbered in the listing's exact order, so offsets line up with its pages.
+    let groups = sqlx::query_as(&format!(
+        "SELECT label, min(n) - 1 AS offset, count(*) AS count FROM (
+           SELECT {} AS label, row_number() OVER (ORDER BY {}) AS n FROM items i WHERE {}
+         ) GROUP BY label ORDER BY offset",
+        group_label(sort),
+        order_by(sort, query.order),
+        listing_filter(&current)
+    ))
+    .bind(current.user.id)
+    .bind(id)
+    .bind(&q)
+    .bind(&genre)
+    .bind(unwatched)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(groups))
 }
 
 /// Genres of a library's titles, with how many titles have each, most used first.
@@ -785,7 +863,38 @@ pub async fn reset_rating(
 
 #[cfg(test)]
 mod sort_tests {
-    use super::{ItemSort, SortOrder, order_by};
+    use super::{ItemSort, SortOrder, group_label, order_by};
+
+    /// `group_label` evaluated in SQLite for one row.
+    async fn label(sort: ItemSort, sort_title: &str, year: Option<i64>, scores: &str) -> String {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query(&format!(
+            "SELECT {} FROM (SELECT ? AS sort_title, ? AS year, ? AS scores, 0 AS id, 0 AS added_at) i",
+            group_label(sort)
+        ))
+        .bind(sort_title)
+        .bind(year)
+        .bind(scores)
+        .fetch_one(&pool)
+        .await
+        .map(|row| sqlx::Row::get::<String, _>(&row, 0))
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn titles_group_by_letter_years_by_decade_ratings_out_of_ten() {
+        assert_eq!(label(ItemSort::Title, "matrix", None, "[]").await, "M");
+        assert_eq!(
+            label(ItemSort::Title, "2001 a space odyssey", None, "[]").await,
+            "#"
+        );
+        assert_eq!(label(ItemSort::Title, "école", None, "[]").await, "#");
+        assert_eq!(label(ItemSort::Year, "x", Some(1994), "[]").await, "1990s");
+        assert_eq!(label(ItemSort::Year, "x", None, "[]").await, "Unknown");
+        let scores = r#"[{"source":"rotten_tomatoes","value":87,"max":100},{"source":"tmdb","value":7.1,"max":10}]"#;
+        assert_eq!(label(ItemSort::Rating, "x", None, scores).await, "8");
+        assert_eq!(label(ItemSort::Rating, "x", None, "[]").await, "Unrated");
+    }
 
     #[test]
     fn each_sort_has_its_natural_order_and_missing_values_last() {

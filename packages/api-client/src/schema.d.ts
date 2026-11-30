@@ -878,6 +878,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/items/index": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where each group of a listing starts (letters for titles, decades for years…), for the same
+         *     search, sort, order and filters as the listing, in display order.
+         */
+        get: operations["library_items_index"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/metadata/refresh": {
         parameters: {
             query?: never;
@@ -2481,6 +2501,21 @@ export interface components {
             server_key: string;
             server_name: string;
             token: string;
+        };
+        /** @description A group of a library listing, for the jump bar. */
+        JumpGroup: {
+            /**
+             * Format: int64
+             * @description Titles in the group.
+             */
+            count: number;
+            /** @description `#`, `A`–`Z`, `1990s`, `8`, `2026`, `Unknown`, `Unrated` or `Never`. */
+            label: string;
+            /**
+             * Format: int64
+             * @description Position of the group's first title in the listing (as `offset` in it).
+             */
+            offset: number;
         };
         Library: {
             /**
@@ -5965,6 +6000,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ItemPage"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    library_items_index: {
+        parameters: {
+            query?: {
+                /** @description Case-insensitive title search. */
+                q?: string;
+                /** @description Page size (default 100, at most 500). */
+                limit?: number;
+                offset?: number;
+                /**
+                 * @description `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
+                 *     as a share of its scale) or `played` (the caller's latest play in it).
+                 */
+                sort?: "title" | "added" | "year" | "rating" | "played";
+                /**
+                 * @description `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
+                 *     without the value (no year, rating or play) come last either way.
+                 */
+                order?: "asc" | "desc";
+                /** @description Only titles the caller hasn't finished (a show: at least one unwatched episode). */
+                unwatched?: boolean;
+                /** @description Only titles with this genre. */
+                genre?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JumpGroup"][];
                 };
             };
             404: {

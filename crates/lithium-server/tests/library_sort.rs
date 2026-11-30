@@ -203,9 +203,58 @@ async fn libraries_sort_and_filter() {
     progress(&app, &owner, episodes[1], 990.0).await;
     assert_eq!(list(&app, &owner, shows, "unwatched=true").await.1, 0);
 
-    // Someone who can't see the library can't read its genres.
+    // The jump bar's index: groups in display order, starting where the listing has them.
+    let index = |q: &'static str| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            let uri = format!("/api/v1/libraries/{movies}/items/index?{q}");
+            let groups: Value = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+            groups
+                .as_array()
+                .unwrap_or_else(|| panic!("{uri}: {groups}"))
+                .iter()
+                .map(|g| {
+                    format!(
+                        "{}@{}x{}",
+                        g["label"].as_str().unwrap(),
+                        g["offset"],
+                        g["count"]
+                    )
+                })
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(index("").await, ["A@0x1", "B@1x1", "D@2x1", "G@3x1"]);
+    assert_eq!(
+        index("order=desc").await,
+        ["G@0x1", "D@1x1", "B@2x1", "A@3x1"]
+    );
+    assert_eq!(
+        index("sort=year").await,
+        ["2000s@0x1", "1990s@1x1", "1980s@2x1", "Unknown@3x1"]
+    );
+    assert_eq!(
+        index("sort=rating").await,
+        ["9@0x1", "7@1x1", "5@2x1", "Unrated@3x1"]
+    );
+    assert_eq!(index("genre=Drama").await, ["A@0x1", "G@1x1"]);
+    // A title starting with a digit goes under #, first.
+    set(
+        db,
+        "UPDATE items SET sort_title = '9 lives' WHERE title = 'Delta'",
+    )
+    .await;
+    assert_eq!(index("").await, ["#@0x1", "A@1x1", "B@2x1", "G@3x1"]);
+    assert_eq!(all("").await.0, ["Delta", "Alpha", "Beta", "Gamma"]);
+
+    // Someone who can't see the library can't read its genres or its index.
     let (_, sam) = create_user(&app, &owner, "sam", "user").await;
-    let uri = format!("/api/v1/libraries/{movies}/genres");
-    let response = call(&app, Method::GET, &uri, Some(&sam), None).await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    for uri in [
+        format!("/api/v1/libraries/{movies}/genres"),
+        format!("/api/v1/libraries/{movies}/items/index"),
+    ] {
+        let response = call(&app, Method::GET, &uri, Some(&sam), None).await;
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+    }
 }

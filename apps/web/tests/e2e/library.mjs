@@ -1,13 +1,24 @@
 // Library sorting and filters (sort, order, Unwatched, Genre; the view survives a reload and Back) and infinite scroll.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/library.mjs
 // The server has "TV Shows" (Breaking Bad 2008, Severance 2022, The Bear 2022; A–Z ignores "The") and "Movies", and an `alex` owner account.
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
 mkdirSync(out, { recursive: true })
+
+// 300 empty films, about 11 per letter, so a title sort spans three pages of 120. Names have
+// no digits: "S027" or "E004" would read as season and episode numbers.
+const bulkFolder = resolve(out, 'jump-library')
+const word = (n) => 'abcdefghijklmnopqrstuvwxyz'[Math.floor(n / 26) % 26] + 'abcdefghijklmnopqrstuvwxyz'[n % 26]
+for (let n = 0; n < 300; n++) {
+  const name = `${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[n % 26]}ilm ${word(n)} (2000)`
+  mkdirSync(join(bulkFolder, name), { recursive: true })
+  writeFileSync(join(bulkFolder, name, `${name}.mkv`), 'x')
+}
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
@@ -82,17 +93,51 @@ async function run(name) {
   await page.getByRole('button', { name: 'Unwatched' }).click()
   await page.waitForFunction((t) => [...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].some((p) => p.textContent === t), watched.title)
 
-  step('infinite scroll: one title per page, the grid fills itself in the chosen order')
-  await page.route(/\/api\/v1\/libraries\/\d+\/items/, (route) => {
-    const url = new URL(route.request().url())
-    url.searchParams.set('limit', '1')
-    return route.continue({ url: url.toString() })
-  })
+  step('jump bar: decades for years (flipping reverses them), letters for titles')
+  const bar = page.getByRole('navigation', { name: 'Jump to' })
+  const barText = (text) => page.waitForFunction((t) => document.querySelector('nav[aria-label="Jump to"]')?.textContent === t, text)
   await page.goto(tvShows.split('?')[0] + '?sort=year&order=asc')
-  await page.getByText('All 3 titles shown').waitFor()
-  const order = await titles()
-  if (order.join() !== 'Breaking Bad,The Bear,Severance') throw new Error(`pages out of order: ${order}`)
-  await page.unroute(/\/api\/v1\/libraries\/\d+\/items/)
+  await barText('2000s2020s')
+  await page.getByRole('button', { name: 'Ascending' }).click()
+  await barText('2020s2000s')
+  await choose('Sort by', 'Title')
+  await barText('#ABCDEFGHIJKLMNOPQRSTUVWXYZ')
+  if (!(await bar.getByRole('button', { name: 'A: no titles' }).isDisabled())) throw new Error('empty letter is not dimmed')
+
+  step('a big library: placeholders for unloaded pages; jumping to W loads its page and focuses it')
+  const bulk = await page.evaluate(async (folder) => {
+    const r = await fetch('/api/v1/libraries', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Jump test', kind: 'movies', folders: [folder] }) })
+    return (await r.json()).id
+  }, bulkFolder)
+  try {
+    // Wait for the scan from Node: waitForFunction doesn't await an async check.
+    for (let tries = 0; ; tries++) {
+      const total = await page.evaluate(async (id) => (await (await fetch(`/api/v1/libraries/${id}/items?limit=1`)).json()).total, bulk)
+      if (total === 300) break
+      if (tries > 100) throw new Error(`scan stuck at ${total}`)
+      await page.waitForTimeout(300)
+    }
+    const offsets = []
+    page.on('request', (r) => {
+      const m = /\/libraries\/\d+\/items\?.*offset=(\d+)/.exec(r.url())
+      if (m) offsets.push(Number(m[1]))
+    })
+    await page.goto(`${tvShows.split('/libraries/')[0]}/libraries/${tvShows.split('/libraries/')[1].split('/')[0]}/${bulk}`)
+    // The whole list's length from the start, more than one page of 120.
+    await page.waitForFunction(() => {
+      const cells = document.querySelectorAll('[data-index]').length
+      return cells > 120 && document.querySelector('h1 + p')?.textContent === `${cells} items`
+    })
+    const loaded = await page.locator('main a[href^="/title/"]').count()
+    if (loaded >= 300) throw new Error('every page loaded up front')
+    await bar.getByRole('button', { name: /^Jump to W,/ }).click()
+    await page.waitForFunction(() => document.activeElement?.textContent?.startsWith('W'))
+    if (!offsets.includes(240)) throw new Error(`W's page not requested: ${offsets}`)
+    await page.waitForFunction(() => document.querySelector('nav[aria-label="Jump to"] [aria-current]')?.textContent === 'W')
+    await page.screenshot({ path: `${out}/library-jump-${name}.png` })
+  } finally {
+    await page.evaluate((id) => fetch(`/api/v1/libraries/${id}`, { method: 'DELETE' }), bulk)
+  }
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] library test passed`)
