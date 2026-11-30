@@ -320,7 +320,9 @@ async fn grab_best(
     judged.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     for (_, release) in judged {
         let link = release.download.clone().expect("filtered");
-        let (source, torrent) = match resolve_link(&link).await {
+        let auth = super::access::Auth::load(&state.db, release.indexer_id).await?;
+        let solver = super::access::solver(&state.db).await?;
+        let (source, torrent) = match resolve_link(&link, auth.as_ref(), solver.as_deref()).await {
             Ok(resolved) => resolved,
             Err(e) => {
                 warn!(release = release.title, error = %e, "release not fetched");

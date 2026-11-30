@@ -174,53 +174,50 @@ pub struct Target {
 }
 
 /// Turns a magnet link or a `.torrent` URL into what [`Engine::add`] takes.
-/// Indexers often answer a `.torrent` link with a redirect to a magnet, so redirects are followed by hand.
-pub async fn resolve_link(link: &str) -> Result<(String, Option<axum::body::Bytes>), AddError> {
+/// Indexers often answer a `.torrent` link with a redirect to a magnet, so redirects are followed by
+/// hand. The indexer's credentials go only to its own host, checked again after a redirect.
+pub async fn resolve_link(
+    link: &str,
+    auth: Option<&super::access::Auth>,
+    solver: Option<&str>,
+) -> Result<(String, Option<axum::body::Bytes>), AddError> {
     let link = link.trim().to_owned();
     if link.starts_with("magnet:") {
         return Ok((link, None));
     }
+    let invalid = || AddError::Invalid("give a magnet link or a .torrent URL".into());
     if !(link.starts_with("http://") || link.starts_with("https://")) {
-        return Err(AddError::Invalid(
-            "give a magnet link or a .torrent URL".into(),
-        ));
+        return Err(invalid());
     }
-    let fetch_error =
-        |e: reqwest::Error| AddError::Invalid(format!("cannot fetch the torrent: {e}"));
+    let mut url = reqwest::Url::parse(&link).map_err(|_| invalid())?;
     let client = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
-        .timeout(std::time::Duration::from_secs(30))
         .build()
         .map_err(|e| AddError::Other(e.into()))?;
-    let response = client.get(&link).send().await.map_err(fetch_error)?;
-    let location = response
-        .headers()
-        .get(reqwest::header::LOCATION)
-        .and_then(|l| l.to_str().ok())
-        .map(str::to_owned);
-    match (response.status(), location) {
-        (status, Some(magnet)) if status.is_redirection() && magnet.starts_with("magnet:") => {
-            Ok((magnet, None))
-        }
-        (status, Some(next)) if status.is_redirection() => {
-            let bytes = client
-                .get(&next)
-                .send()
+    // A few hops at most: a redirect to the file or to a magnet.
+    for _ in 0..5 {
+        let fetched =
+            super::access::get(&client, auth, solver, url.clone(), Duration::from_secs(30))
                 .await
-                .and_then(|r| r.error_for_status())
-                .map_err(fetch_error)?
-                .bytes()
-                .await
-                .map_err(fetch_error)?;
-            Ok((link, Some(bytes)))
+                .map_err(|e| AddError::Invalid(format!("cannot fetch the torrent: {e:#}")))?;
+        match (fetched.status, fetched.location) {
+            (status, Some(next)) if status.is_redirection() => {
+                if next.starts_with("magnet:") {
+                    return Ok((next, None));
+                }
+                url = url.join(&next).map_err(|_| invalid())?;
+            }
+            (status, _) if status.is_success() => return Ok((link, Some(fetched.body))),
+            (status, _) => {
+                return Err(AddError::Invalid(format!(
+                    "cannot fetch the torrent: the site answered {status}"
+                )));
+            }
         }
-        (status, _) if status.is_success() => {
-            Ok((link, Some(response.bytes().await.map_err(fetch_error)?)))
-        }
-        (status, _) => Err(AddError::Invalid(format!(
-            "cannot fetch the torrent: the indexer answered {status}"
-        ))),
     }
+    Err(AddError::Invalid(
+        "cannot fetch the torrent: too many redirects".into(),
+    ))
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -819,9 +816,18 @@ impl Engine {
             .bind(row.id)
             .fetch_one(&self.db)
             .await?;
-            let ratio_done = settings.seed_ratio > 0.0 && ratio >= settings.seed_ratio;
-            let time_done = settings.seed_minutes > 0 && seeded_minutes >= settings.seed_minutes;
-            if ratio_done || time_done {
+            // shortcut: read per download each tick; a cache would need invalidation on indexer edits.
+            let rules: Option<(Option<f64>, Option<i64>)> = match row.indexer_id {
+                Some(id) => {
+                    sqlx::query_as("SELECT seed_ratio, seed_minutes FROM indexers WHERE id = ?")
+                        .bind(id)
+                        .fetch_optional(&self.db)
+                        .await?
+                }
+                None => None,
+            };
+            let global = (settings.seed_ratio, settings.seed_minutes);
+            if seeding_done(ratio, seeded_minutes, global, rules.unwrap_or_default()) {
                 session.pause(&handle).await?;
                 sqlx::query("UPDATE downloads SET state = 'completed' WHERE id = ?")
                     .bind(row.id)
@@ -835,6 +841,24 @@ impl Engine {
         }
         Ok(())
     }
+}
+
+/// Whether a finished download may stop seeding. Globally, reaching either limit is enough (0 is no
+/// limit). An indexer with its own rules (private trackers) needs every non-zero limit met; its
+/// missing values come from the global settings. With no limit at all, it seeds on.
+pub fn seeding_done(
+    ratio: f64,
+    minutes: i64,
+    (global_ratio, global_minutes): (f64, i64),
+    indexer: (Option<f64>, Option<i64>),
+) -> bool {
+    if indexer == (None, None) {
+        return (global_ratio > 0.0 && ratio >= global_ratio)
+            || (global_minutes > 0 && minutes >= global_minutes);
+    }
+    let need_ratio = indexer.0.unwrap_or(global_ratio);
+    let need_minutes = indexer.1.unwrap_or(global_minutes);
+    (need_ratio > 0.0 || need_minutes > 0) && ratio >= need_ratio && minutes >= need_minutes
 }
 
 /// Whether a network interface with this name exists.
@@ -872,6 +896,28 @@ fn urlencoding_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use super::seeding_done;
+
+    #[test]
+    fn seeding_rules() {
+        let global = (1.0, 0);
+        // Globally, either limit is enough; 0 is no limit.
+        assert!(seeding_done(1.0, 5, global, (None, None)));
+        assert!(!seeding_done(0.5, 9999, global, (None, None)));
+        assert!(!seeding_done(50.0, 9999, (0.0, 0), (None, None)));
+        assert!(seeding_done(0.1, 60, (2.0, 60), (None, None)));
+        // A private tracker asking for ratio 1 and 72 h: both are needed.
+        let private = (Some(1.0), Some(72 * 60));
+        assert!(!seeding_done(2.0, 60, global, private));
+        assert!(!seeding_done(0.5, 80 * 60, global, private));
+        assert!(seeding_done(1.0, 72 * 60, global, private));
+        // Only a time is set: the global ratio still has to be met too.
+        assert!(!seeding_done(0.2, 72 * 60, global, (None, Some(72 * 60))));
+        assert!(seeding_done(1.0, 72 * 60, global, (None, Some(72 * 60))));
+        // Nothing required anywhere: seed on.
+        assert!(!seeding_done(9.0, 9999, (0.0, 0), (Some(0.0), None)));
+    }
+
     #[test]
     fn decodes_magnet_names() {
         assert_eq!(

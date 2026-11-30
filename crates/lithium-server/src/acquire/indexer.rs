@@ -347,27 +347,30 @@ fn to_release(
     })
 }
 
-/// GET `endpoint?params&apikey=…` and return the body. Errors carry a short reason.
+/// GET `endpoint?params&apikey=…` with the indexer's credentials, and return the body.
+/// Errors carry a short reason.
 pub async fn fetch(
     client: &reqwest::Client,
-    url: &str,
-    api_key: Option<&str>,
+    auth: &super::access::Auth,
+    solver: Option<&str>,
     params: &[(String, String)],
 ) -> Result<String> {
-    let mut request = client.get(endpoint(url)).query(params).timeout(TIMEOUT);
-    if let Some(key) = api_key {
-        request = request.query(&[("apikey", key)]);
+    let mut url =
+        reqwest::Url::parse(&endpoint(&auth.url)).context("the indexer URL is invalid")?;
+    url.query_pairs_mut()
+        .extend_pairs(params.iter().map(|(k, v)| (k.as_str(), v.as_str())));
+    if let Some(key) = &auth.api_key {
+        url.query_pairs_mut().append_pair("apikey", key);
     }
-    let response = request.send().await.context("cannot reach the indexer")?;
-    let status = response.status();
-    let body = response.text().await.context("no response body")?;
+    let fetched = super::access::get(client, Some(auth), solver, url, TIMEOUT).await?;
+    let status = fetched.status;
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
-        bail!("the indexer refused the API key ({status})");
+        bail!("the indexer refused the credentials ({status})");
     }
     if !status.is_success() {
         bail!("the indexer answered {status}");
     }
-    Ok(body)
+    Ok(String::from_utf8_lossy(&fetched.body).into_owned())
 }
 
 #[cfg(test)]

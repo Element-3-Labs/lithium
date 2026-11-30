@@ -7,10 +7,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::acquire::import;
 use crate::acquire::torrents::{
     self, AddError, Download, DownloadSettings, NewDownload, Target, resolve_link,
 };
+use crate::acquire::{access, import};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::set_setting;
@@ -121,7 +121,14 @@ pub async fn add(
             "wanted_id is not on the wanted list".into(),
         ));
     }
-    let (source, torrent) = resolve_link(&body.link).await.map_err(adding)?;
+    let auth = match body.indexer_id {
+        Some(id) => access::Auth::load(&state.db, id).await?,
+        None => None,
+    };
+    let solver = access::solver(&state.db).await?;
+    let (source, torrent) = resolve_link(&body.link, auth.as_ref(), solver.as_deref())
+        .await
+        .map_err(adding)?;
     let target = body.wanted_id.map(|wanted_id| Target {
         wanted_id,
         season: body.season,

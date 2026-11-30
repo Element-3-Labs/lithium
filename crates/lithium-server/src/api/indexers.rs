@@ -8,6 +8,7 @@ use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 
 use crate::AppState;
+use crate::acquire::access::{self, Auth};
 use crate::acquire::indexer::{self, Caps, IndexerKind, Release, SearchQuery};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
@@ -20,6 +21,14 @@ pub struct Indexer {
     pub kind: IndexerKind,
     pub url: String,
     pub api_key_set: bool,
+    /// HTTP Basic auth user; the password is never returned.
+    pub username: Option<String>,
+    pub password_set: bool,
+    pub cookie_set: bool,
+    /// Minimum share ratio for downloads from this indexer; none uses the global setting.
+    pub seed_ratio: Option<f64>,
+    /// Minimum seeding time in minutes; none uses the global setting.
+    pub seed_minutes: Option<i64>,
     #[schema(value_type = Vec<i64>)]
     pub categories: DbJson<Vec<i64>>,
     pub enabled: bool,
@@ -31,8 +40,9 @@ pub struct Indexer {
 }
 
 const COLUMNS: &str =
-    "id, name, kind, url, api_key IS NOT NULL AS api_key_set, categories, enabled,
-    priority, caps, last_error, last_checked_at";
+    "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
+    cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
+    last_checked_at";
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct IndexerInput {
@@ -42,6 +52,20 @@ pub struct IndexerInput {
     pub url: Option<String>,
     /// Write-only; an empty string removes it.
     pub api_key: Option<String>,
+    /// HTTP Basic auth; an empty username removes both.
+    pub username: Option<String>,
+    /// Write-only; an empty string removes it.
+    pub password: Option<String>,
+    /// A `Cookie` header value sent to the indexer's host. Write-only; an empty string removes it.
+    pub cookie: Option<String>,
+    /// Minimum share ratio (0 to 100); null uses the global setting.
+    #[serde(default, deserialize_with = "present_f64")]
+    #[schema(value_type = Option<f64>)]
+    pub seed_ratio: Option<Option<f64>>,
+    /// Minimum seeding minutes; null uses the global setting.
+    #[serde(default, deserialize_with = "present_i64")]
+    #[schema(value_type = Option<i64>)]
+    pub seed_minutes: Option<Option<i64>>,
     pub categories: Option<Vec<i64>>,
     pub enabled: Option<bool>,
     pub priority: Option<i64>,
@@ -54,7 +78,41 @@ pub struct TestResult {
     pub caps: Caps,
 }
 
+/// Tells a field sent as `null` (`Some(None)`) from a missing one (`None`).
+fn present_f64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<f64>>, D::Error> {
+    Option::<f64>::deserialize(d).map(Some)
+}
+
+fn present_i64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i64>>, D::Error> {
+    Option::<i64>::deserialize(d).map(Some)
+}
+
 fn validate(input: &IndexerInput) -> Result<(), ApiError> {
+    if let Some(Some(ratio)) = input.seed_ratio
+        && !(0.0..=100.0).contains(&ratio)
+    {
+        return Err(ApiError::BadRequest("seed_ratio must be 0 to 100".into()));
+    }
+    if let Some(Some(minutes)) = input.seed_minutes
+        && !(0..=525_600).contains(&minutes)
+    {
+        return Err(ApiError::BadRequest(
+            "seed_minutes must be 0 to 525600 (a year)".into(),
+        ));
+    }
+    for (name, value) in [
+        ("username", &input.username),
+        ("password", &input.password),
+        ("cookie", &input.cookie),
+    ] {
+        if let Some(value) = value
+            && (value.len() > 4096 || value.contains(['\r', '\n']))
+        {
+            return Err(ApiError::BadRequest(format!(
+                "{name} must be one line of at most 4096 characters"
+            )));
+        }
+    }
     if let Some(name) = &input.name
         && !(1..=100).contains(&name.trim().chars().count())
     {
@@ -77,6 +135,10 @@ fn validate(input: &IndexerInput) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn non_empty(value: &Option<String>) -> Option<&str> {
+    value.as_deref().map(str::trim).filter(|v| !v.is_empty())
+}
+
 async fn find(state: &AppState, id: i64) -> Result<Indexer, ApiError> {
     sqlx::query_as(&format!("SELECT {COLUMNS} FROM indexers WHERE id = ?"))
         .bind(id)
@@ -87,17 +149,20 @@ async fn find(state: &AppState, id: i64) -> Result<Indexer, ApiError> {
 
 /// Fetches the indexer's capabilities and records the outcome.
 async fn check(state: &AppState, id: i64) -> Result<TestResult, ApiError> {
-    let (url, key): (String, Option<String>) =
-        sqlx::query_as("SELECT url, api_key FROM indexers WHERE id = ?")
-            .bind(id)
-            .fetch_one(&state.db)
-            .await?;
+    let auth = Auth::load(&state.db, id).await?.ok_or(ApiError::NotFound)?;
+    let solver = access::solver(&state.db).await?;
     let params = [("t".to_owned(), "caps".to_owned())];
-    let outcome =
-        match indexer::fetch(&state.metadata.http.client, &url, key.as_deref(), &params).await {
-            Ok(body) => indexer::parse_caps(&body),
-            Err(e) => Err(e),
-        };
+    let outcome = match indexer::fetch(
+        &state.metadata.http.client,
+        &auth,
+        solver.as_deref(),
+        &params,
+    )
+    .await
+    {
+        Ok(body) => indexer::parse_caps(&body),
+        Err(e) => Err(e),
+    };
     let (caps, error) = match outcome {
         Ok(caps) => (caps, None),
         Err(e) => (Caps::default(), Some(format!("{e:#}"))),
@@ -151,8 +216,9 @@ pub async fn create(
         ));
     };
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO indexers (name, kind, url, api_key, categories, enabled, priority, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        "INSERT INTO indexers (name, kind, url, api_key, username, password, cookie, seed_ratio, seed_minutes,
+            categories, enabled, priority, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     ))
     .bind(name.trim())
     .bind(kind)
@@ -164,6 +230,11 @@ pub async fn create(
             .map(str::trim)
             .filter(|k| !k.is_empty()),
     )
+    .bind(non_empty(&input.username))
+    .bind(non_empty(&input.username).and(input.password.as_deref().filter(|p| !p.is_empty())))
+    .bind(non_empty(&input.cookie))
+    .bind(input.seed_ratio.flatten())
+    .bind(input.seed_minutes.flatten())
     .bind(
         serde_json::to_string(&input.categories.clone().unwrap_or_default())
             .map_err(anyhow::Error::from)?,
@@ -193,7 +264,12 @@ pub async fn update(
     sqlx::query(
         "UPDATE indexers SET name = coalesce(?1, name), kind = coalesce(?2, kind), url = coalesce(?3, url),
             api_key = CASE WHEN ?4 IS NULL THEN api_key WHEN ?4 = '' THEN NULL ELSE ?4 END,
-            categories = coalesce(?5, categories), enabled = coalesce(?6, enabled), priority = coalesce(?7, priority)
+            categories = coalesce(?5, categories), enabled = coalesce(?6, enabled), priority = coalesce(?7, priority),
+            username = CASE WHEN ?9 IS NULL THEN username WHEN ?9 = '' THEN NULL ELSE ?9 END,
+            password = CASE WHEN ?9 = '' THEN NULL WHEN ?10 IS NULL THEN password WHEN ?10 = '' THEN NULL ELSE ?10 END,
+            cookie = CASE WHEN ?11 IS NULL THEN cookie WHEN ?11 = '' THEN NULL ELSE ?11 END,
+            seed_ratio = CASE WHEN ?12 THEN ?13 ELSE seed_ratio END,
+            seed_minutes = CASE WHEN ?14 THEN ?15 ELSE seed_minutes END
          WHERE id = ?8",
     )
     .bind(input.name.as_deref().map(str::trim))
@@ -204,9 +280,18 @@ pub async fn update(
     .bind(input.enabled)
     .bind(input.priority)
     .bind(id)
+    .bind(input.username.as_deref().map(str::trim))
+    .bind(input.password.as_deref())
+    .bind(input.cookie.as_deref().map(str::trim))
+    .bind(input.seed_ratio.is_some())
+    .bind(input.seed_ratio.flatten())
+    .bind(input.seed_minutes.is_some())
+    .bind(input.seed_minutes.flatten())
     .execute(&state.db)
     .await?;
-    if input.url.is_some() || key.is_some() || input.kind.is_some() {
+    let credentials =
+        input.username.is_some() || input.password.is_some() || input.cookie.is_some();
+    if input.url.is_some() || key.is_some() || input.kind.is_some() || credentials {
         check(&state, id).await?;
     }
     Ok(Json(find(&state, id).await?))
@@ -253,25 +338,27 @@ pub async fn search_all(state: &AppState, query: &SearchQuery) -> Result<Vec<Rel
         id: i64,
         name: String,
         kind: IndexerKind,
-        url: String,
-        api_key: Option<String>,
+        #[sqlx(flatten)]
+        auth: Auth,
         categories: DbJson<Vec<i64>>,
         caps: DbJson<Caps>,
         priority: i64,
     }
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, name, kind, url, api_key, categories, caps, priority FROM indexers WHERE enabled ORDER BY priority, id",
+        "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority
+         FROM indexers WHERE enabled ORDER BY priority, id",
     )
     .fetch_all(&state.db)
     .await?;
+    let solver = access::solver(&state.db).await?;
     let mut tasks = tokio::task::JoinSet::new();
     for row in rows {
         let client = state.metadata.http.client.clone();
         let params = indexer::params(query, &row.caps, &row.categories);
+        let solver = solver.clone();
         tasks.spawn(async move {
             let result = async {
-                let body =
-                    indexer::fetch(&client, &row.url, row.api_key.as_deref(), &params).await?;
+                let body = indexer::fetch(&client, &row.auth, solver.as_deref(), &params).await?;
                 indexer::parse_feed(&body, row.id, &row.name, row.kind)
             }
             .await;
@@ -378,4 +465,51 @@ pub async fn search(
         });
     let releases = search_all(&state, &query).await?;
     Ok(Json(judge(releases, rules.as_ref(), runtime)))
+}
+
+/// Settings shared by all indexers.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct IndexerSettings {
+    /// A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off.
+    pub solver_url: Option<String>,
+}
+
+/// Settings shared by all indexers (admins).
+#[utoipa::path(operation_id = "get_indexer_settings", get, path = "/settings/indexers", tag = "settings",
+    responses((status = 200, body = IndexerSettings), (status = 403, body = crate::error::Problem)))]
+pub async fn get_settings(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<IndexerSettings>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(IndexerSettings {
+        solver_url: access::solver(&state.db).await?,
+    }))
+}
+
+#[utoipa::path(operation_id = "update_indexer_settings", put, path = "/settings/indexers", tag = "settings", request_body = IndexerSettings,
+    responses((status = 200, body = IndexerSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn update_settings(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<IndexerSettings>,
+) -> Result<Json<IndexerSettings>, ApiError> {
+    current.require_admin()?;
+    let url = body
+        .solver_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty());
+    if let Some(url) = url {
+        let parsed = reqwest::Url::parse(url).map_err(|_| {
+            ApiError::BadRequest("the solver URL must be a full http(s) URL".into())
+        })?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(ApiError::BadRequest(
+                "the solver URL must be a full http(s) URL".into(),
+            ));
+        }
+    }
+    crate::metadata::set_setting(&state.db, access::SETTING_SOLVER, url).await?;
+    get_settings(State(state), current).await
 }

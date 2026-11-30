@@ -1203,6 +1203,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/indexers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Settings shared by all indexers (admins). */
+        get: operations["get_indexer_settings"];
+        put: operations["update_indexer_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -1846,6 +1863,7 @@ export interface components {
             api_key_set: boolean;
             caps: components["schemas"]["Caps"];
             categories: number[];
+            cookie_set: boolean;
             enabled: boolean;
             /** Format: int64 */
             id: number;
@@ -1853,24 +1871,58 @@ export interface components {
             last_checked_at?: string | null;
             last_error?: string | null;
             name: string;
+            password_set: boolean;
             /** Format: int64 */
             priority: number;
+            /**
+             * Format: int64
+             * @description Minimum seeding time in minutes; none uses the global setting.
+             */
+            seed_minutes?: number | null;
+            /**
+             * Format: double
+             * @description Minimum share ratio for downloads from this indexer; none uses the global setting.
+             */
+            seed_ratio?: number | null;
             url: string;
+            /** @description HTTP Basic auth user; the password is never returned. */
+            username?: string | null;
         };
         IndexerInput: {
             /** @description Write-only; an empty string removes it. */
             api_key?: string | null;
             categories?: number[] | null;
+            /** @description A `Cookie` header value sent to the indexer's host. Write-only; an empty string removes it. */
+            cookie?: string | null;
             enabled?: boolean | null;
             kind?: null | components["schemas"]["IndexerKind"];
             name?: string | null;
+            /** @description Write-only; an empty string removes it. */
+            password?: string | null;
             /** Format: int64 */
             priority?: number | null;
+            /**
+             * Format: int64
+             * @description Minimum seeding minutes; null uses the global setting.
+             */
+            seed_minutes?: number | null;
+            /**
+             * Format: double
+             * @description Minimum share ratio (0 to 100); null uses the global setting.
+             */
+            seed_ratio?: number | null;
             /** @description Torznab/Newznab URL, e.g. a Prowlarr or Jackett feed. */
             url?: string | null;
+            /** @description HTTP Basic auth; an empty username removes both. */
+            username?: string | null;
         };
         /** @enum {string} */
         IndexerKind: "torznab" | "newznab";
+        /** @description Settings shared by all indexers. */
+        IndexerSettings: {
+            /** @description A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off. */
+            solver_url?: string | null;
+        };
         /** @description A pending invite. */
         Invite: {
             /** @description The secret code. Only returned once, when the invite is created. */
@@ -6007,6 +6059,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TemplatePreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_indexer_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_indexer_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexerSettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexerSettings"];
                 };
             };
             400: {
