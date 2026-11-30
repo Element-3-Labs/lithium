@@ -185,7 +185,7 @@ export default function Page() {
               </SelectContent>
             </Select>
           )}
-        <label className="relative w-full max-w-sm">
+        <label className="relative w-full sm:w-64">
           <span className="sr-only">Search {library?.name}</span>
           <Search className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input value={query} onChange={(event) => setQuery(event.target.value)} type="search" placeholder={`Search ${library?.name ?? ''}`} className="h-11 pl-10" />
