@@ -34,7 +34,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
             <AppNav onNavigate={() => setMenuOpen(false)} />
           </SheetContent>
         </Sheet>
-        <Link to="/" className="flex items-center gap-2 text-lg font-semibold">
+        <Link to="/" className="flex items-center gap-2 font-logo text-lg font-medium">
           <img src={logo} alt="" className="size-7" />
           Lithium
         </Link>

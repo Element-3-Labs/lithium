@@ -78,6 +78,8 @@
   --radius-lg: calc(var(--radius) + 4px);
   --radius-xl: calc(var(--radius) + 8px);
   --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  /* The "Lithium" wordmark (bundled, so it works offline on TVs). */
+  --font-logo: "Space Grotesk", var(--font-sans);
 }
 
 @layer base {

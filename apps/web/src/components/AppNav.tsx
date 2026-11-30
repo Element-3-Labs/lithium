@@ -66,7 +66,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <nav className="flex h-full flex-col gap-1 px-4 py-6" aria-label="Main">
-      <Link to="/" className="mb-6 flex items-center gap-2.5 px-3 text-xl font-semibold tracking-tight" onClick={onNavigate}>
+      <Link to="/" className="mb-6 flex items-center gap-2.5 px-3 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
         Lithium
       </Link>
