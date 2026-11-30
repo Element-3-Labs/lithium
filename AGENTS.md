@@ -14,6 +14,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
 2. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
 3. **Checks before committing**: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`, then `pnpm lint && pnpm typecheck && pnpm test` once the TS apps exist.
+4. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
 
 ## Code principles (ponytail)
 - Write the least code the task needs. No speculative abstractions, no unused options.

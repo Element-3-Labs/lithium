@@ -14,6 +14,7 @@
     "generate:api": "pnpm --filter @lithium/api-client generate",
     "dev:desktop": "pnpm --filter desktop dev",
     "build:desktop": "./scripts/desktop-sidecar.sh && pnpm --filter desktop build",
-    "build:android": "pnpm --filter android build"
+    "build:android": "pnpm --filter android build",
+    "clean:rust": "cargo sweep --time 7 && cargo sweep --installed"
   }
 }

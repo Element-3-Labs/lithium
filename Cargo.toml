@@ -9,6 +9,13 @@ version = "0.0.0"
 license = "AGPL-3.0-or-later"
 rust-version = "1.91"
 
+# Full debug info made each dev build ~500 MB; line tables still give backtraces with line numbers.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 # Password hashing is deliberately slow; keep it fast enough in debug builds and tests.
 [profile.dev.package.argon2]
 opt-level = 3
