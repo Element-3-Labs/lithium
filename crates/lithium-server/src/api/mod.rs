@@ -7,6 +7,7 @@ mod federation;
 mod files;
 mod filesystem;
 mod health;
+mod home;
 pub(crate) mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -159,6 +160,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(people::photo))
         .routes(routes!(search::search))
         .routes(routes!(search::lookup))
+        .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
         .routes(routes!(items::list))

@@ -131,7 +131,23 @@ pub struct ItemQuery {
     /// Page size (default 100, at most 500).
     pub limit: Option<i64>,
     pub offset: Option<i64>,
+    /// `title` (default) or `added`: newest first, a show by its newest episode.
+    #[param(inline)]
+    pub sort: Option<ItemSort>,
 }
+
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemSort {
+    Title,
+    Added,
+}
+
+/// When item `i` last got something new: its own addition, or its newest grandchild's (a
+/// show's episodes, an artist's tracks).
+pub(crate) const NEWEST: &str =
+    "coalesce((SELECT max(e.added_at) FROM items c JOIN items e ON e.parent_id = c.id
+     WHERE c.parent_id = i.id), i.added_at)";
 
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
 const ITEM_COLUMNS: &str =
@@ -177,7 +193,7 @@ pub(crate) async fn visible_item(
     Ok(item)
 }
 
-/// Top-level items of a library (movies, shows, artists or videos), sorted by title.
+/// Top-level items of a library (movies, shows, artists or videos), by title or newest first.
 #[utoipa::path(
     operation_id = "list_library_items",
     get,
@@ -211,8 +227,12 @@ pub async fn list(
         .bind(&q)
         .fetch_one(&state.db)
         .await?;
+    let order = match query.sort.unwrap_or(ItemSort::Title) {
+        ItemSort::Title => "i.sort_title, i.year, i.id".to_owned(),
+        ItemSort::Added => format!("{NEWEST} DESC, i.id DESC"),
+    };
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE {filter} ORDER BY i.sort_title, i.year, i.id LIMIT ?4 OFFSET ?5"
+        "WHERE {filter} ORDER BY {order} LIMIT ?4 OFFSET ?5"
     )))
     .bind(current.user.id)
     .bind(id)

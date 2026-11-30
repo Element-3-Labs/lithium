@@ -511,6 +511,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Home rows for the caller, only the ones asked for. */
+        get: operations["home"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers": {
         parameters: {
             query?: never;
@@ -834,7 +851,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Top-level items of a library (movies, shows, artists or videos), sorted by title. */
+        /** Top-level items of a library (movies, shows, artists or videos), by title or newest first. */
         get: operations["list_library_items"];
         put?: never;
         post?: never;
@@ -1876,6 +1893,11 @@ export interface components {
             name: string;
             title?: string | null;
         };
+        /** @description Someone who watched a title and shares it. */
+        Badge: {
+            avatar_url?: string | null;
+            name: string;
+        };
         CalendarEntry: {
             date: string;
             /** Format: int64 */
@@ -2222,6 +2244,12 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok" | "degraded";
+        Home: {
+            next: components["schemas"]["NextEpisode"][];
+            recent: components["schemas"]["RecentTitle"][];
+            rediscover: components["schemas"]["Item"][];
+            top: components["schemas"]["WatchedTitle"][];
+        };
         /** @description What a release name is, with the titles it may be. */
         Identified: {
             episodes: number[];
@@ -2628,6 +2656,15 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
+        NextEpisode: {
+            episode: components["schemas"]["Item"];
+            /**
+             * Format: int64
+             * @description Season number of `episode`.
+             */
+            season: number;
+            show: components["schemas"]["Item"];
+        };
         /** @description Someone playing something now. */
         NowPlaying: {
             /** Format: double */
@@ -2864,6 +2901,16 @@ export interface components {
         Queued: {
             /** Format: int64 */
             items: number;
+        };
+        RecentTitle: {
+            /** @description When it last got something new (a show: its newest episode). */
+            added_at: string;
+            item: components["schemas"]["Item"];
+            /**
+             * Format: int64
+             * @description For a show already in the library: episodes added in the last 14 days.
+             */
+            new_episodes: number;
         };
         /** @description A release an indexer offers. */
         Release: {
@@ -3283,6 +3330,8 @@ export interface components {
             display_name?: string | null;
             /** @description Hide the setup checklist. */
             setup_dismissed?: boolean | null;
+            /** @description Show this person's avatar to others on what they watched. */
+            share_activity?: boolean | null;
         };
         /** @description Keys are write-only: send one to set it, an empty string to remove it. */
         UpdateMetadataSettings: {
@@ -3369,6 +3418,8 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
+            /** @description Others see this person's avatar on what they watched (Home → Top watched). */
+            share_activity: boolean;
             /** @description Preferred subtitle language (ISO 639-2) for `subtitle_mode` `always`. */
             subtitle_language?: string | null;
             subtitle_mode: components["schemas"]["SubtitleMode"];
@@ -3447,6 +3498,21 @@ export interface components {
         };
         /** @enum {string} */
         WantedStatus: "missing" | "downloading" | "available" | "upgradable";
+        WatchedTitle: {
+            /** @description Up to 5 people who share what they watch, most recent first. */
+            badges: components["schemas"]["Badge"][];
+            item: components["schemas"]["Item"];
+            /**
+             * Format: int64
+             * @description Plays in the last 30 days.
+             */
+            plays: number;
+            /**
+             * Format: int64
+             * @description People who played it, including those who don't share it.
+             */
+            viewers: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -4704,6 +4770,28 @@ export interface operations {
             };
         };
     };
+    home: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated rows to compute: `top`, `recent`, `next`, `rediscover` (default all). */
+                sections?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Home"];
+                };
+            };
+        };
+    };
     list_indexers: {
         parameters: {
             query?: never;
@@ -5797,6 +5885,8 @@ export interface operations {
                 /** @description Page size (default 100, at most 500). */
                 limit?: number;
                 offset?: number;
+                /** @description `title` (default) or `added`: newest first, a show by its newest episode. */
+                sort?: "title" | "added";
             };
             header?: never;
             path: {

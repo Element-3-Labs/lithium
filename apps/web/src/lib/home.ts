@@ -1,0 +1,75 @@
+import type { Schemas } from '@lithium/api-client'
+import { mergeTitles, type Source } from './titles'
+
+type Item = Schemas['Item']
+export type Badge = Schemas['Badge'] & { server: string }
+export type TopRow = Source & { plays: number; viewers: number; badges: Badge[] }
+export type RecentRow = Source & { added_at: string; new_episodes: number }
+export type NextRow = Source & { episode: Item; season: number }
+
+/** One server's answer to `GET /home`. */
+export type ServerHome = { server: string; home: Schemas['Home'] }
+
+/** Takes the lists in turn (A1, B1, A2, B2…), so no server fills a row on its own. */
+export function interleave<T>(lists: T[][]): T[] {
+  const out: T[] = []
+  for (let i = 0; lists.some((l) => i < l.length); i++) for (const list of lists) if (i < list.length) out.push(list[i]!)
+  return out
+}
+
+/** Groups the same title from several servers (by provider id); `T` keeps its extra fields. */
+function groups<T extends Source>(rows: T[]): T[][] {
+  return mergeTitles(rows) as T[][]
+}
+
+/** Top watched across servers: counts added up, badges combined (one per name), most viewers first. */
+export function mergeTop(homes: ServerHome[]): TopRow[] {
+  const rows: TopRow[] = homes.flatMap(({ server, home }) =>
+    home.top.map((t) => ({ server, item: t.item, plays: t.plays, viewers: t.viewers, badges: t.badges.map((b) => ({ ...b, server })) })),
+  )
+  return groups(rows)
+    .map((group) => {
+      const names = new Set<string>()
+      const badges = group.flatMap((r) => r.badges).filter((b) => !names.has(b.name.toLowerCase()) && names.add(b.name.toLowerCase()))
+      const best = group.reduce((a, b) => (b.viewers > a.viewers ? b : a))
+      return { ...best, plays: group.reduce((n, r) => n + r.plays, 0), viewers: group.reduce((n, r) => n + r.viewers, 0), badges }
+    })
+    .sort((a, b) => b.viewers - a.viewers || b.plays - a.plays)
+    .slice(0, 20)
+}
+
+/** Recently added across servers: newest first, a title once (its newest copy). */
+export function mergeRecent(homes: ServerHome[]): RecentRow[] {
+  const rows: RecentRow[] = homes.flatMap(({ server, home }) => home.recent.map((r) => ({ server, item: r.item, added_at: r.added_at, new_episodes: r.new_episodes })))
+  return groups(rows)
+    .map((group) => {
+      const newest = group.reduce((a, b) => (b.added_at > a.added_at ? b : a))
+      return { ...newest, new_episodes: Math.max(...group.map((r) => r.new_episodes)) }
+    })
+    .sort((a, b) => b.added_at.localeCompare(a.added_at))
+    .slice(0, 20)
+}
+
+/** New episodes across servers, one per show (the first server's), servers taking turns. */
+export function mergeNext(homes: ServerHome[]): NextRow[] {
+  const rows = interleave(homes.map(({ server, home }) => home.next.map((n) => ({ server, item: n.show, episode: n.episode, season: n.season }))))
+  return groups(rows).map((group) => group[0]!)
+}
+
+/** Rediscover across servers: one copy per title, servers taking turns. */
+export function mergeRediscover(homes: ServerHome[]): Source[] {
+  const rows = interleave(homes.map(({ server, home }) => home.rediscover.map((item) => ({ server, item }))))
+  return groups(rows)
+    .map((group) => group[0]!)
+    .slice(0, 20)
+}
+
+/** "Watched by Alex", "Watched by Alex and Sam", "Watched by Alex, Sam and 2 others". */
+export function watchedBy(names: string[], viewers: number): string {
+  const others = Math.max(0, viewers - names.length)
+  const shown = names.slice(0, 2)
+  const rest = others + Math.max(0, names.length - shown.length)
+  if (!shown.length) return `Watched by ${viewers} ${viewers === 1 ? 'person' : 'people'}`
+  if (!rest) return `Watched by ${shown.join(' and ')}`
+  return `Watched by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
+}

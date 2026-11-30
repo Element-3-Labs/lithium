@@ -8,6 +8,7 @@ import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
@@ -195,6 +196,27 @@ export default function Page() {
           Save languages
         </Button>
       </form>
+
+      <section aria-labelledby="sharing-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <label className="flex cursor-pointer items-start justify-between gap-6">
+          <span>
+            <span id="sharing-heading" className="block font-semibold">
+              Show what I watch to others
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">Your photo appears on titles in Top watched on Home. When off, what you watch still counts, without your name.</span>
+          </span>
+          <Switch
+            checked={user?.share_activity ?? true}
+            onCheckedChange={(share_activity) =>
+              void unwrap(api().PATCH('/api/v1/me', { body: { share_activity } })).then(
+                (updated) => session.user.set(updated),
+                (e: Error) => toast.error(e.message),
+              )
+            }
+            aria-labelledby="sharing-heading"
+          />
+        </label>
+      </section>
 
       {isLocal && (
         <section aria-labelledby="pin-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">

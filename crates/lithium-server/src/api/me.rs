@@ -18,6 +18,8 @@ pub struct UpdateMe {
     pub advanced: Option<bool>,
     /// Hide the setup checklist.
     pub setup_dismissed: Option<bool>,
+    /// Show this person's avatar to others on what they watched.
+    pub share_activity: Option<bool>,
     #[serde(flatten)]
     pub profile: ProfileFields,
 }
@@ -137,12 +139,14 @@ pub async fn update_me(
     apply_profile(&mut tx, &current.user, body.profile).await?;
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), advanced = coalesce(?, advanced),
-                          setup_dismissed = coalesce(?, setup_dismissed)
+                          setup_dismissed = coalesce(?, setup_dismissed),
+                          share_activity = coalesce(?, share_activity)
          WHERE id = ? RETURNING {USER_COLUMNS}"
     ))
     .bind(display_name)
     .bind(body.advanced)
     .bind(body.setup_dismissed)
+    .bind(body.share_activity)
     .bind(current.user.id)
     .fetch_one(&mut *tx)
     .await?;

@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import type { ReactNode } from 'react'
 import { plural } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
@@ -20,12 +21,15 @@ export default function PosterTile({
   server,
   reference,
   subtitle,
+  badges,
   onFeature,
 }: {
   item: Item
   server: string
   reference?: string
   subtitle?: string
+  /** Drawn over the poster's bottom-left corner (viewer avatars). */
+  badges?: ReactNode
   onFeature?: (item: Item | null, server: string) => void
 }) {
   const ref = reference ?? titleRef(item, server)
@@ -73,6 +77,7 @@ export default function PosterTile({
             {item.unwatched_count}
           </span>
         ) : null}
+        {badges && <div className="absolute bottom-2 left-2">{badges}</div>}
         {progress !== null && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Watched so far">
             <div className="h-full bg-primary" style={{ width: `${progress}%` }} />

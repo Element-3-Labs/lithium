@@ -76,6 +76,8 @@ pub struct User {
     pub advanced: bool,
     /// UI preference: the setup checklist was hidden.
     pub setup_dismissed: bool,
+    /// Others see this person's avatar on what they watched (Home → Top watched).
+    pub share_activity: bool,
     /// Optional contact email (not used to send mail yet).
     pub email: Option<String>,
     /// Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default.
@@ -95,7 +97,8 @@ pub struct User {
 pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS kind,
     users.home_name AS home_name, users.username AS username, users.display_name AS display_name,
     users.role AS role, users.created_at AS created_at, users.advanced AS advanced,
-    users.setup_dismissed AS setup_dismissed, users.email AS email,
+    users.setup_dismissed AS setup_dismissed, users.share_activity AS share_activity,
+    users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
     users.max_age AS max_age,

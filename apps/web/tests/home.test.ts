@@ -1,0 +1,60 @@
+import type { Schemas } from '@lithium/api-client'
+import { describe, expect, it } from 'vitest'
+import { interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/lib/home'
+import { parseSections } from '../src/lib/homeSections'
+
+type Item = Schemas['Item']
+const item = (id: number, tmdb?: string, kind: Item['kind'] = 'movie') => ({ id, kind, title: `T${id}`, external_ids: tmdb ? { tmdb } : {} }) as unknown as Item
+const empty = { top: [], recent: [], next: [], rediscover: [] }
+const home = (server: string, part: Partial<Schemas['Home']>): ServerHome => ({ server, home: { ...empty, ...part } })
+
+describe('home rows across servers', () => {
+  it('adds up the same title and keeps one badge per name', () => {
+    const rows = mergeTop([
+      home('a', { top: [{ item: item(1, '603'), plays: 2, viewers: 1, badges: [{ name: 'Alex', avatar_url: null }] }, { item: item(2), plays: 9, viewers: 1, badges: [] }] }),
+      home('b', { top: [{ item: item(7, '603'), plays: 1, viewers: 2, badges: [{ name: 'alex', avatar_url: null }, { name: 'Sam', avatar_url: '/s' }] }] }),
+    ])
+    expect(rows.map((r) => [r.item.id, r.viewers, r.plays])).toEqual([
+      [7, 3, 3],
+      [2, 1, 9],
+    ])
+    expect(rows[0]!.badges.map((b) => `${b.name}@${b.server}`)).toEqual(['Alex@a', 'Sam@b'])
+  })
+
+  it('sorts recent additions newest first, one copy per title', () => {
+    const rows = mergeRecent([
+      home('a', { recent: [{ item: item(1, '1'), added_at: '2026-01-02', new_episodes: 0 }] }),
+      home('b', { recent: [{ item: item(5, '1'), added_at: '2026-01-05', new_episodes: 3 }, { item: item(6), added_at: '2026-01-03', new_episodes: 0 }] }),
+    ])
+    expect(rows.map((r) => [r.server, r.item.id, r.new_episodes])).toEqual([
+      ['b', 5, 3],
+      ['b', 6, 0],
+    ])
+  })
+
+  it('lets servers take turns and keeps one entry per show', () => {
+    expect(interleave<number | string>([[1, 2, 3], ['a']])).toEqual([1, 'a', 2, 3])
+    const next = mergeNext([
+      home('a', { next: [{ show: item(1, '9', 'show'), episode: item(10, undefined, 'episode'), season: 1 }] }),
+      home('b', { next: [{ show: item(2, '9', 'show'), episode: item(20, undefined, 'episode'), season: 2 }] }),
+    ])
+    expect(next.map((n) => [n.server, n.episode.id])).toEqual([['a', 10]])
+    expect(mergeRediscover([home('a', { rediscover: [item(1), item(2)] }), home('b', { rediscover: [item(3)] })]).map((r) => r.item.id)).toEqual([1, 3, 2])
+  })
+
+  it('says who watched', () => {
+    expect(watchedBy(['Alex'], 1)).toBe('Watched by Alex')
+    expect(watchedBy(['Alex', 'Sam'], 2)).toBe('Watched by Alex and Sam')
+    expect(watchedBy(['Alex', 'Sam', 'Kim'], 5)).toBe('Watched by Alex, Sam and 3 others')
+    expect(watchedBy(['Alex'], 2)).toBe('Watched by Alex and 1 other')
+    expect(watchedBy([], 3)).toBe('Watched by 3 people')
+  })
+})
+
+describe('home sections on this device', () => {
+  it('starts with every row on and keeps valid saved choices only', () => {
+    expect(parseSections(null)).toEqual({ top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [] })
+    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3]}')).toEqual({ top: false, recent: true, next: true, rediscover: true, hiddenLibraries: ['a:1'] })
+    expect(parseSections('not json').top).toBe(true)
+  })
+})

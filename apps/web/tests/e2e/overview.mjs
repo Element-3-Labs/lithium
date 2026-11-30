@@ -57,7 +57,7 @@ async function run(name) {
   await page.getByRole('region', { name: 'Libraries' }).getByRole('meter', { name: 'TV Shows' }).waitFor()
 
   step('now playing and plays over time show the play')
-  await page.getByRole('region', { name: 'Now playing' }).getByText('Breaking Bad').waitFor({ timeout: 15_000 })
+  await page.getByRole('region', { name: 'Now playing' }).getByText('Breaking Bad').first().waitFor({ timeout: 15_000 })
   const plays = page.getByRole('region', { name: 'Plays over time' })
   await plays.getByRole('button', { name: 'Show table' }).click()
   const today = await plays.locator('tbody tr').first().locator('td').nth(1).textContent()
