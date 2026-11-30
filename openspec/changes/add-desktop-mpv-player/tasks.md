@@ -15,13 +15,13 @@
 
 ## 3. Client player and capabilities
 
-- [ ] 3.1 Add `MpvPlayer` (same `PlayerProps`) driving the commands. Make the web view transparent while it's shown, add external VTT subtitles, stop on unmount. `Player.web.tsx` renders it when `isDesktop` and `mpv_available`. Verify: play/pause/seek/audio/subtitle/back work with keyboard only in `tauri dev`.
-- [ ] 3.2 `capabilities.web.ts` returns the mpv set (HDR from `matchMedia('(dynamic-range: high)')`) when mpv is available, else the probe. Verify: unit test for both branches, and an HEVC MKV DTS file gets `direct` (server log shows no transcode session).
+- [ ] 3.1 In `apps/web/src/components/MediaPlayer.tsx`, hand the session to mpv when `isDesktop` and `mpv_available` (the way `playNative` hands it to ExoPlayer on Android): make the web view transparent while it plays, add external VTT subtitles, stop on close. Verify: play/pause/seek/audio/subtitle/back work with keyboard only in `tauri dev`.
+- [ ] 3.2 `apps/web/src/lib/capabilities.ts` returns the mpv set (HDR from `matchMedia('(dynamic-range: high)')`) when mpv is available, else the probe. Verify: unit test for both branches, and an HEVC MKV DTS file gets `direct` (server log shows no transcode session).
 - [ ] 3.3 Run `/impeccable audit` and `/impeccable polish` on the player overlay over mpv. Verify: findings fixed or noted.
 
 ## 4. Playback settings and audio passthrough
 
-- [ ] 4.1 Add the desktop Playback settings screen (from home, next to "Server settings"): Advanced switch, then "Audio passthrough" and "Match refresh rate", all off by default and saved in `lib/storage`. Verify: unit test for defaults and save; D-pad-only navigation works.
+- [ ] 4.1 Add the desktop Playback settings to `apps/web` (a section of Settings, shown when `isDesktop`): Advanced switch, then "Audio passthrough" and "Match refresh rate", all off by default and saved in `localStorage`. Verify: unit test for defaults and save; D-pad-only navigation works.
 - [ ] 4.2 Pass `passthrough` to `mpv_load` and set `audio-spdif=ac3,eac3,dts,dts-hd,truehd` when it's on. Verify: Rust test for the option string; manual check with a receiver or with mpv's `audio-codec-name`/`audio-out-params` showing `spdif`.
 
 ## 5. Refresh-rate matching

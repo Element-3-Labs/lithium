@@ -2,6 +2,8 @@
 
 ## Context
 
+> Since `unify-web-client`, the desktop app runs `apps/web` (React). The client paths below (`apps/client/src/player`, `capabilities.web.ts`) now live in `apps/web/src` (`components/MediaPlayer.tsx`, `lib/capabilities.ts`); the native-player hand-off follows `playNative` (Android).
+
 - The desktop shell (`apps/desktop/src-tauri/src/main.rs`) is a single `main` window running the client's web build, with two commands (`start_server`, `open_server_ui`) and only `core:default` permissions.
 - The client chooses its player per platform file: `src/player/Player.web.tsx` (`<video>` + hls.js) on desktop, `Player.tsx` (react-native-video) on TV, both behind `PlayerProps` (`url`, `hls`, `seekTo`, `subtitle`, `onTime`, `onEnd`, `onError`). `isDesktop` (`src/lib/desktop.web.ts`) detects Tauri.
 - `src/lib/capabilities.web.ts` probes the web view. The server's `playback/decide.rs` already understands `dts`, `truehd` and every codec mpv needs. **No server change.**

@@ -5,8 +5,9 @@ context: |
   monitoring + embedded torrent engine + streaming) with one client app for TVs and desktops.
   The source of truth for requirements is docs/PRD.md (FR-x = server requirements, W-x = web UI).
   Monorepo: crates/lithium-server (Rust: axum, tokio, sqlx/SQLite, librqbit, iroh, FFmpeg),
-  apps/server-ui (Nuxt 4 SPA, shadcn-vue, Tailwind v4), apps/client (Expo + react-native-tvos
-  for tvOS/Android TV, react-native-web in Tauri 2 for desktop), packages/* (shared TS).
+  apps/web (React + Vite SPA, shadcn/ui, Tailwind v4: the one UI, served by the server and wrapped by
+  apps/desktop (Tauri 2), apps/android (Capacitor), apps/tizen, apps/webos, apps/xbox), apps/appletv
+  (Expo + react-native-tvos, mirrors the web UI's TV mode), packages/* (core, api-client, tokens).
   Conventions: Conventional Commits; ponytail (least code, never cut validation, errors,
   security, a11y; mark shortcuts with `shortcut:`); impeccable design (PRODUCT.md, DESIGN.md).
   Hard rules: core is content-neutral (no tracker/indexer definitions or debrid in this repo;
