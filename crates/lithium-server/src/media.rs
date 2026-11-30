@@ -39,6 +39,9 @@ pub struct VideoStream {
 pub struct AudioStream {
     pub index: i64,
     pub codec: String,
+    /// e.g. `Dolby TrueHD + Dolby Atmos`; absent from media info read before it existed.
+    #[serde(default)]
+    pub profile: Option<String>,
     pub channels: Option<i64>,
     pub sample_rate: Option<i64>,
     pub language: Option<String>,
@@ -135,6 +138,7 @@ pub fn normalize(raw: &Value, file: &Path) -> Option<MediaInfo> {
             Some("audio") => info.audio.push(AudioStream {
                 index,
                 codec,
+                profile: stream["profile"].as_str().map(str::to_owned),
                 channels: stream["channels"].as_i64(),
                 sample_rate: number(&stream["sample_rate"]).map(|r| r as i64),
                 language: tag("language"),

@@ -12,7 +12,7 @@ export default function Page() {
   useTitle('Server · Lithium')
   const administered = useAdministered()
   if (administered.length === 0) return <Navigate to="/" replace />
-  if (administered.length === 1) return <Navigate to={serverPath(administered[0]!.key, '/libraries')} replace />
+  if (administered.length === 1) return <Navigate to={serverPath(administered[0]!.key)} replace />
 
   return (
     <div className="flex max-w-2xl flex-col gap-10">
@@ -24,7 +24,7 @@ export default function Page() {
         {administered.map((s) => (
           <li key={s.key}>
             <Link
-              to={serverPath(s.key, '/libraries')}
+              to={serverPath(s.key)}
               className="flex items-center gap-4 rounded-xl bg-surface px-5 py-4 transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised"
             >
               <Server className="size-5 text-muted-foreground" />

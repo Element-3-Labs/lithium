@@ -22,6 +22,7 @@ mod search;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
+mod stats;
 mod stream;
 pub(crate) mod subtitles;
 mod users;
@@ -60,6 +61,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "playback", description = "Streaming, media info and per-user playback state"),
         (name = "settings", description = "Server settings (admins)"),
         (name = "acquisition", description = "Indexers, releases and downloads (admins)"),
+        (name = "server", description = "Collection and activity statistics (admins)"),
         (name = "monitoring", description = "Wanted movies and shows, searched for automatically (admins)"),
     )
 )]
@@ -157,6 +159,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(people::photo))
         .routes(routes!(search::search))
         .routes(routes!(search::lookup))
+        .routes(routes!(stats::stats))
+        .routes(routes!(stats::activity))
         .routes(routes!(items::list))
         .routes(routes!(items::get))
         .routes(routes!(items::children))

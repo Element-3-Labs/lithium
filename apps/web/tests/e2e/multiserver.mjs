@@ -77,7 +77,7 @@ await page.keyboard.press('Escape')
 
 step('the Server menu lists only servers Alex administers')
 await page.getByRole('link', { name: 'Server', exact: true }).click()
-await page.waitForURL(/\/server\/[^/]+\/libraries$/)
+await page.waitForURL(/\/server\/[^/]+$/)
 const administered = decodeURIComponent(new URL(page.url()).pathname.split('/')[2])
 const own = (await (await fetch(`${A}/api/v1/health`)).json()).public_key
 if (administered !== own) throw new Error('Server menu opened another server')

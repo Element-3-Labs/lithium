@@ -1,7 +1,241 @@
-import { Navigate } from 'react-router'
+import type { Schemas } from '@lithium/api-client'
+import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
+import { useEffect, useState } from 'react'
+import { BarList, Meter, Panel, PlaysChart, StatTile } from '@/components/overview/charts'
+import { Skeleton } from '@/components/ui/skeleton'
+import { api } from '@/lib/connection'
+import { useTitle } from '@/lib/head'
+import { ServerImg } from '@/lib/image'
+import { Link } from '@/lib/nav'
+import { episodeCode, formatBitrate, formatLong } from '@/lib/overview'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 
-/** A server's administration opens on its libraries. */
+type Stats = Schemas['Stats']
+type Activity = Schemas['Activity']
+
+const KINDS: { kind: string; label: string }[] = [
+  { kind: 'movie', label: 'Movies' },
+  { kind: 'show', label: 'Shows' },
+  { kind: 'episode', label: 'Episodes' },
+  { kind: 'artist', label: 'Artists' },
+  { kind: 'album', label: 'Albums' },
+  { kind: 'track', label: 'Tracks' },
+  { kind: 'video', label: 'Videos' },
+]
+
+const ATTENTION: Record<string, { label: string; help: string }> = {
+  unmatched: { label: 'Not matched', help: 'No posters or info found. Fix the match from the title’s page.' },
+  no_poster: { label: 'No poster', help: 'Matched, but the provider has no poster. Add one from the title’s page.' },
+  unreadable: { label: 'Can’t be read', help: 'The file may be damaged or not a media file.' },
+  no_thumbnails: { label: 'No preview thumbnails', help: 'FFmpeg couldn’t make seek previews for these files.' },
+}
+
+/** A server's homepage: what the collection holds, its quality, and what people watch. */
 export default function Page() {
-  return <Navigate to={serverPath(useServerKey(), '/libraries')} replace />
+  useTitle('Overview · Lithium')
+  const key = useServerKey()
+  const [stats, setStats] = useState<Stats | null>(null)
+  const [activity, setActivity] = useState<Activity | null>(null)
+  const [error, setError] = useState('')
+
+  useEffect(() => {
+    unwrap(api().GET('/api/v1/stats')).then(setStats, (e: Error) => setError(e.message))
+  }, [])
+  useEffect(() => {
+    let live = true
+    const load = () =>
+      unwrap(api().GET('/api/v1/stats/activity', { params: { query: { days: 30 } } })).then(
+        (a) => live && setActivity(a),
+        () => {},
+      )
+    void load()
+    // Now playing moves: refresh while the page is open.
+    const timer = setInterval(load, 10_000)
+    return () => {
+      live = false
+      clearInterval(timer)
+    }
+  }, [])
+
+  if (error)
+    return (
+      <p className="text-danger" role="alert">
+        {error}
+      </p>
+    )
+  if (!stats)
+    return (
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-6" aria-busy="true">
+        {Array.from({ length: 6 }, (_, i) => (
+          <Skeleton key={i} className="h-28 rounded-xl" />
+        ))}
+      </div>
+    )
+
+  const count = (kind: string) => stats.counts.find((c) => c.label === kind)?.count ?? 0
+  const tiles = KINDS.filter((k) => count(k.kind) > 0)
+  const title = (id: number) => `/title/s-${encodeURIComponent(key)}-${id}`
+  const analysedNote = stats.analysed < stats.files ? `${stats.analysed.toLocaleString('en-US')} of ${stats.files.toLocaleString('en-US')} files analysed so far` : undefined
+  const videoTotal = stats.resolutions.reduce((n, r) => n + r.count, 0)
+  const days = activity?.days ?? []
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
+        {tiles.map((k) => (
+          <StatTile key={k.kind} label={k.label} value={count(k.kind).toLocaleString('en-US')} />
+        ))}
+        <StatTile label="To watch it all" value={formatLong(stats.total_seconds)} />
+        <StatTile label="Total size" value={formatBytes(stats.total_size)} detail={`${stats.files.toLocaleString('en-US')} files`} />
+      </div>
+
+      {!!activity?.now_playing.length && (
+        <Panel title="Now playing">
+          <ul className="grid gap-4 md:grid-cols-2">
+            {activity.now_playing.map((p) => (
+              <li key={`${p.user_id}-${p.item_id}`} className="flex gap-4 rounded-lg bg-surface-raised p-3">
+                {p.poster_url ? <ServerImg server={key} src={`${p.poster_url}&width=120`} alt="" className="h-24 w-16 flex-none rounded-md object-cover" /> : <div className="h-24 w-16 flex-none rounded-md bg-surface" />}
+                <div className="flex min-w-0 flex-1 flex-col gap-1">
+                  <Link to={title(p.item_id)} className="truncate font-medium hover:underline">
+                    {p.show ?? p.title}
+                  </Link>
+                  <span className="truncate text-sm text-muted-foreground">{p.show ? `${episodeCode(p.season, p.episode)} · ${p.title}` : p.kind}</span>
+                  <span className="text-sm">
+                    {p.user} · {p.method === 'direct' ? 'Direct play' : p.method === 'remux' ? 'Direct stream' : 'Converting'}
+                  </span>
+                  <Meter label={`${p.user}’s progress`} value={p.position} max={p.duration} detail={`${formatDuration(p.position)} / ${formatDuration(p.duration)}`} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      <Panel title="Plays over time" note="Last 30 days, counted since this update">
+        {activity ? <PlaysChart days={days} /> : <Skeleton className="h-40" />}
+      </Panel>
+
+      <div className="grid gap-8 xl:grid-cols-2">
+        <Panel title="Libraries">
+          <ul className="flex flex-col gap-4">
+            {stats.libraries.map((l) => (
+              <li key={l.id}>
+                <Meter label={l.name} value={l.size} max={stats.total_size} detail={`${plural(l.items, 'title')} · ${formatBytes(l.size)} · ${formatLong(l.seconds)}`} />
+              </li>
+            ))}
+          </ul>
+        </Panel>
+        <Panel title="Disks">
+          {stats.disks.length === 0 ? (
+            <p className="text-sm text-muted-foreground">The library folders can’t be reached right now.</p>
+          ) : (
+            <ul className="flex flex-col gap-4">
+              {stats.disks.map((d) => (
+                <li key={d.folders.join('|')}>
+                  <Meter label={d.folders.join(', ')} value={d.total - d.available} max={d.total} detail={`${formatBytes(d.available)} free of ${formatBytes(d.total)}`} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Panel title="Resolution" note={analysedNote}>
+          <BarList rows={stats.resolutions} total={videoTotal} />
+        </Panel>
+        <Panel title="Video" note={stats.hdr.filter((h) => h.label !== 'SDR').length ? `${stats.hdr.filter((h) => h.label !== 'SDR').reduce((n, h) => n + h.count, 0)} HDR` : undefined}>
+          <BarList rows={[...stats.video_codecs, ...stats.hdr.filter((h) => h.label !== 'SDR')]} total={videoTotal} />
+        </Panel>
+        <Panel title="Audio">
+          <BarList rows={stats.audio_formats} total={videoTotal} />
+          {stats.channels.length > 0 && (
+            <>
+              <h4 className="border-t border-border pt-4 text-sm text-muted-foreground">Channels</h4>
+              <BarList rows={stats.channels} total={videoTotal} />
+            </>
+          )}
+        </Panel>
+        <Panel title="Files" note={stats.bitrate_average ? `Average ${formatBitrate(stats.bitrate_average)}${stats.bitrate_max ? ` · highest ${formatBitrate(stats.bitrate_max)}` : ''}` : undefined}>
+          <BarList rows={stats.containers} total={videoTotal} />
+        </Panel>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Panel title="Most watched" note="Last 30 days">
+          {activity?.top_titles.length ? (
+            <BarList rows={activity.top_titles.map((t) => ({ label: t.title, count: t.seconds, href: title(t.id) }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing watched yet.</p>
+          )}
+        </Panel>
+        <Panel title="Top viewers" note="Last 30 days">
+          {activity?.top_users.length ? (
+            <BarList rows={activity.top_users.map((u) => ({ label: u.name, count: u.seconds }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nobody has watched anything yet.</p>
+          )}
+        </Panel>
+      </div>
+
+      <div className="grid gap-8 lg:grid-cols-2">
+        <Panel title="Genres">
+          <BarList rows={stats.genres} />
+        </Panel>
+        <Panel title="Decades">
+          <BarList rows={stats.decades.map((d) => ({ ...d, label: `${d.label}s` }))} ordered />
+        </Panel>
+        <Panel title="Actors">
+          <BarList rows={stats.actors.map((p) => ({ label: p.name, count: p.count, href: `/people/${encodeURIComponent(key)}/${p.id}` }))} />
+        </Panel>
+        <Panel title="Directors">
+          <BarList rows={stats.directors.map((p) => ({ label: p.name, count: p.count, href: `/people/${encodeURIComponent(key)}/${p.id}` }))} />
+        </Panel>
+      </div>
+
+      {stats.recently_added.length > 0 && (
+        <Panel title="Recently added">
+          <ul className="flex gap-4 overflow-x-auto pb-2">
+            {stats.recently_added.map((t) => (
+              <li key={t.id} className="w-28 flex-none">
+                <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
+                  {t.poster_url ? <ServerImg server={key} src={`${t.poster_url}&width=240`} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
+                  <span className="truncate text-sm">{t.show ?? t.title}</span>
+                  <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      {stats.attention.length > 0 && (
+        <Panel title="Needs attention">
+          <ul className="flex flex-col gap-5">
+            {stats.attention.map((a) => (
+              <li key={a.kind} className="flex flex-col gap-2">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="font-medium">
+                    {ATTENTION[a.kind]?.label ?? a.kind} <span className="text-muted-foreground">· {a.count.toLocaleString('en-US')}</span>
+                  </span>
+                  <span className="text-sm text-muted-foreground">{ATTENTION[a.kind]?.help}</span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {a.examples.map((e) => (
+                    <Link key={e.item_id} to={title(e.item_id)} className="rounded-full bg-surface-raised px-3 py-1 text-sm hover:text-foreground">
+                      {e.title}
+                    </Link>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+
+      <p className="text-sm text-muted-foreground">
+        Manage the libraries in <Link to={serverPath(key, '/libraries')} className="underline">Libraries</Link>.
+      </p>
+    </div>
+  )
 }

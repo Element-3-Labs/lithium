@@ -430,6 +430,7 @@ mod tests {
         AudioStream {
             index,
             codec: codec.into(),
+            profile: None,
             channels: Some(channels),
             sample_rate: Some(48_000),
             language: None,

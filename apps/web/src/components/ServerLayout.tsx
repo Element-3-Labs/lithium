@@ -7,6 +7,7 @@ import { useAllServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
 const SECTIONS = [
+  { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
   { path: '/wanted', label: 'Wanted' },
   { path: '/calendar', label: 'Calendar' },
@@ -36,7 +37,7 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
         <nav className="mt-6 flex flex-wrap gap-2" aria-label="Server sections">
           {SECTIONS.map((s) => {
             const section = serverPath(key, s.path)
-            const here = pathname === section || pathname.startsWith(`${section}/`)
+            const here = pathname === section || (s.path !== '' && pathname.startsWith(`${section}/`))
             return (
               <Link
                 key={s.path}

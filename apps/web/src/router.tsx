@@ -65,7 +65,7 @@ function Root() {
   const page = <Outlet key={handle?.keyByFullPath ? location.pathname + location.search : location.pathname} />
   if (handle?.layout === 'bare') return <BareLayout>{page}</BareLayout>
   // A server's administration pages share its name and section links.
-  return <DefaultLayout>{/^\/server\/[^/]+\/./.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
+  return <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
 }
 
 // TV apps that load the UI from files (Tizen, webOS, Xbox's packaged folder) open `…/index.html`

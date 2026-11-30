@@ -1,4 +1,4 @@
-//! Background analysis of video files, one at a time: seek preview thumbnails.
+//! Background analysis of media files, one at a time: media info, then seek preview thumbnails.
 
 use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
@@ -98,12 +98,22 @@ pub fn spawn(state: AppState) {
     });
 }
 
-/// Makes thumbnails for every video file that has none yet.
+/// Reads media info for every file without it, and makes thumbnails for every video file
+/// without them; a file a client is waiting for goes first.
 async fn pass(state: &AppState) -> Result<()> {
     let root = state.data_dir.join("thumbnails");
     remove_orphans(state, &root).await?;
     loop {
         let first = state.analysis.take_first();
+        if first.is_none()
+            && let Some((id, path)) = next_unprobed(state).await?
+        {
+            while busy(state) {
+                tokio::time::sleep(CHECK_EVERY).await;
+            }
+            probe(state, id, Path::new(&path)).await?;
+            continue;
+        }
         let Some((id, path)) = next_file(state, first).await? else {
             if first.is_some() {
                 continue;
@@ -115,6 +125,37 @@ async fn pass(state: &AppState) -> Result<()> {
         }
         make(state, &root, id, Path::new(&path)).await?;
     }
+}
+
+/// The newest file never read by ffprobe.
+async fn next_unprobed(state: &AppState) -> Result<Option<(i64, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, path FROM media_files WHERE probe IS NULL AND probe_error IS NULL
+         ORDER BY id DESC LIMIT 1",
+    )
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+/// Reads and caches a file's media info (the same cache playback uses), or records why not.
+/// Errors only when ffprobe is missing or the database fails.
+async fn probe(state: &AppState, id: i64, path: &Path) -> Result<()> {
+    let (probe, error) = match crate::media::probe(&state.ffprobe, path).await {
+        Ok(info) => (Some(serde_json::to_string(&info)?), None),
+        Err(e @ crate::media::ProbeError::NotInstalled(_)) => return Err(e.into()),
+        Err(crate::media::ProbeError::NotMedia(reason)) => (None, Some(reason)),
+        Err(crate::media::ProbeError::Other(e)) => (None, Some(format!("{e:#}"))),
+    };
+    if let Some(error) = &error {
+        warn!(file_id = id, path = %path.display(), error, "no media info");
+    }
+    sqlx::query("UPDATE media_files SET probe = ?, probe_error = ? WHERE id = ?")
+        .bind(probe)
+        .bind(error)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
 }
 
 /// Something is playing: a conversion session, or a direct stream within the last minute.

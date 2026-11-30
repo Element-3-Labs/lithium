@@ -1562,6 +1562,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Collection statistics (administrators). */
+        get: operations["server_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What people watch (administrators). */
+        get: operations["server_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/system/transcoding": {
         parameters: {
             query?: never;
@@ -1755,6 +1789,14 @@ export interface components {
             password: string;
             username: string;
         };
+        Activity: {
+            /** @description Every day of the period, oldest first, including days without plays. */
+            days: components["schemas"]["Day"][];
+            now_playing: components["schemas"]["NowPlaying"][];
+            /** @description Episodes count under their show. */
+            top_titles: components["schemas"]["TopTitle"][];
+            top_users: components["schemas"]["TopUser"][];
+        };
         AddConnection: {
             /** @description A friend link: `lithium://join/<server key or public name>/<code>`. */
             link: string;
@@ -1803,6 +1845,14 @@ export interface components {
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
+        /** @description Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`. */
+        Attention: {
+            /** Format: int64 */
+            count: number;
+            /** @description Up to 20. */
+            examples: components["schemas"]["Example"][];
+            kind: string;
+        };
         AudioStream: {
             /** Format: int64 */
             channels?: number | null;
@@ -1811,6 +1861,8 @@ export interface components {
             /** Format: int64 */
             index: number;
             language?: string | null;
+            /** @description e.g. `Dolby TrueHD + Dolby Atmos`; absent from media info read before it existed. */
+            profile?: string | null;
             /** Format: int64 */
             sample_rate?: number | null;
             title?: string | null;
@@ -1892,6 +1944,12 @@ export interface components {
             /** @description Access token on that server (only ever shown to its owner). */
             token: string;
         };
+        /** @description A label and how many have it. */
+        Count: {
+            /** Format: int64 */
+            count: number;
+            label: string;
+        };
         CreateInvite: {
             /**
              * Format: int32
@@ -1928,6 +1986,17 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        Day: {
+            /** @description `YYYY-MM-DD` (UTC). */
+            date: string;
+            /** Format: int64 */
+            plays: number;
+            /**
+             * Format: double
+             * @description Seconds watched.
+             */
+            seconds: number;
+        };
         Decision: {
             accepted: boolean;
             quality: string;
@@ -1977,6 +2046,17 @@ export interface components {
             wanted_id?: number | null;
             /** Format: int64 */
             year?: number | null;
+        };
+        /** @description A disk holding library folders. */
+        Disk: {
+            /** Format: int64 */
+            available: number;
+            folders: string[];
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            total: number;
         };
         /** @description A download as shown to admins. */
         Download: {
@@ -2102,6 +2182,12 @@ export interface components {
             monitored: boolean;
             /** Format: int64 */
             season: number;
+        };
+        /** @description An item to fix. */
+        Example: {
+            /** Format: int64 */
+            item_id: number;
+            title: string;
         };
         /** @description A subtitle found for a file. */
         Found: {
@@ -2430,6 +2516,29 @@ export interface components {
              */
             total_size: number;
         };
+        LibraryTotals: {
+            /** Format: int64 */
+            files: number;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description Top-level items: movies, shows, artists or videos.
+             */
+            items: number;
+            kind: string;
+            name: string;
+            /**
+             * Format: double
+             * @description Seconds of playable content.
+             */
+            seconds: number;
+            /**
+             * Format: int64
+             * @description Bytes.
+             */
+            size: number;
+        };
         LinkBundle: {
             servers: components["schemas"]["LinkedServer"][];
         };
@@ -2519,6 +2628,32 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
+        /** @description Someone playing something now. */
+        NowPlaying: {
+            /** Format: double */
+            duration: number;
+            /** Format: int64 */
+            episode?: number | null;
+            /** Format: int64 */
+            item_id: number;
+            kind: string;
+            /** @description `direct` when the file plays as is. */
+            method: components["schemas"]["Method"];
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            position: number;
+            poster_url?: string | null;
+            /** Format: int64 */
+            season?: number | null;
+            /** @description The show, for an episode. */
+            show?: string | null;
+            title: string;
+            user: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         OrganizeCounts: {
             done: number;
             failed: number;
@@ -2571,6 +2706,16 @@ export interface components {
             id: number;
             name: string;
             photo_url?: string | null;
+        };
+        PersonCount: {
+            /**
+             * Format: int64
+             * @description Movies and shows with this person.
+             */
+            count: number;
+            /** Format: int64 */
+            id: number;
+            name: string;
         };
         PersonCredit: {
             item: components["schemas"]["Item"];
@@ -2865,6 +3010,50 @@ export interface components {
             /** @description True until the owner account exists. */
             needs_setup: boolean;
         };
+        Stats: {
+            actors: components["schemas"]["PersonCount"][];
+            /** Format: int64 */
+            analysed: number;
+            attention: components["schemas"]["Attention"][];
+            audio_formats: components["schemas"]["Count"][];
+            /**
+             * Format: double
+             * @description Bits per second, over video files.
+             */
+            bitrate_average?: number | null;
+            /** Format: int64 */
+            bitrate_max?: number | null;
+            channels: components["schemas"]["Count"][];
+            containers: components["schemas"]["Count"][];
+            /** @description Items by kind: `movie`, `show`, `season`, `episode`, `artist`, `album`, `track`, `video`. */
+            counts: components["schemas"]["Count"][];
+            /** @description Movies and shows by release decade (`1990`). */
+            decades: components["schemas"]["Count"][];
+            directors: components["schemas"]["PersonCount"][];
+            disks: components["schemas"]["Disk"][];
+            /**
+             * Format: int64
+             * @description Files, and how many of them have media info (the breakdowns count only those).
+             */
+            files: number;
+            genres: components["schemas"]["Count"][];
+            hdr: components["schemas"]["Count"][];
+            libraries: components["schemas"]["LibraryTotals"][];
+            recently_added: components["schemas"]["Title"][];
+            /** @description Video files (not music) by resolution, codec, HDR, first audio track, container. */
+            resolutions: components["schemas"]["Count"][];
+            /**
+             * Format: double
+             * @description Seconds of playable content in all libraries.
+             */
+            total_seconds: number;
+            /**
+             * Format: int64
+             * @description Bytes in all libraries.
+             */
+            total_size: number;
+            video_codecs: components["schemas"]["Count"][];
+        };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
         /** @description A subtitle file outside the video. */
@@ -2980,6 +3169,37 @@ export interface components {
              * @description Tile size in pixels.
              */
             width: number;
+        };
+        /** @description A title to show with its poster. */
+        Title: {
+            added_at: string;
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            poster_url?: string | null;
+            /** @description The show, for an episode. */
+            show?: string | null;
+            title: string;
+        };
+        TopTitle: {
+            /** Format: int64 */
+            id: number;
+            kind: string;
+            /** Format: int64 */
+            plays: number;
+            poster_url?: string | null;
+            /** Format: double */
+            seconds: number;
+            title: string;
+        };
+        TopUser: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            /** Format: int64 */
+            plays: number;
+            /** Format: double */
+            seconds: number;
         };
         /** @description A file inside a download. */
         TorrentFile: {
@@ -7386,6 +7606,63 @@ export interface operations {
             };
             /** @description Setup already done */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Stats"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_activity: {
+        parameters: {
+            query?: {
+                /** @description Days of history, 1–365 (default 30). */
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Activity"];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

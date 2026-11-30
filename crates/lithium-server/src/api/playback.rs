@@ -87,7 +87,63 @@ pub async fn progress(
         .bind(body.duration)
         .execute(&state.db)
         .await?;
+    record_play(&state, current.user.id, id, body.position, body.duration).await?;
     Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// A play continues while reports come less than this far apart.
+const PLAY_GAP: &str = "-30 minutes";
+
+/// Seconds watched between two reports: how far the position moved forward, at most the wall
+/// time between the reports plus some slack; nothing when seeking back.
+pub fn advance(last_position: f64, position: f64, elapsed: f64) -> f64 {
+    (position - last_position).clamp(0.0, elapsed.max(0.0) + 5.0)
+}
+
+/// Adds a progress report to the person's current play of the item, or starts a new play.
+async fn record_play(
+    state: &AppState,
+    user_id: i64,
+    item_id: i64,
+    position: f64,
+    duration: f64,
+) -> Result<(), ApiError> {
+    let open: Option<(i64, f64, f64)> = sqlx::query_as(&format!(
+        "SELECT id, last_position, (julianday('now') - julianday(updated_at)) * 86400 FROM plays
+         WHERE user_id = ? AND item_id = ? AND julianday(updated_at) > julianday('now', '{PLAY_GAP}')
+         ORDER BY id DESC LIMIT 1"
+    ))
+    .bind(user_id)
+    .bind(item_id)
+    .fetch_optional(&state.db)
+    .await?;
+    match open {
+        Some((id, last, elapsed)) => {
+            sqlx::query(&format!(
+                "UPDATE plays SET seconds = seconds + ?, last_position = ?, duration = ?,
+                 updated_at = {NOW} WHERE id = ?"
+            ))
+            .bind(advance(last, position, elapsed))
+            .bind(position)
+            .bind(duration)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+        }
+        None => {
+            sqlx::query(&format!(
+                "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
+                 VALUES (?, ?, {NOW}, {NOW}, ?, ?)"
+            ))
+            .bind(user_id)
+            .bind(item_id)
+            .bind(position)
+            .bind(duration)
+            .execute(&state.db)
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 async fn set_watched(
@@ -165,4 +221,21 @@ pub async fn continue_watching(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(items))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::advance;
+
+    #[test]
+    fn watched_time_follows_the_position_within_the_time_that_passed() {
+        // Ten seconds of playback between two reports ten seconds apart.
+        assert_eq!(advance(100.0, 110.0, 10.0), 10.0);
+        // Seeking back adds nothing.
+        assert_eq!(advance(500.0, 100.0, 10.0), 0.0);
+        // Seeking 30 minutes ahead counts only the time that passed (plus slack).
+        assert_eq!(advance(100.0, 1900.0, 10.0), 15.0);
+        // A clock oddity never subtracts.
+        assert_eq!(advance(100.0, 101.0, -3.0), 1.0);
+    }
 }
