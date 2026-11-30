@@ -1,0 +1,139 @@
+// Discover: Rita browses movie, show and music rows, opens titles no server has, requests them, and
+// finds them under Requests; a title that is here opens its normal page.
+// Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/discover.mjs
+// The web build has a TMDB key (VITE_TMDB_KEY). The server has an `alex` owner, a `rita` user and a
+// Music library with Daft Punk's Discovery. TMDB, TVmaze, ListenBrainz and MusicBrainz are live.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const db = process.env.DB
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+const sql = (statement) => execFileSync('sqlite3', [db, statement]).toString().trim()
+
+async function signIn(page, username, password) {
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password').fill(password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+}
+
+/** Covers come from the Cover Art Archive through archive.org: give them a moment before a screenshot. */
+const covers = (page) =>
+  page.waitForFunction(() => [...document.querySelectorAll('main img')].some((i) => i.complete && i.naturalWidth > 0), null, { timeout: 20000 }).catch(() => {})
+
+async function run(name) {
+  let current = ''
+  const step = (text) => console.log(`• [${name}] ${(current = text)}`)
+  sql(`DELETE FROM requests`)
+  sql(`UPDATE users SET requests = 'allowed' WHERE username = 'rita'`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const errors = []
+
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const rita = await context.newPage()
+  rita.on('pageerror', (e) => errors.push(`${current} @ ${rita.url()}: ${e.message}\n${e.stack}`))
+  await signIn(rita, 'rita', 'a long password')
+  const nav = rita.getByRole('navigation', { name: 'Main' })
+
+  /**
+   * Opens the first title of `row` that isn't here or asked for (with the keyboard), and requests it.
+   * The server looks the title up itself: without its own TMDB key it refuses movies, and says so.
+   */
+  async function requestFrom(row, label, refused) {
+    const tile = row.getByRole('link').filter({ hasNotText: /In your library|Requested/ }).first()
+    const title = (await tile.locator('p').first().textContent()).trim()
+    await tile.focus()
+    await rita.keyboard.press('Enter')
+    await rita
+      .getByText('Not in your libraries yet')
+      .waitFor({ timeout: 30000 })
+      .catch(async (e) => {
+        await rita.screenshot({ path: `${out}/discover-${name}-${label}-failed.png` })
+        throw e
+      })
+    await rita.getByRole('heading', { level: 1, name: title }).waitFor()
+    await covers(rita)
+    await rita.screenshot({ path: `${out}/discover-${name}-${label}-not-here.png` })
+    await rita.getByRole('button', { name: 'Request', exact: true }).click()
+    const dialog = rita.getByRole('dialog')
+    await dialog.getByRole('button', { name: 'Send request' }).click()
+    if (refused) {
+      await dialog.getByRole('alert').getByText(refused).waitFor()
+      await rita.screenshot({ path: `${out}/discover-${name}-${label}-refused.png` })
+      await dialog.getByRole('button', { name: 'Cancel' }).click()
+      return null
+    }
+    await rita.getByText('Waiting for an answer').waitFor()
+    return title
+  }
+
+  step('Rita opens Discover → Movies')
+  await nav.getByRole('link', { name: 'Discover' }).click()
+  const trending = rita.getByRole('region', { name: 'Trending this week' })
+  await trending.waitFor({ timeout: 30000 })
+  await rita.getByRole('navigation', { name: 'Genre' }).waitFor()
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-movies.png` })
+  step('she requests a film that isn’t here')
+  const serverKey = sql(`SELECT count(*) FROM settings WHERE key = 'tmdb_api_key' AND value != ''`) === '1'
+  const film = await requestFrom(trending, 'movie', serverKey ? null : /TMDB key/)
+  await rita.screenshot({ path: `${out}/discover-${name}-movie-requested.png` })
+
+  step('Shows: she requests a show (by its TVmaze id)')
+  await rita.goto(`${base}/discover?kind=show`)
+  await trending.waitFor({ timeout: 30000 })
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-shows.png` })
+  const series = await requestFrom(trending, 'show')
+
+  step('Music: rows render')
+  await rita.goto(`${base}/discover`)
+  await rita.getByRole('navigation', { name: 'Kind' }).getByRole('button', { name: 'Music' }).click()
+  const albums = rita.getByRole('region', { name: 'Trending albums' })
+  await albums.waitFor({ timeout: 30000 })
+  await rita.getByRole('heading', { name: 'Top artists' }).waitFor()
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-music.png` })
+  step('she requests an album')
+  const album = await requestFrom(albums, 'album')
+
+  step('all three are under Requests')
+  await nav.getByRole('link', { name: 'Requests' }).click()
+  await rita.getByRole('heading', { name: 'What you asked for' }).waitFor()
+  for (const title of [film, series, album].filter(Boolean)) await rita.locator('li', { hasText: title }).first().getByText('Waiting for an answer').waitFor()
+  await rita.screenshot({ path: `${out}/discover-${name}-requests.png` })
+
+  step('back on Discover, the album says it was requested')
+  await rita.goto(`${base}/discover?kind=music`)
+  await albums.getByRole('link', { name: new RegExp(album.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) }).first().getByText('Requested').waitFor({ timeout: 30000 })
+
+  step('a title that is here opens its normal page')
+  const admin = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  admin.on('pageerror', (e) => errors.push(`admin ${current} @ ${admin.url()}: ${e.message}\n${e.stack}`))
+  await signIn(admin, 'alex', 'a long password')
+  // Home's own loads, cut short by leaving it at once, would end in WebKit's "Load failed".
+  await admin.waitForLoadState('networkidle')
+  const discovery = sql(`SELECT json_extract(external_ids, '$.musicbrainz') FROM items WHERE kind = 'album' AND title = 'Discovery'`)
+  await admin.goto(`${base}/title/mb-${discovery}`)
+  await admin.getByRole('heading', { level: 1, name: 'Discovery' }).waitFor()
+  await admin.getByRole('heading', { name: 'Tracks' }).waitFor()
+  if (await admin.getByText('Not in your libraries yet').count()) throw new Error('a title that is here shows the not-here view')
+
+  step('phone width')
+  await rita.setViewportSize({ width: 390, height: 844 })
+  await rita.goto(`${base}/discover?kind=music`)
+  await albums.waitFor({ timeout: 30000 })
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-phone.png` })
+
+  if (errors.length) throw new Error(errors.join('\n'))
+  await browser.close()
+  console.log(`✓ [${name}] discover`)
+}
+
+for (const name of browsers) await run(name)

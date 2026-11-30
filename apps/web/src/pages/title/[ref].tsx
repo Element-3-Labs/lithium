@@ -10,6 +10,7 @@ import { fixSaved } from '@/lib/fixSaved'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import MediaPlayer from '@/components/MediaPlayer'
+import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
 import ScoreChips from '@/components/ScoreChips'
@@ -306,6 +307,8 @@ export default function Page() {
   // Keyboard and D-pad users land on the page's title.
   const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
 
+  // A provider's title that no server has: its details, to request it.
+  if (notFound && parsed?.by === 'provider' && parsed.season === undefined) return <NotHere reference={ref} />
   if (notFound)
     return (
       <div className="rounded-xl bg-surface p-10">

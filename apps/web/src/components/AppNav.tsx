@@ -1,4 +1,4 @@
-import { Clapperboard, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -40,6 +40,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const links = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/search', label: 'Search', icon: Search },
+    { to: '/discover', label: 'Discover', icon: Compass },
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
   const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]

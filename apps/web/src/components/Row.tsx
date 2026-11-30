@@ -1,0 +1,32 @@
+import type { ReactNode } from 'react'
+
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-8'
+
+/**
+ * A titled section (Home, Discover): one scrolling line of posters, or a grid once expanded. `more` is the
+ * "Show all" link or toggle. Hidden by the caller when empty.
+ */
+export default function Row({ id, title, tiles, expanded = false, more }: { id: string; title: string; tiles: ReactNode[]; expanded?: boolean; more?: ReactNode }) {
+  return (
+    <section aria-labelledby={id}>
+      <div className="mb-4 flex items-baseline justify-between gap-4">
+        <h2 id={id} className="text-2xl font-semibold tracking-tight">
+          {title}
+        </h2>
+        {more}
+      </div>
+      {expanded ? (
+        <div className={grid}>{tiles}</div>
+      ) : (
+        // Side to side; room above and below for the focus ring and hover zoom.
+        <div className="bleed flex gap-6 overflow-x-auto pt-3 pb-4">
+          {tiles.map((tile, i) => (
+            <div key={i} className="w-40 flex-none">
+              {tile}
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
