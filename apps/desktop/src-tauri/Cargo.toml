@@ -1,0 +1,17 @@
+[package]
+name = "lithium-desktop"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "AGPL-3.0-or-later"
+publish = false
+
+# Its own workspace: Tauri's desktop dependencies stay out of the server's builds and CI.
+[workspace]
+
+[build-dependencies]
+tauri-build = { version = "2.7.6", features = [] }
+
+[dependencies]
+tauri = { version = "2.12.7", features = [] }
+tokio = { version = "1", features = ["time"] }

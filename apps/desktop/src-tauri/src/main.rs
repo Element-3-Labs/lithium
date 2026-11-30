@@ -1,0 +1,133 @@
+//! The Lithium desktop app: the client's web build in a window, and the server on this computer.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::fs::File;
+use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::path::PathBuf;
+use std::process::{Child, Command};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use tauri::{AppHandle, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder};
+
+/// How long the server gets to start listening.
+const START_TIMEOUT: Duration = Duration::from_secs(20);
+const DEFAULT_PORT: u16 = 8730;
+
+/// The server process this app started, and its port.
+#[derive(Default)]
+struct Server(Mutex<Option<(Child, u16)>>);
+
+/// The bundled server (next to the app's executable), or `LITHIUM_SERVER_BIN` while developing.
+fn sidecar() -> Result<PathBuf, String> {
+    if let Ok(path) = std::env::var("LITHIUM_SERVER_BIN") {
+        return Ok(path.into());
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let name = if cfg!(windows) { "lithium-server.exe" } else { "lithium-server" };
+    let path = exe.parent().ok_or("no app folder")?.join(name);
+    if path.exists() {
+        Ok(path)
+    } else {
+        Err(format!("the server isn't bundled with this app ({})", path.display()))
+    }
+}
+
+/// 8730 when free (so devices at home find the usual port), else any free port.
+fn pick_port() -> Result<u16, String> {
+    if TcpListener::bind(("0.0.0.0", DEFAULT_PORT)).is_ok() {
+        return Ok(DEFAULT_PORT);
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+    Ok(listener.local_addr().map_err(|e| e.to_string())?.port())
+}
+
+fn listening(port: u16) -> bool {
+    TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_ok()
+}
+
+/// Starts the server on this computer (or returns the one already running): its local address.
+#[tauri::command]
+async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<String, String> {
+    let port = {
+        let mut running = server.0.lock().map_err(|_| "server state unavailable")?;
+        if let Some((child, port)) = running.as_mut()
+            && child.try_wait().map_err(|e| e.to_string())?.is_none()
+        {
+            return Ok(format!("http://127.0.0.1:{port}"));
+        }
+        let paths = app.path();
+        let data = paths.app_data_dir().map_err(|e| e.to_string())?.join("server");
+        let logs = paths.app_log_dir().map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+        std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
+        let log = File::create(logs.join("server.log")).map_err(|e| e.to_string())?;
+        let port = pick_port()?;
+        let mut command = Command::new(sidecar()?);
+        command
+            .arg("--data-dir")
+            .arg(&data)
+            .arg("--port")
+            .arg(port.to_string())
+            .arg("--log-format")
+            .arg("json")
+            .stdout(log.try_clone().map_err(|e| e.to_string())?)
+            .stderr(log);
+        if let Some(ui) = paths.resource_dir().ok().map(|r| r.join("server-ui")).filter(|p| p.is_dir()) {
+            command.arg("--ui-dir").arg(ui);
+        }
+        let child = command.spawn().map_err(|e| format!("cannot start the server: {e}"))?;
+        *running = Some((child, port));
+        port
+    };
+    let deadline = Instant::now() + START_TIMEOUT;
+    while !listening(port) {
+        let exited = server
+            .0
+            .lock()
+            .ok()
+            .and_then(|mut r| r.as_mut().and_then(|(c, _)| c.try_wait().ok().flatten()));
+        if exited.is_some() || Instant::now() > deadline {
+            return Err("the server didn't start; its log is server.log in the app's log folder".into());
+        }
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    Ok(format!("http://127.0.0.1:{port}"))
+}
+
+/// Opens a server's web UI (settings, setup wizard) in its own window. It has no access to the app.
+#[tauri::command]
+fn open_server_ui(app: AppHandle, url: String) -> Result<(), String> {
+    let parsed: tauri::Url = url.parse().map_err(|_| "not a URL")?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return Err("only web addresses can be opened".into());
+    }
+    if let Some(window) = app.get_webview_window("server-ui") {
+        window.navigate(parsed).map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(&app, "server-ui", WebviewUrl::External(parsed))
+        .title("Lithium server")
+        .inner_size(1280.0, 860.0)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Server::default())
+        .invoke_handler(tauri::generate_handler![start_server, open_server_ui])
+        .build(tauri::generate_context!())
+        .expect("cannot start Lithium")
+        .run(|app, event| {
+            if let RunEvent::Exit = event
+                && let Ok(mut running) = app.state::<Server>().0.lock()
+                && let Some((mut child, _)) = running.take()
+            {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        });
+}

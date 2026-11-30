@@ -1,0 +1,13 @@
+{
+  "name": "desktop",
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "scripts": {
+    "sidecar": "../../scripts/desktop-sidecar.sh",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

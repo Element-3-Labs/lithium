@@ -13,6 +13,8 @@
     "test": "pnpm -r test",
     "generate:api": "pnpm --filter @lithium/api-client generate",
     "dev:client": "pnpm --filter client web",
-    "build:client:web": "pnpm --filter client build:web"
+    "build:client:web": "pnpm --filter client build:web",
+    "dev:desktop": "pnpm --filter desktop dev",
+    "build:desktop": "./scripts/desktop-sidecar.sh && pnpm --filter desktop build"
   }
 }
