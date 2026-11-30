@@ -59,7 +59,12 @@ Matched posters and backdrops SHALL be downloaded once into the data directory. 
 - **THEN** the response says a key is configured and does not contain it
 
 ### Requirement: Refresh and manual match
-`POST /api/v1/items/{id}/metadata/refresh` (admins) SHALL re-run automatic matching for a movie, show, artist or album and, for a show, its seasons and episodes. `PUT /api/v1/items/{id}/metadata/match` with a provider id (TMDB id for movies, TVmaze id for shows, MusicBrainz id for artists and albums) SHALL match the item to exactly that entry. An id the provider does not know SHALL respond `400`. A manual match SHALL count as checked, with confidence 100. For admins:
+`POST /api/v1/items/{id}/metadata/refresh` (admins) SHALL re-run automatic matching for a movie, show, artist or album and, for a show, its seasons and episodes. `PUT /api/v1/items/{id}/metadata/match` with a provider id (TMDB id for movies, TVmaze id for shows, MusicBrainz id for artists and albums) SHALL match the item to exactly that entry. An id the provider does not know SHALL respond `400`. A manual match SHALL count as checked, with confidence 100. A fixed or confirmed match SHALL also be saved next to the media, so it survives renamed folders, a re-added library, a lost database and other apps:
+- **No NFO, or only one Lithium wrote:** it SHALL be written. That's the full NFO when the library writes NFOs, otherwise a small one with just the title, year and ids, which is kept even with NFO writing off.
+- **The owner's own NFO:** only its ids SHALL be replaced.
+- **A folder that can't be written:** the fix SHALL stay on the server.
+
+`ItemDetail.match_saved_to` SHALL name the NFO holding the fix, or be null. For admins:
 - `GET /api/v1/items/{id}/metadata/candidates?q=&year=` SHALL return the provider's scored results for the item's kind, with poster, title, year and overview, the current match marked;
 - `POST /api/v1/items/{id}/metadata/confirm` SHALL mark the current match as checked;
 - `GET /api/v1/matches?library=` SHALL list the server's unmatched and doubtful titles not yet checked, least confident first, with the file, the current match, the reasons and the best alternative.
@@ -72,6 +77,10 @@ Matched posters and backdrops SHALL be downloaded once into the data directory. 
 #### Scenario: Confirm a doubtful match
 - **WHEN** an admin confirms the match of a doubtful title
 - **THEN** it no longer appears in `GET /matches`
+
+#### Scenario: The fix comes back with the library
+- **WHEN** an admin fixes *SEVEN* to TMDB 807, then removes the library and adds the folder again
+- **THEN** it matches TMDB 807 again without a search, from `SEVEN (2020).nfo`
 
 ### Requirement: Artwork palette
 When a poster is stored for an item, the server SHALL derive a palette from it: a `background` colour dark enough for light text (WCAG AA for white text), an `accent` colour that is vivid, taken from the poster's dominant vivid colour (a contrasting hue only when it covers a real share of the poster), never in the green or red hues the UI reserves for success and danger, and with at least 3:1 contrast against that background, and a `text` colour for use on the accent. Item responses SHALL include the palette as `colors` (hex values), or `null` when the item has no poster. Replacing the poster SHALL replace the palette.
