@@ -8,6 +8,6 @@
 
 ## 2. UI
 
-- [ ] 2.1 `DownloadDestinationDialog.vue` (library, identify and search, season and episodes, path preview, "Don't add")
-- [ ] 2.2 Open it from Grab in searches and from adding a magnet or `.torrent`; "Choose library…" and the destination on download rows
-- [ ] 2.3 Library select on the Wanted page
+- [x] 2.1 `DownloadDestinationDialog.vue` (library, identify and search, season and episodes, path preview, "Don't add")
+- [x] 2.2 Open it from Grab in searches and from adding a magnet or `.torrent`; "Choose library…" and the destination on download rows
+- [x] 2.3 Library select on the Wanted page

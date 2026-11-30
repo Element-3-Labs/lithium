@@ -115,11 +115,29 @@ async function remove(indexer: Schemas['Indexer']) {
   await load()
 }
 
-async function grab(r: Schemas['FoundRelease']) {
-  if (!r.download) return
+/** The release being grabbed, while its library is chosen. */
+const grabbing = ref<Schemas['FoundRelease'] | null>(null)
+const grabbingOpen = computed({ get: () => !!grabbing.value, set: (v) => !v && (grabbing.value = null) })
+
+async function grab(destination: Schemas['Destination'] | null) {
+  const r = grabbing.value
+  grabbing.value = null
+  if (!r?.download) return
   try {
-    await unwrap(api.POST('/api/v1/downloads', { body: { link: r.download, protocol: r.protocol, release_title: r.title, indexer_id: r.indexer_id, size: r.size ?? undefined } }))
-    toast.success('Added to Downloads.')
+    const added = await unwrap(
+      api.POST('/api/v1/downloads', {
+        body: {
+          link: r.download,
+          protocol: r.protocol,
+          release_title: r.title,
+          indexer_id: r.indexer_id,
+          size: r.size ?? undefined,
+          guid: r.guid,
+          ...(destination ? { library_id: destination.library_id, title: destination.title, season: destination.season, episodes: destination.episodes } : {}),
+        },
+      }),
+    )
+    toast.success(added.library_name ? `Downloading. It goes to ${added.library_name} when it finishes.` : 'Added to Downloads.')
   } catch (e) {
     toast.error((e as Error).message)
   }
@@ -252,12 +270,13 @@ const searchTypes = (indexer: Schemas['Indexer']) =>
           <span class="text-muted-foreground tabular-nums">{{ r.size ? formatBytes(r.size) : '' }}</span>
           <span v-if="r.seeders != null" class="text-muted-foreground tabular-nums">{{ r.seeders }} seeders</span>
           <span class="text-muted-foreground">{{ r.indexer }}</span>
-          <Button v-if="r.download && r.protocol === 'torrent'" type="button" variant="secondary" size="sm" @click="grab(r)">Grab</Button>
+          <Button v-if="r.download && r.protocol === 'torrent'" type="button" variant="secondary" size="sm" @click="grabbing = r">Grab</Button>
           <span v-if="r.decision" class="w-full text-xs" :class="r.decision.accepted ? 'text-success' : 'text-muted-foreground'">
             {{ r.decision.accepted ? `Accepted · ${r.decision.quality}` : r.decision.rejections.join(' · ') }}
           </span>
         </li>
       </ul>
     </form>
+    <DownloadDestinationDialog v-model:open="grabbingOpen" :name="grabbing?.title ?? ''" skip-label="Download without adding" confirm-label="Download" @choose="grab" />
   </SettingsLayout>
 </template>

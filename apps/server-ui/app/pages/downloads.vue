@@ -32,14 +32,35 @@ useEvents((event) => {
 
 async function add() {
   try {
-    await unwrap(api.POST('/api/v1/downloads', { body: { link: magnet.value.trim() } }))
+    const added = await unwrap(api.POST('/api/v1/downloads', { body: { link: magnet.value.trim() } }))
     magnet.value = ''
     toast.success('Added. It starts as soon as peers are found.')
+    await load()
+    placing.value = added
+  } catch (e) {
+    toast.error((e as Error).message)
+  }
+}
+
+/** The download whose library is being chosen. */
+const placing = ref<Schemas['Download'] | null>(null)
+const placingOpen = computed({ get: () => !!placing.value, set: (v) => !v && (placing.value = null) })
+
+async function place(destination: Schemas['Destination'] | null) {
+  const download = placing.value
+  placing.value = null
+  if (!download || !destination) return
+  try {
+    const updated = await unwrap(api.PUT('/api/v1/downloads/{id}/destination', { params: { path: { id: download.id } }, body: destination }))
+    toast.success(updated.completed_at ? `Adding to ${updated.library_name}.` : `It goes to ${updated.library_name} when it finishes.`)
     await load()
   } catch (e) {
     toast.error((e as Error).message)
   }
 }
+
+/** "TV Shows · Firefly" for a download that has a destination. */
+const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
 
 async function act(download: Schemas['Download'], action: 'pause' | 'resume') {
   const path = { params: { path: { id: download.id } } }
@@ -122,11 +143,19 @@ async function remove() {
           <Button variant="ghost" size="icon" :aria-label="`Remove ${d.name}`" @click="removing = d"><Trash2 /></Button>
         </div>
         <p v-if="d.import_error" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-danger" role="alert">
-          Not added to your library: {{ d.import_error }}
+          Not added to {{ d.library_name ?? 'your library' }}: {{ d.import_error }}
           <Button variant="secondary" size="sm" @click="retryImport(d)">Try again</Button>
+          <Button variant="ghost" size="sm" @click="placing = d">Change library…</Button>
         </p>
-        <p v-else-if="d.imported_at" class="text-sm text-success">Added to your library</p>
-        <p v-else-if="d.wanted_id && d.completed_at" class="text-sm text-muted-foreground">Adding to your library…</p>
+        <p v-else-if="d.imported_at" class="text-sm text-success">Added to {{ destination(d) || 'your library' }}</p>
+        <p v-else-if="d.wanted_id" class="text-sm text-muted-foreground">
+          {{ d.completed_at ? 'Adding to' : 'Goes to' }} {{ destination(d) }}
+          <Button v-if="!d.completed_at" variant="link" size="sm" class="h-auto px-1" @click="placing = d">Change</Button>
+        </p>
+        <p v-else class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          Not added to a library
+          <Button variant="secondary" size="sm" @click="placing = d">Choose library…</Button>
+        </p>
         <div class="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" :aria-valuenow="Math.round(d.progress * 100)" aria-valuemin="0" aria-valuemax="100" :aria-label="`${d.name} progress`">
           <div class="h-full rounded-full transition-[width] duration-500" :class="d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info'" :style="{ width: `${d.progress * 100}%` }" />
         </div>
@@ -149,6 +178,8 @@ async function remove() {
         </ul>
       </DialogContent>
     </Dialog>
+
+    <DownloadDestinationDialog v-model:open="placingOpen" :name="placing?.release_title ?? placing?.name ?? ''" skip-label="Not now" @choose="place" />
 
     <MediaPlayer v-if="playing" :download="playing" @close="playing = null" />
 

@@ -31,6 +31,11 @@ useEvents((event) => {
 })
 
 const library = computed(() => libraries.value.find((l) => l.id === entry.value?.library_id))
+const fittingLibraries = computed(() => libraries.value.filter((l) => l.kind === (entry.value?.kind === 'movie' ? 'movies' : 'shows')))
+async function moveTo(libraryId: number) {
+  await update({ library_id: libraryId })
+  if (entry.value?.library_id === libraryId) toast.success(`New downloads go to ${library.value?.name}. Files already there stay.`)
+}
 const libraryProfile = computed(() => profiles.value.find((p) => p.id === library.value?.quality_profile_id))
 const qualityLabel = (q: string | null | undefined) => (q && q !== 'unknown' ? (ladder.value.find((l) => l.id === q)?.label ?? q) : '')
 const seasons = computed(() => {
@@ -84,9 +89,14 @@ function toggleReleases(key: string) {
               <template v-else>{{ WANTED_STATUS[entry.status].label }}</template>
               <template v-if="qualityLabel(entry.quality)"> · {{ qualityLabel(entry.quality) }}</template>
             </p>
-            <p v-if="library" class="mt-1 text-sm text-muted-foreground">In {{ library.name }}</p>
           </div>
           <div class="flex flex-wrap gap-x-8 gap-y-4">
+            <div class="flex flex-col gap-2">
+              <Label for="wanted-library">Library</Label>
+              <select id="wanted-library" :value="entry.library_id" class="h-10 rounded-md border bg-transparent px-3 text-base md:text-sm" @change="moveTo(Number(($event.target as HTMLSelectElement).value))">
+                <option v-for="l in fittingLibraries" :key="l.id" :value="l.id">{{ l.name }}</option>
+              </select>
+            </div>
             <div class="flex flex-col gap-2">
               <Label for="wanted-monitor">{{ entry.kind === 'show' ? 'Episodes to get' : 'Get it' }}</Label>
               <select id="wanted-monitor" :value="entry.monitor" class="h-10 rounded-md border bg-transparent px-3 text-base md:text-sm" @change="update({ monitor: ($event.target as HTMLSelectElement).value })">
