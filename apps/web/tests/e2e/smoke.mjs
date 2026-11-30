@@ -168,7 +168,7 @@ const continueList = await page.evaluate(async () => (await fetch('/api/v1/me/co
 if (!continueList.length) throw new Error('progress was not saved to continue watching')
 
 step('MKV with Dolby Digital 5.1 plays with sound, seeks and shows subtitles')
-await page.getByRole('link', { name: 'Server', exact: true }).click()
+await page.getByRole('link', { name: 'Servers', exact: true }).click()
 await page.waitForURL('**/server/*/libraries')
 await page.getByRole('link', { name: 'Browse Movies' }).click()
 await page.getByRole('link', { name: /Night Sky/ }).first().click()

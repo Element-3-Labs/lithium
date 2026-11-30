@@ -1,4 +1,4 @@
-// Library sorting and filters: sort, order, Unwatched, Genre; the view survives a reload and Back.
+// Library sorting and filters (sort, order, Unwatched, Genre; the view survives a reload and Back) and infinite scroll.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/library.mjs
 // The server has "TV Shows" (Breaking Bad 2008, Severance 2022, The Bear 2022; A–Z ignores "The") and "Movies", and an `alex` owner account.
 import { mkdirSync } from 'node:fs'
@@ -33,6 +33,7 @@ async function run(name) {
   step('TV Shows by release year: newest first, then flipped')
   await page.getByRole('link', { name: /^TV Shows/ }).first().click()
   await page.getByRole('combobox', { name: 'Sort by' }).waitFor()
+  const tvShows = page.url()
   // A–Z ignores "The": The Bear, Breaking Bad, Severance.
   await waitFirst('The Bear')
   await choose('Sort by', 'Release year')
@@ -80,6 +81,18 @@ async function run(name) {
   await page.waitForFunction((t) => ![...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].some((p) => p.textContent === t), watched.title)
   await page.getByRole('button', { name: 'Unwatched' }).click()
   await page.waitForFunction((t) => [...document.querySelectorAll('main a[href^="/title/"] p.font-medium')].some((p) => p.textContent === t), watched.title)
+
+  step('infinite scroll: one title per page, the grid fills itself in the chosen order')
+  await page.route(/\/api\/v1\/libraries\/\d+\/items/, (route) => {
+    const url = new URL(route.request().url())
+    url.searchParams.set('limit', '1')
+    return route.continue({ url: url.toString() })
+  })
+  await page.goto(tvShows.split('?')[0] + '?sort=year&order=asc')
+  await page.getByText('All 3 titles shown').waitFor()
+  const order = await titles()
+  if (order.join() !== 'Breaking Bad,The Bear,Severance') throw new Error(`pages out of order: ${order}`)
+  await page.unroute(/\/api\/v1\/libraries\/\d+\/items/)
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] library test passed`)

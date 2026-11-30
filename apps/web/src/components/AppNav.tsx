@@ -40,7 +40,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/', label: 'Home', icon: Home },
     { to: '/search', label: 'Search', icon: Search },
   ]
-  const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Server', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]
+  const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]
   const renderLink = (link: (typeof bottomLinks)[number]) => (
     <div key={link.to} className="flex flex-col gap-1">
       <Link to={link.to} className={cn(item, active(link.to) && current)} aria-current={pathname === link.to ? 'page' : undefined} onClick={onNavigate}>

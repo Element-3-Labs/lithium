@@ -51,7 +51,13 @@ export default function Page() {
     return () => clearTimeout(timer)
   }, [query])
 
+  /** Bumped by every fresh load, so a page that arrives for an older view or search is dropped. */
+  const generation = useRef(0)
+  /** More than one page was loaded: the end of the grid then says every title is shown. */
+  const [paged, setPaged] = useState(false)
+
   async function load(append = false) {
+    const mine = append ? generation.current : ++generation.current
     setLoading(true)
     try {
       const page = await unwrap(
@@ -59,12 +65,26 @@ export default function Page() {
           params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: append ? items.length : 0, ...viewQuery(view) } },
         }),
       )
+      if (mine !== generation.current) return
       setItems((current) => (append ? [...current, ...page.items] : page.items))
       setTotal(page.total)
+      setPaged(append)
     } finally {
-      setLoading(false)
+      if (mine === generation.current) setLoading(false)
     }
   }
+
+  // Infinite scroll: the next page loads as the end of the grid comes near (scrolling, or a
+  // D-pad moving focus down there), one page at a time.
+  const end = useRef<HTMLDivElement>(null)
+  const more = items.length < total
+  useEffect(() => {
+    const marker = end.current
+    if (!marker || !more || loading) return
+    const observer = new IntersectionObserver((entries) => entries[0]?.isIntersecting && void load(true), { rootMargin: '800px 0px' })
+    observer.observe(marker)
+    return () => observer.disconnect()
+  }, [more, loading, items.length])
 
   async function open() {
     setNotFound(false)
@@ -177,7 +197,7 @@ export default function Page() {
         {items.map((item) => (
           <PosterTile key={item.id} item={item} server={server} onFeature={feature} />
         ))}
-        {loading && !items.length && Array.from({ length: 12 }, (_, n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)}
+        {loading && Array.from({ length: items.length ? 6 : 12 }, (_, n) => <Skeleton key={`loading-${n}`} className="aspect-[2/3] rounded-lg" />)}
       </div>
       {!loading && !items.length && (
         <div className="flex flex-col items-start gap-4">
@@ -191,11 +211,8 @@ export default function Page() {
           )}
         </div>
       )}
-      {items.length < total && (
-        <Button variant="outline" size="lg" className="self-center" disabled={loading} onClick={() => void load(true)}>
-          Show more
-        </Button>
-      )}
+      <div ref={end} aria-hidden="true" />
+      {paged && !more && <p className="self-center text-sm text-muted-foreground">All {total.toLocaleString('en-US')} titles shown</p>}
     </div>
   )
 }
