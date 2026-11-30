@@ -59,11 +59,6 @@ async function save() {
           <legend class="mb-2 text-sm font-medium">Naming, in libraries that rename downloads</legend>
           <TemplateField id="movie-template" v-model="form.movie_template" label="Movies" kind="movie" />
           <TemplateField id="episode-template" v-model="form.episode_template" label="Episodes" kind="show" />
-          <p class="text-sm text-muted-foreground">
-            A / makes a folder inside the library: <span class="font-mono">{show}/{season}/E{episode} {episode_title}</span>. Without /, files go in Lithium’s usual folders.
-            Text in <span class="font-mono">[ ]</span> is left out when its values are missing, as in <span class="font-mono">{title}[ ({year})]</span>; <span class="font-mono">{season:1}</span> drops the leading zero.
-            Each library can use its own naming. Clear a field to go back to the default.
-          </p>
         </fieldset>
         <div class="flex flex-col gap-2">
           <Label for="downloads-interface">Only download through this network interface</Label>

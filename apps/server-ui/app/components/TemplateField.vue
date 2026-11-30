@@ -14,6 +14,24 @@ const tokens = computed(() =>
     : ['show', 'season', 'episode', 'episode_title', 'year', 'quality', 'resolution', 'episodes', 'tvdb', 'imdb'],
 )
 
+/** What each token gives, for the sample movie (Dune) or episode (Breaking Bad S01E02). */
+const examples: Record<string, string> = {
+  title: 'Dune',
+  show: 'Breaking Bad',
+  year: props.kind === 'movie' ? '2021' : '2008',
+  edition: 'Extended, Director’s Cut… (empty if none)',
+  quality: props.kind === 'movie' ? 'Blu-ray 2160p' : 'HDTV 720p',
+  resolution: props.kind === 'movie' ? '2160p' : '720p',
+  source: 'Blu-ray, WEB-DL, HDTV…',
+  season: '01 · {season:1} gives 1',
+  episode: '02 · {episode:1} gives 2',
+  episodes: '02, or 02-03 for a double episode',
+  episode_title: 'Cat’s in the Bag',
+  tmdb: '438631',
+  imdb: props.kind === 'movie' ? 'tt1160419' : 'tt0903747',
+  tvdb: '81189',
+}
+
 function insert(text: string) {
   const input = wrapper.value?.querySelector('input')
   const value = template.value
@@ -59,16 +77,33 @@ onBeforeUnmount(() => clearTimeout(timer))
     <Label :for="id">{{ label }}</Label>
     <Input :id="id" v-model="template" spellcheck="false" :placeholder="placeholder" class="h-11 font-mono text-sm" />
     <div class="flex flex-wrap gap-1.5" role="group" :aria-label="`Insert into ${label}`">
-      <button
-        v-for="token in tokens"
-        :key="token"
-        type="button"
-        class="rounded-full border px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
-        @click="insert(`{${token}}`)"
-      >
-        {{ token }}
-      </button>
-      <button type="button" class="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground" @click="insert('/')">/ folder</button>
+      <span v-for="token in tokens" :key="token" class="group relative">
+        <button
+          type="button"
+          class="rounded-full border px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
+          :aria-describedby="`${id}-${token}-example`"
+          @click="insert(`{${token}}`)"
+        >
+          {{ token }}
+        </button>
+        <span
+          :id="`${id}-${token}-example`"
+          role="tooltip"
+          class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-max max-w-64 -translate-x-1/2 rounded-md border bg-surface-raised px-3 py-1.5 text-xs text-foreground shadow-lg group-hover:block group-focus-within:block"
+        >
+          e.g. {{ examples[token] }}
+        </span>
+      </span>
+      <span class="group relative">
+        <button type="button" class="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground" :aria-describedby="`${id}-folder-example`" @click="insert('/')">/ folder</button>
+        <span
+          :id="`${id}-folder-example`"
+          role="tooltip"
+          class="pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-max max-w-64 -translate-x-1/2 rounded-md border bg-surface-raised px-3 py-1.5 text-xs text-foreground shadow-lg group-hover:block group-focus-within:block"
+        >
+          Starts a folder: {{ kind === 'movie' ? '{title}/{title} → Dune/Dune' : '{show}/{season} → Breaking Bad/01' }}
+        </span>
+      </span>
     </div>
     <p v-if="preview.error" class="text-sm text-danger" role="alert">{{ preview.error }}</p>
     <template v-else-if="preview.path">

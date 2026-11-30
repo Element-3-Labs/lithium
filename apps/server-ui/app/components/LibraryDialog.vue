@@ -130,7 +130,7 @@ async function save() {
           </div>
           <label class="flex cursor-pointer items-start gap-3">
             <input v-model="renameImports" type="checkbox" class="mt-1 size-4 accent-[var(--primary)]" />
-            <span>Rename downloaded files<span class="block text-sm text-muted-foreground">Gives new downloads clean names and folders, like “Breaking Bad/Season 01/Breaking Bad - S01E02 - Cat’s in the Bag”. Files already here keep their names.</span></span>
+            <span>Rename downloaded files<span class="block text-sm text-muted-foreground">Gives new downloads clean names and folders, like “Breaking Bad/01/E02 Cat’s in the Bag”. Files already here keep their names.</span></span>
           </label>
           <div v-if="renameImports" class="ml-7 flex flex-col gap-3">
             <label class="flex cursor-pointer items-center gap-3 text-sm">

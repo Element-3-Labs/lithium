@@ -375,6 +375,13 @@ mod tests {
     fn templates_fill_and_tidy() {
         assert_eq!(
             render(super::super::torrents::DEFAULT_EPISODE_TEMPLATE, &episode()),
+            ["Breaking Bad", "01", "E02 Cat's in the Bag"]
+        );
+        assert_eq!(
+            render(
+                "{show} - S{season}E{episode} - {episode_title} - {quality}",
+                &episode()
+            ),
             ["Breaking Bad - S01E02 - Cat's in the Bag - HDTV 720p"]
         );
         let untitled = Naming {

@@ -27,8 +27,7 @@ pub const SETTING_SEED_MINUTES: &str = "seed_minutes";
 pub const SETTING_MOVIE_TEMPLATE: &str = "import_movie_template";
 pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
 pub const DEFAULT_MOVIE_TEMPLATE: &str = "{title} ({year}) - {quality}";
-pub const DEFAULT_EPISODE_TEMPLATE: &str =
-    "{show} - S{season}E{episode} - {episode_title} - {quality}";
+pub const DEFAULT_EPISODE_TEMPLATE: &str = "{show}/{season}/E{episode} {episode_title}";
 
 /// Network behaviour; tests turn everything off and point at a local peer.
 #[derive(Debug, Clone)]
