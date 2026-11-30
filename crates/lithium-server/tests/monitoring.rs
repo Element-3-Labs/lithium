@@ -885,6 +885,105 @@ async fn packs_import_targeted_episodes_without_overwriting() {
 }
 
 #[tokio::test]
+async fn templates_with_folders_lay_out_imports() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    // The owner's own layout differs: the template decides where new episodes go, reusing
+    // folders that differ only in case.
+    let old = f.folder("shows").join("breaking bad").join("S01");
+    std::fs::create_dir_all(&old).unwrap();
+    let settings =
+        json!({ "episode_template": "{show}/season {season}/{episode} - {episode_title}" });
+    let (status, saved) = f
+        .send(Method::PUT, "/api/v1/settings/downloads", Some(settings))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/libraries/{}", f.shows),
+            Some(json!({ "rename_imports": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01E02.720p",
+            Some(1),
+            &[("Breaking.Bad.S01E02.720p.HDTV.mkv", "two")],
+        )
+        .await;
+    sqlx::query("UPDATE downloads SET episodes = '[2]' WHERE id = ?")
+        .bind(id)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let imported = f
+        .folder("shows")
+        .join("breaking bad")
+        .join("season 01")
+        .join("02 - Cat's in the Bag.mkv");
+    assert_eq!(std::fs::read_to_string(&imported).unwrap(), "two");
+    assert_eq!(std::fs::read_dir(&old).unwrap().count(), 0);
+
+    // Unsafe templates are refused, and a bad field saves nothing.
+    let (status, _) = f
+        .send(
+            Method::PUT,
+            "/api/v1/settings/downloads",
+            Some(json!({ "movie_template": "../{title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = f
+        .send(
+            Method::PUT,
+            "/api/v1/settings/downloads",
+            Some(json!({ "episode_template": "{show}", "folder": "relative" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, settings) = f
+        .send(Method::GET, "/api/v1/settings/downloads", None)
+        .await;
+    assert_eq!(
+        settings["episode_template"],
+        "{show}/season {season}/{episode} - {episode_title}"
+    );
+
+    let preview = json!({ "movie_template": "{title} ({year})/{title}", "episode_template": "{show}/Season {season}/{show} S{season}E{episode}" });
+    let (status, shown) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(preview),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert_eq!(shown["movie"], "Dune (2021)/Dune.mkv");
+    assert_eq!(
+        shown["episode"],
+        "Breaking Bad/Season 01/Breaking Bad S01E02.mkv"
+    );
+    let (status, problem) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(json!({ "episode_template": "{show}//x" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+}
+
+#[tokio::test]
 async fn failed_imports_report_and_retry() {
     let f = fixture(true).await;
     let (_, movie) = f

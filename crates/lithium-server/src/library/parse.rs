@@ -29,6 +29,9 @@ static EPISODE_NXN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?:^|[^0-9])(\d{1,2})x(\d{2,3})(?:[^0-9]|$)").unwrap());
 static SEASON_FOLDER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"(?i)^(?:season[ ._-]*\d+|s\d{1,2}|specials)$").unwrap());
+/// "02 - Title", "E02", "Episode 2": an episode number leading a file name inside a season folder.
+static EPISODE_LEADING: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?i)^(?:e|ep|episode)?[ ._-]*(\d{1,3})(?:$|[ ._-])").unwrap());
 static TRACK_FILE: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"^(\d{1,3})[ ._-]*(?:-[ ._-]*)?(.+)$").unwrap());
 
@@ -103,29 +106,40 @@ pub fn is_season_folder(name: &str) -> bool {
 /// `None` when the file has no episode marker or no show name can be found.
 pub fn parse_episode(rel: &Path) -> Option<Episode> {
     let name = clean(stem(rel));
-    let caps = EPISODE_SXE
-        .captures(&name)
-        .or_else(|| EPISODE_NXN.captures(&name))?;
-    let start = caps.get(0)?.start();
-    let season: i64 = caps[1].parse().ok()?;
-    let episode: i64 = caps[2].parse().ok()?;
-
     let folders = parent_names(rel);
-    let in_season_folder = folders.first().is_some_and(|f| SEASON_FOLDER.is_match(f));
-    let season = if folders
-        .first()
-        .is_some_and(|f| f.eq_ignore_ascii_case("specials"))
+    let season_folder = folders.first().filter(|f| SEASON_FOLDER.is_match(f));
+    let specials = season_folder.is_some_and(|f| f.eq_ignore_ascii_case("specials"));
+    let (start, season, episode) = match EPISODE_SXE
+        .captures(&name)
+        .or_else(|| EPISODE_NXN.captures(&name))
     {
-        0
-    } else {
-        season
+        Some(caps) => (
+            caps.get(0)?.start(),
+            caps[1].parse().ok()?,
+            caps[2].parse().ok()?,
+        ),
+        // Only a number inside a season folder: "Show/Season 01/02 - Title.mkv".
+        None => {
+            let folder = season_folder?;
+            let caps = EPISODE_LEADING.captures(&name)?;
+            let season = if specials {
+                0
+            } else {
+                folder
+                    .trim_start_matches(|c: char| !c.is_ascii_digit())
+                    .parse()
+                    .ok()?
+            };
+            (0, season, caps[1].parse().ok()?)
+        }
     };
+    let season = if specials { 0 } else { season };
 
     let from_name = trim_title(&name[..start]);
     let show = if !from_name.is_empty() {
         from_name
     } else {
-        let folder = if in_season_folder {
+        let folder = if season_folder.is_some() {
             folders.get(1)
         } else {
             folders.first()
@@ -343,6 +357,15 @@ mod tests {
             ("Firefly/S01/S01E04.mkv", ep("Firefly", 1, 4)),
             ("Loose/S01E04.mkv", ep("Loose", 1, 4)),
             ("No Marker/Season 1/Pilot.mkv", None),
+            (
+                "Breaking Bad/season 01/02 - Cat's in the Bag.mkv",
+                ep("Breaking Bad", 1, 2),
+            ),
+            ("Firefly/S01/E04.mkv", ep("Firefly", 1, 4)),
+            ("Firefly/Season 1/Episode 5.mkv", ep("Firefly", 1, 5)),
+            ("Doctor Who/Specials/03.mkv", ep("Doctor Who", 0, 3)),
+            ("Loose/02 - Title.mkv", None),
+            ("Show/Season 1/1917.mkv", None),
             ("S01E04.mkv", None),
         ];
         for (path, expected) in cases {

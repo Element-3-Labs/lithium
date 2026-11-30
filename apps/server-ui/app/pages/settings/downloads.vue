@@ -7,10 +7,41 @@ const api = useApi()
 const advanced = useAdvanced()
 const form = reactive({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, movie_template: '', episode_template: '' })
 const error = ref('')
+const picking = ref(false)
+const preview = reactive({ movie: '', episode: '', movieError: '', episodeError: '' })
+
+function chooseFolder(path: string) {
+  form.folder = path
+  picking.value = false
+}
+
+/** Shows where each template puts files, 300 ms after typing stops. */
+let previewTimer: ReturnType<typeof setTimeout> | undefined
+async function refreshPreview(kind: 'movie' | 'episode') {
+  const template = kind === 'movie' ? form.movie_template : form.episode_template
+  const key = `${kind}_template` as const
+  try {
+    const shown = await unwrap(api.POST('/api/v1/settings/downloads/preview', { body: { [key]: template } }))
+    preview[kind] = shown[kind] ?? ''
+    preview[`${kind}Error`] = ''
+  } catch (e) {
+    preview[kind] = ''
+    preview[`${kind}Error`] = (e as Error).message
+  }
+}
+watch(
+  () => [form.movie_template, form.episode_template],
+  () => {
+    clearTimeout(previewTimer)
+    previewTimer = setTimeout(() => Promise.all([refreshPreview('movie'), refreshPreview('episode')]), 300)
+  },
+)
+onBeforeUnmount(() => clearTimeout(previewTimer))
 
 onMounted(async () => {
   const s: Schemas['DownloadSettings'] = await unwrap(api.GET('/api/v1/settings/downloads'))
   Object.assign(form, { ...s, interface: s.interface ?? '' })
+  await Promise.all([refreshPreview('movie'), refreshPreview('episode')])
 })
 
 async function save() {
@@ -29,8 +60,12 @@ async function save() {
     <form class="flex flex-col gap-6" @submit.prevent="save">
       <div class="flex flex-col gap-2">
         <Label for="downloads-folder">Downloads folder</Label>
-        <Input id="downloads-folder" v-model="form.folder" required spellcheck="false" class="h-11 font-mono text-sm" />
-        <p class="text-sm text-muted-foreground">A full path on the server. Finished downloads are imported into your libraries from here.</p>
+        <div class="flex gap-2">
+          <Input id="downloads-folder" v-model="form.folder" required spellcheck="false" class="h-11 min-w-0 flex-1 font-mono text-sm" />
+          <Button type="button" variant="outline" class="h-11" :aria-expanded="picking" @click="picking = !picking">{{ picking ? 'Close' : 'Browse…' }}</Button>
+        </div>
+        <FolderPicker v-if="picking" :start="form.folder" @choose="chooseFolder" />
+        <p class="text-sm text-muted-foreground">A folder on the server. Finished downloads are imported into your libraries from here.</p>
       </div>
       <fieldset class="flex flex-col gap-3">
         <legend class="mb-2 text-sm font-medium">Keep sharing after a download finishes</legend>
@@ -50,13 +85,18 @@ async function save() {
           <div class="flex flex-col gap-2">
             <Label for="movie-template">Movies</Label>
             <Input id="movie-template" v-model="form.movie_template" spellcheck="false" class="h-11 font-mono text-sm" />
+            <p v-if="preview.movieError" class="text-sm text-danger" role="alert">{{ preview.movieError }}</p>
+            <p v-else-if="preview.movie" class="truncate font-mono text-sm text-muted-foreground" :title="preview.movie">→ {{ preview.movie }}</p>
             <p class="text-sm text-muted-foreground">{title} {year} {quality}</p>
           </div>
           <div class="flex flex-col gap-2">
             <Label for="episode-template">Episodes</Label>
             <Input id="episode-template" v-model="form.episode_template" spellcheck="false" class="h-11 font-mono text-sm" />
-            <p class="text-sm text-muted-foreground">{show} {season} {episode} {episode_title} {quality}. Clear a field to go back to the default.</p>
+            <p v-if="preview.episodeError" class="text-sm text-danger" role="alert">{{ preview.episodeError }}</p>
+            <p v-else-if="preview.episode" class="truncate font-mono text-sm text-muted-foreground" :title="preview.episode">→ {{ preview.episode }}</p>
+            <p class="text-sm text-muted-foreground">{show} {season} {episode} {episode_title} {quality}</p>
           </div>
+          <p class="text-sm text-muted-foreground">Use / for folders, inside the library folder: <span class="font-mono">{show}/Season {season}/{episode} - {episode_title}</span>. Without /, files go in Lithium’s usual folders. Clear a field to go back to the default.</p>
         </fieldset>
         <div class="flex flex-col gap-2">
           <Label for="downloads-interface">Only download through this network interface</Label>

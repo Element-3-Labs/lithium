@@ -1186,6 +1186,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/downloads/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Shows where the movie and episode templates put files, for a sample movie and episode. */
+        post: operations["preview_import_templates"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/metadata": {
         parameters: {
             query?: never;
@@ -2501,6 +2518,15 @@ export interface components {
             season?: number | null;
             status: components["schemas"]["WantedStatus"];
             title?: string | null;
+        };
+        /** @description Paths the templates give for a sample movie and episode. */
+        TemplatePreview: {
+            episode?: string | null;
+            movie?: string | null;
+        };
+        TemplatePreviewInput: {
+            episode_template?: string | null;
+            movie_template?: string | null;
         };
         TestResult: {
             caps: components["schemas"]["Caps"];
@@ -5942,6 +5968,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DownloadSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_import_templates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TemplatePreviewInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TemplatePreview"];
                 };
             };
             400: {

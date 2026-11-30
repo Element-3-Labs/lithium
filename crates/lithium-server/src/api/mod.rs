@@ -175,6 +175,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(downloads::pause))
         .routes(routes!(downloads::resume))
         .routes(routes!(downloads::get_settings, downloads::update_settings))
+        .routes(routes!(downloads::preview_templates))
         .routes(routes!(quality_profiles::qualities))
         .routes(routes!(quality_profiles::list, quality_profiles::create))
         .routes(routes!(quality_profiles::update, quality_profiles::delete))

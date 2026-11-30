@@ -3,6 +3,7 @@ import type { Schemas } from '@lithium/api-client'
 import { ChevronRight, CornerLeftUp, Folder } from '@lucide/vue'
 
 /** Browses server folders; emits the chosen folder path. Any folder can be chosen without opening it. */
+const props = defineProps<{ start?: string }>()
 const emit = defineEmits<{ choose: [path: string] }>()
 const api = useApi()
 const advanced = useAdvanced()
@@ -30,7 +31,11 @@ async function open(path?: string) {
     loading.value = false
   }
 }
-onMounted(() => open())
+onMounted(async () => {
+  await open(props.start || undefined)
+  // The starting folder may not exist yet (it's created on save): start from home instead.
+  if (props.start && !listing.value) await open()
+})
 </script>
 
 <template>

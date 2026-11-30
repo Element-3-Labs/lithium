@@ -15,6 +15,7 @@ Two gaps in Settings → Downloads:
   Without `/`, behaviour is unchanged: the file goes into Lithium's usual folder (`Title (Year)/` or `Show/Season NN/`).
 - **Template validation:** no leading `/`, no `\`, no `.` or `..` parts, no empty parts, at most 5 parts, at most 200 characters.
 - **Live preview.** `POST /api/v1/settings/downloads/preview` fills both templates with a sample movie and episode. The settings page shows the resulting paths as the owner types.
+- **Episode numbers in season folders.** The scanner reads `Show/Season 01/02 - Title.mkv`: inside a season folder, a leading number is the episode. Without this, a template like `{show}/season {season}/{episode} - {episode_title}` would import files the scan can't recognise. When a template's folder differs from an existing folder only in case, the existing folder is reused.
 - **Saving is all-or-nothing.** The settings PUT validates every field before saving any of them. Today, a bad folder still saves the templates.
 
 Non-goals:
@@ -27,6 +28,7 @@ Non-goals:
 
 ### Modified Capabilities
 - `media-import`: templates may contain folders.
+- `library-scanning`: episode numbers inside season folders.
 - `downloads`: the downloads folder is chosen with the folder browser; settings are validated before saving.
 
 ## Impact

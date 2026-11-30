@@ -158,26 +158,39 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
 
     let mut imported_videos = Vec::new();
     for planned in &plan {
-        let dir = destination(&state.db, &wanted, planned.episode, Path::new(first_folder)).await?;
-        let stem = if library.rename_imports {
+        let (dir, stem) = if library.rename_imports {
             let template = if wanted.kind == "movie" {
                 &settings.movie_template
             } else {
                 &settings.episode_template
             };
-            let episode_title = planned
-                .episode
-                .and_then(|k| titles.get(&k))
-                .map(String::as_str);
-            Some(render(
-                template,
-                &wanted,
-                planned.episode,
-                episode_title,
-                &planned.video,
-            ))
+            let naming = Naming {
+                title: &wanted.title,
+                year: wanted.year,
+                episode: planned.episode,
+                episode_title: planned
+                    .episode
+                    .and_then(|k| titles.get(&k))
+                    .map(String::as_str),
+                quality: quality_label(&planned.video),
+            };
+            let parts = render(template, &naming);
+            let (file, folders) = parts.split_last().context("empty template")?;
+            let dir = if template.contains('/') {
+                // The template lays out the folders below the library folder.
+                let root = item_root(&state.db, &wanted, Path::new(first_folder)).await?;
+                folders
+                    .iter()
+                    .fold(root, |dir, part| existing_case(&dir, part))
+            } else {
+                destination(&state.db, &wanted, planned.episode, Path::new(first_folder)).await?
+            };
+            (dir, Some(file.clone()))
         } else {
-            None
+            (
+                destination(&state.db, &wanted, planned.episode, Path::new(first_folder)).await?,
+                None,
+            )
         };
         let video_name = file_name(&planned.video, stem.as_deref(), &planned.video);
         let video = transfer(
@@ -351,14 +364,9 @@ fn plan(
     planned
 }
 
-/// The folder the movie or show already uses in the library, else a new one under `first_folder`.
-async fn destination(
-    db: &SqlitePool,
-    wanted: &Wanted,
-    episode: Option<(i64, i64)>,
-    first_folder: &Path,
-) -> Result<PathBuf> {
-    let existing: Vec<(String, String, Option<i64>)> = if wanted.kind == "movie" {
+/// Files of the movie or show already in the library: (file path, library folder, season).
+async fn existing(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<(String, String, Option<i64>)>> {
+    Ok(if wanted.kind == "movie" {
         sqlx::query_as(
             "SELECT f.path, lf.path, NULL FROM items i JOIN media_files f ON f.item_id = i.id
              JOIN library_folders lf ON lf.id = f.folder_id
@@ -381,7 +389,39 @@ async fn destination(
         .bind(&wanted.provider_id)
         .fetch_all(db)
         .await?
-    };
+    })
+}
+
+/// `dir/name`, or the folder already in `dir` whose name differs only in case ("Season 01").
+fn existing_case(dir: &Path, name: &str) -> PathBuf {
+    let lower = name.to_lowercase();
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .find(|e| {
+            e.file_name().to_string_lossy().to_lowercase() == lower
+                && e.file_type().is_ok_and(|t| t.is_dir())
+        })
+        .map_or_else(|| dir.join(name), |e| e.path())
+}
+
+/// The library folder that already holds the movie or show, else `first_folder`.
+async fn item_root(db: &SqlitePool, wanted: &Wanted, first_folder: &Path) -> Result<PathBuf> {
+    Ok(existing(db, wanted).await?.into_iter().next().map_or_else(
+        || first_folder.to_path_buf(),
+        |(_, root, _)| PathBuf::from(root),
+    ))
+}
+
+/// The folder the movie or show already uses in the library, else a new one under `first_folder`.
+async fn destination(
+    db: &SqlitePool,
+    wanted: &Wanted,
+    episode: Option<(i64, i64)>,
+    first_folder: &Path,
+) -> Result<PathBuf> {
+    let existing = existing(db, wanted).await?;
     let season = episode.map(|(s, _)| s);
     // An episode of the same season already in the library: its folder.
     if let Some((path, _, _)) = existing
@@ -414,45 +454,90 @@ async fn destination(
     })
 }
 
-/// Fills a template: {title} {year} {quality} (movies); {show} {season} {episode} {episode_title} {quality}.
-fn render(
-    template: &str,
-    wanted: &Wanted,
-    episode: Option<(i64, i64)>,
-    episode_title: Option<&str>,
-    source: &Path,
-) -> String {
+/// What a template's variables are filled with.
+pub struct Naming<'a> {
+    pub title: &'a str,
+    pub year: Option<i64>,
+    pub episode: Option<(i64, i64)>,
+    pub episode_title: Option<&'a str>,
+    /// "Bluray 1080p", or empty when unknown.
+    pub quality: String,
+}
+
+/// The `{quality}` of a downloaded file, from its name.
+fn quality_label(source: &Path) -> String {
     let quality = quality::of(&release::parse(parse::stem(source)));
-    let quality = if quality == "unknown" {
+    if quality == "unknown" {
         String::new()
     } else {
         quality::label(quality)
-    };
-    let (season, number) = episode.map_or((String::new(), String::new()), |(s, e)| {
-        (format!("{s:02}"), format!("{e:02}"))
-    });
-    let filled = template
-        .replace("{title}", &wanted.title)
-        .replace("{show}", &wanted.title)
+    }
+}
+
+/// Checks a template before it's saved: a relative path of at most 5 parts, without `\`, `.` or `..`.
+pub fn check_template(template: &str) -> Result<(), String> {
+    if template.len() > 200 {
+        return Err("a template is at most 200 characters".into());
+    }
+    if template.contains('\\') {
+        return Err("use / to separate folders, not \\".into());
+    }
+    if template.starts_with('/') {
+        return Err("a template is a path inside the library: don't start it with /".into());
+    }
+    let parts: Vec<&str> = template.split('/').collect();
+    if parts.len() > 5 {
+        return Err("a template has at most 4 folders".into());
+    }
+    if parts.iter().any(|p| matches!(p.trim(), "" | "." | "..")) {
+        return Err("every folder in a template needs a name (no empty, . or .. parts)".into());
+    }
+    Ok(())
+}
+
+/// Fills a template into path parts: its folders, then the file name (without extension).
+/// {title} {year} {quality} (movies); {show} {season} {episode} {episode_title} {quality} (episodes).
+/// A folder part that fills to nothing is dropped; each part is a safe name on its own.
+pub fn render(template: &str, naming: &Naming) -> Vec<String> {
+    let parts: Vec<&str> = template.split('/').collect();
+    let last = parts.len() - 1;
+    parts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, part)| {
+            let filled = fill(part, naming);
+            (i == last || !filled.is_empty()).then(|| sanitize(&filled))
+        })
+        .collect()
+}
+
+fn fill(part: &str, naming: &Naming) -> String {
+    let (season, number) = naming
+        .episode
+        .map_or((String::new(), String::new()), |(s, e)| {
+            (format!("{s:02}"), format!("{e:02}"))
+        });
+    let filled = part
+        .replace("{title}", naming.title)
+        .replace("{show}", naming.title)
         .replace(
             "{year}",
-            &wanted.year.map(|y| y.to_string()).unwrap_or_default(),
+            &naming.year.map(|y| y.to_string()).unwrap_or_default(),
         )
-        .replace("{quality}", &quality)
+        .replace("{quality}", &naming.quality)
         .replace("{season}", &season)
-        .replace("{episode_title}", episode_title.unwrap_or_default())
+        .replace("{episode_title}", naming.episode_title.unwrap_or_default())
         .replace("{episode}", &number);
     // Empty values leave "()" or dangling " - " behind.
     let mut tidy = filled.replace("()", "");
     while tidy.contains(" -  - ") || tidy.contains("  ") {
         tidy = tidy.replace(" -  - ", " - ").replace("  ", " ");
     }
-    let tidy = tidy
-        .trim()
+    tidy.trim()
         .trim_end_matches(" -")
         .trim_end_matches('-')
-        .trim();
-    sanitize(tidy)
+        .trim()
+        .to_owned()
 }
 
 /// A safe file or folder name: no path separators, reserved or control characters; at most 180 bytes.
@@ -680,31 +765,7 @@ async fn match_item(state: &AppState, wanted: &Wanted, video: &Path) -> Result<(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
-
-    fn wanted(kind: &str, title: &str, year: Option<i64>) -> Wanted {
-        Wanted {
-            id: 1,
-            library_id: 1,
-            kind: kind.into(),
-            provider: String::new(),
-            provider_id: String::new(),
-            title: title.into(),
-            year,
-            external_ids: DbJson(BTreeMap::new()),
-            poster_url: None,
-            quality_profile_id: None,
-            monitor: "all".into(),
-            added_at: String::new(),
-            refreshed_at: None,
-            cinema_date: None,
-            digital_date: None,
-            physical_date: None,
-            profile_id: None,
-        }
-    }
 
     fn files(names: &[(&str, u64)]) -> Vec<(PathBuf, u64)> {
         names
@@ -752,26 +813,92 @@ mod tests {
         assert_eq!(plan[0].episode, Some((2, 5)));
     }
 
+    fn naming<'a>(
+        title: &'a str,
+        year: Option<i64>,
+        episode: Option<(i64, i64)>,
+        episode_title: Option<&'a str>,
+        quality: &str,
+    ) -> Naming<'a> {
+        Naming {
+            title,
+            year,
+            episode,
+            episode_title,
+            quality: quality.into(),
+        }
+    }
+
     #[test]
     fn templates_fill_and_tidy() {
-        let show = wanted("show", "Breaking Bad", Some(2008));
-        let name = render(
-            torrents::DEFAULT_EPISODE_TEMPLATE,
-            &show,
+        let quality = quality_label(Path::new("Breaking.Bad.S01E02.720p.HDTV.x264.mkv"));
+        let episode = naming(
+            "Breaking Bad",
+            Some(2008),
             Some((1, 2)),
             Some("Cat's in the Bag"),
-            Path::new("Breaking.Bad.S01E02.720p.HDTV.x264.mkv"),
+            &quality,
         );
-        assert_eq!(name, "Breaking Bad - S01E02 - Cat's in the Bag - HDTV 720p");
-        let movie = wanted("movie", "Alien: Romulus", None);
-        let name = render(
-            torrents::DEFAULT_MOVIE_TEMPLATE,
-            &movie,
-            None,
-            None,
-            Path::new("x.mkv"),
+        assert_eq!(
+            render(torrents::DEFAULT_EPISODE_TEMPLATE, &episode),
+            ["Breaking Bad - S01E02 - Cat's in the Bag - HDTV 720p"]
         );
-        assert_eq!(name, "Alien Romulus");
+        let movie = naming("Alien: Romulus", None, None, None, "");
+        assert_eq!(
+            render(torrents::DEFAULT_MOVIE_TEMPLATE, &movie),
+            ["Alien Romulus"]
+        );
+    }
+
+    #[test]
+    fn templates_make_folders() {
+        let episode = naming(
+            "Breaking Bad",
+            Some(2008),
+            Some((1, 2)),
+            Some("Cat's in the Bag"),
+            "",
+        );
+        assert_eq!(
+            render(
+                "{show}/season {season}/{episode} - {episode_title}",
+                &episode
+            ),
+            ["Breaking Bad", "season 01", "02 - Cat's in the Bag"]
+        );
+        // A folder that fills to nothing is dropped; a title can't add a folder.
+        let movie = naming("AC/DC: Live", None, None, None, "");
+        assert_eq!(
+            render("{quality}/{title} ({year})/{title}", &movie),
+            ["ACDC Live", "ACDC Live"]
+        );
+        assert_eq!(
+            render("{title}/{quality}", &movie),
+            ["ACDC Live", "Untitled"]
+        );
+    }
+
+    #[test]
+    fn unsafe_templates_are_refused() {
+        for ok in [
+            "{title}",
+            "{show}/Season {season}/{show} S{season}E{episode}",
+            "a/b/c/d/e",
+        ] {
+            assert_eq!(check_template(ok), Ok(()), "{ok}");
+        }
+        for bad in [
+            "/{title}",
+            "../{title}",
+            "{show}/./x",
+            "{show}//x",
+            "{show}/",
+            "a\\b",
+            "a/b/c/d/e/f",
+            &"x".repeat(201),
+        ] {
+            assert!(check_template(bad).is_err(), "{bad}");
+        }
     }
 
     #[test]

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
+use crate::acquire::import;
 use crate::acquire::torrents::{
     self, AddError, Download, DownloadSettings, NewDownload, Target, resolve_link,
 };
@@ -353,16 +354,41 @@ pub async fn update_settings(
     ApiJson(body): ApiJson<UpdateDownloadSettings>,
 ) -> Result<Json<DownloadSettings>, ApiError> {
     current.require_admin()?;
+    // Everything is checked first: a rejected request changes nothing.
     for template in [&body.movie_template, &body.episode_template]
         .into_iter()
         .flatten()
+        .map(|t| t.trim())
+        .filter(|t| !t.is_empty())
     {
-        if template.len() > 200 || template.contains(['/', '\\']) {
-            return Err(ApiError::BadRequest(
-                "a template is a file name: up to 200 characters, without / or \\".into(),
-            ));
-        }
+        import::check_template(template).map_err(ApiError::BadRequest)?;
     }
+    let folder = body
+        .folder
+        .as_deref()
+        .map(|f| std::path::Path::new(f.trim()));
+    if folder.is_some_and(|f| !f.is_absolute()) {
+        return Err(ApiError::BadRequest(
+            "the downloads folder must be an absolute path".into(),
+        ));
+    }
+    if body.port.is_some_and(|p| p < 1024) {
+        return Err(ApiError::BadRequest("use a port from 1024 to 65535".into()));
+    }
+    if body.seed_ratio.is_some_and(|r| !(0.0..=100.0).contains(&r)) {
+        return Err(ApiError::BadRequest("seed_ratio must be 0 to 100".into()));
+    }
+    if body.seed_minutes.is_some_and(|m| m < 0) {
+        return Err(ApiError::BadRequest(
+            "seed_minutes can't be negative".into(),
+        ));
+    }
+    if let Some(path) = folder {
+        tokio::fs::create_dir_all(path)
+            .await
+            .map_err(|e| ApiError::BadRequest(format!("cannot use {}: {e}", path.display())))?;
+    }
+
     for (key, template) in [
         (torrents::SETTING_MOVIE_TEMPLATE, &body.movie_template),
         (torrents::SETTING_EPISODE_TEMPLATE, &body.episode_template),
@@ -377,16 +403,7 @@ pub async fn update_settings(
         || body.interface.is_some()
         || body.seed_ratio.is_some()
         || body.seed_minutes.is_some();
-    if let Some(folder) = &body.folder {
-        let path = std::path::Path::new(folder.trim());
-        if !path.is_absolute() {
-            return Err(ApiError::BadRequest(
-                "the downloads folder must be an absolute path".into(),
-            ));
-        }
-        tokio::fs::create_dir_all(path)
-            .await
-            .map_err(|e| ApiError::BadRequest(format!("cannot use {folder}: {e}")))?;
+    if let Some(path) = folder {
         set_setting(
             &state.db,
             torrents::SETTING_DIR,
@@ -395,9 +412,6 @@ pub async fn update_settings(
         .await?;
     }
     if let Some(port) = body.port {
-        if port < 1024 {
-            return Err(ApiError::BadRequest("use a port from 1024 to 65535".into()));
-        }
         set_setting(&state.db, torrents::SETTING_PORT, Some(&port.to_string())).await?;
     }
     if let Some(interface) = &body.interface {
@@ -410,9 +424,6 @@ pub async fn update_settings(
         .await?;
     }
     if let Some(ratio) = body.seed_ratio {
-        if !(0.0..=100.0).contains(&ratio) {
-            return Err(ApiError::BadRequest("seed_ratio must be 0 to 100".into()));
-        }
         set_setting(
             &state.db,
             torrents::SETTING_SEED_RATIO,
@@ -421,11 +432,6 @@ pub async fn update_settings(
         .await?;
     }
     if let Some(minutes) = body.seed_minutes {
-        if minutes < 0 {
-            return Err(ApiError::BadRequest(
-                "seed_minutes can't be negative".into(),
-            ));
-        }
         set_setting(
             &state.db,
             torrents::SETTING_SEED_MINUTES,
@@ -440,4 +446,63 @@ pub async fn update_settings(
         }
     }
     Ok(Json(torrents::settings(&state.db, &state.data_dir).await?))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct TemplatePreviewInput {
+    pub movie_template: Option<String>,
+    pub episode_template: Option<String>,
+}
+
+/// Paths the templates give for a sample movie and episode.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TemplatePreview {
+    pub movie: Option<String>,
+    pub episode: Option<String>,
+}
+
+fn preview_path(template: &str, naming: &import::Naming) -> Result<String, ApiError> {
+    import::check_template(template).map_err(ApiError::BadRequest)?;
+    Ok(format!(
+        "{}.mkv",
+        import::render(template, naming).join("/")
+    ))
+}
+
+/// Shows where the movie and episode templates put files, for a sample movie and episode.
+#[utoipa::path(operation_id = "preview_import_templates", post, path = "/settings/downloads/preview", tag = "settings", request_body = TemplatePreviewInput,
+    responses((status = 200, body = TemplatePreview), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn preview_templates(
+    current: CurrentUser,
+    ApiJson(body): ApiJson<TemplatePreviewInput>,
+) -> Result<Json<TemplatePreview>, ApiError> {
+    current.require_admin()?;
+    let movie = import::Naming {
+        title: "Dune",
+        year: Some(2021),
+        episode: None,
+        episode_title: None,
+        quality: "Bluray 1080p".into(),
+    };
+    let episode = import::Naming {
+        title: "Breaking Bad",
+        year: Some(2008),
+        episode: Some((1, 2)),
+        episode_title: Some("Cat's in the Bag"),
+        quality: "HDTV 720p".into(),
+    };
+    let pick = |t: &Option<String>| {
+        t.as_deref()
+            .map(str::trim)
+            .filter(|t| !t.is_empty())
+            .map(str::to_owned)
+    };
+    Ok(Json(TemplatePreview {
+        movie: pick(&body.movie_template)
+            .map(|t| preview_path(&t, &movie))
+            .transpose()?,
+        episode: pick(&body.episode_template)
+            .map(|t| preview_path(&t, &episode))
+            .transpose()?,
+    }))
 }
