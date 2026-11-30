@@ -21,6 +21,11 @@ const ageLimits = [
   { value: 12, label: 'Kids (up to 12)' },
   { value: 16, label: 'Teens (up to 16)' },
 ]
+const requestChoices = [
+  { value: 'none', label: 'Not allowed' },
+  { value: 'allowed', label: 'Allowed' },
+  { value: 'auto', label: 'Auto accept' },
+] as const
 const pill =
   'cursor-pointer rounded-full border px-4 py-2 text-sm has-[:checked]:border-primary has-[:checked]:bg-surface-raised has-[:focus-visible]:outline-3 has-[:focus-visible]:outline-ring'
 
@@ -34,6 +39,7 @@ function initial(u: User | undefined) {
     role: (u?.role === 'admin' ? 'admin' : 'user') as 'user' | 'admin',
     library_ids: u ? [] : libraryStore.list.get().map((l) => l.id),
     max_age: (u?.max_age ?? null) as number | null,
+    requests: (u?.requests ?? 'allowed') as User['requests'],
   }
 }
 
@@ -104,17 +110,18 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               email: isRemote ? undefined : form.email,
               pin: form.pin || undefined,
               max_age: kids,
+              requests: watches ? form.requests : undefined,
             },
           }),
         )
       } else {
         const body = { display_name: form.display_name, username: form.username, password: form.password, role: form.role }
         id = (await unwrap(client.POST('/api/v1/users', { body }))).id
-        if (form.email || form.pin || kids != null) {
+        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed')) {
           await unwrap(
             client.PATCH('/api/v1/users/{id}', {
               params: { path: { id } },
-              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids },
+              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined },
             }),
           )
         }
@@ -243,6 +250,28 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               </div>
               <p className="text-sm text-muted-foreground">
                 Kids only see movies and shows rated for their age, and appear on shared screens without a PIN. Unrated movies and shows stay hidden from them.
+              </p>
+            </fieldset>
+          )}
+          {watches && (
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">Requests</legend>
+              <div className="flex flex-wrap gap-2">
+                {requestChoices.map((choice) => (
+                  <label key={choice.value} className={pill}>
+                    <input type="radio" value={choice.value} checked={form.requests === choice.value} onChange={() => set({ requests: choice.value })} className="sr-only" />
+                    {choice.label}
+                  </label>
+                ))}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {
+                  {
+                    none: 'They can’t ask for movies, shows or music.',
+                    allowed: 'They can ask for movies, shows and music. You accept or refuse each request.',
+                    auto: 'What they ask for is added to Wanted right away and downloaded.',
+                  }[form.requests]
+                }
               </p>
             </fieldset>
           )}

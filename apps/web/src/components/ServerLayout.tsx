@@ -1,15 +1,18 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
+import { unwrap } from '@lithium/core'
 import { useLocation } from 'react-router'
 import AdvancedToggle from '@/components/AdvancedToggle'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
-import { useAllServers } from '@/lib/servers'
+import { useEvents } from '@/lib/events'
+import { api, useAllServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
 const SECTIONS = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
   { path: '/matches', label: 'Matches' },
+  { path: '/requests', label: 'Requests' },
   { path: '/wanted', label: 'Wanted' },
   { path: '/calendar', label: 'Calendar' },
   { path: '/downloads', label: 'Downloads' },
@@ -27,6 +30,7 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
   const key = useServerKey()
   const name = useAllServers().find((s) => s.key === key)?.name
   const { pathname } = useLocation()
+  const pending = usePendingRequests(key)
 
   return (
     <div className="flex flex-col gap-10">
@@ -50,6 +54,12 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
                 aria-current={here ? 'page' : undefined}
               >
                 {s.label}
+                {s.path === '/requests' && pending > 0 && (
+                  <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
+                    {pending}
+                    <span className="sr-only"> waiting</span>
+                  </span>
+                )}
               </Link>
             )
           })}
@@ -58,4 +68,18 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
       {children}
     </div>
   )
+}
+
+/** Requests waiting for an answer on the server, kept current by its events. */
+function usePendingRequests(key: string) {
+  const [count, setCount] = useState(0)
+  const load = () =>
+    void unwrap(api(key).GET('/api/v1/requests', { params: { query: { scope: 'all', status: 'pending' } } }))
+      .then((list) => setCount(list.length))
+      .catch(() => setCount(0))
+  useEffect(load, [key])
+  useEvents((event) => {
+    if (event.server === key && event.type === 'request.changed') load()
+  })
+  return count
 }

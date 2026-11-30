@@ -6,6 +6,7 @@ import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
 const ROWS = [
+  { key: 'available', label: 'Now available', help: 'What you asked for that has arrived.' },
   { key: 'next', label: 'New episodes for you', help: 'The next episode of shows you’re watching.' },
   { key: 'top', label: 'Top watched', help: 'What people watched most in the last 30 days.' },
   { key: 'recent', label: 'Recently added', help: 'The newest movies and episodes.' },

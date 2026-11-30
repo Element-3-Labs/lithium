@@ -130,7 +130,7 @@ pub struct ReleasesQuery {
     pub episode: Option<i64>,
 }
 
-fn check_kind(kind: &str) -> Result<(), ApiError> {
+pub fn check_kind(kind: &str) -> Result<(), ApiError> {
     match kind {
         "movie" | "show" | "album" => Ok(()),
         _ => Err(ApiError::BadRequest(
@@ -474,23 +474,13 @@ pub async fn ensure_entry(
     }
 }
 
-/// Adds a title to the wanted list from its provider id; it isn't searched here.
-pub async fn create_entry(
+/// A title at its provider, with a show's episodes.
+pub async fn lookup(
     state: &AppState,
     kind: &str,
     provider_id: &str,
-    library_id: i64,
-    monitor: &str,
-    quality_profile_id: Option<i64>,
-) -> Result<i64, ApiError> {
+) -> Result<(crate::metadata::Matched, Option<tvmaze::ShowMatch>), ApiError> {
     check_kind(kind)?;
-    check_monitor(kind, monitor)?;
-    check_library(state, library_id, kind).await?;
-    if let Some(id) = quality_profile_id {
-        crate::api::quality_profiles::find(state, id)
-            .await
-            .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
-    }
     let unknown = || ApiError::BadRequest(format!("the provider has no {kind} with this id"));
     let http = &state.metadata.http;
     let (matched, show) = if kind == "movie" {
@@ -513,6 +503,27 @@ pub async fn create_entry(
             .ok_or_else(unknown)?;
         (show.show.clone(), Some(show))
     };
+    Ok((matched, show))
+}
+
+/// Adds a title to the wanted list from its provider id; it isn't searched here.
+pub async fn create_entry(
+    state: &AppState,
+    kind: &str,
+    provider_id: &str,
+    library_id: i64,
+    monitor: &str,
+    quality_profile_id: Option<i64>,
+) -> Result<i64, ApiError> {
+    check_kind(kind)?;
+    check_monitor(kind, monitor)?;
+    check_library(state, library_id, kind).await?;
+    if let Some(id) = quality_profile_id {
+        crate::api::quality_profiles::find(state, id)
+            .await
+            .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
+    }
+    let (matched, show) = lookup(state, kind, provider_id).await?;
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, external_ids, poster_url,

@@ -9,7 +9,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::api::me::{ProfileFields, apply_profile, remote_has_no_password};
 use crate::api::session::is_unique_violation;
-use crate::auth::{self, CurrentUser, NOW, Role, USER_COLUMNS, User, UserKind};
+use crate::auth::{self, CurrentUser, NOW, RequestPermission, Role, USER_COLUMNS, User, UserKind};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -35,6 +35,8 @@ pub struct UpdateUser {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<i64>)]
     pub max_age: Option<Option<i64>>,
+    /// Whether they may ask for titles: `none`, `allowed` (an admin accepts) or `auto`.
+    pub requests: Option<RequestPermission>,
     #[serde(flatten)]
     pub profile: ProfileFields,
 }
@@ -222,13 +224,15 @@ pub async fn update(
     }
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
-                          password_hash = coalesce(?, password_hash), max_age = ?
+                          password_hash = coalesce(?, password_hash), max_age = ?,
+                          requests = coalesce(?, requests)
          WHERE id = ? RETURNING {USER_COLUMNS}"
     ))
     .bind(display_name)
     .bind(body.role)
     .bind(&hash)
     .bind(max_age)
+    .bind(body.requests)
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;

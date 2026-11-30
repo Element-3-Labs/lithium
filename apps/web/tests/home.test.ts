@@ -5,7 +5,7 @@ import { parseSections } from '../src/lib/homeSections'
 
 type Item = Schemas['Item']
 const item = (id: number, tmdb?: string, kind: Item['kind'] = 'movie') => ({ id, kind, title: `T${id}`, external_ids: tmdb ? { tmdb } : {} }) as unknown as Item
-const empty = { top: [], recent: [], next: [], rediscover: [] }
+const empty = { available: [], top: [], recent: [], next: [], rediscover: [] }
 const home = (server: string, part: Partial<Schemas['Home']>): ServerHome => ({ server, home: { ...empty, ...part } })
 
 describe('home rows across servers', () => {
@@ -53,8 +53,8 @@ describe('home rows across servers', () => {
 
 describe('home sections on this device', () => {
   it('starts with every row on and keeps valid saved choices only', () => {
-    expect(parseSections(null)).toEqual({ top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [], perRow: 20 })
-    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ top: false, recent: true, next: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30 })
+    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [], perRow: 20 })
+    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30 })
     expect(parseSections('{"perRow":7}').perRow).toBe(20)
     expect(parseSections('not json').top).toBe(true)
   })

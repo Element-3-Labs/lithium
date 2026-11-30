@@ -36,6 +36,19 @@ pub enum Role {
     User,
 }
 
+/// Whether a person may ask for titles (Requests). Admins' requests are always added at once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum RequestPermission {
+    /// No requests.
+    None,
+    /// Requests wait for an admin.
+    Allowed,
+    /// Requests are accepted at once.
+    Auto,
+}
+
 /// `local` accounts sign in here; `remote` accounts are people whose home is another server.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
 #[serde(rename_all = "lowercase")]
@@ -91,6 +104,8 @@ pub struct User {
     pub avatar_url: Option<String>,
     /// Kids profile: highest minimum age of movies and shows shown. Null for no limit.
     pub max_age: Option<i64>,
+    /// Whether this person may ask for titles.
+    pub requests: RequestPermission,
 }
 
 /// Columns of [`User`], qualified and aliased so they work in `RETURNING` and in joins.
@@ -101,7 +116,7 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
-    users.max_age AS max_age,
+    users.max_age AS max_age, users.requests AS requests,
     (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id) AS avatar_url";
 

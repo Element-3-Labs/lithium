@@ -20,6 +20,7 @@ mod people;
 mod playback;
 mod profiles;
 pub(crate) mod quality_profiles;
+pub(crate) mod requests;
 mod search;
 mod server_settings;
 pub(crate) mod session;
@@ -58,6 +59,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "auth", description = "First-run setup, sign-in and sign-out"),
         (name = "me", description = "The signed-in user"),
         (name = "users", description = "Account management (owner and admins)"),
+        (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
         (name = "libraries", description = "Libraries, folders, access and scans"),
         (name = "items", description = "Browsing library contents, images and metadata"),
         (name = "playback", description = "Streaming, media info and per-user playback state"),
@@ -228,7 +230,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(wanted::get, wanted::update, wanted::remove))
         .routes(routes!(wanted::search_one))
         .routes(routes!(wanted::search_every))
-        .routes(routes!(wanted::releases));
+        .routes(routes!(wanted::releases))
+        .routes(routes!(requests::search))
+        .routes(routes!(requests::list, requests::create))
+        .routes(routes!(requests::remove))
+        .routes(routes!(requests::accept))
+        .routes(routes!(requests::refuse))
+        .routes(routes!(requests::seen));
     (public, private)
 }
 

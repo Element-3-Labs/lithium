@@ -1491,6 +1491,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's requests, or everyone's for admins (`scope=all`), open ones first. */
+        get: operations["list_requests"];
+        put?: never;
+        /**
+         * Asks for a title. It waits for an admin, or is accepted at once for admins, people allowed to
+         *     add directly, and titles already on the wanted list.
+         */
+        post: operations["create_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Movies, shows or albums to ask for, each saying whether it's here, coming, or already asked for. */
+        get: operations["request_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Withdraws a request: the requester's own while it waits, or any for admins. The wanted entry stays. */
+        delete: operations["delete_request"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accepts a request: the title goes on the wanted list (or joins its entry there) and is searched for. */
+        post: operations["accept_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/refuse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuses a request, with a reason for the requester. */
+        post: operations["refuse_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/requests/{id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hides an available request from the requester's "Now available" row. */
+        post: operations["request_seen"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/resolve": {
         parameters: {
             query?: never;
@@ -1919,6 +2025,20 @@ export interface components {
             password: string;
             username: string;
         };
+        AcceptRequest: {
+            /**
+             * Format: int64
+             * @description Default: the first library of the title's kind.
+             */
+            library_id?: number | null;
+            /** @description `all` (default), `future` (shows) or `none`. */
+            monitor?: string | null;
+            /**
+             * Format: int64
+             * @description Default: the library's profile.
+             */
+            quality_profile_id?: number | null;
+        };
         Activity: {
             /** @description Every day of the period, oldest first, including days without plays. */
             days: components["schemas"]["Day"][];
@@ -2005,6 +2125,12 @@ export interface components {
             /** @description e.g. "Dolby Digital 5.1". */
             name: string;
             title?: string | null;
+        };
+        /** @description A title the caller asked for that is now here. */
+        AvailableTitle: {
+            item: components["schemas"]["Item"];
+            /** Format: int64 */
+            request_id: number;
         };
         /** @description Someone who watched a title and shares it. */
         Badge: {
@@ -2399,6 +2525,8 @@ export interface components {
         /** @enum {string} */
         HealthStatus: "ok" | "degraded";
         Home: {
+            /** @description The caller's requests that became available (until dismissed). */
+            available: components["schemas"]["AvailableTitle"][];
             next: components["schemas"]["NextEpisode"][];
             recent: components["schemas"]["RecentTitle"][];
             rediscover: components["schemas"]["Item"][];
@@ -2852,6 +2980,14 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
+        NewRequest: {
+            /** @description `movie`, `show` or `album`. */
+            kind: string;
+            /** @description Optional note for the admins, up to 1000 characters. */
+            message?: string | null;
+            /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
+            provider_id: string;
+        };
         NextEpisode: {
             episode: components["schemas"]["Item"];
             /**
@@ -3110,6 +3246,10 @@ export interface components {
              */
             new_episodes: number;
         };
+        RefuseRequest: {
+            /** @description Shown to the requester, up to 500 characters. */
+            reason?: string | null;
+        };
         /** @description A release an indexer offers. */
         Release: {
             /** @description Magnet link, or the `.torrent` / `.nzb` URL. */
@@ -3180,6 +3320,38 @@ export interface components {
         RemovePin: {
             password: string;
         };
+        /** @description A title someone can ask for, with what this server already knows of it. */
+        RequestCandidate: {
+            artist?: string | null;
+            /**
+             * Format: int64
+             * @description The library item, when it is already here and the caller can see it.
+             */
+            item_id?: number | null;
+            overview?: string | null;
+            poster_url?: string | null;
+            provider_id: string;
+            /**
+             * Format: int64
+             * @description The caller's own open request for it.
+             */
+            request_id?: number | null;
+            title: string;
+            /** @description Already on the wanted list (coming soon). */
+            wanted: boolean;
+            /** Format: int64 */
+            year?: number | null;
+        };
+        /**
+         * @description Whether a person may ask for titles (Requests). Admins' requests are always added at once.
+         * @enum {string}
+         */
+        RequestPermission: "none" | "allowed" | "auto";
+        /**
+         * @description Where a request is: waiting, refused, or accepted and then downloading and available.
+         * @enum {string}
+         */
+        RequestState: "pending" | "refused" | "accepted" | "downloading" | "available";
         Resolved: {
             name: string;
             /** @description Public key of the server that name points to. */
@@ -3428,6 +3600,36 @@ export interface components {
             show?: string | null;
             title: string;
         };
+        TitleRequest: {
+            artist?: string | null;
+            created_at: string;
+            decided_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            /**
+             * Format: int64
+             * @description The library item once it's here and the caller can see it.
+             */
+            item_id?: number | null;
+            /** @description `movie`, `show` or `album`. */
+            kind: string;
+            message?: string | null;
+            poster_url?: string | null;
+            provider_id: string;
+            /** @description Why it was refused. */
+            reason?: string | null;
+            state: components["schemas"]["RequestState"];
+            title: string;
+            user_avatar_url?: string | null;
+            /** Format: int64 */
+            user_id: number;
+            /** @description The requester's display name. */
+            user_name: string;
+            /** Format: int64 */
+            wanted_id?: number | null;
+            /** Format: int64 */
+            year?: number | null;
+        };
         TopTitle: {
             /** Format: int64 */
             id: number;
@@ -3572,6 +3774,7 @@ export interface components {
             password?: string | null;
             /** @description PIN for switching to this profile on shared devices (4 to 8 digits); empty removes it. */
             pin?: string | null;
+            requests?: null | components["schemas"]["RequestPermission"];
             role?: null | components["schemas"]["Role"];
         };
         UpdateWanted: {
@@ -3615,6 +3818,8 @@ export interface components {
              * @description Kids profile: highest minimum age of movies and shows shown. Null for no limit.
              */
             max_age?: number | null;
+            /** @description Whether this person may ask for titles. */
+            requests: components["schemas"]["RequestPermission"];
             role: components["schemas"]["Role"];
             /** @description UI preference: the setup checklist was hidden. */
             setup_dismissed: boolean;
@@ -4975,7 +5180,7 @@ export interface operations {
     home: {
         parameters: {
             query?: {
-                /** @description Comma-separated rows to compute: `top`, `recent`, `next`, `rediscover` (default all). */
+                /** @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover` (default all). */
                 sections?: string;
                 /** @description Titles per row, 1–100 (default 20). */
                 limit?: number;
@@ -7609,6 +7814,332 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_requests: {
+        parameters: {
+            query?: {
+                /** @description `mine` (default) or `all` (admins). */
+                scope?: string;
+                /** @description Only requests in this state of the decision: `pending`, `accepted` or `refused`. */
+                status?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewRequest"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not allowed to ask */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already here, or already asked for */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    request_candidates: {
+        parameters: {
+            query: {
+                /** @description `movie`, `show` or `album`. */
+                kind: string;
+                q: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RequestCandidate"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    accept_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcceptRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refuse_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RefuseRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TitleRequest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    request_seen: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Request id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Hidden */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

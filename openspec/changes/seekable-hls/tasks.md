@@ -6,7 +6,7 @@
 
 ## 2. Keyframe index
 
-- [ ] 2.1 Migration `0036_keyframes.sql` (the next free number) (`media_files.keyframes`). Add `playback/keyframes.rs` with `parse` and `read`, and a keyframes job in the analysis worker (`src/analysis.rs`: after media info, before thumbnails; a prioritized file skips the playback pause). Verify: unit tests for `parse` (keyframes kept, `N/A` skipped, sorted, deduped); an integration test that the analysis worker fills `keyframes` for a scanned sample file (FFmpeg harness).
+- [ ] 2.1 Migration `00NN_keyframes.sql` (the next free number when built) (`media_files.keyframes`). Add `playback/keyframes.rs` with `parse` and `read`, and a keyframes job in the analysis worker (`src/analysis.rs`: after media info, before thumbnails; a prioritized file skips the playback pause). Verify: unit tests for `parse` (keyframes kept, `N/A` skipped, sorted, deduped); an integration test that the analysis worker fills `keyframes` for a scanned sample file (FFmpeg harness).
 
 ## 3. Segment logic
 

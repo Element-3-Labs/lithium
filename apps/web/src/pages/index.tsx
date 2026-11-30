@@ -11,7 +11,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useTitle } from '@/lib/head'
-import { mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
+import { mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
@@ -21,7 +21,7 @@ import { continueRows } from '@/lib/sources'
 import { childRef, type Source, titleRef } from '@/lib/titles'
 
 type Item = Schemas['Item']
-const SECTIONS = ['top', 'recent', 'next', 'rediscover'] as const
+const SECTIONS = ['available', 'top', 'recent', 'next', 'rediscover'] as const
 type Section = (typeof SECTIONS)[number]
 type Expandable = Section | 'continue'
 /** Titles per row asked of each server: the largest "Titles per row" choice, so changing it needs no reload. */
@@ -70,6 +70,8 @@ export default function Page() {
   const [homes, setHomes] = useState<ServerHome[]>([])
   const [shelves, setShelves] = useState<Record<string, Item[]>>({})
   const [settingsOpen, setSettingsOpen] = useState(false)
+  /** "Now available" titles dismissed or opened here (`server:request`). */
+  const [seen, setSeen] = useState<Set<string>>(new Set())
   /** Rows expanded with "Show all", and the longer lists (per server) of Home sections once loaded. */
   const [expanded, setExpanded] = useState<Set<Expandable>>(new Set())
   const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>({})
@@ -152,6 +154,12 @@ export default function Page() {
   const top = sections.top ? mergeTop(...source('top')) : []
   const recent = sections.recent ? mergeRecent(...source('recent')) : []
   const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
+  const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(`${a.server}:${a.request_id}`)) : []
+  /** Hides arrived titles from "Now available" for good (on their server). */
+  function markSeen(rows: { server: string; request_id: number }[]) {
+    setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
+    for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
+  }
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
@@ -164,6 +172,28 @@ export default function Page() {
         </Button>
       </div>
       {owned && <SetupBanner server={owned.key} />}
+
+      {available.length > 0 && (
+        <Row
+          id="available"
+          title="Now available"
+          expanded={expanded.has('available')}
+          more={
+            <span className="flex items-baseline gap-5">
+              {more('available', available.length)}
+              <button type="button" className={link} onClick={() => markSeen(available)}>
+                Dismiss
+              </button>
+            </span>
+          }
+          tiles={available.map((row) => (
+            // Opening a title counts as having seen it arrive.
+            <div key={`${row.server}:${row.request_id}`} onClickCapture={() => markSeen([row])}>
+              <PosterTile item={row.item} server={row.server} subtitle="You asked for it" onFeature={feature} />
+            </div>
+          ))}
+        />
+      )}
 
       {continued.length > 0 && (
         <Row

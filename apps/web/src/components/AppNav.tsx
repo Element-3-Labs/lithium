@@ -1,4 +1,4 @@
-import { Clapperboard, Film, Home, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { Clapperboard, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -6,6 +6,7 @@ import UserAvatar from '@/components/UserAvatar'
 import { api } from '@/lib/connection'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
+import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
@@ -39,6 +40,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const links = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/search', label: 'Search', icon: Search },
+    ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
   const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]
   const renderLink = (link: (typeof bottomLinks)[number]) => (

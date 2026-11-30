@@ -23,7 +23,7 @@ const BADGES: i64 = 5;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HomeQuery {
-    /// Comma-separated rows to compute: `top`, `recent`, `next`, `rediscover` (default all).
+    /// Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover` (default all).
     pub sections: Option<String>,
     /// Titles per row, 1–100 (default 20).
     pub limit: Option<i64>,
@@ -72,8 +72,17 @@ struct EpisodeRow {
     season: i64,
 }
 
+/// A title the caller asked for that is now here.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct AvailableTitle {
+    pub request_id: i64,
+    pub item: Item,
+}
+
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct Home {
+    /// The caller's requests that became available (until dismissed).
+    pub available: Vec<AvailableTitle>,
     pub top: Vec<WatchedTitle>,
     pub recent: Vec<RecentTitle>,
     pub next: Vec<NextEpisode>,
@@ -114,6 +123,13 @@ pub async fn home(
     };
     let limit = query.limit.unwrap_or(ROW).clamp(1, MAX_ROW);
     let mut home = Home::default();
+    if wanted("available") {
+        for (request_id, item) in crate::api::requests::available(&state, &current, limit).await? {
+            if let Some(item) = items(&state, &current, &[item]).await?.pop() {
+                home.available.push(AvailableTitle { request_id, item });
+            }
+        }
+    }
     if wanted("top") {
         home.top = top(&state, &current, limit).await?;
     }

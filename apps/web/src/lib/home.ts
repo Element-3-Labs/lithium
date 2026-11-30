@@ -6,6 +6,7 @@ export type Badge = Schemas['Badge'] & { server: string }
 export type TopRow = Source & { plays: number; viewers: number; badges: Badge[] }
 export type RecentRow = Source & { added_at: string; new_episodes: number }
 export type NextRow = Source & { episode: Item; season: number }
+export type AvailableRow = Source & { request_id: number }
 
 /** One server's answer to `GET /home`. */
 export type ServerHome = { server: string; home: Schemas['Home'] }
@@ -56,6 +57,11 @@ export function mergeNext(homes: ServerHome[], limit = 20): NextRow[] {
   return groups(rows)
     .map((group) => group[0]!)
     .slice(0, limit)
+}
+
+/** What the person asked for that arrived, servers taking turns (each server's newest first). */
+export function mergeAvailable(homes: ServerHome[], limit = 20): AvailableRow[] {
+  return interleave(homes.map(({ server, home }) => home.available.map((a) => ({ server, item: a.item, request_id: a.request_id })))).slice(0, limit)
 }
 
 /** Rediscover across servers: one copy per title, servers taking turns. */
