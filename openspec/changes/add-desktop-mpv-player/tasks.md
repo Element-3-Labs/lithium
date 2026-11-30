@@ -3,7 +3,9 @@
 ## 1. Spike: libmpv in the Tauri window (R3)
 
 - [ ] 1.1 In a throwaway branch, load libmpv in the desktop shell and play a local HEVC MKV into a native view under a transparent web view with a button drawn on top, on macOS, Windows and Linux (X11 + Wayland). Also check whether a maintained Tauri mpv plugin does the same. Verify: screenshots/notes per OS.
+  - macOS: done (see design.md Decision 1). Windows, Linux X11 and Wayland still to test.
 - [ ] 1.2 Record the outcome in design.md (Decision 1: own binding vs plugin, z-order approach per OS, any OS that falls back). Verify: design.md updated and committed.
+  - macOS recorded; Windows/Linux rows pending 1.1.
 
 ## 2. Native player in the desktop shell
 

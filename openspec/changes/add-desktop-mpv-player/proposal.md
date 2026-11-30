@@ -31,7 +31,7 @@ On desktop the app plays video in the web view's `<video>` element. The web view
 
 ## Impact
 
-- `apps/desktop/src-tauri`: libmpv binding (Rust `libmpv2` crate), a native video surface under the web view, new commands (load/play/pause/seek/track/stop + events), display-mode switching per OS, libmpv bundled in the macOS/Windows packages and declared as a deb dependency, new command permissions in `capabilities/default.json`.
+- `apps/desktop/src-tauri`: libmpv binding (small private FFI module; render API on macOS and Wayland, `wid` on Windows and X11), a native video surface under the web view (transparent window: `macOSPrivateApi` on macOS), new commands (load/play/pause/seek/track/stop + events), display-mode switching per OS, libmpv bundled in the macOS/Windows packages and declared as a deb dependency, new command permissions in `capabilities/default.json`.
 - `apps/client/src/player`: a desktop player that drives mpv through the commands and keeps `PlayerProps`; `Player.web.tsx` stays as the fallback.
 - `apps/client/src/lib/capabilities.web.ts`: returns mpv's capabilities when mpv is available.
 - `apps/client/src/app`: a desktop Playback settings screen with the Advanced switch; values in `lib/storage`.

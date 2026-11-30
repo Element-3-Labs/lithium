@@ -16,10 +16,24 @@
 
 ## Decisions
 
-### 1. libmpv in-process through the `libmpv2` crate, drawn into a native child view under a transparent web view
-mpv renders into a native view (NSView / HWND / X11 window) placed behind the web view; the web view's background is transparent while the player screen is open, so the app's controls draw on top.
-- *Alternatives:* (a) the render API (OpenGL into a texture the web view shows): copying frames into the web view is slow and loses HDR. (b) a separate `mpv` process with `--wid`: needs a shell-like process API and an mpv binary per OS, against the "narrow permissions" requirement and harder to bundle. (c) a community `tauri-plugin-mpv`: the spike (task 1) checks whether one is maintained and works on the three OSes; if so, use it instead of our own binding.
-- The spike decides between (1) and (c) and records the result here before task 2.
+### 1. libmpv in-process, drawn inside the app window under a transparent web view
+The video is always part of the app window, never a separate window. mpv draws into a native surface placed behind the web view. The web view's background is transparent while the player screen is open, so the app's controls draw on top. How mpv reaches that surface depends on the OS, because mpv's `wid` option only exists on X11 and Windows:
+
+| OS | Surface | Status |
+|---|---|---|
+| macOS | libmpv **render API** (OpenGL, `vo=libmpv`) into a `CAOpenGLLayer` subclass hosted by an NSView added to wry's parent view *below* the `WKWebView`. Asynchronous layer: `canDraw` asks `mpv_render_context_update` for a new frame; `draw` renders into the layer's current FBO at the viewport size. OpenGL 3.2 core pixel format. | **Spike passed** (2026-11-30, M3 Pro, mpv 0.42): one window, HEVC 10-bit MKV + AC3 5.1 with VideoToolbox, HTML bar on top, pause/seek from the web view, follows resizes. |
+| Windows | `wid` = a child HWND below the WebView2 controller. | To test (task 1.1). |
+| Linux X11 | `wid` = a child X11 window below the WebKitGTK view. | To test (task 1.1). |
+| Linux Wayland | Render API (OpenGL) into a `GtkGLArea` stacked under the WebKitGTK view (GtkOverlay). | To test (task 1.1). |
+
+Spike findings that the implementation must keep:
+- On macOS, `wid` is silently ignored and mpv opens its **own window** (seen under the yabai window manager). Never pass `wid` there.
+- The render context must exist **before** `loadfile`, or mpv starts with no video output and plays audio only. `mpv_load` waits for the surface to be ready.
+- A transparent window on macOS needs Tauri's `macOSPrivateApi` (`transparent: true`). This keeps the app out of the Mac App Store, which is not a distribution target.
+- One `INVALID_FRAMEBUFFER_OPERATION` is logged when the first texture is created; playback is unaffected. Look at it again in task 3.1.
+
+Binding: a small private FFI module for the ~12 libmpv functions used (client + render API), linked against the bundled libmpv. The `libmpv2` crate adds a dependency that tracks libmpv's API versions for no gain at this size.
+- *Alternatives:* (a) render frames into the web view (canvas/WebGL): copying every frame is slow and loses HDR. (b) a separate `mpv` process: a second window, rejected by the product owner ("integrated in the app, not an outside window"). (c) `tauri-plugin-libmpv` 0.3: it relies on `wid`, so it doesn't embed on macOS or Wayland (its README: macOS untested, Linux embedding not working).
 
 ### 2. Thin command surface, no generic "set mpv property"
 Commands: `mpv_load(url, start, audio, passthrough, match_rate)`, `mpv_command(pause|play|seek|audio|subtitle)`, `mpv_stop()`, and events `mpv://time`, `mpv://end`, `mpv://error`. Only these are allowed in `capabilities/default.json`. A generic property setter would let the web view change mpv options such as `script` or `input-ipc-server`, which break the narrow-permission guarantee.
@@ -46,7 +60,8 @@ Passthrough depends on the receiver attached to *this* computer, so `lib/storage
 ## Risks / Trade-offs
 
 - [libmpv inside the web view window misbehaves on one OS (R3)] → the spike comes first; the fallback player covers any OS where it fails, and that OS reports web-view capabilities.
-- [Transparent web view + native view z-order differs per OS (WebView2 vs WKWebView vs WebKitGTK)] → the spike validates all three; on failure, the fallback is a borderless child window for video, owned by the main window.
+- [Transparent web view + native view z-order differs per OS (WebView2 vs WKWebView vs WebKitGTK)] → macOS validated; Windows and Linux are validated in task 1.1. An OS where embedding fails uses the web view's player (no separate video window).
+- [HDR on macOS goes through OpenGL, not Metal] → use `CAOpenGLLayer`'s extended dynamic range (`wantsExtendedDynamicRangeContent`) with a float pixel format; check with an HDR10 file in task 3.1. If it doesn't hold, the app reports no HDR on macOS and the server tone-maps.
 - [Bundle size +~30–60 MB for libmpv on macOS/Windows] → accepted for direct play; Linux uses the system `libmpv2`.
 - [Display-mode switch blanks the screen for 1–2 s] → only when the user turns matching on; it's Advanced and off by default.
 - [libmpv licensing] → bundle an LGPL build (no GPL-only components) so the app's licence obligations stay clear; documented in the desktop README.
