@@ -25,12 +25,19 @@ fn sidecar() -> Result<PathBuf, String> {
         return Ok(path.into());
     }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let name = if cfg!(windows) { "lithium-server.exe" } else { "lithium-server" };
+    let name = if cfg!(windows) {
+        "lithium-server.exe"
+    } else {
+        "lithium-server"
+    };
     let path = exe.parent().ok_or("no app folder")?.join(name);
     if path.exists() {
         Ok(path)
     } else {
-        Err(format!("the server isn't bundled with this app ({})", path.display()))
+        Err(format!(
+            "the server isn't bundled with this app ({})",
+            path.display()
+        ))
     }
 }
 
@@ -44,7 +51,11 @@ fn pick_port() -> Result<u16, String> {
 }
 
 fn listening(port: u16) -> bool {
-    TcpStream::connect_timeout(&SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(200)).is_ok()
+    TcpStream::connect_timeout(
+        &SocketAddr::from(([127, 0, 0, 1], port)),
+        Duration::from_millis(200),
+    )
+    .is_ok()
 }
 
 /// Starts the server on this computer (or returns the one already running): its local address.
@@ -58,7 +69,10 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
             return Ok(format!("http://127.0.0.1:{port}"));
         }
         let paths = app.path();
-        let data = paths.app_data_dir().map_err(|e| e.to_string())?.join("server");
+        let data = paths
+            .app_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("server");
         let logs = paths.app_log_dir().map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
         std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
@@ -74,10 +88,17 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
             .arg("json")
             .stdout(log.try_clone().map_err(|e| e.to_string())?)
             .stderr(log);
-        if let Some(ui) = paths.resource_dir().ok().map(|r| r.join("server-ui")).filter(|p| p.is_dir()) {
+        if let Some(ui) = paths
+            .resource_dir()
+            .ok()
+            .map(|r| r.join("server-ui"))
+            .filter(|p| p.is_dir())
+        {
             command.arg("--ui-dir").arg(ui);
         }
-        let child = command.spawn().map_err(|e| format!("cannot start the server: {e}"))?;
+        let child = command
+            .spawn()
+            .map_err(|e| format!("cannot start the server: {e}"))?;
         *running = Some((child, port));
         port
     };
@@ -89,7 +110,9 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
             .ok()
             .and_then(|mut r| r.as_mut().and_then(|(c, _)| c.try_wait().ok().flatten()));
         if exited.is_some() || Instant::now() > deadline {
-            return Err("the server didn't start; its log is server.log in the app's log folder".into());
+            return Err(
+                "the server didn't start; its log is server.log in the app's log folder".into(),
+            );
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
