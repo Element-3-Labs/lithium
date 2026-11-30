@@ -193,6 +193,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/destination": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets, changes or clears (`null`) where a download's files go, until they are imported.
+         *     A finished download is imported right away.
+         */
+        put: operations["set_download_destination"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/files": {
         parameters: {
             query?: never;
@@ -1117,6 +1137,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/releases/identify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Guesses the movie or show a release is from its name. */
+        get: operations["identify_release"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases/search": {
         parameters: {
             query?: never;
@@ -1532,6 +1569,11 @@ export interface components {
             guid?: string | null;
             /** Format: int64 */
             indexer_id?: number | null;
+            /**
+             * Format: int64
+             * @description The library to import into. With `title`, for a download that isn't on the wanted list yet.
+             */
+            library_id?: number | null;
             /** @description A magnet link or a `.torrent` URL (typically a search result's `download`). */
             link: string;
             /** @description `torrent` (default) or `usenet`. */
@@ -1541,6 +1583,7 @@ export interface components {
             season?: number | null;
             /** Format: int64 */
             size?: number | null;
+            title?: null | components["schemas"]["DownloadTitle"];
             /**
              * Format: int64
              * @description The wanted movie or show it is for.
@@ -1696,6 +1739,18 @@ export interface components {
             /** Format: int64 */
             score: number;
         };
+        /** @description Where a download's files go. */
+        Destination: {
+            episodes?: number[] | null;
+            /** Format: int64 */
+            library_id: number;
+            /**
+             * Format: int64
+             * @description Shows: the season, and the episodes (leave out for a season pack).
+             */
+            season?: number | null;
+            title: components["schemas"]["DownloadTitle"];
+        };
         Device: {
             created_at: string;
             /** @description True for the session making this request. */
@@ -1748,6 +1803,13 @@ export interface components {
             /** Format: int64 */
             indexer_id?: number | null;
             info_hash: string;
+            /**
+             * Format: int64
+             * @description The library it's imported into; none uses the wanted entry's library.
+             */
+            library_id?: number | null;
+            /** @description Where it goes: the library's name and the movie or show, when it has a destination. */
+            library_name?: string | null;
             name: string;
             /**
              * Format: double
@@ -1772,6 +1834,7 @@ export interface components {
              * @description The wanted movie or show it was grabbed for.
              */
             wanted_id?: number | null;
+            wanted_title?: string | null;
         };
         DownloadPlayback: components["schemas"]["PlaybackRequest"] & {
             /** @description Index from `GET /downloads/{id}/files`; the largest video when absent. */
@@ -1806,6 +1869,12 @@ export interface components {
             /** @description From a search result. */
             provider_file_id: string;
             release?: string;
+        };
+        /** @description A movie (TMDB id) or show (TVmaze id). */
+        DownloadTitle: {
+            /** @description `movie` or `show`. */
+            kind: string;
+            provider_id: string;
         };
         Downloads: {
             downloads: components["schemas"]["Download"][];
@@ -1858,6 +1927,20 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok" | "degraded";
+        /** @description What a release name is, with the titles it may be. */
+        Identified: {
+            episodes: number[];
+            /** @description `movie` or `show`. */
+            kind: string;
+            /** @description Best match first. */
+            matches: components["schemas"]["Discovered"][];
+            /** Format: int64 */
+            season?: number | null;
+            /** @description The title as read from the name. */
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
         /** @description An indexer as returned by the API; the key itself is never returned. */
         Indexer: {
             api_key_set: boolean;
@@ -2709,6 +2792,11 @@ export interface components {
         UpdateWanted: {
             /** @description Per-episode toggles, applied after `monitor`. */
             episodes?: components["schemas"]["EpisodeMonitor"][] | null;
+            /**
+             * Format: int64
+             * @description Where later downloads are imported; files already imported stay.
+             */
+            library_id?: number | null;
             /** @description `all`, `future` (shows) or `none`; for shows, sets every episode accordingly. */
             monitor?: string | null;
             /**
@@ -3294,6 +3382,57 @@ export interface operations {
                 content?: never;
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_download_destination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": null | components["schemas"]["Destination"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Download"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already imported */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5850,6 +5989,44 @@ export interface operations {
             };
             /** @description In use */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    identify_release: {
+        parameters: {
+            query: {
+                /** @description A release or torrent name. */
+                name: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Identified"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
                 headers: {
                     [name: string]: unknown;
                 };

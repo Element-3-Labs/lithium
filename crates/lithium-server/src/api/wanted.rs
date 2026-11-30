@@ -104,6 +104,8 @@ pub struct EpisodeMonitor {
 pub struct UpdateWanted {
     /// `all`, `future` (shows) or `none`; for shows, sets every episode accordingly.
     pub monitor: Option<String>,
+    /// Where later downloads are imported; files already imported stay.
+    pub library_id: Option<i64>,
     /// Null goes back to the library's profile.
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<i64>)]
@@ -247,30 +249,31 @@ pub async fn discover(
     ApiQuery(query): ApiQuery<DiscoverQuery>,
 ) -> Result<Json<Vec<Discovered>>, ApiError> {
     current.require_admin()?;
-    check_kind(&query.kind)?;
-    let q = query.q.trim();
+    Ok(Json(search_titles(&state, &query.kind, &query.q).await?))
+}
+
+/// Movies (TMDB) or shows (TVmaze) matching `q`, each noting whether it is already wanted.
+async fn search_titles(state: &AppState, kind: &str, q: &str) -> Result<Vec<Discovered>, ApiError> {
+    check_kind(kind)?;
+    let q = q.trim();
     if q.is_empty() {
         return Err(ApiError::BadRequest("q is required".into()));
     }
     let http = &state.metadata.http;
-    let found = if query.kind == "movie" {
-        let (key, language) = tmdb_key(&state).await?;
+    let found = if kind == "movie" {
+        let (key, language) = tmdb_key(state).await?;
         tmdb::search_movies(http, &key, &language, q).await
     } else {
         tvmaze::search_shows(http, q).await
     }
     .map_err(provider_error)?;
-    let provider = if query.kind == "movie" {
-        "tmdb"
-    } else {
-        "tvmaze"
-    };
+    let provider = if kind == "movie" { "tmdb" } else { "tvmaze" };
     let mut out = Vec::with_capacity(found.len());
     for m in found {
         let wanted_id = sqlx::query_scalar(
             "SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
         )
-        .bind(&query.kind)
+        .bind(kind)
         .bind(provider)
         .bind(&m.provider_id)
         .fetch_optional(&state.db)
@@ -284,7 +287,69 @@ pub async fn discover(
             wanted_id,
         });
     }
-    Ok(Json(out))
+    Ok(out)
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct IdentifyQuery {
+    /// A release or torrent name.
+    pub name: String,
+}
+
+/// What a release name is, with the titles it may be.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Identified {
+    /// `movie` or `show`.
+    pub kind: String,
+    /// The title as read from the name.
+    pub title: String,
+    pub year: Option<i64>,
+    pub season: Option<i64>,
+    pub episodes: Vec<i64>,
+    /// Best match first.
+    pub matches: Vec<Discovered>,
+}
+
+/// Best first: the same title, then the same year, then the provider's order.
+fn rank(matches: &mut [Discovered], title: &str, year: Option<i64>) {
+    let wanted = crate::library::parse::normalize(title);
+    matches.sort_by_key(|m| {
+        (
+            crate::library::parse::normalize(&m.title) != wanted,
+            year.is_none() || m.year != year,
+        )
+    });
+}
+
+/// Guesses the movie or show a release is from its name.
+#[utoipa::path(operation_id = "identify_release", get, path = "/releases/identify", tag = "acquisition", params(IdentifyQuery),
+    responses((status = 200, body = Identified), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
+pub async fn identify(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<IdentifyQuery>,
+) -> Result<Json<Identified>, ApiError> {
+    current.require_admin()?;
+    let info = crate::acquire::release::parse(query.name.trim());
+    if info.title.trim().is_empty() {
+        return Err(ApiError::BadRequest("no title in this name".into()));
+    }
+    let kind = if info.season.is_some() || !info.episodes.is_empty() {
+        "show"
+    } else {
+        "movie"
+    };
+    let mut matches = search_titles(&state, kind, &info.title).await?;
+    rank(&mut matches, &info.title, info.year);
+    Ok(Json(Identified {
+        kind: kind.into(),
+        title: info.title,
+        year: info.year,
+        season: info.season,
+        episodes: info.episodes,
+        matches,
+    }))
 }
 
 /// The wanted list with each entry's status.
@@ -322,42 +387,94 @@ pub async fn add(
     ApiJson(body): ApiJson<AddWanted>,
 ) -> Result<(StatusCode, Json<WantedEntry>), ApiError> {
     current.require_admin()?;
-    check_kind(&body.kind)?;
     let monitor = body.monitor.clone().unwrap_or_else(|| "all".into());
-    check_monitor(&body.kind, &monitor)?;
+    let id = create_entry(
+        &state,
+        &body.kind,
+        &body.provider_id,
+        body.library_id,
+        &monitor,
+        body.quality_profile_id,
+    )
+    .await?;
+    if body.search.unwrap_or(true) && monitor != "none" {
+        state.monitor.request(&state, Job::Entry(id));
+    }
+    let wanted = found(&state, id).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(entry(&state, wanted, true).await?),
+    ))
+}
+
+/// Checks that `library_id` exists and holds this kind of title.
+pub async fn check_library(state: &AppState, library_id: i64, kind: &str) -> Result<(), ApiError> {
     let library_kind: String = sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
-        .bind(body.library_id)
+        .bind(library_id)
         .fetch_optional(&state.db)
         .await?
         .ok_or_else(|| ApiError::BadRequest("no such library".into()))?;
-    let expected = if body.kind == "movie" {
-        "movies"
-    } else {
-        "shows"
-    };
+    let expected = if kind == "movie" { "movies" } else { "shows" };
     if library_kind != expected {
         return Err(ApiError::BadRequest(format!(
-            "a {} goes in a {expected} library",
-            body.kind
+            "a {kind} goes in a {expected} library"
         )));
     }
-    if let Some(id) = body.quality_profile_id {
-        crate::api::quality_profiles::find(&state, id)
+    Ok(())
+}
+
+/// The wanted entry for a title, or a new one that isn't monitored (for a download added by hand).
+pub async fn ensure_entry(
+    state: &AppState,
+    kind: &str,
+    provider_id: &str,
+    library_id: i64,
+) -> Result<i64, ApiError> {
+    check_kind(kind)?;
+    check_library(state, library_id, kind).await?;
+    let provider = if kind == "movie" { "tmdb" } else { "tvmaze" };
+    let existing = sqlx::query_scalar(
+        "SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
+    )
+    .bind(kind)
+    .bind(provider)
+    .bind(provider_id.trim())
+    .fetch_optional(&state.db)
+    .await?;
+    match existing {
+        Some(id) => Ok(id),
+        None => create_entry(state, kind, provider_id.trim(), library_id, "none", None).await,
+    }
+}
+
+/// Adds a title to the wanted list from its provider id; it isn't searched here.
+pub async fn create_entry(
+    state: &AppState,
+    kind: &str,
+    provider_id: &str,
+    library_id: i64,
+    monitor: &str,
+    quality_profile_id: Option<i64>,
+) -> Result<i64, ApiError> {
+    check_kind(kind)?;
+    check_monitor(kind, monitor)?;
+    check_library(state, library_id, kind).await?;
+    if let Some(id) = quality_profile_id {
+        crate::api::quality_profiles::find(state, id)
             .await
             .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
     }
-    let unknown =
-        || ApiError::BadRequest(format!("the provider has no {} with this id", body.kind));
+    let unknown = || ApiError::BadRequest(format!("the provider has no {kind} with this id"));
     let http = &state.metadata.http;
-    let (matched, show) = if body.kind == "movie" {
-        let (key, language) = tmdb_key(&state).await?;
-        let movie = tmdb::movie(http, &key, &language, &body.provider_id)
+    let (matched, show) = if kind == "movie" {
+        let (key, language) = tmdb_key(state).await?;
+        let movie = tmdb::movie(http, &key, &language, provider_id)
             .await
             .map_err(provider_error)?
             .ok_or_else(unknown)?;
         (movie, None)
     } else {
-        let show = tvmaze::show(http, &body.provider_id)
+        let show = tvmaze::show(http, provider_id)
             .await
             .map_err(provider_error)?
             .ok_or_else(unknown)?;
@@ -369,16 +486,16 @@ pub async fn add(
                              quality_profile_id, monitor, added_at, refreshed_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
     ))
-    .bind(body.library_id)
-    .bind(&body.kind)
-    .bind(if body.kind == "movie" { "tmdb" } else { "tvmaze" })
+    .bind(library_id)
+    .bind(kind)
+    .bind(if kind == "movie" { "tmdb" } else { "tvmaze" })
     .bind(&matched.provider_id)
     .bind(&matched.title)
     .bind(matched.year)
     .bind(sqlx::types::Json(&matched.external_ids))
     .bind(&matched.poster_url)
-    .bind(body.quality_profile_id)
-    .bind(&monitor)
+    .bind(quality_profile_id)
+    .bind(monitor)
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| {
@@ -390,25 +507,18 @@ pub async fn add(
     })?;
     if let Some(show) = &show {
         monitor::save_episodes(&mut tx, id, show, false).await?;
-        apply_monitor(&mut tx, id, &monitor).await?;
+        apply_monitor(&mut tx, id, monitor).await?;
     }
     tx.commit().await?;
-    if body.kind == "movie"
-        && let Err(e) = monitor::refresh_movie(&state, id).await
+    if kind == "movie"
+        && let Err(e) = monitor::refresh_movie(state, id).await
     {
         tracing::warn!(error = format!("{e:#}"), "release dates not fetched");
-    }
-    if body.search.unwrap_or(true) && monitor != "none" {
-        state.monitor.request(&state, Job::Entry(id));
     }
     state
         .events
         .publish("wanted.changed", serde_json::json!({ "id": id }));
-    let wanted = found(&state, id).await?;
-    Ok((
-        StatusCode::CREATED,
-        Json(entry(&state, wanted, true).await?),
-    ))
+    Ok(id)
 }
 
 /// One wanted entry with its episodes.
@@ -445,7 +555,17 @@ pub async fn update(
             .await
             .map_err(|_| ApiError::BadRequest("no such quality profile".into()))?;
     }
+    if let Some(library) = body.library_id {
+        check_library(&state, library, &wanted.kind).await?;
+    }
     let mut tx = crate::db::begin_write(&state.db).await?;
+    if let Some(library) = body.library_id {
+        sqlx::query("UPDATE wanted SET library_id = ? WHERE id = ?")
+            .bind(library)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
     if let Some(monitor) = &body.monitor {
         sqlx::query("UPDATE wanted SET monitor = ? WHERE id = ?")
             .bind(monitor)
@@ -616,4 +736,39 @@ pub async fn releases(
             .map(|d| (std::cmp::Reverse(d.accepted), std::cmp::Reverse(d.score)))
     });
     Ok(Json(found))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn found(title: &str, year: Option<i64>) -> Discovered {
+        Discovered {
+            provider_id: title.into(),
+            title: title.into(),
+            year,
+            overview: None,
+            poster_url: None,
+            wanted_id: None,
+        }
+    }
+
+    #[test]
+    fn identify_ranks_the_same_title_and_year_first() {
+        let mut matches = vec![
+            found("Dune: Part Two", Some(2024)),
+            found("Dune", Some(1984)),
+            found("Dune", Some(2021)),
+        ];
+        rank(&mut matches, "Dune", Some(2021));
+        let order: Vec<_> = matches.iter().map(|m| (m.title.as_str(), m.year)).collect();
+        assert_eq!(
+            order,
+            [
+                ("Dune", Some(2021)),
+                ("Dune", Some(1984)),
+                ("Dune: Part Two", Some(2024))
+            ]
+        );
+    }
 }

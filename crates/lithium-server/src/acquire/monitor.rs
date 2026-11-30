@@ -340,6 +340,7 @@ async fn grab_best(
                 wanted_id: wanted.id,
                 season: target.as_ref().map(|t| t.0),
                 episodes: target.as_ref().map(|t| t.1.clone()).unwrap_or_default(),
+                library_id: None,
             }),
         };
         match state.torrents.add(new).await {

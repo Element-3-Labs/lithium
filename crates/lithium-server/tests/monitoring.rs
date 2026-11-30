@@ -984,6 +984,169 @@ async fn templates_with_folders_lay_out_imports() {
 }
 
 #[tokio::test]
+async fn downloads_go_to_the_library_and_title_chosen() {
+    let f = fixture(false).await;
+    let (status, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/releases/identify?name=Breaking.Bad.S01E02.720p.HDTV.x264-GRP",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["kind"], "show");
+    assert_eq!(found["season"], 1);
+    assert_eq!(found["episodes"], json!([2]));
+    assert_eq!(found["matches"][0]["provider_id"], "169");
+
+    // A second shows library; the show is already wanted in the first one.
+    let kids = f._media.path().join("kids");
+    std::fs::create_dir_all(&kids).unwrap();
+    let (_, library) = f
+        .send(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(json!({ "name": "Kids TV", "kind": "shows", "folders": [kids] })),
+        )
+        .await;
+    let kids_id = library["id"].as_i64().unwrap();
+    f.state.scanner.wait_idle(kids_id).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+
+    // A download added by hand, finished, without a destination: nothing is imported.
+    let id = f
+        .finished(
+            &json!({ "id": null }),
+            "Breaking.Bad.S01E02.720p",
+            None,
+            &[("Breaking.Bad.S01E02.mkv", "two")],
+        )
+        .await;
+    let uri = format!("/api/v1/downloads/{id}/destination");
+    let wrong = json!({ "library_id": f.movies, "title": { "kind": "show", "provider_id": "169" }, "season": 1 });
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(wrong)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let no_season =
+        json!({ "library_id": kids_id, "title": { "kind": "show", "provider_id": "169" } });
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(no_season)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let chosen = json!({ "library_id": kids_id, "title": { "kind": "show", "provider_id": "169" }, "season": 1, "episodes": [2] });
+    let (status, download) = f.send(Method::PUT, &uri, Some(chosen.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{download}");
+    assert_eq!(
+        download["wanted_id"], show["id"],
+        "the wanted entry is reused"
+    );
+    assert_eq!(download["library_name"], "Kids TV");
+    assert_eq!(download["wanted_title"], "Breaking Bad");
+    f.state.monitor.wait_idle().await;
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert!(download["imported_at"].is_string(), "{download}");
+    let imported = kids
+        .join("Breaking Bad")
+        .join("Season 01")
+        .join("Breaking.Bad.S01E02.mkv");
+    assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
+    assert_eq!(
+        f.wanted(&show["id"]).await["library_id"],
+        f.shows,
+        "the entry stays where it was"
+    );
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(chosen)).await.0,
+        StatusCode::CONFLICT
+    );
+
+    // Later downloads of a wanted title can go to another library of the same kind.
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/wanted/{}", show["id"]),
+            Some(json!({ "library_id": f.movies })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, moved) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/wanted/{}", show["id"]),
+            Some(json!({ "library_id": kids_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["library_id"], kids_id);
+}
+
+#[tokio::test]
+async fn a_title_downloaded_by_hand_is_wanted_without_monitoring() {
+    let f = fixture(true).await;
+    let id = f
+        .finished(
+            &json!({ "id": null }),
+            "The.Matrix.1999.1080p",
+            None,
+            &[("The.Matrix.1999.1080p.mkv", "neo")],
+        )
+        .await;
+    let (status, download) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/downloads/{id}/destination"),
+            Some(json!({ "library_id": f.movies, "title": { "kind": "movie", "provider_id": "603" } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{download}");
+    let entry = f.wanted(&download["wanted_id"]).await;
+    assert_eq!(entry["monitor"], "none");
+    f.state.monitor.wait_idle().await;
+    assert_eq!(f.downloads().await.len(), 1, "nothing grabbed by itself");
+    let download = f.downloads().await.remove(0);
+    assert!(download["imported_at"].is_string(), "{download}");
+
+    // Cleared before import: it goes nowhere, and the entry stays.
+    let other = f
+        .finished(
+            &json!({ "id": download["wanted_id"] }),
+            "The.Matrix.1999.720p",
+            None,
+            &[("The.Matrix.1999.720p.mkv", "neo")],
+        )
+        .await;
+    sqlx::query("UPDATE downloads SET completed_at = NULL WHERE id = ?")
+        .bind(other)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let (status, cleared) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/downloads/{other}/destination"),
+            Some(Value::Null),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert!(cleared["wanted_id"].is_null() && cleared["library_name"].is_null());
+    assert_eq!(
+        f.wanted(&download["wanted_id"]).await["id"],
+        download["wanted_id"]
+    );
+}
+
+#[tokio::test]
 async fn failed_imports_report_and_retry() {
     let f = fixture(true).await;
     let (_, movie) = f

@@ -127,6 +127,11 @@ pub struct Download {
     pub imported_at: Option<String>,
     /// Why the import failed; `POST /downloads/{id}/import` tries again.
     pub import_error: Option<String>,
+    /// The library it's imported into; none uses the wanted entry's library.
+    pub library_id: Option<i64>,
+    /// Where it goes: the library's name and the movie or show, when it has a destination.
+    pub library_name: Option<String>,
+    pub wanted_title: Option<String>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -147,10 +152,16 @@ struct Row {
     episodes: Option<sqlx::types::Json<Vec<i64>>>,
     imported_at: Option<String>,
     import_error: Option<String>,
+    library_id: Option<i64>,
+    /// Only in the list query.
+    #[sqlx(default)]
+    library_name: Option<String>,
+    #[sqlx(default)]
+    wanted_title: Option<String>,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
-    wanted_id, season, episodes, imported_at, import_error";
+    wanted_id, season, episodes, imported_at, import_error, library_id";
 
 /// What to add: a magnet link or the bytes of a .torrent file, with where it came from.
 pub struct NewDownload {
@@ -171,6 +182,8 @@ pub struct Target {
     pub season: Option<i64>,
     /// Empty with a season: a season pack.
     pub episodes: Vec<i64>,
+    /// Import into this library instead of the wanted entry's.
+    pub library_id: Option<i64>,
 }
 
 /// Turns a magnet link or a `.torrent` URL into what [`Engine::add`] takes.
@@ -408,8 +421,9 @@ impl Engine {
             .or(new.release_title.clone())
             .unwrap_or_else(|| hash.clone());
         let id: i64 = sqlx::query_scalar(&format!(
-            "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, wanted_id, season, episodes, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, wanted_id, season, episodes,
+                library_id, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
         ))
         .bind(&hash)
         .bind(&name)
@@ -425,6 +439,7 @@ impl Engine {
                 .filter(|t| !t.episodes.is_empty())
                 .map(|t| sqlx::types::Json(t.episodes.clone())),
         )
+        .bind(new.target.as_ref().and_then(|t| t.library_id))
         .fetch_one(&self.db)
         .await
         .map_err(|e| if crate::api::session::is_unique_violation(&e) { AddError::Duplicate } else { AddError::Other(e.into()) })?;
@@ -613,10 +628,15 @@ impl Engine {
 
     /// Every download with live numbers when the engine runs.
     pub async fn list(&self) -> Result<Vec<Download>> {
-        let rows: Vec<Row> =
-            sqlx::query_as(&format!("SELECT {ROW} FROM downloads ORDER BY id DESC"))
-                .fetch_all(&self.db)
-                .await?;
+        let rows: Vec<Row> = sqlx::query_as(&format!(
+            "SELECT {ROW},
+                (SELECT l.name FROM wanted w JOIN libraries l ON l.id = coalesce(downloads.library_id, w.library_id)
+                 WHERE w.id = downloads.wanted_id) AS library_name,
+                (SELECT w.title FROM wanted w WHERE w.id = downloads.wanted_id) AS wanted_title
+             FROM downloads ORDER BY id DESC"
+        ))
+        .fetch_all(&self.db)
+        .await?;
         let session = self.session.lock().await.clone();
         Ok(rows
             .into_iter()
@@ -671,6 +691,9 @@ impl Engine {
                     episodes: row.episodes.map(|e| e.0).unwrap_or_default(),
                     imported_at: row.imported_at,
                     import_error: row.import_error,
+                    library_id: row.library_id,
+                    library_name: row.library_name,
+                    wanted_title: row.wanted_title,
                 }
             })
             .collect())

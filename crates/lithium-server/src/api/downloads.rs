@@ -38,6 +38,71 @@ pub struct AddDownload {
     pub season: Option<i64>,
     /// Episode numbers; leave out with a season for a season pack.
     pub episodes: Option<Vec<i64>>,
+    /// The library to import into. With `title`, for a download that isn't on the wanted list yet.
+    pub library_id: Option<i64>,
+    /// The movie or show it is, when `wanted_id` isn't given.
+    pub title: Option<DownloadTitle>,
+}
+
+/// A movie (TMDB id) or show (TVmaze id).
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+pub struct DownloadTitle {
+    /// `movie` or `show`.
+    pub kind: String,
+    pub provider_id: String,
+}
+
+/// Where a download's files go.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct Destination {
+    pub library_id: i64,
+    pub title: DownloadTitle,
+    /// Shows: the season, and the episodes (leave out for a season pack).
+    pub season: Option<i64>,
+    pub episodes: Option<Vec<i64>>,
+}
+
+/// The wanted entry a destination stands for, after checking it.
+async fn resolve_destination(
+    state: &AppState,
+    library_id: Option<i64>,
+    wanted_id: Option<i64>,
+    title: Option<&DownloadTitle>,
+    season: Option<i64>,
+) -> Result<Option<(i64, Option<i64>)>, ApiError> {
+    match (wanted_id, title) {
+        (Some(_), Some(_)) => Err(ApiError::BadRequest(
+            "give either wanted_id or title, not both".into(),
+        )),
+        (None, Some(title)) => {
+            let library = library_id
+                .ok_or_else(|| ApiError::BadRequest("choose the library the files go to".into()))?;
+            if title.kind == "show" && season.is_none() {
+                return Err(ApiError::BadRequest("choose the season".into()));
+            }
+            let wanted =
+                crate::api::wanted::ensure_entry(state, &title.kind, &title.provider_id, library)
+                    .await?;
+            Ok(Some((wanted, Some(library))))
+        }
+        (Some(id), None) => {
+            let kind: String = sqlx::query_scalar("SELECT kind FROM wanted WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?
+                .ok_or_else(|| {
+                    ApiError::BadRequest("wanted_id is not on the wanted list".into())
+                })?;
+            if let Some(library) = library_id {
+                crate::api::wanted::check_library(state, library, &kind).await?;
+            }
+            Ok(Some((id, library_id)))
+        }
+        (None, None) if library_id.is_some() => {
+            Err(ApiError::BadRequest("choose the movie or show too".into()))
+        }
+        (None, None) => Ok(None),
+    }
 }
 
 #[derive(Debug, Deserialize, IntoParams)]
@@ -110,15 +175,9 @@ pub async fn add(
             "Usenet releases need an external Usenet client, which isn't supported yet".into(),
         ));
     }
-    if let Some(id) = body.wanted_id
-        && sqlx::query_scalar::<_, i64>("SELECT id FROM wanted WHERE id = ?")
-            .bind(id)
-            .fetch_optional(&state.db)
-            .await?
-            .is_none()
-    {
+    if body.title.is_some() && body.library_id.is_none() {
         return Err(ApiError::BadRequest(
-            "wanted_id is not on the wanted list".into(),
+            "choose the library the files go to".into(),
         ));
     }
     let auth = match body.indexer_id {
@@ -129,10 +188,20 @@ pub async fn add(
     let (source, torrent) = resolve_link(&body.link, auth.as_ref(), solver.as_deref())
         .await
         .map_err(adding)?;
-    let target = body.wanted_id.map(|wanted_id| Target {
+    // After the link resolves, so a bad link doesn't leave a new wanted entry behind.
+    let destination = resolve_destination(
+        &state,
+        body.library_id,
+        body.wanted_id,
+        body.title.as_ref(),
+        body.season,
+    )
+    .await?;
+    let target = destination.map(|(wanted_id, library_id)| Target {
         wanted_id,
         season: body.season,
         episodes: body.episodes.clone().unwrap_or_default(),
+        library_id,
     });
     let new = NewDownload {
         source,
@@ -145,6 +214,68 @@ pub async fn add(
     };
     let download = state.torrents.add(new).await.map_err(adding)?;
     Ok((StatusCode::CREATED, Json(download)))
+}
+
+/// Sets, changes or clears (`null`) where a download's files go, until they are imported.
+/// A finished download is imported right away.
+#[utoipa::path(operation_id = "set_download_destination", put, path = "/downloads/{id}/destination", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = Option<Destination>,
+    responses(
+        (status = 200, body = Download),
+        (status = 400, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 409, description = "Already imported", body = crate::error::Problem),
+    ))]
+pub async fn set_destination(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<Option<Destination>>,
+) -> Result<Json<Download>, ApiError> {
+    current.require_admin()?;
+    let (imported, completed): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT imported_at, completed_at FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    if imported.is_some() {
+        return Err(ApiError::Conflict(
+            "its files are already in a library".into(),
+        ));
+    }
+    let resolved = match &body {
+        Some(d) => {
+            resolve_destination(&state, Some(d.library_id), None, Some(&d.title), d.season).await?
+        }
+        None => None,
+    };
+    let episodes = body
+        .as_ref()
+        .and_then(|d| d.episodes.clone())
+        .filter(|e| !e.is_empty())
+        .map(sqlx::types::Json);
+    sqlx::query(
+        "UPDATE downloads SET wanted_id = ?, library_id = ?, season = ?, episodes = ?, import_error = NULL WHERE id = ?",
+    )
+    .bind(resolved.map(|r| r.0))
+    .bind(resolved.and_then(|r| r.1))
+    .bind(body.as_ref().and_then(|d| d.season))
+    .bind(episodes)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    if resolved.is_some() && completed.is_some() {
+        state
+            .monitor
+            .request(&state, crate::acquire::monitor::Job::Import(id));
+    }
+    state
+        .torrents
+        .get(id)
+        .await?
+        .map(Json)
+        .ok_or(ApiError::NotFound)
 }
 
 /// Imports a finished download into its wanted entry's library again (after a failed import).
@@ -169,7 +300,7 @@ pub async fn import(
             .ok_or(ApiError::NotFound)?;
     if wanted.is_none() {
         return Err(ApiError::BadRequest(
-            "only downloads for a wanted movie or show are imported".into(),
+            "choose the library this download goes to first".into(),
         ));
     }
     if completed.is_none() {

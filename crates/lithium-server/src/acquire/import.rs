@@ -70,6 +70,7 @@ struct DownloadRow {
     season: Option<i64>,
     episodes: Option<DbJson<Vec<i64>>>,
     completed_at: Option<String>,
+    library_id: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -90,7 +91,7 @@ struct Planned {
 
 async fn run(state: &AppState, download_id: i64) -> Result<()> {
     let download: DownloadRow = sqlx::query_as(
-        "SELECT wanted_id, season, episodes, completed_at FROM downloads WHERE id = ?",
+        "SELECT wanted_id, season, episodes, completed_at, library_id FROM downloads WHERE id = ?",
     )
     .bind(download_id)
     .fetch_optional(&state.db)
@@ -99,11 +100,15 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     if download.completed_at.is_none() {
         bail!("the download hasn't finished");
     }
-    let wanted = match download.wanted_id {
+    let mut wanted = match download.wanted_id {
         Some(id) => monitor::find(&state.db, id).await?,
         None => None,
     }
-    .context("the download isn't for a wanted movie or show")?;
+    .context("the download has no library to go to: choose one")?;
+    // The download's own library wins over the wanted entry's.
+    if let Some(library) = download.library_id {
+        wanted.library_id = library;
+    }
     let library: LibraryRow =
         sqlx::query_as("SELECT kind, rename_imports, replace_upgrades FROM libraries WHERE id = ?")
             .bind(wanted.library_id)
