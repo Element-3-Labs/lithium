@@ -182,3 +182,33 @@ fn every_schema_reference_resolves() {
         assert!(schemas.get(name).is_some(), "unresolved {reference}");
     }
 }
+
+#[tokio::test]
+async fn apps_on_other_origins_get_cors_without_credentials() {
+    let (state, _dir) = common::state().await;
+    let app = lithium_server::build_router(state, None);
+    let preflight = axum::http::Request::builder()
+        .method(axum::http::Method::OPTIONS)
+        .uri("/api/v1/me")
+        .header("origin", "tauri://localhost")
+        .header("access-control-request-method", "GET")
+        .header("access-control-request-headers", "authorization")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    use tower::ServiceExt;
+    let response = app.clone().oneshot(preflight).await.unwrap();
+    assert!(response.status().is_success());
+    assert_eq!(response.headers()["access-control-allow-origin"], "*");
+    assert!(
+        response
+            .headers()
+            .get("access-control-allow-credentials")
+            .is_none()
+    );
+    let get = axum::http::Request::get("/api/v1/health")
+        .header("origin", "tauri://localhost")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = app.oneshot(get).await.unwrap();
+    assert_eq!(response.headers()["access-control-allow-origin"], "*");
+}

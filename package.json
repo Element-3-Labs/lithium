@@ -11,6 +11,8 @@
     "build:ui": "pnpm --filter server-ui build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
-    "generate:api": "pnpm --filter @lithium/api-client generate"
+    "generate:api": "pnpm --filter @lithium/api-client generate",
+    "dev:client": "pnpm --filter client web",
+    "build:client:web": "pnpm --filter client build:web"
   }
 }

@@ -128,11 +128,35 @@ pub fn init_logging(config: &Config) -> Result<()> {
 
 /// Builds the HTTP application: the API, then the web UI (if any) for every other path.
 pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
-    ui::mount(api::router(state.clone()).with_state(state), ui_dir).layer(
-        TraceLayer::new_for_http()
-            .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
-            .on_response(DefaultOnResponse::new().level(Level::INFO)),
-    )
+    ui::mount(api::router(state.clone()).with_state(state), ui_dir)
+        .layer(cors())
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .on_response(DefaultOnResponse::new().level(Level::INFO)),
+        )
+}
+
+/// Apps on other origins (the desktop app, web builds) call the API with bearer tokens.
+/// Credentials are never allowed cross-origin, so cookie sessions can't be used from another site.
+fn cors() -> tower_http::cors::CorsLayer {
+    use axum::http::{Method, header};
+    tower_http::cors::CorsLayer::new()
+        .allow_origin(tower_http::cors::Any)
+        .allow_methods([
+            Method::GET,
+            Method::POST,
+            Method::PUT,
+            Method::PATCH,
+            Method::DELETE,
+        ])
+        .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE, header::RANGE])
+        .expose_headers([
+            header::CONTENT_RANGE,
+            header::ACCEPT_RANGES,
+            header::CONTENT_LENGTH,
+        ])
+        .max_age(Duration::from_secs(3600))
 }
 
 /// Runs the server until SIGINT/SIGTERM.

@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Lithium",
+    "slug": "lithium",
+    "scheme": "lithium",
+    "version": "0.1.0",
+    "userInterfaceStyle": "dark",
+    "backgroundColor": "#141518",
+    "plugins": [
+      [
+        "@react-native-tvos/config-tv",
+        {
+          "androidTVBanner": "./assets/images/icon-400x240.png",
+          "appleTVImages": {
+            "icon": "./assets/images/icon-1280x768.png",
+            "iconSmall": "./assets/images/icon-400x240.png",
+            "iconSmall2x": "./assets/images/icon-800x480.png",
+            "topShelf": "./assets/images/icon-1920x720.png",
+            "topShelf2x": "./assets/images/icon-3840x1440.png",
+            "topShelfWide": "./assets/images/icon-2320x720.png",
+            "topShelfWide2x": "./assets/images/icon-4640x1440.png"
+          }
+        }
+      ],
+      "expo-router",
+      "expo-secure-store",
+      "react-native-video",
+      "expo-status-bar"
+    ],
+    "android": {
+      "package": "computer.lithium.client",
+      "usesCleartextTraffic": true
+    },
+    "ios": {
+      "bundleIdentifier": "computer.lithium.client",
+      "infoPlist": {
+        "NSAppTransportSecurity": {
+          "NSAllowsArbitraryLoads": true,
+          "NSAllowsLocalNetworking": true
+        }
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/images/icon-760x760.png"
+    },
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

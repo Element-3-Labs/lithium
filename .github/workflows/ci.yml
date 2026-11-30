@@ -42,3 +42,6 @@ jobs:
       - run: pnpm --filter server-ui typecheck
       - run: pnpm --filter server-ui test
       - run: pnpm --filter server-ui build
+      - run: pnpm --filter client typecheck
+      - run: pnpm --filter client test
+      - run: pnpm --filter client build:web
