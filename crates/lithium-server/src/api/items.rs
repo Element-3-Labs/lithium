@@ -297,23 +297,46 @@ pub(crate) const NEWEST: &str =
     "coalesce((SELECT max(e.added_at) FROM items c JOIN items e ON e.parent_id = c.id
      WHERE c.parent_id = i.id), i.added_at)";
 
+/// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
+/// its newest album (MusicBrainz has no artist images); an episode, a frame of its newest file
+/// (made on request, see [`image_file`]).
+pub(crate) fn poster_url(i: &str) -> String {
+    format!(
+        "coalesce(
+            CASE WHEN coalesce({i}.local_poster, {i}.poster, {i}.poster_remote) IS NOT NULL
+                 THEN '/api/v1/items/' || {i}.id || '/images/poster?v=' || {i}.local_mtime || '-' || coalesce({i}.metadata_updated_at, '') END,
+            CASE WHEN {i}.kind = 'artist' THEN (
+                SELECT '/api/v1/items/' || a.id || '/images/poster?v=' || a.local_mtime || '-' || coalesce(a.metadata_updated_at, '')
+                FROM items a
+                WHERE a.parent_id = {i}.id AND coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL
+                ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
+            CASE WHEN {i}.kind = 'episode' THEN (
+                SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
+                FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END)"
+    )
+}
+
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
-const ITEM_COLUMNS: &str = concat!(
-    "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
+fn item_columns() -> String {
+    format!(
+        "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
-    CASE WHEN coalesce(i.local_poster, i.poster, i.poster_remote) IS NOT NULL
-         THEN '/api/v1/items/' || i.id || '/images/poster?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS poster_url,
+    {} AS poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
-    i.colors,
+    CASE WHEN i.kind = 'episode' THEN coalesce(
+        (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
+        (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
+        ELSE i.colors END AS colors,
     coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
-    CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) ",
-    unwatched_under!(),
-    ") END AS unwatched_count"
-);
+    CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
+        poster_url("i"),
+        unwatched_under!(),
+    )
+}
 
 /// `SELECT` of items with the state of the user bound as `?1`; other parameters start at `?2`.
 pub(crate) fn item_select(rest: &str) -> String {
@@ -323,7 +346,8 @@ pub(crate) fn item_select(rest: &str) -> String {
 /// [`item_select`] with more columns (`extra` starts with a comma), for rows that flatten an [`Item`].
 pub(crate) fn item_select_with(extra: &str, rest: &str) -> String {
     format!(
-        "SELECT {ITEM_COLUMNS}{extra} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}"
+        "SELECT {}{extra} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}",
+        item_columns()
     )
 }
 
@@ -633,13 +657,19 @@ async fn image_file(
     kind: &str,
     width: Option<u32>,
 ) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
-    let (local, stored, remote, version): (Option<String>, Option<String>, Option<String>, i64) =
-        sqlx::query_as(&format!(
-            "SELECT local_{kind}, {kind}, {kind}_remote, local_mtime FROM items WHERE id = ?"
-        ))
-        .bind(id)
-        .fetch_one(&state.db)
-        .await?;
+    #[allow(clippy::type_complexity)]
+    let (item_kind, local, stored, remote, version): (
+        ItemKind,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        i64,
+    ) = sqlx::query_as(&format!(
+        "SELECT kind, local_{kind}, {kind}, {kind}_remote, local_mtime FROM items WHERE id = ?"
+    ))
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
     let cache = state.metadata.images_dir.join(id.to_string());
     if let Some(local) = local {
         let source = match local.strip_prefix("embedded:") {
@@ -670,6 +700,9 @@ async fn image_file(
     {
         return Ok(Some((read(&path).await?, content_type)));
     }
+    if item_kind == ItemKind::Episode && kind == "poster" {
+        return episode_frame(state, id, width).await;
+    }
     // Not stored (the library keeps no artwork): from the provider, through a memory cache.
     let Some(url) = remote else { return Ok(None) };
     let bytes = state
@@ -688,6 +721,58 @@ async fn image_file(
         };
         (bytes.to_vec(), content_type)
     }))
+}
+
+/// A frame of the episode's newest file, made on the first request; else the show's backdrop.
+async fn episode_frame(
+    state: &AppState,
+    id: i64,
+    width: Option<u32>,
+) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
+    let file: Option<(i64, String, Option<f64>)> = sqlx::query_as(
+        "SELECT id, path, json_extract(probe, '$.duration') FROM media_files
+         WHERE item_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((file_id, path, duration)) = file {
+        let images_dir = &state.metadata.images_dir;
+        let name = format!("frame-{file_id}.jpg");
+        let made = images::frame(
+            &state.transcoder.ffmpeg,
+            &images::item_dir(images_dir, id),
+            &name,
+            std::path::Path::new(&path),
+            duration,
+        )
+        .await
+        .unwrap_or_else(|e| {
+            tracing::warn!(
+                item_id = id,
+                error = format!("{e:#}"),
+                "cannot make episode frame"
+            );
+            false
+        });
+        if made
+            && let Some((path, content_type)) =
+                images::variant(images_dir, id, &name, width).await?
+        {
+            return Ok(Some((read(&path).await?, content_type)));
+        }
+    }
+    let show: Option<i64> = sqlx::query_scalar(
+        "SELECT s.parent_id FROM items e JOIN items s ON s.id = e.parent_id WHERE e.id = ?",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten();
+    match show {
+        Some(show) => Box::pin(image_file(state, show, "backdrop", width)).await,
+        None => Ok(None),
+    }
 }
 
 async fn read(path: &std::path::Path) -> Result<Vec<u8>, ApiError> {

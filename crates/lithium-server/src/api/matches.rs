@@ -59,6 +59,7 @@ pub async fn list(
     current.require_admin()?;
     let limit = query.limit.unwrap_or(50).clamp(1, 200);
     let offset = query.offset.unwrap_or(0).max(0);
+    let poster = crate::api::items::poster_url("i");
     let filter = "i.kind IN ('movie', 'show', 'artist', 'album') AND i.match_checked = 0
          AND (?1 IS NULL OR i.library_id = ?1)
          AND (i.metadata_status IN ('unmatched', 'failed')
@@ -72,8 +73,7 @@ pub async fn list(
     let rows: Vec<(i64, String, i64, String, String, Option<i64>, Option<String>, Option<String>, String, Option<i64>, Option<String>, Option<String>)> =
         sqlx::query_as(&format!(
             "SELECT i.id, i.kind, i.library_id, l.name, i.title, i.year,
-                CASE WHEN coalesce(i.local_poster, i.poster, i.poster_remote) IS NOT NULL
-                     THEN '/api/v1/items/' || i.id || '/images/poster?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END,
+                {poster},
                 (SELECT f.path FROM media_files f WHERE f.item_id = i.id
                    OR f.item_id IN (SELECT c.id FROM items c WHERE c.parent_id = i.id)
                    OR f.item_id IN (SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id)

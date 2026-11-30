@@ -103,6 +103,11 @@ impl Agent {
             return Ok(None);
         }
 
+        // Episodes never keep provider artwork: their picture is a frame of their video.
+        let source = match item_kind {
+            ItemKind::Episode => Source::Download(None),
+            _ => source,
+        };
         let cache_file = stored.map(|f| images::item_dir(&self.images_dir, item_id).join(f));
         let bytes = match source {
             Source::Download(Some(url)) => self.fetch(url).await?,

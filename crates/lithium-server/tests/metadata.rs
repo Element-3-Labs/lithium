@@ -219,9 +219,10 @@ async fn tvmaze_seasons() -> Response {
     .into_response()
 }
 
-async fn tvmaze_episodes() -> Response {
+async fn tvmaze_episodes(State(mock): State<Mock>) -> Response {
     axum::Json(json!([
-        { "id": 9001, "name": "Pilot", "season": 1, "number": 1, "airdate": "2008-01-20", "summary": "<p>It begins.</p>", "image": null },
+        { "id": 9001, "name": "Pilot", "season": 1, "number": 1, "airdate": "2008-01-20", "summary": "<p>It begins.</p>",
+          "image": { "original": format!("{}/img/still.png", mock.base) } },
         { "id": 9002, "name": "Cat's in the Bag...", "season": 1, "number": 2, "airdate": "2008-01-27", "summary": null, "image": null },
         { "id": 9100, "name": "Minisode", "season": 1, "number": null, "airdate": "2009-02-17", "summary": null, "image": null },
     ]))
@@ -307,6 +308,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
         .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes))
         .route("/img/bb.png", get(|| async { png(680, 1000) }))
+        .route("/img/still.png", get(|| async { png(640, 360) }))
         .route("/mb/artist", get(mb_artist))
         .route("/mb/release-group", get(mb_release_group))
         .route("/mb/release-group/{id}", get(mb_release_group_by_id))
@@ -475,6 +477,100 @@ async fn shows_and_episodes_match_without_any_key() {
     assert_eq!(episodes[0]["air_date"], "2008-01-20");
     assert_eq!(episodes[0]["overview"], "It begins.");
     assert_eq!(episodes[1]["title"], "Cat's in the Bag...");
+
+    // Episodes take no provider image: their picture is a frame of their file, their colours
+    // their season's (here none, so the show's).
+    assert_eq!(f.requests("/img/still.png"), 0);
+    assert!(episodes[0]["colors"].is_object());
+    assert_eq!(episodes[0]["colors"], show["colors"]);
+    let url = episodes[0]["poster_url"].as_str().unwrap();
+    // The file is empty: no frame, and no backdrop on the show to fall back to.
+    let response = call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    let dir = f
+        .data
+        .path()
+        .join("images")
+        .join(episodes[0]["id"].to_string());
+    let failed = std::fs::read_dir(&dir).unwrap().any(|e| {
+        e.unwrap()
+            .file_name()
+            .to_string_lossy()
+            .ends_with(".failed")
+    });
+    assert!(failed, "the failure is remembered");
+}
+
+/// 25 s of 320x240 video. `false` without ffmpeg.
+fn sample_video(path: &std::path::Path) -> bool {
+    let status = std::process::Command::new("ffmpeg")
+        .args(["-v", "error", "-y", "-f", "lavfi", "-i"])
+        .arg("testsrc=duration=25:size=320x240:rate=24")
+        .args([
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .arg(path)
+        .status();
+    match status {
+        Ok(s) => {
+            assert!(s.success());
+            true
+        }
+        Err(_) => {
+            eprintln!("ffmpeg not found; skipping");
+            false
+        }
+    }
+}
+
+#[tokio::test]
+async fn an_episode_picture_is_a_frame_of_its_video() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let path = media
+        .path()
+        .join("Breaking Bad/Season 1/Breaking Bad - S01E01.mkv");
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    if !sample_video(&path) {
+        return;
+    }
+    let body = json!({ "name": "Shows", "kind": "shows", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let show = &f.top(id).await[0];
+    let season = &f.children(&show["id"]).await[0];
+    let episode = &f.children(&season["id"]).await[0];
+    let url = format!("{}&width=160", episode["poster_url"].as_str().unwrap());
+
+    let response = call(&f.app, Method::GET, &url, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_TYPE], "image/jpeg");
+    let bytes = common::text_bytes(response).await;
+    let frame = image::load_from_memory(&bytes).unwrap();
+    assert_eq!((frame.width(), frame.height()), (160, 120));
+    // Made once, then served from the cache.
+    let dir = f.data.path().join("images").join(episode["id"].to_string());
+    assert!(std::fs::read_dir(&dir).unwrap().any(|e| {
+        let name = e.unwrap().file_name().to_string_lossy().into_owned();
+        name.starts_with("frame-") && name.ends_with(".jpg")
+    }));
 }
 
 #[tokio::test]
@@ -556,6 +652,17 @@ async fn music_matches_artist_and_album_cover() {
     assert_eq!(album["metadata_status"], "matched");
     assert_eq!(album["year"], 2001);
     assert!(album["poster_url"].is_string());
+    // MusicBrainz has no artist pictures: the artist shows its newest album's cover.
+    assert_eq!(artist["poster_url"], album["poster_url"]);
+    let cover = call(
+        &f.app,
+        Method::GET,
+        artist["poster_url"].as_str().unwrap(),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(cover.status(), StatusCode::OK);
     let track = &f.children(&album["id"]).await[0];
     assert_eq!(track["metadata_status"], "none");
 

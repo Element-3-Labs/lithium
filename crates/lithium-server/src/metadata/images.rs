@@ -77,6 +77,94 @@ pub async fn download(
     Ok(Some(file))
 }
 
+/// Frames made at the same time: the first look at a long season asks for many.
+static FRAMES: std::sync::LazyLock<tokio::sync::Semaphore> =
+    std::sync::LazyLock::new(|| tokio::sync::Semaphore::new(2));
+
+/// Makes `name` in `dir`: a JPEG frame of `input` about 20% into it (at most 1280 pixels wide).
+/// `false` when the file has no frame to give; that is remembered until the file changes (a
+/// changed file gets a new name). An error (FFmpeg missing) is not remembered.
+pub async fn frame(
+    ffmpeg: &Path,
+    dir: &Path,
+    name: &str,
+    input: &Path,
+    duration: Option<f64>,
+) -> Result<bool> {
+    let target = dir.join(name);
+    let failed = target.with_extension("failed");
+    let done = |target: &Path, failed: &Path| {
+        if target.exists() {
+            Some(true)
+        } else if failed.exists() {
+            Some(false)
+        } else {
+            None
+        }
+    };
+    if let Some(made) = done(&target, &failed) {
+        return Ok(made);
+    }
+    let _permit = FRAMES.acquire().await?;
+    // Another request may have made it while this one waited.
+    if let Some(made) = done(&target, &failed) {
+        return Ok(made);
+    }
+    tokio::fs::create_dir_all(dir).await?;
+    // Frames of the file this item had before.
+    let mut entries = tokio::fs::read_dir(dir).await?;
+    while let Some(entry) = entries.next_entry().await? {
+        if entry.file_name().to_string_lossy().starts_with("frame-") {
+            tokio::fs::remove_file(entry.path()).await?;
+        }
+    }
+    let at = duration
+        .filter(|d| d.is_finite() && *d > 0.0)
+        .unwrap_or(0.0)
+        * 0.2;
+    let partial = dir.join("frame.partial.jpg");
+    let run = tokio::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-v", "error", "-nostdin", "-ss"])
+        .arg(format!("{at:.3}"))
+        .arg("-i")
+        .arg(input)
+        // `V`: the picture, not an attached cover.
+        .args([
+            "-map",
+            "0:V:0",
+            "-frames:v",
+            "1",
+            "-vf",
+            "scale='min(1280,iw)':-2",
+            "-q:v",
+            "3",
+            "-y",
+        ])
+        .arg(&partial)
+        .kill_on_drop(true)
+        .output();
+    let output = tokio::time::timeout(std::time::Duration::from_secs(30), run)
+        .await
+        .context("ffmpeg took too long")?
+        .context("cannot run ffmpeg")?;
+    let made = output.status.success()
+        && tokio::fs::metadata(&partial)
+            .await
+            .is_ok_and(|m| m.len() > 0);
+    if made {
+        tokio::fs::rename(&partial, &target).await?;
+    } else {
+        tracing::debug!(
+            input = %input.display(),
+            stderr = %String::from_utf8_lossy(&output.stderr).trim(),
+            "no frame"
+        );
+        let _ = tokio::fs::remove_file(&partial).await;
+        tokio::fs::write(&failed, b"").await?;
+    }
+    Ok(made)
+}
+
 /// Widths rendered as soon as a poster arrives, so grids never wait for a resize.
 pub const PRERENDERED: [u32; 3] = [160, 320, 640];
 

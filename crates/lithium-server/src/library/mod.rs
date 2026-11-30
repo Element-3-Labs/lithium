@@ -143,11 +143,11 @@ async fn with_folders(
     .fetch_one(&state.db)
     .await?;
     stats.samples = sqlx::query_as(&format!(
-        "SELECT id, title,
-            CASE WHEN coalesce(local_poster, poster, poster_remote) IS NOT NULL
-                 THEN '/api/v1/items/' || id || '/images/poster?v=' || local_mtime || '-' || coalesce(metadata_updated_at, '') END AS poster_url
-         FROM items WHERE library_id = ? AND parent_id IS NULL AND {age}
-         ORDER BY coalesce(local_poster, poster, poster_remote) IS NULL, metadata_updated_at DESC, sort_title LIMIT 8"
+        "SELECT i.id, i.title, {} AS poster_url
+         FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND {}
+         ORDER BY poster_url IS NULL, i.metadata_updated_at DESC, i.sort_title LIMIT 8",
+        crate::api::items::poster_url("i"),
+        age_filter("i", max_age),
     ))
     .bind(row.id)
     .fetch_all(&state.db)

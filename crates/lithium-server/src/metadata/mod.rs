@@ -1036,7 +1036,12 @@ impl Agent {
         };
         match matched {
             // Seasons keep "Season N"; TVmaze season names are usually empty or redundant.
-            Some(matched) => {
+            Some(mut matched) => {
+                // An episode's picture is a frame of its own video (see `api::items`).
+                if item.kind == ItemKind::Episode {
+                    matched.poster_url = None;
+                    matched.backdrop_url = None;
+                }
                 self.apply(item.id, matched, item.kind == ItemKind::Episode)
                     .await
             }

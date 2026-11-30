@@ -55,7 +55,7 @@ export default function LibraryStatus({ library }: { library: Library }) {
         text:
           library.kind === 'movies'
             ? `${plural(library.stats.metadata_pending, 'movie')} waiting for posters`
-            : `Finding artwork for ${plural(library.stats.metadata_pending, 'item')}`,
+            : `Matching ${plural(library.stats.metadata_pending, 'item')}`,
       }
     return { tone: 'text-success', text: `Up to date · scanned ${timeAgo(library.last_scan_at)}` }
   })()

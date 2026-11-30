@@ -11,6 +11,7 @@ use sqlx::SqlitePool;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
+use crate::api::items::poster_url as poster;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiQuery};
 use crate::playback::decide::Method;
@@ -173,14 +174,6 @@ fn tally(counts: &mut Vec<Count>, label: String, count: i64) {
 fn sorted(mut counts: Vec<Count>) -> Vec<Count> {
     counts.sort_by(|a, b| b.count.cmp(&a.count).then_with(|| a.label.cmp(&b.label)));
     counts
-}
-
-/// The poster URL of item alias `i`, as the item APIs build it.
-fn poster(i: &str) -> String {
-    format!(
-        "CASE WHEN coalesce({i}.local_poster, {i}.poster, {i}.poster_remote) IS NOT NULL
-         THEN '/api/v1/items/' || {i}.id || '/images/poster?v=' || {i}.local_mtime || '-' || coalesce({i}.metadata_updated_at, '') END"
-    )
 }
 
 /// Files of movie, show and other libraries (not music, whose covers look like video).
