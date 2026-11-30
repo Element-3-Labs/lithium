@@ -94,9 +94,9 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       <div className="mt-auto flex flex-col gap-1 pt-8">
         {bottomLinks.map(renderLink)}
         {user && (
-          <Link to="/settings" className="mt-2 flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] transition-colors hover:bg-surface-raised" onClick={onNavigate}>
-            <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-medium">{user.display_name}</span>
+          <Link to="/settings" className={item} onClick={onNavigate}>
+            <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="xs" />
+            <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
           </Link>
         )}
         {canSwitch && (

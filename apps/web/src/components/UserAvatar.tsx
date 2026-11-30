@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { ServerImg } from '@/lib/image'
 import { cn } from '@/lib/utils'
 
-const sizes = { sm: 'size-8 text-sm', md: 'size-11 text-lg', lg: 'size-20 text-3xl', xl: 'size-32 text-5xl' }
+const sizes = { xs: 'size-5 text-[0.6rem]', sm: 'size-8 text-sm', md: 'size-11 text-lg', lg: 'size-20 text-3xl', xl: 'size-32 text-5xl' }
 
 /** A person's photo, or their initial on a colour of their own. Decorative: the name is always shown nearby. */
 export default function UserAvatar({ name, seed, url = null, size = 'md' }: { name: string; seed: string | number; url?: string | null; size?: keyof typeof sizes }) {
