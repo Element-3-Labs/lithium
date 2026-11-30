@@ -137,18 +137,31 @@ impl Http {
         })
     }
 
-    /// JSON body of a GET; `None` on 404. A 503 (provider busy) is retried once after 2 s.
+    /// JSON body of a GET; `None` on 404. A busy provider (503, 429) is retried up to 5 times,
+    /// after its `Retry-After` (2 s without one): MusicBrainz sheds many searches this way.
     pub async fn json<T: DeserializeOwned>(
         &self,
         request: reqwest::RequestBuilder,
     ) -> Result<Option<T>> {
-        let retry = request.try_clone();
+        let mut retry = request.try_clone();
         let mut response = request.send().await?;
-        if response.status() == reqwest::StatusCode::SERVICE_UNAVAILABLE
-            && let Some(retry) = retry
-        {
-            tokio::time::sleep(Duration::from_secs(2)).await;
-            response = retry.send().await?;
+        for _ in 0..5 {
+            let busy = matches!(
+                response.status(),
+                reqwest::StatusCode::SERVICE_UNAVAILABLE | reqwest::StatusCode::TOO_MANY_REQUESTS
+            );
+            let Some(request) = retry.take().filter(|_| busy) else {
+                break;
+            };
+            let wait = response
+                .headers()
+                .get(reqwest::header::RETRY_AFTER)
+                .and_then(|v| v.to_str().ok()?.parse::<u64>().ok())
+                .unwrap_or(2)
+                .min(30);
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+            retry = request.try_clone();
+            response = request.send().await?;
         }
         if response.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);

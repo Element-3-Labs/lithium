@@ -228,7 +228,22 @@ async fn tvmaze_episodes() -> Response {
     .into_response()
 }
 
-async fn mb_artist(Query(q): Q) -> Response {
+async fn mb_artist(State(mock): State<Mock>, Query(q): Q) -> Response {
+    // MusicBrainz sheds load with 503s: the first two searches are turned away.
+    let calls = mock
+        .log
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|r| r.starts_with("/mb/artist?"))
+        .count();
+    if calls <= 2 {
+        return (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [(header::RETRY_AFTER, "0")],
+        )
+            .into_response();
+    }
     let artists = if q.get("query").is_some_and(|s| s == "artist:\"Daft Punk\"") {
         json!([{ "id": "mb-daft", "name": "Daft Punk", "score": 100, "disambiguation": "French duo",
             "life-span": { "begin": "1993" } }])
