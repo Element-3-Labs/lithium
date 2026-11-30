@@ -84,9 +84,12 @@
   * { @apply border-border; }
   html {
     color-scheme: dark;
-    scrollbar-color: var(--border) var(--background);
+    /* No visible scrollbars (pages and rows still scroll with wheel, trackpad, keys and touch). */
+    scrollbar-width: none;
     caret-color: var(--ring);
   }
+  * { scrollbar-width: none; }
+  ::-webkit-scrollbar { display: none; }
   ::selection { background: color-mix(in oklab, var(--primary) 45%, transparent); color: var(--foreground); }
   body {
     @apply bg-background text-foreground antialiased;

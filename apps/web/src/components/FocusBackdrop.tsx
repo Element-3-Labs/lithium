@@ -1,10 +1,14 @@
 import type { Schemas } from '@lithium/api-client'
 import { useEffect, useRef, useState } from 'react'
+import fallback from '@/assets/background.jpg'
 import { ServerImg } from '@/lib/image'
 
 type Shown = { url: string; server?: string }
 
-/** Full-page artwork behind content, faded into the background colour; `server` is the item's server. */
+/**
+ * Full-page artwork behind content, faded into the background colour; `server` is the item's
+ * server. Without artwork, the Lithium background takes its place.
+ */
 export default function FocusBackdrop({ item, server }: { item: Schemas['Item'] | null; server?: string }) {
   const source = item?.backdrop_url ?? item?.poster_url
   const url = source ? `${source}&width=1280` : null
@@ -33,7 +37,11 @@ export default function FocusBackdrop({ item, server }: { item: Schemas['Item'] 
           className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-0 transition-opacity duration-200 starting:opacity-30 lg:w-[70%]"
         />
       )}
-      {url && <ServerImg key={id} server={server} src={url} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />}
+      {url ? (
+        <ServerImg key={id} server={server} src={url} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
+      ) : (
+        <img key="fallback" src={fallback} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
+      )}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--background)_30%,transparent),linear-gradient(to_top,var(--background)_35%,transparent)]" />
     </div>
   )
