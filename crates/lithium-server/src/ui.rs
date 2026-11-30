@@ -10,8 +10,7 @@ use axum::response::{IntoResponse, Response};
 use tower::{ServiceExt, service_fn};
 use tower_http::services::{ServeDir, ServeFile};
 
-const NOT_INSTALLED: &str =
-    "Web UI not installed. Build apps/server-ui and point --ui-dir (LITHIUM_UI_DIR) at it.";
+const NOT_INSTALLED: &str = "Web UI not installed. Build apps/web (pnpm build:ui) and point --ui-dir (LITHIUM_UI_DIR) at it.";
 
 /// Adds the web UI as the fallback for every path the API does not handle.
 pub fn mount(app: Router, ui_dir: Option<&Path>) -> Router {

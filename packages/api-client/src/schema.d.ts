@@ -308,6 +308,8 @@ export interface paths {
         /**
          * Real-time server events over WebSocket.
          * @description The first message is `hello`; every later message is `{"type": string, "data": object}`.
+         *     Authenticated like the API: the session cookie, or (apps on another origin, which can't set
+         *     headers on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.
          */
         get: operations["events"];
         put?: never;
@@ -441,6 +443,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/files/{id}/thumbnails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preview thumbnail layout. `404` until they are made; asking moves the file to the front. */
+        get: operations["thumbnails"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/files/{id}/thumbnails/{n}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One sheet of preview thumbnails. */
+        get: operations["thumbnail_sheet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/filesystem": {
         parameters: {
             query?: never;
@@ -558,6 +594,23 @@ export interface paths {
         post?: never;
         /** Revokes a pending invite. */
         delete: operations["revoke_invite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Items the user can see that carry one of the given provider ids: the same title on this server. */
+        get: operations["lookup_items"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -843,6 +896,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Leaves servers for another device of the signed-in person; returns the code to claim them. */
+        post: operations["offer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/links/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claims the servers left under `code` (once). Wrong codes are throttled like passwords. */
+        post: operations["claim"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -896,6 +983,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Renames the device making the request (a linked device names itself once it knows its name). */
+        patch: operations["rename_current_device"];
+        trace?: never;
+    };
     "/api/v1/me/devices": {
         parameters: {
             query?: never;
@@ -906,7 +1010,8 @@ export interface paths {
         /** The signed-in user's device sessions. */
         get: operations["devices"];
         put?: never;
-        post?: never;
+        /** A new device session for the signed-in person, for another of their devices (linking). */
+        post: operations["create_device"];
         /** Signs out every other device of the signed-in account. */
         delete: operations["revoke_other_devices"];
         options?: never;
@@ -1266,6 +1371,26 @@ export interface paths {
         };
         /** Resolves any Lithium server's public name to its key, through DNS. */
         get: operations["resolve"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Movies, shows, artists and other top-level items whose title contains `q`, in every library
+         *     the user can see. Titles starting with `q` come first.
+         */
+        get: operations["search"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1832,6 +1957,9 @@ export interface components {
             last_used_at: string;
             name: string;
         };
+        DeviceToken: {
+            token: string;
+        };
         Directory: {
             name: string;
             path: string;
@@ -2302,6 +2430,31 @@ export interface components {
              */
             total_size: number;
         };
+        LinkBundle: {
+            servers: components["schemas"]["LinkedServer"][];
+        };
+        LinkClaim: {
+            code: string;
+        };
+        LinkCode: {
+            /** @description Six digits, valid once, for 10 minutes. */
+            code: string;
+            /** Format: int64 */
+            expires_in_seconds: number;
+        };
+        LinkOffer: {
+            servers: components["schemas"]["LinkedServer"][];
+        };
+        /** @description A server handed to another device, with that device's own token there. */
+        LinkedServer: {
+            /** @description The server's public key. */
+            key: string;
+            name: string;
+            /** @description A device token for the receiving device (from `POST /me/devices` on that server). */
+            token: string;
+            /** @description Base URL, `http(s)://host[:port]`. */
+            url: string;
+        };
         Listing: {
             directories: components["schemas"]["Directory"][];
             /** @description `null` at a filesystem root. */
@@ -2362,6 +2515,10 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        NewDevice: {
+            /** @description How the device appears in the device list, e.g. "Living room TV". */
+            name: string;
+        };
         OrganizeCounts: {
             done: number;
             failed: number;
@@ -2466,7 +2623,7 @@ export interface components {
              */
             start: number;
             subtitle_tracks: components["schemas"]["SubtitleTrack"][];
-            /** @description `…/file` for direct play, `…/master.m3u8` (HLS) otherwise. Authorized by the session id. */
+            /** @description `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id. */
             url: string;
         };
         PreferredTerm: {
@@ -2794,6 +2951,35 @@ export interface components {
             caps: components["schemas"]["Caps"];
             error?: string | null;
             ok: boolean;
+        };
+        /**
+         * @description Layout of a file's seek preview thumbnails: tile `i` shows time `i * interval` and sits at
+         *     column `i % columns`, row `(i / columns) % rows` of sheet `i / (columns * rows)`.
+         */
+        Thumbnails: {
+            /** Format: int64 */
+            columns: number;
+            /**
+             * Format: int64
+             * @description Tiles in all sheets; clamp the tile index to `count - 1`.
+             */
+            count: number;
+            /** Format: int64 */
+            height: number;
+            /**
+             * Format: int64
+             * @description Seconds between tiles.
+             */
+            interval: number;
+            /** Format: int64 */
+            rows: number;
+            /** @description Sheet image URLs, in order. */
+            sheets: string[];
+            /**
+             * Format: int64
+             * @description Tile size in pixels.
+             */
+            width: number;
         };
         /** @description A file inside a download. */
         TorrentFile: {
@@ -4166,6 +4352,70 @@ export interface operations {
             };
         };
     };
+    thumbnails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thumbnails"];
+                };
+            };
+            /** @description Not made yet, or not visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    thumbnail_sheet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Media file id */
+                id: number;
+                /** @description Sheet number, from 0 */
+                n: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sheet */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": unknown;
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_folders: {
         parameters: {
             query?: {
@@ -4524,6 +4774,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lookup_items: {
+        parameters: {
+            query?: {
+                tmdb?: string;
+                imdb?: string;
+                thetvdb?: string;
+                tvmaze?: string;
+                musicbrainz?: string;
+                /** @description Only items of this kind (`movie`, `show`, …). */
+                kind?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"][];
                 };
             };
         };
@@ -5477,6 +5754,84 @@ export interface operations {
             };
         };
     };
+    offer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkOffer"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkCode"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    claim: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LinkClaim"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LinkBundle"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_me: {
         parameters: {
             query?: never;
@@ -5613,6 +5968,36 @@ export interface operations {
             };
         };
     };
+    rename_current_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDevice"];
+            };
+        };
+        responses: {
+            /** @description Renamed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     devices: {
         parameters: {
             query?: never;
@@ -5628,6 +6013,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Device"][];
+                };
+            };
+        };
+    };
+    create_device: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewDevice"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceToken"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -6455,6 +6871,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query: {
+                /** @description Case-insensitive title search. */
+                q: string;
+                /** @description At most this many results (default 40, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"][];
                 };
             };
         };

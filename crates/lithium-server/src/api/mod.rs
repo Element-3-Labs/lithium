@@ -11,12 +11,14 @@ pub(crate) mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;
+mod links;
 pub(crate) mod me;
 mod organize;
 mod people;
 mod playback;
 mod profiles;
 pub(crate) mod quality_profiles;
+mod search;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
@@ -96,6 +98,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
         .routes(routes!(session::login))
+        // The link code is the authorization (throttled like passwords).
+        .routes(routes!(links::claim))
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
         .routes(routes!(federation::join))
@@ -109,7 +113,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::logout))
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(me::change_password))
-        .routes(routes!(me::devices, me::revoke_other_devices))
+        .routes(routes!(
+            me::devices,
+            me::revoke_other_devices,
+            links::create_device
+        ))
+        .routes(routes!(links::rename_current))
+        .routes(routes!(links::offer))
         .routes(routes!(me::revoke_device))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
         .routes(routes!(profiles::list))
@@ -145,6 +155,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(libraries::refresh_all_metadata))
         .routes(routes!(people::get))
         .routes(routes!(people::photo))
+        .routes(routes!(search::search))
+        .routes(routes!(search::lookup))
         .routes(routes!(items::list))
         .routes(routes!(items::get))
         .routes(routes!(items::children))
@@ -162,6 +174,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(server_settings::update_remote))
         .routes(routes!(files::stream))
         .routes(routes!(files::info))
+        .routes(routes!(files::thumbnails))
+        .routes(routes!(files::thumbnail_sheet))
         .routes(routes!(playback::progress))
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))

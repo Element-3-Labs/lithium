@@ -1,6 +1,7 @@
 //! lithium-server: media library, acquisition and streaming server.
 
 pub mod acquire;
+pub mod analysis;
 pub mod api;
 pub mod auth;
 pub mod config;
@@ -58,6 +59,8 @@ pub struct AppState {
     pub torrents: Arc<acquire::torrents::Engine>,
     /// Searches for wanted movies and shows.
     pub monitor: Arc<acquire::monitor::Monitor>,
+    /// Background media analysis (preview thumbnails).
+    pub analysis: Arc<analysis::Analysis>,
     /// The iroh endpoint (remote access).
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
@@ -87,6 +90,7 @@ impl AppState {
         Ok(Self {
             scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
             monitor: Arc::default(),
+            analysis: Arc::default(),
             remote: Arc::default(),
             remote_network: remote::Network::default(),
             torrents: acquire::torrents::Engine::new(
@@ -197,6 +201,7 @@ pub async fn run_until(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
+    analysis::spawn(state.clone());
     if let Err(e) = library::organize::resume(&state).await {
         warn!(error = format!("{e:#}"), "organizing not resumed");
     }

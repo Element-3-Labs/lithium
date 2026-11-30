@@ -399,13 +399,25 @@ pub async fn resolve_session(
     }))
 }
 
-/// The request's token: `Authorization: Bearer` first, then the session cookie.
+/// WebSocket subprotocol prefix carrying a token: browsers can't set headers on a WebSocket,
+/// so apps on another origin offer `bearer.<token>` (and `lithium`, which the server picks).
+pub const WS_TOKEN_PROTOCOL: &str = "bearer.";
+
+/// The request's token: `Authorization: Bearer` first, then a WebSocket subprotocol, then the session cookie.
 pub fn request_token(headers: &HeaderMap) -> Option<&str> {
     let bearer = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));
-    bearer.or_else(|| {
+    let protocol = || {
+        headers
+            .get_all(header::SEC_WEBSOCKET_PROTOCOL)
+            .iter()
+            .filter_map(|value| value.to_str().ok())
+            .flat_map(|value| value.split(','))
+            .find_map(|protocol| protocol.trim().strip_prefix(WS_TOKEN_PROTOCOL))
+    };
+    bearer.or_else(protocol).or_else(|| {
         headers
             .get_all(header::COOKIE)
             .iter()
@@ -587,6 +599,11 @@ mod tests {
             "theme=dark; lithium_session=lit_c".parse().unwrap(),
         );
         assert_eq!(request_token(&headers), Some("lit_c"));
+        headers.insert(
+            header::SEC_WEBSOCKET_PROTOCOL,
+            "lithium, bearer.lit_w".parse().unwrap(),
+        );
+        assert_eq!(request_token(&headers), Some("lit_w"));
         headers.insert(header::AUTHORIZATION, "Bearer lit_b".parse().unwrap());
         assert_eq!(request_token(&headers), Some("lit_b"));
         assert_eq!(request_token(&HeaderMap::new()), None);

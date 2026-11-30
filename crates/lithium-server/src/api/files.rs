@@ -1,15 +1,19 @@
-//! Media files: direct streaming and media information.
+//! Media files: direct streaming, media information and preview thumbnails.
 
 use std::path::PathBuf;
 
 use axum::Json;
 use axum::extract::{Request, State};
-use axum::http::StatusCode;
+use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+use serde::Serialize;
+use utoipa::ToSchema;
+
 use crate::AppState;
+use crate::analysis;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiPath};
 use crate::library;
@@ -64,6 +68,7 @@ pub async fn stream(
     request: Request,
 ) -> Result<Response, ApiError> {
     let file = visible_file(&state, &current, id).await?;
+    state.analysis.playing();
     if !tokio::fs::try_exists(&file.path).await.unwrap_or(false) {
         state.scanner.request(file.library_id);
         return Err(ApiError::NotFound);
@@ -132,4 +137,96 @@ pub(crate) async fn media_info(
         .execute(&state.db)
         .await?;
     Ok(info)
+}
+
+/// Layout of a file's seek preview thumbnails: tile `i` shows time `i * interval` and sits at
+/// column `i % columns`, row `(i / columns) % rows` of sheet `i / (columns * rows)`.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Thumbnails {
+    /// Seconds between tiles.
+    pub interval: i64,
+    /// Tile size in pixels.
+    pub width: i64,
+    pub height: i64,
+    pub columns: i64,
+    pub rows: i64,
+    /// Tiles in all sheets; clamp the tile index to `count - 1`.
+    pub count: i64,
+    /// Sheet image URLs, in order.
+    pub sheets: Vec<String>,
+}
+
+/// Preview thumbnail layout. `404` until they are made; asking moves the file to the front.
+#[utoipa::path(
+    get,
+    path = "/files/{id}/thumbnails",
+    tag = "playback",
+    params(("id" = i64, Path, description = "Media file id")),
+    responses(
+        (status = 200, body = Thumbnails),
+        (status = 404, description = "Not made yet, or not visible", body = crate::error::Problem),
+    )
+)]
+pub async fn thumbnails(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Thumbnails>, ApiError> {
+    visible_file(&state, &current, id).await?;
+    let row: Option<(i64, i64, i64, i64, i64, i64, i64)> = sqlx::query_as(
+        "SELECT interval, width, height, columns, rows, count, sheets FROM thumbnails
+         WHERE file_id = ? AND state = 'ready'",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((interval, width, height, columns, rows, count, sheets)) = row else {
+        state.analysis.prioritize(id);
+        return Err(ApiError::NotFound);
+    };
+    Ok(Json(Thumbnails {
+        interval,
+        width,
+        height,
+        columns,
+        rows,
+        count,
+        sheets: (0..sheets)
+            .map(|n| format!("/api/v1/files/{id}/thumbnails/{n}"))
+            .collect(),
+    }))
+}
+
+/// One sheet of preview thumbnails.
+#[utoipa::path(
+    get,
+    path = "/files/{id}/thumbnails/{n}",
+    tag = "playback",
+    params(
+        ("id" = i64, Path, description = "Media file id"),
+        ("n" = u32, Path, description = "Sheet number, from 0"),
+    ),
+    responses(
+        (status = 200, description = "Sheet", content_type = "image/jpeg"),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn thumbnail_sheet(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath((id, n)): ApiPath<(i64, u32)>,
+) -> Result<Response, ApiError> {
+    visible_file(&state, &current, id).await?;
+    let dir = state.data_dir.join("thumbnails").join(id.to_string());
+    let bytes = tokio::fs::read(analysis::sheet_path(&dir, n))
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, "image/jpeg"),
+            (header::CACHE_CONTROL, "private, max-age=604800"),
+        ],
+        bytes,
+    )
+        .into_response())
 }

@@ -61,6 +61,8 @@ impl EventBus {
 /// Real-time server events over WebSocket.
 ///
 /// The first message is `hello`; every later message is `{"type": string, "data": object}`.
+/// Authenticated like the API: the session cookie, or (apps on another origin, which can't set
+/// headers on a WebSocket) the subprotocols `lithium` and `bearer.<token>`.
 #[utoipa::path(
     get,
     path = "/events",
@@ -68,7 +70,10 @@ impl EventBus {
     responses((status = 101, description = "Switching to the WebSocket event stream"))
 )]
 pub async fn events(ws: WebSocketUpgrade, State(state): State<AppState>) -> Response {
-    ws.on_upgrade(move |socket| stream(socket, state))
+    // Apps offer `lithium` next to their `bearer.<token>` protocol; answering with it (never the
+    // token) completes the handshake. Browsers on the server's own origin offer none.
+    ws.protocols(["lithium"])
+        .on_upgrade(move |socket| stream(socket, state))
 }
 
 async fn stream(mut socket: WebSocket, state: AppState) {
