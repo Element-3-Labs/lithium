@@ -107,3 +107,83 @@ With `prefers-reduced-motion` set, pages SHALL change without animation. Browser
 #### Scenario: Reduced motion
 - **WHEN** the user's system asks for reduced motion
 - **THEN** the detail page appears without animation
+
+### Requirement: Several servers
+The web UI SHALL keep, on the device, a list of servers the person is signed in to, each with its own session. When a server serves the page, it SHALL be the first entry. "Add a server" SHALL ask for an address, check that a Lithium server answers there, and show that server's sign-in. Settings → Servers SHALL list the servers, sign in to one again, and remove one. A server that refuses its session SHALL ask for a new sign-in without signing the person out of the others.
+
+#### Scenario: Second server
+- **WHEN** someone signed in to their friend's server adds their parents' server
+- **THEN** both servers' libraries appear, and neither needs the other
+
+#### Scenario: One server refuses
+- **WHEN** one server revokes the device
+- **THEN** that server shows "Sign in again" and the content of the other servers stays available
+
+### Requirement: Content from every server
+Home SHALL show "Continue watching" from every server, most recent first, and the library shelves of every server. When the person has more than one server, every library SHALL show its server's name next to the library's name, in the navigation and on Home.
+
+#### Scenario: Two movie libraries
+- **WHEN** two servers each have a library named "Movies"
+- **THEN** the navigation shows "Movies · Claudy" and "Movies · Home"
+
+### Requirement: One page per title
+A movie, show, artist or album SHALL open on one page, whichever servers have it. Copies SHALL be matched by provider id. A show's seasons and episodes SHALL be merged by number. When a title or episode has several sources, Play SHALL ask which one to play, listing the server, the library and the version (resolution, HDR, size), with each source's resume position. With one source, Play SHALL start it at once. The page SHALL show the most recent progress across sources. Playing SHALL save progress on the server played from.
+
+#### Scenario: Film on two servers
+- **WHEN** a film is on two servers and the person presses Play
+- **THEN** they choose "Claudy · Movies · 4K HDR" or "Home · Movies · 1080p", and it plays from the chosen server
+
+#### Scenario: Episode on one server only
+- **WHEN** a show is on two servers but episode 5 only on one
+- **THEN** the merged season lists episode 5, and Play starts it from that server without asking
+
+### Requirement: Search
+A search field in the navigation (also reachable with the remote) SHALL search every server, show one result per title, and say when a title has several sources.
+
+#### Scenario: Same film twice
+- **WHEN** the person searches "Big Buck" and the film is on two servers
+- **THEN** one result shows, marked "2 sources"
+
+### Requirement: Server administration
+A "Server" entry SHALL appear in the navigation when the person is owner or admin on at least one of their servers. It SHALL open the administration of that server (libraries, users, wanted, calendar, downloads, server settings), after choosing the server when there are several. Administration pages SHALL act only on the chosen server. Item management (match, refresh info, rating) SHALL show only to admins of that item's server.
+
+#### Scenario: Viewer only
+- **WHEN** someone is a plain user on all their servers
+- **THEN** there is no "Server" entry
+
+### Requirement: Player controls
+The player SHALL show, Plex-style:
+- the title, plus episode or year, with the poster;
+- back 10 s, play/pause and forward 30 s;
+- a scrubber with elapsed and remaining time and "Ends at";
+- one settings panel (audio, subtitles with Find subtitles… and a size, quality), volume and full screen;
+- a stream info view (method and reasons, source details, server);
+- a pause screen with the title and overview.
+
+The scrubber SHALL show the loaded range and the time under the pointer or focus. Keyboard and remote shortcuts SHALL be:
+- play/pause: Space or K;
+- back 10 s: ← or J; forward 30 s: → or L (when the controls are hidden on a TV, arrows move focus otherwise);
+- volume: ↑ ↓;
+- F full screen, M mute, S next subtitle, I info, N next episode;
+- Esc closes the open panel, then the player.
+
+Volume and mute SHALL be remembered on the device. Every control SHALL be reachable with a D-pad.
+
+#### Scenario: Remaining time
+- **WHEN** a 2-hour film is at 40 minutes
+- **THEN** the player shows "0:40:00", "−1:20:00" and the clock time it will end
+
+#### Scenario: Shortcuts
+- **WHEN** the person presses → while the controls are hidden
+- **THEN** playback jumps 30 seconds forward
+
+### Requirement: Up next and episodes
+When playing an episode, the player SHALL list the season's episodes (watched state, progress) and play the one chosen, from the same server when it has it. Thirty seconds before the end, or at the start of the credits when known, it SHALL show "Up next" with the next episode (the next season's first after a finale) and a 10-second countdown, then play it, unless cancelled. When the episode has intro or credits markers, the player SHALL show "Skip intro" while in the intro and "Skip credits" while in the credits.
+
+#### Scenario: Binge
+- **WHEN** an episode reaches its last 30 seconds and the person does nothing
+- **THEN** the next episode starts after the countdown
+
+#### Scenario: Cancel
+- **WHEN** the person presses "Cancel" on the Up next card
+- **THEN** the episode plays to its end and the player stays on it
