@@ -45,11 +45,15 @@ Requests to MusicBrainz SHALL be at most one per second; requests to TVmaze at m
 - **THEN** MusicBrainz receives at most one request per second
 
 ### Requirement: Images
-Matched posters and backdrops SHALL be downloaded once into the data directory. `GET /api/v1/items/{id}/images/{poster|backdrop}` SHALL serve them to users who can see the item, with a long-lived cache header. With `?width=N` the server SHALL return a JPEG resized to the smallest of 160, 320, 480, 640, 960, 1280 or 1920 pixels wide that is at least N (or the largest), and SHALL cache each resized variant on disk. A missing image SHALL respond `404`.
+Matched posters and backdrops SHALL be downloaded once into the data directory. `GET /api/v1/items/{id}/images/{poster|backdrop}` SHALL serve them to users who can see the item, with a long-lived cache header. With `?width=N` the server SHALL return a JPEG resized to the smallest of 160, 320, 480, 640, 960, 1280 or 1920 pixels wide that is at least N (or the largest), and SHALL cache each resized variant on disk. A missing image SHALL respond `404`. An artist without a poster of its own SHALL list as its `poster_url` the poster of its newest album (by release date, then most recently added) that has one.
 
 #### Scenario: Thumbnail for a TV grid
 - **WHEN** a client requests a poster with `width=300`
 - **THEN** it receives a 320-pixel-wide JPEG, and a second request is served from the cache
+
+#### Scenario: Artist shows its newest album
+- **WHEN** a music library has `Daft Punk/Discovery/…` and Discovery has a cover, but Daft Punk has no picture
+- **THEN** Daft Punk's `poster_url` is Discovery's poster URL, and fetching it returns the cover
 
 ### Requirement: Metadata settings
 `GET /api/v1/settings/metadata` and `PUT /api/v1/settings/metadata` (admins only) SHALL read and update the TMDB API key and the metadata language (default `en-US`). The key SHALL never be returned; reads SHALL report only whether one is configured. Setting a key SHALL start matching pending movies.
@@ -142,3 +146,22 @@ Both modes SHALL keep existing matches: matched items are fetched by their provi
 #### Scenario: Fill in missing info is quick
 - **WHEN** an admin fills in missing info for a library whose items all have details
 - **THEN** nothing is queued and no provider is called
+
+### Requirement: Episode pictures
+Episodes SHALL NOT take images from metadata providers. An episode with a media file SHALL list a `poster_url`. Its image SHALL be, in order: the owner's picture next to the episode; otherwise a frame of the episode's video taken about 20% into it, made on the first request and then served from the server's cache; otherwise the show's backdrop. A file whose frame cannot be made SHALL NOT be tried again until the file changes. At most two frames SHALL be made at the same time. An episode's colours SHALL be its season's, or its show's when the season has none. Episode images stored from providers before this change SHALL be removed, except files the owner put there.
+
+#### Scenario: First look at a season
+- **WHEN** a user opens a season whose episodes have files and no pictures of their own
+- **THEN** each episode row shows a frame of that episode, and asking again serves the same frame from the cache
+
+#### Scenario: Matching episodes downloads nothing
+- **WHEN** a show matches on TVmaze and TVmaze has stills for its episodes
+- **THEN** the episodes get their titles and overviews, and no episode image is downloaded
+
+#### Scenario: Unreadable video
+- **WHEN** FFmpeg cannot read an episode's file
+- **THEN** the episode's picture is the show's backdrop, and FFmpeg is not run again for that file
+
+#### Scenario: Season colours
+- **WHEN** a season has colours from its poster
+- **THEN** its episodes list the same colours
