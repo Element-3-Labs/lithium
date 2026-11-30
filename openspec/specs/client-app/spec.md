@@ -1,0 +1,44 @@
+# client-app Specification
+
+## Purpose
+TBD - created by archiving change add-client-app. Update Purpose after archive.
+
+## Requirements
+
+### Requirement: Connect and sign in
+The app SHALL ask for the server's address on first start, check that a Lithium server answers there, and remember it. It SHALL then sign in with a username and password and keep the token, returning to sign-in when the server refuses it.
+
+#### Scenario: Wrong address
+- **WHEN** the address doesn't answer as a Lithium server
+- **THEN** the app says so and doesn't save it
+
+### Requirement: Profiles
+After sign-in, the app SHALL offer the profile picker: the signed-in user, plus others with a PIN, entered on an on-screen PIN pad.
+
+#### Scenario: Switch with PIN
+- **WHEN** a person picks their profile and enters the right PIN
+- **THEN** the app continues as them
+
+### Requirement: Home, library and detail
+The app SHALL show:
+- **Home:** Continue watching, then each library as a shelf of posters.
+- **Library:** a poster grid.
+- **Detail:** artwork, overview, play or resume, seasons and episodes, and watched state.
+
+#### Scenario: Resume
+- **WHEN** a movie was stopped halfway
+- **THEN** it appears in Continue watching, and its detail page offers to resume
+
+### Requirement: Player
+The app SHALL play through a server playback session with this platform's capabilities. It SHALL start at the saved position, report progress, and let the viewer pick audio and subtitles.
+
+#### Scenario: Converted when needed
+- **WHEN** a file can't play directly on the device
+- **THEN** the server converts it and the app plays the HLS stream
+
+### Requirement: TV input
+Every screen SHALL be usable with a D-pad alone, with a visible focus indicator, and Back SHALL go up one level.
+
+#### Scenario: D-pad only
+- **WHEN** a person uses only arrows, select and back
+- **THEN** they can go from home to playing an episode and back
