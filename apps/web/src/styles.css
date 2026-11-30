@@ -95,6 +95,20 @@
   }
   /* One focus style everywhere, readable from the couch. */
   :focus-visible, :root[data-keys] :focus { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  /*
+   * A row that runs side to side: it reaches past <main>'s padding (and the space beside its
+   * 1600 px cap) to the window edges, while its first tile stays in line with the page.
+   * The same inset as scroll padding keeps a focused tile, ring included, fully in view.
+   */
+  .bleed {
+    --pad: 1.25rem;
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    scroll-padding-inline: var(--pad);
+  }
+  @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
+  /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
+  @media (min-width: 64rem) { .bleed { --pad: calc(3.5rem + max(0px, (100vw - 14.5rem - 1600px) / 2)); } }
   /* 10-foot scale for TV (?tv=1). */
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {

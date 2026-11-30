@@ -47,8 +47,8 @@ function Row({ id, title, tiles, expanded = false, more }: { id: string; title: 
       {expanded ? (
         <div className={grid}>{tiles}</div>
       ) : (
-        // Room around the tiles for their focus ring and hover zoom.
-        <div className="-mx-3 flex gap-6 overflow-x-auto px-3 pt-3 pb-4">
+        // Side to side; room above and below for the focus ring and hover zoom.
+        <div className="bleed flex gap-6 overflow-x-auto pt-3 pb-4">
           {tiles.map((tile, i) => (
             <div key={i} className="w-40 flex-none">
               {tile}
