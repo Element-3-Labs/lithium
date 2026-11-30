@@ -1,4 +1,4 @@
-// Home rows: Top watched with badges, Recently added, Customize home, and activity sharing.
+// Home rows: Top watched with badges, Recently added, Home settings, and activity sharing.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/home.mjs
 // The server has "Breaking Bad" and movies, and an `alex` / "a long password" owner account.
 import { mkdirSync } from 'node:fs'
@@ -41,16 +41,28 @@ async function run(name) {
   await row('Recently added').getByRole('link').first().waitFor()
   await page.screenshot({ path: `${out}/home-${name}.png` })
 
-  step('Customize home: Top watched off survives a reload')
-  await page.getByRole('button', { name: 'Customize home' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Customize home' })
+  step('rows are single lines; Top watched has no progress bars; shelves link to their library')
+  const line = await row('Recently added').evaluate((el) => {
+    const tops = [...el.querySelectorAll('a[href^="/title/"]')].map((a) => Math.round(a.getBoundingClientRect().top))
+    return new Set(tops).size
+  })
+  if (line !== 1) throw new Error(`Recently added spans ${line} lines`)
+  if (await row('Top watched').getByRole('progressbar').count()) throw new Error('progress bar in Top watched')
+  await row('Movies').getByRole('link', { name: /^Show all/ }).waitFor()
+
+  step('Home settings (top right): Top watched off and 10 per row survive a reload')
+  await page.getByRole('button', { name: 'Home settings' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Home settings' })
+  await dialog.getByRole('radio', { name: '10' }).click()
   await dialog.getByRole('switch', { name: 'Top watched' }).click()
   await page.keyboard.press('Escape')
   await row('Top watched').waitFor({ state: 'detached' })
   await page.reload()
   await row('Recently added').waitFor()
   if (await row('Top watched').count()) throw new Error('Top watched came back after a reload')
-  await page.getByRole('button', { name: 'Customize home' }).click()
+  await page.getByRole('button', { name: 'Home settings' }).click()
+  if ((await dialog.getByRole('radio', { name: '10' }).getAttribute('aria-checked')) !== 'true') throw new Error('titles per row not remembered')
+  await dialog.getByRole('radio', { name: '20' }).click()
   await dialog.getByRole('switch', { name: 'Top watched' }).click()
   await page.keyboard.press('Escape')
   await row('Top watched').waitFor()

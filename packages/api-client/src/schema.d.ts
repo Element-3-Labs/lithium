@@ -4776,6 +4776,8 @@ export interface operations {
             query?: {
                 /** @description Comma-separated rows to compute: `top`, `recent`, `next`, `rediscover` (default all). */
                 sections?: string;
+                /** @description Titles per row, 1–100 (default 20). */
+                limit?: number;
             };
             header?: never;
             path?: never;

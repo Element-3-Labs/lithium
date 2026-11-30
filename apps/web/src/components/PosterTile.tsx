@@ -22,6 +22,7 @@ export default function PosterTile({
   reference,
   subtitle,
   badges,
+  showProgress = true,
   onFeature,
 }: {
   item: Item
@@ -30,6 +31,8 @@ export default function PosterTile({
   subtitle?: string
   /** Drawn over the poster's bottom-left corner (viewer avatars). */
   badges?: ReactNode
+  /** Off where the person's own progress isn't the point (Top watched). */
+  showProgress?: boolean
   onFeature?: (item: Item | null, server: string) => void
 }) {
   const ref = reference ?? titleRef(item, server)
@@ -37,7 +40,7 @@ export default function PosterTile({
   const Fallback = FALLBACK[item.kind]
   /** Resume progress 0–100, when a player reported the duration. */
   const { position, duration, watched } = item
-  const progress = !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
+  const progress = showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
   const { named, claim } = useHeroTile(ref)
   const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
 

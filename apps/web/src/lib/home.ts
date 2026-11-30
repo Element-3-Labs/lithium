@@ -23,7 +23,7 @@ function groups<T extends Source>(rows: T[]): T[][] {
 }
 
 /** Top watched across servers: counts added up, badges combined (one per name), most viewers first. */
-export function mergeTop(homes: ServerHome[]): TopRow[] {
+export function mergeTop(homes: ServerHome[], limit = 20): TopRow[] {
   const rows: TopRow[] = homes.flatMap(({ server, home }) =>
     home.top.map((t) => ({ server, item: t.item, plays: t.plays, viewers: t.viewers, badges: t.badges.map((b) => ({ ...b, server })) })),
   )
@@ -35,11 +35,11 @@ export function mergeTop(homes: ServerHome[]): TopRow[] {
       return { ...best, plays: group.reduce((n, r) => n + r.plays, 0), viewers: group.reduce((n, r) => n + r.viewers, 0), badges }
     })
     .sort((a, b) => b.viewers - a.viewers || b.plays - a.plays)
-    .slice(0, 20)
+    .slice(0, limit)
 }
 
 /** Recently added across servers: newest first, a title once (its newest copy). */
-export function mergeRecent(homes: ServerHome[]): RecentRow[] {
+export function mergeRecent(homes: ServerHome[], limit = 20): RecentRow[] {
   const rows: RecentRow[] = homes.flatMap(({ server, home }) => home.recent.map((r) => ({ server, item: r.item, added_at: r.added_at, new_episodes: r.new_episodes })))
   return groups(rows)
     .map((group) => {
@@ -47,21 +47,23 @@ export function mergeRecent(homes: ServerHome[]): RecentRow[] {
       return { ...newest, new_episodes: Math.max(...group.map((r) => r.new_episodes)) }
     })
     .sort((a, b) => b.added_at.localeCompare(a.added_at))
-    .slice(0, 20)
+    .slice(0, limit)
 }
 
 /** New episodes across servers, one per show (the first server's), servers taking turns. */
-export function mergeNext(homes: ServerHome[]): NextRow[] {
+export function mergeNext(homes: ServerHome[], limit = 20): NextRow[] {
   const rows = interleave(homes.map(({ server, home }) => home.next.map((n) => ({ server, item: n.show, episode: n.episode, season: n.season }))))
-  return groups(rows).map((group) => group[0]!)
+  return groups(rows)
+    .map((group) => group[0]!)
+    .slice(0, limit)
 }
 
 /** Rediscover across servers: one copy per title, servers taking turns. */
-export function mergeRediscover(homes: ServerHome[]): Source[] {
+export function mergeRediscover(homes: ServerHome[], limit = 20): Source[] {
   const rows = interleave(homes.map(({ server, home }) => home.rediscover.map((item) => ({ server, item }))))
   return groups(rows)
     .map((group) => group[0]!)
-    .slice(0, 20)
+    .slice(0, limit)
 }
 
 /** "Watched by Alex", "Watched by Alex and Sam", "Watched by Alex, Sam and 2 others". */

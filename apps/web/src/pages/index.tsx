@@ -2,8 +2,8 @@ import type { Schemas } from '@lithium/api-client'
 import { plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
-import CustomizeHome from '@/components/CustomizeHome'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import HomeSettings from '@/components/HomeSettings'
 import PosterTile from '@/components/PosterTile'
 import SetupBanner from '@/components/SetupBanner'
 import ViewerBadges from '@/components/ViewerBadges'
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useTitle } from '@/lib/head'
 import { mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
-import { homeSections } from '@/lib/homeSections'
+import { homeSections, PER_ROW } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { episodeCode } from '@/lib/overview'
@@ -22,19 +22,40 @@ import { childRef, type Source, titleRef } from '@/lib/titles'
 
 type Item = Schemas['Item']
 const SECTIONS = ['top', 'recent', 'next', 'rediscover'] as const
+type Section = (typeof SECTIONS)[number]
+type Expandable = Section | 'continue'
+/** Titles per row asked of each server: the largest "Titles per row" choice, so changing it needs no reload. */
+const ROW = Math.max(...PER_ROW)
+/** Titles a Home section shows once expanded with "Show all". */
+const FULL = 100
 const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-8'
+const link = 'text-sm text-muted-foreground hover:text-foreground'
 
-/** A titled Home row of posters; hidden by the caller when empty. */
-function Row({ id, title, action, children }: { id: string; title: string; action?: ReactNode; children: ReactNode }) {
+/**
+ * A titled Home section: one scrolling line of posters, or a grid once expanded. `more` is the
+ * "Show all" link or toggle. Hidden by the caller when empty.
+ */
+function Row({ id, title, tiles, expanded = false, more }: { id: string; title: string; tiles: ReactNode[]; expanded?: boolean; more?: ReactNode }) {
   return (
     <section aria-labelledby={id}>
-      <div className="mb-6 flex items-baseline justify-between gap-4">
+      <div className="mb-4 flex items-baseline justify-between gap-4">
         <h2 id={id} className="text-2xl font-semibold tracking-tight">
           {title}
         </h2>
-        {action}
+        {more}
       </div>
-      {children}
+      {expanded ? (
+        <div className={grid}>{tiles}</div>
+      ) : (
+        // Room around the tiles for their focus ring and hover zoom.
+        <div className="-mx-3 flex gap-6 overflow-x-auto px-3 pt-3 pb-4">
+          {tiles.map((tile, i) => (
+            <div key={i} className="w-40 flex-none">
+              {tile}
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   )
 }
@@ -48,7 +69,10 @@ export default function Page() {
   const [continueItems, setContinueItems] = useState<Source[]>([])
   const [homes, setHomes] = useState<ServerHome[]>([])
   const [shelves, setShelves] = useState<Record<string, Item[]>>({})
-  const [customizing, setCustomizing] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  /** Rows expanded with "Show all", and the longer lists (per server) of Home sections once loaded. */
+  const [expanded, setExpanded] = useState<Set<Expandable>>(new Set())
+  const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>({})
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
@@ -70,7 +94,7 @@ export default function Page() {
     let live = true
     void Promise.all(
       signedIn.map((server) =>
-        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: enabled } } })).then(
+        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: enabled, limit: ROW } } })).then(
           (home) => [{ server: server.key, home }],
           () => [],
         ),
@@ -86,7 +110,7 @@ export default function Page() {
     if (!missing.length) return
     void Promise.all(
       missing.map((library) =>
-        unwrap(api(library.server).GET('/api/v1/libraries/{id}/items', { params: { path: { id: library.id }, query: { limit: 18, sort: 'added' } } })).then(
+        unwrap(api(library.server).GET('/api/v1/libraries/{id}/items', { params: { path: { id: library.id }, query: { limit: ROW, sort: 'added' } } })).then(
           (page) => page.items,
           () => [],
         ),
@@ -95,111 +119,156 @@ export default function Page() {
     // Only when the list of libraries changes, like the Vue watcher.
   }, [libraries])
 
-  const next = sections.next ? mergeNext(homes) : []
-  const top = sections.top ? mergeTop(homes) : []
-  const recent = sections.recent ? mergeRecent(homes) : []
-  const rediscover = sections.rediscover ? mergeRediscover(homes) : []
+  /** Toggles "Show all"; a Home section loads its longer list the first time. */
+  function toggle(row: Expandable) {
+    const opening = !expanded.has(row)
+    setExpanded((current) => {
+      const next = new Set(current)
+      if (opening) next.add(row)
+      else next.delete(row)
+      return next
+    })
+    if (!opening || row === 'continue' || full[row]) return
+    void Promise.all(
+      signedIn.map((server) =>
+        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL } } })).then(
+          (home) => [{ server: server.key, home }],
+          () => [],
+        ),
+      ),
+    ).then((lists) => setFull((current) => ({ ...current, [row]: lists.flat() })))
+  }
+  /** A section's lists and length: the longer ones once "Show all" loaded them. */
+  const source = (row: Section): [ServerHome[], number] => (expanded.has(row) && full[row] ? [full[row], FULL] : [homes, sections.perRow])
+  /** "Show all" / "Show less", when the row may hold more than it shows. */
+  const more = (row: Expandable, count: number) =>
+    expanded.has(row) || count >= sections.perRow ? (
+      <button type="button" className={link} aria-expanded={expanded.has(row)} onClick={() => toggle(row)}>
+        {expanded.has(row) ? 'Show less' : 'Show all'}
+      </button>
+    ) : undefined
+
+  const next = sections.next ? mergeNext(...source('next')) : []
+  const top = sections.top ? mergeTop(...source('top')) : []
+  const recent = sections.recent ? mergeRecent(...source('recent')) : []
+  const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
+  const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
   return (
-    <div className="flex flex-col gap-14">
+    <div className="flex flex-col gap-12">
       <FocusBackdrop item={featured} server={featuredServer} />
+      <div className="-mb-6 flex justify-end">
+        <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
+          <SlidersHorizontal /> Home settings
+        </Button>
+      </div>
       {owned && <SetupBanner server={owned.key} />}
 
-      {continueItems.length > 0 && (
-        <Row id="continue" title="Continue watching">
-          <div className={grid}>
-            {continueItems.slice(0, 12).map(({ server, item }) => (
-              <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
-            ))}
-          </div>
-        </Row>
+      {continued.length > 0 && (
+        <Row
+          id="continue"
+          title="Continue watching"
+          expanded={expanded.has('continue')}
+          more={continueItems.length > sections.perRow ? more('continue', continueItems.length) : undefined}
+          tiles={continued.map(({ server, item }) => (
+            <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
+          ))}
+        />
       )}
 
       {next.length > 0 && (
-        <Row id="next" title="New episodes for you">
-          <div className={grid}>
-            {next.map(({ server, item, episode, season }) => (
-              <PosterTile
-                key={titleRef(item, server)}
-                item={item}
-                server={server}
-                reference={childRef(titleRef(item, server), season, episode.index_number ?? undefined)}
-                subtitle={`${episodeCode(season, episode.index_number)} · ${episode.title}`}
-                onFeature={feature}
-              />
-            ))}
-          </div>
-        </Row>
+        <Row
+          id="next"
+          title="New episodes for you"
+          expanded={expanded.has('next')}
+          more={more('next', next.length)}
+          tiles={next.map(({ server, item, episode, season }) => (
+            <PosterTile
+              key={titleRef(item, server)}
+              item={item}
+              server={server}
+              reference={childRef(titleRef(item, server), season, episode.index_number ?? undefined)}
+              subtitle={`${episodeCode(season, episode.index_number)} · ${episode.title}`}
+              onFeature={feature}
+            />
+          ))}
+        />
       )}
 
       {top.length > 0 && (
-        <Row id="top" title="Top watched">
-          <div className={grid}>
-            {top.map(({ server, item, badges, viewers }) => (
-              <PosterTile key={titleRef(item, server)} item={item} server={server} badges={<ViewerBadges badges={badges} viewers={viewers} />} onFeature={feature} />
-            ))}
-          </div>
-        </Row>
+        <Row
+          id="top"
+          title="Top watched"
+          expanded={expanded.has('top')}
+          more={more('top', top.length)}
+          tiles={top.map(({ server, item, badges, viewers }) => (
+            <PosterTile
+              key={titleRef(item, server)}
+              item={item}
+              server={server}
+              showProgress={false}
+              badges={<ViewerBadges badges={badges} viewers={viewers} />}
+              onFeature={feature}
+            />
+          ))}
+        />
       )}
 
       {recent.length > 0 && (
-        <Row id="recent" title="Recently added">
-          <div className={grid}>
-            {recent.map(({ server, item, new_episodes }) => (
-              <PosterTile
-                key={titleRef(item, server)}
-                item={item}
-                server={server}
-                subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined}
-                onFeature={feature}
-              />
-            ))}
-          </div>
-        </Row>
+        <Row
+          id="recent"
+          title="Recently added"
+          expanded={expanded.has('recent')}
+          more={more('recent', recent.length)}
+          tiles={recent.map(({ server, item, new_episodes }) => (
+            <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
+          ))}
+        />
       )}
 
       {rediscover.length > 0 && (
-        <Row id="rediscover" title="Rediscover">
-          <div className={grid}>
-            {rediscover.map(({ server, item }) => (
-              <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
-            ))}
-          </div>
-        </Row>
+        <Row
+          id="rediscover"
+          title="Rediscover"
+          expanded={expanded.has('rediscover')}
+          more={more('rediscover', rediscover.length)}
+          tiles={rediscover.map(({ server, item }) => (
+            <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
+          ))}
+        />
       )}
 
       {shown.map((library) => {
         const ref = libraryRef(library)
         const shelf = shelves[ref]
         const name = signedIn.length > 1 ? `${library.name} · ${signedIn.find((s) => s.key === library.server)?.name ?? ''}` : library.name
+        const all = (
+          <Link to={`/libraries/${encodeURIComponent(library.server)}/${library.id}`} className={link}>
+            Show all {library.stats.item_count.toLocaleString('en-US')}
+          </Link>
+        )
+        if (shelf && !shelf.length)
+          return (
+            <section key={ref} aria-labelledby={`shelf-${ref}`}>
+              <h2 id={`shelf-${ref}`} className="mb-4 text-2xl font-semibold tracking-tight">
+                {name}
+              </h2>
+              <p className="text-muted-foreground">Nothing here yet. Lithium adds items as it finds them.</p>
+            </section>
+          )
         return (
           <Row
             key={ref}
             id={`shelf-${ref}`}
             title={name}
-            action={
-              <Link to={`/libraries/${encodeURIComponent(library.server)}/${library.id}`} className="text-sm text-muted-foreground hover:text-foreground">
-                See all {library.stats.item_count.toLocaleString('en-US')}
-              </Link>
+            more={all}
+            tiles={
+              shelf
+                ? shelf.slice(0, sections.perRow).map((item) => <PosterTile key={item.id} item={item} server={library.server} onFeature={feature} />)
+                : [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)
             }
-          >
-            {shelf?.length ? (
-              <div className={grid}>
-                {shelf.map((item) => (
-                  <PosterTile key={item.id} item={item} server={library.server} onFeature={feature} />
-                ))}
-              </div>
-            ) : shelf ? (
-              <p className="text-muted-foreground">Nothing here yet. Lithium adds items as it finds them.</p>
-            ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-6">
-                {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <Skeleton key={n} className="aspect-[2/3] rounded-lg" />
-                ))}
-              </div>
-            )}
-          </Row>
+          />
         )
       })}
 
@@ -210,12 +279,7 @@ export default function Page() {
         </div>
       )}
 
-      <div>
-        <Button variant="secondary" onClick={() => setCustomizing(true)}>
-          <SlidersHorizontal /> Customize home
-        </Button>
-      </div>
-      <CustomizeHome open={customizing} onOpenChange={setCustomizing} libraries={libraries} several={signedIn.length > 1} />
+      <HomeSettings open={settingsOpen} onOpenChange={setSettingsOpen} libraries={libraries} several={signedIn.length > 1} />
     </div>
   )
 }

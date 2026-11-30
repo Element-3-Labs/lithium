@@ -14,8 +14,9 @@ use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiQuery};
 use crate::library::item_visible;
 
-/// Titles per row.
+/// Titles per row: by default, and at most.
 const ROW: i64 = 20;
+const MAX_ROW: i64 = 100;
 /// Avatars per title in Top watched.
 const BADGES: i64 = 5;
 
@@ -24,6 +25,8 @@ const BADGES: i64 = 5;
 pub struct HomeQuery {
     /// Comma-separated rows to compute: `top`, `recent`, `next`, `rediscover` (default all).
     pub sections: Option<String>,
+    /// Titles per row, 1–100 (default 20).
+    pub limit: Option<i64>,
 }
 
 /// Someone who watched a title and shares it.
@@ -109,24 +112,29 @@ pub async fn home(
             .as_deref()
             .is_none_or(|s| s.split(',').any(|part| part.trim() == name))
     };
+    let limit = query.limit.unwrap_or(ROW).clamp(1, MAX_ROW);
     let mut home = Home::default();
     if wanted("top") {
-        home.top = top(&state, &current).await?;
+        home.top = top(&state, &current, limit).await?;
     }
     if wanted("recent") {
-        home.recent = recent(&state, &current).await?;
+        home.recent = recent(&state, &current, limit).await?;
     }
     if wanted("next") {
-        home.next = next(&state, &current).await?;
+        home.next = next(&state, &current, limit).await?;
     }
     if wanted("rediscover") {
-        home.rediscover = rediscover(&state, &current).await?;
+        home.rediscover = rediscover(&state, &current, limit).await?;
     }
     Ok(Json(home))
 }
 
 /// Most watched in the last 30 days by everyone on this server; episodes count for their show.
-async fn top(state: &AppState, current: &CurrentUser) -> Result<Vec<WatchedTitle>, ApiError> {
+async fn top(
+    state: &AppState,
+    current: &CurrentUser,
+    limit: i64,
+) -> Result<Vec<WatchedTitle>, ApiError> {
     let ranked: Vec<(i64, i64, i64)> = sqlx::query_as(&format!(
         "WITH p AS (
            SELECT p.user_id, CASE WHEN e.kind = 'episode'
@@ -140,7 +148,7 @@ async fn top(state: &AppState, current: &CurrentUser) -> Result<Vec<WatchedTitle
          GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1",
         item_visible("t", current)
     ))
-    .bind(ROW)
+    .bind(limit)
     .fetch_all(&state.db)
     .await?;
 
@@ -176,7 +184,11 @@ const AVATAR_URL: &str = "(SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' 
      FROM user_avatars a WHERE a.user_id = u.id)";
 
 /// Newest movies, shows and videos; a show counts from its newest episode.
-async fn recent(state: &AppState, current: &CurrentUser) -> Result<Vec<RecentTitle>, ApiError> {
+async fn recent(
+    state: &AppState,
+    current: &CurrentUser,
+    limit: i64,
+) -> Result<Vec<RecentTitle>, ApiError> {
     let rows: Vec<(i64, String, i64)> = sqlx::query_as(&format!(
         "SELECT i.id, {NEWEST} AS newest,
            (SELECT count(*) FROM items c JOIN items e ON e.parent_id = c.id
@@ -187,7 +199,7 @@ async fn recent(state: &AppState, current: &CurrentUser) -> Result<Vec<RecentTit
          ORDER BY newest DESC, i.id DESC LIMIT ?1",
         item_visible("i", current)
     ))
-    .bind(ROW)
+    .bind(limit)
     .fetch_all(&state.db)
     .await?;
     let mut recent = Vec::with_capacity(rows.len());
@@ -226,7 +238,11 @@ pub fn latest_per_show(rows: Vec<(i64, i64, i64, String)>) -> Vec<(i64, i64, i64
 
 /// For shows watched in the last 90 days, the episode after the latest one watched, when it
 /// exists and hasn't been started (one in progress is already in Continue watching).
-async fn next(state: &AppState, current: &CurrentUser) -> Result<Vec<NextEpisode>, ApiError> {
+async fn next(
+    state: &AppState,
+    current: &CurrentUser,
+    limit: i64,
+) -> Result<Vec<NextEpisode>, ApiError> {
     let watched: Vec<(i64, i64, i64, String)> = sqlx::query_as(
         "SELECT sh.id, se.index_number, e.index_number, s.last_played_at
          FROM user_item_state s
@@ -242,7 +258,7 @@ async fn next(state: &AppState, current: &CurrentUser) -> Result<Vec<NextEpisode
 
     let mut next = Vec::new();
     for (show, season, episode) in latest_per_show(watched) {
-        if next.len() as i64 >= ROW {
+        if next.len() as i64 >= limit {
             break;
         }
         // The season number comes along with the episode (`se`), in the same query.
@@ -301,7 +317,11 @@ fn today() -> i64 {
 }
 
 /// Well-rated movies and shows the caller never started, in an order that changes daily.
-async fn rediscover(state: &AppState, current: &CurrentUser) -> Result<Vec<Item>, ApiError> {
+async fn rediscover(
+    state: &AppState,
+    current: &CurrentUser,
+    limit: i64,
+) -> Result<Vec<Item>, ApiError> {
     let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT i.id FROM items i
          WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show') AND {}
@@ -320,7 +340,7 @@ async fn rediscover(state: &AppState, current: &CurrentUser) -> Result<Vec<Item>
     .await?;
     let day = today();
     ids.sort_by_key(|&id| daily_rank(id, day));
-    ids.truncate(ROW as usize);
+    ids.truncate(limit as usize);
     items(state, current, &ids).await
 }
 

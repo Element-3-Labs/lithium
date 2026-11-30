@@ -262,6 +262,20 @@ async fn recent_next_and_rediscover() {
     .await;
     assert_eq!(only["next"], json!([]));
     assert!(!only["recent"].as_array().unwrap().is_empty());
+
+    // At most `limit` titles per row.
+    let one = json(
+        call(
+            &s.app,
+            Method::GET,
+            "/api/v1/home?sections=recent&limit=1",
+            Some(&s.owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(one["recent"].as_array().unwrap().len(), 1);
 }
 
 fn titles_of(row: &Value) -> Vec<String> {

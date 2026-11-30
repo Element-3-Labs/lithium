@@ -1,10 +1,13 @@
 import { createStore } from './store'
 
-/** Which Home rows this device shows. */
-export type HomeSections = { top: boolean; recent: boolean; next: boolean; rediscover: boolean; hiddenLibraries: string[] }
+/** Which Home rows this device shows, and how many titles each row holds. */
+export type HomeSections = { top: boolean; recent: boolean; next: boolean; rediscover: boolean; hiddenLibraries: string[]; perRow: number }
+
+/** The choices offered for titles per row. */
+export const PER_ROW = [10, 20, 30, 50] as const
 
 const KEY = 'lithium-home'
-const DEFAULTS: HomeSections = { top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [] }
+const DEFAULTS: HomeSections = { top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [], perRow: 20 }
 
 /** Saved choices over the defaults; anything unreadable falls back to them. */
 export function parseSections(raw: string | null): HomeSections {
@@ -17,6 +20,7 @@ export function parseSections(raw: string | null): HomeSections {
       next: flag('next'),
       rediscover: flag('rediscover'),
       hiddenLibraries: Array.isArray(saved.hiddenLibraries) ? saved.hiddenLibraries.filter((r) => typeof r === 'string') : [],
+      perRow: (PER_ROW as readonly number[]).includes(saved.perRow as number) ? (saved.perRow as number) : DEFAULTS.perRow,
     }
   } catch {
     return DEFAULTS
