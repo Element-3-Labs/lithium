@@ -193,8 +193,9 @@ pub async fn delete_user(
     remove(&state, id).await
 }
 
-/// An account's photo. Visible to the account itself, admins, and (for profiles on the shared
-/// device switcher) other local accounts. Use the `avatar_url` from user responses: it carries
+/// An account's photo. Visible to the account itself, admins, other local accounts for
+/// profiles on the shared device switcher, and everyone signed in for people who share what
+/// they watch and have watched something (their Home → Top watched badges). Use the `avatar_url` from user responses: it carries
 /// the version, so the image can be cached for good.
 #[utoipa::path(
     operation_id = "get_user_avatar",
@@ -216,7 +217,8 @@ pub async fn get(
 ) -> Result<Response, ApiError> {
     let row: Option<(Vec<u8>, String)> = sqlx::query_as(&format!(
         "SELECT a.image, a.version FROM user_avatars a JOIN users ON users.id = a.user_id
-         WHERE a.user_id = ?1 AND (?1 = ?2 OR ?3 OR (?4 AND {SWITCHABLE}))"
+         WHERE a.user_id = ?1 AND (?1 = ?2 OR ?3 OR (?4 AND {SWITCHABLE})
+           OR (users.share_activity = 1 AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = ?1)))"
     ))
     .bind(id)
     .bind(current.user.id)

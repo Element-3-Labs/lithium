@@ -1675,8 +1675,9 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * An account's photo. Visible to the account itself, admins, and (for profiles on the shared
-         *     device switcher) other local accounts. Use the `avatar_url` from user responses: it carries
+         * An account's photo. Visible to the account itself, admins, other local accounts for
+         *     profiles on the shared device switcher, and everyone signed in for people who share what
+         *     they watch and have watched something (their Home → Top watched badges). Use the `avatar_url` from user responses: it carries
          *     the version, so the image can be cached for good.
          */
         get: operations["get_user_avatar"];

@@ -11,13 +11,10 @@ use super::items::{Item, item_select};
 use crate::AppState;
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiQuery};
-use crate::library::{age_filter, is_admin};
+use crate::library::item_visible;
 
 const DEFAULT_LIMIT: i64 = 40;
 const MAX_LIMIT: i64 = 100;
-
-/// Items in libraries the user bound as `?1` may see (`?2`: whether they are an admin).
-const VISIBLE: &str = "(?2 OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = i.library_id AND a.user_id = ?1))";
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -47,13 +44,12 @@ pub async fn search(
         return Ok(Json(Vec::new()));
     }
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
-    let age = age_filter("i", current.user.max_age);
+    let visible = item_visible("i", &current);
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE i.parent_id IS NULL AND instr(lower(i.title), ?3) > 0 AND {VISIBLE} AND {age}
-         ORDER BY instr(lower(i.title), ?3) > 1, i.sort_title, i.year, i.id LIMIT ?4"
+        "WHERE i.parent_id IS NULL AND instr(lower(i.title), ?2) > 0 AND {visible}
+         ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3"
     )))
     .bind(current.user.id)
-    .bind(is_admin(&current))
     .bind(&q)
     .bind(limit)
     .fetch_all(&state.db)
@@ -109,19 +105,16 @@ pub async fn lookup(
         .iter()
         .enumerate()
         .map(|(n, (provider, _))| {
-            format!("json_extract(i.external_ids, '$.{provider}') = ?{}", n + 4)
+            format!("json_extract(i.external_ids, '$.{provider}') = ?{}", n + 3)
         })
         .collect::<Vec<_>>()
         .join(" OR ");
-    let age = age_filter("i", current.user.max_age);
+    let visible = item_visible("i", &current);
     let sql = item_select(&format!(
-        "WHERE ({any}) AND (?3 IS NULL OR i.kind = ?3) AND {VISIBLE} AND {age}
+        "WHERE ({any}) AND (?2 IS NULL OR i.kind = ?2) AND {visible}
          ORDER BY i.library_id, i.id LIMIT {MAX_LIMIT}"
     ));
-    let mut statement = sqlx::query_as(&sql)
-        .bind(current.user.id)
-        .bind(is_admin(&current))
-        .bind(&query.kind);
+    let mut statement = sqlx::query_as(&sql).bind(current.user.id).bind(&query.kind);
     for (_, id) in &ids {
         statement = statement.bind(*id);
     }

@@ -1,16 +1,18 @@
 //! Home rows for any signed-in person: what others watch, what's new, what's next, and
 //! something to rediscover. Each client merges the rows of every server it's signed in to.
 
+use std::collections::HashMap;
+
 use axum::Json;
 use axum::extract::State;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::api::items::{Item, NEWEST, item_select};
+use crate::api::items::{Item, NEWEST, item_select, item_select_with};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiQuery};
-use crate::library::{age_filter, is_admin};
+use crate::library::item_visible;
 
 /// Titles per row.
 const ROW: i64 = 20;
@@ -59,20 +61,20 @@ pub struct NextEpisode {
     pub season: i64,
 }
 
+/// An episode with its season number.
+#[derive(sqlx::FromRow)]
+struct EpisodeRow {
+    #[sqlx(flatten)]
+    item: Item,
+    season: i64,
+}
+
 #[derive(Debug, Default, Serialize, ToSchema)]
 pub struct Home {
     pub top: Vec<WatchedTitle>,
     pub recent: Vec<RecentTitle>,
     pub next: Vec<NextEpisode>,
     pub rediscover: Vec<Item>,
-}
-
-/// Title `t` is in a library the caller sees and within their age limit (`?1` user, `?2` admin).
-fn visible(t: &str, current: &CurrentUser) -> String {
-    format!(
-        "(?2 OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = {t}.library_id AND a.user_id = ?1)) AND {}",
-        age_filter(t, current.user.max_age)
-    )
 }
 
 /// The caller's view of the items `ids`, in that order.
@@ -135,11 +137,9 @@ async fn top(state: &AppState, current: &CurrentUser) -> Result<Vec<WatchedTitle
          SELECT t.id, count(*) AS plays, count(DISTINCT p.user_id) AS viewers
          FROM p JOIN items t ON t.id = p.title_id
          WHERE {}
-         GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?3",
-        visible("t", current)
+         GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1",
+        item_visible("t", current)
     ))
-    .bind(current.user.id)
-    .bind(is_admin(current))
     .bind(ROW)
     .fetch_all(&state.db)
     .await?;
@@ -184,11 +184,9 @@ async fn recent(state: &AppState, current: &CurrentUser) -> Result<Vec<RecentTit
               AND julianday(e.added_at) > julianday(i.added_at) + 1.0 / 24) AS new_episodes
          FROM items i
          WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'video') AND {}
-         ORDER BY newest DESC, i.id DESC LIMIT ?3",
-        visible("i", current)
+         ORDER BY newest DESC, i.id DESC LIMIT ?1",
+        item_visible("i", current)
     ))
-    .bind(current.user.id)
-    .bind(is_admin(current))
     .bind(ROW)
     .fetch_all(&state.db)
     .await?;
@@ -205,15 +203,24 @@ async fn recent(state: &AppState, current: &CurrentUser) -> Result<Vec<RecentTit
     Ok(recent)
 }
 
-/// Where the caller is in each show: the latest watched episode of every show, most recently
-/// watched show first. Rows are (show, season, episode, watched at).
-pub fn latest_per_show(mut rows: Vec<(i64, i64, i64, String)>) -> Vec<(i64, i64, i64)> {
-    // Newest first; for the same moment (marked watched together) the later episode wins.
-    rows.sort_by(|a, b| b.3.cmp(&a.3).then((b.1, b.2).cmp(&(a.1, a.2))));
-    let mut seen = std::collections::HashSet::new();
-    rows.into_iter()
-        .filter(|row| seen.insert(row.0))
-        .map(|(show, season, episode, _)| (show, season, episode))
+/// Where the caller is in each show: the furthest episode they watched (so rewatching an
+/// early one doesn't move them back), most recently watched show first. Rows are
+/// (show, season, episode, watched at).
+pub fn latest_per_show(rows: Vec<(i64, i64, i64, String)>) -> Vec<(i64, i64, i64)> {
+    // Per show: (furthest season and episode, most recent watch).
+    let mut shows: HashMap<i64, ((i64, i64), String)> = HashMap::new();
+    for (show, season, episode, at) in rows {
+        let entry = shows.entry(show).or_insert(((season, episode), at.clone()));
+        entry.0 = entry.0.max((season, episode));
+        if at > entry.1 {
+            entry.1 = at;
+        }
+    }
+    let mut shows: Vec<_> = shows.into_iter().collect();
+    shows.sort_by(|a, b| b.1.1.cmp(&a.1.1).then(a.0.cmp(&b.0)));
+    shows
+        .into_iter()
+        .map(|(show, ((season, episode), _))| (show, season, episode))
         .collect()
 }
 
@@ -238,35 +245,29 @@ async fn next(state: &AppState, current: &CurrentUser) -> Result<Vec<NextEpisode
         if next.len() as i64 >= ROW {
             break;
         }
-        let found: Option<(Item, i64)> = {
-            let row: Option<Item> = sqlx::query_as(&item_select(&format!(
+        // The season number comes along with the episode (`se`), in the same query.
+        let found: Option<EpisodeRow> = sqlx::query_as(&item_select_with(
+            ", se.index_number AS season",
+            &format!(
                 "JOIN items se ON se.id = i.parent_id
-                 WHERE i.kind = 'episode' AND se.parent_id = ?3 AND se.index_number >= 1
-                   AND (se.index_number > ?4 OR (se.index_number = ?4 AND i.index_number > ?5))
+                 WHERE i.kind = 'episode' AND se.parent_id = ?2 AND se.index_number >= 1
+                   AND (se.index_number > ?3 OR (se.index_number = ?3 AND i.index_number > ?4))
                    AND {}
                  ORDER BY se.index_number, i.index_number LIMIT 1",
-                visible("i", current)
-            )))
-            .bind(current.user.id)
-            .bind(is_admin(current))
-            .bind(show)
-            .bind(season)
-            .bind(episode)
-            .fetch_optional(&state.db)
-            .await?;
-            match row {
-                Some(episode) => {
-                    let season: i64 =
-                        sqlx::query_scalar("SELECT index_number FROM items WHERE id = ?")
-                            .bind(episode.parent_id)
-                            .fetch_one(&state.db)
-                            .await?;
-                    Some((episode, season))
-                }
-                None => None,
-            }
-        };
-        let Some((episode, season)) = found else {
+                item_visible("i", current)
+            ),
+        ))
+        .bind(current.user.id)
+        .bind(show)
+        .bind(season)
+        .bind(episode)
+        .fetch_optional(&state.db)
+        .await?;
+        let Some(EpisodeRow {
+            item: episode,
+            season,
+        }) = found
+        else {
             continue;
         };
         if episode.watched || episode.position > 0.0 {
@@ -283,9 +284,25 @@ async fn next(state: &AppState, current: &CurrentUser) -> Result<Vec<NextEpisode
     Ok(next)
 }
 
+/// Position of title `id` in the order of day `day`: a 64-bit mix (splitmix64) of both, so
+/// every day gives a genuinely different order and the same day always the same one.
+pub fn daily_rank(id: i64, day: i64) -> u64 {
+    let mut x = (id as u64) ^ (day as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// Days since 1970 (UTC): Rediscover changes once a day.
+fn today() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| (d.as_secs() / 86_400) as i64)
+}
+
 /// Well-rated movies and shows the caller never started, in an order that changes daily.
 async fn rediscover(state: &AppState, current: &CurrentUser) -> Result<Vec<Item>, ApiError> {
-    let ids: Vec<i64> = sqlx::query_scalar(&format!(
+    let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT i.id FROM items i
          WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show') AND {}
            AND NOT EXISTS (SELECT 1 FROM user_item_state s
@@ -295,24 +312,24 @@ async fn rediscover(state: &AppState, current: &CurrentUser) -> Result<Vec<Item>
            AND EXISTS (SELECT 1 FROM json_each(i.scores) sc
              WHERE json_extract(sc.value, '$.max') > 0
                AND json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max') >= 0.7)
-         ORDER BY (i.id * 1103515245 + CAST(julianday('now') AS INTEGER)) % 2147483647, i.id
-         LIMIT ?3",
-        visible("i", current)
+",
+        item_visible("i", current)
     ))
     .bind(current.user.id)
-    .bind(is_admin(current))
-    .bind(ROW)
     .fetch_all(&state.db)
     .await?;
+    let day = today();
+    ids.sort_by_key(|&id| daily_rank(id, day));
+    ids.truncate(ROW as usize);
     items(state, current, &ids).await
 }
 
 #[cfg(test)]
 mod tests {
-    use super::latest_per_show;
+    use super::{daily_rank, latest_per_show};
 
     #[test]
-    fn the_latest_watched_episode_of_each_show_most_recent_show_first() {
+    fn where_each_show_is_most_recently_watched_show_first() {
         let rows = vec![
             (1, 1, 1, "2026-11-01T10:00:00Z".to_owned()),
             (1, 1, 2, "2026-11-02T10:00:00Z".to_owned()),
@@ -320,7 +337,28 @@ mod tests {
             // Marked watched together: the later episode is where they are.
             (3, 1, 5, "2026-10-01T10:00:00Z".to_owned()),
             (3, 2, 1, "2026-10-01T10:00:00Z".to_owned()),
+            // Watched up to S01E05, then rewatched E01 today: still at E05, and first.
+            (4, 1, 5, "2026-10-15T10:00:00Z".to_owned()),
+            (4, 1, 1, "2026-11-04T10:00:00Z".to_owned()),
         ];
-        assert_eq!(latest_per_show(rows), vec![(2, 3, 4), (1, 1, 2), (3, 2, 1)]);
+        assert_eq!(
+            latest_per_show(rows),
+            vec![(4, 1, 5), (2, 3, 4), (1, 1, 2), (3, 2, 1)]
+        );
+    }
+
+    #[test]
+    fn the_daily_order_holds_for_a_day_and_changes_the_next() {
+        let order = |day| {
+            let mut ids: Vec<i64> = (1..=50).collect();
+            ids.sort_by_key(|&id| daily_rank(id, day));
+            ids
+        };
+        assert_eq!(order(20_000), order(20_000));
+        let (today, tomorrow) = (order(20_000), order(20_001));
+        let moved = today.iter().zip(&tomorrow).filter(|(a, b)| a != b).count();
+        assert!(moved > 40, "only {moved} of 50 titles moved");
+        // A shuffle, not the id order.
+        assert_ne!(today, (1..=50).collect::<Vec<_>>());
     }
 }

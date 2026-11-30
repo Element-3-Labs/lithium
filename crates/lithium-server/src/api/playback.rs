@@ -9,7 +9,7 @@ use crate::AppState;
 use crate::api::items::{Item, item_select, visible_item};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
-use crate::library::{ItemKind, is_admin};
+use crate::library::ItemKind;
 
 /// Share of the duration after which an item counts as watched.
 const WATCHED_RATIO: f64 = 0.9;
@@ -209,14 +209,12 @@ pub async fn continue_watching(
     State(state): State<AppState>,
     current: CurrentUser,
 ) -> Result<Json<Vec<Item>>, ApiError> {
-    let age = crate::library::age_filter("i", current.user.max_age);
+    let visible = crate::library::item_visible("i", &current);
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE {age} AND s.position > 0 AND s.watched = 0
-           AND (?2 OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = i.library_id AND a.user_id = ?1))
-         ORDER BY s.last_played_at DESC, i.id LIMIT ?3"
+        "WHERE {visible} AND s.position > 0 AND s.watched = 0
+         ORDER BY s.last_played_at DESC, i.id LIMIT ?2"
     )))
     .bind(current.user.id)
-    .bind(is_admin(&current))
     .bind(CONTINUE_LIMIT)
     .fetch_all(&state.db)
     .await?;

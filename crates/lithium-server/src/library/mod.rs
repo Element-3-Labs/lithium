@@ -202,6 +202,29 @@ pub fn is_admin(user: &CurrentUser) -> bool {
     matches!(user.user.role, Role::Owner | Role::Admin)
 }
 
+/// SQL condition: `user` may see the library whose id is the SQL expression `library`. Admins
+/// see every library; others the ones they were given. The id and role come from the server's
+/// own session, never from the request, so they are written into the SQL as numbers.
+pub fn library_access(library: &str, user: &CurrentUser) -> String {
+    if is_admin(user) {
+        "1".into()
+    } else {
+        format!(
+            "EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = {library} AND a.user_id = {})",
+            user.user.id
+        )
+    }
+}
+
+/// SQL condition: item alias `item` is in a library `user` may see and within their age limit.
+pub fn item_visible(item: &str, user: &CurrentUser) -> String {
+    format!(
+        "{} AND {}",
+        library_access(&format!("{item}.library_id"), user),
+        age_filter(item, user.user.max_age)
+    )
+}
+
 /// The library if it exists and `user` may see it; `404` otherwise (hidden looks missing).
 pub async fn visible_library(
     state: &AppState,
@@ -210,12 +233,10 @@ pub async fn visible_library(
 ) -> Result<Library, ApiError> {
     let row: Option<LibraryRow> = sqlx::query_as(&format!(
         "SELECT {LIBRARY_COLUMNS} FROM libraries l
-         WHERE id = ? AND (? OR EXISTS (
-             SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = ?))"
+         WHERE id = ? AND {}",
+        library_access("l.id", user)
     ))
     .bind(id)
-    .bind(is_admin(user))
-    .bind(user.user.id)
     .fetch_optional(&state.db)
     .await?;
     with_folders(state, row.ok_or(ApiError::NotFound)?, user.user.max_age).await
@@ -228,11 +249,10 @@ pub async fn visible_libraries(
 ) -> Result<Vec<Library>, ApiError> {
     let rows: Vec<LibraryRow> = sqlx::query_as(&format!(
         "SELECT {LIBRARY_COLUMNS} FROM libraries l
-         WHERE ? OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = l.id AND a.user_id = ?)
-         ORDER BY name COLLATE NOCASE, id"
+         WHERE {}
+         ORDER BY name COLLATE NOCASE, id",
+        library_access("l.id", user)
     ))
-    .bind(is_admin(user))
-    .bind(user.user.id)
     .fetch_all(&state.db)
     .await?;
     let mut libraries = Vec::with_capacity(rows.len());

@@ -13,7 +13,7 @@ use crate::AppState;
 use crate::api::items::{ImageQuery, Item, PERSON_PHOTO_URL, item_select};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiPath, ApiQuery};
-use crate::library::{age_filter, is_admin};
+use crate::library::item_visible;
 use crate::metadata::details::CreditRole;
 use crate::metadata::images;
 
@@ -62,13 +62,11 @@ pub async fn get(
     let (name, photo_url) = person.ok_or(ApiError::NotFound)?;
     let items: Vec<Item> = sqlx::query_as(&item_select(&format!(
         "WHERE i.id IN (SELECT item_id FROM item_credits WHERE person_id = ?2) AND {}
-           AND (?3 OR EXISTS (SELECT 1 FROM library_access a WHERE a.library_id = i.library_id AND a.user_id = ?1))
          ORDER BY i.year IS NULL, i.year DESC, i.sort_title",
-        age_filter("i", current.user.max_age)
+        item_visible("i", &current)
     )))
     .bind(current.user.id)
     .bind(id)
-    .bind(is_admin(&current))
     .fetch_all(&state.db)
     .await?;
     if items.is_empty() {

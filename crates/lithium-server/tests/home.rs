@@ -136,6 +136,51 @@ async fn top_watched_ranks_by_viewers_and_respects_sharing() {
     let body = json!({ "library_ids": [movies] });
     call(&s.app, Method::PUT, &uri, Some(&s.owner), Some(body)).await;
     assert_eq!(titles(&home(&s.app, &lee).await["top"], "item"), ["Alpha"]);
+
+    // Lee, a plain user, can load the photo on a badge, but not the photo of someone who
+    // doesn't share what they watch.
+    for token in [&s.owner, &kim] {
+        assert_eq!(put_photo(&s.app, token).await, StatusCode::NO_CONTENT);
+    }
+    let badge = home(&s.app, &lee).await["top"][0]["badges"][0]["avatar_url"]
+        .as_str()
+        .expect("the owner's badge carries their photo")
+        .to_owned();
+    let status = |uri: String| {
+        let app = s.app.clone();
+        let lee = lee.clone();
+        async move {
+            call(&app, Method::GET, &uri, Some(&lee), None)
+                .await
+                .status()
+        }
+    };
+    assert_eq!(status(badge).await, StatusCode::OK);
+    let kim_photo =
+        json(call(&s.app, Method::GET, "/api/v1/me", Some(&kim), None).await).await["avatar_url"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+    assert_eq!(status(kim_photo).await, StatusCode::NOT_FOUND);
+}
+
+/// Uploads a small photo as the signed-in person.
+async fn put_photo(app: &Router, token: &str) -> StatusCode {
+    let mut png = Vec::new();
+    image::DynamicImage::ImageRgb8(image::RgbImage::new(8, 8))
+        .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    let request = axum::http::Request::builder()
+        .method(Method::PUT)
+        .uri("/api/v1/me/avatar")
+        .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(axum::http::header::CONTENT_TYPE, "image/png")
+        .body(axum::body::Body::from(png))
+        .unwrap();
+    tower::ServiceExt::oneshot(app.clone(), request)
+        .await
+        .unwrap()
+        .status()
 }
 
 #[tokio::test]

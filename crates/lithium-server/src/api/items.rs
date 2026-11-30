@@ -171,8 +171,13 @@ const ITEM_COLUMNS: &str =
 
 /// `SELECT` of items with the state of the user bound as `?1`; other parameters start at `?2`.
 pub(crate) fn item_select(rest: &str) -> String {
+    item_select_with("", rest)
+}
+
+/// [`item_select`] with more columns (`extra` starts with a comma), for rows that flatten an [`Item`].
+pub(crate) fn item_select_with(extra: &str, rest: &str) -> String {
     format!(
-        "SELECT {ITEM_COLUMNS} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}"
+        "SELECT {ITEM_COLUMNS}{extra} FROM items i LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = ?1 {rest}"
     )
 }
 
