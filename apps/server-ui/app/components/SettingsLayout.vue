@@ -1,10 +1,11 @@
 <script setup lang="ts">
 /** Settings page frame with its section links. */
 defineProps<{ title: string; description: string }>()
-const { isAdmin } = useSession()
+const { isAdmin, user } = useSession()
 const sections = computed(() => [
   { to: '/settings', label: 'Account' },
   { to: '/settings/devices', label: 'Devices' },
+  ...(user.value?.kind === 'remote' ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
   ...(isAdmin.value
     ? [
         { to: '/settings/server', label: 'Server' },

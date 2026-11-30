@@ -11,6 +11,9 @@ const { libraries, loaded, refresh } = useLibraries()
 
 const form = reactive({ role: 'user' as 'user' | 'admin', library_ids: [] as number[], expires_in_days: 7, note: '' })
 const link = ref('')
+/** For a friend with their own Lithium server; empty for admin invites. */
+const friendLink = ref('')
+const friendCopied = ref(false)
 const expiresAt = ref('')
 const error = ref('')
 const saving = ref(false)
@@ -28,8 +31,10 @@ watch(open, async (isOpen) => {
   if (!loaded.value) await refresh()
   Object.assign(form, { role: 'user', library_ids: libraries.value.map((l) => l.id), expires_in_days: 7, note: '' })
   link.value = ''
+  friendLink.value = ''
   error.value = ''
   copied.value = false
+  friendCopied.value = false
 }, { immediate: true })
 
 async function create() {
@@ -42,6 +47,7 @@ async function create() {
       }),
     )
     link.value = inviteLink(window.location.origin, invite.code ?? '')
+    friendLink.value = form.role === 'user' ? (invite.friend_link ?? '') : ''
     expiresAt.value = invite.expires_at
     emit('created')
   } catch (e) {
@@ -49,6 +55,12 @@ async function create() {
   } finally {
     saving.value = false
   }
+}
+
+async function copyFriend(event: Event) {
+  const input = (event.currentTarget as HTMLElement).parentElement?.querySelector('input') ?? undefined
+  friendCopied.value = await copyText(friendLink.value, input)
+  if (!friendCopied.value) toast('Link selected. Press Ctrl+C (or ⌘C) to copy it.')
 }
 
 async function copy() {
@@ -74,7 +86,15 @@ async function copy() {
           <Input id="invite-link" ref="linkInput" :model-value="link" readonly class="h-11 font-mono text-sm" @focus="($event.target as HTMLInputElement).select()" />
           <Button class="h-11" @click="copy"><component :is="copied ? Check : Copy" /> {{ copied ? 'Copied' : 'Copy' }}</Button>
         </div>
-        <p class="text-sm text-muted-foreground">It opens this server’s address, so it works for people at home. Sharing with friends elsewhere arrives later.</p>
+        <p class="text-sm text-muted-foreground">For people at home: it opens this server’s address in a browser.</p>
+        <template v-if="friendLink">
+          <Label for="friend-link" class="mt-4">Or, for a friend with their own Lithium server</Label>
+          <div class="flex gap-3">
+            <Input id="friend-link" :model-value="friendLink" readonly class="h-11 font-mono text-sm" @focus="($event.target as HTMLInputElement).select()" />
+            <Button variant="secondary" class="h-11" @click="copyFriend"><component :is="friendCopied ? Check : Copy" /> {{ friendCopied ? 'Copied' : 'Copy' }}</Button>
+          </div>
+          <p class="text-sm text-muted-foreground">They paste it in Settings → Shared with me on their own server, and keep their own account. Either link works once.</p>
+        </template>
       </div>
 
       <form v-else id="invite-form" class="flex flex-col gap-6 py-2" @submit.prevent="create">

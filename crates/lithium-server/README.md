@@ -270,6 +270,15 @@ The server is reachable from anywhere through [iroh](https://iroh.computer), pee
 - **API over iroh.** The whole API is served over iroh (ALPN `lithium/1`, one HTTP/1.1 connection per QUIC stream) with the same tokens as on the LAN. Browsers can't dial iroh; use the apps, or put your own reverse proxy in front of the HTTP port.
 - **On by default.** Settings → Server turns it off. `GET /api/v1/remote` shows the status, and `PUT /api/v1/settings/remote` takes `enabled` and `relay`.
 
+## Friends on other servers
+
+Invites also come with a friend link, `lithium://join/<server>/<code>`, for someone who runs their own Lithium server. See [federation.md](../../docs/architecture/federation.md).
+- They paste it in Settings → Shared with me (`POST /api/v1/connections`). Their server dials yours over iroh and redeems the code for them.
+- You get a remote account for them, with the invite's libraries. It's always a viewer and has no password; manage or remove it in Users.
+- Their server keeps a **connection** with the token; their apps list it (`GET /api/v1/connections`) and talk to your server directly.
+- `POST /api/v1/connections/{id}/check` shows when access was removed, and refreshes their name on your server.
+- The redemption endpoint (`/api/v1/federation/join`) only answers over iroh. The calling server's key comes from the encrypted handshake, never from the request.
+
 ## Libraries
 
 A library has a kind (`movies`, `shows`, `music` or `other`) and one or more folders on the server. Owner and admins manage libraries and see all of them. Users see only libraries granted to them (`PUT /api/v1/libraries/{id}/access`).

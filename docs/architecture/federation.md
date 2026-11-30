@@ -2,7 +2,7 @@
 
 How Lithium accounts are modelled so that people on different Lithium servers can share libraries, peer to peer, with no central service.
 
-**Status:** the identity and account model, household invites and public names are built (`add-user-foundations`). Server-to-server friend invites arrive with remote access (roadmap M5).
+**Status:** built. Identities, accounts, household invites and public names came with `add-user-foundations`. Remote access over iroh came with `add-remote-access`, and friend invites and connections with `add-friend-invites`. The apps' direct use of connections arrives with the apps (M2).
 
 ## Example
 
@@ -32,9 +32,9 @@ Everything that grants access works on account ids, so remote accounts need no s
 An invite is a single-use, expiring secret (`inv_…`, 256 bits; only its SHA-256 is stored) that carries a role and a set of libraries.
 
 - **Household (built):** the link `https://<server>/join/<code>` opens a page where the person creates a local account. They are signed in with the invite's grants.
-- **Friend (M5):** the link `lithium://join/<server key or public name>/<code>`.
+- **Friend (built):** the link `lithium://join/<server key or verified public name>/<code>`, pasted in Settings → Shared with me on the friend's own server. Either link consumes the invite.
 
-### Friend flow (M5)
+### Friend flow
 
 ```
 Adam's app ──(1) paste link──▶ Adam's server ──(2) iroh dial <Den key>──▶ Den
