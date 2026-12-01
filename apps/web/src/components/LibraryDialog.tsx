@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
+import Choice from '@/components/Choice'
 
 type Library = Schemas['Library']
 
@@ -161,18 +162,12 @@ export default function LibraryDialog({
               {qualityProfiles.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="library-quality">Quality profile for new downloads</Label>
-                  <select
+                  <Choice
                     id="library-quality"
-                    value={form.qualityProfile ?? ''}
-                    onChange={(e) => set({ qualityProfile: Number(e.target.value) })}
-                    className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-                  >
-                    {qualityProfiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                    value={String(form.qualityProfile ?? '')}
+                    onChange={(v) => set({ qualityProfile: Number(v) })}
+                    options={qualityProfiles.map((p) => ({ value: String(p.id), label: p.name }))}
+                  />
                 </div>
               )}
               <label className="flex cursor-pointer items-start gap-3">

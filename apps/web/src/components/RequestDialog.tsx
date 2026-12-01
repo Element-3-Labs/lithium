@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from '@/components/ui/label'
 import { addsDirectly, type RequestKind } from '@/lib/requests'
 import { api, type ServerEntry } from '@/lib/servers'
+import Choice from '@/components/Choice'
 
 type Candidate = Schemas['RequestCandidate']
 
@@ -78,18 +79,7 @@ export default function RequestDialog({
           {servers.length > 1 && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="request-server">Send to</Label>
-              <select
-                id="request-server"
-                value={server}
-                onChange={(e) => setServer(e.target.value)}
-                className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-              >
-                {servers.map((s) => (
-                  <option key={s.key} value={s.key}>
-                    {s.name || 'Unnamed server'}
-                  </option>
-                ))}
-              </select>
+              <Choice id="request-server" value={server} onChange={setServer} options={servers.map((s) => ({ value: s.key, label: s.name || 'Unnamed server' }))} />
             </div>
           )}
           <div className="flex flex-col gap-2">

@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import Choice from '@/components/Choice'
 
 type Profile = Schemas['QualityProfile']
 type Form = {
@@ -184,13 +185,7 @@ export default function Page() {
           </fieldset>
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-cutoff">Stop upgrading at</Label>
-            <select id="profile-cutoff" value={form.cutoff} onChange={(e) => set({ cutoff: e.target.value })} className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm">
-              {allowedInOrder.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.label}
-                </option>
-              ))}
-            </select>
+            <Choice id="profile-cutoff" value={form.cutoff} onChange={(cutoff) => set({ cutoff })} options={allowedInOrder.map((q) => ({ value: q.id, label: q.label }))} />
           </div>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">

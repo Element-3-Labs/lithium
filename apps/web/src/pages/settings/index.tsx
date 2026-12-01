@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
+import Choice from '@/components/Choice'
 
 const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
 const subtitleModes: { value: Schemas['SubtitleMode']; label: string }[] = [
@@ -141,19 +142,12 @@ export default function Page() {
         <h3 className="font-semibold">Languages</h3>
         <div className="flex flex-col gap-2">
           <Label htmlFor="audio-language">Audio</Label>
-          <select
+          <Choice
             id="audio-language"
             value={languages.audio_language}
-            onChange={(e) => setLanguages({ ...languages, audio_language: e.target.value })}
-            className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-          >
-            <option value="">Same as the file</option>
-            {languageChoices.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+            onChange={(audio_language) => setLanguages({ ...languages, audio_language })}
+            options={[{ value: '', label: 'Same as the file' }, ...languageChoices.map((l) => ({ value: l.code, label: l.name }))]}
+          />
           <p className="text-sm text-muted-foreground">Plays this language when a file has it.</p>
         </div>
         <fieldset className="flex flex-col gap-2">
@@ -174,22 +168,14 @@ export default function Page() {
         {languages.subtitle_mode === 'always' && (
           <div className="flex flex-col gap-2">
             <Label htmlFor="subtitle-language">Subtitle language</Label>
-            <select
+            <Choice
               id="subtitle-language"
               value={languages.subtitle_language}
-              onChange={(e) => setLanguages({ ...languages, subtitle_language: e.target.value })}
+              onChange={(subtitle_language) => setLanguages({ ...languages, subtitle_language })}
               required
-              className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-            >
-              <option value="" disabled>
-                Choose a language
-              </option>
-              {languageChoices.map((l) => (
-                <option key={l.code} value={l.code}>
-                  {l.name}
-                </option>
-              ))}
-            </select>
+              placeholder="Choose a language"
+              options={languageChoices.map((l) => ({ value: l.code, label: l.name }))}
+            />
           </div>
         )}
         <Button type="submit" variant="secondary" className="self-start">

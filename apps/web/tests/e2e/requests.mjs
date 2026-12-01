@@ -71,7 +71,8 @@ async function run(name) {
 
   step('accepting with options puts it on the wanted list')
   await admin.getByRole('button', { name: 'Accept…' }).click()
-  await admin.getByLabel('Episodes to get').selectOption('future')
+  await admin.getByLabel('Episodes to get').click()
+  await admin.getByRole('option', { name: 'Only new episodes, from now on' }).click()
   await admin.getByRole('dialog').getByRole('button', { name: 'Accept' }).click()
   await admin.getByRole('heading', { name: 'Answered' }).waitFor()
   const wanted = sql(`SELECT monitor FROM wanted WHERE provider = 'tvmaze' AND title = 'Slow Horses'`)

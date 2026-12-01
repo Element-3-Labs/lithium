@@ -12,6 +12,7 @@ import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/l
 import { useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 import { LIBRARY_KIND, type WantedKind } from '@/lib/wanted'
+import Choice from '@/components/Choice'
 
 type Monitor = 'all' | 'future' | 'none'
 
@@ -177,36 +178,23 @@ export default function WantedAddDialog({
               {!fitting.length ? (
                 <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music' }[kind]} library first.</p>
               ) : (
-                <select
+                <Choice
                   id="wanted-library"
-                  value={libraryId ?? ''}
-                  onChange={(e) => setLibraryId(Number(e.target.value))}
+                  value={String(libraryId ?? '')}
+                  onChange={(v) => setLibraryId(Number(v))}
                   required
-                  className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-                >
-                  {fitting.map((l) => (
-                    <option key={l.id} value={l.id}>
-                      {l.name}
-                    </option>
-                  ))}
-                </select>
+                  options={fitting.map((l) => ({ value: String(l.id), label: l.name }))}
+                />
               )}
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="wanted-profile">Quality</Label>
-              <select
+              <Choice
                 id="wanted-profile"
-                value={profileId ?? ''}
-                onChange={(e) => setProfileId(e.target.value ? Number(e.target.value) : null)}
-                className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-              >
-                <option value="">Library default{libraryProfile ? ` (${libraryProfile.name})` : ''}</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
+                value={String(profileId ?? '')}
+                onChange={(v) => setProfileId(v ? Number(v) : null)}
+                options={[{ value: '', label: `Library default${libraryProfile ? ` (${libraryProfile.name})` : ''}` }, ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
+              />
             </div>
             {kind === 'show' && (
               <fieldset className="flex flex-col gap-2">

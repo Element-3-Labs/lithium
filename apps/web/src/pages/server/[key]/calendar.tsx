@@ -11,6 +11,7 @@ import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
+import Choice from '@/components/Choice'
 
 const RELEASE: Record<string, string> = { cinema: 'In cinemas', digital: 'Digital release', physical: 'On disc' }
 const STATUS: Record<Schemas['CalendarStatus'], { label: string; tone: string }> = {
@@ -134,24 +135,10 @@ export default function Calendar() {
               </Link>
             ))}
             {genres.length > 0 && (
-              <select value={genre} onChange={(e) => setGenre(e.target.value)} aria-label="Genre" className="h-9 rounded-md border bg-transparent px-3 text-sm">
-                <option value="">All genres</option>
-                {genres.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
-              </select>
+              <Choice value={genre} onChange={setGenre} aria-label="Genre" options={[{ value: '', label: 'All genres' }, ...genres.map((g) => ({ value: g, label: g }))]} />
             )}
             {kind === 'show' && networks.length > 0 && (
-              <select value={network} onChange={(e) => setNetwork(e.target.value)} aria-label="Network" className="h-9 rounded-md border bg-transparent px-3 text-sm">
-                <option value="">All networks</option>
-                {networks.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
-              </select>
+              <Choice value={network} onChange={setNetwork} aria-label="Network" options={[{ value: '', label: 'All networks' }, ...networks.map((n) => ({ value: n, label: n }))]} />
             )}
           </>
         )}

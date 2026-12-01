@@ -26,6 +26,7 @@ import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { Link, useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { LIBRARY_KIND, WANTED_STATUS, type WantedKind } from '@/lib/wanted'
+import Choice from '@/components/Choice'
 
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -111,7 +112,6 @@ export default function WantedEntry() {
     setReleasesFor((current) => (current === key ? null : key))
   }
 
-  const selectClass = 'h-10 rounded-md border bg-transparent px-3 text-base md:text-sm'
 
   return (
     <div className="flex flex-col gap-10">
@@ -142,41 +142,36 @@ export default function WantedEntry() {
               <div className="flex flex-wrap gap-x-8 gap-y-4">
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="wanted-library">Library</Label>
-                  <select id="wanted-library" value={entry.library_id} className={selectClass} onChange={(e) => void moveTo(Number(e.target.value))}>
-                    {fittingLibraries.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Choice id="wanted-library" value={String(entry.library_id)} onChange={(v) => void moveTo(Number(v))} options={fittingLibraries.map((l) => ({ value: String(l.id), label: l.name }))} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="wanted-monitor">{entry.kind === 'show' ? 'Episodes to get' : 'Get it'}</Label>
-                  <select id="wanted-monitor" value={entry.monitor} className={selectClass} onChange={(e) => void update({ monitor: e.target.value as Schemas['UpdateWanted']['monitor'] })}>
-                    {entry.kind === 'show' ? (
-                      <>
-                        <option value="all">All episodes</option>
-                        <option value="future">Only new episodes</option>
-                        <option value="none">None</option>
-                      </>
-                    ) : (
-                      <>
-                        <option value="all">{entry.kind === 'album' ? 'Yes' : 'Yes, and upgrade it'}</option>
-                        <option value="none">Not now</option>
-                      </>
-                    )}
-                  </select>
+                  <Choice
+                    id="wanted-monitor"
+                    value={entry.monitor}
+                    onChange={(v) => void update({ monitor: v as Schemas['UpdateWanted']['monitor'] })}
+                    options={
+                      entry.kind === 'show'
+                        ? [
+                            { value: 'all', label: 'All episodes' },
+                            { value: 'future', label: 'Only new episodes' },
+                            { value: 'none', label: 'None' },
+                          ]
+                        : [
+                            { value: 'all', label: entry.kind === 'album' ? 'Yes' : 'Yes, and upgrade it' },
+                            { value: 'none', label: 'Not now' },
+                          ]
+                    }
+                  />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="wanted-profile">Quality</Label>
-                  <select id="wanted-profile" value={entry.quality_profile_id ?? ''} className={selectClass} onChange={(e) => void update({ quality_profile_id: e.target.value ? Number(e.target.value) : null })}>
-                    <option value="">Library default{libraryProfile ? ` (${libraryProfile.name})` : ''}</option>
-                    {profiles.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
+                  <Choice
+                    id="wanted-profile"
+                    value={String(entry.quality_profile_id ?? '')}
+                    onChange={(v) => void update({ quality_profile_id: v ? Number(v) : null })}
+                    options={[{ value: '', label: `Library default${libraryProfile ? ` (${libraryProfile.name})` : ''}` }, ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
+                  />
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { activeKey, api, entry } from '@/lib/servers'
+import Choice from '@/components/Choice'
 
 type Found = Schemas['Found']
 
@@ -81,21 +82,16 @@ export default function SubtitleSearch({
             void search(language)
           }}
         >
-          <select
+          <Choice
             value={language}
             aria-label="Language"
-            className="h-11 flex-1 rounded-md border bg-transparent px-3 text-base md:text-sm"
-            onChange={(event) => {
-              setLanguage(event.target.value)
-              void search(event.target.value)
+            className="flex-1"
+            onChange={(v) => {
+              setLanguage(v)
+              void search(v)
             }}
-          >
-            {languageChoices.map((l) => (
-              <option key={l.code} value={l.code}>
-                {l.name}
-              </option>
-            ))}
-          </select>
+            options={languageChoices.map((l) => ({ value: l.code, label: l.name }))}
+          />
           <Button type="submit" variant="secondary" className="h-11">
             Search again
           </Button>

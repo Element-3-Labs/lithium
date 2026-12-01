@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/lib/libraries'
 import { useServerKey } from '@/lib/serverPaths'
+import Choice from '@/components/Choice'
 
 type Kind = 'movie' | 'show'
 
@@ -260,18 +261,12 @@ export default function DownloadDestinationDialog({
             {!fitting.length ? (
               <p className="text-sm text-danger">Add a {kind === 'movie' ? 'Movies' : 'TV Shows'} library first.</p>
             ) : (
-              <select
+              <Choice
                 id="destination-library"
-                value={libraryId ?? ''}
-                onChange={(e) => setLibraryId(Number(e.target.value))}
-                className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-              >
-                {fitting.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+                value={String(libraryId ?? '')}
+                onChange={(v) => setLibraryId(Number(v))}
+                options={fitting.map((l) => ({ value: String(l.id), label: l.name }))}
+              />
             )}
             {library && (
               <p className="text-sm text-muted-foreground">

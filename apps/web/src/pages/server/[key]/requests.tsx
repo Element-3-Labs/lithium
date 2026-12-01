@@ -18,10 +18,10 @@ import { REQUEST_STATE, titlePath } from '@/lib/requests'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 import { LIBRARY_KIND, type WantedKind } from '@/lib/wanted'
+import Choice from '@/components/Choice'
 
 type TitleRequest = Schemas['TitleRequest']
 const NOUN: Record<string, string> = { movie: 'Movie', show: 'Show', album: 'Album' }
-const selectClass = 'h-11 rounded-md border bg-transparent px-3 text-base md:text-sm'
 
 /** What people asked for on this server: accept (it becomes wanted) or refuse with a reason. */
 export default function Page() {
@@ -217,34 +217,31 @@ function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onC
             {!libraries.length ? (
               <p className="text-sm text-danger">Add a {{ movie: 'Movies', show: 'TV Shows', album: 'Music' }[request.kind as WantedKind]} library first.</p>
             ) : (
-              <select id="accept-library" value={libraryId ?? ''} onChange={(e) => setLibraryId(Number(e.target.value))} className={selectClass}>
-                {libraries.map((l) => (
-                  <option key={l.id} value={l.id}>
-                    {l.name}
-                  </option>
-                ))}
-              </select>
+              <Choice id="accept-library" value={String(libraryId ?? '')} onChange={(v) => setLibraryId(Number(v))} options={libraries.map((l) => ({ value: String(l.id), label: l.name }))} />
             )}
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="accept-profile">Quality</Label>
-            <select id="accept-profile" value={profileId ?? ''} onChange={(e) => setProfileId(e.target.value ? Number(e.target.value) : null)} className={selectClass}>
-              <option value="">Library default{libraryProfile ? ` (${libraryProfile.name})` : ''}</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+            <Choice
+              id="accept-profile"
+              value={String(profileId ?? '')}
+              onChange={(v) => setProfileId(v ? Number(v) : null)}
+              options={[{ value: '', label: `Library default${libraryProfile ? ` (${libraryProfile.name})` : ''}` }, ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
+            />
           </div>
           {request.kind === 'show' && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="accept-monitor">Episodes to get</Label>
-              <select id="accept-monitor" value={monitor} onChange={(e) => setMonitor(e.target.value as typeof monitor)} className={selectClass}>
-                <option value="all">All episodes</option>
-                <option value="future">Only new episodes, from now on</option>
-                <option value="none">None for now</option>
-              </select>
+              <Choice
+                id="accept-monitor"
+                value={monitor}
+                onChange={(v) => setMonitor(v as typeof monitor)}
+                options={[
+                  { value: 'all', label: 'All episodes' },
+                  { value: 'future', label: 'Only new episodes, from now on' },
+                  { value: 'none', label: 'None for now' },
+                ]}
+              />
             </div>
           )}
         </form>

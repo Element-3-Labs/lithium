@@ -55,20 +55,24 @@ export function installSpatialNav(root: Document = document) {
     const horizontal = direction === 'left' || direction === 'right'
     if ((isTextEntry(active) || (active instanceof HTMLInputElement && active.type === 'range')) && horizontal) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
-    const scope = active?.closest('[role="dialog"]') ?? root.body
-    const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-      (el) => el !== active && el.offsetParent !== null && !el.closest('[inert]'),
-    )
-    if (!(active instanceof HTMLElement) || active === root.body) {
-      candidates[0]?.focus()
-      event.preventDefault()
-      return
-    }
-    const index = pickNeighbor(active.getBoundingClientRect(), candidates.map((el) => el.getBoundingClientRect()), direction)
-    if (index >= 0) {
-      event.preventDefault()
-      candidates[index]!.focus()
-      candidates[index]!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    }
+    if (moveFocus(direction, root)) event.preventDefault()
   })
+}
+
+/** Moves focus to the nearest focusable element in `direction`; false when there is none. */
+export function moveFocus(direction: Direction, root: Document = document): boolean {
+  const active = root.activeElement
+  const scope = active?.closest('[role="dialog"]') ?? root.body
+  const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => el !== active && el.offsetParent !== null && !el.closest('[inert]'),
+  )
+  if (!(active instanceof HTMLElement) || active === root.body) {
+    candidates[0]?.focus()
+    return !!candidates[0]
+  }
+  const index = pickNeighbor(active.getBoundingClientRect(), candidates.map((el) => el.getBoundingClientRect()), direction)
+  if (index < 0) return false
+  candidates[index]!.focus()
+  candidates[index]!.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  return true
 }

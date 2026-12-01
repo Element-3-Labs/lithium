@@ -14,6 +14,7 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
@@ -416,19 +417,12 @@ export default function Page() {
           <Label htmlFor="release-search">Try a search</Label>
           <div className="flex gap-3">
             <Input id="release-search" value={query} onChange={(e) => setQuery(e.target.value)} required placeholder="The Matrix 1999" className="h-11" />
-            <select
-              value={profile ?? ''}
-              onChange={(e) => setProfile(e.target.value === '' ? null : Number(e.target.value))}
+            <Choice
+              value={String(profile ?? '')}
+              onChange={(v) => setProfile(v === '' ? null : Number(v))}
               aria-label="Judge with a quality profile"
-              className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
-            >
-              <option value="">No profile</option>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
+              options={[{ value: '', label: 'No profile' }, ...profiles.map((p) => ({ value: String(p.id), label: p.name }))]}
+            />
             <Button type="submit" variant="secondary" className="h-11" disabled={searching}>
               Search
             </Button>
