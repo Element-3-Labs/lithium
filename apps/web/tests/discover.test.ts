@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/lib/discover/listenbrainz'
-import { attachPreviews, pickAlbum } from '../src/lib/discover/itunes'
+import { parseSongs, pickAlbum, plain } from '../src/lib/discover/itunes'
 import { parseAlbum, parseAlbums as mbAlbums, parseTracks } from '../src/lib/discover/musicbrainz'
 import { tmdbSpecs } from '../src/lib/discover/rows'
 import { ageOf, minAge, parseList, parseMovie, trailerOf, usCertification } from '../src/lib/discover/tmdb'
@@ -253,6 +253,8 @@ describe('TVmaze and MusicBrainz', () => {
   })
 })
 
+const G1 = '00000000-0000-4000-8000-000000000001'
+
 describe('MusicBrainz pacing', () => {
   it('tries again when MusicBrainz is busy', async () => {
     vi.useFakeTimers()
@@ -263,12 +265,44 @@ describe('MusicBrainz pacing', () => {
     )
     vi.resetModules()
     const { albumOrArtist } = await import('../src/lib/discover/musicbrainz')
-    const found = albumOrArtist('g1')
+    const found = albumOrArtist(G1)
     await vi.runAllTimersAsync()
     expect((await found)?.title).toBe('Discovery')
-    // The album twice (busy, then found), then its releases for the tracks.
-    expect(calls).toBe(3)
+    // The album twice (busy, then found); iTunes twice (no such album); its releases for the tracks.
+    expect(calls).toBe(5)
     vi.useRealTimers()
+  })
+
+  it('waits longer each time MusicBrainz stays busy, then says it is out of reach', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => (++calls <= 4 ? new Response('', { status: 503 }) : new Response(JSON.stringify({ id: 'g1', title: 'Discovery' }), { status: 200 }))),
+    )
+    vi.resetModules()
+    const { albumOrArtist } = await import('../src/lib/discover/musicbrainz')
+    const found = albumOrArtist(G1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    // 2, then 4 s later; the third try waits 8 s.
+    expect(calls).toBe(3)
+    await vi.runAllTimersAsync()
+    expect((await found)?.title).toBe('Discovery')
+
+    calls = -10
+    const busy = albumOrArtist('00000000-0000-4000-8000-000000000002')
+    const settled = busy.then(() => 'found', () => 'unreachable')
+    await vi.runAllTimersAsync()
+    expect(await settled).toBe('unreachable')
+    vi.useRealTimers()
+  })
+
+  it('knows a malformed id isn’t there without asking', async () => {
+    const asked = serve({})
+    vi.resetModules()
+    const { albumOrArtist } = await import('../src/lib/discover/musicbrainz')
+    expect(await albumOrArtist('null')).toBeNull()
+    expect(asked).toEqual([])
   })
 })
 
@@ -290,7 +324,6 @@ describe('Trailers', () => {
 })
 
 describe('Album tracks and previews', () => {
-  const track = (n: number, title: string) => ({ n, title, length: null, preview: null })
   const song = (trackNumber: number, trackName: string, discNumber = 1) => ({ wrapperType: 'track', trackNumber, discNumber, trackName, previewUrl: `https://p/${trackName}` })
 
   it('numbers the earliest release’s tracks across discs', () => {
@@ -304,21 +337,45 @@ describe('Album tracks and previews', () => {
     ])
   })
 
-  it('matches previews by title, else by position when the lists agree', () => {
-    const byTitle = attachPreviews([track(1, 'Airbag'), track(2, 'Paranoid Android'), track(3, 'Unknown')], [song(2, 'Paranoid Android (Remastered)'), song(1, 'Airbag'), { wrapperType: 'collection' }])
-    expect(byTitle.map((t) => t.preview)).toEqual(['https://p/Airbag', 'https://p/Paranoid Android (Remastered)', null])
-    const byPlace = attachPreviews([track(1, 'Eins'), track(2, 'Zwei')], [song(2, 'Two'), song(1, 'One')])
-    expect(byPlace.map((t) => t.preview)).toEqual(['https://p/One', 'https://p/Two'])
+  it('takes an iTunes album’s songs as its tracks, with their previews', () => {
+    const tracks = parseSongs([
+      { wrapperType: 'collection' },
+      { ...song(1, 'Bonus', 2), trackTimeMillis: 61_400 },
+      song(2, 'Paranoid Android'),
+      { ...song(1, 'Airbag'), previewUrl: undefined },
+    ])
+    expect(tracks).toEqual([
+      { n: 1, title: 'Airbag', length: null, preview: null },
+      { n: 2, title: 'Paranoid Android', length: null, preview: 'https://p/Paranoid Android' },
+      { n: 3, title: 'Bonus', length: 61, preview: 'https://p/Bonus' },
+    ])
   })
 
-  it('picks the iTunes album of the same name', () => {
+  it('picks the iTunes album of the same name by the same artist, else none', () => {
     const albums = [
       { collectionId: 1, collectionName: 'OK Computer OKNOTOK 1997 2017', artistName: 'Radiohead' },
       { collectionId: 2, collectionName: 'OK Computer', artistName: 'Radiohead' },
+      { collectionId: 3, collectionName: "Killin' It Girl - Single", artistName: 'j-hope & GloRilla' },
+      { collectionId: 4, collectionName: 'Allthruthenight - EP', artistName: 'Allthruthenight' },
+      { collectionId: 5, collectionName: 'Kid A', artistName: 'A Tribute Band' },
     ]
-    expect(pickAlbum(albums, 'OK Computer')?.collectionId).toBe(2)
-    expect(pickAlbum(albums, 'Kid A')?.collectionId).toBe(1)
-    expect(pickAlbum([], 'Kid A')).toBeNull()
+    expect(pickAlbum(albums, 'OK Computer', 'Radiohead')?.collectionId).toBe(2)
+    expect(pickAlbum(albums, 'Killin’ It Girl', 'j-hope')?.collectionId).toBe(3)
+    expect(pickAlbum(albums, 'Allthruthenight', 'Allthruthenight')?.collectionId).toBe(4)
+    // Another artist's album, or no album of that name: no previews rather than wrong ones.
+    expect(pickAlbum(albums, 'Kid A', 'Radiohead')).toBeNull()
+    expect(pickAlbum(albums, 'Amnesiac', 'Radiohead')).toBeNull()
+    expect(pickAlbum([], 'Kid A', 'Radiohead')).toBeNull()
+  })
+
+  it('compares titles in any script, without accents or edition notes', () => {
+    expect(plain('Sigur Rós')).toBe('sigurros')
+    expect(plain('LOVE YOURSELF 轉 ‘Tear’')).toBe(plain('Love Yourself 轉 \'Tear\''))
+    expect(plain('사랑')).not.toBe('')
+    expect(plain('Песня')).toBe('песня')
+    expect(plain('Airbag (Remastered)')).toBe('airbag')
+    // A title of punctuation alone matches no album.
+    expect(pickAlbum([{ collectionId: 1, collectionName: '!!!', artistName: 'X' }], '...', 'X')).toBeNull()
   })
 })
 

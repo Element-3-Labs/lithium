@@ -44,7 +44,8 @@ export default function CastRow({ credits, server }: { credits: Schemas['CreditE
             <li key={`${actor.person_id}-${actor.character}`} className="w-32 flex-none">
               <Link to={`/people/${encodeURIComponent(server)}/${actor.person_id}`} className="group flex flex-col items-center gap-3 rounded-lg p-2 text-center">
                 <span className="relative grid size-24 place-items-center overflow-hidden rounded-full bg-surface-raised text-2xl font-semibold text-muted-foreground transition-transform group-hover:scale-105">
-                  {actor.photo_url ? <ServerImg server={server} src={`${actor.photo_url}?width=160`} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" /> : initial(actor.name)}
+                  {initial(actor.name)}
+                  {actor.photo_url && <ServerImg server={server} src={`${actor.photo_url}?width=160`} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
                 </span>
                 <span className="flex flex-col">
                   <span className="line-clamp-2 text-sm font-medium">{actor.name}</span>

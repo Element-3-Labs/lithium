@@ -59,8 +59,23 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
   return resolved
 }
 
-/** An `<img>` for server artwork and avatars; `server` is the key of the server it comes from. */
-export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string }>(function ServerImg({ src, server, ...props }, ref) {
+/**
+ * An `<img>` for server artwork and avatars; `server` is the key of the server it comes from.
+ * Renders nothing until it loads from a token server, or once it fails: what's behind it shows.
+ */
+export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string }>(function ServerImg({ src, server, onError, ...props }, ref) {
   const resolved = useImageSrc(src, server)
-  return resolved ? <img ref={ref} src={resolved} {...props} /> : null
+  const [failed, setFailed] = useState<string | undefined>(undefined)
+  if (!resolved || failed === resolved) return null
+  return (
+    <img
+      ref={ref}
+      src={resolved}
+      onError={(event) => {
+        setFailed(resolved)
+        onError?.(event)
+      }}
+      {...props}
+    />
+  )
 })

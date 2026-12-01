@@ -53,7 +53,8 @@ export default function Page() {
     <article className="flex flex-col gap-12">
       <header className="flex flex-wrap items-center gap-8">
         <span className="relative grid size-40 flex-none place-items-center overflow-hidden rounded-full bg-surface-raised text-5xl font-semibold text-muted-foreground shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]">
-          {person.photo_url ? <ServerImg server={server} src={`${person.photo_url}?width=320`} alt={person.name} className="absolute inset-0 size-full object-cover" /> : initial(person.name)}
+          {initial(person.name)}
+          {person.photo_url && <ServerImg server={server} src={`${person.photo_url}?width=320`} alt={person.name} className="absolute inset-0 size-full object-cover" />}
         </span>
         <div>
           <h1 className="text-4xl font-semibold tracking-tight md:text-5xl">{person.name}</h1>

@@ -58,7 +58,7 @@ async function run(name) {
   await result.click()
   await rita.getByLabel(/Message/).fill('The spy one, please')
   await rita.screenshot({ path: `${out}/requests-${name}-dialog.png` })
-  await rita.getByRole('button', { name: 'Send request' }).click()
+  await rita.getByRole('button', { name: 'Send my request' }).click()
   await rita.getByText('Waiting for an answer').waitFor()
 
   step('the admin sees it waiting, with the count on the pill')

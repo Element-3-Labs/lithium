@@ -3,39 +3,46 @@ import { cached, getJson, type Track } from './cache'
 const API = 'https://itunes.apple.com'
 
 type Album = { collectionId: number; collectionName: string; artistName: string }
-type Song = { wrapperType: string; trackName?: string; trackNumber?: number; discNumber?: number; previewUrl?: string }
-
-/** Lowercase letters and digits only, without "(Remastered)" and the like: titles compare by it. */
-const plain = (title: string) =>
-  title
-    .toLowerCase()
-    .replace(/\s*[([].*?[)\]]/g, '')
-    .normalize('NFD')
-    .replace(/[^a-z0-9]/g, '')
+type Song = { wrapperType: string; trackName?: string; trackNumber?: number; discNumber?: number; trackTimeMillis?: number; previewUrl?: string }
 
 /**
- * Gives each track the preview of the iTunes song of the same title, else of the same position
- * when both lists have as many tracks.
+ * Lowercase letters and digits of any script, without accents, iTunes' " - EP" / " - Single" or
+ * "(Remastered)" and the like: titles and names compare by it.
  */
-export function attachPreviews(tracks: Track[], songs: Song[]): Track[] {
-  const list = songs.filter((s) => s.wrapperType === 'track' && s.previewUrl).sort((a, b) => (a.discNumber ?? 1) - (b.discNumber ?? 1) || (a.trackNumber ?? 0) - (b.trackNumber ?? 0))
-  const byTitle = new Map(list.map((s) => [plain(s.trackName ?? ''), s.previewUrl!]))
-  return tracks.map((t, i) => ({ ...t, preview: byTitle.get(plain(t.title)) ?? (list.length === tracks.length ? list[i]!.previewUrl! : null) }))
+export const plain = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/\s+-\s+(ep|single)$/, '')
+    .replace(/\s*[([].*?[)\]]/g, '')
+    .normalize('NFD')
+    .replace(/[^\p{L}\p{N}]/gu, '')
+
+/** An iTunes album's songs as tracks, in disc then track order, each with its preview when it has one. */
+export function parseSongs(songs: Song[]): Track[] {
+  return songs
+    .filter((s) => s.wrapperType === 'track' && s.trackName)
+    .sort((a, b) => (a.discNumber ?? 1) - (b.discNumber ?? 1) || (a.trackNumber ?? 0) - (b.trackNumber ?? 0))
+    .map((s, i) => ({ n: i + 1, title: s.trackName!, length: s.trackTimeMillis ? Math.round(s.trackTimeMillis / 1000) : null, preview: s.previewUrl ?? null }))
 }
 
-/** The iTunes album that matches, else the first result. */
-export function pickAlbum(albums: Album[], album: string): Album | null {
-  return albums.find((a) => plain(a.collectionName) === plain(album)) ?? albums[0] ?? null
+/** The iTunes album of that name by that artist (either name may hold the other: "j-hope" in "j-hope & GloRilla"); none rather than another album. */
+export function pickAlbum(albums: Album[], album: string, artist: string): Album | null {
+  const name = plain(album)
+  const by = plain(artist)
+  if (!name) return null
+  return albums.find((a) => plain(a.collectionName) === name && (!by || plain(a.artistName).includes(by) || by.includes(plain(a.artistName)))) ?? null
 }
 
-/** An album's tracks with 30-second previews from the iTunes store of `country`; unchanged when none is found. */
-export function withPreviews(tracks: Track[], artist: string, album: string, country: string): Promise<Track[]> {
+const searchAlbums = async (term: string, country: string) =>
+  (await getJson<{ results: Album[] }>(`${API}/search?term=${encodeURIComponent(term)}&entity=album&limit=25&country=${country}`))?.results ?? []
+
+/** An album's tracks with their 30-second previews, from the iTunes store of `country`; none when it isn't there. */
+export function albumTracks(artist: string, album: string, country: string): Promise<Track[]> {
   return cached(`itunes ${artist} ${album} ${country}`, async () => {
-    const term = encodeURIComponent(`${artist} ${album}`)
-    const found = await getJson<{ results: Album[] }>(`${API}/search?term=${term}&entity=album&limit=10&country=${country}`)
-    const match = pickAlbum(found?.results ?? [], album)
-    if (!match) return tracks
+    // iTunes' search is loose: artist and title together, else the title alone among more albums.
+    const match = pickAlbum(await searchAlbums(`${artist} ${album}`, country), album, artist) ?? pickAlbum(await searchAlbums(album, country), album, artist)
+    if (!match) return []
     const songs = await getJson<{ results: Song[] }>(`${API}/lookup?id=${match.collectionId}&entity=song&country=${country}`)
-    return attachPreviews(tracks, songs?.results ?? [])
-  }).catch(() => tracks)
+    return parseSongs(songs?.results ?? [])
+  }).catch((): Track[] => [])
 }

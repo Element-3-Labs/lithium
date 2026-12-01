@@ -1,13 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatDuration, formatRuntime, isoDay, providerImage } from '@lithium/core'
-import { ExternalLink, Inbox, Pause, Play } from 'lucide-react'
+import { Inbox, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import NextAiring, { airDay } from '@/components/NextAiring'
 import RequestCover from '@/components/RequestCover'
 import RequestDialog from '@/components/RequestDialog'
 import ScoreChips from '@/components/ScoreChips'
+import TrailerPlayer from '@/components/TrailerPlayer'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { Detail, Found, Season, Track } from '@/lib/discover/cache'
 import { titleDetail } from '@/lib/discover/detail'
@@ -35,6 +35,8 @@ export default function NotHere({ reference }: { reference: string }) {
   const [here, setHere] = useState<Set<string>>(new Set())
   const [asking, setAsking] = useState<Asking | null>(null)
   const [trailer, setTrailer] = useState(false)
+  /** Bumped by "Try again". */
+  const [attempt, setAttempt] = useState(0)
   useTitle(`${(typeof detail === 'object' && detail?.title) || 'Not here yet'} · Lithium`)
 
   const askableKeys = askable.map((s) => s.key).join(' ')
@@ -63,7 +65,7 @@ export default function NotHere({ reference }: { reference: string }) {
     return () => {
       live = false
     }
-  }, [reference, maxAge])
+  }, [reference, maxAge, attempt])
   const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
 
   if (detail === undefined)
@@ -73,16 +75,22 @@ export default function NotHere({ reference }: { reference: string }) {
         <Skeleton className="h-40 rounded-xl" />
       </div>
     )
+  if (detail === 'unreachable')
+    return (
+      <div className="flex flex-col items-start gap-4 rounded-xl bg-surface p-10">
+        <h1 className="text-xl font-semibold">Its details can’t be reached right now</h1>
+        <p className="text-muted-foreground">The service that has them is busy. Try again in a moment.</p>
+        <Button variant="secondary" onClick={() => setAttempt((n) => n + 1)}>
+          Try again
+        </Button>
+      </div>
+    )
   if (!detail || typeof detail === 'string')
     return (
       <div className="rounded-xl bg-surface p-10">
         <h1 className="text-xl font-semibold">This isn’t available</h1>
         <p className="mt-2 text-muted-foreground">
-          {detail === 'needs-key'
-            ? 'Movie details need a TMDB key in this app.'
-            : detail === 'unreachable'
-              ? 'Its details can’t be reached right now. Try again in a moment.'
-              : 'It may have been removed, or it isn’t shared with you.'}
+          {detail === 'needs-key' ? 'Movie details need a TMDB key in this app.' : 'It may have been removed, or it isn’t shared with you.'}
         </p>
       </div>
     )
@@ -171,8 +179,18 @@ export default function NotHere({ reference }: { reference: string }) {
           <ul className="bleed flex gap-5 overflow-x-auto pb-2">
             {detail.cast.map((person) => (
               <li key={`${person.name}-${person.character}`} className="flex w-28 flex-none flex-col items-center gap-2 text-center">
-                <span className="grid size-24 place-items-center overflow-hidden rounded-full bg-surface-raised text-2xl text-muted-foreground">
-                  {person.photo ? <img src={person.photo} alt="" referrerPolicy="no-referrer" loading="lazy" className="size-full object-cover" /> : person.name.slice(0, 1)}
+                <span className="relative grid size-24 place-items-center overflow-hidden rounded-full bg-surface-raised text-2xl text-muted-foreground">
+                  {person.name.slice(0, 1)}
+                  {person.photo && (
+                    <img
+                      src={person.photo}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      loading="lazy"
+                      onError={(e) => (e.currentTarget.style.display = 'none')}
+                      className="absolute inset-0 size-full object-cover"
+                    />
+                  )}
                 </span>
                 <span className="w-full">
                   <span className="block truncate text-sm font-medium">{person.name}</span>
@@ -206,31 +224,7 @@ export default function NotHere({ reference }: { reference: string }) {
       )}
 
       {asking && server && <RequestDialog servers={askable} kind={asking.kind} candidate={asking} onClose={() => setAsking(null)} onSent={sent} />}
-      {trailer && detail.trailer && (
-        <Dialog open onOpenChange={setTrailer}>
-          <DialogContent className="gap-4 p-4 sm:max-w-5xl">
-            <DialogHeader>
-              <DialogTitle>{detail.title}: trailer</DialogTitle>
-              <DialogDescription className="sr-only">The trailer plays from YouTube.</DialogDescription>
-            </DialogHeader>
-            <iframe
-              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(detail.trailer)}?autoplay=1`}
-              title={`${detail.title} trailer`}
-              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-              allowFullScreen
-              className="aspect-video w-full rounded-md bg-black"
-            />
-            <a
-              href={`https://www.youtube.com/watch?v=${encodeURIComponent(detail.trailer)}`}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-2 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
-            >
-              <ExternalLink className="size-4" /> Watch on YouTube
-            </a>
-          </DialogContent>
-        </Dialog>
-      )}
+      {trailer && detail.trailer && <TrailerPlayer videoId={detail.trailer} title={detail.title} onClose={() => setTrailer(false)} />}
     </article>
   )
 }

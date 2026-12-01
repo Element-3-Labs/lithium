@@ -117,7 +117,7 @@ export default function RequestDialog({
             Cancel
           </Button>
           <Button type="submit" form="request-form" disabled={sending}>
-            {direct ? 'Add' : 'Send request'}
+            Send my request
           </Button>
         </DialogFooter>
       </DialogContent>

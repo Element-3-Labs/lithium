@@ -1,5 +1,5 @@
 import { cached, type Detail, type Found, getJson, none, type Track, yearOf } from './cache'
-import { withPreviews } from './itunes'
+import { albumTracks } from './itunes'
 import { locale } from './tmdb'
 
 const API = 'https://musicbrainz.org/ws/2'
@@ -13,7 +13,13 @@ async function pace() {
   next = Math.max(next, Date.now()) + 1100
   if (wait > 0) await new Promise((r) => setTimeout(r, wait))
 }
-/** A MusicBrainz GET, paced; a 503 (MusicBrainz shedding load) is tried again twice, 2 s apart. */
+/** Tries of a request MusicBrainz answers busy (503) to: 2, 4, 8 then 16 s apart, half a minute in all. */
+const TRIES = 5
+/**
+ * A MusicBrainz GET, paced. MusicBrainz answers 503 when it sheds load, or when this address (a
+ * Lithium server matching music on the same network, say) went over its rate: then it's tried
+ * again later, and every other call waits too.
+ */
 const musicbrainz = <T>(path: string) =>
   cached(`mb ${path}`, async () => {
     const url = `${API}${path}${path.includes('?') ? '&' : '?'}fmt=json`
@@ -22,8 +28,9 @@ const musicbrainz = <T>(path: string) =>
       try {
         return await getJson<T>(url)
       } catch (e) {
-        if (attempt === 3 || !String(e).includes('answered 503')) throw e
-        await new Promise((r) => setTimeout(r, 2000))
+        if (attempt === TRIES || !String(e).includes('answered 503')) throw e
+        const wait = 2000 * 2 ** (attempt - 1)
+        next = Math.max(next, Date.now() + wait)
       }
     }
   })
@@ -96,26 +103,33 @@ export function parseTracks(releases: Release[]): Track[] {
 
 /** An album (release group), else an artist with their albums; `null` when MusicBrainz knows neither. */
 export async function albumOrArtist(mbid: string): Promise<Detail | null> {
+  // MusicBrainz answers 400, not 404, to what isn't one of its ids.
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(mbid)) return null
   const id = encodeURIComponent(mbid)
   const album = parseAlbum(await musicbrainz<Group>(`/release-group/${id}?inc=genres+artist-credits`))
   if (album) {
+    // iTunes' tracks come with previews; MusicBrainz's (a query it often refuses when busy) are
+    // for albums iTunes doesn't sell.
+    const tracks = await albumTracks(album.artist ?? '', album.title, locale().region)
+    if (tracks.length) return { ...album, tracks }
     const releases = await musicbrainz<{ releases?: Release[] }>(`/release?release-group=${id}&inc=recordings&status=official&limit=10`).catch(() => null)
-    const tracks = parseTracks(releases?.releases ?? [])
-    return { ...album, tracks: tracks.length ? await withPreviews(tracks, album.artist ?? '', album.title, locale().region) : [] }
+    return { ...album, tracks: parseTracks(releases?.releases ?? []) }
   }
   const artist = await musicbrainz<Artist>(`/artist/${id}?inc=genres`)
   if (!artist) return null
   const groups = await musicbrainz<{ 'release-groups'?: Group[] }>(`/release-group?artist=${id}&type=album|ep&limit=100`)
+  const albums = parseAlbums(groups?.['release-groups'] ?? [])
   return {
     ...empty,
     kind: 'artist',
     title: artist.name,
     year: yearOf(artist['life-span']?.begin),
     overview: artist.disambiguation || null,
-    poster: null,
+    // An artist's picture is their newest album's cover, as in the libraries.
+    poster: albums[0] ? cover(albums[0].providerId) : null,
     genres: (artist.genres ?? []).map((g) => g.name),
     artist: null,
     request: null,
-    albums: parseAlbums(groups?.['release-groups'] ?? []),
+    albums,
   }
 }

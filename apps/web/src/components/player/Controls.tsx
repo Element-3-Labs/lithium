@@ -26,8 +26,8 @@ type Props = {
   onToggle: () => void
   onNext?: () => void
   onEpisodes?: () => void
-  onSettings: () => void
-  onInfo: () => void
+  onSettings?: () => void
+  onInfo?: () => void
   onVolume: (volume: number) => void
   onMute: () => void
   onFullscreen: () => void
@@ -48,9 +48,11 @@ export default function Controls(props: Props) {
           <ArrowLeft className="size-6" />
         </Button>
         <span className="flex-1" />
-        <Button variant="ghost" size="icon-lg" aria-label="Stream info" onClick={props.onInfo}>
-          <Info className="size-5" />
-        </Button>
+        {props.onInfo && (
+          <Button variant="ghost" size="icon-lg" aria-label="Stream info" onClick={props.onInfo}>
+            <Info className="size-5" />
+          </Button>
+        )}
         {!audioOnly && (
           <Button variant="ghost" size="icon-lg" aria-label={fullscreenLabel} onClick={props.onFullscreen}>
             <FullscreenIcon className="size-5" />
@@ -98,9 +100,11 @@ export default function Controls(props: Props) {
                 <ListVideo className="size-5" />
               </Button>
             )}
-            <Button variant="ghost" size="icon-lg" aria-label="Settings" onClick={props.onSettings}>
-              <Settings className="size-5" />
-            </Button>
+            {props.onSettings && (
+              <Button variant="ghost" size="icon-lg" aria-label="Settings" onClick={props.onSettings}>
+                <Settings className="size-5" />
+              </Button>
+            )}
             <Button variant="ghost" size="icon-lg" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
               <VolumeIcon className="size-5" />
             </Button>

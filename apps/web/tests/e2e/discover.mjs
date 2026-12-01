@@ -54,7 +54,8 @@ async function run(name) {
     await rita.keyboard.press('Enter')
     await rita
       .getByText('Not in your libraries yet')
-      .waitFor({ timeout: 30000 })
+      // MusicBrainz, when busy, is tried again for about half a minute.
+      .waitFor({ timeout: 60000 })
       .catch(async (e) => {
         await rita.screenshot({ path: `${out}/discover-${name}-${label}-failed.png` })
         throw e
@@ -68,7 +69,7 @@ async function run(name) {
     }
     await rita.getByRole('button', { name: 'Request to add', exact: true }).click()
     const dialog = rita.getByRole('dialog')
-    await dialog.getByRole('button', { name: 'Send request' }).click()
+    await dialog.getByRole('button', { name: 'Send my request' }).click()
     if (refused) {
       await dialog.getByRole('alert').getByText(refused).waitFor()
       await rita.screenshot({ path: `${out}/discover-${name}-${label}-refused.png` })
@@ -116,7 +117,8 @@ async function run(name) {
   await play.click()
   await rita.waitForFunction(() => {
     const audio = document.querySelector('audio')
-    return !!audio?.src && !audio.paused
+    // Playing for real: the preview's time moves.
+    return !!audio?.src && !audio.paused && audio.currentTime > 0
   }, null, { timeout: 20000 })
   await rita.getByRole('button', { name: /^Pause a preview of / }).click()
   await rita.screenshot({ path: `${out}/discover-${name}-album-tracks.png` })
@@ -135,7 +137,7 @@ async function run(name) {
   step('she searches music')
   await rita.getByRole('searchbox', { name: 'Search albums and artists' }).fill('OK Computer')
   await rita.getByRole('heading', { name: '“OK Computer”', exact: false }).waitFor()
-  await rita.getByRole('main').getByRole('link', { name: /OK Computer/ }).first().waitFor({ timeout: 30000 })
+  await rita.getByRole('main').getByRole('link', { name: /OK Computer/ }).first().waitFor({ timeout: 60000 })
   await covers(rita)
   await rita.screenshot({ path: `${out}/discover-${name}-search.png` })
 

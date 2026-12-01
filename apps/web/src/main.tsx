@@ -8,13 +8,28 @@ import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
 installTv(() => history.back())
-// Browsers follow the mouse's back and forward buttons; the desktop app's web view doesn't on
-// macOS and Linux (WebKit). Windows' WebView2 does, so it's left alone there.
-if (isDesktop && !navigator.userAgent.includes('Windows')) {
-  addEventListener('mouseup', (event) => {
-    if (event.button !== 3 && event.button !== 4) return
+// Browsers follow the mouse's back and forward buttons and the history shortcuts; the desktop
+// app's web view doesn't. macOS's WebKit never hands those buttons to the page (the app catches
+// them natively); Linux's does; Windows' WebView2 follows them itself.
+if (isDesktop) {
+  const mac = navigator.userAgent.includes('Mac')
+  if (navigator.userAgent.includes('Linux')) {
+    addEventListener('mouseup', (event) => {
+      if (event.button !== 3 && event.button !== 4) return
+      event.preventDefault()
+      if (event.button === 3) history.back()
+      else history.forward()
+    })
+  }
+  addEventListener('keydown', (event) => {
+    const target = event.target as HTMLElement | null
+    if (event.defaultPrevented || target?.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target?.tagName ?? '')) return
+    // ⌘[ and ⌘] on macOS, Alt+← and Alt+→ elsewhere.
+    const back = mac ? event.metaKey && event.key === '[' : event.altKey && event.key === 'ArrowLeft'
+    const forward = mac ? event.metaKey && event.key === ']' : event.altKey && event.key === 'ArrowRight'
+    if (!back && !forward) return
     event.preventDefault()
-    if (event.button === 3) history.back()
+    if (back) history.back()
     else history.forward()
   })
 }

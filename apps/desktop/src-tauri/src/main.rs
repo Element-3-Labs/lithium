@@ -144,10 +144,42 @@ fn nearby_answer(
     nearby.answer(id, bundle)
 }
 
+/// Sends the mouse's back and forward buttons (AppKit's buttons 3 and 4) to the page's history:
+/// macOS's web view doesn't dispatch them to it.
+#[cfg(target_os = "macos")]
+fn follow_mouse_history(app: &AppHandle) {
+    use objc2_app_kit::{NSEvent, NSEventMask};
+    use std::ptr::NonNull;
+
+    let app = app.clone();
+    let handler = block2::RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
+        // SAFETY: AppKit passes the monitor a live event for the length of the call.
+        let script = match unsafe { event.as_ref() }.buttonNumber() {
+            3 => "history.back()",
+            4 => "history.forward()",
+            _ => return event.as_ptr(),
+        };
+        for window in app.webview_windows().values() {
+            if window.is_focused().unwrap_or(false) {
+                let _ = window.eval(script);
+            }
+        }
+        event.as_ptr()
+    });
+    // SAFETY: called on the main thread during setup.
+    let monitor = unsafe {
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::OtherMouseUp, &handler)
+    };
+    // The monitor lasts as long as the app.
+    std::mem::forget(monitor);
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(Server::default())
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            follow_mouse_history(app.handle());
             let handle = app.handle().clone();
             let device = hostname::get()
                 .ok()
