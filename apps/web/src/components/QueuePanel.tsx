@@ -2,12 +2,12 @@ import { formatDuration } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, MicVocal, Play, Trash2, X } from 'lucide-react'
 import { type DragEvent, type KeyboardEvent, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
-import { QueueButtons } from '@/components/QueuePlayer'
+import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
-import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, queue, queuePanel, remove } from '@/lib/queue'
+import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, queue, queuePanel, remove } from '@/lib/queue'
 import { cn } from '@/lib/utils'
 
 /** Focuses the row of `key` once it's drawn at its new place. */
@@ -44,7 +44,11 @@ export default function QueuePanel() {
     { label: 'Move up', icon: ArrowUp, onSelect: () => shift(entry, index, -1), group: true },
     { label: 'Move down', icon: ArrowDown, onSelect: () => shift(entry, index, 1) },
     { label: 'Remove', icon: Trash2, onSelect: () => drop([entry.key]) },
-    ...(entry.albumId ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.albumId, entry.server), group: true }] : []),
+    ...(entry.preview
+      ? [{ label: 'Go to album', icon: Disc3, onSelect: () => (queuePanel.set(false), navigate(`/title/${entry.preview!.ref}`)), group: true }]
+      : entry.albumId
+        ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.albumId, entry.server), group: true }]
+        : []),
     ...(entry.artistId ? [{ label: 'Go to artist', icon: MicVocal, onSelect: go(entry.artistId, entry.server) }] : []),
   ]
   const onKey = (entry: Entry, index: number) => (event: KeyboardEvent) => {
@@ -96,7 +100,7 @@ export default function QueuePanel() {
         <ol className="flex-1 overflow-y-auto px-2 py-2" aria-label="Queue">
           {items.map((entry, index) => {
             const now = index === state?.index
-            const poster = entryPoster(entry)
+            const poster = entryImage(entry, 160)
             const length = entry.item.length ?? 0
             return (
               <li
@@ -138,10 +142,13 @@ export default function QueuePanel() {
                     className="flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left outline-none hover:bg-surface-raised focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
                   >
                     <span className="size-10 flex-none overflow-hidden rounded bg-surface-raised">
-                      {poster && <ServerImg server={entry.server} src={`${poster}&width=160`} alt="" className="size-full object-cover" />}
+                      {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className={cn('block truncate font-medium', now && 'text-primary')}>{entry.item.title}</span>
+                      <span className="flex items-center gap-2">
+                        <span className={cn('truncate font-medium', now && 'text-primary')}>{entry.item.title}</span>
+                        {entry.preview && <PreviewTag />}
+                      </span>
                       {entryLine(entry) && <span className="block truncate text-sm text-muted-foreground">{entryLine(entry)}</span>}
                     </span>
                     {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}

@@ -1,13 +1,15 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ListMusic, Play, Repeat, Repeat1, Shuffle, SkipForward, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { formatDuration } from '@lithium/core'
+import { ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer from '@/components/MediaPlayer'
+import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { closePlayer, current, ended, type Entry, entryLine, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { closePlayer, current, ended, type Entry, entryLine, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -64,7 +66,7 @@ export default function QueuePlayer() {
     setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || state?.closed) return
+    if (!entry || entry.preview || state?.closed) return
     let live = true
     unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
       .then((found) => {
@@ -82,6 +84,13 @@ export default function QueuePlayer() {
   if (!state || !entry) return null
   const panel = <QueuePanel />
   if (state.closed) return <><PutAway entry={entry} canNext={nextIndex(state) != null} />{panel}</>
+  if (entry.preview)
+    return (
+      <>
+        <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
+        {panel}
+      </>
+    )
   if (!detail) return panel
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
@@ -111,14 +120,96 @@ export default function QueuePlayer() {
   )
 }
 
+/** A Discover preview in the bar: 30 seconds straight from the store, no server session or progress. */
+function PreviewBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious: boolean; canNext: boolean }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const [position, setPosition] = useState(0)
+  const [duration, setDuration] = useState(30)
+  const [paused, setPausedHere] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const poster = entryImage(entry, 160)
+  const toggle = () => {
+    const player = audio.current
+    if (!player) return
+    if (player.paused) void player.play().catch(() => setFailed(true))
+    else player.pause()
+  }
+  // Set on every render, as MediaPlayer does: the queue clears it when the entry changes.
+  playerToggle.current = toggle
+  useEffect(() => {
+    void audio.current?.play().catch(() => setFailed(true))
+  }, [])
+  return (
+    <div role="region" aria-label={`Now playing: ${entry.item.title} (preview)`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+      <audio
+        ref={audio}
+        src={entry.preview!.url}
+        onPlay={() => (setPausedHere(false), setPaused(false))}
+        onPause={() => (setPausedHere(true), setPaused(true))}
+        onTimeUpdate={(e) => setPosition(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => Number.isFinite(e.currentTarget.duration) && setDuration(e.currentTarget.duration)}
+        onEnded={ended}
+        onError={() => setFailed(true)}
+      />
+      <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+          <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">{poster && <ServerImg src={poster} alt="" className="size-full object-cover" />}</span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="truncate font-medium">{entry.item.title}</span>
+              <PreviewTag />
+            </span>
+            {entryLine(entry) && <span className="block truncate text-sm text-muted-foreground">{entryLine(entry)}</span>}
+          </span>
+        </div>
+        <div className="flex flex-none items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!canPrevious} onClick={() => step(-1)}>
+            <SkipBack className="size-5 fill-current" />
+          </Button>
+          <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${entry.item.title}` : `Pause ${entry.item.title}`} onClick={toggle} disabled={failed}>
+            {paused ? <Play className="size-5 fill-current" /> : <Pause className="size-5 fill-current" />}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next track" disabled={!canNext} onClick={() => step(1)}>
+            <SkipForward className="size-5 fill-current" />
+          </Button>
+        </div>
+        {failed ? (
+          <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground" role="alert">
+            This preview can’t play.
+          </p>
+        ) : (
+          <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex">
+            <span>{formatDuration(position)}</span>
+            <div className="min-w-0 flex-1">
+              <Scrubber position={position} duration={duration} buffered={[]} onSeek={(to) => audio.current && (audio.current.currentTime = to)} />
+            </div>
+            <span>{formatDuration(duration)}</span>
+          </div>
+        )}
+        <div className="ml-auto flex flex-none items-center gap-1">
+          <QueueButtons />
+          <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={stop}>
+            <X className="size-5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Marks a 30-second store preview, in the bar, the panel and track lists. */
+export function PreviewTag() {
+  return <span className="flex-none rounded-sm border border-current px-1 text-[0.7rem] leading-4 font-medium text-muted-foreground uppercase">Preview</span>
+}
+
 /** The queue, put away (a closed video, or restored after a restart): what's current, ready to go on. */
 function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
-  const poster = entryPoster(entry)
+  const poster = entryImage(entry, 160)
   return (
     <div role="region" aria-label={`Queue: ${entry.item.title}`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-          {poster && <ServerImg server={entry.server} src={`${poster}&width=160`} alt="" className="size-full object-cover" />}
+          {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{entry.item.title}</span>

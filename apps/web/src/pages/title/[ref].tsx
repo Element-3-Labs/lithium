@@ -1,11 +1,15 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, ListEnd, ListPlus, MicVocal, Pause, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Check, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
-import { ItemContextMenu, ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
+import AlbumGrid from '@/components/title/AlbumGrid'
+import SeasonList from '@/components/title/SeasonList'
+import TitleHeader, { Facts } from '@/components/title/TitleHeader'
+import TrackList from '@/components/title/TrackList'
+import { ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
@@ -31,7 +35,6 @@ import { Link, useNav } from '@/lib/nav'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
-import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
 type ItemDetail = Schemas['ItemDetail']
@@ -395,35 +398,14 @@ export default function Page() {
   return (
     <article className="flex flex-col gap-14">
       <FocusBackdrop item={item} server={server} />
-      <header className="grid gap-10 md:grid-cols-[minmax(12rem,18rem)_1fr] md:items-end">
-        <div
-          className={cn(
-            'overflow-hidden rounded-xl bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]',
-            ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]',
-          )}
-          style={heroNamed ? { viewTransitionName: 'poster' } : undefined}
-        >
-          {item.poster_url && <ServerImg server={server} src={`${item.poster_url}&width=640`} alt={item.title} className="size-full object-cover" />}
-        </div>
-        <div className="flex flex-col gap-5">
-          <h1 ref={heading} tabIndex={-1} className="text-4xl font-semibold tracking-tight text-balance outline-none md:text-5xl">
-            {item.title}
-          </h1>
-          {(facts.length > 0 || item.content_rating) && (
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
-              {item.content_rating && (
-                <span className="rounded-sm border border-current px-1.5 text-sm leading-6" title={item.min_age != null ? `Ages ${item.min_age} and up` : undefined}>
-                  {item.content_rating}
-                </span>
-              )}
-              {facts.length > 0 && <span>{facts.join(' · ')}</span>}
-            </p>
-          )}
-          <ScoreChips scores={item.scores} />
-          {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
-          {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
-          {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
-          <div className="flex flex-wrap gap-3 pt-2">
+      <TitleHeader
+        ref={heading}
+        title={item.title}
+        shape={item.kind === 'artist' ? 'round' : ['album', 'track'].includes(item.kind) ? 'square' : ['episode', 'video'].includes(item.kind) ? 'video' : 'poster'}
+        coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
+        cover={item.poster_url && <ServerImg server={server} src={`${item.poster_url}&width=640`} alt={item.title} className="size-full object-cover" />}
+        actions={
+          <>
             {(item.kind === 'album' && queue.length > 0) || item.kind === 'artist' ? (
               <>
                 <Button size="lg" onClick={primaryPlay}>
@@ -453,9 +435,15 @@ export default function Page() {
               </Button>
             )}
             <ItemMenuButton size="lg" label="More actions" actions={headerActions} />
-          </div>
-        </div>
-      </header>
+          </>
+        }
+      >
+        <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+        <ScoreChips scores={item.scores} />
+        {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
+        {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
+        {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
+      </TitleHeader>
 
       {isAdmin && matchable && !item.match_checked && (item.match_notes.length > 0 || item.metadata_status === 'unmatched') && (
         <div className="flex flex-wrap items-center gap-4 rounded-xl border border-warning/40 bg-surface px-5 py-4" role="note">
@@ -481,48 +469,30 @@ export default function Page() {
             {childrenHeading}
           </h2>
           {item.kind === 'album' ? (
-            <ol className="flex flex-col gap-1">
-              {children.map((child, index) => {
-                const track = queue[index]!
-                const current = isCurrent(playingMusic, track)
-                const sounding = current && !playingMusic?.paused
-                const Icon = sounding ? Pause : Play
-                return (
-                  <li key={childLink(child)} className="flex items-center gap-1">
-                    <ItemContextMenu actions={trackActions(track, index)}>
-                    <button
-                      type="button"
-                      aria-pressed={current}
-                      aria-label={`${sounding ? 'Pause' : 'Play'} ${child.title}`}
-                      onClick={() => playAlbum(index)}
-                      className={cn(
-                        'group flex w-full items-center gap-5 rounded-lg px-5 py-3 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
-                        current ? 'bg-surface-raised' : 'bg-surface/80',
-                      )}
-                    >
-                      <span className="grid w-8 flex-none place-items-center text-muted-foreground tabular-nums">
-                        <span className={cn(current ? 'hidden' : 'group-hover:hidden group-focus-visible:hidden')}>{child.index}</span>
-                        <Icon className={cn('size-4 fill-current text-primary', !current && 'hidden group-hover:block group-focus-visible:block')} aria-hidden />
-                      </span>
-                      <span className="min-w-0 flex-1 truncate font-medium">{child.title}</span>
-                      {(track.item.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(track.item.length!)}</span> : null}
-                    </button>
-                    </ItemContextMenu>
-                    <ItemMenuButton actions={trackActions(track, index)} label={`More for ${child.title}`} />
-                  </li>
-                )
-              })}
-            </ol>
+            <TrackList
+              rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length }))}
+              current={(() => {
+                const at = queue.findIndex((track) => isCurrent(playingMusic, track))
+                return at < 0 ? null : at
+              })()}
+              sounding={!playingMusic?.paused}
+              onActivate={playAlbum}
+              actions={(index) => trackActions(queue[index]!, index)}
+            />
           ) : item.kind === 'season' ? (
-            <ol className="flex flex-col gap-2">
-              {children.map((child) => {
-                const link = childLink(child)
-                const { server: on, item: copy } = child.sources[0]!
-                return (
-                  <li key={link}>
-                    <div className="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-surface-raised">
-                      <span className="w-8 text-right text-muted-foreground">{child.index}</span>
-                      {copy.poster_url && item.kind === 'season' && (
+            <SeasonList
+              seasons={[
+                {
+                  label: item.title,
+                  rows: children.map((child) => {
+                    const link = childLink(child)
+                    const { server: on, item: copy } = child.sources[0]!
+                    return {
+                      key: link,
+                      number: child.index,
+                      title: child.title,
+                      line: copy.overview,
+                      picture: copy.poster_url && (
                         <HeroThumb
                           ref={(thumb) => {
                             thumbs.current[link] = thumb
@@ -531,27 +501,32 @@ export default function Page() {
                           server={on}
                           src={`${copy.poster_url}&width=320`}
                         />
-                      )}
-                      <Link to={`/title/${link}`} className="min-w-0 flex-1" onClick={() => thumbs.current[link]?.claim()}>
-                        <p className="truncate font-medium">{child.title}</p>
-                        {copy.overview && <p className="truncate text-sm text-muted-foreground">{copy.overview}</p>}
-                      </Link>
-                      {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
-                      <Button variant="ghost" size="icon" aria-label={`Play ${child.title}`} onClick={() => resumeOrPlay(child.sources)}>
-                        <Play className="fill-current" />
-                      </Button>
-                    </div>
-                  </li>
-                )
-              })}
-            </ol>
+                      ),
+                      titleLink: (title) => (
+                        <Link to={`/title/${link}`} className="min-w-0 flex-1" onClick={() => thumbs.current[link]?.claim()}>
+                          {title}
+                        </Link>
+                      ),
+                      trailing: (
+                        <>
+                          {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
+                          <Button variant="ghost" size="icon" aria-label={`Play ${child.title}`} onClick={() => resumeOrPlay(child.sources)}>
+                            <Play className="fill-current" />
+                          </Button>
+                        </>
+                      ),
+                    }
+                  }),
+                },
+              ]}
+            />
           ) : (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
+            <AlbumGrid>
               {children.map((child) => {
                 const link = childLink(child)
                 return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} />
               })}
-            </div>
+            </AlbumGrid>
           )}
         </section>
       )}

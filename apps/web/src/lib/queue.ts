@@ -16,6 +16,8 @@ export type Entry = {
   artistId?: number | null
   /** The album's cover, for tracks without their own. */
   poster?: string | null
+  /** A Discover preview (30 s, from the store): no server; `ref` is its Discover album. */
+  preview?: { url: string; ref: string }
 }
 export type Repeat = 'off' | 'all' | 'one'
 /** What plays: the queue, where in it, and how it goes on. */
@@ -50,6 +52,15 @@ export function toEntries(server: string, items: (Item & Partial<Schemas['Playab
     artistId: item.artist_id ?? about.artistId,
     poster: about.poster,
   }))
+}
+
+/** A Discover track's preview as a queue entry; its stand-in item has an id of its own, from the URL. */
+export function previewEntry(track: { title: string; length: number | null; preview: string }, about: { album: string; artist?: string | null; poster?: string | null; ref: string }): Entry {
+  let id = 0
+  for (const char of track.preview) id = (id * 31 + char.charCodeAt(0)) | 0
+  // shortcut: a stand-in item (only what the queue reads); a real preview type would replace it.
+  const item = { id: -Math.abs(id) - 1, title: track.title, kind: 'track', length: track.length ?? 30, poster_url: null } as Item
+  return { key: `${Date.now().toString(36)}-${keys++}`, server: '', item, album: about.album, artist: about.artist, poster: about.poster, preview: { url: track.preview, ref: about.ref } }
 }
 
 /** The tracks or videos of an item or a library, in album order or shuffled. */
@@ -146,6 +157,11 @@ export function afterEnd(state: Queue): Queue {
 export const entryLine = (entry: Entry) => [entry.artist, entry.album].filter(Boolean).join(' · ') || undefined
 /** The entry's picture: its own, else its album's. */
 export const entryPoster = (entry: Entry) => entry.item.poster_url ?? entry.poster ?? (entry.albumId ? `/api/v1/items/${entry.albumId}/images/poster?v=0` : null)
+/** The entry's picture at `width`: server artwork resizes, a provider's cover is used as is. */
+export function entryImage(entry: Entry, width: number): string | null {
+  const url = entryPoster(entry)
+  return url && !/^https?:/.test(url) ? `${url}&width=${width}` : url
+}
 
 // The store.
 

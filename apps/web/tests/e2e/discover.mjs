@@ -110,18 +110,28 @@ async function run(name) {
   step('she requests an album')
   const album = await requestFrom(albums, 'album')
 
-  step('the album lists its tracks, and a preview plays')
+  step('the album lists its tracks like a library album, and a preview plays in the bar')
   await rita.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 30000 })
-  const play = rita.getByRole('button', { name: /^Play a preview of / }).first()
+  const tracks = rita.getByRole('list').filter({ has: rita.locator('button[aria-pressed]') }).last()
+  const play = tracks.locator('button[aria-pressed]:not([disabled])').first()
   await play.waitFor({ timeout: 30000 })
+  // The same row as a library album: one control, a length, one "⋯".
+  const row = play.locator('xpath=ancestor::li[1]')
+  if ((await row.getByRole('button', { name: /^More for / }).count()) !== 1) throw new Error('a Discover track row should have one "⋯"')
+  const label = await play.getAttribute('aria-label')
+  if (!/\(preview\)$/.test(label ?? '')) throw new Error(`row label: ${label}`)
   await play.click()
+  const bar = rita.getByRole('region', { name: /^Now playing: .*\(preview\)$/ })
+  await bar.getByText('Preview').waitFor()
   await rita.waitForFunction(() => {
     const audio = document.querySelector('audio')
     // Playing for real: the preview's time moves.
     return !!audio?.src && !audio.paused && audio.currentTime > 0
   }, null, { timeout: 20000 })
-  await rita.getByRole('button', { name: /^Pause a preview of / }).click()
+  await play.click()
+  await rita.waitForFunction(() => document.querySelector('audio')?.paused === true)
   await rita.screenshot({ path: `${out}/discover-${name}-album-tracks.png` })
+  await bar.getByRole('button', { name: 'Stop and close the player' }).click()
 
   step('Show all opens the row’s page, and Back returns')
   await rita.goto(`${base}/discover?kind=music`)

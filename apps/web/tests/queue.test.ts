@@ -12,6 +12,8 @@ import {
   nextIndex,
   playerToggle,
   playNow,
+  previewEntry,
+  entryImage,
   previousIndex,
   type Queue,
   queue,
@@ -122,5 +124,35 @@ describe('queue store', () => {
   it('knows music from the rest', () => {
     expect(isMusic('album')).toBe(true)
     expect(isMusic('video')).toBe(false)
+  })
+})
+
+describe('previews in the queue', () => {
+  const about = { album: 'OK Computer', artist: 'Radiohead', poster: 'https://covers.example/front-250', ref: 'mb-123' }
+  const preview = (n: number) => previewEntry({ title: `P${n}`, length: 30, preview: `https://audio.example/${n}.m4a` }, about)
+
+  it('mixes library songs, previews and videos, in order, and goes on after a preview ends', () => {
+    const video = toEntries('a', [item(7, 'video')])
+    let state: Queue | null = append(append(at(entries(1), 0), [preview(1)]), video)
+    expect(state!.items.map((e) => (e.preview ? 'preview' : e.item.kind))).toEqual(['track', 'preview', 'video'])
+    state = afterEnd({ ...state!, index: 1 })
+    expect(state.index).toBe(2)
+  })
+
+  it('gives the same preview the same stand-in id, so its row knows it plays', () => {
+    expect(preview(1).item.id).toBe(preview(1).item.id)
+    expect(preview(1).item.id).not.toBe(preview(2).item.id)
+    expect(preview(1).item.id).toBeLessThan(0)
+    expect(isCurrent(at([preview(1)], 0), preview(1))).toBe(true)
+  })
+
+  it('uses a provider cover as is, and sizes server artwork', () => {
+    expect(entryImage(preview(1), 160)).toBe(about.poster)
+    expect(entryImage({ ...entries(1)[0]!, poster: '/api/v1/items/3/images/poster?v=1' }, 160)).toBe('/api/v1/items/3/images/poster?v=1&width=160')
+  })
+
+  it('restores saved previews', () => {
+    const restored = restore(JSON.stringify({ items: [preview(1), ...entries(2)], index: 0 }))
+    expect(restored?.items[0]?.preview).toEqual({ url: 'https://audio.example/1.m4a', ref: 'mb-123' })
   })
 })
