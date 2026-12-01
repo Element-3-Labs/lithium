@@ -138,6 +138,18 @@ async function run(name) {
   await sidebar.getByRole('link', { name: /Favorites/ }).click()
   await alex.getByRole('button', { name: `Play from here: ${movie}` }).waitFor()
 
+  step('a smart playlist of unwatched movies fills itself, with its live count')
+  await alex.goto(`${base}/playlists?new=1`)
+  await alex.getByLabel('Playlist name').fill('Unwatched films')
+  await alex.getByRole('button', { name: 'Smart: fills itself' }).click()
+  await alex.getByText(/\d+ titles? match/).waitFor()
+  await alex.getByRole('button', { name: 'Create' }).click()
+  await alex.getByRole('heading', { name: 'Unwatched films' }).waitFor()
+  await alex.getByRole('list', { name: 'Its rules' }).getByText('Not watched yet').waitFor()
+  if (!(await alex.getByRole('list', { name: 'Playlist' }).locator('li[data-row]').count())) throw new Error('the smart playlist is empty')
+  if (await alex.getByRole('list', { name: 'Playlist' }).getByRole('button', { name: /^Remove / }).count()) throw new Error('a smart playlist offers Remove')
+  await alex.screenshot({ path: `${out}/playlists-${name}-smart.png` })
+
   if (errors.length) throw new Error(errors.join('\n'))
   await browser.close()
   console.log(`✓ [${name}] playlists`)

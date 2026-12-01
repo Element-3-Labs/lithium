@@ -656,3 +656,200 @@ async fn favorites_and_later_are_built_in_and_later_empties_itself() {
     .await;
     assert_eq!(kept["entries"].as_array().unwrap().len(), 1);
 }
+
+#[tokio::test]
+async fn smart_playlists_fill_themselves_from_rules() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let movies = media(&[
+        "Heat (1995)/Heat (1995).mkv",
+        "Ronin (1998)/Ronin (1998).mkv",
+        "Alien (1979)/Alien (1979).mkv",
+    ]);
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let id_of = |title: &'static str| {
+        let state = state.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>("SELECT id FROM items WHERE title = ?")
+                .bind(title)
+                .fetch_one(&state.db)
+                .await
+                .unwrap()
+        }
+    };
+    let heat = id_of("Heat").await;
+    sqlx::query(r#"UPDATE items SET genres = '["Crime"]', scores = '[{"source":"tmdb","value":8.2,"max":10}]' WHERE id = ?"#)
+        .bind(heat)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+    let preview = |rules: Value| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            send(
+                &app,
+                Method::POST,
+                "/api/v1/playlists/smart/preview",
+                &owner,
+                Some(rules),
+            )
+            .await
+        }
+    };
+    let titles_of = |body: &Value| {
+        body["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["title"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+    let (_, all) = preview(json!({ "kinds": ["movie"], "sort": "title" })).await;
+    assert_eq!(titles_of(&all), ["Alien", "Heat", "Ronin"]);
+    assert_eq!(all["count"], 3);
+    assert_eq!(
+        titles_of(
+            &preview(json!({ "kinds": ["movie"], "year_from": 1990, "year_to": 1996 }))
+                .await
+                .1
+        ),
+        ["Heat"]
+    );
+    assert_eq!(
+        titles_of(
+            &preview(json!({ "kinds": ["movie"], "genres": ["Crime"] }))
+                .await
+                .1
+        ),
+        ["Heat"]
+    );
+    assert_eq!(
+        titles_of(
+            &preview(json!({ "kinds": ["movie"], "min_rating": 8 }))
+                .await
+                .1
+        ),
+        ["Heat"]
+    );
+    assert_eq!(
+        titles_of(
+            &preview(json!({ "kinds": ["movie"], "sort": "year", "limit": 1 }))
+                .await
+                .1
+        ),
+        ["Ronin"]
+    );
+    assert_eq!(
+        titles_of(&preview(json!({ "kinds": ["music"] })).await.1),
+        Vec::<String>::new()
+    );
+    // A value is only ever a value.
+    assert_eq!(
+        preview(json!({ "kinds": ["movie"], "genres": ["x') OR 1=1 --"] }))
+            .await
+            .1["count"],
+        0
+    );
+    for bad in [
+        json!({ "kinds": [] }),
+        json!({ "kinds": ["movie"], "sort": "best" }),
+        json!({ "kinds": ["movie"], "limit": 0 }),
+        json!({ "kinds": ["movie"], "year_from": 2000, "year_to": 1990 }),
+    ] {
+        assert_eq!(preview(bad).await.0, StatusCode::BAD_REQUEST);
+    }
+
+    // A smart playlist: unwatched movies, newest first; watching one takes it out.
+    let (status, created) = send(&app, Method::POST, "/api/v1/playlists", &owner, Some(json!({ "name": "To watch", "rules": { "kinds": ["movie"], "unwatched": true, "sort": "title" } }))).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["kind"], "smart");
+    assert_eq!(created["item_count"], 3);
+    let id = created["id"].as_i64().unwrap();
+    let playlist = format!("/api/v1/playlists/{id}");
+    send(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/items/{heat}/watched"),
+        &owner,
+        None,
+    )
+    .await;
+    let (_, got) = send(&app, Method::GET, &playlist, &owner, None).await;
+    assert_eq!(titles(&got["entries"]), ["Alien", "Ronin"]);
+    let (_, played) = send(
+        &app,
+        Method::GET,
+        &format!("{playlist}/playable"),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(titles(&played), ["Alien", "Ronin"]);
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            &format!("{playlist}/items"),
+            &owner,
+            Some(json!({ "item_ids": [heat] }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &format!("{playlist}/order"),
+            &owner,
+            Some(json!({ "entry_ids": [] }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+
+    // Editors change the rules, not the name; someone without the library sees nothing.
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    send(
+        &app,
+        Method::PUT,
+        &format!("{playlist}/members"),
+        &owner,
+        Some(json!({ "user_id": sam_id, "role": "edit" })),
+    )
+    .await;
+    let (_, hidden) = send(&app, Method::GET, &playlist, &sam, None).await;
+    assert_eq!(hidden["entries"], json!([]));
+    assert_eq!(hidden["item_count"], 0);
+    let (status, _) = send(
+        &app,
+        Method::PATCH,
+        &playlist,
+        &sam,
+        Some(json!({ "rules": { "kinds": ["movie"], "year_from": 1997 } })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        send(
+            &app,
+            Method::PATCH,
+            &playlist,
+            &sam,
+            Some(json!({ "name": "Mine" }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (_, narrowed) = send(&app, Method::GET, &playlist, &owner, None).await;
+    assert_eq!(titles(&narrowed["entries"]), ["Ronin"]);
+}

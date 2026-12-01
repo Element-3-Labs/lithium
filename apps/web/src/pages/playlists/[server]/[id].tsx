@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatDuration, timeAgo, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, Pencil, Pin, PinOff, Play, Share2, Shuffle, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -8,6 +8,7 @@ import Choice from '@/components/Choice'
 import { ItemContextMenu, ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
 import KindPicker from '@/components/playlists/KindPicker'
 import PlaylistCover from '@/components/playlists/PlaylistCover'
+import RuleEditor, { ruleChips, type SmartRules } from '@/components/playlists/RuleEditor'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -18,6 +19,7 @@ import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
+import { useLibraries } from '@/lib/libraries'
 import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
 import { addToQueue, playNext, playNow, toEntries } from '@/lib/queue'
@@ -36,7 +38,8 @@ export default function Page() {
   const navigate = useNav()
   const [playlist, setPlaylist] = useState<Playlist | null | undefined>(undefined)
   const [playable, setPlayable] = useState<Playable[]>([])
-  const [dialog, setDialog] = useState<'share' | 'edit' | 'leave' | 'delete' | null>(null)
+  const [dialog, setDialog] = useState<'share' | 'edit' | 'rules' | 'leave' | 'delete' | null>(null)
+  const { libraries } = useLibraries()
   const [said, setSaid] = useState('')
   const list = useRef<HTMLOListElement>(null)
   useTitle(`${playlist?.name ?? 'Playlist'} · Lithium`)
@@ -132,8 +135,10 @@ export default function Page() {
 
   const builtin = playlist.kind === 'favorites' || playlist.kind === 'later'
   const owner = playlist.role === 'owner'
+  const smart = playlist.kind === 'smart'
   const headerActions: MenuAction[] = [
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(queueEntries()) },
+    ...(smart && can(playlist.role, 'edit') ? [{ label: 'Edit rules…', icon: SlidersHorizontal, onSelect: () => setDialog('rules'), group: true }] : []),
     ...(can(playlist.role, 'manage') && !builtin
       ? [
           { label: 'Share…', icon: Share2, onSelect: () => setDialog('share'), group: true },
@@ -172,6 +177,15 @@ export default function Page() {
           <p className="text-sm font-medium tracking-wide text-muted-foreground uppercase">{owner ? 'Playlist' : `${playlist.owner_name}’s playlist`}</p>
           <h1 className="text-4xl font-semibold tracking-tight text-balance md:text-5xl">{playlist.name}</h1>
           {playlist.description && <p className="max-w-[68ch] text-foreground/90">{playlist.description}</p>}
+          {smart && playlist.rules && (
+            <ul className="flex flex-wrap gap-2" aria-label="Its rules">
+              {ruleChips(playlist.rules, (id) => libraries.find((l) => l.server === server && l.id === id)?.name).map((chip) => (
+                <li key={chip} className="rounded-full bg-surface-raised px-3 py-1 text-sm text-muted-foreground">
+                  {chip}
+                </li>
+              ))}
+            </ul>
+          )}
           <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             <span>
               {playlist.item_count} {playlist.item_count === 1 ? 'item' : 'items'}
@@ -210,7 +224,7 @@ export default function Page() {
             const gap = drag && <li aria-hidden className={GAP_CLASS} style={{ height: drag.height }} />
             const song = playable.find((p) => p.id === entry.id)
             const line = [song?.artist, song?.album].filter(Boolean).join(' · ') || entry.year || null
-            const by = entry.added_by !== me?.id && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.added_at)}` : null
+            const by = entry.added_by !== me?.id && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null
             const length = entry.length ?? 0
             return (
               <Fragment key={key}>
@@ -267,9 +281,10 @@ export default function Page() {
           })}
         </ol>
       ) : (
-        <p className="text-muted-foreground">{can(playlist.role, 'add') ? 'Nothing here yet. Use “Add to playlist…” in any title’s menu.' : 'Nothing here yet.'}</p>
+        <p className="text-muted-foreground">{smart ? 'Nothing matches its rules right now.' : can(playlist.role, 'add') ? 'Nothing here yet. Use “Add to playlist…” in any title’s menu.' : 'Nothing here yet.'}</p>
       )}
 
+      {dialog === 'rules' && playlist.rules && <RulesDialog server={server} id={playlist.id} rules={playlist.rules} onClose={() => setDialog(null)} onSaved={() => (setDialog(null), void load(), loadPlaylists(server))} />}
       {dialog === 'share' && <ShareDialog server={server} playlist={playlist} onClose={() => setDialog(null)} onChanged={() => void load()} />}
       {dialog === 'edit' && <EditDialog server={server} playlist={playlist} onClose={() => setDialog(null)} onSaved={() => (setDialog(null), void load(), loadPlaylists(server))} />}
       <AlertDialog open={dialog === 'leave' || dialog === 'delete'} onOpenChange={(open) => !open && setDialog(null)}>
@@ -394,7 +409,7 @@ function EditDialog({ server, playlist, onClose, onSaved }: { server: string; pl
       await unwrap(
         api(server).PATCH('/api/v1/playlists/{id}', {
           params: { path: { id: playlist.id } },
-          body: { name, description, ...(owner ? (kinds ? { allowed_kinds: kinds } : { any_kind: true }) : {}) },
+          body: { name, description, ...(owner && playlist.kind !== 'smart' ? (kinds ? { allowed_kinds: kinds } : { any_kind: true }) : {}) },
         }),
       )
       onSaved()
@@ -425,7 +440,7 @@ function EditDialog({ server, playlist, onClose, onSaved }: { server: string; pl
             rows={3}
             className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
           />
-          {owner && <KindPicker value={kinds} onChange={setKinds} />}
+          {owner && playlist.kind !== 'smart' && <KindPicker value={kinds} onChange={setKinds} />}
           {error && (
             <p className="text-sm text-danger" role="alert">
               {error}
@@ -440,6 +455,45 @@ function EditDialog({ server, playlist, onClose, onSaved }: { server: string; pl
             </Button>
           </div>
         </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+/** A smart playlist's rules, edited with their live answer. */
+function RulesDialog({ server, id, rules, onClose, onSaved }: { server: string; id: number; rules: SmartRules; onClose: () => void; onSaved: () => void }) {
+  const [value, setValue] = useState(rules)
+  const [error, setError] = useState('')
+  async function save() {
+    setError('')
+    try {
+      await unwrap(api(server).PATCH('/api/v1/playlists/{id}', { params: { path: { id } }, body: { rules: value } }))
+      onSaved()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="p-8 sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="text-xl">Its rules</DialogTitle>
+          <DialogDescription>What fills this playlist, for everyone it’s shared with, as each of them may see it.</DialogDescription>
+        </DialogHeader>
+        <RuleEditor server={server} value={value} onChange={setValue} />
+        {error && (
+          <p className="text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="flex gap-3">
+          <Button size="lg" onClick={() => void save()}>
+            Save
+          </Button>
+          <Button variant="ghost" size="lg" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
   )

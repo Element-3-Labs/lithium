@@ -5,6 +5,7 @@ import { useSearchParams } from 'react-router'
 import Choice from '@/components/Choice'
 import KindPicker from '@/components/playlists/KindPicker'
 import PlaylistCover from '@/components/playlists/PlaylistCover'
+import RuleEditor, { NEW_RULES, type SmartRules } from '@/components/playlists/RuleEditor'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTitle } from '@/lib/head'
@@ -93,13 +94,15 @@ function NewPlaylist({ onDone }: { onDone: () => void }) {
   const [server, setServer] = useState(servers[0]?.key ?? '')
   const [name, setName] = useState('')
   const [kinds, setKinds] = useState<string[] | null>(null)
+  // A smart playlist fills itself from rules instead of what people add.
+  const [rules, setRules] = useState<SmartRules | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function create() {
     setBusy(true)
     setError('')
     try {
-      const created = await unwrap(api(server).POST('/api/v1/playlists', { body: { name, allowed_kinds: kinds } }))
+      const created = await unwrap(api(server).POST('/api/v1/playlists', { body: rules ? { name, rules } : { name, allowed_kinds: kinds } }))
       loadPlaylists(server)
       onDone()
       navigate(playlistPath(server, created.id))
@@ -118,8 +121,16 @@ function NewPlaylist({ onDone }: { onDone: () => void }) {
     >
       <h2 className="text-lg font-semibold">New playlist</h2>
       <Input autoFocus value={name} onChange={(event) => setName(event.target.value)} placeholder="Its name" aria-label="Playlist name" maxLength={100} required className="h-11" />
-      <KindPicker value={kinds} onChange={setKinds} />
       {servers.length > 1 && <Choice aria-label="Server" value={server} onChange={setServer} options={servers.map((s) => ({ value: s.key, label: s.name || 'Unnamed server' }))} />}
+      <nav aria-label="Kind of playlist" className="flex gap-2">
+        <button type="button" className={cn(pill, !rules && pillOn)} aria-pressed={!rules} onClick={() => setRules(null)}>
+          A list
+        </button>
+        <button type="button" className={cn(pill, !!rules && pillOn)} aria-pressed={!!rules} onClick={() => setRules(rules ?? NEW_RULES)}>
+          Smart: fills itself
+        </button>
+      </nav>
+      {rules ? <RuleEditor server={server} value={rules} onChange={setRules} /> : <KindPicker value={kinds} onChange={setKinds} />}
       {error && (
         <p className="text-sm text-danger" role="alert">
           {error}

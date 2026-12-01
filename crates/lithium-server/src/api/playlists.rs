@@ -14,7 +14,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::api::items::{
-    Item, Playable, PlayableQuery, item_select, item_select_with, visible_item,
+    FILE_LENGTH, Item, Playable, PlayableQuery, RATING, item_select, item_select_with, visible_item,
 };
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
@@ -70,6 +70,8 @@ pub struct PlaylistSummary {
     pub on_home: bool,
     pub covers: Vec<String>,
     pub updated_at: String,
+    /// What fills a smart playlist; null for the others.
+    pub rules: Option<SmartRules>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -87,6 +89,7 @@ struct SummaryRow {
     pinned: bool,
     on_home: bool,
     updated_at: String,
+    rules: Option<String>,
 }
 
 /// Someone a playlist is shared with (or its owner).
@@ -104,7 +107,8 @@ pub struct PlaylistEntry {
     pub entry_id: i64,
     pub added_by: Option<i64>,
     pub added_by_name: Option<String>,
-    pub added_at: String,
+    /// When it was added; null in a smart playlist.
+    pub entry_added_at: Option<String>,
     #[serde(flatten)]
     #[sqlx(flatten)]
     pub item: Item,
@@ -124,6 +128,8 @@ pub struct NewPlaylist {
     pub description: Option<String>,
     /// Kinds it accepts; omitted or null accepts any.
     pub allowed_kinds: Option<Vec<String>>,
+    /// Makes it a smart playlist, filled by these rules.
+    pub rules: Option<SmartRules>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -135,6 +141,8 @@ pub struct PlaylistUpdate {
     /// Owner only: accept any kind again.
     #[serde(default)]
     pub any_kind: bool,
+    /// A smart playlist's new rules (edit).
+    pub rules: Option<SmartRules>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -283,7 +291,7 @@ async fn summaries(
     let visible = item_visible("i", current);
     let rows: Vec<SummaryRow> = sqlx::query_as(&format!(
         "SELECT p.id, p.name, p.description, p.kind, p.owner_id, o.display_name AS owner_name,
-            m.role, p.allowed_kinds, m.pinned, m.on_home, p.updated_at,
+            m.role, p.allowed_kinds, m.pinned, m.on_home, p.updated_at, p.rules,
             (SELECT count(*) FROM playlist_items e JOIN items i ON i.id = e.item_id
              WHERE e.playlist_id = p.id AND {visible}) AS item_count,
             (SELECT count(*) FROM playlist_items e JOIN items i ON i.id = e.item_id
@@ -301,7 +309,19 @@ async fn summaries(
     .await?;
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
-        let covers = covers(state, current, row.id).await?;
+        let rules: Option<SmartRules> = row
+            .rules
+            .as_deref()
+            .and_then(|r| serde_json::from_str(r).ok());
+        let (covers, item_count) = match &rules {
+            // A smart playlist's contents are worked out as it's read.
+            Some(rules) if row.kind == "smart" => {
+                let items: Vec<Item> = smart_rows(state, current, rules, "").await?;
+                let count = items.len() as i64;
+                (posters(items), count)
+            }
+            _ => (covers(state, current, row.id).await?, row.item_count),
+        };
         out.push(PlaylistSummary {
             id: row.id,
             name: row.name,
@@ -311,12 +331,13 @@ async fn summaries(
             owner_name: row.owner_name,
             role: row.role,
             allowed_kinds: parse_kinds(row.allowed_kinds.as_deref()),
-            item_count: row.item_count,
+            item_count,
             unseen: row.unseen,
             pinned: row.pinned,
             on_home: row.on_home,
             covers,
             updated_at: row.updated_at,
+            rules,
         });
     }
     Ok(out)
@@ -334,8 +355,13 @@ async fn covers(state: &AppState, current: &CurrentUser, id: i64) -> Result<Vec<
     .bind(id)
     .fetch_all(&state.db)
     .await?;
+    Ok(posters(items))
+}
+
+/// Up to four distinct posters of `items`; a track or episode without its own picture shows its
+/// album's or season's.
+fn posters(items: Vec<Item>) -> Vec<String> {
     let mut posters: Vec<String> = Vec::new();
-    // A track or episode without its own picture shows its album's or season's.
     let pictures = items.into_iter().filter_map(|i| {
         i.poster_url.or_else(|| {
             i.parent_id
@@ -348,7 +374,7 @@ async fn covers(state: &AppState, current: &CurrentUser, id: i64) -> Result<Vec<
         }
     }
     posters.truncate(4);
-    Ok(posters)
+    posters
 }
 
 async fn summary(
@@ -387,14 +413,16 @@ pub async fn create(
         .as_deref()
         .map(check_kinds)
         .transpose()?;
+    let rules = input.rules.as_ref().map(check_rules).transpose()?;
+    let kind = if rules.is_some() { "smart" } else { "manual" };
     let id = insert(
         &state,
         current.user.id,
         &name,
         description.as_deref(),
         kinds.as_deref(),
-        "manual",
-        None,
+        kind,
+        rules.as_deref(),
     )
     .await?;
     Ok((
@@ -446,7 +474,7 @@ pub async fn get(
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Playlist>, ApiError> {
-    access(&state, &current, id, "view").await?;
+    let playlist = access(&state, &current, id, "view").await?;
     let members: Vec<PlaylistMember> = sqlx::query_as(&format!(
         "SELECT u.id AS user_id, u.display_name AS name, {AVATAR} AS avatar_url, m.role
          FROM playlist_members m JOIN users u ON u.id = m.user_id
@@ -455,8 +483,20 @@ pub async fn get(
     .bind(id)
     .fetch_all(&state.db)
     .await?;
+    let summary = summary(&state, &current, id).await?;
+    if playlist.kind == "smart" {
+        let entries = match &summary.rules {
+            Some(rules) => smart_rows(&state, &current, rules, ", i.id AS entry_id, NULL AS added_by, NULL AS added_by_name, NULL AS entry_added_at").await?,
+            None => Vec::new(),
+        };
+        return Ok(Json(Playlist {
+            summary,
+            members,
+            entries,
+        }));
+    }
     let entries: Vec<PlaylistEntry> = sqlx::query_as(&item_select_with(
-        ", e.id AS entry_id, e.added_by, u.display_name AS added_by_name, e.added_at",
+        ", e.id AS entry_id, e.added_by, u.display_name AS added_by_name, e.added_at AS entry_added_at",
         &format!(
             "JOIN playlist_items e ON e.item_id = i.id LEFT JOIN users u ON u.id = e.added_by
              WHERE e.playlist_id = ?2 AND {} ORDER BY e.position, e.id",
@@ -468,7 +508,7 @@ pub async fn get(
     .fetch_all(&state.db)
     .await?;
     Ok(Json(Playlist {
-        summary: summary(&state, &current, id).await?,
+        summary,
         members,
         entries,
     }))
@@ -485,7 +525,25 @@ pub async fn update(
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<PlaylistUpdate>,
 ) -> Result<Json<PlaylistSummary>, ApiError> {
-    let playlist = access(&state, &current, id, "manage").await?;
+    // Rules are what a smart playlist's editors change; the rest is the managers'.
+    let playlist = access(&state, &current, id, "edit").await?;
+    let details = input.name.is_some()
+        || input.description.is_some()
+        || input.allowed_kinds.is_some()
+        || input.any_kind;
+    if details && rank(&playlist.role) < rank("manage") {
+        return Err(ApiError::Forbidden);
+    }
+    if let Some(rules) = &input.rules {
+        if playlist.kind != "smart" {
+            return Err(ApiError::Conflict("only a smart playlist has rules".into()));
+        }
+        sqlx::query("UPDATE playlists SET rules = ? WHERE id = ?")
+            .bind(check_rules(rules)?)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    }
     if builtin(&playlist.kind)
         && (input.name.is_some() || input.allowed_kinds.is_some() || input.any_kind)
     {
@@ -709,7 +767,7 @@ pub async fn remove_items(
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<Entries>,
 ) -> Result<StatusCode, ApiError> {
-    access(&state, &current, id, "edit").await?;
+    refuse_smart(access(&state, &current, id, "edit").await?)?;
     for entry in &input.entry_ids {
         sqlx::query("DELETE FROM playlist_items WHERE id = ? AND playlist_id = ?")
             .bind(entry)
@@ -733,7 +791,7 @@ pub async fn reorder(
     ApiPath(id): ApiPath<i64>,
     ApiJson(input): ApiJson<Entries>,
 ) -> Result<StatusCode, ApiError> {
-    access(&state, &current, id, "edit").await?;
+    refuse_smart(access(&state, &current, id, "edit").await?)?;
     let visible: Vec<(i64, i64)> = sqlx::query_as(&format!(
         "SELECT e.id, e.position FROM playlist_items e JOIN items i ON i.id = e.item_id
          WHERE e.playlist_id = ? AND {} ORDER BY e.position, e.id",
@@ -773,7 +831,25 @@ pub async fn playable(
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<PlayableQuery>,
 ) -> Result<Json<Vec<Playable>>, ApiError> {
-    access(&state, &current, id, "view").await?;
+    let playlist = access(&state, &current, id, "view").await?;
+    let album_columns =
+        ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id";
+    if playlist.kind == "smart" {
+        let rules: Option<String> = sqlx::query_scalar("SELECT rules FROM playlists WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+        let Some(mut rules) = rules.and_then(|r| serde_json::from_str::<SmartRules>(&r).ok())
+        else {
+            return Ok(Json(Vec::new()));
+        };
+        if query.shuffle {
+            rules.sort = "random".into();
+        }
+        return Ok(Json(
+            smart_rows(&state, &current, &rules, album_columns).await?,
+        ));
+    }
     let order = if query.shuffle {
         "random()"
     } else {
@@ -896,6 +972,240 @@ pub async fn remove_member(
         .await?;
     changed(&state, id);
     Ok(StatusCode::NO_CONTENT)
+}
+
+fn refuse_smart(playlist: Access) -> Result<Access, ApiError> {
+    if playlist.kind == "smart" {
+        return Err(ApiError::Conflict(
+            "a smart playlist fills itself from its rules".into(),
+        ));
+    }
+    Ok(playlist)
+}
+
+/// What fills a smart playlist. Lists left empty don't filter.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct SmartRules {
+    /// One or more of `music`, `movie`, `episode`, `video`.
+    pub kinds: Vec<String>,
+    /// Only these libraries.
+    #[serde(default)]
+    pub libraries: Vec<i64>,
+    /// Any of these genres (an episode's or track's are its show's or album's).
+    #[serde(default)]
+    pub genres: Vec<String>,
+    pub year_from: Option<i64>,
+    pub year_to: Option<i64>,
+    /// Added to the server in the last this many days.
+    pub added_within_days: Option<i64>,
+    /// Only what the person hasn't watched or played.
+    #[serde(default)]
+    pub unwatched: bool,
+    /// At least this rating, out of 10.
+    pub min_rating: Option<f64>,
+    /// At most this long.
+    pub max_length_minutes: Option<i64>,
+    /// `added` (newest first), `title`, `year` (newest first), `rating` (best first) or `random`.
+    #[serde(default = "default_sort")]
+    pub sort: String,
+    /// At most this many, 1 to 500.
+    #[serde(default = "default_limit")]
+    pub limit: i64,
+}
+
+fn default_sort() -> String {
+    "added".into()
+}
+fn default_limit() -> i64 {
+    100
+}
+
+const SORTS: [&str; 5] = ["added", "title", "year", "rating", "random"];
+const MAX_SMART: i64 = 500;
+
+/// Validates rules and returns them as stored.
+fn check_rules(rules: &SmartRules) -> Result<String, ApiError> {
+    let bad = |what: &str| Err(ApiError::BadRequest(format!("rules: {what}")));
+    if rules.kinds.is_empty() || rules.kinds.iter().any(|k| !KINDS.contains(&k.as_str())) {
+        return bad("kinds lists one or more of music, movie, episode, video");
+    }
+    if rules.libraries.len() > 50
+        || rules.genres.len() > 20
+        || rules.genres.iter().any(|g| g.is_empty() || g.len() > 100)
+    {
+        return bad("up to 50 libraries and 20 genres");
+    }
+    let year = |y: Option<i64>| y.is_none_or(|y| (0..=3000).contains(&y));
+    if !year(rules.year_from)
+        || !year(rules.year_to)
+        || matches!((rules.year_from, rules.year_to), (Some(a), Some(b)) if a > b)
+    {
+        return bad("years run from year_from to year_to");
+    }
+    if rules
+        .added_within_days
+        .is_some_and(|d| !(1..=36500).contains(&d))
+        || rules.min_rating.is_some_and(|r| !(0.0..=10.0).contains(&r))
+        || rules
+            .max_length_minutes
+            .is_some_and(|m| !(1..=10000).contains(&m))
+    {
+        return bad("added_within_days 1–36500, min_rating 0–10, max_length_minutes 1–10000");
+    }
+    if !SORTS.contains(&rules.sort.as_str()) || !(1..=MAX_SMART).contains(&rules.limit) {
+        return bad("sort is added, title, year, rating or random; limit 1–500");
+    }
+    Ok(serde_json::to_string(rules).expect("rules serialize"))
+}
+
+/// A value bound into a smart playlist's query.
+enum Bound {
+    Int(i64),
+    Real(f64),
+    Text(String),
+}
+
+/// The `FROM … WHERE … ORDER BY … LIMIT` of a smart playlist (after [`item_select_with`]), and
+/// its values bound from `?2` on. Every value from the rules is bound, never written into the SQL.
+fn smart_sql(rules: &SmartRules, current: &CurrentUser) -> (String, Vec<Bound>) {
+    let mut binds = Vec::new();
+    let mut param = |value: Bound| {
+        binds.push(value);
+        format!("?{}", binds.len() + 1)
+    };
+    let kinds: Vec<&str> = rules
+        .kinds
+        .iter()
+        .filter_map(|k| match k.as_str() {
+            "music" => Some("'track'"),
+            "movie" => Some("'movie'"),
+            "episode" => Some("'episode'"),
+            "video" => Some("'video'"),
+            _ => None,
+        })
+        .collect();
+    let mut conditions = vec![
+        format!("i.kind IN ({})", kinds.join(", ")),
+        item_visible("i", current),
+    ];
+    if !rules.libraries.is_empty() {
+        let list: Vec<String> = rules
+            .libraries
+            .iter()
+            .map(|l| param(Bound::Int(*l)))
+            .collect();
+        conditions.push(format!("i.library_id IN ({})", list.join(", ")));
+    }
+    if !rules.genres.is_empty() {
+        let list: Vec<String> = rules
+            .genres
+            .iter()
+            .map(|g| param(Bound::Text(g.clone())))
+            .collect();
+        conditions.push(format!(
+            "EXISTS (SELECT 1 FROM json_each(coalesce(nullif(i.genres, '[]'), nullif(p.genres, '[]'), nullif(gp.genres, '[]'), '[]')) g
+             WHERE g.value IN ({}))",
+            list.join(", ")
+        ));
+    }
+    if let Some(year) = rules.year_from {
+        conditions.push(format!(
+            "coalesce(i.year, p.year, gp.year) >= {}",
+            param(Bound::Int(year))
+        ));
+    }
+    if let Some(year) = rules.year_to {
+        conditions.push(format!(
+            "coalesce(i.year, p.year, gp.year) <= {}",
+            param(Bound::Int(year))
+        ));
+    }
+    if let Some(days) = rules.added_within_days {
+        conditions.push(format!(
+            "julianday(i.added_at) >= julianday('now') - {}",
+            param(Bound::Int(days))
+        ));
+    }
+    if rules.unwatched {
+        conditions.push("NOT coalesce(s.watched, 0)".into());
+    }
+    if let Some(rating) = rules.min_rating {
+        // An episode or track rates as its show or album.
+        let parent = RATING.replace(
+            "i.scores",
+            "coalesce(nullif(i.scores, '[]'), nullif(p.scores, '[]'), gp.scores)",
+        );
+        conditions.push(format!("{parent} * 10 >= {}", param(Bound::Real(rating))));
+    }
+    if let Some(minutes) = rules.max_length_minutes {
+        conditions.push(format!(
+            "coalesce({FILE_LENGTH}, i.runtime * 60) <= {}",
+            param(Bound::Int(minutes * 60))
+        ));
+    }
+    let order = match rules.sort.as_str() {
+        "title" => "i.sort_title, i.id".to_owned(),
+        "year" => "coalesce(i.year, p.year, gp.year) DESC NULLS LAST, i.sort_title".to_owned(),
+        "rating" => format!("{RATING} DESC NULLS LAST, i.sort_title"),
+        "random" => "random()".to_owned(),
+        _ => "i.added_at DESC, i.id DESC".to_owned(),
+    };
+    (
+        format!(
+            "LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items gp ON gp.id = p.parent_id
+             LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
+             LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
+             WHERE {} ORDER BY {order} LIMIT {}",
+            conditions.join(" AND "),
+            rules.limit.clamp(1, MAX_SMART),
+        ),
+        binds,
+    )
+}
+
+/// A smart playlist's items as `T` (an [`Item`] with `extra` columns), as the caller may see them.
+async fn smart_rows<T>(
+    state: &AppState,
+    current: &CurrentUser,
+    rules: &SmartRules,
+    extra: &str,
+) -> Result<Vec<T>, ApiError>
+where
+    T: Send + Unpin + for<'r> sqlx::FromRow<'r, sqlx::sqlite::SqliteRow>,
+{
+    let (rest, binds) = smart_sql(rules, current);
+    let sql = item_select_with(extra, &rest);
+    let mut query = sqlx::query_as::<_, T>(&sql).bind(current.user.id);
+    for bound in binds {
+        query = match bound {
+            Bound::Int(v) => query.bind(v),
+            Bound::Real(v) => query.bind(v),
+            Bound::Text(v) => query.bind(v),
+        };
+    }
+    Ok(query.fetch_all(&state.db).await?)
+}
+
+/// How many titles rules give, and the first ones: the smart playlist editor's live answer.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SmartPreview {
+    pub count: i64,
+    pub items: Vec<Item>,
+}
+
+/// What rules would fill a smart playlist with, for the caller (the first 12, and how many).
+#[utoipa::path(operation_id = "preview_smart_playlist", post, path = "/playlists/smart/preview", tag = "playlists", request_body = SmartRules,
+    responses((status = 200, body = SmartPreview), (status = 400, body = crate::error::Problem)))]
+pub async fn preview(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(rules): ApiJson<SmartRules>,
+) -> Result<Json<SmartPreview>, ApiError> {
+    check_rules(&rules)?;
+    let mut items: Vec<Item> = smart_rows(&state, &current, &rules, "").await?;
+    let count = items.len() as i64;
+    items.truncate(12);
+    Ok(Json(SmartPreview { count, items }))
 }
 
 /// An item in Favorites or Later, and its entry (to remove it).

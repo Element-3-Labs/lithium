@@ -1541,6 +1541,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playlists/smart/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What rules would fill a smart playlist with, for the caller (the first 12, and how many). */
+        post: operations["preview_smart_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playlists/{id}": {
         parameters: {
             query?: never;
@@ -3392,6 +3409,7 @@ export interface components {
             allowed_kinds?: string[] | null;
             description?: string | null;
             name: string;
+            rules?: null | components["schemas"]["SmartRules"];
         };
         NewRequest: {
             /** @description `movie`, `show` or `album`. */
@@ -3568,10 +3586,11 @@ export interface components {
         };
         /** @description One entry of a playlist: the item, who added it and when. */
         PlaylistEntry: components["schemas"]["Item"] & {
-            added_at: string;
             /** Format: int64 */
             added_by?: number | null;
             added_by_name?: string | null;
+            /** @description When it was added; null in a smart playlist. */
+            entry_added_at?: string | null;
             /** Format: int64 */
             entry_id: number;
         };
@@ -3608,6 +3627,7 @@ export interface components {
             pinned: boolean;
             /** @description The caller's role: `owner`, `manage`, `edit`, `add` or `view`. */
             role: string;
+            rules?: null | components["schemas"]["SmartRules"];
             /**
              * Format: int64
              * @description Items others added since the caller last opened it.
@@ -3622,6 +3642,7 @@ export interface components {
             any_kind?: boolean;
             description?: string | null;
             name?: string | null;
+            rules?: null | components["schemas"]["SmartRules"];
         };
         PreferredTerm: {
             /** Format: int64 */
@@ -3965,6 +3986,49 @@ export interface components {
             /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
             url: string;
             username?: string | null;
+        };
+        /** @description How many titles rules give, and the first ones: the smart playlist editor's live answer. */
+        SmartPreview: {
+            /** Format: int64 */
+            count: number;
+            items: components["schemas"]["Item"][];
+        };
+        /** @description What fills a smart playlist. Lists left empty don't filter. */
+        SmartRules: {
+            /**
+             * Format: int64
+             * @description Added to the server in the last this many days.
+             */
+            added_within_days?: number | null;
+            /** @description Any of these genres (an episode's or track's are its show's or album's). */
+            genres?: string[];
+            /** @description One or more of `music`, `movie`, `episode`, `video`. */
+            kinds: string[];
+            /** @description Only these libraries. */
+            libraries?: number[];
+            /**
+             * Format: int64
+             * @description At most this many, 1 to 500.
+             */
+            limit?: number;
+            /**
+             * Format: int64
+             * @description At most this long.
+             */
+            max_length_minutes?: number | null;
+            /**
+             * Format: double
+             * @description At least this rating, out of 10.
+             */
+            min_rating?: number | null;
+            /** @description `added` (newest first), `title`, `year` (newest first), `rating` (best first) or `random`. */
+            sort?: string;
+            /** @description Only what the person hasn't watched or played. */
+            unwatched?: boolean;
+            /** Format: int64 */
+            year_from?: number | null;
+            /** Format: int64 */
+            year_to?: number | null;
         };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
@@ -8493,6 +8557,37 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_smart_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmartRules"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmartPreview"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
