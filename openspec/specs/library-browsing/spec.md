@@ -91,11 +91,20 @@ Item responses SHALL include `runtime`, `tagline`, `studios` and `scores` (empty
 - **THEN** that server's copies of the film are returned, with the user's progress on each
 
 ### Requirement: File length in item responses
-Item responses SHALL include `length`: the length in seconds of the item's newest file, as probed, or `null` when it has no file or the file isn't probed yet.
+Item responses SHALL include, from the item's newest file as probed:
+- `length`: its length in seconds;
+- `audio_codec`: the codec of its first audio stream (`mp3`, `flac`, `aac`…);
+- `bitrate`: its overall bitrate in bits per second.
+
+Each SHALL be `null` when the item has no file, the file isn't probed yet, or the probe doesn't have it.
 
 #### Scenario: Track list
 - **WHEN** a client lists an album's children
-- **THEN** each track carries its file's length, without a request per track
+- **THEN** each track carries its file's length, audio codec and bitrate, without a request per track
+
+#### Scenario: Unknown bitrate
+- **WHEN** a track's probe has no bitrate
+- **THEN** its `bitrate` is `null`
 
 ### Requirement: Playable items
 `GET /api/v1/items/{id}/playable` SHALL return the songs and videos an item holds, visible to the caller:
