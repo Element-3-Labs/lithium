@@ -88,7 +88,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   {library.name}
                   {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
                 </span>
-                <span className="rounded-full bg-primary/15 px-2 py-0.5 text-xs leading-none font-medium text-primary tabular-nums">{library.stats.item_count.toLocaleString('en-US')}</span>
+                <span className="min-w-5 rounded-full bg-primary/15 px-1.5 py-1 text-center text-xs leading-none font-medium text-primary tabular-nums">{library.stats.item_count.toLocaleString('en-US')}</span>
               </Link>
             )
           })}
