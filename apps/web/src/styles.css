@@ -141,3 +141,16 @@
 .player-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--ring); }
 /* A page whose code is still loading: the previous one fades out instead of lingering (router.tsx). */
 html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
+/* Side panels (queue, menu) slide in from their edge over a fading backdrop; Radix waits for the
+   closing animation before unmounting. Reduced motion turns these off (above). */
+[data-slot='sheet-content'] { --sheet-from: translateX(100%); }
+[data-slot='sheet-content'][data-side='left'] { --sheet-from: translateX(-100%); }
+[data-slot='sheet-content'][data-side='top'] { --sheet-from: translateY(-100%); }
+[data-slot='sheet-content'][data-side='bottom'] { --sheet-from: translateY(100%); }
+[data-slot='sheet-content'][data-state='open'] { animation: sheet-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-slot='sheet-content'][data-state='closed'] { animation: sheet-out 220ms cubic-bezier(0.4, 0, 1, 1); }
+[data-slot='sheet-overlay'][data-state='open'] { animation: sheet-fade 320ms ease-out; }
+[data-slot='sheet-overlay'][data-state='closed'] { animation: sheet-fade 220ms ease-in reverse; }
+@keyframes sheet-in { from { transform: var(--sheet-from); } }
+@keyframes sheet-out { to { transform: var(--sheet-from); } }
+@keyframes sheet-fade { from { opacity: 0; } }
