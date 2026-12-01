@@ -42,7 +42,7 @@
 - [x] 4.2 The `stream` field on `ItemDetail` (state, quality, seeders, checked at). Verify with an API test and the regenerated client (`pnpm generate:api`, `pnpm typecheck`).
 
 ## 5. Playing
-- [ ] 5.1 Torrent engine:
+- [x] 5.1 Torrent engine:
   - `NewDownload.purpose`, stream downloads reused by infohash;
   - after metadata, `only_files` / `update_only_files` to fetch only the selected files (librqbit 9.1).
 

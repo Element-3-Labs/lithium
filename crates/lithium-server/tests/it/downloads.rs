@@ -355,6 +355,166 @@ async fn download_settings_are_validated() {
 }
 
 /// Adds the seeded torrent and waits until the engine knows its files.
+/// A local session seeding a folder `Pack` of two 1 MB episodes; returns its address, the
+/// .torrent bytes and the two contents.
+async fn seed_pack(
+    dir: &std::path::Path,
+) -> (Arc<librqbit::Session>, SocketAddr, Vec<u8>, [Vec<u8>; 2]) {
+    let pack = dir.join("Pack");
+    std::fs::create_dir_all(&pack).unwrap();
+    let contents = [7u32, 13].map(|seed| {
+        (0..1024 * 1024u32)
+            .map(|i| (i.wrapping_mul(2_654_435_761).wrapping_add(seed) >> 13) as u8)
+            .collect::<Vec<u8>>()
+    });
+    std::fs::write(pack.join("Show.S01E01.1080p.mkv"), &contents[0]).unwrap();
+    std::fs::write(pack.join("Show.S01E02.1080p.mkv"), &contents[1]).unwrap();
+    let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+    let torrent = librqbit::create_torrent(
+        &pack,
+        librqbit::CreateTorrentOptions {
+            name: None,
+            trackers: vec![],
+            piece_length: Some(262_144),
+        },
+        &spawner,
+    )
+    .await
+    .unwrap()
+    .as_bytes()
+    .unwrap()
+    .to_vec();
+    let port = free_port();
+    let session = librqbit::Session::new_with_opts(
+        dir.to_path_buf(),
+        librqbit::SessionOptions {
+            dht: None,
+            disable_trackers: true,
+            disable_local_service_discovery: true,
+            listen: Some(librqbit::ListenerOptions {
+                listen_addr: SocketAddr::from(([127, 0, 0, 1], port)),
+                enable_upnp_port_forwarding: false,
+                ..Default::default()
+            }),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    session
+        .add_torrent(
+            librqbit::AddTorrent::from_bytes(torrent.clone()),
+            Some(librqbit::AddTorrentOptions {
+                overwrite: true,
+                output_folder: Some(pack.to_string_lossy().into()),
+                ..Default::default()
+            }),
+        )
+        .await
+        .unwrap();
+    (
+        session,
+        SocketAddr::from(([127, 0, 0, 1], port)),
+        torrent,
+        contents,
+    )
+}
+
+#[tokio::test]
+async fn a_stream_fetches_only_the_files_played() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_seeder, peer, torrent, contents) = seed_pack(seed_dir.path()).await;
+    let (_app, state, _data, downloads) = app_with_engine(peer).await;
+    // A streaming library's title for the download to stream.
+    let library: i64 = sqlx::query_scalar(
+        "INSERT INTO libraries (name, kind, source, created_at)
+         VALUES ('Stream', 'shows', 'indexers', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let show: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at)
+         VALUES (?, 'show', 'Show', 'show', 'tvmaze:1', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(library)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+
+    let download = state
+        .torrents
+        .add(lithium_server::acquire::torrents::NewDownload {
+            source: "Pack.torrent".into(),
+            torrent: Some(torrent.into()),
+            release_title: Some("Show.S01.1080p".into()),
+            indexer_id: None,
+            size: None,
+            guid: None,
+            target: None,
+            stream_for: Some(show),
+        })
+        .await
+        .unwrap();
+    let id = download.id;
+    // Added paused: known, but nothing fetched until a file is played.
+    let mut files = Vec::new();
+    for _ in 0..100 {
+        if let Ok(found) = state.torrents.torrent_files(id).await {
+            files = found;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(files.len(), 2);
+    let on_disk = |name: &str| std::fs::read(downloads.path().join("Pack").join(name)).ok();
+    let complete = |name: &'static str, content: &'static [u8]| {
+        let path = downloads.path().join("Pack").join(name);
+        async move {
+            for _ in 0..200 {
+                if std::fs::read(&path).ok().as_deref() == Some(content) {
+                    return true;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            false
+        }
+    };
+    let index = |name: &str| files.iter().find(|f| f.name.ends_with(name)).unwrap().index;
+    let contents: &'static [Vec<u8>; 2] = Box::leak(Box::new(contents));
+
+    // Playing episode 1 fetches episode 1 only.
+    state
+        .torrents
+        .prepare_stream(id, Some(index("S01E01.1080p.mkv")))
+        .await
+        .unwrap();
+    assert!(complete("Show.S01E01.1080p.mkv", &contents[0]).await);
+    assert_ne!(
+        on_disk("Show.S01E02.1080p.mkv").as_deref(),
+        Some(&contents[1][..])
+    );
+
+    // Episode 2 is added to the same download.
+    state
+        .torrents
+        .prepare_stream(id, Some(index("S01E02.1080p.mkv")))
+        .await
+        .unwrap();
+    assert!(complete("Show.S01E02.1080p.mkv", &contents[1]).await);
+    assert_eq!(
+        state.torrents.id_of(&download.info_hash).await.unwrap(),
+        Some(id)
+    );
+    let purpose: (String, Option<i64>) =
+        sqlx::query_as("SELECT purpose, item_id FROM downloads WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(purpose, ("stream".into(), Some(show)));
+}
+
 async fn add_and_wait_for_files(app: &Router, token: &str, base: &str) -> (i64, serde_json::Value) {
     let body = serde_json::json!({ "link": format!("{base}/t.torrent") });
     let added = json(

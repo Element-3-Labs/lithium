@@ -212,6 +212,7 @@ pub async fn add(
         size: body.size,
         guid: body.guid,
         target,
+        stream_for: None,
     };
     let download = state.torrents.add(new).await.map_err(adding)?;
     Ok((StatusCode::CREATED, Json(download)))

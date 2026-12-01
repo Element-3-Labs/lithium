@@ -382,6 +382,7 @@ async fn grab_best(
                 episodes: target.as_ref().map(|t| t.1.clone()).unwrap_or_default(),
                 library_id: None,
             }),
+            stream_for: None,
         };
         match state.torrents.add(new).await {
             Ok(_) => {
