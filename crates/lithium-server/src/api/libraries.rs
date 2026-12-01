@@ -9,21 +9,56 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
-use crate::library::{self, Library, LibraryKind};
+use crate::library::{self, Library, LibraryKind, LibrarySource};
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct CreateLibrary {
     pub name: String,
     pub kind: LibraryKind,
-    /// Absolute paths of existing folders on the server.
+    /// `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders.
+    #[serde(default)]
+    pub source: LibrarySource,
+    /// Absolute paths of existing folders on the server (none for a streaming library).
+    #[serde(default)]
     pub folders: Vec<String>,
+    /// Streaming libraries: add titles from the providers' lists (default on).
+    pub catalog_lists: Option<bool>,
+    /// Streaming libraries: add titles found on the indexers' RSS feeds (default on).
+    pub catalog_rss: Option<bool>,
+}
+
+/// A streaming library holds movies or shows, has no folders, and needs an enabled indexer.
+async fn check_streaming(state: &AppState, body: &CreateLibrary) -> Result<(), ApiError> {
+    if !matches!(body.kind, LibraryKind::Movies | LibraryKind::Shows) {
+        return Err(ApiError::BadRequest(
+            "streaming libraries hold movies or shows".into(),
+        ));
+    }
+    if !body.folders.is_empty() {
+        return Err(ApiError::BadRequest(
+            "a streaming library has no folders".into(),
+        ));
+    }
+    let indexers: i64 = sqlx::query_scalar("SELECT count(*) FROM indexers WHERE enabled")
+        .fetch_one(&state.db)
+        .await?;
+    if indexers == 0 {
+        return Err(ApiError::BadRequest(
+            "a streaming library needs an enabled indexer first".into(),
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateLibrary {
     pub name: Option<String>,
-    /// Replaces the folder list.
+    /// Replaces the folder list (folder libraries only).
     pub folders: Option<Vec<String>>,
+    /// Streaming libraries: add titles from the providers' lists.
+    pub catalog_lists: Option<bool>,
+    /// Streaming libraries: add titles found on the indexers' RSS feeds.
+    pub catalog_rss: Option<bool>,
     /// Where downloaded artwork is kept; `media` writes files into the library folders.
     pub artwork_storage: Option<library::artwork::ArtworkStorage>,
     /// JPEG quality of stored artwork, 40 to 100; null keeps originals.
@@ -111,17 +146,26 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Library>), ApiError> {
     current.require_admin()?;
     let name = library::validate_name(&body.name)?;
-    let folders = library::validate_folders(&state.shares, &body.folders).await?;
+    let streaming = body.source == LibrarySource::Indexers;
+    let folders = if streaming {
+        check_streaming(&state, &body).await?;
+        Vec::new()
+    } else {
+        library::validate_folders(&state.shares, &body.folders).await?
+    };
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, created_at, quality_profile_id)
-         VALUES (?1, ?2, {NOW}, coalesce(
+        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, created_at, quality_profile_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, {NOW}, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
     .bind(&name)
     .bind(body.kind)
+    .bind(body.source)
+    .bind(body.catalog_lists.unwrap_or(true))
+    .bind(body.catalog_rss.unwrap_or(true))
     .fetch_one(&mut *tx)
     .await?;
     for folder in &folders {
@@ -133,7 +177,10 @@ pub async fn create(
     }
     tx.commit().await?;
 
-    after_folder_change(&state, Some(id)).await;
+    // A streaming library is never scanned.
+    if !streaming {
+        after_folder_change(&state, Some(id)).await;
+    }
     Ok((
         StatusCode::CREATED,
         Json(library::visible_library(&state, &current, id).await?),
@@ -186,6 +233,11 @@ pub async fn update(
         .map(library::validate_name)
         .transpose()?;
     let folders = match body.folders.as_deref() {
+        Some(_) if existing.source == LibrarySource::Indexers => {
+            return Err(ApiError::BadRequest(
+                "a streaming library has no folders".into(),
+            ));
+        }
         Some(folders) => Some(library::validate_folders(&state.shares, folders).await?),
         None => None,
     };
@@ -274,6 +326,15 @@ pub async fn update(
     .bind(body.movie_template.clone().flatten())
     .bind(body.episode_template.is_some())
     .bind(body.episode_template.clone().flatten())
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query(
+        "UPDATE libraries SET catalog_lists = coalesce(?1, catalog_lists),
+            catalog_rss = coalesce(?2, catalog_rss) WHERE id = ?3",
+    )
+    .bind(body.catalog_lists)
+    .bind(body.catalog_rss)
     .bind(id)
     .execute(&mut *tx)
     .await?;
@@ -381,6 +442,7 @@ pub async fn delete(
     responses(
         (status = 202, description = "Scan started"),
         (status = 403, body = crate::error::Problem),
+        (status = 409, description = "A streaming library isn't scanned", body = crate::error::Problem),
         (status = 404, body = crate::error::Problem),
     )
 )]
@@ -390,7 +452,11 @@ pub async fn scan(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
-    library::visible_library(&state, &current, id).await?;
+    if library::visible_library(&state, &current, id).await?.source == LibrarySource::Indexers {
+        return Err(ApiError::Conflict(
+            "a streaming library isn't scanned: its titles come from the indexers".into(),
+        ));
+    }
     // Asked for: offline folders are tried again, everything listed and every file checked.
     state.scanner.retry_offline();
     state.scanner.request_mode(id, library::scan::Mode::Deep);

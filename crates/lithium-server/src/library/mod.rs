@@ -39,13 +39,31 @@ pub enum ItemKind {
     Video,
 }
 
+/// Where a library's titles come from.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type,
+)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum LibrarySource {
+    /// Its folders, scanned.
+    #[default]
+    Folders,
+    /// The server's indexers: a streaming library, never scanned (see `acquire::catalog`).
+    Indexers,
+}
+
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Library {
     pub id: i64,
     pub name: String,
     pub kind: LibraryKind,
-    /// Absolute folder paths on the server.
+    pub source: LibrarySource,
+    /// Absolute folder paths on the server (none for a streaming library).
     pub folders: Vec<String>,
+    /// Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds.
+    pub catalog_lists: bool,
+    pub catalog_rss: bool,
     pub created_at: String,
     /// True while a scan is running.
     pub scanning: bool,
@@ -101,6 +119,9 @@ struct LibraryRow {
     id: i64,
     name: String,
     kind: LibraryKind,
+    source: LibrarySource,
+    catalog_lists: bool,
+    catalog_rss: bool,
     created_at: String,
     last_scan_at: Option<String>,
     last_scan_error: Option<String>,
@@ -114,7 +135,7 @@ struct LibraryRow {
     episode_template: Option<String>,
 }
 
-const LIBRARY_COLUMNS: &str = "id, name, kind, created_at, last_scan_at, last_scan_error,
+const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
     movie_template, episode_template";
 
@@ -131,7 +152,8 @@ async fn with_folders(
             .await?;
     let mut stats: LibraryStats = sqlx::query_as(&format!(
         "SELECT
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND {age}) AS item_count,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND unavailable = 0
+                AND {age}) AS item_count,
             (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1
@@ -144,7 +166,7 @@ async fn with_folders(
     .await?;
     stats.samples = sqlx::query_as(&format!(
         "SELECT i.id, i.title, {} AS poster_url
-         FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND {}
+         FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND i.unavailable = 0 AND {}
          ORDER BY poster_url IS NULL, i.metadata_updated_at DESC, i.sort_title LIMIT 8",
         crate::api::items::poster_url("i"),
         age_filter("i", max_age),
@@ -158,7 +180,10 @@ async fn with_folders(
         id: row.id,
         name: row.name,
         kind: row.kind,
+        source: row.source,
         folders,
+        catalog_lists: row.catalog_lists,
+        catalog_rss: row.catalog_rss,
         created_at: row.created_at,
         last_scan_at: row.last_scan_at,
         last_scan_error: row.last_scan_error,
@@ -216,10 +241,11 @@ pub fn library_access(library: &str, user: &CurrentUser) -> String {
     }
 }
 
-/// SQL condition: item alias `item` is in a library `user` may see and within their age limit.
+/// SQL condition: item alias `item` is in a library `user` may see, within their age limit, and
+/// not a streaming library's title without a playable release.
 pub fn item_visible(item: &str, user: &CurrentUser) -> String {
     format!(
-        "{} AND {}",
+        "{item}.unavailable = 0 AND {} AND {}",
         library_access(&format!("{item}.library_id"), user),
         age_filter(item, user.user.max_age)
     )

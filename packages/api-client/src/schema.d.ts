@@ -2365,10 +2365,16 @@ export interface components {
             role?: null | components["schemas"]["Role"];
         };
         CreateLibrary: {
-            /** @description Absolute paths of existing folders on the server. */
-            folders: string[];
+            /** @description Streaming libraries: add titles from the providers' lists (default on). */
+            catalog_lists?: boolean | null;
+            /** @description Streaming libraries: add titles found on the indexers' RSS feeds (default on). */
+            catalog_rss?: boolean | null;
+            /** @description Absolute paths of existing folders on the server (none for a streaming library). */
+            folders?: string[];
             kind: components["schemas"]["LibraryKind"];
             name: string;
+            /** @description `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders. */
+            source?: components["schemas"]["LibrarySource"];
         };
         CreateUser: {
             display_name: string;
@@ -2943,9 +2949,12 @@ export interface components {
             artwork_quality?: number | null;
             /** @description Where downloaded artwork is kept. */
             artwork_storage: components["schemas"]["ArtworkStorage"];
+            /** @description Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds. */
+            catalog_lists: boolean;
+            catalog_rss: boolean;
             created_at: string;
             episode_template?: string | null;
-            /** @description Absolute folder paths on the server. */
+            /** @description Absolute folder paths on the server (none for a streaming library). */
             folders: string[];
             /** Format: int64 */
             id: number;
@@ -2968,6 +2977,7 @@ export interface components {
             replace_upgrades: boolean;
             /** @description True while a scan is running. */
             scanning: boolean;
+            source: components["schemas"]["LibrarySource"];
             stats: components["schemas"]["LibraryStats"];
             /** @description Whether Lithium writes .nfo files next to the media. */
             write_nfo: boolean;
@@ -2984,6 +2994,11 @@ export interface components {
             poster_url?: string | null;
             title: string;
         };
+        /**
+         * @description Where a library's titles come from.
+         * @enum {string}
+         */
+        LibrarySource: "folders" | "indexers";
         LibraryStats: {
             /**
              * Format: int64
@@ -3946,8 +3961,12 @@ export interface components {
              */
             artwork_quality?: number | null;
             artwork_storage?: null | components["schemas"]["ArtworkStorage"];
+            /** @description Streaming libraries: add titles from the providers' lists. */
+            catalog_lists?: boolean | null;
+            /** @description Streaming libraries: add titles found on the indexers' RSS feeds. */
+            catalog_rss?: boolean | null;
             episode_template?: string | null;
-            /** @description Replaces the folder list. */
+            /** @description Replaces the folder list (folder libraries only). */
             folders?: string[] | null;
             /** @description This library's naming; null (or empty) goes back to the server's. */
             movie_template?: string | null;
@@ -6752,6 +6771,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
+                unavailable?: boolean;
             };
             header?: never;
             path: {
@@ -6802,6 +6823,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
+                unavailable?: boolean;
             };
             header?: never;
             path: {
@@ -7003,6 +7026,15 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A streaming library isn't scanned */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -278,7 +278,8 @@ impl Scanner {
     async fn poll(self: &Arc<Self>) -> Result<()> {
         let libraries: Vec<(i64, Option<f64>, Option<f64>)> = sqlx::query_as(
             "SELECT id, (julianday('now') - julianday(last_scan_at)) * 86400,
-                    (julianday('now') - julianday(last_deep_scan_at)) * 86400 FROM libraries",
+                    (julianday('now') - julianday(last_deep_scan_at)) * 86400 FROM libraries
+             WHERE source = 'folders'",
         )
         .fetch_all(&self.db)
         .await?;
@@ -468,8 +469,9 @@ impl Scanner {
 
     /// Scans one library now and records the result.
     pub async fn scan_with(&self, library_id: i64, mode: Mode) -> Result<ScanReport> {
+        // Streaming libraries are never scanned: their items have no files, and a scan removes those.
         let kind: Option<LibraryKind> =
-            sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+            sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ? AND source = 'folders'")
                 .bind(library_id)
                 .fetch_optional(&self.db)
                 .await?;

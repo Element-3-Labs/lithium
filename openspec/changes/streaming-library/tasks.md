@@ -1,19 +1,19 @@
 # Tasks
 
 ## 1. Data and libraries
-- [ ] 1.1 Migration `0039_streaming_library.sql`:
+- [x] 1.1 Migration `0039_streaming_library.sql`:
   - `libraries.source` (+ `catalog_lists`, `catalog_rss`) and `items.unavailable`;
   - the `availability` and `catalog_names` tables;
   - `indexers.searches_per_hour`, and `downloads.purpose` / `item_id` / `last_played_at`.
 
   Verify: `cargo nextest run` passes on a migrated test database, and existing rows default to folders / download / visible.
-- [ ] 1.2 `api/libraries.rs`:
+- [x] 1.2 `api/libraries.rs`:
   - accept `source` on create (movies/shows only, no folders, an enabled indexer required, `400` reasons) and return it in the library response;
   - stats for streaming libraries count visible items and no files.
 
   Verify with new tests in `tests/it/libraries.rs` covering the spec's three create scenarios and the card scenario.
-- [ ] 1.3 The scanner never touches streaming libraries: the scan loader, scheduler and watchers skip them, and `POST …/scan` answers `409`. Verify with a guard test: file-less items in a streaming library survive every scan entry point.
-- [ ] 1.4 `item_visible` gains `unavailable = 0`, plus an admin-only listing parameter for "Not available". Verify with tests that folder-library listings are unchanged, and that an unavailable item is hidden from items, search, home, calendar and `items/present`, and answers `404`.
+- [x] 1.3 The scanner never touches streaming libraries: the scan loader, scheduler and watchers skip them, and `POST …/scan` answers `409`. Verify with a guard test: file-less items in a streaming library survive every scan entry point.
+- [x] 1.4 `item_visible` gains `unavailable = 0`, plus an admin-only listing parameter for "Not available". Verify with tests that folder-library listings are unchanged, and that an unavailable item is hidden from items, search, home, calendar and `items/present`, and answers `404`.
 
 ## 2. Search budget
 - [ ] 2.1 Per-indexer token bucket and backoff (`Origin::Background` / `Person`):
