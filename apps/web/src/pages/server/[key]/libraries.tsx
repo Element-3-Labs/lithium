@@ -67,7 +67,6 @@ export default function Page() {
     try {
       await unwrap(api().DELETE('/api/v1/libraries/{id}', { params: { path: { id: library.id }, query: { remove_written_files: removeWritten } } }))
       setRemoveWritten(false)
-      toast.success(`${library.name} removed. Your files are untouched.`)
       await refreshLibraries(key)
     } catch (e) {
       toast.error((e as Error).message)

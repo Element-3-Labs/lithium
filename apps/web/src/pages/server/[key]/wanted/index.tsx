@@ -3,7 +3,6 @@ import { plural, providerImage, unwrap } from '@lithium/core'
 import { Disc3, Film, Plus, Search, Tv } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { toast } from 'sonner'
 import WantedAddDialog from '@/components/WantedAddDialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -52,7 +51,6 @@ export default function Wanted() {
 
   async function searchAll() {
     await unwrap(api().POST('/api/v1/wanted/search'))
-    toast.success('Looking for everything missing. Downloads appear as they are found.')
   }
 
   const addLabel = <>

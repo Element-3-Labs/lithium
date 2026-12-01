@@ -2,7 +2,6 @@ import type { Schemas } from '@lithium/api-client'
 import { plural, timeAgo, unwrap } from '@lithium/core'
 import { ArrowRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { api } from '@/lib/connection'
@@ -40,7 +39,6 @@ export default function OrganizeDialog({ library, open, onOpenChange }: { librar
     if (current.state === 'done') {
       setFilter('done')
       if (current.counts.done > 0 && !current.undo_of) setLastApplied(current)
-      toast.success(current.undo_of != null ? `Put back ${plural(current.counts.done, 'file')}.` : `Moved ${plural(current.counts.done, 'file')}.`)
     }
   }
 

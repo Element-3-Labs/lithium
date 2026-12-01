@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import RequestCover from '@/components/RequestCover'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -39,9 +38,6 @@ export default function RequestDialog({
     try {
       const request = await unwrap(
         api(server).POST('/api/v1/requests', { body: { kind, provider_id: candidate.provider_id, message: message.trim() || undefined } }),
-      )
-      toast.success(
-        request.state === 'pending' ? `${request.title} requested. You’ll see the answer here.` : `${request.title} added. Lithium is looking for it.`,
       )
       onSent(request, server)
     } catch (e) {

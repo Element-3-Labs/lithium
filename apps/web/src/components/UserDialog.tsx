@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import AvatarPicker from '@/components/AvatarPicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -129,9 +128,6 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
       if (watches) {
         await unwrap(client.PUT('/api/v1/users/{id}/libraries', { params: { path: { id } }, body: { library_ids: form.library_ids } }))
       }
-      toast.success(
-        user ? (form.password ? 'Saved. They’ll need to sign in again with the new password.' : 'Saved.') : `${form.display_name} can now sign in as “${form.username}”.`,
-      )
       onSaved?.()
       onOpenChange(false)
     } catch (e) {

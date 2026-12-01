@@ -62,7 +62,6 @@ export default function Page() {
     if (!invite) return
     try {
       await unwrap(api().DELETE('/api/v1/invites/{id}', { params: { path: { id: invite.id } } }))
-      toast.success('Invite link revoked. It no longer works.')
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -74,7 +73,6 @@ export default function Page() {
     if (!user) return
     try {
       await unwrap(api().DELETE('/api/v1/users/{id}', { params: { path: { id: user.id } } }))
-      toast.success(`${user.display_name} removed.`)
       await load()
     } catch (e) {
       toast.error((e as Error).message)

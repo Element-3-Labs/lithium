@@ -97,7 +97,6 @@ export default function Page() {
       if (editing === 'new') await unwrap(api().POST('/api/v1/quality-profiles', { body }))
       else if (editing) await unwrap(api().PUT('/api/v1/quality-profiles/{id}', { params: { path: { id: editing.id } }, body }))
       setEditing(null)
-      toast.success('Profile saved.')
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -107,7 +106,6 @@ export default function Page() {
   async function remove(profile: Profile) {
     try {
       await unwrap(api().DELETE('/api/v1/quality-profiles/{id}', { params: { path: { id: profile.id } } }))
-      toast.success(`${profile.name} removed.`)
       await load()
     } catch (e) {
       toast.error((e as Error).message)

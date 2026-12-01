@@ -36,7 +36,6 @@ export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { 
           },
         }),
       )
-      toast.success('Added to Downloads.')
       onGrabbed?.()
     } catch (e) {
       toast.error((e as Error).message)

@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { toast } from 'sonner'
 import ArtworkFields from '@/components/ArtworkFields'
 import LibraryFields from '@/components/LibraryFields'
 import TemplateField from '@/components/TemplateField'
@@ -126,7 +125,6 @@ export default function LibraryDialog({
             }),
           )
         : await unwrap(api().POST('/api/v1/libraries', { body: { name: form.name, kind: form.kind, folders: form.folders } }))
-      toast.success(library ? 'Library saved.' : `${saved.name} added. Lithium is looking through it now.`)
       onSaved?.(saved)
       onOpenChange(false)
     } catch (e) {

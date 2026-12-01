@@ -73,10 +73,7 @@ export default function WantedEntry() {
 
   const library = libraries.find((l) => l.id === entry?.library_id)
   const fittingLibraries = libraries.filter((l) => entry && l.kind === LIBRARY_KIND[entry.kind as WantedKind])
-  async function moveTo(libraryId: number) {
-    const updated = await update({ library_id: libraryId })
-    if (updated?.library_id === libraryId) toast.success(`New downloads go to ${libraries.find((l) => l.id === libraryId)?.name}. Files already there stay.`)
-  }
+  const moveTo = (libraryId: number) => update({ library_id: libraryId })
   const libraryProfile = profiles.find((p) => p.id === library?.quality_profile_id)
   const qualityLabel = (q: string | null | undefined) => (q && q !== 'unknown' ? (ladder.find((l) => l.id === q)?.label ?? q) : '')
   const by = new Map<number, Schemas['TargetStatus'][]>()
@@ -101,11 +98,9 @@ export default function WantedEntry() {
   }
   async function searchNow() {
     await unwrap(api().POST('/api/v1/wanted/{id}/search', { params: { path: { id } } }))
-    toast.success('Searching your indexers. A download starts if a release fits.')
   }
   async function remove() {
     await unwrap(api().DELETE('/api/v1/wanted/{id}', { params: { path: { id } } }))
-    toast.success(`${entry?.title} is no longer wanted. Files and downloads were kept.`)
     await navigate({ pathname: serverPath(key, '/wanted'), search: entry ? `?kind=${entry.kind}` : '' })
   }
   function toggleReleases(key: string) {

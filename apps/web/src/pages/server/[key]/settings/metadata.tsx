@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -36,7 +35,6 @@ export default function Page() {
       setKey('')
       setExtra(blankExtra)
       const added = Object.values(body).some((v) => typeof v === 'string' && v && v !== body.language)
-      toast.success(added ? 'Saved. Lithium is fetching the new info now.' : 'Saved.')
     } catch (e) {
       setError((e as Error).message)
     }

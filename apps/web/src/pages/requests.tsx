@@ -75,7 +75,6 @@ export default function Page() {
     if (!key) return
     try {
       await unwrap(api(key).DELETE('/api/v1/requests/{id}', { params: { path: { id: request.id } } }))
-      toast.success(`Request for ${request.title} withdrawn.`)
       void loadMine()
     } catch (e) {
       toast.error((e as Error).message)

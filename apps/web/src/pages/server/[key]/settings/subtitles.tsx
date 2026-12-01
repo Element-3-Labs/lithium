@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -32,7 +31,6 @@ export default function Page() {
       setSettings(await unwrap(api().PUT('/api/v1/settings/subtitles', { body })))
       setKey('')
       setAccount((a) => ({ ...a, password: '' }))
-      toast.success(message)
     } catch (e) {
       setError((e as Error).message)
     }

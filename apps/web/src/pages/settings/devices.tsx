@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
 import { api } from '@/lib/connection'
@@ -21,13 +20,11 @@ export default function Page() {
 
   async function signOut(device: Schemas['Device']) {
     await unwrap(api().DELETE('/api/v1/me/devices/{id}', { params: { path: { id: device.id } } }))
-    toast.success(`${device.name} signed out.`)
     await load()
   }
 
   async function signOutOthers() {
     await unwrap(api().DELETE('/api/v1/me/devices'))
-    toast.success('Every other device is signed out.')
     await load()
   }
 

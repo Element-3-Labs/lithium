@@ -23,7 +23,6 @@ export default function AvatarPicker({ name, seed, url = null, endpoint, onChang
       const client = api() as unknown as RawClient
       await unwrap(client[method](endpoint, file ? { body: file, bodySerializer: (body) => body, headers: { 'Content-Type': file.type } } : {}))
       onChanged?.()
-      toast.success(method === 'PUT' ? 'Photo updated.' : 'Photo removed.')
     } catch (e) {
       toast.error((e as Error).message)
     } finally {

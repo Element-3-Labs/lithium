@@ -30,8 +30,7 @@ function statusOf(settings: Schemas['ServerSettings'] | null) {
 }
 
 async function copy(text: string) {
-  if (await copyText(text)) toast.success('Copied.')
-  else toast('Select the text and press Ctrl+C (or ⌘C) to copy it.')
+  if (!(await copyText(text))) toast('Select the text and press Ctrl+C (or ⌘C) to copy it.')
 }
 
 export default function Page() {
@@ -66,7 +65,6 @@ export default function Page() {
     setRemoteError('')
     try {
       setRemote(await unwrap(api().PUT('/api/v1/settings/remote', { body })))
-      toast.success(message)
     } catch (e) {
       setRemoteError((e as Error).message)
     }
@@ -77,7 +75,6 @@ export default function Page() {
     setError('')
     try {
       apply(await unwrap(api().PUT('/api/v1/settings/server', { body })))
-      toast.success(done)
     } catch (e) {
       setError((e as Error).message)
     } finally {

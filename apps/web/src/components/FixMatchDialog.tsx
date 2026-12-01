@@ -76,7 +76,6 @@ export default function FixMatchDialog({
   async function choose(providerId: string) {
     try {
       const detail = await unwrap(api(server).PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id: item.id } }, body: { provider_id: providerId.trim() } }))
-      toast.success(`Matched to ${detail.title}.`, { description: fixSaved(detail) })
       onMatched(detail)
       onOpenChange(false)
     } catch (e) {

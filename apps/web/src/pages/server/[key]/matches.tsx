@@ -66,7 +66,6 @@ export default function Page() {
   async function confirm(item: Doubtful) {
     try {
       const detail = await unwrap(api().POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id: item.id } } }))
-      toast.success(`${item.title}: marked as right.`, { description: fixSaved(detail) })
       settled(item.id)
     } catch (e) {
       toast.error((e as Error).message)
@@ -76,7 +75,6 @@ export default function Page() {
   async function useAlternative(item: Doubtful, alternative: Schemas['MatchCandidate']) {
     try {
       const detail = await unwrap(api().PUT('/api/v1/items/{id}/metadata/match', { params: { path: { id: item.id } }, body: { provider_id: alternative.provider_id } }))
-      toast.success(`Matched to ${alternative.title}.`, { description: fixSaved(detail) })
       settled(item.id)
     } catch (e) {
       toast.error((e as Error).message)

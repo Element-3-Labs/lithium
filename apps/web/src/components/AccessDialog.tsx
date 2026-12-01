@@ -40,7 +40,6 @@ export default function AccessDialog({ library, open, onOpenChange }: { library:
     setSaving(true)
     try {
       await unwrap(api(library.server).PUT('/api/v1/libraries/{id}/access', { params: { path: { id: library.id } }, body: { user_ids: [...granted] } }))
-      toast.success('Access saved.')
       onOpenChange(false)
     } catch (e) {
       toast.error((e as Error).message)

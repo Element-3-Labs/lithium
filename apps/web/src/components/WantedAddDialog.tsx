@@ -2,7 +2,6 @@ import type { Schemas } from '@lithium/api-client'
 import { providerImage, unwrap } from '@lithium/core'
 import { Disc3, Film, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -89,7 +88,6 @@ export default function WantedAddDialog({
           body: { kind, provider_id: chosen.provider_id, library_id: libraryId, monitor, search: searchNow, quality_profile_id: profileId },
         }),
       )
-      toast.success(searchNow && monitor !== 'none' ? `${entry.title} added. Lithium is looking for it.` : `${entry.title} added.`)
       onAdded?.(entry)
       onOpenChange(false)
     } catch (e) {

@@ -9,7 +9,7 @@ import { useAllServers } from '@/lib/servers'
  * Desktop and Android apps: Lithium apps and servers found on the home network. An app's servers
  * are requested (confirmed on that app with a matching code); a server is added like a typed one.
  */
-export default function NearbyList({ onServer, onAdded }: { onServer: (found: Found) => void; onAdded: () => void }) {
+export default function NearbyList({ onServer, onAdded }: { onServer: (found: Found) => void; onAdded?: () => void }) {
   const known = useAllServers()
   const [apps, setApps] = useState<(Found & { offer: string[] })[]>([])
   const [servers, setServers] = useState<Found[]>([])
@@ -43,7 +43,7 @@ export default function NearbyList({ onServer, onAdded }: { onServer: (found: Fo
     setError('')
     try {
       await addServers(await askFor(app, code))
-      onAdded()
+      onAdded?.()
     } catch (e) {
       setError((e as Error).message)
     } finally {

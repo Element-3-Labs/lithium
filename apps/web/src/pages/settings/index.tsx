@@ -50,7 +50,6 @@ export default function Page() {
     setErrors((e) => ({ ...e, profile: '' }))
     try {
       session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { display_name: profile.display_name, email: isLocal ? profile.email : undefined } })))
-      toast.success('Saved.')
     } catch (e) {
       setErrors((x) => ({ ...x, profile: (e as Error).message }))
     }
@@ -58,7 +57,6 @@ export default function Page() {
 
   async function saveLanguages() {
     session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { ...languages } })))
-    toast.success('Language preferences saved. They apply the next time you play something.')
   }
 
   async function changePassword() {
@@ -66,7 +64,6 @@ export default function Page() {
     try {
       await unwrap(api().PUT('/api/v1/me/password', { body: passwords }))
       setPasswords({ current_password: '', new_password: '' })
-      toast.success('Password changed. Your other devices were signed out.')
     } catch (e) {
       setErrors((x) => ({ ...x, password: (e as ApiError).status === 403 ? 'Your current password isn’t right.' : (e as Error).message }))
     }
@@ -79,7 +76,6 @@ export default function Page() {
       else await unwrap(api().PUT('/api/v1/me/pin', { body: { pin: pin.pin, password: pin.password } }))
       setPin(blankPin)
       await reload()
-      toast.success(remove ? 'PIN removed. You’re no longer on the profile switcher.' : 'PIN saved. You can now switch to your profile on shared screens.')
     } catch (e) {
       setErrors((x) => ({ ...x, pin: (e as ApiError).status === 403 ? 'Your password isn’t right.' : (e as Error).message }))
     }

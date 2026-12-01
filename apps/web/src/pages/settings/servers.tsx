@@ -1,6 +1,5 @@
 import { Plus, Smartphone } from 'lucide-react'
 import { useState } from 'react'
-import { toast } from 'sonner'
 import LinkDeviceDialog from '@/components/LinkDeviceDialog'
 import NearbyList from '@/components/NearbyList'
 import SettingsLayout from '@/components/SettingsLayout'
@@ -33,7 +32,6 @@ export default function Page() {
 
   async function leave(server: ServerEntry) {
     await signOut(server.key)
-    toast.success(`Signed out of ${server.name || 'that server'}.`)
     await refreshLibraries()
   }
 
@@ -42,7 +40,6 @@ export default function Page() {
     if (!server) return
     if (server.user) await signOut(server.key)
     removeServer(server.key)
-    toast.success(`${server.name || 'That server'} removed from this device.`)
     await refreshLibraries()
   }
 
@@ -98,7 +95,6 @@ export default function Page() {
       <div className="mt-8">
         <NearbyList
           onServer={(found) => void navigate(`/connect?address=${encodeURIComponent(found.url)}`)}
-          onAdded={() => toast.success('Servers added.')}
         />
       </div>
 

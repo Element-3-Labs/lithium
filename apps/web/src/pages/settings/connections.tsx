@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import {
   AlertDialog,
@@ -55,7 +54,6 @@ export default function Page() {
     try {
       const added = await unwrap(api().POST('/api/v1/connections', { body: { link: link.trim() } }))
       setLink('')
-      toast.success(`You’re in. ${added.server_name} now shares with you.`)
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -68,7 +66,6 @@ export default function Page() {
     const c = removing
     if (!c) return
     await unwrap(api().DELETE('/api/v1/connections/{id}', { params: { path: { id: c.id } } }))
-    toast.success(`${c.server_name} removed.`)
     await load()
   }
 

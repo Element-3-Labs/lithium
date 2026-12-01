@@ -1,6 +1,5 @@
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import FolderPicker from '@/components/FolderPicker'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import TemplateField from '@/components/TemplateField'
@@ -32,7 +31,6 @@ export default function Page() {
     setError('')
     try {
       await unwrap(api().PUT('/api/v1/settings/downloads', { body: { ...form } }))
-      toast.success('Saved. The torrent client restarted with these settings.')
     } catch (e) {
       setError((e as Error).message)
     }

@@ -103,7 +103,6 @@ export default function Page() {
           )
       setAdding(false)
       if (saved.last_error) toast.warning(`Saved, but it doesn’t answer yet: ${saved.last_error}`)
-      else toast.success(`${saved.name} works.`)
       await load()
     } catch (e) {
       setError((e as Error).message)
@@ -114,7 +113,6 @@ export default function Page() {
   async function forget(field: 'password' | 'cookie') {
     if (!editing) return
     setEditing(await unwrap(api().PATCH('/api/v1/indexers/{id}', { params: { path: { id: editing.id } }, body: { [field]: '' } })))
-    toast.success(field === 'password' ? 'Password removed.' : 'Cookie removed.')
     await load()
   }
 
@@ -122,7 +120,6 @@ export default function Page() {
     try {
       const saved = await unwrap(api().PUT('/api/v1/settings/indexers', { body: { solver_url: solverUrl.trim() || null } }))
       setSolverUrl(saved.solver_url ?? '')
-      toast.success(saved.solver_url ? 'Challenge solver saved.' : 'Challenge solver turned off.')
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -142,7 +139,6 @@ export default function Page() {
 
   async function remove(indexer: Indexer) {
     await unwrap(api().DELETE('/api/v1/indexers/{id}', { params: { path: { id: indexer.id } } }))
-    toast.success(`${indexer.name} removed.`)
     await load()
   }
 
@@ -164,7 +160,6 @@ export default function Page() {
           },
         }),
       )
-      toast.success(added.library_name ? `Downloading. It goes to ${added.library_name} when it finishes.` : 'Added to Downloads.')
     } catch (e) {
       toast.error((e as Error).message)
     }

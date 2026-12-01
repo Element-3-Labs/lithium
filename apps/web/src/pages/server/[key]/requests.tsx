@@ -48,7 +48,6 @@ export default function Page() {
   async function acceptNow(request: TitleRequest) {
     try {
       const done = await unwrap(api().POST('/api/v1/requests/{id}/accept', { params: { path: { id: request.id } }, body: {} }))
-      toast.success(`${done.title} accepted. Lithium is looking for it.`)
       void load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -187,7 +186,6 @@ function AcceptDialog({ request, onClose, onDone }: { request: TitleRequest; onC
           body: { library_id: libraryId, quality_profile_id: profileId, monitor },
         }),
       )
-      toast.success(monitor === 'none' ? `${done.title} accepted.` : `${done.title} accepted. Lithium is looking for it.`)
       onDone()
       onClose()
     } catch (e) {
@@ -274,7 +272,6 @@ function RefuseDialog({ request, onClose, onDone }: { request: TitleRequest; onC
     setError('')
     try {
       await unwrap(api().POST('/api/v1/requests/{id}/refuse', { params: { path: { id: request.id } }, body: { reason: reason.trim() || undefined } }))
-      toast.success(`Request for ${request.title} refused.`)
       onDone()
       onClose()
     } catch (e) {

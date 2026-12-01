@@ -70,7 +70,6 @@ export default function Downloads() {
     try {
       const added = await unwrap(api().POST('/api/v1/downloads', { body: { link: magnet.trim() } }))
       setMagnet('')
-      toast.success('Added. It starts as soon as peers are found.')
       await load()
       setPlacing(added)
     } catch (e) {
@@ -84,7 +83,6 @@ export default function Downloads() {
     if (!download || !chosen) return
     try {
       const updated = await unwrap(api().PUT('/api/v1/downloads/{id}/destination', { params: { path: { id: download.id } }, body: chosen }))
-      toast.success(updated.completed_at ? `Adding to ${updated.library_name}.` : `It goes to ${updated.library_name} when it finishes.`)
       await load()
     } catch (e) {
       toast.error((e as Error).message)
@@ -116,14 +114,12 @@ export default function Downloads() {
 
   async function retryImport(download: Schemas['Download']) {
     await unwrap(api().POST('/api/v1/downloads/{id}/import', { params: { path: { id: download.id } } }))
-    toast.success('Trying again.')
   }
 
   async function remove() {
     const download = removing
     if (!download) return
     await unwrap(api().DELETE('/api/v1/downloads/{id}', { params: { path: { id: download.id }, query: { delete_files: deleteFiles } } }))
-    toast.success(deleteFiles ? 'Removed, with its files.' : 'Removed. Its files are kept.')
     setDeleteFiles(false)
     await load()
   }

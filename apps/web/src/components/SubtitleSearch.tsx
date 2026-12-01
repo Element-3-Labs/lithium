@@ -1,7 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, plural, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -58,7 +57,6 @@ export default function SubtitleSearch({
           body: { provider_file_id: found.provider_file_id, language: found.language, release: found.release, forced: found.forced, hearing_impaired: found.hearing_impaired },
         }),
       )
-      toast.success(`${languageName(found.language) ?? found.language} subtitles added.`)
       onOpenChange(false)
       onAdded?.(found.language)
     } catch (e) {
