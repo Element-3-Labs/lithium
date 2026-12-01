@@ -13,6 +13,7 @@ import MediaPlayer from '@/components/MediaPlayer'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
+import { UpcomingOf } from '@/components/NextAiring'
 import ScoreChips from '@/components/ScoreChips'
 import SourcePicker from '@/components/SourcePicker'
 import { Button } from '@/components/ui/button'
@@ -353,6 +354,7 @@ export default function Page() {
             </p>
           )}
           <ScoreChips scores={item.scores} />
+          {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
           {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
           {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
           <div className="flex flex-wrap gap-3 pt-2">

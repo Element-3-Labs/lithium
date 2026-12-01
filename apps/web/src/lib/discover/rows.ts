@@ -1,7 +1,7 @@
 import { isoDay } from '@lithium/core'
 import type { Found } from './cache'
 import { freshReleases, similarArtists, topArtists, trendingAlbums } from './listenbrainz'
-import { findShow, locale, parseList, tmdb, tmdbKey, toFound, usCertification } from './tmdb'
+import { findShow, locale, type Page, parseList, tmdb, tmdbKey, toFound, usCertification } from './tmdb'
 import { schedule } from './tvmaze'
 
 export type DiscoverKind = 'movie' | 'show' | 'music'
@@ -61,10 +61,21 @@ export function tmdbSpecs(kind: 'movie' | 'tv', genre: number | undefined, maxAg
   return rows
 }
 
-async function tmdbRow(kind: 'movie' | 'tv', path: string, query: Record<string, string>, maxAge: number | null): Promise<Found[]> {
-  const listed = parseList(await tmdb(path, query))
-  return (await Promise.all(listed.map((l) => toFound(kind, l, maxAge)))).filter((f): f is Found => !!f)
+/** One page of a row: its titles, and whether the provider has more pages. */
+export type RowPage = { items: Found[]; more: boolean }
+/** A row and how to load its pages (only TMDB rows have more than one). */
+type Source = { id: string; title: string; forYou: boolean; load: (page: number) => Promise<RowPage> }
+
+/** At most this many pages of a TMDB list on a "Show all" page. */
+const MAX_PAGES = 10
+
+const tmdbRow = (kind: 'movie' | 'tv', path: string, query: Record<string, string>, maxAge: number | null) => async (page: number): Promise<RowPage> => {
+  const found = await tmdb<Page>(path, page > 1 ? { ...query, page: String(page) } : query)
+  const items = (await Promise.all(parseList(found).map((l) => toFound(kind, l, maxAge)))).filter((f): f is Found => !!f)
+  return { items, more: page < Math.min(found?.total_pages ?? 1, MAX_PAGES) }
 }
+/** A row whose provider gives its whole list at once. */
+const whole = (items: () => Promise<Found[]>) => async (page: number): Promise<RowPage> => ({ items: page === 1 ? await items() : [], more: false })
 
 /** TVmaze's schedule of the next days: other episodes, or season premieres. */
 export async function airingRows(today: Date, region: string): Promise<DiscoverRow[]> {
@@ -80,37 +91,55 @@ export async function airingRows(today: Date, region: string): Promise<DiscoverR
   ]
 }
 
-/**
- * The rows of a kind, built from the providers. A row whose provider fails is left out; the others
- * stay. Without Lithium's TMDB key, movies have no rows and shows come from TVmaze.
- */
-export async function discoverRows(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() }: Options): Promise<{ rows: DiscoverRow[]; needsKey: boolean }> {
+/** The rows of a kind and how to load them. Without Lithium's TMDB key, movies have none and shows come from TVmaze. */
+function sources(kind: DiscoverKind, { genre, maxAge, seeds, today = new Date() }: Options): Source[] {
   const { region } = locale()
-  const needsKey = kind !== 'music' && !tmdbKey()
-  const loads: Promise<DiscoverRow[]>[] = []
-  const row = (id: string, title: string, items: Promise<Found[]>, forYou = false) => loads.push(items.then((items) => [{ id, title, items, forYou }]))
+  const out: Source[] = []
+  const add = (id: string, title: string, load: Source['load'], forYou = false) => out.push({ id, title, forYou, load })
   if (kind === 'music') {
-    if (seeds.artist) row('for-you', `Because you listen to ${seeds.artist.name}`, similarArtists(seeds.artist.mbid), true)
-    row('albums', 'Trending albums', trendingAlbums())
-    row('artists', 'Top artists', topArtists())
-    row('fresh', 'Fresh releases', freshReleases())
-  } else if (needsKey) {
+    const artist = seeds.artist
+    if (artist) add('for-you', `Because you listen to ${artist.name}`, whole(() => similarArtists(artist.mbid)), true)
+    add('albums', 'Trending albums', whole(trendingAlbums))
+    add('artists', 'Top artists', whole(topArtists))
+    add('fresh', 'Fresh releases', whole(freshReleases))
+  } else if (!tmdbKey()) {
     // TVmaze has no ratings: nothing for kids profiles.
-    if (kind === 'show' && maxAge === null) loads.push(airingRows(today, region))
+    if (kind === 'show' && maxAge === null) {
+      for (const [n, [id, title]] of [['airing', 'Airing now'], ['premieres', 'Season premieres']].entries())
+        add(id!, title!, whole(async () => (await airingRows(today, region))[n]!.items))
+    }
   } else {
     const tmdbKind = kind === 'movie' ? 'movie' : 'tv'
     if (genre === undefined) {
       for (const m of kind === 'movie' ? seeds.movies.slice(0, 3) : []) {
-        row(`for-you-${m.tmdb}`, `Because you watched ${m.title}`, tmdbRow('movie', `/movie/${m.tmdb}/recommendations`, {}, maxAge), true)
+        add(`for-you-${m.tmdb}`, `Because you watched ${m.title}`, tmdbRow('movie', `/movie/${m.tmdb}/recommendations`, {}, maxAge), true)
       }
       for (const s of kind === 'show' ? seeds.shows.slice(0, 3) : []) {
-        const items = findShow(s.tvdb, s.imdb).then((id) => (id ? tmdbRow('tv', `/tv/${id}/recommendations`, {}, maxAge) : []))
-        row(`for-you-${s.tvdb ?? s.imdb}`, `Because you watched ${s.title}`, items, true)
+        const load = async (page: number) => {
+          const id = await findShow(s.tvdb, s.imdb)
+          return id ? tmdbRow('tv', `/tv/${id}/recommendations`, {}, maxAge)(page) : { items: [], more: false }
+        }
+        add(`for-you-${s.tvdb ?? s.imdb}`, `Because you watched ${s.title}`, load, true)
       }
     }
-    for (const spec of tmdbSpecs(tmdbKind, genre, maxAge, today, region)) row(spec.id, spec.title, tmdbRow(tmdbKind, spec.path, spec.query, maxAge))
+    for (const spec of tmdbSpecs(tmdbKind, genre, maxAge, today, region)) add(spec.id, spec.title, tmdbRow(tmdbKind, spec.path, spec.query, maxAge))
   }
-  const settled = await Promise.allSettled(loads)
-  const rows = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : [])).filter((r) => r.items.length)
+  return out
+}
+
+/**
+ * The rows of a kind, built from the providers. A row whose provider fails is left out; the others
+ * stay. Without Lithium's TMDB key, movies have no rows and shows come from TVmaze.
+ */
+export async function discoverRows(kind: DiscoverKind, options: Options): Promise<{ rows: DiscoverRow[]; needsKey: boolean }> {
+  const needsKey = kind !== 'music' && !tmdbKey()
+  const settled = await Promise.allSettled(sources(kind, options).map(async (s) => ({ id: s.id, title: s.title, forYou: s.forYou, items: (await s.load(1)).items })))
+  const rows = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : [])).filter((r) => r.items.length)
   return { rows, needsKey }
+}
+
+/** One page of a row, for its "Show all" page; `null` when the row doesn't exist. */
+export async function rowPage(kind: DiscoverKind, id: string, page: number, options: Options): Promise<(RowPage & { title: string; forYou: boolean }) | null> {
+  const source = sources(kind, options).find((s) => s.id === id)
+  return source ? { title: source.title, forYou: source.forYou, ...(await source.load(page)) } : null
 }

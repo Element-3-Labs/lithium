@@ -1,6 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { api } from '@/lib/servers'
+import { useEffect, useState } from 'react'
+import { canRequest } from '@/lib/requests'
+import { api, useServers } from '@/lib/servers'
 import { parseRef } from '@/lib/titles'
 import type { Found } from './cache'
 import type { Seeds } from './rows'
@@ -66,4 +68,34 @@ export async function seedsFrom(servers: string[]): Promise<Seeds> {
   // shortcut: servers don't say which artist a person plays most, so music has no "For you" row;
   // an endpoint for the person's top artists would give it its seed.
   return { movies, shows, artist: null }
+}
+
+/**
+ * Whether each title is here on one of the person's servers, and the state of their request for it
+ * on any server that lets them ask: what tiles show.
+ */
+export function useTileStatus(titles: Found[]) {
+  const servers = useServers()
+  const [here, setHere] = useState<Set<string>>(new Set())
+  const [requests, setRequests] = useState<Map<string, Schemas['TitleRequest']>>(new Map())
+  const keys = servers.map((s) => s.key).join(' ')
+  const askable = servers.filter(canRequest).map((s) => s.key).join(' ')
+  const refs = titles.map((t) => t.ref).join(' ')
+  useEffect(() => {
+    let live = true
+    const split = (list: string) => list.split(' ').filter(Boolean)
+    void Promise.all([hereOn(split(keys), titles), Promise.all(split(askable).map(requestsOn))]).then(([inLibraries, asked]) => {
+      if (!live) return
+      setHere(inLibraries)
+      setRequests(new Map(asked.flatMap((m) => [...m])))
+    })
+    return () => {
+      live = false
+    }
+  }, [keys, askable, refs])
+  const status = (t: Found) => {
+    const key = requestKey(t)
+    return { here: here.has(t.ref), request: key ? requests.get(key)?.state : undefined }
+  }
+  return { here, status }
 }

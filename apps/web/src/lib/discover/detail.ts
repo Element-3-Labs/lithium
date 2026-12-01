@@ -26,6 +26,7 @@ export async function titleDetail(reference: string, maxAge: number | null): Pro
       scores: [...found.scores, ...(extras?.scores ?? [])],
       cast: extras?.cast?.length ? extras.cast : found.cast,
       ratings: extras?.ratings ?? [],
+      trailer: extras?.trailer ?? null,
     }
   } else if (ref.provider === 'musicbrainz') {
     detail = await albumOrArtist(ref.id)

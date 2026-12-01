@@ -1,18 +1,20 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatRuntime, providerImage } from '@lithium/core'
-import { Inbox } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
+import { formatDuration, formatRuntime, isoDay, providerImage } from '@lithium/core'
+import { ExternalLink, Inbox, Pause, Play } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import NextAiring, { airDay } from '@/components/NextAiring'
 import RequestCover from '@/components/RequestCover'
 import RequestDialog from '@/components/RequestDialog'
 import ScoreChips from '@/components/ScoreChips'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { Detail, Found } from '@/lib/discover/cache'
+import type { Detail, Found, Season, Track } from '@/lib/discover/cache'
 import { titleDetail } from '@/lib/discover/detail'
 import { hereOn, requestsOn } from '@/lib/discover/servers'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
-import { addsDirectly, canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
+import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -23,19 +25,24 @@ type Asking = { kind: RequestKind; provider_id: string; title: string; year?: nu
 /** A title no server has: its details from the providers, and a Request button for people who may ask. */
 export default function NotHere({ reference }: { reference: string }) {
   const servers = useServers()
-  // Requests go to the first server that lets the person ask.
-  const server = servers.find(canRequest)
+  // Requests go to a server that lets the person ask; they choose when there are several.
+  const askable = servers.filter(canRequest)
+  const server = askable[0]
   const ages = servers.map((s) => s.user?.max_age).filter((a): a is number => a != null)
   const maxAge = ages.length ? Math.min(...ages) : null
   const [detail, setDetail] = useState<Detail | 'needs-key' | 'unreachable' | null | undefined>(undefined)
   const [requests, setRequests] = useState<Map<string, TitleRequest>>(new Map())
   const [here, setHere] = useState<Set<string>>(new Set())
   const [asking, setAsking] = useState<Asking | null>(null)
+  const [trailer, setTrailer] = useState(false)
   useTitle(`${(typeof detail === 'object' && detail?.title) || 'Not here yet'} · Lithium`)
 
+  const askableKeys = askable.map((s) => s.key).join(' ')
+  // A request on any of these servers counts.
   const loadRequests = useCallback(async () => {
-    if (server) setRequests(await requestsOn(server.key))
-  }, [server?.key])
+    const all = await Promise.all(askableKeys.split(' ').filter(Boolean).map(requestsOn))
+    setRequests(new Map(all.flatMap((m) => [...m])))
+  }, [askableKeys])
   useEffect(() => {
     let live = true
     setDetail(undefined)
@@ -81,7 +88,6 @@ export default function NotHere({ reference }: { reference: string }) {
     )
 
   const facts = [detail.year, detail.artist, formatRuntime(detail.runtime), ...detail.genres.slice(0, 3)].filter(Boolean)
-  const direct = addsDirectly(server)
   const stateOf = (kind: string, providerId: string) => {
     const r = requests.get(`${kind} ${providerId}`)
     return r && r.state !== 'refused' ? r : null
@@ -138,15 +144,24 @@ export default function NotHere({ reference }: { reference: string }) {
                     })
                   }
                 >
-                  <Inbox /> {direct ? 'Add' : 'Request'}
+                  <Inbox /> Request to add
                 </Button>
               )
             ) : (
               detail.kind !== 'artist' && <p className="text-muted-foreground">Not on your servers.</p>
             )}
+            {detail.trailer && (
+              <Button size="lg" variant="secondary" onClick={() => setTrailer(true)}>
+                <Play /> Play trailer
+              </Button>
+            )}
           </div>
+          {detail.next && <NextAiring next={detail.next} />}
         </div>
       </header>
+
+      {detail.tracks.length > 0 && <Tracks tracks={detail.tracks} />}
+      {detail.seasons.length > 0 && <Seasons seasons={detail.seasons} />}
 
       {detail.cast.length > 0 && (
         <section aria-labelledby="cast">
@@ -182,7 +197,6 @@ export default function NotHere({ reference }: { reference: string }) {
                   here={here.has(album.ref)}
                   request={stateOf('album', album.providerId)}
                   canAsk={!!server}
-                  direct={direct}
                   onAsk={() => setAsking({ kind: 'album', provider_id: album.providerId, title: album.title, year: Number(album.subtitle) || null, artist: detail.title, poster_url: album.poster })}
                 />
               </li>
@@ -191,13 +205,38 @@ export default function NotHere({ reference }: { reference: string }) {
         </section>
       )}
 
-      {asking && server && <RequestDialog server={server.key} kind={asking.kind} candidate={asking} direct={direct} onClose={() => setAsking(null)} onSent={sent} />}
+      {asking && server && <RequestDialog servers={askable} kind={asking.kind} candidate={asking} onClose={() => setAsking(null)} onSent={sent} />}
+      {trailer && detail.trailer && (
+        <Dialog open onOpenChange={setTrailer}>
+          <DialogContent className="gap-4 p-4 sm:max-w-5xl">
+            <DialogHeader>
+              <DialogTitle>{detail.title}: trailer</DialogTitle>
+              <DialogDescription className="sr-only">The trailer plays from YouTube.</DialogDescription>
+            </DialogHeader>
+            <iframe
+              src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(detail.trailer)}?autoplay=1`}
+              title={`${detail.title} trailer`}
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+              className="aspect-video w-full rounded-md bg-black"
+            />
+            <a
+              href={`https://www.youtube.com/watch?v=${encodeURIComponent(detail.trailer)}`}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-2 self-start text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+            >
+              <ExternalLink className="size-4" /> Watch on YouTube
+            </a>
+          </DialogContent>
+        </Dialog>
+      )}
     </article>
   )
 }
 
 /** One of an artist's albums: open it, and ask for it when it isn't here. */
-function Album({ album, here, request, canAsk, direct, onAsk }: { album: Found; here: boolean; request: TitleRequest | null; canAsk: boolean; direct: boolean; onAsk: () => void }) {
+function Album({ album, here, request, canAsk, onAsk }: { album: Found; here: boolean; request: TitleRequest | null; canAsk: boolean; onAsk: () => void }) {
   const state = here ? 'In your library' : request ? REQUEST_STATE[request.state].label : null
   return (
     <div className="flex items-center gap-4 rounded-lg bg-surface p-3">
@@ -210,11 +249,112 @@ function Album({ album, here, request, canAsk, direct, onAsk }: { album: Found; 
         <span className={cn('text-sm', here ? 'text-success' : 'text-info')}>{state}</span>
       ) : (
         canAsk && (
-          <Button variant="secondary" onClick={onAsk} aria-label={`${direct ? 'Add' : 'Request'} ${album.title}`}>
-            {direct ? 'Add' : 'Request'}
+          <Button variant="secondary" onClick={onAsk} aria-label={`Request to add ${album.title}`}>
+            Request to add
           </Button>
         )
       )}
     </div>
+  )
+}
+
+/** An album's tracks; those with a preview play it, one at a time. */
+function Tracks({ tracks }: { tracks: Track[] }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const [playing, setPlaying] = useState<number | null>(null)
+  const toggle = (track: Track) => {
+    const player = audio.current
+    if (!player || !track.preview) return
+    if (playing === track.n) return player.pause()
+    player.src = track.preview
+    void player.play().catch(() => {})
+  }
+  const current = tracks.find((t) => t.n === playing)
+  return (
+    <section aria-labelledby="tracks">
+      <h2 id="tracks" className="mb-6 text-2xl font-semibold tracking-tight">
+        Tracks
+      </h2>
+      {/* The state follows the element: switching tracks pauses the one before. */}
+      <audio
+        ref={audio}
+        onPlay={(e) => setPlaying(tracks.find((t) => t.preview === e.currentTarget.src)?.n ?? null)}
+        onPause={() => setPlaying(null)}
+      />
+      <p className="sr-only" aria-live="polite">
+        {current ? `Playing a preview of ${current.title}` : ''}
+      </p>
+      <ol className="flex max-w-3xl flex-col">
+        {tracks.map((t) => (
+          <li key={t.n} className="flex items-center gap-4 border-b border-border/50 py-2">
+            {t.preview ? (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={`${playing === t.n ? 'Pause' : 'Play'} a preview of ${t.title}`}
+                aria-pressed={playing === t.n}
+                onClick={() => toggle(t)}
+              >
+                {playing === t.n ? <Pause /> : <Play />}
+              </Button>
+            ) : (
+              <span className="grid size-9 place-items-center text-sm text-muted-foreground tabular-nums">{t.n}</span>
+            )}
+            <span className="min-w-0 flex-1 truncate">{t.title}</span>
+            {t.length && <span className="text-sm text-muted-foreground tabular-nums">{formatDuration(t.length)}</span>}
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
+
+/** A show's seasons, one at a time, with their episodes and air dates. */
+function Seasons({ seasons }: { seasons: Season[] }) {
+  const numbered = seasons.filter((s) => s.number > 0)
+  const list = numbered.length ? numbered : seasons
+  const [chosen, setChosen] = useState(list[0]!.number)
+  const season = list.find((s) => s.number === chosen) ?? list[0]!
+  const today = isoDay(new Date())
+  return (
+    <section aria-labelledby="seasons" className="flex flex-col gap-6">
+      <h2 id="seasons" className="text-2xl font-semibold tracking-tight">
+        Seasons
+      </h2>
+      <nav aria-label="Season" className="flex flex-wrap gap-2">
+        {list.map((s) => (
+          <button
+            key={s.number}
+            type="button"
+            aria-pressed={s.number === season.number}
+            onClick={() => setChosen(s.number)}
+            className={cn(
+              'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground',
+              s.number === season.number && 'bg-surface-raised font-medium text-foreground',
+            )}
+          >
+            Season {s.number}
+          </button>
+        ))}
+      </nav>
+      {season.episodes.length ? (
+        <ol className="flex max-w-3xl flex-col">
+          {season.episodes.map((e) => (
+            <li key={`${e.season}-${e.number}`} className="flex items-baseline gap-4 border-b border-border/50 py-2">
+              <span className="w-8 text-sm text-muted-foreground tabular-nums">{e.number}</span>
+              <span className="min-w-0 flex-1 truncate">{e.title || `Episode ${e.number}`}</span>
+              {e.airdate && (
+                <span className={cn('text-sm tabular-nums', e.airdate > today ? 'text-info' : 'text-muted-foreground')}>
+                  {e.airdate > today ? 'Upcoming · ' : ''}
+                  {airDay(e.airdate)}
+                </span>
+              )}
+            </li>
+          ))}
+        </ol>
+      ) : (
+        <p className="text-muted-foreground">{season.premiere ? `Premieres ${airDay(season.premiere)}.` : 'No episodes announced yet.'}</p>
+      )}
+    </section>
   )
 }

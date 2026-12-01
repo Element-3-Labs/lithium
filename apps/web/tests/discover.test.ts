@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/lib/discover/listenbrainz'
-import { parseAlbum, parseAlbums as mbAlbums } from '../src/lib/discover/musicbrainz'
+import { attachPreviews, pickAlbum } from '../src/lib/discover/itunes'
+import { parseAlbum, parseAlbums as mbAlbums, parseTracks } from '../src/lib/discover/musicbrainz'
 import { tmdbSpecs } from '../src/lib/discover/rows'
-import { ageOf, minAge, parseList, parseMovie, usCertification } from '../src/lib/discover/tmdb'
-import { parseSchedule, parseShow } from '../src/lib/discover/tvmaze'
+import { ageOf, minAge, parseList, parseMovie, trailerOf, usCertification } from '../src/lib/discover/tmdb'
+import { nextAiring, parseSchedule, parseSeasons, parseShow } from '../src/lib/discover/tvmaze'
 
 const noSeeds = { movies: [], shows: [], artist: null }
 const today = new Date('2026-11-30T12:00:00')
@@ -265,7 +266,139 @@ describe('MusicBrainz pacing', () => {
     const found = albumOrArtist('g1')
     await vi.runAllTimersAsync()
     expect((await found)?.title).toBe('Discovery')
-    expect(calls).toBe(2)
+    // The album twice (busy, then found), then its releases for the tracks.
+    expect(calls).toBe(3)
     vi.useRealTimers()
+  })
+})
+
+describe('Trailers', () => {
+  it('takes an official YouTube trailer first', () => {
+    expect(
+      trailerOf({
+        results: [
+          { key: 'teaser', site: 'YouTube', type: 'Teaser', official: true },
+          { key: 'vimeo', site: 'Vimeo', type: 'Trailer', official: true },
+          { key: 'fan', site: 'YouTube', type: 'Trailer', official: false },
+          { key: 'real', site: 'YouTube', type: 'Trailer', official: true },
+        ],
+      }),
+    ).toBe('real')
+    expect(trailerOf({ results: [{ key: 'fan', site: 'YouTube', type: 'Trailer' }] })).toBe('fan')
+    expect(trailerOf(undefined)).toBeNull()
+  })
+})
+
+describe('Album tracks and previews', () => {
+  const track = (n: number, title: string) => ({ n, title, length: null, preview: null })
+  const song = (trackNumber: number, trackName: string, discNumber = 1) => ({ wrapperType: 'track', trackNumber, discNumber, trackName, previewUrl: `https://p/${trackName}` })
+
+  it('numbers the earliest release’s tracks across discs', () => {
+    const tracks = parseTracks([
+      { date: '1997-06-16', media: [{ tracks: [{ title: 'Later' }] }] },
+      { date: '1997-05-21', media: [{ tracks: [{ title: 'Airbag', length: 284400 }] }, { tracks: [{ title: 'Bonus' }] }] },
+    ])
+    expect(tracks).toEqual([
+      { n: 1, title: 'Airbag', length: 284, preview: null },
+      { n: 2, title: 'Bonus', length: null, preview: null },
+    ])
+  })
+
+  it('matches previews by title, else by position when the lists agree', () => {
+    const byTitle = attachPreviews([track(1, 'Airbag'), track(2, 'Paranoid Android'), track(3, 'Unknown')], [song(2, 'Paranoid Android (Remastered)'), song(1, 'Airbag'), { wrapperType: 'collection' }])
+    expect(byTitle.map((t) => t.preview)).toEqual(['https://p/Airbag', 'https://p/Paranoid Android (Remastered)', null])
+    const byPlace = attachPreviews([track(1, 'Eins'), track(2, 'Zwei')], [song(2, 'Two'), song(1, 'One')])
+    expect(byPlace.map((t) => t.preview)).toEqual(['https://p/One', 'https://p/Two'])
+  })
+
+  it('picks the iTunes album of the same name', () => {
+    const albums = [
+      { collectionId: 1, collectionName: 'OK Computer OKNOTOK 1997 2017', artistName: 'Radiohead' },
+      { collectionId: 2, collectionName: 'OK Computer', artistName: 'Radiohead' },
+    ]
+    expect(pickAlbum(albums, 'OK Computer')?.collectionId).toBe(2)
+    expect(pickAlbum(albums, 'Kid A')?.collectionId).toBe(1)
+    expect(pickAlbum([], 'Kid A')).toBeNull()
+  })
+})
+
+describe('Show seasons and next airing', () => {
+  const ep = (season: number, number: number | null, airdate: string) => ({ season, number, name: `E${number}`, airdate })
+  const show = (extra: object) => ({ id: 1, name: 'Show', status: 'Running', ...extra })
+
+  it('lists seasons with their numbered episodes', () => {
+    const seasons = parseSeasons(
+      show({ _embedded: { seasons: [{ number: 1, premiereDate: '2020-01-01' }, { number: 2, premiereDate: null }], episodes: [ep(1, 1, '2020-01-01'), ep(1, null, '2020-02-01')] } }),
+    )
+    expect(seasons).toEqual([
+      { number: 1, premiere: '2020-01-01', episodes: [{ season: 1, number: 1, title: 'E1', airdate: '2020-01-01' }] },
+      { number: 2, premiere: null, episodes: [] },
+    ])
+  })
+
+  it('says what airs next', () => {
+    const seasons = [
+      { number: 3, premiereDate: '2026-11-01' },
+      { number: 4, premiereDate: '2027-03-03' },
+    ]
+    // The next episode, and a later season with a date.
+    expect(nextAiring(show({ _embedded: { seasons, nextepisode: ep(3, 4, '2026-12-10') } }), '2026-11-30')).toEqual({
+      episode: { season: 3, number: 4, title: 'E4', airdate: '2026-12-10' },
+      season: { number: 4, premiere: '2027-03-03' },
+    })
+    // A season announced without a date; its first episode isn't repeated as a season.
+    expect(nextAiring(show({ _embedded: { seasons: [{ number: 3, premiereDate: '2026-11-01' }, { number: 4 }] } }), '2026-11-30')).toEqual({ episode: null, season: { number: 4, premiere: null } })
+    expect(nextAiring(show({ _embedded: { seasons: [{ number: 4, premiereDate: '2027-03-03' }], nextepisode: ep(4, 1, '2027-03-03') } }), '2026-11-30')?.season).toBeNull()
+    // Ended, or nothing known.
+    expect(nextAiring(show({ status: 'Ended', _embedded: { seasons: [{ number: 9 }] } }), '2026-11-30')).toBeNull()
+    expect(nextAiring(show({ _embedded: { seasons: [{ number: 1, premiereDate: '2020-01-01' }] } }), '2026-11-30')).toBeNull()
+  })
+})
+
+describe('Discover search', () => {
+  it('searches TMDB and keeps a kid’s age', async () => {
+    const asked = serve({
+      '/search/movie': { results: [movie(603, 'The Matrix'), movie(10, 'Toy Story')] },
+      '/movie/603/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] },
+      '/movie/10/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'G' }] }] },
+    })
+    vi.resetModules()
+    const { searchTitles } = await import('../src/lib/discover/search')
+    expect((await searchTitles('movie', 'matrix', null)).map((t) => t.ref)).toEqual(['tmdb-603', 'tmdb-10'])
+    expect((await searchTitles('movie', 'matrix', 10)).map((t) => t.ref)).toEqual(['tmdb-10'])
+    expect(asked[0]).toContain('query=matrix')
+  })
+
+  it('takes shows from TVmaze without a key, and albums and artists from MusicBrainz', async () => {
+    vi.stubEnv('VITE_TMDB_KEY', '')
+    serve({
+      'tvmaze.com/search/shows': [{ show: { id: 169, name: 'Breaking Bad', premiered: '2008-01-20' } }],
+      '/release-group?query': { 'release-groups': [{ id: 'g1', title: 'OK Computer', 'first-release-date': '1997', 'artist-credit': [{ name: 'Radiohead' }] }] },
+      '/artist?query': { artists: [{ id: 'a1', name: 'Radiohead' }] },
+    })
+    vi.resetModules()
+    const { searchTitles } = await import('../src/lib/discover/search')
+    expect((await searchTitles('show', 'breaking', null)).map((t) => [t.ref, t.subtitle])).toEqual([['tvmaze-169', '2008']])
+    expect(await searchTitles('show', 'breaking', 10)).toEqual([])
+    vi.useFakeTimers()
+    const music = searchTitles('music', 'ok computer', null)
+    await vi.runAllTimersAsync()
+    expect((await music).map((t) => [t.kind, t.title, t.subtitle])).toEqual([
+      ['album', 'OK Computer', 'Radiohead'],
+      ['artist', 'Radiohead', null],
+    ])
+    vi.useRealTimers()
+  })
+})
+
+describe('Row pages', () => {
+  it('loads a TMDB row’s next page and says when there are more', async () => {
+    const asked = serve({ '/trending/movie/week': { results: [movie(604, 'The Matrix Reloaded')], total_pages: 3 } })
+    const { rowPage } = await rows()
+    const page = await rowPage('movie', 'trending', 2, { maxAge: null, seeds: noSeeds, today })
+    expect(page).toMatchObject({ title: 'Trending this week', more: true, items: [{ ref: 'tmdb-604' }] })
+    expect(asked[0]).toContain('page=2')
+    expect((await rowPage('movie', 'trending', 3, { maxAge: null, seeds: noSeeds, today }))?.more).toBe(false)
+    expect(await rowPage('movie', 'nope', 1, { maxAge: null, seeds: noSeeds, today })).toBeNull()
   })
 })

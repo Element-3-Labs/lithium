@@ -1,4 +1,4 @@
-import { cached, type CastMember, type Detail, type Found, getJson, yearOf } from './cache'
+import { cached, type CastMember, type Detail, type Found, getJson, none, yearOf } from './cache'
 
 const API = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/original'
@@ -35,11 +35,14 @@ type Entry = {
   vote_count?: number
 }
 
+/** A TMDB list page. */
+export type Page = { results?: Entry[]; total_pages?: number }
+
 /** One TMDB list entry; `kind` is TMDB's (`movie` or `tv`). */
 export type Listed = { id: number; title: string; year: number | null; poster: string | null; rating: number | null }
 
 /** The entries of a TMDB list page (trending, popular, discover, recommendations…). */
-export function parseList(page: { results?: Entry[] } | null): Listed[] {
+export function parseList(page: Page | null): Listed[] {
   return (page?.results ?? []).flatMap((e) => {
     const title = (e.title ?? e.name ?? '').trim()
     if (!title) return []
@@ -156,6 +159,15 @@ type Movie = {
   vote_count?: number
   credits?: Credits
   release_dates?: Releases
+  videos?: Videos
+}
+
+type Videos = { results?: { key: string; site: string; type: string; official?: boolean }[] }
+
+/** The YouTube key of a title's trailer: an official one first. */
+export function trailerOf(videos: Videos | null | undefined): string | null {
+  const trailers = (videos?.results ?? []).filter((v) => v.site === 'YouTube' && v.type === 'Trailer')
+  return (trailers.find((v) => v.official) ?? trailers[0])?.key ?? null
 }
 
 /** A movie's details; `null` when TMDB doesn't know it. */
@@ -176,10 +188,12 @@ export function parseMovie(m: Movie | null): Detail | null {
     request: { kind: 'movie', providerId: String(m.id) },
     ratings: movieRatings(m.release_dates),
     albums: [],
+    ...none,
+    trailer: trailerOf(m.videos),
   }
 }
 
-export const movie = async (id: string) => parseMovie(await tmdb<Movie>(`/movie/${id}`, { append_to_response: 'credits,release_dates' }))
+export const movie = async (id: string) => parseMovie(await tmdb<Movie>(`/movie/${id}`, { append_to_response: 'credits,release_dates,videos' }))
 
 type Tv = {
   backdrop_path?: string | null
@@ -187,17 +201,19 @@ type Tv = {
   vote_count?: number
   aggregate_credits?: Credits
   content_ratings?: ContentRatings
+  videos?: Videos
 }
 
 /** What TMDB adds to a show from TVmaze: backdrop, score, cast and ratings. */
 export async function showExtras(tvdb?: string | null, imdb?: string | null): Promise<Partial<Detail> | null> {
   const id = await findShow(tvdb, imdb)
-  const tv = id ? await tmdb<Tv>(`/tv/${id}`, { append_to_response: 'aggregate_credits,content_ratings' }) : null
+  const tv = id ? await tmdb<Tv>(`/tv/${id}`, { append_to_response: 'aggregate_credits,content_ratings,videos' }) : null
   if (!tv) return null
   return {
     backdrop: image(tv.backdrop_path),
     scores: tv.vote_count ? [{ source: 'tmdb', value: Math.round((tv.vote_average ?? 0) * 10) / 10, max: 10, votes: tv.vote_count }] : [],
     cast: castOf(tv.aggregate_credits),
     ratings: tvRatings(tv.content_ratings),
+    trailer: trailerOf(tv.videos),
   }
 }

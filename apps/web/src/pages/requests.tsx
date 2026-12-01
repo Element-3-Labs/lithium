@@ -213,10 +213,9 @@ export default function Page() {
 
       {chosen && (
         <RequestDialog
-          server={key!}
+          servers={[server]}
           kind={kind}
           candidate={chosen}
-          direct={addsDirectly(server)}
           onClose={() => setChosen(null)}
           onSent={() => {
             setChosen(null)

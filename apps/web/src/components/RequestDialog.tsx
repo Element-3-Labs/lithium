@@ -6,27 +6,28 @@ import RequestCover from '@/components/RequestCover'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
-import type { RequestKind } from '@/lib/requests'
-import { api } from '@/lib/servers'
+import { addsDirectly, type RequestKind } from '@/lib/requests'
+import { api, type ServerEntry } from '@/lib/servers'
 
 type Candidate = Schemas['RequestCandidate']
 
-/** Confirms the title and takes an optional message for the admins. */
+/** Confirms the title, the server to ask when several let the person ask, and an optional message for the admins. */
 export default function RequestDialog({
-  server,
+  servers,
   kind,
   candidate,
-  direct,
   onClose,
   onSent,
 }: {
-  server: string
+  /** The servers that let the person ask (`canRequest`); the first is chosen. */
+  servers: ServerEntry[]
   kind: RequestKind
   candidate: Pick<Candidate, 'provider_id' | 'title' | 'year' | 'artist' | 'overview' | 'poster_url'>
-  direct: boolean
   onClose: () => void
-  onSent: (request: Schemas['TitleRequest']) => void
+  onSent: (request: Schemas['TitleRequest'], server: string) => void
 }) {
+  const [server, setServer] = useState(servers[0]!.key)
+  const direct = addsDirectly(servers.find((s) => s.key === server))
   const [message, setMessage] = useState('')
   const [sending, setSending] = useState(false)
   const [error, setError] = useState('')
@@ -41,7 +42,7 @@ export default function RequestDialog({
       toast.success(
         request.state === 'pending' ? `${request.title} requested. You’ll see the answer here.` : `${request.title} added. Lithium is looking for it.`,
       )
-      onSent(request)
+      onSent(request, server)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -53,7 +54,7 @@ export default function RequestDialog({
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="p-8 sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle className="text-xl">{direct ? 'Add' : 'Request'} {candidate.title}</DialogTitle>
+          <DialogTitle className="text-xl">Request to add {candidate.title}</DialogTitle>
           <DialogDescription>{direct ? 'It goes on the wanted list and downloads when found.' : 'An admin of the server sees your request and answers it.'}</DialogDescription>
         </DialogHeader>
         <div className="flex items-start gap-5">
@@ -68,12 +69,30 @@ export default function RequestDialog({
         </div>
         <form
           id="request-form"
-          className="flex flex-col gap-2"
+          className="flex flex-col gap-5"
           onSubmit={(e) => {
             e.preventDefault()
             void send()
           }}
         >
+          {servers.length > 1 && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="request-server">Send to</Label>
+              <select
+                id="request-server"
+                value={server}
+                onChange={(e) => setServer(e.target.value)}
+                className="h-11 rounded-md border bg-transparent px-3 text-base md:text-sm"
+              >
+                {servers.map((s) => (
+                  <option key={s.key} value={s.key}>
+                    {s.name || 'Unnamed server'}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+          <div className="flex flex-col gap-2">
           <Label htmlFor="request-message">
             Message <span className="font-normal text-muted-foreground">(optional)</span>
           </Label>
@@ -86,6 +105,7 @@ export default function RequestDialog({
             placeholder={direct ? 'A note for the record' : 'Why you’d like it, which version…'}
             className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
           />
+          </div>
         </form>
         {error && (
           <p className="text-sm text-danger" role="alert">

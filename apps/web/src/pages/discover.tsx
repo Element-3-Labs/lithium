@@ -1,15 +1,18 @@
-import type { Schemas } from '@lithium/api-client'
+import { Search, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
 import DiscoverTile from '@/components/DiscoverTile'
 import Row from '@/components/Row'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTitle } from '@/lib/head'
 import type { Found } from '@/lib/discover/cache'
 import { type DiscoverKind, type DiscoverRow, discoverRows } from '@/lib/discover/rows'
-import { hereOn, requestKey, requestsOn, seedsFrom } from '@/lib/discover/servers'
+import { searchTitles } from '@/lib/discover/search'
+import { seedsFrom, useTileStatus } from '@/lib/discover/servers'
 import { genres as tmdbGenres, tmdbKey } from '@/lib/discover/tmdb'
-import { canRequest } from '@/lib/requests'
+import { Link } from '@/lib/nav'
 import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -24,8 +27,9 @@ const KINDS: { value: Kind; label: string }[] = [
 const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
 const pillOn = 'bg-surface-raised font-medium text-foreground'
 const link = 'text-sm text-muted-foreground hover:text-foreground'
+const PLACEHOLDER: Record<Kind, string> = { movie: 'Search movies', show: 'Search shows', music: 'Search albums and artists' }
 
-/** Trending, best rated, new and recommended movies, shows and music, from the providers. */
+/** Trending, best rated, new and recommended movies, shows and music, from the providers; or a search of them. */
 export default function Page() {
   useTitle('Discover · Lithium')
   const servers = useServers()
@@ -33,33 +37,41 @@ export default function Page() {
   const [params, setParams] = useSearchParams()
   const kind = (KINDS.find((k) => k.value === params.get('kind'))?.value ?? 'movie') as Kind
   const genre = kind !== 'music' && params.get('genre') ? Number(params.get('genre')) : undefined
+  const query = params.get('q')?.trim() ?? ''
+  const [typed, setTyped] = useState(query)
   const [result, setResult] = useState<{ rows: DiscoverRow[]; needsKey: boolean } | undefined>(undefined)
-  const [here, setHere] = useState<Set<string>>(new Set())
-  const [requests, setRequests] = useState<Map<string, Schemas['TitleRequest']>>(new Map())
+  const [found, setFound] = useState<Found[] | undefined>(undefined)
   const [genres, setGenres] = useState<Genre[]>([])
-  const [expanded, setExpanded] = useState<Set<string>>(new Set())
-  // A kids profile anywhere limits Discover to its age.
-  const ages = servers.map((s) => s.user?.max_age).filter((a): a is number => a != null)
-  const maxAge = ages.length ? Math.min(...ages) : null
+  const maxAge = useMaxAge()
+
+  useEffect(() => {
+    if (query) return
+    let live = true
+    setResult(undefined)
+    void (async () => {
+      const seeds = await seedsFrom(keys.split(' ').filter(Boolean))
+      const rows = await discoverRows(kind, { genre, maxAge, seeds })
+      if (live) setResult(rows)
+    })()
+    return () => {
+      live = false
+    }
+  }, [keys, kind, genre, maxAge, query])
+
+  useEffect(() => {
+    if (!query) return setFound(undefined)
+    let live = true
+    setFound(undefined)
+    searchTitles(kind, query, maxAge)
+      .catch((): Found[] => [])
+      .then((titles) => live && setFound(titles))
+    return () => {
+      live = false
+    }
+  }, [kind, query, maxAge])
 
   useEffect(() => {
     let live = true
-    const list = keys.split(' ').filter(Boolean)
-    setResult(undefined)
-    setExpanded(new Set())
-    setHere(new Set())
-    void (async () => {
-      const seeds = await seedsFrom(list)
-      const found = await discoverRows(kind, { genre, maxAge, seeds })
-      if (!live) return
-      setResult(found)
-      const titles = found.rows.flatMap((r) => r.items)
-      const asker = servers.find(canRequest)?.key
-      const [inLibraries, asked] = await Promise.all([hereOn(list, titles), asker ? requestsOn(asker) : new Map<string, Schemas['TitleRequest']>()])
-      if (!live) return
-      setHere(inLibraries)
-      setRequests(asked)
-    })()
     if (kind !== 'music' && tmdbKey()) {
       tmdbGenres(kind === 'movie' ? 'movie' : 'tv')
         .then((g) => live && setGenres(g))
@@ -68,27 +80,29 @@ export default function Page() {
     return () => {
       live = false
     }
-  }, [keys, kind, genre, maxAge])
+  }, [kind])
 
-  const choose = (next: { kind?: Kind; genre?: number }) => {
-    const query = new URLSearchParams({ kind: next.kind ?? kind })
-    if (next.genre !== undefined) query.set('genre', String(next.genre))
-    setParams(query, { replace: true })
+  // Typing searches once the person pauses.
+  useEffect(() => {
+    if (typed.trim() === query) return
+    const timer = setTimeout(() => choose({ q: typed.trim() }), 400)
+    return () => clearTimeout(timer)
+  }, [typed])
+
+  function choose(next: { kind?: Kind; genre?: number; q?: string }) {
+    const search = new URLSearchParams({ kind: next.kind ?? kind })
+    if (next.genre !== undefined) search.set('genre', String(next.genre))
+    const q = next.q ?? query
+    if (q) search.set('q', q)
+    setParams(search, { replace: true })
   }
-  const toggle = (id: string) =>
-    setExpanded((current) => {
-      const next = new Set(current)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
+
+  const titles = query ? (found ?? []) : (result?.rows ?? []).flatMap((r) => r.items)
+  const { here, status } = useTileStatus(titles)
   // "For you" leaves out what's here.
   const rows = (result?.rows ?? []).map((r) => (r.forYou ? { ...r, items: r.items.filter((t) => !here.has(t.ref)) } : r)).filter((r) => r.items.length)
   const needsKey = !!result?.needsKey
-  const status = (t: Found) => {
-    const key = requestKey(t)
-    return { here: here.has(t.ref), request: key ? requests.get(key)?.state : undefined }
-  }
+  const rowLink = (row: string) => `/discover/${row}?${new URLSearchParams({ kind, ...(genre !== undefined ? { genre: String(genre) } : {}) })}`
 
   return (
     <div className="flex flex-col gap-10">
@@ -97,14 +111,40 @@ export default function Page() {
           <h1 className="text-3xl font-semibold tracking-tight">Discover</h1>
           <p className="max-w-2xl text-muted-foreground">What’s popular, best rated and new. Open a title to watch it, or to ask for it when it isn’t here.</p>
         </div>
-        <nav aria-label="Kind" className="flex flex-wrap gap-2">
-          {KINDS.map((k) => (
-            <button key={k.value} type="button" className={cn(pill, k.value === kind && pillOn)} aria-pressed={k.value === kind} onClick={() => choose({ kind: k.value })}>
-              {k.label}
-            </button>
-          ))}
-        </nav>
-        {genres.length > 0 && (
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+          <nav aria-label="Kind" className="flex flex-wrap gap-2">
+            {KINDS.map((k) => (
+              <button key={k.value} type="button" className={cn(pill, k.value === kind && pillOn)} aria-pressed={k.value === kind} onClick={() => choose({ kind: k.value })}>
+                {k.label}
+              </button>
+            ))}
+          </nav>
+          <form
+            role="search"
+            className="relative w-full max-w-md"
+            onSubmit={(e) => {
+              e.preventDefault()
+              choose({ q: typed.trim() })
+            }}
+          >
+            <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+            <Input type="search" value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={PLACEHOLDER[kind]} placeholder={PLACEHOLDER[kind]} className="h-11 pr-11 pl-9 [&::-webkit-search-cancel-button]:hidden" />
+            {typed && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                className="absolute top-1/2 right-2 grid size-8 -translate-y-1/2 place-items-center rounded-full text-muted-foreground hover:text-foreground"
+                onClick={() => {
+                  setTyped('')
+                  choose({ q: '' })
+                }}
+              >
+                <X className="size-4" />
+              </button>
+            )}
+          </form>
+        </div>
+        {!query && genres.length > 0 && (
           <nav aria-label="Genre" className="flex flex-wrap gap-2">
             <button type="button" className={cn(pill, genre === undefined && pillOn)} aria-pressed={genre === undefined} onClick={() => choose({})}>
               All genres
@@ -118,52 +158,62 @@ export default function Page() {
         )}
       </header>
 
-      <div aria-live="polite" aria-busy={result === undefined} className="flex flex-col gap-12">
-        {result === undefined ? (
-          [1, 2, 3].map((n) => (
-            <div key={n} className="flex flex-col gap-4">
-              <Skeleton className="h-7 w-48" />
-              <div className="flex gap-6 overflow-hidden">
-                {[1, 2, 3, 4, 5, 6].map((m) => (
-                  <Skeleton key={m} className="aspect-[2/3] w-40 flex-none rounded-lg" />
-                ))}
+      {query ? (
+        <section aria-labelledby="results" aria-live="polite" aria-busy={found === undefined} className="flex flex-col gap-6">
+          <h2 id="results" className="text-xl font-semibold">
+            Results for “{query}”
+          </h2>
+          {found === undefined ? (
+            <Tiles />
+          ) : found.length ? (
+            <TileGrid titles={found} status={status} />
+          ) : (
+            <p className="text-muted-foreground">
+              {kind === 'movie' && !tmdbKey() ? 'Searching movies needs a TMDB key in this app.' : 'Nothing found. Try the original title, or fewer words.'}
+            </p>
+          )}
+        </section>
+      ) : (
+        <div aria-live="polite" aria-busy={result === undefined} className="flex flex-col gap-12">
+          {result === undefined ? (
+            [1, 2, 3].map((n) => (
+              <div key={n} className="flex flex-col gap-4">
+                <Skeleton className="h-7 w-48" />
+                <Tiles row />
               </div>
-            </div>
-          ))
-        ) : (
-          <>
-            {needsKey && (
-              <div className="max-w-2xl rounded-xl bg-surface p-6">
-                <p className="font-medium">{kind === 'movie' ? 'Movies need a TMDB key in this app.' : 'More shows need a TMDB key in this app.'}</p>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  This build of Lithium was made without one{kind === 'show' ? ', so shows come from TVmaze’s schedule' : ''}.
-                </p>
-              </div>
-            )}
-            {rows.map((row) => (
-              <Row
-                key={row.id}
-                id={`row-${row.id}`}
-                title={row.title}
-                expanded={expanded.has(row.id)}
-                tiles={row.items.map((t) => (
-                  <DiscoverTile key={t.ref} title={t} {...status(t)} />
-                ))}
-                more={
-                  row.items.length > 6 && (
-                    <button type="button" className={link} onClick={() => toggle(row.id)}>
-                      {expanded.has(row.id) ? 'Show less' : 'Show all'}
-                    </button>
-                  )
-                }
-              />
-            ))}
-            {!rows.length && !(needsKey && kind === 'movie') && (
-              <p className="text-muted-foreground">Nothing to show right now. The providers may be out of reach; try again later.</p>
-            )}
-          </>
-        )}
-      </div>
+            ))
+          ) : (
+            <>
+              {needsKey && (
+                <div className="max-w-2xl rounded-xl bg-surface p-6">
+                  <p className="font-medium">{kind === 'movie' ? 'Movies need a TMDB key in this app.' : 'More shows need a TMDB key in this app.'}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    This build of Lithium was made without one{kind === 'show' ? ', so shows come from TVmaze’s schedule' : ''}.
+                  </p>
+                </div>
+              )}
+              {rows.map((row) => (
+                <Row
+                  key={row.id}
+                  id={`row-${row.id}`}
+                  title={row.title}
+                  tiles={row.items.map((t) => (
+                    <DiscoverTile key={t.ref} title={t} {...status(t)} />
+                  ))}
+                  more={
+                    <Link to={rowLink(row.id)} className={link} aria-label={`Show all: ${row.title}`}>
+                      Show all
+                    </Link>
+                  }
+                />
+              ))}
+              {!rows.length && !(needsKey && kind === 'movie') && (
+                <p className="text-muted-foreground">Nothing to show right now. The providers may be out of reach; try again later.</p>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }

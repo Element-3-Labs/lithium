@@ -2,6 +2,7 @@ import { Menu } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
+import BackButton from '@/components/BackButton'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -40,7 +41,10 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
-      <main className="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12">{children}</main>
+      <main className="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12">
+        <BackButton />
+        {children}
+      </main>
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
     </div>

@@ -1,8 +1,10 @@
 // Discover: Rita browses movie, show and music rows, opens titles no server has, requests them, and
-// finds them under Requests; a title that is here opens its normal page.
+// finds them under Requests; a title that is here opens its normal page. She plays an album's track
+// preview, searches, opens a row's "Show all" page and comes back with Back; a show lists its seasons.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/discover.mjs
 // The web build has a TMDB key (VITE_TMDB_KEY). The server has an `alex` owner, a `rita` user and a
-// Music library with Daft Punk's Discovery. TMDB, TVmaze, ListenBrainz and MusicBrainz are live.
+// Music library with Daft Punk's Discovery, and TV shows (Severance, Breaking Bad, The Bear).
+// TMDB, TVmaze, ListenBrainz, MusicBrainz and iTunes are live.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
@@ -45,7 +47,8 @@ async function run(name) {
    * The server looks the title up itself: without its own TMDB key it refuses movies, and says so.
    */
   async function requestFrom(row, label, refused) {
-    const tile = row.getByRole('link').filter({ hasNotText: /In your library|Requested/ }).first()
+    // Tiles (not the "Show all" link) that aren't here or asked for.
+    const tile = row.getByRole('link').filter({ has: rita.locator('p') }).filter({ hasNotText: /In your library|Requested/ }).first()
     const title = (await tile.locator('p').first().textContent()).trim()
     await tile.focus()
     await rita.keyboard.press('Enter')
@@ -59,7 +62,11 @@ async function run(name) {
     await rita.getByRole('heading', { level: 1, name: title }).waitFor()
     await covers(rita)
     await rita.screenshot({ path: `${out}/discover-${name}-${label}-not-here.png` })
-    await rita.getByRole('button', { name: 'Request', exact: true }).click()
+    if (label === 'show') {
+      await rita.getByRole('heading', { name: 'Seasons' }).waitFor()
+      await rita.screenshot({ path: `${out}/discover-${name}-show-seasons.png`, fullPage: true })
+    }
+    await rita.getByRole('button', { name: 'Request to add', exact: true }).click()
     const dialog = rita.getByRole('dialog')
     await dialog.getByRole('button', { name: 'Send request' }).click()
     if (refused) {
@@ -102,6 +109,36 @@ async function run(name) {
   step('she requests an album')
   const album = await requestFrom(albums, 'album')
 
+  step('the album lists its tracks, and a preview plays')
+  await rita.getByRole('heading', { name: 'Tracks' }).waitFor({ timeout: 30000 })
+  const play = rita.getByRole('button', { name: /^Play a preview of / }).first()
+  await play.waitFor({ timeout: 30000 })
+  await play.click()
+  await rita.waitForFunction(() => {
+    const audio = document.querySelector('audio')
+    return !!audio?.src && !audio.paused
+  }, null, { timeout: 20000 })
+  await rita.getByRole('button', { name: /^Pause a preview of / }).click()
+  await rita.screenshot({ path: `${out}/discover-${name}-album-tracks.png` })
+
+  step('Show all opens the row’s page, and Back returns')
+  await rita.goto(`${base}/discover?kind=music`)
+  await albums.getByRole('link', { name: 'Show all: Trending albums' }).click()
+  await rita.waitForURL(/\/discover\/albums\?kind=music/)
+  await rita.getByRole('heading', { level: 1, name: 'Trending albums' }).waitFor()
+  await rita.getByRole('main').getByRole('listitem').first().waitFor({ timeout: 30000 })
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-row-page.png` })
+  await rita.getByRole('button', { name: 'Back' }).click()
+  await albums.waitFor({ timeout: 30000 })
+
+  step('she searches music')
+  await rita.getByRole('searchbox', { name: 'Search albums and artists' }).fill('OK Computer')
+  await rita.getByRole('heading', { name: '“OK Computer”', exact: false }).waitFor()
+  await rita.getByRole('main').getByRole('link', { name: /OK Computer/ }).first().waitFor({ timeout: 30000 })
+  await covers(rita)
+  await rita.screenshot({ path: `${out}/discover-${name}-search.png` })
+
   step('all three are under Requests')
   await nav.getByRole('link', { name: 'Requests' }).click()
   await rita.getByRole('heading', { name: 'What you asked for' }).waitFor()
@@ -123,6 +160,20 @@ async function run(name) {
   await admin.getByRole('heading', { level: 1, name: 'Discovery' }).waitFor()
   await admin.getByRole('heading', { name: 'Tracks' }).waitFor()
   if (await admin.getByText('Not in your libraries yet').count()) throw new Error('a title that is here shows the not-here view')
+
+  step('a library show says what airs next, when TVmaze knows')
+  const shows = sql(`SELECT json_extract(external_ids, '$.thetvdb') FROM items WHERE kind = 'show' AND json_extract(external_ids, '$.thetvdb') IS NOT NULL`).split('\n').filter(Boolean)
+  let airing = 0
+  for (const tvdb of shows) {
+    await admin.goto(`${base}/title/thetvdb-${tvdb}`)
+    await admin.getByRole('heading', { level: 1 }).waitFor()
+    const line = admin.getByText(/Next episode:|premieres|announced/).first()
+    if (await line.waitFor({ timeout: 8000 }).then(() => true, () => false)) {
+      airing++
+      await admin.screenshot({ path: `${out}/discover-${name}-library-next-${tvdb}.png` })
+    }
+  }
+  console.log(`  ${airing} of ${shows.length} library shows have something airing next`)
 
   step('phone width')
   await rita.setViewportSize({ width: 390, height: 844 })

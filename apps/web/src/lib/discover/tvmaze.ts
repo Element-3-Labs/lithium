@@ -1,4 +1,5 @@
-import { cached, type Detail, type Found, getJson, yearOf } from './cache'
+import { isoDay } from '@lithium/core'
+import { cached, type Detail, type Episode as Aired, type Found, getJson, type NextAiring, none, type Season, yearOf } from './cache'
 
 const API = 'https://api.tvmaze.com'
 const tvmaze = <T>(path: string) => cached(`tvmaze ${path}`, () => getJson<T>(`${API}${path}`))
@@ -15,10 +16,42 @@ type Show = {
   weight?: number
   rating?: { average?: number | null }
   averageRuntime?: number | null
+  status?: string
   externals?: { thetvdb?: number | null; imdb?: string | null }
-  _embedded?: { cast?: { person: { name: string; image?: { original?: string | null } | null }; character?: { name: string } | null }[] }
+  _embedded?: {
+    cast?: { person: { name: string; image?: { original?: string | null } | null }; character?: { name: string } | null }[]
+    seasons?: { number: number; premiereDate?: string | null }[]
+    episodes?: Episode[]
+    nextepisode?: Episode | null
+  }
 }
-type Episode = { season: number; number: number | null; show?: Show; _embedded?: { show: Show } }
+type Episode = { season: number; number: number | null; name?: string; airdate?: string | null; show?: Show; _embedded?: { show: Show } }
+
+const aired = (e: Episode): Aired => ({ season: e.season, number: e.number, title: e.name ?? '', airdate: e.airdate || null })
+
+/** A show's seasons with their episodes (specials, without a number, left out). */
+export function parseSeasons(s: Show): Season[] {
+  const episodes = (s._embedded?.episodes ?? []).filter((e) => e.number != null).map(aired)
+  return (s._embedded?.seasons ?? []).map((season) => ({
+    number: season.number,
+    premiere: season.premiereDate || null,
+    episodes: episodes.filter((e) => e.season === season.number),
+  }))
+}
+
+/**
+ * What airs next: the next episode, and the next season when it's another one than that episode's
+ * (a season with a later premiere, or announced without a date). `null` for an ended show or
+ * when nothing is known.
+ */
+export function nextAiring(s: Show, today: string): NextAiring | null {
+  if (s.status === 'Ended') return null
+  const next = s._embedded?.nextepisode
+  const episode = next ? aired(next) : null
+  const coming = (s._embedded?.seasons ?? []).find((x) => x.number > 0 && (!x.premiereDate || x.premiereDate > today) && x.number !== episode?.season)
+  const season = coming ? { number: coming.number, premiere: coming.premiereDate || null } : null
+  return episode || season ? { episode, season } : null
+}
 
 /** A show airing, and whether this is a season's first episode. */
 export type Airing = { show: Found; premiere: boolean; weight: number }
@@ -84,9 +117,36 @@ export function parseShow(s: Show | null): (Detail & { tvdb: string | null; imdb
     request: { kind: 'show', providerId: String(s.id) },
     ratings: [],
     albums: [],
+    ...none,
+    seasons: parseSeasons(s),
+    next: nextAiring(s, isoDay(new Date())),
     tvdb: s.externals?.thetvdb ? String(s.externals.thetvdb) : null,
     imdb: s.externals?.imdb ?? null,
   }
 }
 
-export const show = async (id: string) => parseShow(await tvmaze<Show>(`/shows/${encodeURIComponent(id)}?embed=cast`))
+export const show = async (id: string) =>
+  parseShow(await tvmaze<Show>(`/shows/${encodeURIComponent(id)}?embed[]=cast&embed[]=seasons&embed[]=episodes&embed[]=nextepisode`))
+
+/** What airs next of a show known by its TheTVDB or IMDb id; `null` when TVmaze doesn't know it. */
+export async function upcoming(tvdb: string | null | undefined, imdb: string | null | undefined): Promise<NextAiring | null> {
+  const id = (tvdb && (await lookup('thetvdb', tvdb))) || (imdb && (await lookup('imdb', imdb)))
+  const found = id ? await tvmaze<Show>(`/shows/${id}?embed[]=nextepisode&embed[]=seasons`) : null
+  return found ? nextAiring(found, isoDay(new Date())) : null
+}
+
+type Hit = { show: Show }
+
+/** Shows matching a name, without TMDB. */
+export async function searchShows(query: string): Promise<Found[]> {
+  const hits = (await tvmaze<Hit[]>(`/search/shows?q=${encodeURIComponent(query)}`)) ?? []
+  return hits.map(({ show: s }) => ({
+    kind: 'show',
+    ref: `tvmaze-${s.id}`,
+    providerId: String(s.id),
+    title: s.name,
+    subtitle: yearOf(s.premiered)?.toString() ?? null,
+    poster: s.image?.original ?? null,
+    rating: s.rating?.average ?? null,
+  }))
+}

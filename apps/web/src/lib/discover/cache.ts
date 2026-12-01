@@ -59,6 +59,23 @@ export type Detail = {
   ratings: [string, string][]
   /** Artists: their albums and EPs, newest first. */
   albums: Found[]
+  /** A YouTube video key: the movie's or show's trailer. */
+  trailer: string | null
+  /** Albums: their tracks, with a preview when one was found. */
+  tracks: Track[]
+  /** Shows: their seasons and episodes, and what airs next. */
+  seasons: Season[]
+  next: NextAiring | null
 }
+
+/** An album's track; `preview` is a 30-second audio URL. */
+export type Track = { n: number; title: string; length: number | null; preview: string | null }
+export type Episode = { season: number; number: number | null; title: string; airdate: string | null }
+export type Season = { number: number; premiere: string | null; episodes: Episode[] }
+/** A show's next episode, and the next season when it isn't the one that episode starts. */
+export type NextAiring = { episode: Episode | null; season: { number: number; premiere: string | null } | null }
+
+/** What a detail has nothing of, for the kinds that don't use it. */
+export const none = { trailer: null, tracks: [], seasons: [], next: null } satisfies Partial<Detail>
 
 export const yearOf = (date: string | null | undefined) => (date && /^\d{4}/.test(date) ? Number(date.slice(0, 4)) : null)
