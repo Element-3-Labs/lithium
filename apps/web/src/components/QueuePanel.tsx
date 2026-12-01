@@ -161,6 +161,7 @@ export default function QueuePanel() {
     <Sheet open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
       <SheetContent
         side="right"
+        closeButton={false}
         className="w-full gap-0 bg-surface p-0 sm:max-w-md"
         onOpenAutoFocus={() => (opener.current = document.activeElement)}
         onCloseAutoFocus={(event) => {
