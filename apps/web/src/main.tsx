@@ -8,6 +8,13 @@ import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
 installTv(() => history.back())
+// No browser right-click menu: the app's own menus (items) replace it. Text fields and selected
+// text keep it, for copy and paste. Our menus open from their own handlers before this runs.
+addEventListener('contextmenu', (event) => {
+  const target = event.target as HTMLElement | null
+  if (target?.closest('input, textarea, [contenteditable="true"]') || !getSelection()?.isCollapsed) return
+  event.preventDefault()
+})
 // Browsers follow the mouse's back and forward buttons and the history shortcuts; the desktop
 // app's web view doesn't. macOS's WebKit never hands those buttons to the page (the app catches
 // them natively); Linux's does; Windows' WebView2 follows them itself.
