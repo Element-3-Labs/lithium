@@ -1,0 +1,402 @@
+use crate::common;
+
+use std::path::Path;
+use std::process::Command;
+use std::time::Duration;
+
+use axum::Router;
+use axum::http::{Method, StatusCode};
+use common::{call, json, setup_owner, text_bytes};
+use lithium_server::config::HardwareAcceleration;
+use lithium_server::playback::session::Transcoder;
+use lithium_server::{AppState, build_router};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+/// MKV: H.264 320x240 + Dolby Digital 5.1 + an SRT subtitle, 6 s. `false` without ffmpeg.
+fn sample_mkv(path: &Path) -> bool {
+    let srt = path.with_extension("srt");
+    std::fs::write(
+        &srt,
+        "1\n00:00:01,000 --> 00:00:03,000\nHello from Lithium\n",
+    )
+    .unwrap();
+    let status = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "testsrc=duration=6:size=320x240:rate=24",
+        ])
+        .args(["-f", "lavfi", "-i", "sine=frequency=440:duration=6"])
+        .arg("-i")
+        .arg(&srt)
+        .args([
+            "-map",
+            "0:v",
+            "-map",
+            "1:a",
+            "-map",
+            "2:s",
+            "-c:v",
+            "libx264",
+            "-preset",
+            "ultrafast",
+            "-pix_fmt",
+            "yuv420p",
+        ])
+        .args(["-c:a", "ac3", "-ac", "6", "-c:s", "srt", "-shortest"])
+        .arg(path)
+        .status();
+    std::fs::remove_file(&srt).ok();
+    match status {
+        Ok(s) => {
+            assert!(s.success());
+            true
+        }
+        Err(_) => {
+            eprintln!("ffmpeg not found; skipping");
+            false
+        }
+    }
+}
+
+/// Chrome on a Mac: no Dolby, FLAC yes, HLS through MSE.
+fn chrome() -> Value {
+    json!({
+        "containers": ["mp4", "webm", "mp3", "flac"],
+        "video_codecs": ["h264", "hevc", "vp9", "av1"],
+        "audio_codecs": ["aac", "flac", "opus", "mp3"],
+        "hls": true, "hdr": true, "max_height": 2160, "max_audio_channels": 6
+    })
+}
+
+struct Fixture {
+    app: Router,
+    state: AppState,
+    token: String,
+    file_id: i64,
+    _media: TempDir,
+    _data: TempDir,
+}
+
+async fn fixture(transcoder: Option<(usize, Duration)>) -> Option<Fixture> {
+    let media = tempfile::tempdir().unwrap();
+    if !sample_mkv(&media.path().join("Test Pattern (2024).mkv")) {
+        return None;
+    }
+    let (mut state, data) = common::state().await;
+    if let Some((max, idle)) = transcoder {
+        state.transcoder = Transcoder::new(
+            "ffmpeg".into(),
+            data.path().join("transcode"),
+            HardwareAcceleration::None,
+            max,
+            idle,
+        );
+    }
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let library = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&token),
+            Some(body),
+        )
+        .await,
+    )
+    .await;
+    state
+        .scanner
+        .wait_idle(library["id"].as_i64().unwrap())
+        .await;
+    let items = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", library["id"]),
+            Some(&token),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let item = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/items/{}", items["items"][0]["id"]),
+            Some(&token),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let file_id = item["files"][0]["id"].as_i64().unwrap();
+    Some(Fixture {
+        app,
+        state,
+        token,
+        file_id,
+        _media: media,
+        _data: data,
+    })
+}
+
+impl Fixture {
+    async fn play(&self, request: Value) -> (StatusCode, Value) {
+        let uri = format!("/api/v1/files/{}/playback", self.file_id);
+        let response = call(
+            &self.app,
+            Method::POST,
+            &uri,
+            Some(&self.token),
+            Some(request),
+        )
+        .await;
+        (response.status(), json(response).await)
+    }
+
+    /// Public GET (no token: the session id authorizes).
+    async fn get(&self, uri: &str) -> (StatusCode, Vec<u8>) {
+        let response = call(&self.app, Method::GET, uri, None, None).await;
+        (response.status(), text_bytes(response).await)
+    }
+
+    /// ffprobe over init segment + first media segment of a session.
+    async fn probe_first_segment(&self, session: &Value) -> Value {
+        let base = format!(
+            "/api/v1/playback/{}",
+            session["session_id"].as_str().unwrap()
+        );
+        let (status, master) = self.get(&format!("{base}/master.m3u8")).await;
+        assert_eq!(
+            status,
+            StatusCode::OK,
+            "{}",
+            String::from_utf8_lossy(&master)
+        );
+        let (_, index) = self.get(&format!("{base}/index.m3u8")).await;
+        let index = String::from_utf8(index).unwrap();
+        assert!(index.contains("#EXT-X-START:TIME-OFFSET=0"), "{index}");
+        let segment = index
+            .lines()
+            .find(|l| l.ends_with(".m4s"))
+            .expect("a segment")
+            .to_owned();
+        let (_, mut bytes) = self.get(&format!("{base}/init.mp4")).await;
+        bytes.extend(self.get(&format!("{base}/{segment}")).await.1);
+        let file = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(file.path(), &bytes).unwrap();
+        let out = Command::new("ffprobe")
+            .args(["-v", "error", "-print_format", "json", "-show_streams"])
+            .arg(file.path())
+            .output()
+            .unwrap();
+        serde_json::from_slice(&out.stdout).unwrap()
+    }
+}
+
+fn codec(probe: &Value, kind: &str) -> String {
+    probe["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["codec_type"] == kind)
+        .map(|s| s["codec_name"].as_str().unwrap().to_owned())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn dolby_audio_is_repackaged_as_lossless_flac() {
+    let Some(f) = fixture(None).await else { return };
+    let (status, session) = f.play(json!({ "capabilities": chrome() })).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["method"], "remux");
+    assert!(session["url"].as_str().unwrap().ends_with("/index.m3u8"));
+    assert!(
+        session["reasons"]
+            .to_string()
+            .contains("Dolby Digital 5.1 converted to FLAC 5.1 (lossless)"),
+        "{session}"
+    );
+    assert_eq!(session["audio_tracks"][0]["name"], "Dolby Digital 5.1");
+
+    let probe = f.probe_first_segment(&session).await;
+    assert_eq!(codec(&probe, "video"), "h264", "video copied: {probe}");
+    assert_eq!(codec(&probe, "audio"), "flac", "{probe}");
+    let audio = probe["streams"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["codec_type"] == "audio")
+        .unwrap();
+    assert_eq!(audio["channels"], 6, "surround kept");
+}
+
+#[tokio::test]
+async fn quality_cap_transcodes_live() {
+    let Some(f) = fixture(None).await else { return };
+    let (status, session) = f
+        .play(json!({ "capabilities": chrome(), "max_bitrate": 100_000 }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["method"], "transcode");
+    let probe = f.probe_first_segment(&session).await;
+    assert_eq!(codec(&probe, "video"), "h264");
+    assert_eq!(codec(&probe, "audio"), "aac", "capped audio is AAC");
+}
+
+#[tokio::test]
+async fn text_subtitles_are_served_as_webvtt() {
+    let Some(f) = fixture(None).await else { return };
+    let (_, session) = f.play(json!({ "capabilities": chrome() })).await;
+    let track = &session["subtitle_tracks"][0];
+    assert_eq!(track["image"], false);
+    let (status, vtt) = f.get(track["url"].as_str().unwrap()).await;
+    assert_eq!(status, StatusCode::OK);
+    let vtt = String::from_utf8(vtt).unwrap();
+    assert!(
+        vtt.starts_with("WEBVTT") && vtt.contains("Hello from Lithium"),
+        "{vtt}"
+    );
+}
+
+#[tokio::test]
+async fn direct_play_through_the_session_supports_ranges() {
+    let Some(f) = fixture(None).await else { return };
+    let mut caps = chrome();
+    caps["containers"] = json!(["mkv"]);
+    caps["audio_codecs"] = json!(["ac3"]);
+    let (_, session) = f.play(json!({ "capabilities": caps })).await;
+    assert_eq!(session["method"], "direct");
+    let request = axum::http::Request::get(session["url"].as_str().unwrap())
+        .header("range", "bytes=0-9")
+        .body(axum::body::Body::empty())
+        .unwrap();
+    use tower::ServiceExt;
+    let response = f.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+}
+
+#[tokio::test]
+async fn session_urls_are_the_authorization_and_expire() {
+    let Some(f) = fixture(Some((4, Duration::from_millis(800)))).await else {
+        return;
+    };
+    assert_eq!(
+        f.get("/api/v1/playback/notasession/master.m3u8").await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    let (_, session) = f.play(json!({ "capabilities": chrome() })).await;
+    let id = session["session_id"].as_str().unwrap();
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/master.m3u8")).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/../../etc")).await.0,
+        StatusCode::NOT_FOUND
+    );
+
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    f.state.transcoder.reap();
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await.0,
+        StatusCode::NOT_FOUND,
+        "idle session stopped"
+    );
+
+    let (_, session) = f.play(json!({ "capabilities": chrome() })).await;
+    let id = session["session_id"].as_str().unwrap();
+    let response = call(
+        &f.app,
+        Method::DELETE,
+        &format!("/api/v1/playback/{id}"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(
+        f.get(&format!("/api/v1/playback/{id}/index.m3u8")).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
+
+#[tokio::test]
+async fn conversions_are_capped() {
+    let Some(f) = fixture(Some((1, Duration::from_secs(60)))).await else {
+        return;
+    };
+    let (first, _) = f
+        .play(json!({ "capabilities": chrome(), "max_bitrate": 100_000 }))
+        .await;
+    assert_eq!(first, StatusCode::OK);
+    // Another user converting the same file counts against the limit.
+    let (_, kid) = common::create_user(&f.app, &f.token, "kid", "admin").await;
+    let uri = format!("/api/v1/files/{}/playback", f.file_id);
+    let body = json!({ "capabilities": chrome(), "max_bitrate": 100_000 });
+    let response = call(&f.app, Method::POST, &uri, Some(&kid), Some(body)).await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert!(
+        json(response).await["detail"]
+            .as_str()
+            .unwrap()
+            .contains("already converting")
+    );
+}
+
+#[tokio::test]
+async fn subtitle_files_next_to_the_video_are_tracks() {
+    let Some(f) = fixture(None).await else { return };
+    let sidecar = f._media.path().join("Test Pattern (2024).fr.forced.srt");
+    std::fs::write(&sidecar, "1\n00:00:02,000 --> 00:00:04,000\nBonjour\n").unwrap();
+    let before = std::fs::read(&sidecar).unwrap();
+
+    let (status, session) = f.play(json!({ "capabilities": chrome() })).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    let tracks = session["subtitle_tracks"].as_array().unwrap();
+    let external: Vec<&Value> = tracks.iter().filter(|t| t["external"] == true).collect();
+    assert_eq!(external.len(), 1, "{tracks:?}");
+    assert_eq!(external[0]["index"], -1);
+    assert_eq!(external[0]["language"], "fre");
+    assert_eq!(external[0]["forced"], true);
+    let vtt = common::text(
+        call(
+            &f.app,
+            Method::GET,
+            external[0]["url"].as_str().unwrap(),
+            None,
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(
+        vtt.starts_with("WEBVTT") && vtt.contains("Bonjour"),
+        "{vtt}"
+    );
+    assert_eq!(
+        std::fs::read(&sidecar).unwrap(),
+        before,
+        "the file is only read"
+    );
+    let missing = external[0]["url"]
+        .as_str()
+        .unwrap()
+        .replace("x0.vtt", "x5.vtt");
+    assert_eq!(
+        call(&f.app, Method::GET, &missing, None, None)
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+}

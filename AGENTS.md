@@ -13,7 +13,16 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 ## Workflow
 1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
 2. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
-3. **Checks before committing**: `cargo fmt --check && cargo clippy -- -D warnings && cargo test`, then `pnpm lint && pnpm typecheck && pnpm test` once the TS apps exist.
+3. **Checks**, by when (server tests run with `cargo nextest`: `cargo install cargo-nextest --locked`):
+
+   | When | Run |
+   |---|---|
+   | While coding | Only what the change touches: `cargo nextest run -E 'test(/^search::/)'` (a test module of `tests/it/`, or a `src/` module) and `pnpm --filter web exec vitest run <file>` |
+   | Before each commit, once | `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, then `pnpm typecheck && pnpm test` |
+   | The UI changed | The matching e2e scripts in `apps/web/tests/e2e/`, Chrome only (`BROWSERS=chrome`) |
+   | CI, before a release | Everything, e2e in Chrome and WebKit, plus `cargo test --doc` (nextest skips doctests) |
+
+   Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
 4. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
 
 ## Code principles (ponytail)

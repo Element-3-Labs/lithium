@@ -1,0 +1,13 @@
+# cargo-nextest: each test in its own process, in parallel. Doctests aren't run: `cargo test --doc`.
+
+[profile.default]
+fail-fast = true
+
+# Transcoding races its time budget when the machine is busy; one retry tells a real failure apart.
+[[profile.default.overrides]]
+filter = "test(=transcode::conversions_are_capped)"
+retries = 1
+
+# Also gets the default profile's overrides.
+[profile.ci]
+fail-fast = false

@@ -1,0 +1,1546 @@
+use crate::common;
+
+use std::collections::HashMap;
+
+use axum::Router;
+use axum::extract::{Path, Query};
+use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use common::{call, create_user, json, setup_owner};
+use lithium_server::acquire::torrents::{Engine, EngineOptions};
+use lithium_server::metadata::{ProviderUrls, set_setting};
+use lithium_server::{AppState, build_router};
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+type Q = Query<HashMap<String, String>>;
+
+const GB: i64 = 1_000_000_000;
+
+/// One small `.torrent` per release letter, with its info hash (nobody seeds them, so downloads stay queued).
+static TORRENTS: tokio::sync::OnceCell<HashMap<char, (Vec<u8>, String)>> =
+    tokio::sync::OnceCell::const_new();
+
+async fn torrents() -> &'static HashMap<char, (Vec<u8>, String)> {
+    TORRENTS
+        .get_or_init(|| async {
+            let dir = tempfile::tempdir().unwrap();
+            let spawner = librqbit::spawn_utils::BlockingSpawner::new(2);
+            let mut out = HashMap::new();
+            for c in "abcdef1237".chars() {
+                let file = dir.path().join(format!("{c}.mkv"));
+                std::fs::write(&file, c.to_string().repeat(1000)).unwrap();
+                let options = librqbit::CreateTorrentOptions {
+                    name: None,
+                    trackers: vec![],
+                    piece_length: None,
+                };
+                let bytes = librqbit::create_torrent(&file, options, &spawner)
+                    .await
+                    .unwrap()
+                    .as_bytes()
+                    .unwrap()
+                    .to_vec();
+                let hash = librqbit::torrent_from_bytes(&bytes)
+                    .unwrap()
+                    .info_hash
+                    .as_string();
+                out.insert(c, (bytes, hash));
+            }
+            out
+        })
+        .await
+}
+
+fn hash(c: char) -> String {
+    TORRENTS.get().expect("fixture made the torrents")[&c]
+        .1
+        .clone()
+}
+
+/// A Torznab feed: (title, release letter, size), each linking to its `.torrent`.
+fn feed(base: &str, items: &[(&str, char, i64)]) -> String {
+    let items: String = items
+        .iter()
+        .map(|(title, c, size)| {
+            let h = hash(*c);
+            format!(
+                r#"<item><title>{title}</title><guid>guid-{c}</guid><link>{base}/torrent/{c}</link><size>{size}</size>
+<torznab:attr name="seeders" value="20"/><torznab:attr name="infohash" value="{h}"/></item>"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>{items}</channel></rss>"#
+    )
+}
+
+async fn torrent_file(Path(c): Path<char>) -> Response {
+    torrents().await[&c].0.clone().into_response()
+}
+
+async fn torznab(
+    axum::extract::State(base): axum::extract::State<String>,
+    Query(q): Q,
+) -> Response {
+    let feed = |items: &[(&str, char, i64)]| feed(&base, items);
+    let body = match (q.get("t").map(String::as_str), q.get("season"), q.get("ep")) {
+        (Some("caps"), _, _) => r#"<caps><searching><search available="yes" supportedParams="q"/>
+<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,season,ep,tvdbid"/></searching></caps>"#.to_owned(),
+        (Some("movie"), _, _) => feed(&[
+            ("The.Matrix.1999.720p.HDTV.x264-OLD", 'a', 4 * GB),
+            ("The.Matrix.1999.1080p.BluRay.x264-GRP", 'b', 8 * GB),
+            ("The.Matrix.Reloaded.2003.1080p.BluRay.x264-GRP", 'c', 8 * GB),
+        ]),
+        (Some("search"), _, _) if q.get("cat").map(String::as_str) == Some("3000") => feed(&[
+            ("Sia - 1000 Forms of Fear (2014) [MP3 320]", 'a', 150_000_000),
+            ("Sia - 1000 Forms of Fear (2014) [FLAC]", 'b', 450_000_000),
+            ("Other Artist - 1000 Forms of Fear (2014) [FLAC 24bit]", 'c', 900_000_000),
+        ]),
+        (Some("tvsearch"), Some(_), None) => feed(&[("Breaking.Bad.S01.1080p.BluRay.x264-PACK", 'd', 10 * GB)]),
+        (Some("tvsearch"), Some(_), Some(ep)) => {
+            let c = char::from_digit(ep.parse().unwrap(), 10).unwrap();
+            feed(&[(&format!("Breaking.Bad.S01E0{ep}.1080p.WEB-DL.x264-GRP"), c, 2 * GB)])
+        }
+        // Recent releases (RSS).
+        _ => feed(&[
+            ("The.Matrix.1999.1080p.WEB-DL.x264-RSS", 'e', 6 * GB),
+            ("The.Matrix.Reloaded.2003.1080p.WEB-DL.x264-RSS", 'f', 6 * GB),
+            ("Some.Other.Movie.2020.1080p.WEB-DL.x264-RSS", '7', 6 * GB),
+        ]),
+    };
+    (
+        [(axum::http::header::CONTENT_TYPE, "application/rss+xml")],
+        body,
+    )
+        .into_response()
+}
+
+fn sia_album() -> Value {
+    json!({ "id": "rg-sia", "title": "1000 Forms of Fear", "first-release-date": "2014-07-04", "score": 100,
+            "artist-credit": [{ "name": "Sia", "joinphrase": "" }] })
+}
+
+async fn mb_release_group(Query(q): Q) -> Response {
+    let query = q.get("query").cloned().unwrap_or_default();
+    let groups = if query.contains("1000") && query.contains("primarytype:album") {
+        json!([sia_album()])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "release-groups": groups })).into_response()
+}
+
+async fn mb_release_group_by_id(Path(id): Path<String>) -> Response {
+    if id == "rg-sia" {
+        axum::Json(sia_album()).into_response()
+    } else {
+        StatusCode::NOT_FOUND.into_response()
+    }
+}
+
+async fn tmdb_search(Query(q): Q) -> Response {
+    let results = if q.get("query").is_some_and(|q| q.contains("Matrix")) {
+        json!([{ "id": 603, "title": "The Matrix", "release_date": "1999-03-31", "overview": "Neo.", "poster_path": "/m.jpg" }])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "results": results })).into_response()
+}
+
+async fn tmdb_movie(Path(id): Path<String>) -> Response {
+    if id != "603" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(
+        json!({ "id": 603, "title": "The Matrix", "release_date": "1999-03-31",
+        "overview": "Neo.", "genres": [], "poster_path": "/m.jpg", "imdb_id": "tt0133093" }),
+    )
+    .into_response()
+}
+
+async fn tmdb_release_dates() -> Response {
+    axum::Json(json!({ "results": [
+        { "iso_3166_1": "US", "release_dates": [{ "type": 3, "release_date": "2099-03-31T00:00:00.000Z", "certification": "R" }] },
+        { "iso_3166_1": "GB", "release_dates": [{ "type": 4, "release_date": "2099-06-01T00:00:00.000Z" }, { "type": 3, "release_date": "2099-03-20T00:00:00.000Z" }] },
+    ] }))
+    .into_response()
+}
+
+async fn tmdb_discover() -> Response {
+    axum::Json(json!({ "results": [
+        { "id": 603, "title": "The Matrix", "release_date": "2099-05-02", "genre_ids": [28], "poster_path": "/m.jpg" },
+        { "id": 999, "title": "Quiet Drama", "release_date": "2099-05-03", "genre_ids": [18] },
+    ] }))
+    .into_response()
+}
+
+fn scheduled(
+    show: i64,
+    name: &str,
+    season: i64,
+    number: i64,
+    weight: i64,
+    network: Value,
+    web: Value,
+) -> Value {
+    json!({ "season": season, "number": number, "name": format!("Episode {number}"), "airdate": "2099-05-10",
+        "show": { "id": show, "name": name, "genres": ["Drama"], "weight": weight, "network": network, "webChannel": web } })
+}
+
+async fn tvmaze_schedule(Query(q): Q) -> Response {
+    if q.get("date").map(String::as_str) != Some("2099-05-10")
+        || q.get("country").map(String::as_str) != Some("US")
+    {
+        return axum::Json(json!([])).into_response();
+    }
+    axum::Json(json!([
+        scheduled(
+            169,
+            "Breaking Bad",
+            3,
+            5,
+            90,
+            json!({ "name": "AMC" }),
+            Value::Null
+        ),
+        scheduled(
+            500,
+            "New Show",
+            1,
+            1,
+            10,
+            json!({ "name": "HBO" }),
+            Value::Null
+        ),
+        scheduled(
+            169,
+            "Breaking Bad",
+            3,
+            6,
+            90,
+            json!({ "name": "AMC" }),
+            Value::Null
+        ),
+    ]))
+    .into_response()
+}
+
+async fn tvmaze_schedule_web(Query(q): Q) -> Response {
+    if q.get("date").map(String::as_str) != Some("2099-05-10") {
+        return axum::Json(json!([])).into_response();
+    }
+    let mut episode = scheduled(
+        600,
+        "Streamer",
+        2,
+        1,
+        50,
+        Value::Null,
+        json!({ "name": "Netflix" }),
+    );
+    let show = episode.as_object_mut().unwrap().remove("show").unwrap();
+    episode["_embedded"] = json!({ "show": show });
+    axum::Json(json!([episode])).into_response()
+}
+
+fn show_json() -> Value {
+    json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20", "summary": null, "genres": [],
+        "image": null, "externals": { "thetvdb": 81189, "imdb": "tt0903747" } })
+}
+
+async fn tvmaze_search() -> Response {
+    axum::Json(json!([{ "score": 0.9, "show": show_json() }])).into_response()
+}
+
+async fn tvmaze_show(Path(id): Path<String>) -> Response {
+    if id != "169" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(show_json()).into_response()
+}
+
+async fn tvmaze_seasons() -> Response {
+    axum::Json(json!([])).into_response()
+}
+
+async fn tvmaze_episodes() -> Response {
+    axum::Json(json!([
+        { "id": 1, "name": "Pilot", "season": 1, "number": 1, "airdate": "2008-01-20" },
+        { "id": 2, "name": "Cat's in the Bag", "season": 1, "number": 2, "airdate": "2008-01-27" },
+        { "id": 3, "name": "And the Bag's in the River", "season": 1, "number": 3, "airdate": "2008-02-10" },
+        { "id": 4, "name": "Later", "season": 2, "number": 1, "airdate": "2999-01-01" },
+    ]))
+    .into_response()
+}
+
+async fn os_search(Query(q): Q) -> Response {
+    let data = if q.get("languages").map(String::as_str) == Some("fr") {
+        json!([{ "attributes": { "language": "fr", "download_count": 3, "moviehash_match": true, "release": "x", "files": [{ "file_id": 1 }] } }])
+    } else {
+        json!([])
+    };
+    axum::Json(json!({ "data": data })).into_response()
+}
+
+async fn os_download(axum::extract::State(base): axum::extract::State<String>) -> Response {
+    axum::Json(json!({ "link": format!("{base}/os/file") })).into_response()
+}
+
+struct Fixture {
+    app: Router,
+    state: AppState,
+    token: String,
+    _data: TempDir,
+    _media: TempDir,
+    movies: i64,
+    shows: i64,
+    music: i64,
+}
+
+async fn fixture(tmdb_key: bool) -> Fixture {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    torrents().await;
+    let mock = Router::new()
+        .route("/t/api", get(torznab).with_state(base.clone()))
+        .route("/torrent/{c}", get(torrent_file))
+        .route("/tmdb/search/movie", get(tmdb_search))
+        .route("/mb/release-group", get(mb_release_group))
+        .route("/mb/release-group/{id}", get(mb_release_group_by_id))
+        .route("/tmdb/movie/{id}", get(tmdb_movie))
+        .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
+        .route("/tmdb/discover/movie", get(tmdb_discover))
+        .route("/tmdb/genre/movie/list", get(|| async { axum::Json(json!({ "genres": [{ "id": 28, "name": "Action" }, { "id": 18, "name": "Drama" }] })) }))
+        .route("/tvmaze/schedule", get(tvmaze_schedule))
+        .route("/tvmaze/schedule/web", get(tvmaze_schedule_web))
+        .route("/tvmaze/search/shows", get(tvmaze_search))
+        .route("/tvmaze/shows/{id}", get(tvmaze_show))
+        .route("/tvmaze/shows/{id}/seasons", get(tvmaze_seasons))
+        .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes))
+        .route("/os/subtitles", get(os_search))
+        .route(
+            "/os/download",
+            axum::routing::post(os_download).with_state(base.clone()),
+        )
+        .route(
+            "/os/file",
+            get(|| async { "1\n00:00:01,000 --> 00:00:02,000\nBonjour\n" }),
+        );
+    tokio::spawn(axum::serve(listener, mock).into_future());
+    let offline = "http://127.0.0.1:9".to_owned();
+    let urls = ProviderUrls {
+        tmdb_api: format!("{base}/tmdb"),
+        tmdb_images: format!("{base}/img"),
+        tvmaze_api: format!("{base}/tvmaze"),
+        musicbrainz_api: format!("{base}/mb"),
+        cover_art: offline.clone(),
+        tvdb_api: offline.clone(),
+        omdb_api: offline,
+        opensubtitles_api: format!("{base}/os"),
+    };
+    let data = tempfile::tempdir().unwrap();
+    let mut state = AppState::open_with(data.path(), urls).await.unwrap();
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    set_setting(&state.db, "torrent_port", Some(&port.to_string()))
+        .await
+        .unwrap();
+    if tmdb_key {
+        set_setting(&state.db, "tmdb_api_key", Some("key"))
+            .await
+            .unwrap();
+    }
+    state.torrents = Engine::new(
+        state.db.clone(),
+        state.events.clone(),
+        data.path().to_path_buf(),
+        EngineOptions {
+            dht: false,
+            trackers: false,
+            upnp: false,
+            initial_peers: vec![],
+        },
+    );
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let indexer = json!({ "name": "T", "kind": "torznab", "url": format!("{base}/t") });
+    let response = call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&token),
+        Some(indexer),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let media = tempfile::tempdir().unwrap();
+    let library = |kind: &'static str| {
+        let app = app.clone();
+        let token = token.clone();
+        let folder = media.path().join(kind);
+        std::fs::create_dir_all(&folder).unwrap();
+        async move {
+            let body = json!({ "name": kind, "kind": kind, "folders": [folder] });
+            json(
+                call(
+                    &app,
+                    Method::POST,
+                    "/api/v1/libraries",
+                    Some(&token),
+                    Some(body),
+                )
+                .await,
+            )
+            .await["id"]
+                .as_i64()
+                .unwrap()
+        }
+    };
+    let movies = library("movies").await;
+    let shows = library("shows").await;
+    let music = library("music").await;
+    state.scanner.wait_idle(movies).await;
+    state.scanner.wait_idle(shows).await;
+    state.scanner.wait_idle(music).await;
+    Fixture {
+        app,
+        state,
+        token,
+        _data: data,
+        _media: media,
+        movies,
+        shows,
+        music,
+    }
+}
+
+impl Fixture {
+    async fn send(&self, method: Method, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+        let response = call(&self.app, method, uri, Some(&self.token), body).await;
+        let status = response.status();
+        let text = common::text(response).await;
+        (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+    }
+
+    async fn add(&self, body: Value) -> (StatusCode, Value) {
+        let (status, entry) = self.send(Method::POST, "/api/v1/wanted", Some(body)).await;
+        self.state.monitor.wait_idle().await;
+        (status, entry)
+    }
+
+    async fn wanted(&self, id: &Value) -> Value {
+        self.send(Method::GET, &format!("/api/v1/wanted/{id}"), None)
+            .await
+            .1
+    }
+
+    async fn downloads(&self) -> Vec<Value> {
+        let list = self.send(Method::GET, "/api/v1/downloads", None).await.1;
+        list["downloads"].as_array().unwrap().clone()
+    }
+
+    /// A movie already in the library, as the scanner and metadata agent would have recorded it.
+    async fn library_movie(&self, tmdb: &str, file: &str) {
+        let db = &self.state.db;
+        let folder: i64 = sqlx::query_scalar("SELECT id FROM library_folders WHERE library_id = ?")
+            .bind(self.movies)
+            .fetch_one(db)
+            .await
+            .unwrap();
+        let item: i64 = sqlx::query_scalar(
+            "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+             VALUES (?, 'movie', 'The Matrix', 'matrix', 'the matrix', '2026-01-01', json_object('tmdb', ?)) RETURNING id",
+        )
+        .bind(self.movies)
+        .bind(tmdb)
+        .fetch_one(db)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO media_files (item_id, library_id, folder_id, path, size, modified_at, added_at)
+             VALUES (?, ?, ?, ?, 1, 0, '2026-01-01')",
+        )
+        .bind(item)
+        .bind(self.movies)
+        .bind(folder)
+        .bind(format!("/media/movies/{file}"))
+        .execute(db)
+        .await
+        .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
+    let f = fixture(true).await;
+    f.library_movie("603", "The.Matrix.1999.720p.HDTV.x264.mkv")
+        .await;
+
+    let (status, entry) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{entry}");
+    assert_eq!(entry["title"], "The Matrix");
+    assert_eq!(entry["external_ids"]["imdb"], "tt0133093");
+    assert_eq!(entry["status"], "upgradable", "720p is below the cutoff");
+    assert_eq!(entry["quality"], "hdtv-720p");
+
+    // The 1080p Blu-ray is the only upgrade; the sequel is a different title.
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1, "{downloads:?}");
+    assert_eq!(downloads[0]["info_hash"], hash('b'));
+    assert_eq!(downloads[0]["wanted_id"], entry["id"]);
+    assert_eq!(
+        f.wanted(&entry["id"]).await["status"],
+        "downloading",
+        "{downloads:?}"
+    );
+
+    // Removed by hand: the same release is not grabbed again, and 720p is no upgrade.
+    let id = &downloads[0]["id"];
+    let (status, _) = f
+        .send(Method::DELETE, &format!("/api/v1/downloads/{id}"), None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(f.wanted(&entry["id"]).await["status"], "upgradable");
+    let (status, _) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/wanted/{}/search", entry["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    f.state.monitor.wait_idle().await;
+    assert!(f.downloads().await.is_empty());
+
+    // Manual search shows every release with its decision; a rejected one can still be grabbed.
+    let (_, releases) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/wanted/{}/releases", entry["id"]),
+            None,
+        )
+        .await;
+    let releases = releases.as_array().unwrap();
+    assert_eq!(releases.len(), 3);
+    let old = releases
+        .iter()
+        .find(|r| r["info_hash"] == hash('a'))
+        .unwrap();
+    assert_eq!(old["decision"]["accepted"], false, "{old}");
+    let grab = json!({ "link": old["download"], "release_title": old["title"], "guid": old["guid"], "wanted_id": entry["id"] });
+    let (status, download) = f.send(Method::POST, "/api/v1/downloads", Some(grab)).await;
+    assert_eq!(status, StatusCode::CREATED, "{download}");
+    assert_eq!(download["wanted_id"], entry["id"]);
+
+    // Removing the wanted entry keeps the download.
+    let (status, _) = f
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/wanted/{}", entry["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1);
+    assert!(downloads[0]["wanted_id"].is_null());
+}
+
+#[tokio::test]
+async fn shows_take_a_season_pack_and_monitor_episodes() {
+    let f = fixture(false).await;
+    let (_, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=show&q=Breaking%20Bad",
+            None,
+        )
+        .await;
+    assert_eq!(found[0]["provider_id"], "169");
+    assert!(found[0]["wanted_id"].is_null());
+
+    let (status, entry) = f
+        .add(json!({ "library_id": f.shows, "kind": "show", "provider_id": "169" }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{entry}");
+    assert_eq!(entry["episodes"].as_array().unwrap().len(), 4);
+
+    // Three aired, missing episodes of season 1: one pack instead of three episodes.
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1, "{downloads:?}");
+    assert_eq!(downloads[0]["info_hash"], hash('d'));
+    assert_eq!(downloads[0]["season"], 1);
+    assert_eq!(downloads[0]["episodes"], json!([]));
+    let entry = f.wanted(&entry["id"]).await;
+    assert_eq!(entry["status"], "downloading");
+    assert_eq!(entry["missing"], 0);
+    let statuses: Vec<&str> = entry["episodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        statuses,
+        ["downloading", "downloading", "downloading", "missing"]
+    );
+
+    let (_, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=show&q=Breaking%20Bad",
+            None,
+        )
+        .await;
+    assert_eq!(found[0]["wanted_id"], entry["id"]);
+    let again = json!({ "library_id": f.shows, "kind": "show", "provider_id": "169" });
+    assert_eq!(f.add(again).await.0, StatusCode::CONFLICT);
+
+    // Future only: aired episodes are left alone; then one is toggled back on.
+    let uri = format!("/api/v1/wanted/{}", entry["id"]);
+    let (status, entry) = f
+        .send(Method::PATCH, &uri, Some(json!({ "monitor": "future" })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{entry}");
+    let monitored: Vec<bool> = entry["episodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["monitored"].as_bool().unwrap())
+        .collect();
+    assert_eq!(monitored, [false, false, false, true]);
+    let toggle = json!({ "episodes": [{ "season": 1, "episode": 2, "monitored": true }] });
+    let (_, entry) = f.send(Method::PATCH, &uri, Some(toggle)).await;
+    assert_eq!(entry["episodes"][1]["monitored"], true);
+    let (status, _) = f
+        .send(Method::PATCH, &uri, Some(json!({ "monitor": "sometimes" })))
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn recent_releases_are_matched_to_wanted_movies() {
+    let f = fixture(true).await;
+    let (_, entry) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    assert!(f.downloads().await.is_empty(), "search was off");
+    assert_eq!(entry["status"], "missing");
+
+    let grabbed = lithium_server::acquire::monitor::rss(&f.state)
+        .await
+        .unwrap();
+    assert_eq!(grabbed, 1);
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1);
+    assert_eq!(downloads[0]["info_hash"], hash('e'));
+    // Already downloading: the next check grabs nothing.
+    assert_eq!(
+        lithium_server::acquire::monitor::rss(&f.state)
+            .await
+            .unwrap(),
+        0
+    );
+}
+
+#[tokio::test]
+async fn adding_is_checked_and_admin_only() {
+    let f = fixture(false).await;
+    let movie = json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603" });
+    let (status, problem) = f.add(movie).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        problem["detail"].as_str().unwrap().contains("TMDB key"),
+        "{problem}"
+    );
+    let (status, _) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=movie&q=Matrix",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    let wrong_library = json!({ "library_id": f.movies, "kind": "show", "provider_id": "169" });
+    assert_eq!(f.add(wrong_library).await.0, StatusCode::BAD_REQUEST);
+    let unknown = json!({ "library_id": f.shows, "kind": "show", "provider_id": "5" });
+    assert_eq!(f.add(unknown).await.0, StatusCode::BAD_REQUEST);
+    let grab =
+        json!({ "link": format!("magnet:?xt=urn:btih:{}", "9".repeat(40)), "wanted_id": 999 });
+    assert_eq!(
+        f.send(Method::POST, "/api/v1/downloads", Some(grab))
+            .await
+            .0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let (_, user) = create_user(&f.app, &f.token, "sam", "user").await;
+    let response = call(&f.app, Method::GET, "/api/v1/wanted", Some(&user), None).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
+
+impl Fixture {
+    fn folder(&self, kind: &str) -> std::path::PathBuf {
+        self._media.path().join(kind)
+    }
+
+    /// A finished download for `wanted` with `files` (relative path, content) in the downloads folder.
+    async fn finished(
+        &self,
+        wanted: &Value,
+        name: &str,
+        season: Option<i64>,
+        files: &[(&str, &str)],
+    ) -> i64 {
+        let root = self._data.path().join("downloads").join(name);
+        for (path, content) in files {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, content).unwrap();
+        }
+        sqlx::query_scalar(
+            "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, wanted_id, season)
+             VALUES (lower(hex(randomblob(20))), ?, 'magnet:', 'seeding', '2026-01-01', '2026-01-01', ?, ?) RETURNING id",
+        )
+        .bind(name)
+        .bind(wanted["id"].as_i64())
+        .bind(season)
+        .fetch_one(&self.state.db)
+        .await
+        .unwrap()
+    }
+
+    async fn import(&self, id: i64) -> Value {
+        lithium_server::acquire::import::import(&self.state, id)
+            .await
+            .unwrap();
+        let downloads = self.downloads().await;
+        downloads.into_iter().find(|d| d["id"] == id).unwrap()
+    }
+}
+
+/// Every file under `dir` with its content, to prove nothing else changed.
+fn snapshot(dir: &std::path::Path) -> Vec<(String, Vec<u8>)> {
+    let mut out = Vec::new();
+    let mut pending = vec![dir.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        if path.is_dir() {
+            pending.extend(std::fs::read_dir(&path).unwrap().map(|e| e.unwrap().path()));
+        } else {
+            out.push((
+                path.strip_prefix(dir).unwrap().display().to_string(),
+                std::fs::read(&path).unwrap(),
+            ));
+        }
+    }
+    out.sort();
+    out
+}
+
+#[tokio::test]
+async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+    let id = f
+        .finished(
+            &movie,
+            name,
+            None,
+            &[
+                (&format!("{name}.mkv"), "the movie, in 1080p"),
+                (&format!("{name}.en.srt"), "subtitles"),
+                ("Sample/sample.mkv", "sample"),
+            ],
+        )
+        .await;
+    let downloads = f._data.path().join("downloads");
+    let before = snapshot(&downloads);
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert!(download["imported_at"].is_string());
+    let folder = f.folder("movies").join("The Matrix (1999)");
+    assert_eq!(
+        std::fs::read_to_string(folder.join(format!("{name}.mkv"))).unwrap(),
+        "the movie, in 1080p"
+    );
+    assert!(folder.join(format!("{name}.en.srt")).exists());
+    assert!(!folder.join("sample.mkv").exists(), "samples are skipped");
+    assert_eq!(
+        snapshot(&downloads),
+        before,
+        "the seeding source is untouched"
+    );
+    let entry = f.wanted(&movie["id"]).await;
+    assert_eq!(entry["status"], "available", "{entry}");
+    assert_eq!(entry["quality"], "bluray-1080p");
+
+    // Renaming on, older versions replaced: the 1080p Lithium imported goes, the owner's own file stays.
+    let uri = format!("/api/v1/libraries/{}", f.movies);
+    let (status, library) = f
+        .send(
+            Method::PATCH,
+            &uri,
+            Some(json!({ "rename_imports": true, "replace_upgrades": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{library}");
+    assert_eq!(library["rename_imports"], true);
+    std::fs::write(folder.join("The.Matrix.1999.720p.HDTV.mkv"), "owner's copy").unwrap();
+    let better = "The.Matrix.1999.2160p.WEB-DL.x265-UHD";
+    let id = f
+        .finished(
+            &movie,
+            better,
+            None,
+            &[(&format!("{better}.mkv"), "the movie, in 4K")],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("The Matrix (1999) - WEB-DL 2160p.mkv")).unwrap(),
+        "the movie, in 4K"
+    );
+    assert!(
+        !folder.join(format!("{name}.mkv")).exists(),
+        "Lithium's older import was replaced"
+    );
+    assert!(
+        !folder.join(format!("{name}.en.srt")).exists(),
+        "with its subtitles"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("The.Matrix.1999.720p.HDTV.mkv")).unwrap(),
+        "owner's copy"
+    );
+}
+
+#[tokio::test]
+async fn imports_fetch_subtitles_in_automatic_languages() {
+    let f = fixture(true).await;
+    let settings = json!({ "api_key": "key", "languages": ["fre", "eng"] });
+    assert_eq!(
+        f.send(Method::PUT, "/api/v1/settings/subtitles", Some(settings))
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let name = "The.Matrix.1999.1080p.BluRay.x264-GRP";
+    let id = f
+        .finished(&movie, name, None, &[(&format!("{name}.mkv"), "the movie")])
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let languages: Vec<String> = sqlx::query_scalar("SELECT language FROM subtitles")
+        .fetch_all(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(languages, ["fre"], "French was found; English had no match");
+    let folder = f.folder("movies").join("The Matrix (1999)");
+    assert_eq!(
+        std::fs::read_dir(folder).unwrap().count(),
+        1,
+        "subtitles stay on the server"
+    );
+}
+
+#[tokio::test]
+async fn packs_import_targeted_episodes_without_overwriting() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let season = f.folder("shows").join("Breaking Bad").join("Season 01");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::write(season.join("Breaking.Bad.S01E02.mkv"), "the owner's file").unwrap();
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01.720p",
+            Some(1),
+            &[
+                ("Breaking.Bad.S01E01.mkv", "one"),
+                ("Breaking.Bad.S01E02.mkv", "two"),
+                ("Breaking.Bad.S01E03.mkv", "three"),
+                ("Breaking.Bad.S02E01.mkv", "not in this season"),
+            ],
+        )
+        .await;
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E01.mkv")).unwrap(),
+        "one"
+    );
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E02.mkv")).unwrap(),
+        "the owner's file"
+    );
+    assert_eq!(
+        std::fs::read_to_string(season.join("Breaking.Bad.S01E02 (2).mkv")).unwrap(),
+        "two"
+    );
+    assert!(
+        !f.folder("shows")
+            .join("Breaking Bad")
+            .join("Season 02")
+            .exists()
+    );
+    let entry = f.wanted(&show["id"]).await;
+    let statuses: Vec<&str> = entry["episodes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        statuses,
+        ["available", "available", "available", "missing"],
+        "{entry}"
+    );
+}
+
+#[tokio::test]
+async fn templates_with_folders_lay_out_imports() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    // The owner's own layout differs: the template decides where new episodes go, reusing
+    // folders that differ only in case.
+    let old = f.folder("shows").join("breaking bad").join("S01");
+    std::fs::create_dir_all(&old).unwrap();
+    let settings =
+        json!({ "episode_template": "{show}/season {season}/{episode} - {episode_title}" });
+    let (status, saved) = f
+        .send(Method::PUT, "/api/v1/settings/downloads", Some(settings))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/libraries/{}", f.shows),
+            Some(json!({ "rename_imports": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01E02.720p",
+            Some(1),
+            &[("Breaking.Bad.S01E02.720p.HDTV.mkv", "two")],
+        )
+        .await;
+    sqlx::query("UPDATE downloads SET episodes = '[2]' WHERE id = ?")
+        .bind(id)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let imported = f
+        .folder("shows")
+        .join("breaking bad")
+        .join("season 01")
+        .join("02 - Cat's in the Bag.mkv");
+    assert_eq!(std::fs::read_to_string(&imported).unwrap(), "two");
+    assert_eq!(std::fs::read_dir(&old).unwrap().count(), 0);
+
+    // Unsafe templates are refused, and a bad field saves nothing.
+    let (status, _) = f
+        .send(
+            Method::PUT,
+            "/api/v1/settings/downloads",
+            Some(json!({ "movie_template": "../{title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = f
+        .send(
+            Method::PUT,
+            "/api/v1/settings/downloads",
+            Some(json!({ "episode_template": "{show}", "folder": "relative" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, settings) = f
+        .send(Method::GET, "/api/v1/settings/downloads", None)
+        .await;
+    assert_eq!(
+        settings["episode_template"],
+        "{show}/season {season}/{episode} - {episode_title}"
+    );
+
+    let preview = json!({ "movie_template": "{title} ({year})/{title}", "episode_template": "{show}/Season {season}/{show} S{season}E{episode}" });
+    let (status, shown) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(preview),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert_eq!(shown["movie"], "Dune (2021)/Dune.mkv");
+    assert_eq!(
+        shown["episode"],
+        "Breaking Bad/Season 01/Breaking Bad S01E02.mkv"
+    );
+    let (status, problem) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(json!({ "episode_template": "{show}//x" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+}
+
+#[tokio::test]
+async fn downloads_go_to_the_library_and_title_chosen() {
+    let f = fixture(false).await;
+    let (status, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/releases/identify?name=Breaking.Bad.S01E02.720p.HDTV.x264-GRP",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found["kind"], "show");
+    assert_eq!(found["season"], 1);
+    assert_eq!(found["episodes"], json!([2]));
+    assert_eq!(found["matches"][0]["provider_id"], "169");
+
+    // A second shows library; the show is already wanted in the first one.
+    let kids = f._media.path().join("kids");
+    std::fs::create_dir_all(&kids).unwrap();
+    let (_, library) = f
+        .send(
+            Method::POST,
+            "/api/v1/libraries",
+            Some(json!({ "name": "Kids TV", "kind": "shows", "folders": [kids] })),
+        )
+        .await;
+    let kids_id = library["id"].as_i64().unwrap();
+    f.state.scanner.wait_idle(kids_id).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+
+    // A download added by hand, finished, without a destination: nothing is imported.
+    let id = f
+        .finished(
+            &json!({ "id": null }),
+            "Breaking.Bad.S01E02.720p",
+            None,
+            &[("Breaking.Bad.S01E02.mkv", "two")],
+        )
+        .await;
+    let uri = format!("/api/v1/downloads/{id}/destination");
+    let wrong = json!({ "library_id": f.movies, "title": { "kind": "show", "provider_id": "169" }, "season": 1 });
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(wrong)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+    let no_season =
+        json!({ "library_id": kids_id, "title": { "kind": "show", "provider_id": "169" } });
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(no_season)).await.0,
+        StatusCode::BAD_REQUEST
+    );
+
+    let chosen = json!({ "library_id": kids_id, "title": { "kind": "show", "provider_id": "169" }, "season": 1, "episodes": [2] });
+    let (status, download) = f.send(Method::PUT, &uri, Some(chosen.clone())).await;
+    assert_eq!(status, StatusCode::OK, "{download}");
+    assert_eq!(
+        download["wanted_id"], show["id"],
+        "the wanted entry is reused"
+    );
+    assert_eq!(download["library_name"], "Kids TV");
+    assert_eq!(download["wanted_title"], "Breaking Bad");
+    f.state.monitor.wait_idle().await;
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert!(download["imported_at"].is_string(), "{download}");
+    let imported = kids
+        .join("Breaking Bad")
+        .join("Season 01")
+        .join("Breaking.Bad.S01E02.mkv");
+    assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
+    assert_eq!(
+        f.wanted(&show["id"]).await["library_id"],
+        f.shows,
+        "the entry stays where it was"
+    );
+    assert_eq!(
+        f.send(Method::PUT, &uri, Some(chosen)).await.0,
+        StatusCode::CONFLICT
+    );
+
+    // Later downloads of a wanted title can go to another library of the same kind.
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/wanted/{}", show["id"]),
+            Some(json!({ "library_id": f.movies })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, moved) = f
+        .send(
+            Method::PATCH,
+            &format!("/api/v1/wanted/{}", show["id"]),
+            Some(json!({ "library_id": kids_id })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{moved}");
+    assert_eq!(moved["library_id"], kids_id);
+}
+
+#[tokio::test]
+async fn a_title_downloaded_by_hand_is_wanted_without_monitoring() {
+    let f = fixture(true).await;
+    let id = f
+        .finished(
+            &json!({ "id": null }),
+            "The.Matrix.1999.1080p",
+            None,
+            &[("The.Matrix.1999.1080p.mkv", "neo")],
+        )
+        .await;
+    let (status, download) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/downloads/{id}/destination"),
+            Some(json!({ "library_id": f.movies, "title": { "kind": "movie", "provider_id": "603" } })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{download}");
+    let entry = f.wanted(&download["wanted_id"]).await;
+    assert_eq!(entry["monitor"], "none");
+    f.state.monitor.wait_idle().await;
+    assert_eq!(f.downloads().await.len(), 1, "nothing grabbed by itself");
+    let download = f.downloads().await.remove(0);
+    assert!(download["imported_at"].is_string(), "{download}");
+
+    // Cleared before import: it goes nowhere, and the entry stays.
+    let other = f
+        .finished(
+            &json!({ "id": download["wanted_id"] }),
+            "The.Matrix.1999.720p",
+            None,
+            &[("The.Matrix.1999.720p.mkv", "neo")],
+        )
+        .await;
+    sqlx::query("UPDATE downloads SET completed_at = NULL WHERE id = ?")
+        .bind(other)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let (status, cleared) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/downloads/{other}/destination"),
+            Some(Value::Null),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{cleared}");
+    assert!(cleared["wanted_id"].is_null() && cleared["library_name"].is_null());
+    assert_eq!(
+        f.wanted(&download["wanted_id"]).await["id"],
+        download["wanted_id"]
+    );
+}
+
+#[tokio::test]
+async fn libraries_name_imports_with_their_own_templates() {
+    let f = fixture(false).await;
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let library = format!("/api/v1/libraries/{}", f.shows);
+    let (status, _) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "episode_template": "{show}/{unknown}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, saved) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "rename_imports": true, "episode_template": "{show}/{season}/E{episode} {episode_title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(
+        saved["episode_template"],
+        "{show}/{season}/E{episode} {episode_title}"
+    );
+    assert!(
+        saved["movie_template"].is_null(),
+        "the server's naming for movies"
+    );
+
+    let id = f
+        .finished(
+            &show,
+            "Breaking.Bad.S01E02.720p",
+            Some(1),
+            &[("Breaking.Bad.S01E02.720p.HDTV.mkv", "two")],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(
+        download["import_error"].is_null(),
+        "scanned and matched: {download}"
+    );
+    let imported = f
+        .folder("shows")
+        .join("Breaking Bad")
+        .join("01")
+        .join("E02 Cat's in the Bag.mkv");
+    assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
+
+    // Back to the server's naming.
+    let (_, saved) = f
+        .send(
+            Method::PATCH,
+            &library,
+            Some(json!({ "episode_template": null })),
+        )
+        .await;
+    assert!(saved["episode_template"].is_null());
+
+    let (_, shown) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(json!({ "episode_template": "{show}/{episode_title}", "movie_template": "{title}[ ({year})] {{tmdb-{tmdb}}}" })),
+        )
+        .await;
+    assert_eq!(shown["episode"], "Breaking Bad/Cat's in the Bag.mkv");
+    assert_eq!(shown["episode_recognized"], false);
+    assert_eq!(shown["movie"], "Dune (2021)/Dune (2021) {tmdb-438631}.mkv");
+    assert_eq!(shown["movie_recognized"], true);
+}
+
+#[tokio::test]
+async fn failed_imports_report_and_retry() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let id = f
+        .finished(&movie, "The.Matrix.1999.1080p.WEB-DL", None, &[])
+        .await;
+    let download = f.import(id).await;
+    assert!(
+        download["import_error"]
+            .as_str()
+            .unwrap()
+            .contains("can't be found"),
+        "{download}"
+    );
+    // Not grabbed again while the owner can fix and retry the import.
+    assert_eq!(f.wanted(&movie["id"]).await["status"], "downloading");
+
+    let dir = f
+        ._data
+        .path()
+        .join("downloads")
+        .join("The.Matrix.1999.1080p.WEB-DL");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("The.Matrix.1999.1080p.WEB-DL.mkv"), "found").unwrap();
+    let (status, _) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/downloads/{id}/import"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    f.state.monitor.wait_idle().await;
+    let download = f
+        .downloads()
+        .await
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .unwrap();
+    assert!(download["imported_at"].is_string(), "{download}");
+
+    let manual = f
+        .send(
+            Method::POST,
+            "/api/v1/downloads",
+            Some(json!({ "link": format!("magnet:?xt=urn:btih:{}", "8".repeat(40)) })),
+        )
+        .await
+        .1;
+    let (status, _) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/downloads/{}/import", manual["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "only wanted downloads are imported"
+    );
+}
+
+#[tokio::test]
+async fn the_calendar_lists_episodes_and_movie_releases_with_their_status() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    assert_eq!(
+        movie["cinema_date"], "2099-03-31",
+        "the region's date wins: {movie}"
+    );
+    assert_eq!(
+        movie["digital_date"], "2099-06-01",
+        "else the earliest anywhere"
+    );
+    assert!(movie["physical_date"].is_null());
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+
+    let (status, past) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar?from=2008-01-15&to=2008-02-15",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{past}");
+    let past = past.as_array().unwrap();
+    let days: Vec<(&str, i64, &str)> = past
+        .iter()
+        .map(|e| {
+            (
+                e["date"].as_str().unwrap(),
+                e["episode"].as_i64().unwrap(),
+                e["status"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        days,
+        [
+            ("2008-01-20", 1, "missing"),
+            ("2008-01-27", 2, "missing"),
+            ("2008-02-10", 3, "missing")
+        ]
+    );
+    assert_eq!(past[0]["wanted_id"], show["id"]);
+    assert_eq!(past[0]["episode_title"], "Pilot");
+
+    let (_, future) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar?from=2099-03-01&to=2099-04-30",
+            None,
+        )
+        .await;
+    assert_eq!(future[0]["release"], "cinema");
+    assert_eq!(future[0]["status"], "upcoming");
+    assert_eq!(future.as_array().unwrap().len(), 1);
+
+    for bad in [
+        "from=2099-01-01&to=2099-12-31",
+        "from=2099-02-01&to=2099-01-01",
+        "from=soon&to=later",
+    ] {
+        let (status, _) = f
+            .send(Method::GET, &format!("/api/v1/calendar?{bad}"), None)
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn discover_lists_upcoming_movies_and_airing_shows() {
+    let f = fixture(true).await;
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let (status, movies) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=movie&from=2099-05-01&to=2099-05-07",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{movies}");
+    assert_eq!(movies[0]["title"], "The Matrix");
+    assert_eq!(movies[0]["genres"], json!(["Action"]));
+    assert_eq!(movies[0]["wanted_id"], movie["id"]);
+    assert!(movies[1]["wanted_id"].is_null());
+    let (_, dramas) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=movie&from=2099-05-01&to=2099-05-07&genre=drama",
+            None,
+        )
+        .await;
+    assert_eq!(dramas.as_array().unwrap().len(), 1);
+    assert_eq!(dramas[0]["title"], "Quiet Drama");
+
+    let (_, shows) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=show&from=2099-05-10&to=2099-05-11",
+            None,
+        )
+        .await;
+    let titles: Vec<&str> = shows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        titles,
+        ["Streamer", "New Show", "Breaking Bad"],
+        "premieres first, then by popularity"
+    );
+    assert_eq!(shows[2]["subtitle"], "S03E05 · Episode 5 + 1 more");
+    assert_eq!(shows[0]["network"], "Netflix");
+    assert_eq!(shows[0]["premiere"], true);
+    let (_, netflix) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=show&from=2099-05-10&to=2099-05-11&network=netflix",
+            None,
+        )
+        .await;
+    assert_eq!(netflix.as_array().unwrap().len(), 1);
+
+    for bad in [
+        "kind=show&from=2099-05-01&to=2099-05-20",
+        "kind=book&from=2099-05-01&to=2099-05-02",
+    ] {
+        let (status, _) = f
+            .send(
+                Method::GET,
+                &format!("/api/v1/calendar/discover?{bad}"),
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
+    let f = fixture(false).await;
+    let (status, found) = f
+        .send(
+            Method::GET,
+            "/api/v1/discover/search?kind=album&q=sia%201000",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    assert_eq!(found[0]["provider_id"], "rg-sia");
+    assert_eq!(found[0]["artist"], "Sia");
+
+    let album = json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.shows });
+    assert_eq!(
+        f.add(album).await.0,
+        StatusCode::BAD_REQUEST,
+        "albums go in music libraries"
+    );
+    let (status, entry) = f
+        .add(json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.music }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{entry}");
+    assert_eq!(entry["artist"], "Sia");
+    assert_eq!(entry["year"], 2014);
+
+    // "Music: Any": the FLAC beats the MP3, and another artist's album is never taken.
+    let downloads = f.downloads().await;
+    assert_eq!(downloads.len(), 1, "{downloads:?}");
+    assert_eq!(
+        downloads[0]["release_title"],
+        "Sia - 1000 Forms of Fear (2014) [FLAC]"
+    );
+    assert_eq!(f.wanted(&entry["id"]).await["status"], "downloading");
+    let grabbed = downloads[0]["id"].as_i64().unwrap();
+    f.send(
+        Method::DELETE,
+        &format!("/api/v1/downloads/{grabbed}"),
+        None,
+    )
+    .await;
+
+    let name = "Sia - 1000 Forms of Fear (2014) [FLAC]";
+    let id = f
+        .finished(
+            &entry,
+            name,
+            None,
+            &[
+                ("01 - Chandelier.flac", "track one"),
+                ("02 - Big Girls Cry.flac", "track two"),
+                ("cover.jpg", "cover"),
+                ("rip.log", "log"),
+            ],
+        )
+        .await;
+    let download = f.import(id).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    let folder = f
+        .folder("music")
+        .join("Sia")
+        .join("1000 Forms of Fear (2014)");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("01 - Chandelier.flac")).unwrap(),
+        "track one"
+    );
+    assert!(folder.join("02 - Big Girls Cry.flac").exists());
+    assert!(folder.join("cover.jpg").exists());
+    assert!(!folder.join("rip.log").exists());
+    let entry = f.wanted(&entry["id"]).await;
+    assert_eq!(entry["status"], "available", "{entry}");
+    assert_eq!(entry["quality"], "flac");
+}
