@@ -652,6 +652,15 @@ pub async fn rss(state: &AppState) -> Result<usize> {
             }
         }
     }
+    // The same feed adds the titles it names to streaming libraries.
+    match super::catalog::from_releases(state, &releases).await {
+        Ok(added) if added > 0 => info!(added, "titles added to streaming libraries from RSS"),
+        Ok(_) => {}
+        Err(e) => warn!(
+            error = format!("{e:#}"),
+            "streaming libraries: RSS titles not added"
+        ),
+    }
     Ok(grabbed)
 }
 

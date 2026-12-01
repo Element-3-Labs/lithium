@@ -12,6 +12,9 @@ use lithium_server::metadata::ProviderUrls;
 use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
 
+/// TVmaze show searches made, across tests (only the RSS test searches).
+static SHOW_SEARCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
 /// TMDB and TVmaze as far as these tests need: movie 603, and show 169 (TheTVDB 81189) with a
 /// season of two episodes and a special.
 async fn providers() -> ProviderUrls {
@@ -68,6 +71,26 @@ async fn providers() -> ProviderUrls {
         .route(
             "/tvmaze/schedule/web",
             get(|| async { axum::Json(json!([])) }),
+        )
+        .route(
+            "/tmdb/search/movie",
+            get(|| async {
+                axum::Json(json!({ "results": [
+                    { "id": 603, "title": "The Matrix", "release_date": "1999-03-30" },
+                    { "id": 9999, "title": "The Matrix", "release_date": "2021-01-01" },
+                ] }))
+            }),
+        )
+        .route(
+            "/tvmaze/search/shows",
+            get(|axum::extract::RawQuery(q): axum::extract::RawQuery| async move {
+                SHOW_SEARCHES.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if q.is_some_and(|q| q.contains("breaking")) {
+                    axum::Json(json!([{ "score": 0.9, "show": { "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20" } }]))
+                } else {
+                    axum::Json(json!([]))
+                }
+            }),
         )
         .route("/tmdb/movie/{id}", get(movie))
         .route("/tvmaze/shows/{id}", get(show))
@@ -635,4 +658,89 @@ async fn a_new_streaming_library_fills_from_the_provider_lists() {
     .await;
     state.catalog.wait_idle().await;
     assert!(refs(&state, &quiet).await.is_empty());
+}
+
+/// A Torznab indexer whose feed (any search) lists `titles`.
+async fn torznab(titles: &'static [&'static str]) -> String {
+    let caps = r#"<caps><searching><search available="yes" supportedParams="q"/>
+<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,season,ep,tvdbid"/></searching></caps>"#;
+    let items: String = titles
+        .iter()
+        .enumerate()
+        .map(|(n, title)| {
+            format!(r#"<item><title>{title}</title><guid>g{n}</guid><link>magnet:?xt=urn:btih:{n:040}</link><size>1000</size>
+<torznab:attr name="seeders" value="10"/></item>"#)
+        })
+        .collect();
+    let feed = format!(
+        r#"<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel>{items}</channel></rss>"#
+    );
+    let api = move |axum::extract::RawQuery(q): axum::extract::RawQuery| {
+        let body = if q.is_some_and(|q| q.contains("t=caps")) {
+            caps.to_owned()
+        } else {
+            feed.clone()
+        };
+        async move { body }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, Router::new().route("/api", get(api))).into_future());
+    base
+}
+
+#[tokio::test]
+async fn releases_on_the_feed_add_their_titles() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let feed = torznab(&[
+        "Breaking.Bad.S02E03.1080p.WEB-DL.x264-GRP",
+        "The.Matrix.1999.1080p.BluRay.x264-GRP",
+        // A year no Matrix film has: nothing is added for it.
+        "The.Matrix.2005.720p.HDTV.x264-OLD",
+    ])
+    .await;
+    let response = call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&owner),
+        Some(json!({ "name": "Feed", "kind": "torznab", "url": feed })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let quiet = |name: &str, kind: &str| json!({ "name": name, "kind": kind, "source": "indexers", "catalog_lists": false });
+    let (_, shows) = create(&app, &owner, quiet("Shows", "shows")).await;
+    let (_, movies) = create(&app, &owner, quiet("Movies", "movies")).await;
+    let (_, no_rss) = create(
+        &app,
+        &owner,
+        json!({ "name": "No RSS", "kind": "movies", "source": "indexers", "catalog_lists": false, "catalog_rss": false }),
+    )
+    .await;
+
+    lithium_server::acquire::monitor::rss(&state).await.unwrap();
+    assert_eq!(refs(&state, &shows).await, ["tvmaze:169"]);
+    assert_eq!(refs(&state, &movies).await, ["tmdb:603"]);
+    assert!(refs(&state, &no_rss).await.is_empty());
+
+    // The names were looked up once: the next feed needs no lookup.
+    let searches = SHOW_SEARCHES.load(std::sync::atomic::Ordering::SeqCst);
+    lithium_server::acquire::monitor::rss(&state).await.unwrap();
+    assert_eq!(
+        SHOW_SEARCHES.load(std::sync::atomic::Ordering::SeqCst),
+        searches
+    );
 }

@@ -478,3 +478,135 @@ async fn remember_show(
     .await?;
     Ok(())
 }
+
+/// How long a release name's lookup is trusted.
+const NAME_DAYS: f64 = 7.0;
+
+/// Adds the titles named by recent releases (an indexer's RSS feed) to the streaming libraries
+/// that take titles from RSS. Each name is looked up once a week at most; returns how many titles
+/// were added.
+pub async fn from_releases(
+    state: &AppState,
+    releases: &[super::indexer::Release],
+) -> Result<usize> {
+    let libraries: Vec<(i64, LibraryKind)> =
+        sqlx::query_as("SELECT id, kind FROM libraries WHERE source = 'indexers' AND catalog_rss")
+            .fetch_all(&state.db)
+            .await?;
+    if libraries.is_empty() {
+        return Ok(0);
+    }
+    let key = metadata::provider_settings(&state.db).await?.tmdb_key;
+    let mut seen = HashSet::new();
+    let mut added = 0;
+    for release in releases {
+        let info = &release.info;
+        let kind = if info.season.is_some() {
+            LibraryKind::Shows
+        } else {
+            LibraryKind::Movies
+        };
+        let name = parse::normalize(&info.title);
+        // Movies are told apart by year; shows by name alone.
+        let year = if kind == LibraryKind::Movies {
+            info.year.unwrap_or(0)
+        } else {
+            0
+        };
+        if name.is_empty()
+            || !libraries.iter().any(|(_, k)| *k == kind)
+            || !seen.insert((kind == LibraryKind::Movies, name.clone(), year))
+        {
+            continue;
+        }
+        let found = match named(state, kind, &name, year, key.as_deref()).await {
+            Ok(found) => found,
+            Err(e) => {
+                warn!(
+                    name,
+                    error = format!("{e:#}"),
+                    "cannot look up a release name"
+                );
+                continue;
+            }
+        };
+        let Some(title) = found else { continue };
+        for (library_id, _) in libraries.iter().filter(|(_, k)| *k == kind) {
+            match add_title(state, *library_id, kind, &title).await {
+                Ok((_, true)) => added += 1,
+                Ok(_) => {}
+                Err(e) => warn!(?title, error = %e, "cannot add a title from RSS"),
+            }
+        }
+    }
+    Ok(added)
+}
+
+/// The title a release name stands for: from `catalog_names` when looked up this week, else
+/// asked of the providers (TMDB for movies, which needs a key; TVmaze for shows) and remembered,
+/// found or not.
+async fn named(
+    state: &AppState,
+    kind: LibraryKind,
+    name: &str,
+    year: i64,
+    key: Option<&str>,
+) -> Result<Option<TitleRef>> {
+    let label = if kind == LibraryKind::Movies {
+        "movie"
+    } else {
+        "show"
+    };
+    let cached: Option<(String, String)> = sqlx::query_as(
+        "SELECT provider, provider_id FROM catalog_names WHERE kind = ? AND name = ? AND year = ?
+         AND julianday('now') - julianday(looked_at) < ?",
+    )
+    .bind(label)
+    .bind(name)
+    .bind(year)
+    .bind(NAME_DAYS)
+    .fetch_optional(&state.db)
+    .await?;
+    if let Some((provider, id)) = cached {
+        return Ok((!provider.is_empty()).then_some(TitleRef { provider, id }));
+    }
+    let http = &state.metadata.http;
+    let found = match kind {
+        LibraryKind::Movies => {
+            let Some(key) = key else { return Ok(None) };
+            tmdb::search_movies(http, key, "en-US", name)
+                .await?
+                .into_iter()
+                .find(|m| {
+                    parse::normalize(&m.title) == name
+                        && (year == 0 || m.year.is_some_and(|y| (y - year).abs() <= 1))
+                })
+                .map(|m| TitleRef {
+                    provider: "tmdb".into(),
+                    id: m.provider_id,
+                })
+        }
+        _ => tvmaze::search_shows(http, name)
+            .await?
+            .into_iter()
+            .find(|s| parse::normalize(&s.title) == name)
+            .map(|s| TitleRef {
+                provider: "tvmaze".into(),
+                id: s.provider_id,
+            }),
+    };
+    // shortcut: names are only ever replaced, never removed; dropping rows older than 30 days
+    // would keep the table small on a busy feed.
+    sqlx::query(&format!(
+        "INSERT OR REPLACE INTO catalog_names (kind, name, year, provider, provider_id, looked_at)
+         VALUES (?, ?, ?, ?, ?, {NOW})"
+    ))
+    .bind(label)
+    .bind(name)
+    .bind(year)
+    .bind(found.as_ref().map_or("", |t| t.provider.as_str()))
+    .bind(found.as_ref().map_or("", |t| t.id.as_str()))
+    .execute(&state.db)
+    .await?;
+    Ok(found)
+}
