@@ -51,9 +51,10 @@ export default function Page() {
     }
   }, [keys, kind, row, genre, maxAge, page])
 
-  const { here, status } = useTileStatus(titles ?? [])
-  // "For you" leaves out what's here, as on Discover.
-  const shown = forYou ? titles?.filter((t) => !here.has(t.ref)) : titles
+  const { status, missing, checked } = useTileStatus(titles ?? [])
+  // "For you" leaves out what's here, as on Discover, and waits for the servers' answer.
+  const shown = forYou ? titles?.filter(missing) : titles
+  const waiting = shown === undefined || (forYou && !checked && !shown?.length)
 
   if (titles === null)
     return (
@@ -66,7 +67,7 @@ export default function Page() {
     <div className="flex flex-col gap-8">
       <h1 className="text-3xl font-semibold tracking-tight">{title || ' '}</h1>
       <div aria-live="polite" aria-busy={loading} className="flex flex-col gap-8">
-        {shown === undefined ? <Tiles /> : <TileGrid titles={shown ?? []} status={status} />}
+        {waiting ? <Tiles /> : <TileGrid titles={shown ?? []} status={status} />}
         {more && (
           <Button variant="secondary" size="lg" className="self-center" disabled={loading} onClick={() => setPage((p) => p + 1)}>
             {loading ? 'Loading…' : 'Load more'}

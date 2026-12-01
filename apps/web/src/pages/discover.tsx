@@ -98,9 +98,10 @@ export default function Page() {
   }
 
   const titles = query ? (found ?? []) : (result?.rows ?? []).flatMap((r) => r.items)
-  const { here, status } = useTileStatus(titles)
-  // "For you" leaves out what's here.
-  const rows = (result?.rows ?? []).map((r) => (r.forYou ? { ...r, items: r.items.filter((t) => !here.has(t.ref)) } : r)).filter((r) => r.items.length)
+  const { status, missing, checked } = useTileStatus(titles)
+  // "For you" waits for the servers' answer rather than briefly showing titles that are here.
+  const waiting = result === undefined || (!checked && result.rows.some((r) => r.forYou))
+  const rows = (result?.rows ?? []).map((r) => (r.forYou ? { ...r, items: r.items.filter(missing) } : r)).filter((r) => r.items.length)
   const needsKey = !!result?.needsKey
   const rowLink = (row: string) => `/discover/${row}?${new URLSearchParams({ kind, ...(genre !== undefined ? { genre: String(genre) } : {}) })}`
 
@@ -174,8 +175,8 @@ export default function Page() {
           )}
         </section>
       ) : (
-        <div aria-live="polite" aria-busy={result === undefined} className="flex flex-col gap-12">
-          {result === undefined ? (
+        <div aria-live="polite" aria-busy={waiting} className="flex flex-col gap-12">
+          {waiting ? (
             [1, 2, 3].map((n) => (
               <div key={n} className="flex flex-col gap-4">
                 <Skeleton className="h-7 w-48" />

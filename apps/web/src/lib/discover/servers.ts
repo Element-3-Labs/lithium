@@ -78,6 +78,8 @@ export function useTileStatus(titles: Found[]) {
   const servers = useServers()
   const [here, setHere] = useState<Set<string>>(new Set())
   const [requests, setRequests] = useState<Map<string, Schemas['TitleRequest']>>(new Map())
+  // The titles `here` was checked for: the others may be here or not yet.
+  const [known, setKnown] = useState<Set<string>>(new Set())
   const keys = servers.map((s) => s.key).join(' ')
   const askable = servers.filter(canRequest).map((s) => s.key).join(' ')
   const refs = titles.map((t) => t.ref).join(' ')
@@ -87,6 +89,7 @@ export function useTileStatus(titles: Found[]) {
     void Promise.all([hereOn(split(keys), titles), Promise.all(split(askable).map(requestsOn))]).then(([inLibraries, asked]) => {
       if (!live) return
       setHere(inLibraries)
+      setKnown(new Set(titles.map((t) => t.ref)))
       setRequests(new Map(asked.flatMap((m) => [...m])))
     })
     return () => {
@@ -97,5 +100,7 @@ export function useTileStatus(titles: Found[]) {
     const key = requestKey(t)
     return { here: here.has(t.ref), request: key ? requests.get(key)?.state : undefined }
   }
-  return { here, status }
+  /** Titles known not to be on any server: what "For you" may show. */
+  const missing = (t: Found) => known.has(t.ref) && !here.has(t.ref)
+  return { status, missing, checked: titles.every((t) => known.has(t.ref)) }
 }
