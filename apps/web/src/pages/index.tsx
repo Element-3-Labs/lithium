@@ -4,6 +4,7 @@ import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
+import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import Row from '@/components/Row'
 import SetupBanner from '@/components/SetupBanner'
@@ -27,8 +28,10 @@ type Section = (typeof SECTIONS)[number]
 type Expandable = Section | 'continue'
 /** Titles per row asked of each server: the largest "Titles per row" choice, so changing it needs no reload. */
 const ROW = Math.max(...PER_ROW)
-/** Titles a Home section shows once expanded with "Show all". */
-const FULL = 100
+/** Titles a Home section loads per server and page once expanded with "Show all". */
+const FULL = 40
+/** The furthest page offset the server serves (`/home`'s `offset`). */
+const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
 
 export default function Page() {
@@ -46,6 +49,10 @@ export default function Page() {
   /** Rows expanded with "Show all", and the longer lists (per server) of Home sections once loaded. */
   const [expanded, setExpanded] = useState<Set<Expandable>>(new Set())
   const [full, setFull] = useState<Partial<Record<Section, ServerHome[]>>>({})
+  /** Per expanded section, the servers with more and the offset of their next page. */
+  const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>({})
+  const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
+  const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
@@ -102,17 +109,42 @@ export default function Page() {
       return next
     })
     if (!opening || row === 'continue' || full[row]) return
-    void Promise.all(
-      signedIn.map((server) =>
-        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL } } })).then(
-          (home) => [{ server: server.key, home }],
-          () => [],
-        ),
-      ),
-    ).then((lists) => setFull((current) => ({ ...current, [row]: lists.flat() })))
+    void loadFull(row, null)
   }
+  /**
+   * The next page of an expanded section from the servers that have more (`from`), or the first
+   * from every server (`null`). A server failing the first page is left out; later, the page is retried.
+   */
+  async function loadFull(row: Section, from: Record<string, number> | null) {
+    const asked: [string, number][] = from ? Object.entries(from) : signedIn.map((s) => [s.key, 0])
+    setLoadingFull((current) => ({ ...current, [row]: true }))
+    setFullFailed((current) => ({ ...current, [row]: false }))
+    const pages = await Promise.all(asked.map(([server, offset]) => unwrap(api(server).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL, offset } } })).catch(() => null)))
+    setLoadingFull((current) => ({ ...current, [row]: false }))
+    if (from && pages.some((p) => !p)) return setFullFailed((current) => ({ ...current, [row]: true }))
+    setFull((current) => {
+      const lists = from ? [...(current[row] ?? [])] : []
+      asked.forEach(([server], i) => {
+        const page = pages[i]
+        if (!page) return
+        const at = lists.findIndex((h) => h.server === server)
+        if (at < 0) lists.push({ server, home: page })
+        else lists[at] = { server, home: { ...lists[at]!.home, [row]: [...lists[at]!.home[row], ...page[row]] } }
+      })
+      return { ...current, [row]: lists }
+    })
+    const left = asked.flatMap(([server, offset], i): [string, number][] =>
+      pages[i] && pages[i]![row].length === FULL && offset + FULL <= MAX_OFFSET ? [[server, offset + FULL]] : [],
+    )
+    setFullNext((current) => ({ ...current, [row]: Object.fromEntries(left) }))
+  }
+  /** What follows an expanded section: its next page as you scroll. */
+  const fullEnd = (row: Section) =>
+    expanded.has(row) && full[row] ? (
+      <LoadMore more={Object.keys(fullNext[row] ?? {}).length > 0} loading={!!loadingFull[row]} failed={!!fullFailed[row]} onMore={() => void loadFull(row, fullNext[row] ?? {})} />
+    ) : undefined
   /** A section's lists and length: the longer ones once "Show all" loaded them. */
-  const source = (row: Section): [ServerHome[], number] => (expanded.has(row) && full[row] ? [full[row], FULL] : [homes, sections.perRow])
+  const source = (row: Section): [ServerHome[], number] => (expanded.has(row) && full[row] ? [full[row], Infinity] : [homes, sections.perRow])
   /** "Show all" / "Show less", when the row may hold more than it shows. */
   const more = (row: Expandable, count: number) =>
     expanded.has(row) || count >= sections.perRow ? (
@@ -149,6 +181,7 @@ export default function Page() {
           id="available"
           title="Now available"
           expanded={expanded.has('available')}
+          end={fullEnd('available')}
           more={
             <span className="flex items-baseline gap-5">
               {more('available', available.length)}
@@ -183,6 +216,7 @@ export default function Page() {
           id="next"
           title="New episodes for you"
           expanded={expanded.has('next')}
+          end={fullEnd('next')}
           more={more('next', next.length)}
           tiles={next.map(({ server, item, episode, season }) => (
             <PosterTile
@@ -202,6 +236,7 @@ export default function Page() {
           id="top"
           title="Top watched"
           expanded={expanded.has('top')}
+          end={fullEnd('top')}
           more={more('top', top.length)}
           tiles={top.map(({ server, item, badges, viewers }) => (
             <PosterTile
@@ -221,6 +256,7 @@ export default function Page() {
           id="recent"
           title="Recently added"
           expanded={expanded.has('recent')}
+          end={fullEnd('recent')}
           more={more('recent', recent.length)}
           tiles={recent.map(({ server, item, new_episodes }) => (
             <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
@@ -233,6 +269,7 @@ export default function Page() {
           id="rediscover"
           title="Rediscover"
           expanded={expanded.has('rediscover')}
+          end={fullEnd('rediscover')}
           more={more('rediscover', rediscover.length)}
           tiles={rediscover.map(({ server, item }) => (
             <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />

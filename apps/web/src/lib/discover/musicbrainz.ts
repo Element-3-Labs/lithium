@@ -64,18 +64,21 @@ export function parseAlbum(g: Group | null): Detail | null {
 }
 
 /** Albums and artists matching a search, albums first. */
-export async function searchMusic(query: string): Promise<Found[]> {
+/** Albums found per page; artists come with the first page only. */
+const MUSIC_PAGE = 20
+
+export async function searchMusic(query: string, page = 1): Promise<{ items: Found[]; more: boolean }> {
   const q = encodeURIComponent(query)
   const [groups, artists] = await Promise.all([
-    musicbrainz<{ 'release-groups'?: Group[] }>(`/release-group?query=${q}&limit=20`),
-    musicbrainz<{ artists?: Artist[] }>(`/artist?query=${q}&limit=8`),
+    musicbrainz<{ 'release-groups'?: Group[]; count?: number }>(`/release-group?query=${q}&limit=${MUSIC_PAGE}&offset=${(page - 1) * MUSIC_PAGE}`),
+    page === 1 ? musicbrainz<{ artists?: Artist[] }>(`/artist?query=${q}&limit=8`) : null,
   ])
   const albums = (groups?.['release-groups'] ?? []).map((g) => {
     const [found] = parseAlbums([g])
     return { ...found!, subtitle: parseAlbum(g)?.artist ?? found!.subtitle }
   })
   const people: Found[] = (artists?.artists ?? []).map((a) => ({ kind: 'artist', ref: `mb-${a.id}`, providerId: a.id, title: a.name, subtitle: a.disambiguation || null, poster: null, rating: null }))
-  return [...albums, ...people]
+  return { items: [...albums, ...people], more: (groups?.count ?? 0) > page * MUSIC_PAGE }
 }
 
 /** An artist's albums and EPs, newest first. */

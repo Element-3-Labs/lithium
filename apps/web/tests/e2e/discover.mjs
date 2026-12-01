@@ -134,6 +134,16 @@ async function run(name) {
   await rita.getByRole('button', { name: 'Back' }).click()
   await albums.waitFor({ timeout: 30000 })
 
+  step('a TMDB row’s page loads more titles as she scrolls')
+  await rita.goto(`${base}/discover/trending?kind=movie`)
+  const tiles = rita.getByRole('main').getByRole('listitem')
+  await tiles.first().waitFor({ timeout: 30000 })
+  const first = await tiles.count()
+  await rita.getByRole('button', { name: /Load more|Loading…/ }).scrollIntoViewIfNeeded()
+  await rita.waitForFunction((n) => document.querySelectorAll('main li').length > n, first, { timeout: 30000 })
+  await rita.screenshot({ path: `${out}/discover-${name}-endless.png` })
+  await rita.goto(`${base}/discover?kind=music`)
+
   step('she searches music')
   await rita.getByRole('searchbox', { name: 'Search albums and artists' }).fill('OK Computer')
   await rita.getByRole('heading', { name: '“OK Computer”', exact: false }).waitFor()

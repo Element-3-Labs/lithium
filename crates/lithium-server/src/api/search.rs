@@ -23,6 +23,8 @@ pub struct SearchQuery {
     pub q: String,
     /// At most this many results (default 40, at most 100).
     pub limit: Option<i64>,
+    /// Results to skip, for the next page (default 0).
+    pub offset: Option<i64>,
 }
 
 /// Movies, shows, artists and other top-level items whose title contains `q`, in every library
@@ -44,14 +46,16 @@ pub async fn search(
         return Ok(Json(Vec::new()));
     }
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
+    let offset = query.offset.unwrap_or(0).max(0);
     let visible = item_visible("i", &current);
     let items = sqlx::query_as(&item_select(&format!(
         "WHERE i.parent_id IS NULL AND instr(lower(i.title), ?2) > 0 AND {visible}
-         ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3"
+         ORDER BY instr(lower(i.title), ?2) > 1, i.sort_title, i.year, i.id LIMIT ?3 OFFSET ?4"
     )))
     .bind(current.user.id)
     .bind(&q)
     .bind(limit)
+    .bind(offset)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(items))

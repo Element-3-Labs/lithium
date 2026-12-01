@@ -17,6 +17,8 @@ use crate::library::item_visible;
 /// Titles per row: by default, and at most.
 const ROW: i64 = 20;
 const MAX_ROW: i64 = 100;
+/// How far a row can be paged: its titles are ranked or derived lists, recomputed per page.
+const MAX_OFFSET: i64 = 900;
 /// Avatars per title in Top watched.
 const BADGES: i64 = 5;
 
@@ -27,6 +29,8 @@ pub struct HomeQuery {
     pub sections: Option<String>,
     /// Titles per row, 1–100 (default 20).
     pub limit: Option<i64>,
+    /// Titles of each row to skip, for the next page: 0–900 (default 0).
+    pub offset: Option<i64>,
 }
 
 /// Someone who watched a title and shares it.
@@ -122,25 +126,32 @@ pub async fn home(
             .is_none_or(|s| s.split(',').any(|part| part.trim() == name))
     };
     let limit = query.limit.unwrap_or(ROW).clamp(1, MAX_ROW);
+    let offset = query.offset.unwrap_or(0).max(0);
+    if offset > MAX_OFFSET {
+        return Err(ApiError::BadRequest(format!(
+            "offset is at most {MAX_OFFSET}"
+        )));
+    }
     let mut home = Home::default();
     if wanted("available") {
-        for (request_id, item) in crate::api::requests::available(&state, &current, limit).await? {
+        let found = crate::api::requests::available(&state, &current, limit + offset).await?;
+        for (request_id, item) in found.into_iter().skip(offset as usize) {
             if let Some(item) = items(&state, &current, &[item]).await?.pop() {
                 home.available.push(AvailableTitle { request_id, item });
             }
         }
     }
     if wanted("top") {
-        home.top = top(&state, &current, limit).await?;
+        home.top = top(&state, &current, limit, offset).await?;
     }
     if wanted("recent") {
-        home.recent = recent(&state, &current, limit).await?;
+        home.recent = recent(&state, &current, limit, offset).await?;
     }
     if wanted("next") {
-        home.next = next(&state, &current, limit).await?;
+        home.next = next(&state, &current, limit, offset).await?;
     }
     if wanted("rediscover") {
-        home.rediscover = rediscover(&state, &current, limit).await?;
+        home.rediscover = rediscover(&state, &current, limit, offset).await?;
     }
     Ok(Json(home))
 }
@@ -150,6 +161,7 @@ async fn top(
     state: &AppState,
     current: &CurrentUser,
     limit: i64,
+    offset: i64,
 ) -> Result<Vec<WatchedTitle>, ApiError> {
     let ranked: Vec<(i64, i64, i64)> = sqlx::query_as(&format!(
         "WITH p AS (
@@ -161,10 +173,11 @@ async fn top(
          SELECT t.id, count(*) AS plays, count(DISTINCT p.user_id) AS viewers
          FROM p JOIN items t ON t.id = p.title_id
          WHERE {}
-         GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1",
+         GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1 OFFSET ?2",
         item_visible("t", current)
     ))
     .bind(limit)
+    .bind(offset)
     .fetch_all(&state.db)
     .await?;
 
@@ -206,6 +219,7 @@ async fn recent(
     state: &AppState,
     current: &CurrentUser,
     limit: i64,
+    offset: i64,
 ) -> Result<Vec<RecentTitle>, ApiError> {
     let rows: Vec<(i64, String, i64)> = sqlx::query_as(&format!(
         "SELECT i.id, {NEWEST} AS newest,
@@ -214,10 +228,11 @@ async fn recent(
               AND julianday(e.added_at) > julianday(i.added_at) + 1.0 / 24) AS new_episodes
          FROM items i
          WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'video') AND {}
-         ORDER BY newest DESC, i.id DESC LIMIT ?1",
+         ORDER BY newest DESC, i.id DESC LIMIT ?1 OFFSET ?2",
         item_visible("i", current)
     ))
     .bind(limit)
+    .bind(offset)
     .fetch_all(&state.db)
     .await?;
     let mut recent = Vec::with_capacity(rows.len());
@@ -260,6 +275,7 @@ async fn next(
     state: &AppState,
     current: &CurrentUser,
     limit: i64,
+    offset: i64,
 ) -> Result<Vec<NextEpisode>, ApiError> {
     let watched: Vec<(i64, i64, i64, String)> = sqlx::query_as(
         "SELECT sh.id, se.index_number, e.index_number, s.last_played_at
@@ -275,6 +291,8 @@ async fn next(
     .await?;
 
     let mut next = Vec::new();
+    // Shows with a next episode before this page's first.
+    let mut skip = offset;
     for (show, season, episode) in latest_per_show(watched) {
         if next.len() as i64 >= limit {
             break;
@@ -305,6 +323,10 @@ async fn next(
             continue;
         };
         if episode.watched || episode.position > 0.0 {
+            continue;
+        }
+        if skip > 0 {
+            skip -= 1;
             continue;
         }
         if let Some(show) = items(state, current, &[show]).await?.pop() {
@@ -339,6 +361,7 @@ async fn rediscover(
     state: &AppState,
     current: &CurrentUser,
     limit: i64,
+    offset: i64,
 ) -> Result<Vec<Item>, ApiError> {
     let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT i.id FROM items i
@@ -358,8 +381,12 @@ async fn rediscover(
     .await?;
     let day = today();
     ids.sort_by_key(|&id| daily_rank(id, day));
-    ids.truncate(limit as usize);
-    items(state, current, &ids).await
+    let page: Vec<i64> = ids
+        .into_iter()
+        .skip(offset as usize)
+        .take(limit as usize)
+        .collect();
+    items(state, current, &page).await
 }
 
 #[cfg(test)]

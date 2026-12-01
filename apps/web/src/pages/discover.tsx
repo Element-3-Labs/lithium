@@ -1,8 +1,9 @@
 import { Search, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
 import DiscoverTile from '@/components/DiscoverTile'
+import LoadMore from '@/components/LoadMore'
 import Row from '@/components/Row'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -58,17 +59,47 @@ export default function Page() {
     }
   }, [keys, kind, genre, maxAge, query])
 
+  const [more, setMore] = useState(false)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  // The search the results are for, and its last page loaded.
+  const searched = useRef({ key: '', page: 1 })
   useEffect(() => {
     if (!query) return setFound(undefined)
     let live = true
+    searched.current = { key: `${kind} ${maxAge} ${query}`, page: 1 }
     setFound(undefined)
+    setMore(false)
+    setMoreFailed(false)
     searchTitles(kind, query, maxAge)
-      .catch((): Found[] => [])
-      .then((titles) => live && setFound(titles))
+      .catch(() => ({ items: [], more: false }))
+      .then((first) => {
+        if (!live) return
+        setFound(first.items)
+        setMore(first.more)
+      })
     return () => {
       live = false
     }
   }, [kind, query, maxAge])
+
+  async function searchMore() {
+    const { key, page } = searched.current
+    setLoadingMore(true)
+    setMoreFailed(false)
+    try {
+      const next = await searchTitles(kind, query, maxAge, page + 1)
+      if (searched.current.key !== key) return
+      searched.current.page = page + 1
+      // Pages can repeat a title; keep its first place.
+      setFound((current) => [...(current ?? []), ...next.items.filter((t) => !current?.some((c) => c.ref === t.ref))])
+      setMore(next.more)
+    } catch {
+      if (searched.current.key === key) setMoreFailed(true)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   useEffect(() => {
     let live = true
@@ -167,7 +198,10 @@ export default function Page() {
           {found === undefined ? (
             <Tiles />
           ) : found.length ? (
-            <TileGrid titles={found} status={status} />
+            <>
+              <TileGrid titles={found} status={status} />
+              <LoadMore more={more} loading={loadingMore} failed={moreFailed} onMore={() => void searchMore()} />
+            </>
           ) : (
             <p className="text-muted-foreground">
               {kind === 'movie' && !tmdbKey() ? 'Searching movies needs a TMDB key in this app.' : 'Nothing found. Try the original title, or fewer words.'}

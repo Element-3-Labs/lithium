@@ -415,35 +415,57 @@ describe('Show seasons and next airing', () => {
 describe('Discover search', () => {
   it('searches TMDB and keeps a kid’s age', async () => {
     const asked = serve({
-      '/search/movie': { results: [movie(603, 'The Matrix'), movie(10, 'Toy Story')] },
+      '/search/movie': { results: [movie(603, 'The Matrix'), movie(10, 'Toy Story')], total_pages: 2 },
       '/movie/603/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] },
       '/movie/10/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'G' }] }] },
     })
     vi.resetModules()
     const { searchTitles } = await import('../src/lib/discover/search')
-    expect((await searchTitles('movie', 'matrix', null)).map((t) => t.ref)).toEqual(['tmdb-603', 'tmdb-10'])
-    expect((await searchTitles('movie', 'matrix', 10)).map((t) => t.ref)).toEqual(['tmdb-10'])
+    expect((await searchTitles('movie', 'matrix', null)).items.map((t) => t.ref)).toEqual(['tmdb-603', 'tmdb-10'])
+    expect((await searchTitles('movie', 'matrix', 10)).items.map((t) => t.ref)).toEqual(['tmdb-10'])
     expect(asked[0]).toContain('query=matrix')
+    // The next page, while TMDB has more.
+    const next = await searchTitles('movie', 'matrix', null, 2)
+    expect(asked.at(-1)).toContain('page=2')
+    expect(next.more).toBe(false)
   })
 
   it('takes shows from TVmaze without a key, and albums and artists from MusicBrainz', async () => {
     vi.stubEnv('VITE_TMDB_KEY', '')
     serve({
       'tvmaze.com/search/shows': [{ show: { id: 169, name: 'Breaking Bad', premiered: '2008-01-20' } }],
-      '/release-group?query': { 'release-groups': [{ id: 'g1', title: 'OK Computer', 'first-release-date': '1997', 'artist-credit': [{ name: 'Radiohead' }] }] },
+      '/release-group?query': { count: 1, 'release-groups': [{ id: 'g1', title: 'OK Computer', 'first-release-date': '1997', 'artist-credit': [{ name: 'Radiohead' }] }] },
       '/artist?query': { artists: [{ id: 'a1', name: 'Radiohead' }] },
     })
     vi.resetModules()
     const { searchTitles } = await import('../src/lib/discover/search')
-    expect((await searchTitles('show', 'breaking', null)).map((t) => [t.ref, t.subtitle])).toEqual([['tvmaze-169', '2008']])
-    expect(await searchTitles('show', 'breaking', 10)).toEqual([])
+    expect((await searchTitles('show', 'breaking', null)).items.map((t) => [t.ref, t.subtitle])).toEqual([['tvmaze-169', '2008']])
+    expect(await searchTitles('show', 'breaking', 10)).toEqual({ items: [], more: false })
+    expect(await searchTitles('show', 'breaking', null, 2)).toEqual({ items: [], more: false })
     vi.useFakeTimers()
     const music = searchTitles('music', 'ok computer', null)
     await vi.runAllTimersAsync()
-    expect((await music).map((t) => [t.kind, t.title, t.subtitle])).toEqual([
+    expect((await music).items.map((t) => [t.kind, t.title, t.subtitle])).toEqual([
       ['album', 'OK Computer', 'Radiohead'],
       ['artist', 'Radiohead', null],
     ])
+    expect((await music).more).toBe(false)
+    vi.useRealTimers()
+  })
+
+  it('pages MusicBrainz albums, with artists on the first page only', async () => {
+    const asked = serve({
+      '/release-group?query': { count: 45, 'release-groups': [{ id: 'g2', title: 'Kid A', 'first-release-date': '2000' }] },
+      '/artist?query': { artists: [{ id: 'a1', name: 'Radiohead' }] },
+    })
+    vi.resetModules()
+    const { searchTitles } = await import('../src/lib/discover/search')
+    vi.useFakeTimers()
+    const second = searchTitles('music', 'radiohead', null, 2)
+    await vi.runAllTimersAsync()
+    expect(await second).toMatchObject({ items: [{ kind: 'album', title: 'Kid A' }], more: true })
+    expect(asked.some((url) => url.includes('offset=20'))).toBe(true)
+    expect(asked.some((url) => url.includes('/artist?'))).toBe(false)
     vi.useRealTimers()
   })
 })

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
-import { Button } from '@/components/ui/button'
+import LoadMore from '@/components/LoadMore'
 import type { Found } from '@/lib/discover/cache'
 import { type DiscoverKind, rowPage } from '@/lib/discover/rows'
 import { seedsFrom, useTileStatus } from '@/lib/discover/servers'
@@ -26,17 +26,21 @@ export default function Page() {
   const [more, setMore] = useState(false)
   const [forYou, setForYou] = useState(false)
   const [loading, setLoading] = useState(true)
+  const [failed, setFailed] = useState(false)
+  // Asks for the same page again after a failure.
+  const [attempt, setAttempt] = useState(0)
   useTitle(`${title || 'Discover'} · Lithium`)
 
   useEffect(() => {
     let live = true
     setLoading(true)
+    setFailed(false)
     void (async () => {
       const seeds = await seedsFrom(keys.split(' ').filter(Boolean))
       const found = await rowPage(kind, row, page, { genre, maxAge, seeds }).catch(() => null)
       if (!live) return
       setLoading(false)
-      if (!found) return page === 1 && setTitles(null)
+      if (!found) return page === 1 ? setTitles(null) : setFailed(true)
       setTitle(found.title)
       setMore(found.more)
       setForYou(found.forYou)
@@ -49,7 +53,7 @@ export default function Page() {
     return () => {
       live = false
     }
-  }, [keys, kind, row, genre, maxAge, page])
+  }, [keys, kind, row, genre, maxAge, page, attempt])
 
   const { status, missing, checked } = useTileStatus(titles ?? [])
   // "For you" leaves out what's here, as on Discover, and waits for the servers' answer.
@@ -68,11 +72,7 @@ export default function Page() {
       <h1 className="text-3xl font-semibold tracking-tight">{title || ' '}</h1>
       <div aria-live="polite" aria-busy={loading} className="flex flex-col gap-8">
         {waiting ? <Tiles /> : <TileGrid titles={shown ?? []} status={status} />}
-        {more && (
-          <Button variant="secondary" size="lg" className="self-center" disabled={loading} onClick={() => setPage((p) => p + 1)}>
-            {loading ? 'Loading…' : 'Load more'}
-          </Button>
-        )}
+        {!waiting && <LoadMore more={more} loading={loading} failed={failed} onMore={() => (failed ? setAttempt((a) => a + 1) : setPage((p) => p + 1))} />}
       </div>
     </div>
   )

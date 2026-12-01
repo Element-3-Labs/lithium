@@ -3799,7 +3799,10 @@ export interface components {
             advanced: boolean;
             /** @description Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default. */
             audio_language?: string | null;
-            /** @description Profile photo URL; it changes whenever the photo does. Null without a photo. */
+            /**
+             * @description Profile photo URL; it changes whenever the photo does. Without a photo but with an email,
+             *     it serves the email's Gravatar (404 when there is none). Null with neither.
+             */
             avatar_url?: string | null;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
@@ -5184,6 +5187,8 @@ export interface operations {
                 sections?: string;
                 /** @description Titles per row, 1–100 (default 20). */
                 limit?: number;
+                /** @description Titles of each row to skip, for the next page: 0–900 (default 0). */
+                offset?: number;
             };
             header?: never;
             path?: never;
@@ -8195,6 +8200,8 @@ export interface operations {
                 q: string;
                 /** @description At most this many results (default 40, at most 100). */
                 limit?: number;
+                /** @description Results to skip, for the next page (default 0). */
+                offset?: number;
             };
             header?: never;
             path?: never;

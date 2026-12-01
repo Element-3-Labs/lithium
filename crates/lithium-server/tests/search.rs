@@ -71,6 +71,23 @@ async fn search_and_lookup_span_visible_libraries() {
         ["Bunny Show", "Big Buck Bunny", "The Bunny Returns"]
     );
     assert!(titles(&get_json(&app, "/api/v1/search?q=%20", &owner).await).is_empty());
+    // Pages continue each other.
+    let page = |offset: i64| format!("/api/v1/search?q=bunny&limit=2&offset={offset}");
+    let pages = [
+        titles(&get_json(&app, &page(0), &owner).await),
+        titles(&get_json(&app, &page(2), &owner).await),
+    ]
+    .concat();
+    assert_eq!(pages, titles(&found));
+    let response = call(
+        &app,
+        Method::GET,
+        "/api/v1/search?q=bunny&offset=x",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 
     // Lookup by any provider id, optionally by kind.
     let by_imdb = get_json(&app, "/api/v1/items/lookup?imdb=tt1254207", &owner).await;

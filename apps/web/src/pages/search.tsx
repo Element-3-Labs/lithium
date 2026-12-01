@@ -3,6 +3,7 @@ import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -11,6 +12,16 @@ import { useTitle } from '@/lib/head'
 import { api, useServers } from '@/lib/servers'
 import { mergeTitles, type Source, titleRef } from '@/lib/titles'
 
+/** Results asked of each server at a time. */
+const PAGE = 40
+
+/** A server's results for `q` from `offset`, or null when it didn't answer. */
+const pageOf = (server: string, q: string, offset: number) =>
+  unwrap(api(server).GET('/api/v1/search', { params: { query: { q, limit: PAGE, offset } } })).then(
+    (items) => items.map((item): Source => ({ server, item })),
+    () => null,
+  )
+
 export default function Page() {
   useTitle('Search · Lithium')
   const [params, setParams] = useSearchParams()
@@ -18,10 +29,15 @@ export default function Page() {
   const { featured, featuredServer, feature } = useFocusArtwork()
   const [query, setQuery] = useState(params.get('q') ?? '')
   const [searched, setSearched] = useState(query.trim())
-  const [results, setResults] = useState<Source[][] | null>(null)
+  const [sources, setSources] = useState<Source[] | null>(null)
   /** Servers that didn't answer the last search. */
   const [failed, setFailed] = useState<string[]>([])
   const run = useRef(0)
+  /** Per server with more results: how many it gave so far. */
+  const [next, setNext] = useState<Record<string, number>>({})
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+  const results = sources && mergeTitles(sources)
 
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 300)
@@ -31,22 +47,32 @@ export default function Page() {
   useEffect(() => {
     setParams(searched ? { q: searched } : {}, { replace: true })
     const current = ++run.current
-    if (!searched) return setResults(null)
-    setResults(null)
+    setNext({})
+    setMoreFailed(false)
+    if (!searched) return setSources(null)
+    setSources(null)
     // Every server in parallel; one that fails is left out and named below.
-    void Promise.all(
-      signedIn.map((server) =>
-        unwrap(api(server.key).GET('/api/v1/search', { params: { query: { q: searched } } })).then(
-          (items) => items.map((item): Source => ({ server: server.key, item })),
-          () => null,
-        ),
-      ),
-    ).then((lists) => {
+    void Promise.all(signedIn.map((server) => pageOf(server.key, searched, 0))).then((lists) => {
       if (current !== run.current) return
       setFailed(signedIn.filter((_, i) => !lists[i]).map((s) => s.name || 'A server'))
-      setResults(mergeTitles(lists.flatMap((list) => list ?? [])))
+      setSources(lists.flatMap((list) => list ?? []))
+      setNext(Object.fromEntries(signedIn.flatMap((s, i) => (lists[i]?.length === PAGE ? [[s.key, PAGE]] : []))))
     })
   }, [searched])
+
+  /** The next page of every server that has more; on a failure, the same pages again next time. */
+  async function more() {
+    const current = run.current
+    setLoadingMore(true)
+    setMoreFailed(false)
+    const asked = Object.entries(next)
+    const lists = await Promise.all(asked.map(([server, offset]) => pageOf(server, searched, offset)))
+    setLoadingMore(false)
+    if (current !== run.current) return
+    if (lists.some((list) => !list)) return setMoreFailed(true)
+    setSources((list) => [...(list ?? []), ...lists.flatMap((l) => l ?? [])])
+    setNext(Object.fromEntries(asked.flatMap(([server, offset], i) => (lists[i]!.length === PAGE ? [[server, offset + PAGE]] : []))))
+  }
 
   const allFailed = results !== null && failed.length === signedIn.length
 
@@ -93,6 +119,7 @@ export default function Page() {
               })}
             </div>
           )}
+          {results && results.length > 0 && <LoadMore more={Object.keys(next).length > 0} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />}
           {results && !results.length && <p className="text-muted-foreground">Nothing matches “{searched}”.</p>}
           {!searched && <p className="text-muted-foreground">Search the libraries of {signedIn.length > 1 ? 'all your servers' : 'your server'}.</p>}
         </>

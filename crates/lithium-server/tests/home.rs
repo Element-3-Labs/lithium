@@ -276,6 +276,26 @@ async fn recent_next_and_rediscover() {
     )
     .await;
     assert_eq!(one["recent"].as_array().unwrap().len(), 1);
+
+    // Pages continue each other: `offset` skips the titles already shown.
+    let page = |offset: i64| {
+        let app = s.app.clone();
+        let owner = s.owner.clone();
+        async move {
+            let uri = format!("/api/v1/home?sections=recent&limit=2&offset={offset}");
+            let row = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+            titles(&row["recent"], "item")
+        }
+    };
+    let all = titles(&home(&s.app, &s.owner).await["recent"], "item");
+    let (first, second) = (page(0).await, page(2).await);
+    assert_eq!([first, second].concat(), all);
+    assert!(page(3).await.is_empty());
+    for bad in ["901", "abc"] {
+        let uri = format!("/api/v1/home?offset={bad}");
+        let response = call(&s.app, Method::GET, &uri, Some(&s.owner), None).await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "offset={bad}");
+    }
 }
 
 fn titles_of(row: &Value) -> Vec<String> {

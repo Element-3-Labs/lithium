@@ -4,6 +4,7 @@ import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import FixMatchDialog from '@/components/FixMatchDialog'
+import LoadMore from '@/components/LoadMore'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -28,6 +29,20 @@ export default function Page() {
   const [items, setItems] = useState<Doubtful[] | null>(null)
   const [total, setTotal] = useState(0)
   const [fixing, setFixing] = useState<Doubtful | null>(null)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [moreFailed, setMoreFailed] = useState(false)
+
+  async function more() {
+    setLoadingMore(true)
+    setMoreFailed(false)
+    try {
+      await load(true)
+    } catch {
+      setMoreFailed(true)
+    } finally {
+      setLoadingMore(false)
+    }
+  }
 
   async function load(append = false) {
     const page = await unwrap(
@@ -159,11 +174,7 @@ export default function Page() {
           ))}
         </ul>
       )}
-      {items && items.length < total && (
-        <Button variant="outline" size="lg" className="self-center" onClick={() => void load(true)}>
-          Show more
-        </Button>
-      )}
+      {items && <LoadMore more={items.length < total} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />}
 
       {fixing && (
         <FixMatchDialog
