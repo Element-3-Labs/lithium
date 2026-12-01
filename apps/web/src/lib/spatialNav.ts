@@ -31,6 +31,25 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
 
 const KEYS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
+/** What a key does on a focused slider. */
+export type RangeKeyAction = 'start' | 'stop' | 'stop-and-move' | 'adjust' | 'move' | null
+
+/**
+ * On a TV a slider is passed through until OK starts adjusting it: then Left/Right change it, and
+ * OK, Back, Up or Down stop (Up and Down also move focus on). With a keyboard (not `tv`) a focused
+ * slider takes Left/Right right away, as sliders do, and Up/Down move on. `null`: not its business.
+ */
+export function rangeKey(key: string, adjusting: boolean, tv = true): RangeKeyAction {
+  if (!tv) return key === 'ArrowLeft' || key === 'ArrowRight' ? 'adjust' : key === 'ArrowUp' || key === 'ArrowDown' ? 'move' : null
+  if (key === 'Enter') return adjusting ? 'stop' : 'start'
+  if (!adjusting) return KEYS[key] ? 'move' : null
+  if (key === 'Escape') return 'stop'
+  if (key === 'ArrowUp' || key === 'ArrowDown') return 'stop-and-move'
+  return key === 'ArrowLeft' || key === 'ArrowRight' ? 'adjust' : null
+}
+
+const isRange = (element: unknown): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === 'range'
+
 function isTextEntry(element: Element | null): boolean {
   return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(element.type)) || (element instanceof HTMLElement && element.isContentEditable)
 }
@@ -47,13 +66,33 @@ export function installSpatialNav(root: Document = document) {
     },
     true,
   )
+  // Sliders: pressed or clicked, they're being adjusted; left, they're not.
+  root.addEventListener('pointerdown', (event) => isRange(event.target) && event.target.setAttribute('data-adjusting', ''), true)
+  root.addEventListener('focusout', (event) => isRange(event.target) && event.target.removeAttribute('data-adjusting'), true)
+  // Before every other handler, so Back/Escape while adjusting neither closes a player nor goes back.
+  root.addEventListener(
+    'keydown',
+    (event) => {
+      const active = root.activeElement
+      if (!isRange(active) || event.altKey || event.ctrlKey || event.metaKey) return
+      const action = rangeKey(event.key, active.hasAttribute('data-adjusting'), root.documentElement.classList.contains('tv'))
+      // Adjusting: the slider's own arrows.
+      if (!action || action === 'adjust') return
+      event.preventDefault()
+      event.stopPropagation()
+      if (action === 'start') active.setAttribute('data-adjusting', '')
+      else active.removeAttribute('data-adjusting')
+      if (action === 'move' || action === 'stop-and-move') moveFocus(KEYS[event.key]!, root)
+    },
+    true,
+  )
   root.addEventListener('keydown', (event) => {
     const direction = KEYS[event.key]
     if (!direction || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
     const active = root.activeElement
-    // Leave arrows to text fields (left/right), sliders, media and open menus/listboxes.
+    // Leave arrows to text fields (left/right), sliders (handled above), media and open menus/listboxes.
     const horizontal = direction === 'left' || direction === 'right'
-    if ((isTextEntry(active) || (active instanceof HTMLInputElement && active.type === 'range')) && horizontal) return
+    if ((isTextEntry(active) && horizontal) || isRange(active)) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
     if (moveFocus(direction, root)) event.preventDefault()
   })

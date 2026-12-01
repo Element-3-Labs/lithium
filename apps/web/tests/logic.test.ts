@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickNeighbor, type Box } from '../src/lib/spatialNav'
+import { pickNeighbor, rangeKey, type Box } from '../src/lib/spatialNav'
 
 describe('spatial navigation', () => {
   const box = (left: number, top: number): Box => ({ left, top, width: 100, height: 100 })
@@ -20,5 +20,29 @@ describe('spatial navigation', () => {
   it('reaches the sidebar from the first column and stops at edges', () => {
     expect(pickNeighbor(grid[0]!, [sidebar, ...grid], 'left')).toBe(0)
     expect(pickNeighbor(grid[2]!, grid, 'right')).toBe(-1)
+  })
+})
+
+describe('sliders with a D-pad', () => {
+  it('passes a slider through until OK starts adjusting it', () => {
+    for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) expect(rangeKey(key, false)).toBe('move')
+    expect(rangeKey('Enter', false)).toBe('start')
+    // With a keyboard (not a TV), Left/Right seek at once and Up/Down move on; OK and Back aren't its business.
+    expect(rangeKey('ArrowLeft', false, false)).toBe('adjust')
+    expect(rangeKey('ArrowRight', false, false)).toBe('adjust')
+    expect(rangeKey('ArrowDown', false, false)).toBe('move')
+    expect(rangeKey('Enter', false, false)).toBe(null)
+    expect(rangeKey('Escape', false, false)).toBe(null)
+    expect(rangeKey('Escape', false)).toBeNull()
+    expect(rangeKey('Home', false)).toBeNull()
+  })
+  it('adjusts with Left/Right, and stops with OK, Back, Up or Down', () => {
+    expect(rangeKey('ArrowLeft', true)).toBe('adjust')
+    expect(rangeKey('ArrowRight', true)).toBe('adjust')
+    expect(rangeKey('Enter', true)).toBe('stop')
+    expect(rangeKey('Escape', true)).toBe('stop')
+    expect(rangeKey('ArrowUp', true)).toBe('stop-and-move')
+    expect(rangeKey('ArrowDown', true)).toBe('stop-and-move')
+    expect(rangeKey('k', true)).toBeNull()
   })
 })

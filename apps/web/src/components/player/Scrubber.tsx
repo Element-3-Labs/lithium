@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useImageSrc } from '@/lib/image'
 import { type ThumbnailLayout, tileAt } from '@/lib/playerTime'
 import { api } from '@/lib/servers'
+import { isTv } from '@/lib/tv'
 
 type Props = {
   position: number
@@ -100,6 +101,8 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
         value={value}
         className="player-range relative w-full"
         aria-label="Position"
+        aria-keyshortcuts={isTv() ? 'Enter' : undefined}
+        aria-description={isTv() ? 'Press OK to seek' : undefined}
         aria-valuetext={`${formatDuration(value)} of ${formatDuration(duration)}`}
         onPointerMove={(event) => {
           const box = event.currentTarget.getBoundingClientRect()

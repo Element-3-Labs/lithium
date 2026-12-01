@@ -6,6 +6,7 @@ import { ServerImg } from '@/lib/image'
 import { endsAt, remaining } from '@/lib/playerTime'
 import { cn } from '@/lib/utils'
 import Scrubber from './Scrubber'
+import { isTv } from '@/lib/tv'
 
 type Props = {
   visible: boolean
@@ -119,6 +120,8 @@ export default function Controls(props: Props) {
               step="0.05"
               value={muted ? 0 : volume}
               aria-label="Volume"
+              aria-keyshortcuts={isTv() ? 'Enter' : undefined}
+              aria-description={isTv() ? 'Press OK to change' : undefined}
               aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
               className="hidden w-24 cursor-pointer accent-[var(--primary)] md:block"
               onChange={(event) => props.onVolume(Number(event.target.value))}
