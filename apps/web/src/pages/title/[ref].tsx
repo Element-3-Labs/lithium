@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, Ellipsis, Play, RotateCcw, TriangleAlert } from 'lucide-react'
+import { Check, Ellipsis, Pause, Play, RotateCcw, TriangleAlert } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -27,7 +27,8 @@ import { useHeroDetail } from '@/hooks/useHeroPoster'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
-import { Link } from '@/lib/nav'
+import { music, isCurrent, isMusic, playTrack, type QueuedTrack } from '@/lib/music'
+import { Link, useNav } from '@/lib/nav'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
@@ -123,6 +124,8 @@ async function seriesOf(from: string, episode: ItemDetail): Promise<Series | nul
 export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
+  const navigate = useNav()
+  const playingMusic = music.use()
   const [advanced] = useAdvanced()
   const signedIn = useServers()
   const heroNamed = useHeroDetail(ref)
@@ -168,6 +171,9 @@ export default function Page() {
       ].filter(Boolean)
     : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
+  /** An album's tracks, each on the album's server when it has a copy there. */
+  const queue: QueuedTrack[] = item?.kind === 'album' ? children.map((child) => child.sources.find((s) => s.server === server) ?? child.sources[0]!) : []
+  const playAlbum = (index: number) => playTrack(queue, index, { subtitle: item?.title, poster: item?.poster_url })
   const nextUpLabel = (() => {
     if (!nextUp) return ''
     const season = item?.kind === 'season' ? item.index_number : seasonOf
@@ -197,6 +203,8 @@ export default function Page() {
       const first = found[0]
       if (!first) return setNotFound(true)
       const loaded = await unwrap(api(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
+      // A song has no page of its own: its album's.
+      if (loaded.kind === 'track' && loaded.parent_id != null) return void navigate(`/title/s-${first.server}-${loaded.parent_id}`, { replace: true })
       setSources(found)
       setItem(loaded)
       const kids = found.some((s) => s.item.child_count) ? await childrenOf(found.filter((s) => s.item.child_count)) : []
@@ -358,7 +366,11 @@ export default function Page() {
           {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
           {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
           <div className="flex flex-wrap gap-3 pt-2">
-            {playable ? (
+            {item.kind === 'album' && queue.length > 0 ? (
+              <Button size="lg" onClick={() => playAlbum(0)}>
+                <Play className="fill-current" /> Play
+              </Button>
+            ) : playable ? (
               <Button size="lg" onClick={() => resumeOrPlay(sources)}>
                 <Play className="fill-current" /> {resumeLabel}
               </Button>
@@ -372,9 +384,11 @@ export default function Page() {
                 <RotateCcw /> From the start
               </Button>
             )}
-            <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
-              <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
-            </Button>
+            {!isMusic(item.kind) && (
+              <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
+                <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
+              </Button>
+            )}
             {isAdmin && matchable && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -419,7 +433,37 @@ export default function Page() {
           <h2 id="children" className="mb-6 text-2xl font-semibold tracking-tight">
             {childrenHeading}
           </h2>
-          {item.kind === 'season' || item.kind === 'album' ? (
+          {item.kind === 'album' ? (
+            <ol className="flex flex-col gap-1">
+              {children.map((child, index) => {
+                const track = queue[index]!
+                const current = isCurrent(playingMusic, track)
+                const sounding = current && !playingMusic?.paused
+                const Icon = sounding ? Pause : Play
+                return (
+                  <li key={childLink(child)}>
+                    <button
+                      type="button"
+                      aria-pressed={current}
+                      aria-label={`${sounding ? 'Pause' : 'Play'} ${child.title}`}
+                      onClick={() => playAlbum(index)}
+                      className={cn(
+                        'group flex w-full items-center gap-5 rounded-lg px-5 py-3 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]',
+                        current ? 'bg-surface-raised' : 'bg-surface/80',
+                      )}
+                    >
+                      <span className="grid w-8 flex-none place-items-center text-muted-foreground tabular-nums">
+                        <span className={cn(current ? 'hidden' : 'group-hover:hidden group-focus-visible:hidden')}>{child.index}</span>
+                        <Icon className={cn('size-4 fill-current text-primary', !current && 'hidden group-hover:block group-focus-visible:block')} aria-hidden />
+                      </span>
+                      <span className="min-w-0 flex-1 truncate font-medium">{child.title}</span>
+                      {(track.item.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(track.item.length!)}</span> : null}
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          ) : item.kind === 'season' ? (
             <ol className="flex flex-col gap-2">
               {children.map((child) => {
                 const link = childLink(child)

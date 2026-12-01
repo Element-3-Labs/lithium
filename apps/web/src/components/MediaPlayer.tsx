@@ -1,11 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { X } from 'lucide-react'
+import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
+import Scrubber from '@/components/player/Scrubber'
 import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes } from '@/components/player/SettingsPanel'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
@@ -18,6 +19,8 @@ import { browserCapabilities } from '@/lib/capabilities'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
+import { formatDuration } from '@lithium/core'
+import { ServerImg } from '@/lib/image'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
@@ -38,6 +41,12 @@ type Props = {
   /** The episode after this one, for "Up next". */
   next?: PlayerNext
   markers?: PlayerMarkers
+  /** Music: the track before this one in the queue. */
+  previous?: () => void
+  /** Music: follows play and pause, for the track rows. */
+  onPausedChange?: (paused: boolean) => void
+  /** Music: set to this player's play/pause, so track rows can pause it. */
+  toggleRef?: { current: (() => void) | null }
 }
 
 type Panel = 'settings' | 'info' | 'episodes'
@@ -93,8 +102,9 @@ export default function MediaPlayer(props: Props) {
   const latestProps = useRef(props)
   latestProps.current = props
   const [server] = useState(() => props.server ?? activeKey())
-  // The playing title's colours, even after Up next or the episode list switches episodes.
-  useArtworkTheme(item?.colors)
+  // The playing title's colours, even after Up next or the episode list switches episodes. Not
+  // for music: it plays in a bar under the pages, which keep their own.
+  useArtworkTheme(item?.kind === 'track' ? undefined : item?.colors)
 
   const root = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLMediaElement | null>(null)
@@ -129,7 +139,7 @@ export default function MediaPlayer(props: Props) {
 
   const duration = session?.duration ?? 0
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
-  const upNextVisible = !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
+  const upNextVisible = !audioOnly && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const intro = markers?.intro
   const skip =
     intro && position >= intro.start && position < intro.end
@@ -449,7 +459,13 @@ export default function MediaPlayer(props: Props) {
     teardown()
   }
   useEffect(() => {
-    const start = item && item.position > 0 && !item.watched ? item.position : 0
+    // A song starts over; a film or an episode resumes.
+    const start = item && item.kind !== 'track' && item.position > 0 && !item.watched ? item.position : 0
+    if (audioOnly) {
+      // The bar sits under the page: focus stays where the person is (the track row).
+      void open(start)
+      return () => unmount.current()
+    }
     // Keys (Back, Space) reach the player at once, before its controls are ready.
     root.current?.focus()
     void open(start).then(() => root.current?.querySelector<HTMLElement>('[data-autofocus]')?.focus())
@@ -483,10 +499,12 @@ export default function MediaPlayer(props: Props) {
     onWaiting: () => setLoading(true),
     onPlay: () => {
       setPaused(false)
+      latestProps.current.onPausedChange?.(false)
       setEnded(false)
     },
     onPause: () => {
       setPaused(true)
+      latestProps.current.onPausedChange?.(true)
       reveal()
       void report(true)
     },
@@ -501,6 +519,82 @@ export default function MediaPlayer(props: Props) {
     children: textSubtitle?.url && (
       <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default />
     ),
+  }
+
+  if (props.toggleRef) props.toggleRef.current = toggle
+  if (audioOnly) {
+    const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+    const poster = meta?.poster ?? item?.poster_url
+    // Music plays in a bar along the bottom (not a dialog): pages stay usable above it, and arrows
+    // move focus between its buttons like anywhere else.
+    return (
+      <div ref={root} role="region" aria-label={`Now playing: ${title}`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+        <audio {...mediaProps} />
+        <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+            <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
+              {poster && <ServerImg server={server ?? undefined} src={`${poster}&width=160`} alt="" className="size-full object-cover" />}
+            </span>
+            <span className="min-w-0">
+              <span className="block truncate font-medium">{title}</span>
+              {meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>}
+            </span>
+          </div>
+          <div className="flex flex-none items-center gap-1">
+            <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!props.previous} onClick={props.previous}>
+              <SkipBack className="size-5 fill-current" />
+            </Button>
+            <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${title}` : `Pause ${title}`} onClick={toggle} disabled={!!error}>
+              {loading && !error ? (
+                <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
+              ) : paused ? (
+                <Play className="size-5 fill-current" />
+              ) : (
+                <Pause className="size-5 fill-current" />
+              )}
+            </Button>
+            <Button variant="ghost" size="icon" aria-label="Next track" disabled={!next} onClick={next?.play}>
+              <SkipForward className="size-5 fill-current" />
+            </Button>
+          </div>
+          {error ? (
+            <p className="flex min-w-0 flex-1 items-center gap-3 text-sm" role="alert">
+              <span className="truncate text-muted-foreground">{error}</span>
+              <Button variant="secondary" size="sm" onClick={() => void open(positionRef.current)}>
+                Try again
+              </Button>
+            </p>
+          ) : (
+            <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex">
+              <span>{formatDuration(position)}</span>
+              <div className="min-w-0 flex-1">
+                <Scrubber position={position} duration={duration} buffered={buffered} onSeek={seek} />
+              </div>
+              <span>{formatDuration(duration)}</span>
+            </div>
+          )}
+          <div className="ml-auto flex flex-none items-center gap-1">
+            <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
+              <VolumeIcon className="size-5" />
+            </Button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={muted ? 0 : volume}
+              aria-label="Volume"
+              aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+              className="hidden w-24 cursor-pointer accent-[var(--primary)] lg:block"
+              onChange={(event) => changeVolume(Number(event.target.value))}
+            />
+            <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={close}>
+              <X className="size-5" />
+            </Button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -533,7 +627,7 @@ export default function MediaPlayer(props: Props) {
             </div>
           </div>
         )}
-        {audioOnly ? <audio {...mediaProps} /> : <video {...mediaProps} />}
+        <video {...mediaProps} />
         {loading && !error && (
           <div className="pointer-events-none absolute grid place-items-center" aria-live="polite">
             <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-white" />
@@ -542,7 +636,7 @@ export default function MediaPlayer(props: Props) {
         )}
       </div>
 
-      {paused && !controlsVisible && !loading && !error && session && !audioOnly && (
+      {paused && !controlsVisible && !loading && !error && session && (
         <PauseOverlay title={title} subtitle={meta?.subtitle} overview={meta?.overview ?? item?.overview} />
       )}
 

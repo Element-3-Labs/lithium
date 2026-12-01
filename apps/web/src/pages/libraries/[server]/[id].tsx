@@ -35,7 +35,10 @@ export default function Page() {
   const [genres, setGenres] = useState<Schemas['Count'][]>([])
   const [searchParams, setSearchParams] = useSearchParams()
   const ref = `${server}:${id}`
-  const view = parseView(searchParams, savedView(ref))
+  // Music isn't "watched": no Unwatched filter there.
+  const music = library?.kind === 'music'
+  const asked = parseView(searchParams, savedView(ref))
+  const view = music ? { ...asked, unwatched: false } : asked
   const viewKey = JSON.stringify(view)
   const filtered = view.unwatched || !!view.genre
 
@@ -227,7 +230,7 @@ export default function Page() {
             <SelectContent>
               {SORTS.map((s) => (
                 <SelectItem key={s.value} value={s.value}>
-                  {s.label}
+                  {music && s.value === 'played' ? 'Recently played' : s.label}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -242,15 +245,17 @@ export default function Page() {
           >
             {view.order === 'asc' ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
           </Button>
-          <Button
-            variant="secondary"
-            size="lg"
-            aria-pressed={view.unwatched}
-            className={cn('h-11 text-sm', view.unwatched && 'bg-primary text-primary-foreground hover:bg-primary/90')}
-            onClick={() => setView({ unwatched: !view.unwatched })}
-          >
-            Unwatched
-          </Button>
+          {!music && (
+            <Button
+              variant="secondary"
+              size="lg"
+              aria-pressed={view.unwatched}
+              className={cn('h-11 text-sm', view.unwatched && 'bg-primary text-primary-foreground hover:bg-primary/90')}
+              onClick={() => setView({ unwatched: !view.unwatched })}
+            >
+              Unwatched
+            </Button>
+          )}
           {genres.length > 0 && (
             <Select value={view.genre || 'all'} onValueChange={(genre) => setView({ genre: genre === 'all' ? '' : genre })}>
               <SelectTrigger className="data-[size=default]:h-11 min-w-40" aria-label="Genre">

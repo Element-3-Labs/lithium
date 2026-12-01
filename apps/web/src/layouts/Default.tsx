@@ -2,16 +2,20 @@ import { Menu } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
+import MusicBar from '@/components/MusicBar'
 import BackButton from '@/components/BackButton'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
+import { music } from '@/lib/music'
 import { Link } from '@/lib/nav'
+import { cn } from '@/lib/utils'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const playing = !!music.use()
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
@@ -41,10 +45,11 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
-      <main className="mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12">
+      <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32')}>
         <BackButton />
         {children}
       </main>
+      <MusicBar />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
     </div>

@@ -1102,7 +1102,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Items the signed-in user started but did not finish, most recent first. */
+        /** Items the signed-in user started but did not finish, most recent first. Not songs: they start over. */
         get: operations["continue_watching"];
         put?: never;
         post?: never;
@@ -2669,6 +2669,12 @@ export interface components {
             index_number?: number | null;
             kind: components["schemas"]["ItemKind"];
             last_played_at?: string | null;
+            /**
+             * Format: double
+             * @description Length in seconds of the item's newest file, as probed (a track's length); null when
+             *     unknown: no file, or not probed yet.
+             */
+            length?: number | null;
             /** Format: int64 */
             library_id: number;
             /** @description `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`. */

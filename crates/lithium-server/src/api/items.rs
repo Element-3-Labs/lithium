@@ -52,6 +52,9 @@ pub struct Item {
     pub position: f64,
     /// Duration in seconds last reported by a player, if any (for drawing resume progress).
     pub duration: Option<f64>,
+    /// Length in seconds of the item's newest file, as probed (a track's length); null when
+    /// unknown: no file, or not probed yet.
+    pub length: Option<f64>,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -317,6 +320,11 @@ pub(crate) fn poster_url(i: &str) -> String {
 }
 
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
+/// [`Item::length`] of the row `i`: its newest file's probed duration.
+const FILE_LENGTH: &str =
+    "(SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM media_files f
+     WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)";
+
 fn item_columns() -> String {
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
@@ -330,7 +338,7 @@ fn item_columns() -> String {
         (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
         (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
         ELSE i.colors END AS colors,
-    coalesce(s.position, 0.0) AS position, s.duration, coalesce(s.watched, 0) AS watched,
+    coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         poster_url("i"),
@@ -1101,6 +1109,56 @@ pub async fn reset_rating(
     .await?;
     state.metadata.request();
     Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+#[cfg(test)]
+mod length_tests {
+    use super::FILE_LENGTH;
+
+    #[tokio::test]
+    async fn length_is_the_newest_files_probed_duration_or_null() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query(
+            "CREATE TABLE media_files (id INTEGER PRIMARY KEY, item_id INTEGER, probe TEXT)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        // Item 1: two files, the newer one counts; item 2: a whole number; item 3: not probed;
+        // item 4: a probe without a duration; item 5: no file.
+        for (id, item, probe) in [
+            (1, 1, Some(r#"{"duration": 100.5}"#)),
+            (2, 1, Some(r#"{"duration": 222.25}"#)),
+            (3, 2, Some(r#"{"duration": 180}"#)),
+            (4, 3, None),
+            (5, 4, Some(r#"{"streams": []}"#)),
+        ] {
+            sqlx::query("INSERT INTO media_files VALUES (?, ?, ?)")
+                .bind(id)
+                .bind(item)
+                .bind(probe)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let length = |item: i64| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, Option<f64>>(&format!(
+                    "SELECT {FILE_LENGTH} FROM (SELECT ? AS id) i"
+                ))
+                .bind(item)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(length(1).await, Some(222.25));
+        assert_eq!(length(2).await, Some(180.0));
+        assert_eq!(length(3).await, None);
+        assert_eq!(length(4).await, None);
+        assert_eq!(length(5).await, None);
+    }
 }
 
 #[cfg(test)]

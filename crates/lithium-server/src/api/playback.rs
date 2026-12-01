@@ -203,7 +203,7 @@ pub async fn mark_unwatched(
     Ok(Json(set_watched(&state, &current, id, false).await?))
 }
 
-/// Items the signed-in user started but did not finish, most recent first.
+/// Items the signed-in user started but did not finish, most recent first. Not songs: they start over.
 #[utoipa::path(get, path = "/me/continue", tag = "playback", responses((status = 200, body = Vec<Item>)))]
 pub async fn continue_watching(
     State(state): State<AppState>,
@@ -211,7 +211,7 @@ pub async fn continue_watching(
 ) -> Result<Json<Vec<Item>>, ApiError> {
     let visible = crate::library::item_visible("i", &current);
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE {visible} AND s.position > 0 AND s.watched = 0
+        "WHERE {visible} AND s.position > 0 AND s.watched = 0 AND i.kind != 'track'
          ORDER BY s.last_played_at DESC, i.id LIMIT ?2"
     )))
     .bind(current.user.id)

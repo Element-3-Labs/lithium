@@ -4,6 +4,7 @@ import { plural } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
+import { isMusic } from '@/lib/music'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
@@ -35,12 +36,15 @@ export default function PosterTile({
   showProgress?: boolean
   onFeature?: (item: Item | null, server: string) => void
 }) {
-  const ref = reference ?? titleRef(item, server)
+  // A song has no page of its own: its tile opens the album.
+  const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${server}-${item.parent_id}` : titleRef(item, server))
   const shape = ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
   const Fallback = FALLBACK[item.kind]
   /** Resume progress 0–100, when a player reported the duration. */
   const { position, duration, watched } = item
-  const progress = showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
+  // Music isn't "watched": no marks or counts on it.
+  const marks = !isMusic(item.kind)
+  const progress = marks && showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
   const { named, claim } = useHeroTile(ref)
   const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
 
@@ -71,7 +75,7 @@ export default function PosterTile({
             </span>
           </div>
         )}
-        {item.watched ? (
+        {!marks ? null : item.watched ? (
           <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" aria-label="Watched">
             <Check className="size-4" />
           </span>
