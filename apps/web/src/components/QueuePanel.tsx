@@ -11,8 +11,8 @@ import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, playFrom,
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
-/** A drag in progress: the entry, where it was, and the slot (0…length) it would land before. */
-type Drag = { key: string; from: number; over: number }
+/** A drag in progress: the entry, where it was, the slot (0…length) it would land before, and how far it moved. */
+type Drag = { key: string; from: number; over: number; dy: number }
 /** Pixels a press must move before it becomes a drag (a shorter move is still a click). */
 const DRAG_START = 6
 /** Near the list's top or bottom edge, a drag scrolls it. */
@@ -64,11 +64,13 @@ export default function QueuePanel() {
     setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
   }
   /** The slot a pointer at `y` would drop into: before the first row whose middle is below it. */
-  const slotAt = (y: number) => {
+  const slotAt = (y: number, moving: string, dy: number) => {
     const rows = [...(list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]') ?? [])]
     const at = rows.findIndex((row) => {
       const box = row.getBoundingClientRect()
-      return y < box.top + box.height / 2
+      // The dragged row is drawn where the pointer is: measure it at its own place.
+      const top = box.top - (row.dataset.row === moving ? dy : 0)
+      return y < top + box.height / 2
     })
     return at < 0 ? rows.length : at
   }
@@ -78,6 +80,7 @@ export default function QueuePanel() {
     const onGrip = !!target.closest('[data-grip]')
     if (selected || (event.pointerType === 'mouse' ? event.button !== 0 || (!onGrip && target.closest('[data-act]:not([data-act="play"])')) : !onGrip)) return
     const startY = event.clientY
+    const startScroll = list.current?.scrollTop ?? 0
     const pointer = event.pointerId
     let current: Drag | null = null
     const onMove = (e: globalThis.PointerEvent) => {
@@ -86,7 +89,9 @@ export default function QueuePanel() {
       const box = list.current?.getBoundingClientRect()
       if (box && e.clientY < box.top + EDGE) list.current?.scrollBy(0, -12)
       else if (box && e.clientY > box.bottom - EDGE) list.current?.scrollBy(0, 12)
-      current = { key: entry.key, from: index, over: slotAt(e.clientY) }
+      // The row follows the pointer, also while the list scrolls under it.
+      const dy = e.clientY - startY + (list.current?.scrollTop ?? 0) - startScroll
+      current = { key: entry.key, from: index, over: slotAt(e.clientY, entry.key, current?.dy ?? 0), dy }
       setDrag(current)
     }
     const onEnd = (e: globalThis.PointerEvent) => {
@@ -191,10 +196,11 @@ export default function QueuePanel() {
                 key={entry.key}
                 data-row={entry.key}
                 onPointerDown={startDrag(entry, index)}
+                style={drag?.key === entry.key ? { transform: `translateY(${drag.dy}px)` } : undefined}
                 className={cn(
                   'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 select-none',
                   now && 'bg-surface-raised',
-                  drag?.key === entry.key && 'opacity-40',
+                  drag?.key === entry.key && 'z-10 cursor-grabbing opacity-70 bg-surface-raised shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   index < (state?.index ?? 0) && 'opacity-60',
                 )}
               >
