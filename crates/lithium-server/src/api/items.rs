@@ -55,6 +55,11 @@ pub struct Item {
     /// Length in seconds of the item's newest file, as probed (a track's length); null when
     /// unknown: no file, or not probed yet.
     pub length: Option<f64>,
+    /// Codec of the newest file's first audio stream, as probed (`mp3`, `flac`, `aac`, `alac`,
+    /// `opus`, `vorbis`, `pcm_s16le`…); null when unknown.
+    pub audio_codec: Option<String>,
+    /// The newest file's overall bitrate in bits per second, as probed; null when unknown.
+    pub bitrate: Option<i64>,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -319,11 +324,23 @@ pub(crate) fn poster_url(i: &str) -> String {
     )
 }
 
+/// `value` (an expression over `f.probe`) read from the newest file of the row `i`.
+macro_rules! newest_probe {
+    ($value:literal) => {
+        concat!(
+            "(SELECT ",
+            $value,
+            " FROM media_files f WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)"
+        )
+    };
+}
+
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
 /// [`Item::length`] of the row `i`: its newest file's probed duration.
-const FILE_LENGTH: &str =
-    "(SELECT CAST(json_extract(f.probe, '$.duration') AS REAL) FROM media_files f
-     WHERE f.item_id = i.id ORDER BY f.id DESC LIMIT 1)";
+const FILE_LENGTH: &str = newest_probe!("CAST(json_extract(f.probe, '$.duration') AS REAL)");
+/// [`Item::audio_codec`] and [`Item::bitrate`] of the row `i`, from the same file.
+const FILE_AUDIO_CODEC: &str = newest_probe!("json_extract(f.probe, '$.audio[0].codec')");
+const FILE_BITRATE: &str = newest_probe!("CAST(json_extract(f.probe, '$.bitrate') AS INTEGER)");
 
 fn item_columns() -> String {
     format!(
@@ -338,7 +355,8 @@ fn item_columns() -> String {
         (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
         (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
         ELSE i.colors END AS colors,
-    coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, coalesce(s.watched, 0) AS watched,
+    coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
+    {FILE_BITRATE} AS bitrate, coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         poster_url("i"),
@@ -1214,7 +1232,7 @@ pub async fn reset_rating(
 
 #[cfg(test)]
 mod length_tests {
-    use super::FILE_LENGTH;
+    use super::{FILE_AUDIO_CODEC, FILE_BITRATE, FILE_LENGTH};
 
     #[tokio::test]
     async fn length_is_the_newest_files_probed_duration_or_null() {
@@ -1259,6 +1277,50 @@ mod length_tests {
         assert_eq!(length(3).await, None);
         assert_eq!(length(4).await, None);
         assert_eq!(length(5).await, None);
+    }
+
+    #[tokio::test]
+    async fn audio_codec_and_bitrate_come_from_the_newest_files_probe() {
+        let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
+        sqlx::query(
+            "CREATE TABLE media_files (id INTEGER PRIMARY KEY, item_id INTEGER, probe TEXT)",
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        // Item 1: an MP3 replaced by a FLAC; item 2: probed without audio or bitrate; item 3: no file.
+        for (id, item, probe) in [
+            (1, 1, r#"{"bitrate": 320000, "audio": [{"codec": "mp3"}]}"#),
+            (
+                2,
+                1,
+                r#"{"bitrate": 1411200, "audio": [{"codec": "flac"}, {"codec": "aac"}]}"#,
+            ),
+            (3, 2, r#"{"audio": []}"#),
+        ] {
+            sqlx::query("INSERT INTO media_files VALUES (?, ?, ?)")
+                .bind(id)
+                .bind(item)
+                .bind(probe)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let read = |item: i64| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (Option<String>, Option<i64>)>(&format!(
+                    "SELECT {FILE_AUDIO_CODEC}, {FILE_BITRATE} FROM (SELECT ? AS id) i"
+                ))
+                .bind(item)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        assert_eq!(read(1).await, (Some("flac".into()), Some(1_411_200)));
+        assert_eq!(read(2).await, (None, None));
+        assert_eq!(read(3).await, (None, None));
     }
 }
 

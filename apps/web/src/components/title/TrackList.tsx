@@ -5,7 +5,16 @@ import { PreviewTag } from '@/components/QueuePlayer'
 import { cn } from '@/lib/utils'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview. */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean }
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string }
+
+const FORMATS: Record<string, string> = { mp3: 'MP3', flac: 'FLAC', aac: 'AAC', alac: 'ALAC', opus: 'Opus', vorbis: 'Vorbis', wmav2: 'WMA', ape: 'APE', wavpack: 'WavPack' }
+
+/** "FLAC · 1,411 kbps" from a probed codec and bitrate (bits per second); what's unknown is left out. */
+export function audioQuality(codec: string | null | undefined, bitrate: number | null | undefined): string {
+  const format = codec ? (FORMATS[codec] ?? (codec.startsWith('pcm_') ? 'WAV' : codec.toUpperCase())) : null
+  const kbps = bitrate && bitrate > 0 ? `${Math.round(bitrate / 1000).toLocaleString('en-US')} kbps` : null
+  return [format, kbps].filter(Boolean).join(' · ')
+}
 
 /**
  * An album's tracks, the same in a library and on Discover: each row is one control that plays the
@@ -41,6 +50,7 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                 <span className="min-w-0 flex-1 truncate font-medium">{row.title}</span>
                 {row.preview && <PreviewTag />}
                 {disabled && <span className="flex-none text-sm text-muted-foreground">No preview</span>}
+                {row.quality && <span className="hidden flex-none text-sm text-muted-foreground tabular-nums sm:block">{row.quality}</span>}
                 {(row.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(row.length!)}</span> : null}
               </button>
             </ItemContextMenu>

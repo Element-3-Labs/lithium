@@ -2681,7 +2681,17 @@ export interface components {
             added_at: string;
             /** @description Release or air date (YYYY-MM-DD). */
             air_date?: string | null;
+            /**
+             * @description Codec of the newest file's first audio stream, as probed (`mp3`, `flac`, `aac`, `alac`,
+             *     `opus`, `vorbis`, `pcm_s16le`…); null when unknown.
+             */
+            audio_codec?: string | null;
             backdrop_url?: string | null;
+            /**
+             * Format: int64
+             * @description The newest file's overall bitrate in bits per second, as probed; null when unknown.
+             */
+            bitrate?: number | null;
             /**
              * Format: int64
              * @description Number of direct children (seasons, episodes, albums, tracks).

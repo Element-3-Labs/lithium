@@ -41,6 +41,7 @@ async function run(name) {
   await rows.first().waitFor()
   if (await page.getByRole('button', { name: /Mark (un)?watched|Mark all watched/ }).count()) throw new Error('music shows "Mark watched"')
   if (!/\d+:\d\d/.test(await rows.first().innerText())) throw new Error('the track row shows no length')
+  if (!/[A-Z0-9]+ · [\d,]+ kbps/.test(await rows.first().innerText())) throw new Error(`the track row shows no format and bitrate: ${await rows.first().innerText()}`)
 
   const audio = page.locator('audio')
   const time = () => audio.evaluate((a) => a.currentTime)
