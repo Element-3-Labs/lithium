@@ -2758,6 +2758,11 @@ export interface components {
             /** @description Release or air date (YYYY-MM-DD). */
             air_date?: string | null;
             /**
+             * Format: int64
+             * @description Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
+             */
+            audio_channels?: number | null;
+            /**
              * @description Codec of the newest file's first audio stream, as probed (`mp3`, `flac`, `aac`, `alac`,
              *     `opus`, `vorbis`, `pcm_s16le`…); null when unknown.
              */
@@ -2829,6 +2834,11 @@ export interface components {
              * @description Minutes (an episode's typical length for shows).
              */
             runtime?: number | null;
+            /**
+             * Format: int64
+             * @description Sample rate in Hz of the newest file's first audio stream, as probed; null when unknown.
+             */
+            sample_rate?: number | null;
             /** @description Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic). */
             scores: components["schemas"]["Score"][];
             /** @description Studios (movies) or networks (shows). */

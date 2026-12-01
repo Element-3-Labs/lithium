@@ -8,7 +8,7 @@ import CastRow from '@/components/CastRow'
 import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
 import TitleHeader, { Facts } from '@/components/title/TitleHeader'
-import TrackList, { audioFormat } from '@/components/title/TrackList'
+import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
@@ -472,7 +472,7 @@ export default function Page() {
           </h2>
           {item.kind === 'album' ? (
             <TrackList
-              rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length, quality: audioFormat(queue[index]?.item.audio_codec) }))}
+              rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length, quality: audioFormat(queue[index]?.item.audio_codec), details: audioDetails(queue[index]?.item.bitrate, queue[index]?.item.sample_rate, queue[index]?.item.audio_channels) }))}
               current={(() => {
                 const at = queue.findIndex((track) => isCurrent(playingMusic, track))
                 return at < 0 ? null : at

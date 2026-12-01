@@ -60,6 +60,10 @@ pub struct Item {
     pub audio_codec: Option<String>,
     /// The newest file's overall bitrate in bits per second, as probed; null when unknown.
     pub bitrate: Option<i64>,
+    /// Sample rate in Hz of the newest file's first audio stream, as probed; null when unknown.
+    pub sample_rate: Option<i64>,
+    /// Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
+    pub audio_channels: Option<i64>,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -341,6 +345,11 @@ const FILE_LENGTH: &str = newest_probe!("CAST(json_extract(f.probe, '$.duration'
 /// [`Item::audio_codec`] and [`Item::bitrate`] of the row `i`, from the same file.
 const FILE_AUDIO_CODEC: &str = newest_probe!("json_extract(f.probe, '$.audio[0].codec')");
 const FILE_BITRATE: &str = newest_probe!("CAST(json_extract(f.probe, '$.bitrate') AS INTEGER)");
+/// [`Item::sample_rate`] and [`Item::audio_channels`] of the row `i`, from that file's first audio stream.
+const FILE_SAMPLE_RATE: &str =
+    newest_probe!("CAST(json_extract(f.probe, '$.audio[0].sample_rate') AS INTEGER)");
+const FILE_AUDIO_CHANNELS: &str =
+    newest_probe!("CAST(json_extract(f.probe, '$.audio[0].channels') AS INTEGER)");
 
 fn item_columns() -> String {
     format!(
@@ -356,7 +365,8 @@ fn item_columns() -> String {
         (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
         ELSE i.colors END AS colors,
     coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
-    {FILE_BITRATE} AS bitrate, coalesce(s.watched, 0) AS watched,
+    {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
+    coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         poster_url("i"),
@@ -1258,7 +1268,9 @@ pub async fn reset_rating(
 
 #[cfg(test)]
 mod length_tests {
-    use super::{FILE_AUDIO_CODEC, FILE_BITRATE, FILE_LENGTH};
+    use super::{
+        FILE_AUDIO_CHANNELS, FILE_AUDIO_CODEC, FILE_BITRATE, FILE_LENGTH, FILE_SAMPLE_RATE,
+    };
 
     #[tokio::test]
     async fn length_is_the_newest_files_probed_duration_or_null() {
@@ -1320,7 +1332,7 @@ mod length_tests {
             (
                 2,
                 1,
-                r#"{"bitrate": 1411200, "audio": [{"codec": "flac"}, {"codec": "aac"}]}"#,
+                r#"{"bitrate": 1411200, "audio": [{"codec": "flac", "sample_rate": 44100, "channels": 2}, {"codec": "aac"}]}"#,
             ),
             (3, 2, r#"{"audio": []}"#),
         ] {
@@ -1335,8 +1347,8 @@ mod length_tests {
         let read = |item: i64| {
             let pool = pool.clone();
             async move {
-                sqlx::query_as::<_, (Option<String>, Option<i64>)>(&format!(
-                    "SELECT {FILE_AUDIO_CODEC}, {FILE_BITRATE} FROM (SELECT ? AS id) i"
+                sqlx::query_as::<_, (Option<String>, Option<i64>, Option<i64>, Option<i64>)>(&format!(
+                    "SELECT {FILE_AUDIO_CODEC}, {FILE_BITRATE}, {FILE_SAMPLE_RATE}, {FILE_AUDIO_CHANNELS} FROM (SELECT ? AS id) i"
                 ))
                 .bind(item)
                 .fetch_one(&pool)
@@ -1344,9 +1356,12 @@ mod length_tests {
                 .unwrap()
             }
         };
-        assert_eq!(read(1).await, (Some("flac".into()), Some(1_411_200)));
-        assert_eq!(read(2).await, (None, None));
-        assert_eq!(read(3).await, (None, None));
+        assert_eq!(
+            read(1).await,
+            (Some("flac".into()), Some(1_411_200), Some(44_100), Some(2))
+        );
+        assert_eq!(read(2).await, (None, None, None, None));
+        assert_eq!(read(3).await, (None, None, None, None));
     }
 }
 

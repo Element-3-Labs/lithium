@@ -5,13 +5,26 @@ import { PreviewTag } from '@/components/QueuePlayer'
 import { cn } from '@/lib/utils'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview. */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string }
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string; /** Shown over the format on hover: bitrate, sample rate, channels. */ details?: string }
 
 const FORMATS: Record<string, string> = { mp3: 'MP3', flac: 'FLAC', aac: 'AAC', alac: 'ALAC', opus: 'Opus', vorbis: 'Vorbis', wmav2: 'WMA', ape: 'APE', wavpack: 'WavPack' }
 
 /** "FLAC", "MP3"… from a probed codec; empty when unknown. */
 export function audioFormat(codec: string | null | undefined): string {
   return codec ? (FORMATS[codec] ?? (codec.startsWith('pcm_') ? 'WAV' : codec.toUpperCase())) : ''
+}
+
+const CHANNELS: Record<number, string> = { 1: 'Mono', 2: 'Stereo', 6: '5.1', 8: '7.1' }
+
+/** "1,411 kbps · 44.1 kHz · Stereo" from a file's probed bitrate (bits/s), sample rate (Hz) and channels; unknowns left out. */
+export function audioDetails(bitrate: number | null | undefined, sampleRate: number | null | undefined, channels: number | null | undefined): string {
+  return [
+    bitrate && bitrate > 0 && `${Math.round(bitrate / 1000).toLocaleString('en-US')} kbps`,
+    sampleRate && sampleRate > 0 && `${(sampleRate / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} kHz`,
+    channels && channels > 0 && (CHANNELS[channels] ?? `${channels} channels`),
+  ]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /**
@@ -48,7 +61,18 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                 <span className="min-w-0 flex-1 truncate font-medium">{row.title}</span>
                 {row.preview && <PreviewTag />}
                 {disabled && <span className="flex-none text-sm text-muted-foreground">No preview</span>}
-                {row.quality && <span className="hidden flex-none text-sm text-muted-foreground tabular-nums sm:block">{row.quality}</span>}
+                {row.quality && (
+                  <span className="group/format relative hidden flex-none text-sm text-muted-foreground tabular-nums sm:block">
+                    {row.quality}
+                    {row.details && (
+                      <span role="tooltip" className="pointer-events-none absolute -right-2 bottom-full z-20 mb-3 hidden rounded-lg border border-foreground/10 bg-popover px-3.5 py-2.5 text-sm whitespace-nowrap text-foreground shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] group-hover/format:block">
+                        {row.details}
+                        {/* The arrow, pointing at the format. */}
+                        <span aria-hidden className="absolute top-full right-4 -mt-[5px] size-2.5 rotate-45 border-r border-b border-foreground/10 bg-popover" />
+                      </span>
+                    )}
+                  </span>
+                )}
                 {(row.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(row.length!)}</span> : null}
               </button>
             </ItemContextMenu>
