@@ -26,6 +26,8 @@ pub const SETTING_SEED_RATIO: &str = "seed_ratio";
 pub const SETTING_SEED_MINUTES: &str = "seed_minutes";
 pub const SETTING_MOVIE_TEMPLATE: &str = "import_movie_template";
 pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
+pub const SETTING_STREAM_CACHE_DAYS: &str = "stream_cache_days";
+pub const SETTING_STREAM_CACHE_GB: &str = "stream_cache_gb";
 pub const DEFAULT_MOVIE_TEMPLATE: &str = "{title} ({year}) - {quality}";
 pub const DEFAULT_EPISODE_TEMPLATE: &str = "{show}/{season}/E{episode} {episode_title}";
 
@@ -64,6 +66,10 @@ pub struct DownloadSettings {
     pub movie_template: String,
     /// File name for imported episodes: {show} {season} {episode} {episode_title} {quality}.
     pub episode_template: String,
+    /// Streams unplayed this many days are removed (once their seeding rules are met).
+    pub stream_cache_days: i64,
+    /// Streams beyond this many GB are removed, least recently played first.
+    pub stream_cache_gb: i64,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -91,6 +97,14 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
         episode_template: get(SETTING_EPISODE_TEMPLATE)
             .await?
             .unwrap_or_else(|| DEFAULT_EPISODE_TEMPLATE.into()),
+        stream_cache_days: get(SETTING_STREAM_CACHE_DAYS)
+            .await?
+            .and_then(|d| d.parse().ok())
+            .unwrap_or(3),
+        stream_cache_gb: get(SETTING_STREAM_CACHE_GB)
+            .await?
+            .and_then(|g| g.parse().ok())
+            .unwrap_or(50),
     })
 }
 

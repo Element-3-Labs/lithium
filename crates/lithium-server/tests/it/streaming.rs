@@ -1064,3 +1064,67 @@ async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone(
     let (_, stranger) = create_user(&app, &owner, "kim", "user").await;
     assert_eq!(play(&stranger).await.status(), StatusCode::NOT_FOUND);
 }
+
+#[tokio::test]
+async fn idle_streams_leave_the_cache() {
+    let (app, state, _data, _downloads) =
+        crate::downloads::app_with_engine("127.0.0.1:9".parse().unwrap()).await;
+    let owner = setup_owner(&app).await;
+    let settings = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/settings/downloads",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        (
+            settings["stream_cache_days"].clone(),
+            settings["stream_cache_gb"].clone()
+        ),
+        (json!(3), json!(50))
+    );
+    let response = call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/downloads",
+        Some(&owner),
+        Some(json!({ "stream_cache_days": 0 })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    // Streams played 5 days ago, an hour ago, and one still seeding; and an ordinary download.
+    for (n, purpose, state_of, played) in [
+        (1, "stream", "paused", "-5 days"),
+        (2, "stream", "paused", "-1 hours"),
+        (3, "stream", "seeding", "-5 days"),
+        (4, "download", "completed", "-5 days"),
+    ] {
+        sqlx::query(
+            "INSERT INTO downloads (info_hash, name, source, state, purpose, last_played_at, added_at)
+             VALUES (?, ?, 'magnet:?', ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?), '2026-01-01T00:00:00Z')",
+        )
+        .bind(format!("{n:040}"))
+        .bind(format!("D{n}"))
+        .bind(state_of)
+        .bind(purpose)
+        .bind(played)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    }
+    let removed = lithium_server::acquire::stream_cache::clean(&state)
+        .await
+        .unwrap();
+    assert_eq!(removed, 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT name FROM downloads ORDER BY name")
+        .fetch_all(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, ["D2", "D3", "D4"]);
+}

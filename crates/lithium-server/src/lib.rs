@@ -221,6 +221,7 @@ pub async fn run_until(
     acquire::monitor::spawn(state.clone());
     acquire::catalog::spawn(state.clone());
     acquire::availability::spawn(state.clone());
+    acquire::stream_cache::spawn(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();

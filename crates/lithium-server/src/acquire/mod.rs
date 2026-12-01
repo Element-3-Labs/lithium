@@ -11,5 +11,6 @@ pub mod monitor;
 pub mod naming;
 pub mod quality;
 pub mod release;
+pub mod stream_cache;
 pub mod streaming;
 pub mod torrents;

@@ -52,7 +52,7 @@
   - `item.stream` events, a 60 s watchdog with up to 3 releases, `503` with the reason, a 3-minute overall limit.
 
   Verify with integration tests against the local seeder: a movie plays (direct and transcoded), a dead first release falls back to a seeded one, no access → 404, and the progress PUT resumes the item.
-- [ ] 5.3 Stream cache: an hourly `Job::StreamCache` (idle days, size cap, seeding rules, never while playing), and the settings `stream_cache_days` / `stream_cache_gb`. Verify with tests: an old idle stream is removed with its data; a playing or still-seeding one is kept; the cap removes the oldest first.
+- [x] 5.3 Stream cache: an hourly `Job::StreamCache` (idle days, size cap, seeding rules, never while playing), and the settings `stream_cache_days` / `stream_cache_gb`. Verify with tests: an old idle stream is removed with its data; a playing or still-seeding one is kept; the cap removes the oldest first.
 - [ ] 5.4 Keep a copy: `POST /items/{id}/keep` (admins; item or season) turns the stream into a download for the chosen folder library, and `import::pending` covers library-targeted downloads. Verify with a test: a kept movie completes from the local seeder and is imported into the folder library with its usual name.
 
 ## 6. Web
