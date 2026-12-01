@@ -1,6 +1,6 @@
 import { formatDuration } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, MicVocal, Play, Trash2, X } from 'lucide-react'
-import { type KeyboardEvent, type PointerEvent, useRef, useState } from 'react'
+import { Fragment, type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
@@ -11,8 +11,11 @@ import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, playFrom,
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
-/** A drag in progress: the entry, where it was, the slot (0…length) it would land before, and how far it moved. */
-type Drag = { key: string; from: number; over: number; dy: number }
+/**
+ * A drag in progress: the entry and where it was; `over`, the place it would take among the
+ * others (its new index); `top` and `height`, where it's drawn in the list while it floats.
+ */
+type Drag = { key: string; from: number; over: number; top: number; height: number }
 /** Pixels a press must move before it becomes a drag (a shorter move is still a click). */
 const DRAG_START = 6
 /** Near the list's top or bottom edge, a drag scrolls it. */
@@ -28,6 +31,22 @@ export default function QueuePanel() {
   const list = useRef<HTMLOListElement>(null)
   // The click that ends a drag would play the row.
   const dragged = useRef(false)
+  // Rows glide to their new place (a gap opening, a drop, a move or a removal) instead of jumping:
+  // each render, a row that moved is animated from where it was.
+  const tops = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const next = new Map<string, number>()
+    list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]').forEach((row) => {
+      const key = row.dataset.row!
+      // offsetTop: within the list, so scrolling it isn't a move.
+      next.set(key, row.offsetTop)
+      const was = tops.current.get(key)
+      if (still || was == null || Math.abs(was - row.offsetTop) < 1 || key === drag?.key) return
+      row.animate([{ transform: `translateY(${was - row.offsetTop}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
+    })
+    tops.current = next
+  })
   const [said, setSaid] = useState('')
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
@@ -63,24 +82,24 @@ export default function QueuePanel() {
     playFrom(index)
     setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
   }
-  /** The slot a pointer at `y` would drop into: before the first row whose middle is below it. */
-  const slotAt = (y: number, moving: string, dy: number) => {
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]') ?? [])]
+  /** The place among the other rows (not `moving`) a pointer at `y` drops into: before the first whose middle is below it. */
+  const slotAt = (y: number, moving: string) => {
+    const rows = [...(list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]') ?? [])].filter((row) => row.dataset.row !== moving)
     const at = rows.findIndex((row) => {
       const box = row.getBoundingClientRect()
-      // The dragged row is drawn where the pointer is: measure it at its own place.
-      const top = box.top - (row.dataset.row === moving ? dy : 0)
-      return y < top + box.height / 2
+      return y < box.top + box.height / 2
     })
     return at < 0 ? rows.length : at
   }
-  /** Press and move a row (mouse anywhere on it, touch on its grip) to drag it; the line shows where it lands. */
+  /** Press and move a row (mouse anywhere on it, touch on its grip) to drag it: it floats under the pointer and a gap opens where it lands. */
   const startDrag = (entry: Entry, index: number) => (event: PointerEvent<HTMLElement>) => {
     const target = event.target as HTMLElement
     const onGrip = !!target.closest('[data-grip]')
     if (selected || (event.pointerType === 'mouse' ? event.button !== 0 || (!onGrip && target.closest('[data-act]:not([data-act="play"])')) : !onGrip)) return
     const startY = event.clientY
     const startScroll = list.current?.scrollTop ?? 0
+    const row = event.currentTarget
+    const origin = { top: row.offsetTop, height: row.offsetHeight }
     const pointer = event.pointerId
     let current: Drag | null = null
     const onMove = (e: globalThis.PointerEvent) => {
@@ -90,8 +109,8 @@ export default function QueuePanel() {
       if (box && e.clientY < box.top + EDGE) list.current?.scrollBy(0, -12)
       else if (box && e.clientY > box.bottom - EDGE) list.current?.scrollBy(0, 12)
       // The row follows the pointer, also while the list scrolls under it.
-      const dy = e.clientY - startY + (list.current?.scrollTop ?? 0) - startScroll
-      current = { key: entry.key, from: index, over: slotAt(e.clientY, entry.key, current?.dy ?? 0), dy }
+      const top = origin.top + e.clientY - startY + (list.current?.scrollTop ?? 0) - startScroll
+      current = { key: entry.key, from: index, over: slotAt(e.clientY, entry.key), top, height: origin.height }
       setDrag(current)
     }
     const onEnd = (e: globalThis.PointerEvent) => {
@@ -103,7 +122,7 @@ export default function QueuePanel() {
       if (!current) return
       dragged.current = true
       setTimeout(() => (dragged.current = false))
-      const to = current.over > current.from ? current.over - 1 : current.over
+      const to = current.over
       if (e.type === 'pointerup' && to !== current.from) {
         move(current.key, to)
         setSaid(`${entry.item.title} moved to ${to + 1} of ${items.length}.`)
@@ -182,30 +201,29 @@ export default function QueuePanel() {
         <p className="sr-only" aria-live="polite">
           {said}
         </p>
-        <ol ref={list} className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
+        <ol ref={list} className="relative flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
           {items.map((entry, index) => {
             const now = index === state?.index
             const poster = entryImage(entry, 160)
             const length = entry.item.length ?? 0
-            // The drop line: above this row, or below the last one; not where the row already is.
-            const lands = drag && drag.over !== drag.from && drag.over !== drag.from + 1
-            const lineAbove = lands && drag.over === index
-            const lineBelow = lands && drag.over === items.length && index === items.length - 1
+            const floating = drag?.key === entry.key
+            // Where the dragged row would land: a gap of its height, before this row or after the last.
+            const others = drag ? index - (drag.from < index ? 1 : 0) : -1
+            const gap = drag && <li aria-hidden className="flex-none rounded-lg bg-foreground/[0.06] ring-1 ring-foreground/10 ring-inset" style={{ height: drag.height }} />
             return (
+              <Fragment key={entry.key}>
+              {drag && !floating && others === drag.over && gap}
               <li
-                key={entry.key}
                 data-row={entry.key}
                 onPointerDown={startDrag(entry, index)}
-                style={drag?.key === entry.key ? { transform: `translateY(${drag.dy}px)` } : undefined}
+                style={floating ? { top: drag.top, height: drag.height } : undefined}
                 className={cn(
                   'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 select-none',
                   now && 'bg-surface-raised',
-                  drag?.key === entry.key && 'z-10 cursor-grabbing opacity-70 bg-surface-raised shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
+                  floating && 'absolute inset-x-3 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   index < (state?.index ?? 0) && 'opacity-60',
                 )}
               >
-                {lineAbove && <span aria-hidden className="pointer-events-none absolute inset-x-2 -top-[3px] h-1 rounded-full bg-primary" />}
-                {lineBelow && <span aria-hidden className="pointer-events-none absolute inset-x-2 -bottom-[3px] h-1 rounded-full bg-primary" />}
                 {selected ? (
                   <input
                     type="checkbox"
@@ -262,6 +280,8 @@ export default function QueuePanel() {
                   <X className="size-4" />
                 </Button>
               </li>
+              {drag && index === items.length - 1 && drag.over === items.length - 1 && gap}
+              </Fragment>
             )
           })}
         </ol>
