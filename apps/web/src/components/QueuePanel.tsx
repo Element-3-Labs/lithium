@@ -218,7 +218,8 @@ export default function QueuePanel() {
                 onPointerDown={startDrag(entry, index)}
                 style={floating ? { top: drag.top, height: drag.height } : undefined}
                 className={cn(
-                  'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 select-none',
+                  // Hovered, a row looks like the playing one: the whole row lights, not just its middle.
+                  'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 transition-colors select-none hover:bg-surface-raised',
                   now && 'bg-surface-raised',
                   floating && 'absolute inset-x-3 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   index < (state?.index ?? 0) && 'opacity-60',
@@ -251,7 +252,7 @@ export default function QueuePanel() {
                     aria-label={`${now ? 'Playing: ' : 'Play from here: '}${entry.item.title}${entryLine(entry) ? `, ${entryLine(entry)}` : ''}`}
                     onClick={() => !dragged.current && playHere(entry, index)}
                     onKeyDown={onKey(entry, index)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md p-1.5 pr-3 text-left outline-none hover:bg-foreground/10 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md p-1.5 pr-3 text-left outline-none focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
                   >
                     <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
                       {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
