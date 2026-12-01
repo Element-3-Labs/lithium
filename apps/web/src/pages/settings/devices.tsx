@@ -3,6 +3,9 @@ import { timeAgo, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 
@@ -13,6 +16,8 @@ export default function Page() {
   usePersonalServer()
   useTitle('Devices · Lithium')
   const [devices, setDevices] = useState<Schemas['Device'][]>([])
+  const receiver = receiverSettings.use()
+  const [name, setName] = useState(receiver.name)
   const load = async () => setDevices(await unwrap(api().GET('/api/v1/me/devices')))
   useEffect(() => {
     void load()
@@ -52,6 +57,37 @@ export default function Page() {
           Sign out all other devices
         </Button>
       )}
+
+      <section aria-labelledby="cast-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <label className="flex cursor-pointer items-start justify-between gap-6">
+          <span>
+            <span id="cast-heading" className="block font-semibold">
+              Allow casting to this screen
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">People at home can play titles here from their phone or computer, and control them from there.</span>
+          </span>
+          <Switch checked={receiver.allow} onCheckedChange={(allow) => setReceiverSettings({ ...receiver, allow })} aria-labelledby="cast-heading" />
+        </label>
+        {receiver.allow && (
+          <form
+            className="flex flex-col gap-2"
+            onSubmit={(event) => {
+              event.preventDefault()
+              setReceiverSettings({ ...receiver, name: name.trim() })
+            }}
+          >
+            <label htmlFor="cast-name" className="text-sm font-medium">
+              Screen name
+            </label>
+            <div className="flex gap-3">
+              <Input id="cast-name" value={name} maxLength={100} placeholder={devices.find((d) => d.current)?.name ?? 'This device'} onChange={(event) => setName(event.target.value)} className="max-w-sm" />
+              <Button type="submit" variant="secondary" disabled={name.trim() === receiver.name}>
+                Save
+              </Button>
+            </div>
+          </form>
+        )}
+      </section>
     </SettingsLayout>
   )
 }

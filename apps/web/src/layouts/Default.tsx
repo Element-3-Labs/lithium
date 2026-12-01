@@ -5,6 +5,7 @@ import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
 import BackButton from '@/components/BackButton'
+import CastReceiver from '@/components/CastReceiver'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -52,6 +53,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <QueuePlayer />
+      <CastReceiver />
       <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
