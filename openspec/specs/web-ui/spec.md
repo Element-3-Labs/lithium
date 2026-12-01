@@ -251,3 +251,10 @@ A library page SHALL let the person choose the order (Title, Date added, Release
 #### Scenario: Jump to a letter
 - **WHEN** a person sorted by title chooses "S" in the jump bar
 - **THEN** the first title starting with S comes into view and takes focus, loading its page if needed
+
+### Requirement: Pictures of people
+A round picture of a person (cast and crew, people pages, user avatars) SHALL show the person's initial whenever their photo is missing, can't be fetched, or fails to load, never an empty or broken image.
+
+#### Scenario: Photo that fails
+- **WHEN** a cast member's photo URL answers with an error
+- **THEN** their circle shows the first letter of their name
