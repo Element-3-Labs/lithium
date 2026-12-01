@@ -16,7 +16,7 @@ const WATCHED_RATIO: f64 = 0.9;
 const CONTINUE_LIMIT: i64 = 20;
 const PLAYABLE: &str = "('movie', 'episode', 'track', 'video')";
 
-fn playable(kind: ItemKind) -> bool {
+pub(crate) fn playable(kind: ItemKind) -> bool {
     matches!(
         kind,
         ItemKind::Movie | ItemKind::Episode | ItemKind::Track | ItemKind::Video

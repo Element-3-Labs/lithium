@@ -222,6 +222,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
         .routes(routes!(cast::receivers))
+        .routes(routes!(cast::play))
+        .routes(routes!(cast::grant_playback))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
         .routes(routes!(indexers::list, indexers::create))

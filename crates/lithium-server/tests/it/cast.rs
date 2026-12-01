@@ -123,3 +123,118 @@ async fn the_household_sees_its_screens_and_friends_do_not() {
     }
     assert!(gone, "the closed TV is still listed");
 }
+
+/// Announces the device holding `client` as a TV and waits until `token` sees it listed.
+async fn announce_tv(client: &mut crate::events::Client, app: &axum::Router, token: &str) -> i64 {
+    use futures_util::SinkExt;
+    client
+        .send(tokio_tungstenite::tungstenite::Message::Text(
+            json!({ "type": "receiver", "data": { "name": "TV", "kind": "tv" } })
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+    for _ in 0..100 {
+        if let Some(id) = receivers(app, token).await[0]["id"].as_i64() {
+            return id;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("the TV never got listed");
+}
+
+async fn post(
+    app: &axum::Router,
+    uri: &str,
+    token: &str,
+    body: serde_json::Value,
+) -> axum::response::Response {
+    common::call(app, axum::http::Method::POST, uri, Some(token), Some(body)).await
+}
+
+#[tokio::test]
+async fn a_cast_movie_plays_on_the_receiver_as_its_caster() {
+    use axum::http::StatusCode;
+
+    let media = tempfile::tempdir().unwrap();
+    if !crate::transcode::sample_mkv(&media.path().join("Test Pattern (2024).mkv")) {
+        return;
+    }
+    let (state, _dir) = common::state().await;
+    let server = serve(state.clone()).await;
+    let app = build_router(state.clone(), None);
+    let owner = server.1.clone();
+    let library = common::create_library(&app, &owner, "movies", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let item: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'movie'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+
+    // Sam's TV (Sam has no say on the movie) is the receiver.
+    let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
+    let mut tv = connect(&(server.0, sam.clone())).await;
+    next_json(&mut tv).await;
+    let receiver = announce_tv(&mut tv, &app, &sam).await;
+
+    let play = format!("/api/v1/cast/{receiver}/play");
+    let response = post(
+        &app,
+        &play,
+        &owner,
+        json!({ "item_id": item, "start": 2.0 }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let event = next_json(&mut tv).await;
+    assert_eq!(event["type"], "cast.play");
+    assert_eq!(event["data"]["item"]["id"], item);
+    assert_eq!(event["data"]["start"], 2.0);
+    let grant = event["data"]["grant"].as_str().unwrap().to_owned();
+    let grant_uri = format!("/api/v1/cast/grants/{grant}/playback");
+    let request = json!({ "capabilities": crate::transcode::chrome(), "start": 2.0 });
+
+    // Another device (the owner's own) can't use the grant.
+    let response = post(&app, &grant_uri, &owner, request.clone()).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    // The TV starts it, as the owner.
+    let response = post(&app, &grant_uri, &sam, request).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let session = common::json(response).await;
+    let session = state
+        .transcoder
+        .get(session["session_id"].as_str().unwrap())
+        .unwrap();
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE username = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(session.user_id, owner_id);
+
+    // A kid limited to 12 can't cast a movie rated 16.
+    sqlx::query("UPDATE items SET min_age = 16 WHERE id = ?")
+        .bind(item)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let (kid_id, kid) = common::create_user(&app, &owner, "kid", "user").await;
+    common::call(
+        &app,
+        axum::http::Method::PATCH,
+        &format!("/api/v1/users/{kid_id}"),
+        Some(&owner),
+        Some(json!({ "max_age": 12 })),
+    )
+    .await;
+    let response = post(&app, &play, &kid, json!({ "item_id": item })).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    // A friend's account is refused.
+    let (_, friend) = crate::users::remote_user(&state, "adam").await;
+    let response = post(&app, &play, &friend, json!({ "item_id": item })).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}

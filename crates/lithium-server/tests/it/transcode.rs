@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 /// MKV: H.264 320x240 + Dolby Digital 5.1 + an SRT subtitle, 6 s. `false` without ffmpeg.
-fn sample_mkv(path: &Path) -> bool {
+pub(crate) fn sample_mkv(path: &Path) -> bool {
     let srt = path.with_extension("srt");
     std::fs::write(
         &srt,
@@ -65,7 +65,7 @@ fn sample_mkv(path: &Path) -> bool {
 }
 
 /// Chrome on a Mac: no Dolby, FLAC yes, HLS through MSE.
-fn chrome() -> Value {
+pub(crate) fn chrome() -> Value {
     json!({
         "containers": ["mp4", "webm", "mp3", "flac"],
         "video_codecs": ["h264", "hevc", "vp9", "av1"],
