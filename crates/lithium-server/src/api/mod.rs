@@ -153,6 +153,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             libraries::delete
         ))
         .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::add_title))
         .routes(routes!(organize::preview, organize::list))
         .routes(routes!(organize::get))
         .routes(routes!(organize::apply))

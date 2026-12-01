@@ -581,3 +581,56 @@ pub async fn refresh_all_metadata(
     current.require_admin()?;
     crate::api::items::queue(&state, crate::metadata::RefreshScope::All, query).await
 }
+
+/// A title to add to a streaming library, by a provider's id.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewTitle {
+    /// `tmdb` for a movie; `tvmaze`, `thetvdb`, `imdb` or `tmdb` for a show.
+    pub provider: String,
+    pub id: String,
+}
+
+/// Adds a title to a streaming library (anyone who can see it), or finds it there; it is checked
+/// for a release at once. `201` with the item when added, `200` when it was there already.
+#[utoipa::path(
+    operation_id = "add_library_title",
+    post,
+    path = "/libraries/{id}/titles",
+    tag = "libraries",
+    params(("id" = i64, Path, description = "Library id")),
+    request_body = NewTitle,
+    responses(
+        (status = 201, body = crate::api::items::Item),
+        (status = 200, body = crate::api::items::Item),
+        (status = 400, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn add_title(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<NewTitle>,
+) -> Result<(StatusCode, Json<crate::api::items::Item>), ApiError> {
+    let library = library::visible_library(&state, &current, id).await?;
+    if library.source != LibrarySource::Indexers {
+        return Err(ApiError::BadRequest(
+            "titles are added only to streaming libraries".into(),
+        ));
+    }
+    let title = crate::acquire::catalog::TitleRef {
+        provider: body.provider.trim().to_lowercase(),
+        id: body.id,
+    };
+    let (item, added) =
+        crate::acquire::catalog::add_title(&state, id, library.kind, &title).await?;
+    let status = if added {
+        StatusCode::CREATED
+    } else {
+        StatusCode::OK
+    };
+    Ok((
+        status,
+        Json(crate::api::items::visible_item(&state, &current, item).await?),
+    ))
+}

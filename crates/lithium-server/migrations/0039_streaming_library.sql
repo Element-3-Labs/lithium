@@ -24,9 +24,7 @@ CREATE TABLE availability (
     indexer_id    INTEGER REFERENCES indexers (id) ON DELETE SET NULL,
     checked_at    TEXT,
     next_check_at TEXT NOT NULL,
-    misses        INTEGER NOT NULL DEFAULT 0,
-    -- Who added the title on demand: they see it while its first check runs.
-    added_by      INTEGER REFERENCES users (id) ON DELETE SET NULL
+    misses        INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX availability_due ON availability (next_check_at);
 

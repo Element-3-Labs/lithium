@@ -25,7 +25,7 @@
 - [x] 2.2 Indexer settings UI: "Searches per hour" under Advanced, and "Resting until …" in the list. Verify with `pnpm typecheck` and by eye with a D-pad.
 
 ## 3. Catalog
-- [ ] 3.1 Add titles:
+- [x] 3.1 Add titles:
   - `acquire/catalog.rs` `add_title` (provider ref as `match_key`, pending metadata, picked up by the metadata agent) and `POST /libraries/{id}/titles` for anyone who can see the library;
   - for shows, season and episode items synced from TVmaze after matching.
 

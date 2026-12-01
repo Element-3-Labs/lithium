@@ -620,3 +620,16 @@ pub async fn find_movie(
     let found: FoundMovies = http.json(request).await?.unwrap_or_default();
     Ok(found.movie_results.first().map(|m| m.id.to_string()))
 }
+
+#[derive(Deserialize, Default)]
+struct TvExternalIds {
+    tvdb_id: Option<i64>,
+    imdb_id: Option<String>,
+}
+
+/// TheTVDB and IMDb ids of a TMDB show (either may be missing).
+pub async fn tv_ids(http: &Http, key: &str, id: &str) -> Result<(Option<String>, Option<String>)> {
+    let request = get(http, key, &format!("/tv/{id}/external_ids"), "en-US");
+    let ids: TvExternalIds = http.json(request).await?.unwrap_or_default();
+    Ok((ids.tvdb_id.map(|i| i.to_string()), non_empty(ids.imdb_id)))
+}

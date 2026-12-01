@@ -75,7 +75,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 
 4. **Availability as data, visibility as one column.**
    - **Table:** `availability(item_id PK → items ON DELETE CASCADE, state 'pending'|'available'|'unavailable', release_title, download, info_hash, size, quality, seeders, indexer_id, checked_at, next_check_at, misses)`.
-   - **Column:** `items.unavailable INTEGER NOT NULL DEFAULT 0`, set on top-level items of streaming libraries while not available. `pending` counts as unavailable, except for the person who added the title on demand: their page shows "Checking sources…".
+   - **Column:** `items.unavailable INTEGER NOT NULL DEFAULT 0`, set on top-level items of streaming libraries while not available. `pending` counts as unavailable in listings, but a pending title's own page opens for anyone who can see the library ("Checking sources…"), so whoever added it — or added it again — can follow it.
    - `item_visible` gains `AND {item}.unavailable = 0`. Every list, search, count, Home, Calendar and `present` query already goes through it, so hiding is one line.
      - Only top-level items carry the flag; seasons and episodes keep `unavailable = 0`. Browsing reaches them through their show, which 404s while hidden. An episode already in someone's Continue watching stays there when its show becomes unavailable, which is fine: Play searches again. That avoids a parent join on every query.
      - The admin "Not available" filter is a listing parameter that drops the condition for admins.

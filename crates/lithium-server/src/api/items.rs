@@ -399,11 +399,13 @@ pub(crate) async fn visible_item(
     id: i64,
 ) -> Result<Item, ApiError> {
     let age = library::age_filter("i", user.user.max_age);
-    // A hidden streaming title (no playable release) is only for admins, from its library's filter.
+    // A hidden streaming title (no playable release) is for admins (from its library's filter);
+    // while its first check runs, its page opens for anyone who can see the library.
     let shown = if library::is_admin(user) {
         "1"
     } else {
-        "i.unavailable = 0"
+        "(i.unavailable = 0 OR EXISTS (SELECT 1 FROM availability a WHERE a.item_id = i.id
+            AND a.state = 'pending'))"
     };
     let item: Item = sqlx::query_as(&item_select(&format!(
         "WHERE i.id = ?2 AND {shown} AND {age}"

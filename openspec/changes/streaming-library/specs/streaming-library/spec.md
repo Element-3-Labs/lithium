@@ -32,7 +32,7 @@ Checks SHALL run:
 - for an available title, again after 7 days;
 - for an unavailable one, again after 1 day, 7 days, then every 30 days.
 
-Only available titles SHALL be visible: everywhere a library's items are listed, searched, counted, shown on Home, in Calendar or checked by `POST /items/present`. An unavailable title SHALL respond `404` like an item the person can't see, except to admins on the library's "Not available" filter, which lists them with their last check. The usual library access and age limits SHALL apply.
+Only available titles SHALL be visible: everywhere a library's items are listed, searched, counted, shown on Home, in Calendar or checked by `POST /items/present`. An unavailable title SHALL respond `404` like an item the person can't see, except to admins on the library's "Not available" filter, which lists them with their last check. While a title's first check runs, its page SHALL open for anyone who can see the library (showing "Checking sources…"), though it isn't listed yet. The usual library access and age limits SHALL apply.
 
 #### Scenario: Found
 - **WHEN** a movie's check finds a 1080p release with 40 seeders that the profile accepts

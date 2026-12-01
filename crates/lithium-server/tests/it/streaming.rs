@@ -3,10 +3,75 @@
 use crate::common;
 
 use axum::Router;
+use axum::extract::Path;
 use axum::http::{Method, StatusCode};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use common::{call, create_user, json, setup_owner};
+use lithium_server::metadata::ProviderUrls;
 use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
+
+/// TMDB and TVmaze as far as these tests need: movie 603, and show 169 (TheTVDB 81189) with a
+/// season of two episodes and a special.
+async fn providers() -> ProviderUrls {
+    async fn movie(Path(id): Path<String>) -> Response {
+        match id.as_str() {
+            "603" => axum::Json(json!({ "id": 603, "title": "The Matrix", "release_date": "1999-03-30",
+                "overview": "A hacker.", "genres": [{ "name": "Action" }], "imdb_id": "tt0133093" }))
+            .into_response(),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+    async fn show(Path(id): Path<String>) -> Response {
+        match id.as_str() {
+            "169" => axum::Json(
+                json!({ "id": 169, "name": "Breaking Bad", "premiered": "2008-01-20",
+                "genres": ["Drama"], "externals": { "thetvdb": 81189, "imdb": "tt0903747" } }),
+            )
+            .into_response(),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+    async fn lookup(axum::extract::RawQuery(q): axum::extract::RawQuery) -> Response {
+        match q.as_deref() {
+            Some("thetvdb=81189") => axum::Json(json!({ "id": 169 })).into_response(),
+            _ => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new()
+        .route("/tmdb/movie/{id}", get(movie))
+        .route("/tvmaze/shows/{id}", get(show))
+        .route("/tvmaze/lookup/shows", get(lookup))
+        .route(
+            "/tvmaze/shows/{id}/seasons",
+            get(|| async { axum::Json(json!([{ "number": 1, "premiereDate": "2008-01-20" }])) }),
+        )
+        .route(
+            "/tvmaze/shows/{id}/episodes",
+            get(|| async {
+                axum::Json(json!([
+                    { "id": 1, "name": "Pilot", "season": 1, "number": 1, "airdate": "2008-01-20" },
+                    { "id": 2, "name": "Cat's in the Bag...", "season": 1, "number": 2, "airdate": "2008-01-27" },
+                    { "id": 3, "name": "Minisode", "season": 1, "number": null, "airdate": "2009-02-17" },
+                ]))
+            }),
+        );
+    tokio::spawn(axum::serve(listener, app).into_future());
+    let offline = "http://127.0.0.1:9".to_owned();
+    ProviderUrls {
+        tmdb_api: format!("{base}/tmdb"),
+        tmdb_images: offline.clone(),
+        tvmaze_api: format!("{base}/tvmaze"),
+        musicbrainz_api: offline.clone(),
+        cover_art: offline.clone(),
+        tvdb_api: offline.clone(),
+        omdb_api: offline.clone(),
+        opensubtitles_api: offline,
+    }
+}
 
 /// Adds an enabled indexer straight into the database (nothing answers at its address).
 async fn indexer(state: &AppState) {
@@ -285,4 +350,165 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     assert_eq!(titles(&for_user, Some("items")), ["Found Film"]);
     let opened = get(format!("/api/v1/items/{}", ids[1]), owner.clone()).await;
     assert_eq!(opened.status(), StatusCode::OK);
+}
+
+#[tokio::test]
+async fn titles_are_added_by_id_with_their_episodes() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    indexer(&state).await;
+    let (_, movies) = create(
+        &app,
+        &owner,
+        json!({ "name": "Stream movies", "kind": "movies", "source": "indexers" }),
+    )
+    .await;
+    let (_, shows) = create(
+        &app,
+        &owner,
+        json!({ "name": "Stream shows", "kind": "shows", "source": "indexers" }),
+    )
+    .await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let (robin_id, robin) = create_user(&app, &owner, "robin", "user").await;
+    for library in [&movies, &shows] {
+        call(
+            &app,
+            Method::PUT,
+            &format!("/api/v1/libraries/{}/access", library["id"]),
+            Some(&owner),
+            Some(json!({ "user_ids": [sam_id, robin_id] })),
+        )
+        .await;
+    }
+    let add = |library: &Value, token: &str, body: Value| {
+        let (app, token) = (app.clone(), token.to_owned());
+        let uri = format!("/api/v1/libraries/{}/titles", library["id"]);
+        async move {
+            let response = call(&app, Method::POST, &uri, Some(&token), Some(body)).await;
+            let status = response.status();
+            (status, json(response).await)
+        }
+    };
+
+    // A movie by its TMDB id, once; its page opens while it's checked, but it isn't listed.
+    let (status, movie) = add(&movies, &sam, json!({ "provider": "tmdb", "id": "603" })).await;
+    assert_eq!(status, StatusCode::CREATED, "{movie}");
+    let (status, again) = add(&movies, &robin, json!({ "provider": "tmdb", "id": "603" })).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(again["id"], movie["id"]);
+    let uri = format!("/api/v1/items/{}", movie["id"]);
+    let status = |token: &str| {
+        let (app, uri, token) = (app.clone(), uri.clone(), token.to_owned());
+        async move {
+            call(&app, Method::GET, &uri, Some(&token), None)
+                .await
+                .status()
+        }
+    };
+    assert_eq!(status(&sam).await, StatusCode::OK);
+    assert_eq!(status(&robin).await, StatusCode::OK);
+    let listed = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", movies["id"]),
+            Some(&sam),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(listed["total"], 0);
+    state.metadata.wait_idle().await;
+    let read = json(call(&app, Method::GET, &uri, Some(&sam), None).await).await;
+    assert_eq!(read["title"], "The Matrix");
+    assert_eq!(read["metadata_status"], "matched");
+
+    // A show by its TheTVDB id, kept under its TVmaze id, with seasons and episodes.
+    let (status, show) = add(
+        &shows,
+        &sam,
+        json!({ "provider": "thetvdb", "id": "81189" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{show}");
+    let (_, same) = add(&shows, &sam, json!({ "provider": "tvmaze", "id": "169" })).await;
+    assert_eq!(same["id"], show["id"]);
+    state.metadata.wait_idle().await;
+    let seasons = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/items/{}/children", show["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let names: Vec<&str> = seasons
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["title"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Specials", "Season 1"]);
+    let season_one = &seasons[1]["id"];
+    let episodes = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/items/{season_one}/children"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let episodes: Vec<(i64, &str)> = episodes
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["index_number"].as_i64().unwrap(),
+                e["title"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(episodes, [(1, "Pilot"), (2, "Cat's in the Bag...")]);
+
+    // Wrong library, provider or access.
+    let folder = tempfile::tempdir().unwrap();
+    let local = common::create_library(&app, &owner, "movies", folder.path()).await;
+    let (status, _) = add(&local, &owner, json!({ "provider": "tmdb", "id": "603" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = add(
+        &movies,
+        &owner,
+        json!({ "provider": "tvmaze", "id": "169" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, stranger) = create_user(&app, &owner, "kim", "user").await;
+    let (status, _) = add(
+        &movies,
+        &stranger,
+        json!({ "provider": "tmdb", "id": "603" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
 }

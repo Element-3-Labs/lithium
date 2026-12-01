@@ -2,6 +2,7 @@
 
 pub mod access;
 pub mod budget;
+pub mod catalog;
 pub mod decide;
 pub mod import;
 pub mod indexer;
