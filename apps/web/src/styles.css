@@ -139,3 +139,5 @@
 .player-range:focus-visible { outline: none; }
 .player-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--ring); }
 .player-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--ring); }
+/* A page whose code is still loading: the previous one fades out instead of lingering (router.tsx). */
+html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }

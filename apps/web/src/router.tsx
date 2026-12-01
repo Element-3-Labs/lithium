@@ -1,6 +1,6 @@
 import { setUnauthorizedHandler } from '@lithium/core'
 import { type ComponentType, useEffect, useState } from 'react'
-import { createBrowserRouter, createHashRouter, Navigate, Outlet, type RouteObject, useLocation, useMatches } from 'react-router'
+import { createBrowserRouter, createHashRouter, Navigate, Outlet, type RouteObject, useLocation, useMatches, useNavigation } from 'react-router'
 import BareLayout from './layouts/Bare'
 import ServerLayout from './components/ServerLayout'
 import DefaultLayout from './layouts/Default'
@@ -38,9 +38,18 @@ function Root() {
   const list = servers.use()
   const needsSetup = session.needsSetup.use()
   const [error, setError] = useState('')
+  // While another page's code loads, the old page stays mounted: styles.css hides it after a beat.
+  const leaving = useNavigation().location?.pathname
+  useEffect(() => {
+    document.documentElement.toggleAttribute('data-navigating', !!leaving && leaving !== location.pathname)
+  }, [leaving, location.pathname])
 
   useEffect(() => {
     loadSession().catch((e: Error) => setError(e.message))
+    // Fetch every page's code once idle, so opening one doesn't wait for it.
+    const preload = () => Object.values(modules).forEach((load) => void load().catch(() => {}))
+    const idle = 'requestIdleCallback' in window ? requestIdleCallback(preload, { timeout: 5000 }) : setTimeout(preload, 3000)
+    return () => ('cancelIdleCallback' in window ? cancelIdleCallback(idle as number) : clearTimeout(idle))
   }, [])
 
   if (error) return <p className="grid min-h-dvh place-items-center text-muted-foreground">{error}</p>
