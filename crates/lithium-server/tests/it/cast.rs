@@ -154,7 +154,7 @@ async fn post(
 }
 
 #[tokio::test]
-async fn a_cast_movie_plays_on_the_receiver_as_its_caster() {
+async fn a_cast_movie_plays_reports_and_obeys_as_its_caster() {
     use axum::http::StatusCode;
 
     let media = tempfile::tempdir().unwrap();
@@ -174,8 +174,10 @@ async fn a_cast_movie_plays_on_the_receiver_as_its_caster() {
         .await
         .unwrap();
 
-    // Sam's TV (Sam has no say on the movie) is the receiver.
-    let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
+    // The owner's phone hears back; Sam's TV is the receiver.
+    let mut phone = connect(&server).await;
+    next_json(&mut phone).await;
+    let (sam_id, sam) = common::create_user(&app, &owner, "sam", "user").await;
     let mut tv = connect(&(server.0, sam.clone())).await;
     next_json(&mut tv).await;
     let receiver = announce_tv(&mut tv, &app, &sam).await;
@@ -214,6 +216,75 @@ async fn a_cast_movie_plays_on_the_receiver_as_its_caster() {
         .await
         .unwrap();
     assert_eq!(session.user_id, owner_id);
+
+    // The TV reports: the position becomes the owner's progress (not Sam's), and the phone hears it.
+    let report = |position: f64, stopped: bool| {
+        json!({ "grant": grant, "position": position, "duration": 6.0, "paused": false,
+                "stopped": stopped, "volume": 1.0, "audio_stream": 1, "subtitle_stream": null })
+    };
+    let put = |body: serde_json::Value| {
+        common::call(
+            &app,
+            axum::http::Method::PUT,
+            "/api/v1/cast/state",
+            Some(&sam),
+            Some(body),
+        )
+    };
+    assert_eq!(
+        put(report(3.0, false)).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    let progress = |user: i64| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, f64>(
+                "SELECT position FROM user_item_state WHERE user_id = ? AND item_id = ?",
+            )
+            .bind(user)
+            .bind(item)
+            .fetch_optional(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(progress(owner_id).await, Some(3.0));
+    assert_eq!(progress(sam_id).await, None);
+    let heard = next_json(&mut phone).await;
+    assert_eq!(heard["type"], "cast.state");
+    assert_eq!(heard["data"]["receiver"], receiver);
+    assert_eq!(heard["data"]["state"]["position"], 3.0);
+    assert_eq!(receivers(&app, &owner).await[0]["playing"]["item_id"], item);
+
+    // Pause from the phone reaches the TV; Robin (another local account) can't control it.
+    let control = format!("/api/v1/cast/{receiver}/control");
+    let response = post(&app, &control, &owner, json!({ "action": "pause" })).await;
+    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    let command = next_json(&mut tv).await;
+    assert_eq!(command["type"], "cast.control");
+    assert_eq!(command["data"], json!({ "action": "pause" }));
+    let (_, robin) = common::create_user(&app, &owner, "robin", "user").await;
+    let response = post(
+        &app,
+        &control,
+        &robin,
+        json!({ "action": "seek", "value": 1.0 }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    // Stopped at 4 s: saved, and the cast is over.
+    assert_eq!(
+        put(report(4.0, true)).await.status(),
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(progress(owner_id).await, Some(4.0));
+    assert_eq!(
+        put(report(4.0, false)).await.status(),
+        StatusCode::NOT_FOUND
+    );
+    let response = post(&app, &control, &owner, json!({ "action": "play" })).await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
 
     // A kid limited to 12 can't cast a movie rated 16.
     sqlx::query("UPDATE items SET min_age = 16 WHERE id = ?")

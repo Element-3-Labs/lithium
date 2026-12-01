@@ -9,7 +9,7 @@ use axum::Json;
 use axum::extract::{Request, State};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 use utoipa::ToSchema;
@@ -28,7 +28,7 @@ const FIRST_SEGMENT_WAIT: Duration = Duration::from_secs(20);
 /// Segments a growing playlist has before it's first served (see `session_file`).
 const MIN_SEGMENTS: usize = 3;
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct AudioTrack {
     pub index: i64,
     /// e.g. "Dolby Digital 5.1".
@@ -38,7 +38,7 @@ pub struct AudioTrack {
     pub default: bool,
 }
 
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 pub struct SubtitleTrack {
     pub index: i64,
     pub language: Option<String>,

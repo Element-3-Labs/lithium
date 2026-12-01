@@ -21,6 +21,10 @@ use crate::playback::decide::PlaybackRequest;
 
 /// How long a receiver has to start what it was sent.
 const GRANT_LIFETIME: Duration = Duration::from_secs(10 * 60);
+/// A cast ends when its receiver stops reporting for this long.
+const SILENCE: Duration = Duration::from_secs(60);
+/// Progress is saved at most this often while playing (and on pause and stop).
+const SAVE_EVERY: Duration = Duration::from_secs(10);
 
 /// What kind of screen a receiver is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -48,13 +52,19 @@ struct Live {
     connections: usize,
 }
 
-/// Leave for a receiver session to play a file as its caster (see `play`).
+/// Leave for a receiver session to play a file as its caster (see `play`), and the cast's state.
 #[derive(Debug, Clone)]
 struct Grant {
     caster_session: i64,
+    caster_user: i64,
+    item: i64,
     file: i64,
     receiver: i64,
     expires: Instant,
+    /// The receiver's last report.
+    state: Option<CastState>,
+    /// When progress was last saved.
+    saved: Option<Instant>,
 }
 
 /// The receivers connected now, by device session (local accounts only), and what was cast to them.
@@ -117,6 +127,40 @@ impl Receivers {
             .cloned()
     }
 
+    /// Records receiver `receiver`'s report on grant `id`. Returns the grant and whether to save
+    /// progress now; a stop ends the grant, and reports keep it alive.
+    fn report(&self, id: &str, receiver: i64, state: &CastState) -> Option<(Grant, bool)> {
+        let mut grants = self.grants.lock().expect("grants lock");
+        let now = Instant::now();
+        let grant = grants
+            .get_mut(id)
+            .filter(|g| g.receiver == receiver && g.expires > now)?;
+        let save = state.stopped
+            || grant.state.as_ref().map(|s| s.paused) != Some(state.paused)
+            || grant.saved.is_none_or(|t| now - t >= SAVE_EVERY);
+        if save {
+            grant.saved = Some(now);
+        }
+        grant.state = Some(state.clone());
+        grant.expires = now + SILENCE;
+        let out = grant.clone();
+        if state.stopped {
+            grants.remove(id);
+        }
+        Some((out, save))
+    }
+
+    /// The live cast on receiver `receiver`.
+    fn cast_on(&self, receiver: i64) -> Option<Grant> {
+        let now = Instant::now();
+        self.grants
+            .lock()
+            .expect("grants lock")
+            .values()
+            .find(|g| g.receiver == receiver && g.expires > now)
+            .cloned()
+    }
+
     fn snapshot(&self) -> Vec<(i64, Live)> {
         self.live
             .lock()
@@ -136,6 +180,19 @@ pub struct Receiver {
     pub kind: ReceiverKind,
     /// The caller's own device (the one asking).
     pub this_device: bool,
+    /// What was cast to it and is playing, as last reported.
+    pub playing: Option<Playing>,
+}
+
+/// A cast title playing on a receiver.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Playing {
+    pub item_id: i64,
+    /// The account that cast it.
+    pub user_id: i64,
+    pub position: f64,
+    pub duration: f64,
+    pub paused: bool,
 }
 
 /// The name an announcement gives, else the device session's own.
@@ -172,6 +229,15 @@ pub async fn receivers(
             name: live.name,
             kind: live.kind,
             this_device: id == current.session_id,
+            playing: state.receivers.cast_on(id).and_then(|g| {
+                g.state.map(|s| Playing {
+                    item_id: g.item,
+                    user_id: g.caster_user,
+                    position: s.position,
+                    duration: s.duration,
+                    paused: s.paused,
+                })
+            }),
         })
         .collect();
     out.sort_by(|a, b| {
@@ -241,9 +307,13 @@ pub async fn play(
         .await?;
     let grant = state.receivers.grant(Grant {
         caster_session: current.session_id,
+        caster_user: current.user.id,
+        item: item.id,
         file,
         receiver,
         expires: Instant::now() + GRANT_LIFETIME,
+        state: None,
+        saved: None,
     });
     state.events.publish_to(
         &[receiver],
@@ -305,4 +375,136 @@ async fn caster(state: &AppState, session: i64) -> Result<CurrentUser, ApiError>
         user,
         session_id: session,
     })
+}
+
+/// A receiver's report on what it plays for its caster.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct CastState {
+    /// The grant from `cast.play`.
+    pub grant: String,
+    /// Seconds.
+    pub position: f64,
+    /// Seconds; 0 while unknown.
+    pub duration: f64,
+    pub paused: bool,
+    /// The player closed: the cast ends.
+    #[serde(default)]
+    pub stopped: bool,
+    /// 0 to 1.
+    pub volume: f64,
+    pub audio_stream: Option<i64>,
+    pub subtitle_stream: Option<i64>,
+    #[serde(default)]
+    pub audio_tracks: Vec<crate::api::stream::AudioTrack>,
+    #[serde(default)]
+    pub subtitle_tracks: Vec<crate::api::stream::SubtitleTrack>,
+}
+
+/// A receiver reports its state: saved as the caster's progress, and sent to the caster's
+/// device as a targeted `cast.state` event.
+#[utoipa::path(
+    put,
+    path = "/cast/state",
+    tag = "playback",
+    request_body = CastState,
+    responses(
+        (status = 204, description = "Recorded"),
+        (status = 404, description = "The cast ended, or the grant isn't this receiver's", body = crate::error::Problem),
+    )
+)]
+pub async fn report_state(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<CastState>,
+) -> Result<StatusCode, ApiError> {
+    let valid = body.position.is_finite()
+        && body.duration.is_finite()
+        && body.position >= 0.0
+        && body.duration >= 0.0
+        && (0.0..=1.0).contains(&body.volume);
+    if !valid {
+        return Err(ApiError::BadRequest(
+            "position and duration must be ≥ 0 (seconds), volume between 0 and 1".into(),
+        ));
+    }
+    let (grant, save) = state
+        .receivers
+        .report(&body.grant, current.session_id, &body)
+        .ok_or(ApiError::NotFound)?;
+    if save && body.duration > 0.0 {
+        let caster = caster(&state, grant.caster_session).await?;
+        crate::api::playback::record_progress(
+            &state,
+            &caster.user,
+            grant.item,
+            body.position.min(body.duration),
+            body.duration,
+        )
+        .await?;
+    }
+    state.events.publish_to(
+        &[grant.caster_session],
+        "cast.state",
+        json!({ "receiver": current.session_id, "item_id": grant.item, "state": body }),
+    );
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// A command for a receiver's player.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "action", content = "value", rename_all = "lowercase")]
+pub enum CastControl {
+    Play,
+    Pause,
+    /// Seconds.
+    Seek(f64),
+    /// Audio stream index.
+    Audio(i64),
+    /// Subtitle stream index, or none.
+    Subtitle(Option<i64>),
+    /// 0 to 1.
+    Volume(f64),
+    Stop,
+}
+
+/// Controls what the caller cast to a receiver; sent to it as a targeted `cast.control` event.
+#[utoipa::path(
+    post,
+    path = "/cast/{receiver}/control",
+    tag = "playback",
+    params(("receiver" = i64, Path, description = "The receiver's id")),
+    request_body = CastControl,
+    responses(
+        (status = 204, description = "Sent to the receiver"),
+        (status = 403, description = "Someone else cast to it", body = crate::error::Problem),
+        (status = 404, description = "Nothing cast to this receiver", body = crate::error::Problem),
+    )
+)]
+pub async fn control(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(receiver): ApiPath<i64>,
+    ApiJson(body): ApiJson<CastControl>,
+) -> Result<StatusCode, ApiError> {
+    let valid = match body {
+        CastControl::Seek(s) => s.is_finite() && s >= 0.0,
+        CastControl::Volume(v) => (0.0..=1.0).contains(&v),
+        _ => true,
+    };
+    if !valid {
+        return Err(ApiError::BadRequest(
+            "seek must be ≥ 0 seconds, volume between 0 and 1".into(),
+        ));
+    }
+    let grant = state
+        .receivers
+        .cast_on(receiver)
+        .ok_or(ApiError::NotFound)?;
+    if grant.caster_user != current.user.id {
+        return Err(ApiError::Forbidden);
+    }
+    state
+        .events
+        .publish_to(&[receiver], "cast.control", json!(body));
+    Ok(StatusCode::NO_CONTENT)
 }

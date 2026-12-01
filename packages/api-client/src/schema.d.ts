@@ -89,6 +89,103 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cast/grants/{grant}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts the playback a receiver was sent, with the receiver's capabilities. The session runs
+         *     as the caster: their access, age limit and audio language apply.
+         */
+        post: operations["start_cast_playback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The household's screens that can be cast to: for a local account, every receiver signed in
+         *     to a local account of this server; nothing for a friend's (remote) account.
+         */
+        get: operations["receivers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * A receiver reports its state: saved as the caster's progress, and sent to the caster's
+         *     device as a targeted `cast.state` event.
+         */
+        put: operations["report_state"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/{receiver}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Controls what the caller cast to a receiver; sent to it as a targeted `cast.control` event. */
+        post: operations["control"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/{receiver}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plays an item on a receiver of the household, for the caller: the receiver gets a targeted
+         *     `cast.play` event with a grant to start it as the caller.
+         */
+        post: operations["play"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections": {
         parameters: {
             query?: never;
@@ -2546,6 +2643,101 @@ export interface components {
             search?: string[];
             tv?: string[];
         };
+        /** @description A command for a receiver's player. */
+        CastControl: {
+            /** @enum {string} */
+            action: "play";
+        } | {
+            /** @enum {string} */
+            action: "pause";
+        } | {
+            /** @enum {string} */
+            action: "seek";
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "audio";
+            /**
+             * Format: int64
+             * @description Audio stream index.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "subtitle";
+            /**
+             * Format: int64
+             * @description Subtitle stream index, or none.
+             */
+            value: number | null;
+        } | {
+            /** @enum {string} */
+            action: "volume";
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "stop";
+        };
+        /** @description What to play on a receiver. */
+        CastPlay: {
+            /**
+             * Format: int64
+             * @description Audio stream index (from media info).
+             */
+            audio_stream?: number | null;
+            /**
+             * Format: int64
+             * @description A movie, episode, track or video the caller can see.
+             */
+            item_id: number;
+            /**
+             * Format: double
+             * @description Start position in seconds.
+             */
+            start?: number | null;
+            /**
+             * Format: int64
+             * @description Subtitle stream index.
+             */
+            subtitle_stream?: number | null;
+        };
+        /** @description A receiver's report on what it plays for its caster. */
+        CastState: {
+            /** Format: int64 */
+            audio_stream?: number | null;
+            audio_tracks?: components["schemas"]["AudioTrack"][];
+            /**
+             * Format: double
+             * @description Seconds; 0 while unknown.
+             */
+            duration: number;
+            /** @description The grant from `cast.play`. */
+            grant: string;
+            paused: boolean;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            position: number;
+            /** @description The player closed: the cast ends. */
+            stopped?: boolean;
+            /** Format: int64 */
+            subtitle_stream?: number | null;
+            subtitle_tracks?: components["schemas"]["SubtitleTrack"][];
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            volume: number;
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -3590,6 +3782,21 @@ export interface components {
             /** @description `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id. */
             url: string;
         };
+        /** @description A cast title playing on a receiver. */
+        Playing: {
+            /** Format: double */
+            duration: number;
+            /** Format: int64 */
+            item_id: number;
+            paused: boolean;
+            /** Format: double */
+            position: number;
+            /**
+             * Format: int64
+             * @description The account that cast it.
+             */
+            user_id: number;
+        };
         Playlist: components["schemas"]["PlaylistSummary"] & {
             entries: components["schemas"]["PlaylistEntry"][];
             members: components["schemas"]["PlaylistMember"][];
@@ -3754,6 +3961,24 @@ export interface components {
             /** Format: int64 */
             items: number;
         };
+        /** @description A screen in the household that can be cast to. */
+        Receiver: {
+            /**
+             * Format: int64
+             * @description Its device session.
+             */
+            id: number;
+            kind: components["schemas"]["ReceiverKind"];
+            name: string;
+            playing?: null | components["schemas"]["Playing"];
+            /** @description The caller's own device (the one asking). */
+            this_device: boolean;
+        };
+        /**
+         * @description What kind of screen a receiver is.
+         * @enum {string}
+         */
+        ReceiverKind: "tv" | "desktop" | "browser";
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;
@@ -4733,6 +4958,194 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    start_cast_playback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The grant from `cast.play` */
+                grant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            /** @description Unknown or expired grant, or not this receiver's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This device cannot play the file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many conversions running, or FFmpeg missing */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    receivers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receiver"][];
+                };
+            };
+        };
+    };
+    report_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastState"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The cast ended, or the grant isn't this receiver's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receiver's id */
+                receiver: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastControl"];
+            };
+        };
+        responses: {
+            /** @description Sent to the receiver */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else cast to it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nothing cast to this receiver */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receiver's id */
+                receiver: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastPlay"];
+            };
+        };
+        responses: {
+            /** @description Sent to the receiver */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such receiver, or the item isn't visible */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
