@@ -35,12 +35,10 @@ const KEYS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', Arro
 export type RangeKeyAction = 'start' | 'stop' | 'stop-and-move' | 'adjust' | 'move' | null
 
 /**
- * On a TV a slider is passed through until OK starts adjusting it: then Left/Right change it, and
- * OK, Back, Up or Down stop (Up and Down also move focus on). With a keyboard (not `tv`) a focused
- * slider takes Left/Right right away, as sliders do, and Up/Down move on. `null`: not its business.
+ * A slider is passed through until OK starts adjusting it: then Left/Right change it, and OK, Back,
+ * Up or Down stop (Up and Down also move focus on). `null`: the key isn't the slider's business.
  */
-export function rangeKey(key: string, adjusting: boolean, tv = true): RangeKeyAction {
-  if (!tv) return key === 'ArrowLeft' || key === 'ArrowRight' ? 'adjust' : key === 'ArrowUp' || key === 'ArrowDown' ? 'move' : null
+export function rangeKey(key: string, adjusting: boolean): RangeKeyAction {
   if (key === 'Enter') return adjusting ? 'stop' : 'start'
   if (!adjusting) return KEYS[key] ? 'move' : null
   if (key === 'Escape') return 'stop'
@@ -52,6 +50,13 @@ const isRange = (element: unknown): element is HTMLInputElement => element insta
 
 function isTextEntry(element: Element | null): boolean {
   return element instanceof HTMLTextAreaElement || (element instanceof HTMLInputElement && !['checkbox', 'radio', 'button', 'submit', 'range'].includes(element.type)) || (element instanceof HTMLElement && element.isContentEditable)
+}
+
+/** Ends adjusting `slider`; `adjustend` tells it whether to keep (`detail: true`) or drop what it was set to. */
+function stopAdjusting(slider: HTMLInputElement, keep: boolean) {
+  if (!slider.hasAttribute('data-adjusting')) return
+  slider.removeAttribute('data-adjusting')
+  slider.dispatchEvent(new CustomEvent('adjustend', { detail: keep }))
 }
 
 /** Arrow keys move focus to the nearest focusable element in that direction (D-pad / TV remote). */
@@ -68,20 +73,21 @@ export function installSpatialNav(root: Document = document) {
   )
   // Sliders: pressed or clicked, they're being adjusted; left, they're not.
   root.addEventListener('pointerdown', (event) => isRange(event.target) && event.target.setAttribute('data-adjusting', ''), true)
-  root.addEventListener('focusout', (event) => isRange(event.target) && event.target.removeAttribute('data-adjusting'), true)
+  root.addEventListener('focusout', (event) => isRange(event.target) && stopAdjusting(event.target, true), true)
   // Before every other handler, so Back/Escape while adjusting neither closes a player nor goes back.
   root.addEventListener(
     'keydown',
     (event) => {
       const active = root.activeElement
       if (!isRange(active) || event.altKey || event.ctrlKey || event.metaKey) return
-      const action = rangeKey(event.key, active.hasAttribute('data-adjusting'), root.documentElement.classList.contains('tv'))
+      const action = rangeKey(event.key, active.hasAttribute('data-adjusting'))
       // Adjusting: the slider's own arrows.
       if (!action || action === 'adjust') return
       event.preventDefault()
       event.stopPropagation()
       if (action === 'start') active.setAttribute('data-adjusting', '')
-      else active.removeAttribute('data-adjusting')
+      // Back cancels what was being set; OK, Up and Down keep it.
+      else stopAdjusting(active, event.key !== 'Escape')
       if (action === 'move' || action === 'stop-and-move') moveFocus(KEYS[event.key]!, root)
     },
     true,

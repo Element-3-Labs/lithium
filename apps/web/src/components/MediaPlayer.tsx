@@ -590,8 +590,8 @@ export default function MediaPlayer(props: Props) {
               step="0.05"
               value={muted ? 0 : volume}
               aria-label="Volume"
-              aria-keyshortcuts={isTv() ? 'Enter' : undefined}
-              aria-description={isTv() ? 'Press OK to change' : undefined}
+              aria-keyshortcuts="Enter"
+              aria-description="Press OK to change"
               aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
               className="hidden w-24 cursor-pointer accent-[var(--primary)] lg:block"
               onChange={(event) => changeVolume(Number(event.target.value))}

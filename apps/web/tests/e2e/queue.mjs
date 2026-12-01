@@ -52,17 +52,9 @@ async function run(name) {
   await bar.waitFor({ timeout: 15000 })
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 
-  step('with a keyboard, Left/Right on the focused seek bar seek and keep focus there')
+  step('the seek bar is passed through with the arrows; OK adjusts it, Back stops without closing')
   await bar.getByRole('button', { name: /^Pause / }).click()
   const seek = bar.getByLabel('Position')
-  await seek.focus()
-  const at = await audioTime()
-  await page.keyboard.press('ArrowRight')
-  await page.waitForFunction((t) => (document.querySelector('audio')?.currentTime ?? t) > t + 0.5, at, { timeout: 5000 })
-  if (!(await seek.evaluate((el) => el === document.activeElement))) throw new Error('Right moved focus off the seek bar with a keyboard')
-
-  step('on a TV the seek bar is passed through with the arrows; OK adjusts it, Back stops without closing')
-  await page.evaluate(() => document.documentElement.classList.add('tv'))
   await bar.getByRole('button', { name: 'Next track' }).focus()
   await page.keyboard.press('ArrowRight')
   if (!(await seek.evaluate((el) => el === document.activeElement))) throw new Error('Right from Next track should reach the seek bar')
@@ -80,7 +72,17 @@ async function run(name) {
   await page.waitForTimeout(300)
   if (!(await bar.isVisible())) throw new Error('Back while adjusting closed the music bar')
   if (!(await seek.evaluate((el) => el === document.activeElement && !el.hasAttribute('data-adjusting')))) throw new Error('Back should stop adjusting and keep focus on the seek bar')
-  await page.evaluate(() => document.documentElement.classList.remove('tv'))
+
+  step('while adjusting, arrows move the handle freely; OK applies the new position')
+  const from = await audioTime()
+  await page.keyboard.press('Enter')
+  // The test tracks are short: one Left (10 s back) after the step above moved forward.
+  await page.keyboard.press('ArrowLeft')
+  const handle = Number(await seek.inputValue())
+  if (handle > from - 5) throw new Error(`Left moved the handle to ${handle} from ${from}`)
+  if (Math.abs((await audioTime()) - from) > 1) throw new Error('the track sought before the handle settled')
+  await page.keyboard.press('Enter')
+  await page.waitForFunction((t) => Math.abs((document.querySelector('audio')?.currentTime ?? -99) - t) < 1.5, handle, { timeout: 5000 })
   await bar.getByRole('button', { name: /^Play / }).click()
 
   step('Play next and Add to queue from the album’s track rows')

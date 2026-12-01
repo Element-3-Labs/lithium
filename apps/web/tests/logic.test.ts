@@ -27,12 +27,6 @@ describe('sliders with a D-pad', () => {
   it('passes a slider through until OK starts adjusting it', () => {
     for (const key of ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']) expect(rangeKey(key, false)).toBe('move')
     expect(rangeKey('Enter', false)).toBe('start')
-    // With a keyboard (not a TV), Left/Right seek at once and Up/Down move on; OK and Back aren't its business.
-    expect(rangeKey('ArrowLeft', false, false)).toBe('adjust')
-    expect(rangeKey('ArrowRight', false, false)).toBe('adjust')
-    expect(rangeKey('ArrowDown', false, false)).toBe('move')
-    expect(rangeKey('Enter', false, false)).toBe(null)
-    expect(rangeKey('Escape', false, false)).toBe(null)
     expect(rangeKey('Escape', false)).toBeNull()
     expect(rangeKey('Home', false)).toBeNull()
   })

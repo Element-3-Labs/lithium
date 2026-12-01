@@ -52,16 +52,8 @@ async function run(name) {
   await page.locator('[data-testid=scrub-tip] div[style*="background-image"]').waitFor({ timeout: 10_000 })
   await page.screenshot({ path: `${out}/player-${name}-preview.png` })
 
-  step('with a keyboard, Right on the focused seek bar seeks and keeps focus there')
+  step('arrows pass the seek bar; OK adjusts it, and Back stops adjusting without closing the player')
   const seek = player.getByLabel('Position')
-  await seek.focus()
-  const at = Number(await seek.inputValue())
-  await page.keyboard.press('ArrowRight')
-  await page.waitForFunction(([t]) => Number(document.querySelector('[aria-label="Position"]')?.value) > t, [at], { timeout: 5000 })
-  if (!(await seek.evaluate((el) => el === document.activeElement))) throw new Error('Right moved focus off the seek bar with a keyboard')
-
-  step('on a TV arrows pass the seek bar; OK adjusts it, and Back stops adjusting without closing the player')
-  await page.evaluate(() => document.documentElement.classList.add('tv'))
   await seek.focus()
   await page.keyboard.press('ArrowRight')
   if (await seek.evaluate((el) => el === document.activeElement)) throw new Error('Right stayed on the seek bar')
@@ -74,7 +66,6 @@ async function run(name) {
   await page.waitForTimeout(300)
   if ((await player.count()) !== 1) throw new Error('Back while adjusting closed the player')
   if (!(await seek.evaluate((el) => el === document.activeElement && !el.hasAttribute('data-adjusting')))) throw new Error('Back should stop adjusting and keep focus on the seek bar')
-  await page.evaluate(() => document.documentElement.classList.remove('tv'))
 
   step('K pauses; the pause screen shows once the controls hide')
   await page.keyboard.press('k')

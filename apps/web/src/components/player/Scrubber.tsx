@@ -1,9 +1,8 @@
 import { formatDuration } from '@lithium/core'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useImageSrc } from '@/lib/image'
 import { type ThumbnailLayout, tileAt } from '@/lib/playerTime'
 import { api } from '@/lib/servers'
-import { isTv } from '@/lib/tv'
 
 type Props = {
   position: number
@@ -15,6 +14,12 @@ type Props = {
   fileId?: number
   server?: string
 }
+
+/** Seconds one arrow press moves the handle while adjusting; held down, it moves faster. */
+const KEY_STEP = 10
+const HELD_STEP = 30
+/** Quiet time after the last arrow before the new position is applied (OK applies it at once). */
+const SETTLE_MS = 800
 
 /** Width of the preview frame in CSS pixels. */
 const PREVIEW = 192
@@ -71,6 +76,29 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
   const value = scrubbing ?? position
+  // Arrows move the handle freely; the seek happens once they settle, on OK, or when leaving it.
+  const input = useRef<HTMLInputElement | null>(null)
+  const target = useRef<number | null>(null)
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const finish = (keep: boolean) => {
+    clearTimeout(settle.current)
+    const to = target.current
+    target.current = null
+    if (to != null && keep) onSeek(to)
+    setScrubbing(null)
+  }
+  const finishRef = useRef(finish)
+  finishRef.current = finish
+  useEffect(() => {
+    const element = input.current
+    if (!element) return
+    const ended = (event: Event) => finishRef.current((event as CustomEvent<boolean>).detail)
+    element.addEventListener('adjustend', ended)
+    return () => {
+      element.removeEventListener('adjustend', ended)
+      clearTimeout(settle.current)
+    }
+  }, [])
   const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
   const tip = hover ?? (focused || scrubbing != null ? value : null)
 
@@ -101,8 +129,8 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
         value={value}
         className="player-range relative w-full"
         aria-label="Position"
-        aria-keyshortcuts={isTv() ? 'Enter' : undefined}
-        aria-description={isTv() ? 'Press OK to seek' : undefined}
+        aria-keyshortcuts="Enter"
+        aria-description="Press OK to seek"
         aria-valuetext={`${formatDuration(value)} of ${formatDuration(duration)}`}
         onPointerMove={(event) => {
           const box = event.currentTarget.getBoundingClientRect()
@@ -113,10 +141,22 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
         onBlur={() => setFocused(false)}
         // React's onChange is the input event; the native change event commits the seek.
         onChange={(event) => setScrubbing(Number(event.target.value))}
-        ref={(input) => {
-          if (!input) return
-          input.onchange = () => {
-            onSeek(Number(input.value))
+        onKeyDown={(event) => {
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+          // Our own steps instead of the browser's 1 s, which would also seek on every press.
+          event.preventDefault()
+          const step = (event.repeat ? HELD_STEP : KEY_STEP) * (event.key === 'ArrowLeft' ? -1 : 1)
+          const next = Math.min(duration, Math.max(0, (target.current ?? position) + step))
+          target.current = next
+          setScrubbing(next)
+          clearTimeout(settle.current)
+          settle.current = setTimeout(() => finishRef.current(true), SETTLE_MS)
+        }}
+        ref={(element) => {
+          input.current = element
+          if (!element) return
+          element.onchange = () => {
+            onSeek(Number(element.value))
             // After React's own handler: WebKit sends a click as `change` alone, which React
             // also reports as an edit and would set the scrubbing value again, freezing the bar.
             setTimeout(() => setScrubbing(null))
