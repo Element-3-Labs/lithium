@@ -53,10 +53,11 @@ describe('home rows across servers', () => {
 
 describe('home sections on this device', () => {
   it('starts with every row on and keeps valid saved choices only', () => {
-    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, rediscover: true, hiddenLibraries: [], perRow: 20 })
-    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30 })
+    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20 })
+    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30 })
     expect(parseSections('{"perRow":7}').perRow).toBe(20)
     expect(parseSections('not json').top).toBe(true)
+    expect(parseSections('{"coming":false}').coming).toBe(false)
   })
 })
 

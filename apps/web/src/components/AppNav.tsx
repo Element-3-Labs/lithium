@@ -1,4 +1,4 @@
-import { Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -13,7 +13,7 @@ import { useAdministered, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
-const item = 'flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground'
+const item = 'flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
 
 export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
@@ -41,6 +41,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/', label: 'Home', icon: Home },
     { to: '/search', label: 'Search', icon: Search },
     { to: '/discover', label: 'Discover', icon: Compass },
+    { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
   const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]

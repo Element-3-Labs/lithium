@@ -1,0 +1,46 @@
+import type { Schemas } from '@lithium/api-client'
+import { providerImage } from '@lithium/core'
+import { ExternalLink, Film, Inbox, Tv } from 'lucide-react'
+import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
+import type { Found } from '@/lib/discover/cache'
+import { Link, useNav } from '@/lib/nav'
+import { canRequest } from '@/lib/requests'
+import { useServers } from '@/lib/servers'
+import { cn } from '@/lib/utils'
+
+/** One line of the calendar: the title, what comes out, and whether it's here or asked for. Opens its page; right-click or long press to request it. */
+/** A small cover: TMDB's 92 px width, TVmaze's medium image instead of its original. */
+const thumb = (poster: string) => providerImage(poster, 92)!.replace('/original_untouched/', '/medium_portrait/')
+
+export default function CalendarEntry({ title, here, request }: { title: Found; here: boolean; request?: Schemas['RequestState'] }) {
+  const navigate = useNav()
+  const askable = useServers().some(canRequest)
+  const page = `/title/${title.ref}`
+  const badge = here ? 'In your library' : request && request !== 'refused' ? 'Requested' : null
+  const actions: MenuAction[] = [
+    { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
+    ...(!badge && askable ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+  ]
+  const Fallback = title.kind === 'movie' ? Film : Tv
+  return (
+    <ItemContextMenu actions={actions}>
+      <Link to={page} title={[title.title, title.subtitle].filter(Boolean).join(' — ')} className="flex items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-3px] transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10">
+        <span className="relative grid aspect-[2/3] w-9 shrink-0 place-items-center overflow-hidden rounded bg-surface-raised text-muted-foreground">
+          <Fallback className="size-3.5 opacity-60" aria-hidden="true" />
+          {title.poster && (
+            <img src={thumb(title.poster)} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} className="absolute inset-0 size-full object-cover" />
+          )}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm font-medium">{title.title}</span>
+          {title.subtitle && <span className="block truncate text-xs text-muted-foreground">{title.subtitle}</span>}
+        </span>
+        {badge && (
+          <span className={cn('size-2 shrink-0 rounded-full', here ? 'bg-success' : 'bg-info')} title={badge}>
+            <span className="sr-only">{badge}</span>
+          </span>
+        )}
+      </Link>
+    </ItemContextMenu>
+  )
+}

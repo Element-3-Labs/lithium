@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils'
 const ROWS = [
   { key: 'available', label: 'Now available', help: 'What you asked for that has arrived.' },
   { key: 'next', label: 'New episodes for you', help: 'The next episode of shows you’re watching.' },
+  { key: 'coming', label: 'Coming this week', help: 'New episodes and movies from your libraries in the next 7 days.' },
   { key: 'top', label: 'Top watched', help: 'What people watched most in the last 30 days.' },
   { key: 'recent', label: 'Recently added', help: 'The newest movies and episodes.' },
   { key: 'rediscover', label: 'Rediscover', help: 'Well-rated titles you haven’t watched, new each day.' },
@@ -39,7 +40,7 @@ export default function HomeSettings({ open, onOpenChange, libraries, several }:
               role="radio"
               aria-checked={sections.perRow === n}
               className={cn(
-                'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground',
+                'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground',
                 sections.perRow === n && 'bg-surface-raised font-medium text-foreground',
               )}
               onClick={() => setHomeSections({ perRow: n })}

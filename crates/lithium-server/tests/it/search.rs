@@ -155,3 +155,81 @@ async fn search_and_lookup_span_visible_libraries() {
         StatusCode::UNAUTHORIZED
     );
 }
+
+#[tokio::test]
+async fn present_answers_each_title_in_order() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (films, shows) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    touch(&films, &["Big Buck Bunny (2008).mkv"]);
+    touch(&shows, &["Bunny Show/Season 1/Bunny Show - S01E01.mkv"]);
+    let mut ids = Vec::new();
+    for (kind, dir) in [("movies", &films), ("shows", &shows)] {
+        let id = create_library(&app, &owner, kind, dir.path()).await["id"]
+            .as_i64()
+            .unwrap();
+        state.scanner.wait_idle(id).await;
+        ids.push(id);
+    }
+    for (title, external) in [
+        ("Big Buck Bunny", r#"{"tmdb":"10378"}"#),
+        ("Bunny Show", r#"{"thetvdb":"77"}"#),
+    ] {
+        sqlx::query("UPDATE items SET external_ids = ? WHERE title = ?")
+            .bind(external)
+            .bind(title)
+            .execute(&state.db)
+            .await
+            .unwrap();
+    }
+    let present = |token: &str, body: Value| {
+        let (app, token) = (app.clone(), token.to_owned());
+        async move {
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/items/present",
+                Some(&token),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let asked = json!({ "titles": [
+        { "kind": "movie", "tmdb": "10378" },
+        { "kind": "movie", "tmdb": "999" },
+        // A TVmaze id the server doesn't know, and the TheTVDB id it does.
+        { "kind": "show", "tvmaze": "5", "thetvdb": "77" },
+        { "kind": "movie", "thetvdb": "77" },
+        { "kind": "movie" },
+    ]});
+    let response = present(&owner, asked.clone()).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json(response).await,
+        json!([true, false, true, false, false])
+    );
+
+    // A user without access to the shows library.
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{sam_id}/libraries"),
+        Some(&owner),
+        Some(json!({ "library_ids": [ids[0]] })),
+    )
+    .await;
+    assert_eq!(
+        json(present(&sam, asked).await).await,
+        json!([true, false, false, false, false])
+    );
+
+    // At most 1000 titles.
+    let many: Vec<Value> = (0..1001)
+        .map(|n| json!({ "tmdb": n.to_string() }))
+        .collect();
+    let response = present(&owner, json!({ "titles": many })).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}

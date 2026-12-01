@@ -633,6 +633,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/present": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whether the user can see each title (same rules as lookup), in the order asked. */
+        post: operations["present_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}": {
         parameters: {
             query?: never;
@@ -3064,6 +3081,16 @@ export interface components {
             password: string;
             username: string;
         };
+        /** @description Provider ids to look items up by; an item matches when any given id matches. */
+        LookupQuery: {
+            imdb?: string | null;
+            /** @description Only items of this kind (`movie`, `show`, …). */
+            kind?: string | null;
+            musicbrainz?: string | null;
+            thetvdb?: string | null;
+            tmdb?: string | null;
+            tvmaze?: string | null;
+        };
         /** @description A provider entry an item could be matched to. */
         MatchCandidate: {
             /** @description It is the item's current match. */
@@ -3308,6 +3335,10 @@ export interface components {
             /** Format: int64 */
             score: number;
             term: string;
+        };
+        PresentRequest: {
+            /** @description Up to 1000 titles, each with a kind and provider ids. */
+            titles: components["schemas"]["LookupQuery"][];
         };
         /** @description RFC 9457 problem details body. */
         Problem: {
@@ -5730,6 +5761,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    present_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": boolean[];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

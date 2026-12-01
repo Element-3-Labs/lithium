@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { ApiError, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { canRequest } from '@/lib/requests'
 import { api, useServers } from '@/lib/servers'
@@ -9,27 +9,45 @@ import type { Seeds } from './rows'
 
 type Item = Schemas['Item']
 
-/** Runs `work` on every item, `limit` at a time. */
-async function pool<T>(items: T[], limit: number, work: (item: T) => Promise<void>) {
-  let next = 0
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) await work(items[next++]!)
-  }))
+/** Titles `POST /items/present` checks at once. */
+const PRESENT_BATCH = 1000
+
+/** The references of the titles some server has, one batch check per server. */
+export async function hereOn(servers: string[], titles: Found[]): Promise<Set<string>> {
+  const asked = [...new Map(titles.map((t) => [t.ref, t])).values()].flatMap((t) => {
+    const ref = parseRef(t.ref)
+    return ref?.by === 'provider' ? [{ ref: t.ref, query: { kind: t.kind, ...t.ids, [ref.provider]: ref.id } }] : []
+  })
+  const here = new Set<string>()
+  await Promise.all(
+    servers.map(async (server) => {
+      for (let at = 0; at < asked.length; at += PRESENT_BATCH) {
+        const batch = asked.slice(at, at + PRESENT_BATCH)
+        const found = await unwrap(api(server).POST('/api/v1/items/present', { body: { titles: batch.map((b) => b.query) } })).catch((e: unknown) =>
+          // A server from before the batch check: one lookup per title. Any other failure counts as not having them.
+          e instanceof ApiError && (e.status === 404 || e.status === 405) ? lookUpEach(server, batch.map((b) => b.query)) : [],
+        )
+        found.forEach((yes, i) => yes && here.add(batch[i]!.ref))
+      }
+    }),
+  )
+  return here
 }
 
-/** The references of the titles some server has (`GET /items/lookup`, the title page's own lookup). */
-export async function hereOn(servers: string[], titles: Found[]): Promise<Set<string>> {
-  const here = new Set<string>()
-  const unique = [...new Map(titles.map((t) => [t.ref, t])).values()]
-  await pool(unique, 6, async (title) => {
-    const ref = parseRef(title.ref)
-    if (ref?.by !== 'provider') return
-    for (const server of servers) {
-      const found = await unwrap(api(server).GET('/api/v1/items/lookup', { params: { query: { [ref.provider]: ref.id, kind: title.kind } } })).catch((): Item[] => [])
-      if (found.length) return void here.add(title.ref)
-    }
-  })
-  return here
+/** Whether `server` has each title, by `GET /items/lookup`, 6 at a time: for servers without `POST /items/present`. */
+async function lookUpEach(server: string, queries: Record<string, string>[]): Promise<boolean[]> {
+  const out = queries.map(() => false)
+  let next = 0
+  await Promise.all(
+    Array.from({ length: Math.min(6, queries.length) }, async () => {
+      while (next < queries.length) {
+        const i = next++
+        const found = await unwrap(api(server).GET('/api/v1/items/lookup', { params: { query: queries[i]! } })).catch((): Item[] => [])
+        out[i] = found.length > 0
+      }
+    }),
+  )
+  return out
 }
 
 /** The person's requests on a server, by `kind providerId`. */

@@ -25,6 +25,7 @@ type Show = {
     nextepisode?: Episode | null
   }
 }
+export type ScheduleEpisode = Episode
 type Episode = { season: number; number: number | null; name?: string; airdate?: string | null; show?: Show; _embedded?: { show: Show } }
 
 const aired = (e: Episode): Aired => ({ season: e.season, number: e.number, title: e.name ?? '', airdate: e.airdate || null })
@@ -56,6 +57,12 @@ export function nextAiring(s: Show, today: string): NextAiring | null {
 /** A show airing, and whether this is a season's first episode. */
 export type Airing = { show: Found; premiere: boolean; weight: number }
 
+/** TheTVDB and IMDb ids of a show, when TVmaze knows them. */
+const externalIds = (s: Show) => ({
+  ...(s.externals?.thetvdb && { thetvdb: String(s.externals.thetvdb) }),
+  ...(s.externals?.imdb && { imdb: s.externals.imdb }),
+})
+
 const text = (html: string | null | undefined) => html?.replace(/<[^>]+>/g, '').trim() || null
 
 /** One day of TV (in `country`) and streaming: one entry per show, most popular first. */
@@ -81,16 +88,22 @@ export function parseSchedule(episodes: Episode[]): Airing[] {
         subtitle: (show.network ?? show.webChannel)?.name ?? null,
         poster: show.image?.original ?? null,
         rating: show.rating?.average ?? null,
+        ids: externalIds(show),
       },
     })
   }
   return out.sort((a, b) => b.weight - a.weight)
 }
 
+/** Episodes airing on `date` (YYYY-MM-DD): TV in `country`, and streaming. */
+export async function scheduleEpisodes(date: string, country: string): Promise<Episode[]> {
+  const [tv, web] = await Promise.all([tvmaze<Episode[]>(`/schedule?country=${country}&date=${date}`), tvmaze<Episode[]>(`/schedule/web?date=${date}`)])
+  return [...(tv ?? []), ...(web ?? [])]
+}
+
 /** Shows airing on `date` (YYYY-MM-DD). */
 export async function schedule(date: string, country: string): Promise<Airing[]> {
-  const [tv, web] = await Promise.all([tvmaze<Episode[]>(`/schedule?country=${country}&date=${date}`), tvmaze<Episode[]>(`/schedule/web?date=${date}`)])
-  return parseSchedule([...(tv ?? []), ...(web ?? [])])
+  return parseSchedule(await scheduleEpisodes(date, country))
 }
 
 /** The TVmaze id of a show known by its TheTVDB (`thetvdb`) or IMDb (`imdb`) id. */

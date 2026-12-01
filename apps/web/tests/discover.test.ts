@@ -228,6 +228,11 @@ describe('TVmaze and MusicBrainz', () => {
       ['tvmaze-2', true, 'Netflix'],
       ['tvmaze-1', true, 'Netflix'],
     ])
+    expect(day[0]!.show.ids).toEqual({})
+  })
+  it('keeps the TheTVDB and IMDb ids of a scheduled show', () => {
+    const [airing] = parseSchedule([{ season: 1, number: 1, show: { id: 3, name: 'S3', externals: { thetvdb: 81189, imdb: 'tt0903747' } } }])
+    expect(airing!.show.ids).toEqual({ thetvdb: '81189', imdb: 'tt0903747' })
   })
 
   it('reads a show to request by its TVmaze id', () => {

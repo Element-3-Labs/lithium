@@ -35,6 +35,8 @@ export type Found = {
   poster: string | null
   /** Out of 10. */
   rating: number | null
+  /** Other provider ids, to find it on servers that matched it elsewhere (TVmaze shows). */
+  ids?: { thetvdb?: string; imdb?: string }
 }
 
 /** A cast member of a title that isn't here. */

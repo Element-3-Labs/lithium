@@ -5,12 +5,12 @@
 use axum::Json;
 use axum::extract::State;
 use serde::Deserialize;
-use utoipa::IntoParams;
+use utoipa::{IntoParams, ToSchema};
 
 use super::items::{Item, item_select};
 use crate::AppState;
 use crate::auth::CurrentUser;
-use crate::error::{ApiError, ApiQuery};
+use crate::error::{ApiError, ApiJson, ApiQuery};
 use crate::library::item_visible;
 
 const DEFAULT_LIMIT: i64 = 40;
@@ -62,7 +62,7 @@ pub async fn search(
 }
 
 /// Provider ids to look items up by; an item matches when any given id matches.
-#[derive(Debug, Deserialize, IntoParams)]
+#[derive(Debug, Deserialize, IntoParams, ToSchema)]
 #[into_params(parameter_in = Query)]
 pub struct LookupQuery {
     pub tmdb: Option<String>,
@@ -88,7 +88,26 @@ pub async fn lookup(
     current: CurrentUser,
     ApiQuery(query): ApiQuery<LookupQuery>,
 ) -> Result<Json<Vec<Item>>, ApiError> {
-    let ids: Vec<(&str, &str)> = [
+    let ids = provider_ids(&query);
+    if ids.is_empty() {
+        return Ok(Json(Vec::new()));
+    }
+    let any = any_id(&ids, 3);
+    let visible = item_visible("i", &current);
+    let sql = item_select(&format!(
+        "WHERE ({any}) AND (?2 IS NULL OR i.kind = ?2) AND {visible}
+         ORDER BY i.library_id, i.id LIMIT {MAX_LIMIT}"
+    ));
+    let mut statement = sqlx::query_as(&sql).bind(current.user.id).bind(&query.kind);
+    for (_, id) in &ids {
+        statement = statement.bind(*id);
+    }
+    Ok(Json(statement.fetch_all(&state.db).await?))
+}
+
+/// The non-empty provider ids of a lookup.
+fn provider_ids(query: &LookupQuery) -> Vec<(&'static str, &str)> {
+    [
         ("tmdb", &query.tmdb),
         ("imdb", &query.imdb),
         ("thetvdb", &query.thetvdb),
@@ -100,27 +119,68 @@ pub async fn lookup(
         let id = id.as_deref()?.trim();
         (!id.is_empty()).then_some((provider, id))
     })
-    .collect();
-    if ids.is_empty() {
-        return Ok(Json(Vec::new()));
-    }
-    // Provider names are fixed above; only the ids are bound (from ?4 on).
-    let any = ids
-        .iter()
+    .collect()
+}
+
+/// SQL matching item `i` on any of `ids`. Provider names are fixed; the ids are bound from `?first` on.
+fn any_id(ids: &[(&str, &str)], first: usize) -> String {
+    ids.iter()
         .enumerate()
         .map(|(n, (provider, _))| {
-            format!("json_extract(i.external_ids, '$.{provider}') = ?{}", n + 3)
+            format!(
+                "json_extract(i.external_ids, '$.{provider}') = ?{}",
+                n + first
+            )
         })
         .collect::<Vec<_>>()
-        .join(" OR ");
-    let visible = item_visible("i", &current);
-    let sql = item_select(&format!(
-        "WHERE ({any}) AND (?2 IS NULL OR i.kind = ?2) AND {visible}
-         ORDER BY i.library_id, i.id LIMIT {MAX_LIMIT}"
-    ));
-    let mut statement = sqlx::query_as(&sql).bind(current.user.id).bind(&query.kind);
-    for (_, id) in &ids {
-        statement = statement.bind(*id);
+        .join(" OR ")
+}
+
+/// The most titles `POST /items/present` checks at once.
+const MAX_PRESENT: usize = 1000;
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PresentRequest {
+    /// Up to 1000 titles, each with a kind and provider ids.
+    pub titles: Vec<LookupQuery>,
+}
+
+/// Whether the user can see each title (same rules as lookup), in the order asked.
+#[utoipa::path(
+    post,
+    path = "/items/present",
+    operation_id = "present_items",
+    tag = "items",
+    request_body = PresentRequest,
+    responses((status = 200, body = Vec<bool>), (status = 400, body = crate::error::Problem))
+)]
+pub async fn present(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<PresentRequest>,
+) -> Result<Json<Vec<bool>>, ApiError> {
+    if body.titles.len() > MAX_PRESENT {
+        return Err(ApiError::BadRequest(format!(
+            "at most {MAX_PRESENT} titles at once"
+        )));
     }
-    Ok(Json(statement.fetch_all(&state.db).await?))
+    let visible = item_visible("i", &current);
+    let mut out = Vec::with_capacity(body.titles.len());
+    for title in &body.titles {
+        let ids = provider_ids(title);
+        if ids.is_empty() {
+            out.push(false);
+            continue;
+        }
+        let sql = format!(
+            "SELECT EXISTS (SELECT 1 FROM items i WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible})",
+            any_id(&ids, 2)
+        );
+        let mut statement = sqlx::query_scalar::<_, bool>(&sql).bind(&title.kind);
+        for (_, id) in &ids {
+            statement = statement.bind(*id);
+        }
+        out.push(statement.fetch_one(&state.db).await?);
+    }
+    Ok(Json(out))
 }

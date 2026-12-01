@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, unwrap } from '@lithium/core'
+import { isoDay, plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import DiscoverTile from '@/components/DiscoverTile'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
 import LoadMore from '@/components/LoadMore'
@@ -12,6 +13,9 @@ import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import { filterReleases, type Release, weekReleases } from '@/lib/calendar'
+import { useTileStatus } from '@/lib/discover/servers'
+import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW } from '@/lib/homeSections'
@@ -33,6 +37,11 @@ const FULL = 40
 /** The furthest page offset the server serves (`/home`'s `offset`). */
 const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
+/** "Thu" for `2026-12-03`, in the person's language. */
+const weekday = (day: string) => {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: 'short' })
+}
 
 export default function Page() {
   useTitle('Home · Lithium')
@@ -53,6 +62,9 @@ export default function Page() {
   const [fullNext, setFullNext] = useState<Partial<Record<Section, Record<string, number>>>>({})
   const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
   const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
+  /** The next 7 days of the Calendar, before keeping what's here. */
+  const [coming, setComing] = useState<Release[]>([])
+  const comingStatus = useTileStatus(coming.map((r) => r.title))
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
@@ -68,6 +80,15 @@ export default function Page() {
       ),
     ).then((lists) => setContinueItems(continueRows(lists.flat())))
   }, [keys])
+
+  useEffect(() => {
+    if (!sections.coming) return setComing([])
+    let live = true
+    void weekReleases(isoDay(new Date()), 'both', locale().region).then((week) => live && setComing(week.releases))
+    return () => {
+      live = false
+    }
+  }, [sections.coming])
 
   useEffect(() => {
     if (!enabled) return setHomes([])
@@ -163,6 +184,7 @@ export default function Page() {
     setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
     for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
   }
+  const comingHere = filterReleases(coming, { here: (r) => comingStatus.status(r.title).here, mine: true, genre: '', network: '' })
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
@@ -237,6 +259,25 @@ export default function Page() {
               reference={childRef(titleRef(item, server), season, episode.index_number ?? undefined)}
               subtitle={`${episodeCode(season, episode.index_number)} · ${episode.title}`}
               onFeature={feature}
+            />
+          ))}
+        />
+      )}
+
+      {comingHere.length > 0 && (
+        <Row
+          id="coming"
+          title="Coming this week"
+          more={
+            <Link to="/calendar" className={link}>
+              Show all
+            </Link>
+          }
+          tiles={comingHere.slice(0, sections.perRow).map((r) => (
+            <DiscoverTile
+              key={`${r.date}:${r.title.ref}`}
+              title={{ ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }}
+              {...comingStatus.status(r.title)}
             />
           ))}
         />

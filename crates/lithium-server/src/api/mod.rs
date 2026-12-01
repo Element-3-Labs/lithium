@@ -168,6 +168,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(people::photo))
         .routes(routes!(search::search))
         .routes(routes!(search::lookup))
+        .routes(routes!(search::present))
         .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
