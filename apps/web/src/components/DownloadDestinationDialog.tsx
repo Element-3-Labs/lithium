@@ -221,7 +221,7 @@ export default function DownloadDestinationDialog({
                       type="button"
                       role="radio"
                       aria-checked={chosen?.provider_id === m.provider_id}
-                      className="flex w-full items-center gap-4 rounded-lg border border-transparent p-2 text-left transition-colors hover:bg-surface-raised aria-checked:border-primary aria-checked:bg-surface-raised"
+                      className="flex w-full items-center gap-4 rounded-lg border border-transparent p-2 text-left transition-colors hover:bg-foreground/10 aria-checked:border-primary aria-checked:bg-surface-raised"
                       onClick={() => setChosen(m)}
                     >
                       {m.poster_url ? (

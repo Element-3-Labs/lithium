@@ -32,7 +32,7 @@ export default function EpisodeList({
                   type="button"
                   autoFocus={current}
                   aria-current={current || undefined}
-                  className={cn('flex w-full items-center gap-4 rounded-lg p-3 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised', current && 'bg-surface-raised ring-1 ring-primary/60')}
+                  className={cn('flex w-full items-center gap-4 rounded-lg p-3 text-left transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised', current && 'bg-surface-raised ring-1 ring-primary/60')}
                   onClick={() => episodes.onPlay(episode.ref)}
                 >
                   <span className="relative aspect-video w-28 flex-none overflow-hidden rounded-md bg-surface">

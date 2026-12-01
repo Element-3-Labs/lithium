@@ -131,7 +131,7 @@ export default function WantedAddDialog({
                   <li key={r.provider_id}>
                     <button
                       type="button"
-                      className="flex w-full items-start gap-4 rounded-lg p-2 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised disabled:opacity-60"
+                      className="flex w-full items-start gap-4 rounded-lg p-2 text-left transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised disabled:opacity-60"
                       disabled={r.wanted_id != null}
                       onClick={() => setChosen(r)}
                     >

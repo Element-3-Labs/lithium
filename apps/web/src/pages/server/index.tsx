@@ -25,7 +25,7 @@ export default function Page() {
           <li key={s.key}>
             <Link
               to={serverPath(s.key)}
-              className="flex items-center gap-4 rounded-xl bg-surface px-5 py-4 transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised"
+              className="flex items-center gap-4 rounded-xl bg-surface px-5 py-4 transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised"
             >
               <Server className="size-5 text-muted-foreground" />
               <span className="min-w-0 flex-1">

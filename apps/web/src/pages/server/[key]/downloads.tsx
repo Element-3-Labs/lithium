@@ -234,7 +234,7 @@ export default function Downloads() {
           <ul className="flex flex-col gap-1">
             {choosing?.videos.map((f) => (
               <li key={f.index}>
-                <button type="button" className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-surface-raised focus-visible:bg-surface-raised" onClick={() => start(choosing.download, f)}>
+                <button type="button" className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-foreground/10 focus-visible:bg-surface-raised" onClick={() => start(choosing.download, f)}>
                   <span className="min-w-0 break-all">{f.name.split('/').pop()}</span>
                   <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
                 </button>

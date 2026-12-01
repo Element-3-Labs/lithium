@@ -46,7 +46,7 @@ function Option({ checked, onSelect, children, autoFocus }: { checked: boolean; 
       role="radio"
       aria-checked={checked}
       autoFocus={autoFocus}
-      className={cn('flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised', checked && 'text-primary')}
+      className={cn('flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised', checked && 'text-primary')}
       onClick={onSelect}
     >
       <Check className={cn('size-4 flex-none', !checked && 'invisible')} />
@@ -100,7 +100,7 @@ export default function SettingsPanel(props: Props) {
             ))}
           </Group>
           {props.onFind && (
-            <button type="button" className="-mt-4 rounded-md px-3 py-2.5 pl-10 text-left text-primary hover:bg-surface-raised" onClick={props.onFind}>
+            <button type="button" className="-mt-4 rounded-md px-3 py-2.5 pl-10 text-left text-primary hover:bg-foreground/10" onClick={props.onFind}>
               Find subtitles…
             </button>
           )}

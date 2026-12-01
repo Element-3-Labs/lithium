@@ -20,7 +20,7 @@ export default function JumpBar({ marks, current, onJump }: { marks: Mark[]; cur
           aria-label={mark.offset === null ? `${mark.label}: no titles` : `Jump to ${mark.label}, ${mark.count} ${mark.count === 1 ? 'title' : 'titles'}`}
           aria-current={mark.label === current ? 'true' : undefined}
           className={cn(
-            'min-w-7 rounded-md px-1.5 py-0.5 text-center text-xs font-medium text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground disabled:pointer-events-none disabled:opacity-35',
+            'min-w-7 rounded-md px-1.5 py-0.5 text-center text-xs font-medium text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground disabled:pointer-events-none disabled:opacity-35',
             mark.label === current && 'bg-surface-raised text-primary',
           )}
           onClick={() => mark.offset !== null && onJump(mark.offset)}

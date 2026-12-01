@@ -6,7 +6,7 @@ import { setActive, useServers } from '@/lib/servers'
 import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
-const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground'
+const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 
 /**
  * Personal settings of one server (`?server=<key>`, default the first signed-in one): makes it the

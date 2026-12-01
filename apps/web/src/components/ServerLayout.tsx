@@ -49,7 +49,7 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
                 key={s.path}
                 to={section}
                 className={cn(
-                  'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-surface-raised hover:text-foreground',
+                  'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground',
                   here && 'bg-surface-raised font-medium text-foreground',
                 )}
                 aria-current={here ? 'page' : undefined}

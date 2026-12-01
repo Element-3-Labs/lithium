@@ -86,7 +86,7 @@ export default function FolderPicker({ start, onChoose, shares }: { start?: stri
       )}
       <ul className="max-h-72 overflow-y-auto py-1" aria-busy={loading}>
         {listing?.directories.map((dir) => (
-          <li key={dir.path} className="group flex min-w-0 items-center gap-1 pr-2 hover:bg-surface-raised">
+          <li key={dir.path} className="group flex min-w-0 items-center gap-1 pr-2 hover:bg-foreground/10">
             <button type="button" className="flex min-w-0 flex-1 items-center gap-3 px-4 py-2.5 text-left" aria-label={dir.name} onClick={() => void open(dir.path)}>
               <Folder className="size-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{dir.name}</span>

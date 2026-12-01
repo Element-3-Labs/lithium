@@ -9,7 +9,7 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { closePlayer, current, ended, type Entry, entryLine, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -82,43 +82,46 @@ export default function QueuePlayer() {
   }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind === 'video'])
 
   if (!state || !entry) return null
-  const panel = <QueuePanel />
+  // The panel keeps one place in the tree whatever the player shows, so switching entries never
+  // remounts it (it would close and open again).
+  return (
+    <>
+      {playerFor(state, entry, detail)}
+      <QueuePanel />
+    </>
+  )
+}
+
+/** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */
+function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null) {
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
-  if (state.closed && entry.item.kind === 'video') return <><PutAway entry={entry} canNext={nextIndex(state) != null} />{panel}</>
+  if (state.closed && entry.item.kind === 'video') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.preview)
-    return (
-      <>
-        <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
-        {panel}
-      </>
-    )
-  if (!detail) return panel
+    return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
+  if (!detail) return null
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (
-    <>
-      <MediaPlayer
-        key={`${entry.key}-${state.round ?? 0}`}
-        item={detail}
-        fileId={detail.files[0]!.id}
-        server={entry.server}
-        meta={{ title: detail.title, subtitle: entryLine(entry), poster: entryPoster(entry) }}
-        next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
-        previous={previousIndex(state) == null ? undefined : () => step(-1)}
-        onEnded={ended}
-        onPausedChange={setPaused}
-        toggleRef={playerToggle}
-        startPaused={state.paused}
-        actions={<QueueButtons />}
-        onClose={() => {
-          playerToggle.current = null
-          // Music stops with its bar; a closed video leaves the queue to come back to.
-          if (detail.kind === 'track') stop()
-          else closePlayer()
-        }}
-      />
-      {panel}
-    </>
+    <MediaPlayer
+      key={`${entry.key}-${state.round ?? 0}`}
+      item={detail}
+      fileId={detail.files[0]!.id}
+      server={entry.server}
+      meta={{ title: detail.title, subtitle: entryLine(entry), poster: entryPoster(entry) }}
+      next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
+      previous={previousIndex(state) == null ? undefined : () => step(-1)}
+      onEnded={ended}
+      onPausedChange={setPaused}
+      toggleRef={playerToggle}
+      startPaused={state.paused}
+      actions={<QueueButtons />}
+      onClose={() => {
+        playerToggle.current = null
+        // Music stops with its bar; a closed video leaves the queue to come back to.
+        if (detail.kind === 'track') stop()
+        else closePlayer()
+      }}
+    />
   )
 }
 

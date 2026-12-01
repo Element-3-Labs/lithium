@@ -246,7 +246,7 @@ function Candidate({ candidate: r, kind, server, onChoose }: { candidate: Candid
       </span>
     </>
   )
-  const box = 'flex h-full w-full items-start gap-4 rounded-lg bg-surface p-3 text-left transition-colors hover:bg-surface-raised'
+  const box = 'flex h-full w-full items-start gap-4 rounded-lg bg-surface p-3 text-left transition-colors hover:bg-foreground/10'
   if (r.item_id) {
     return (
       <Link to={titlePath(server, r.item_id)} className={box}>

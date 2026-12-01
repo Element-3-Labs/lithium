@@ -67,7 +67,7 @@ export default function LibraryFields(props: {
                 key={option.value}
                 type="button"
                 className={cn(
-                  'flex flex-col items-center gap-2 rounded-lg border px-3 py-4 text-sm transition-colors hover:bg-surface-raised',
+                  'flex flex-col items-center gap-2 rounded-lg border px-3 py-4 text-sm transition-colors hover:bg-foreground/10',
                   kind === option.value ? 'border-primary bg-surface-raised text-foreground' : 'text-muted-foreground',
                 )}
                 aria-pressed={kind === option.value}

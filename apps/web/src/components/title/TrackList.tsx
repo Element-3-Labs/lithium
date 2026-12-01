@@ -39,7 +39,7 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                 disabled={disabled}
                 onClick={() => onActivate(index)}
                 className={cn(
-                  'group flex w-full items-center gap-5 rounded-lg px-5 py-3 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:opacity-50',
+                  'group flex w-full items-center gap-5 rounded-lg px-5 py-3 text-left transition-colors outline-none hover:bg-foreground/10 focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] disabled:pointer-events-none disabled:opacity-50',
                   isCurrent ? 'bg-surface-raised' : 'bg-surface/80',
                 )}
               >

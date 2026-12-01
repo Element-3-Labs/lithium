@@ -166,7 +166,7 @@ export default function Calendar() {
                 <ul className="flex flex-col gap-2">
                   {byDay(mine, day).map((e) => (
                     <li key={`${e.wanted_id}-${e.release}-${e.season}-${e.episode}`}>
-                      <Link to={serverPath(serverKey, `/wanted/${e.wanted_id}`)} className="flex items-center gap-4 rounded-xl bg-surface p-3 pr-5 transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised">
+                      <Link to={serverPath(serverKey, `/wanted/${e.wanted_id}`)} className="flex items-center gap-4 rounded-xl bg-surface p-3 pr-5 transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised">
                         {e.poster_url && <img src={providerImage(e.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{e.title}</span>

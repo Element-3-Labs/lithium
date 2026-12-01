@@ -58,7 +58,7 @@ export default function AccessDialog({ library, open, onOpenChange }: { library:
         <ul className="flex flex-col gap-1 py-2">
           {users.map((user) => (
             <li key={user.id}>
-              <label className="flex cursor-pointer items-center justify-between rounded-md px-3 py-3 hover:bg-surface-raised">
+              <label className="flex cursor-pointer items-center justify-between rounded-md px-3 py-3 hover:bg-foreground/10">
                 <span>{user.display_name}</span>
                 <Switch checked={granted.has(user.id)} onCheckedChange={(on) => toggle(user.id, on)} />
               </label>

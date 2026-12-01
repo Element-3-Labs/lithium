@@ -128,7 +128,7 @@ export default function FixMatchDialog({
                   <button
                     type="button"
                     className={cn(
-                      'flex w-full items-start gap-4 rounded-lg bg-surface p-3 text-left transition-colors hover:bg-surface-raised',
+                      'flex w-full items-start gap-4 rounded-lg bg-surface p-3 text-left transition-colors hover:bg-foreground/10',
                       r.current && 'ring-2 ring-primary',
                     )}
                     onClick={() => void choose(r.provider_id)}

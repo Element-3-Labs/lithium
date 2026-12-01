@@ -40,7 +40,7 @@ export default function SeasonList({ seasons }: { seasons: { label: string; rows
             )
             return (
               <li key={row.key}>
-                <div className="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-surface-raised">
+                <div className="flex items-center gap-5 rounded-lg bg-surface/80 px-5 py-4 transition-colors hover:bg-foreground/10">
                   <span className="w-8 flex-none text-right text-muted-foreground tabular-nums">{row.number}</span>
                   {row.picture}
                   {row.titleLink ? row.titleLink(title) : <div className="min-w-0 flex-1">{title}</div>}
