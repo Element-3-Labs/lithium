@@ -1,8 +1,8 @@
 # Tasks
 
 ## 1. Targeted events and receivers (server)
-- [ ] 1.1 `EventBus::publish_to(sessions, …)`. The events socket takes `CurrentUser` and delivers a targeted event only to the named sessions. Verify with an integration test in a new `tests/it/cast.rs`: two device sessions connected, a targeted event reaches one only, and a broadcast reaches both.
-- [ ] 1.2 Receiver announcements on the socket into `cast::Receivers` (counted per session, gone when the last socket closes), and `GET /cast/receivers`, household-only for local accounts. Verify with tests: a local account lists another local account's TV, a friend gets an empty list, closing the socket removes the receiver.
+- [x] 1.1 `EventBus::publish_to(sessions, …)`. The events socket takes `CurrentUser` and delivers a targeted event only to the named sessions. Verify with an integration test in a new `tests/it/cast.rs`: two device sessions connected, a targeted event reaches one only, and a broadcast reaches both.
+- [x] 1.2 Receiver announcements on the socket into `cast::Receivers` (counted per session, gone when the last socket closes), and `GET /cast/receivers`, household-only for local accounts. Verify with tests: a local account lists another local account's TV, a friend gets an empty list, closing the socket removes the receiver.
 
 ## 2. Play, state and control (server)
 - [ ] 2.1 Factor `start_file(state, &CurrentUser, file_id, request)` out of `api/stream.rs` `start`, and `record_progress` out of `api/playback.rs`, without changing behaviour. Verify that the playback and progress test modules pass unchanged.

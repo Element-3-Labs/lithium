@@ -27,10 +27,11 @@ See proposal.md for why. What exists (server paths under `crates/lithium-server/
 - Persisting receivers or casts across server restarts: a restart drops them, and receivers re-announce on reconnect.
 
 ## Decisions
-1. **Targeted events on the same bus.**
-   - `EventBus` messages become `(Option<Vec<i64>>, Arc<str>)`: `None` is a broadcast, `Some(sessions)` is targeted. `publish` stays and `publish_to(sessions, kind, data)` is added.
-   - The handler takes `CurrentUser`, so each socket filters by its own `session_id`. One channel keeps ordering and the slow-client rule unchanged.
-   - Alternative rejected: a per-session channel map. It means more state, and two ways of delivering events.
+1. **Targeted events on their own channel.**
+   - `EventBus` keeps its broadcast channel, which the server's own listeners also subscribe to, unchanged, and gains a second channel of `(sessions, message)` that only client sockets read. `publish_to(sessions, kind, data)` sends on it.
+   - The socket handler takes `CurrentUser` and forwards a targeted message only when its own `session_id` is named.
+   - A targeted event's order relative to broadcasts isn't kept (they travel apart); nothing depends on it.
+   - Alternative rejected: one channel of `(Option<targets>, message)`. It changes the message type for every internal subscriber (analysis, the monitor, tests).
 2. **Receivers in memory** (`cast::Receivers`, in `AppState`).
    - The socket loop reads `{"type":"receiver","data":{…}}`: on an announcement it inserts `session_id → {name, kind, user_id, connected}`; it removes the entry on withdrawal or when the socket closes.
    - Several sockets of one session (two tabs) are counted, and the receiver goes when the last closes.

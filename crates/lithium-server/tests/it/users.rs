@@ -173,7 +173,7 @@ async fn delete_signs_out_and_self_delete_is_refused() {
 }
 
 /// Inserts a remote account (as M5 server-to-server redemption will) and returns (id, token).
-async fn remote_user(state: &lithium_server::AppState, username: &str) -> (i64, String) {
+pub(crate) async fn remote_user(state: &lithium_server::AppState, username: &str) -> (i64, String) {
     let (id,): (i64,) = sqlx::query_as(
         "INSERT INTO users (kind, username, display_name, role, home_key, home_uid, home_name, created_at)
          VALUES ('remote', ?, 'Adam', 'user', 'adamkey', 'adam-uid', 'Adam''s den', '2026-01-01T00:00:00Z')

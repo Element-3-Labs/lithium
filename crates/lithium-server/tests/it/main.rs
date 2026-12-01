@@ -4,6 +4,7 @@ mod common;
 
 mod api;
 mod auth;
+mod cast;
 mod discovery;
 mod downloads;
 mod events;

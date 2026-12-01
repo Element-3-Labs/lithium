@@ -2,6 +2,7 @@
 
 mod avatars;
 mod calendar;
+pub mod cast;
 mod downloads;
 mod federation;
 mod files;
@@ -220,6 +221,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
+        .routes(routes!(cast::receivers))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
         .routes(routes!(indexers::list, indexers::create))
