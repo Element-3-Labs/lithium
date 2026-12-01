@@ -1,0 +1,135 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { Check, Disc3, Ellipsis, ListEnd, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
+import { Fragment, type ReactElement, useRef } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useLongPress } from '@/lib/longPress'
+import { useNav } from '@/lib/nav'
+import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
+import { isAdminOf, useServers, api } from '@/lib/servers'
+import { cn } from '@/lib/utils'
+
+type Item = Schemas['Item']
+
+/** One action of an item's menu; `group` starts a new section. */
+export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean }
+
+/** The actions, as the right-click menu or the "⋯" menu draws them. */
+function Items({ actions, Item, Separator }: { actions: MenuAction[]; Item: typeof ContextMenuItem | typeof DropdownMenuItem; Separator: typeof ContextMenuSeparator }) {
+  return actions.map(({ label, icon: Icon, onSelect, group }, i) => (
+    <Fragment key={label}>
+      {group && i > 0 && <Separator />}
+      <Item onSelect={onSelect}>
+        {Icon && <Icon />}
+        {label}
+      </Item>
+    </Fragment>
+  ))
+}
+
+/**
+ * Gives `children` (one focusable element) its menu: right-click, a long press (finger, or Enter,
+ * Space or a remote's OK held), the ContextMenu key or Shift+F10. Esc gives focus back to it.
+ */
+export function ItemContextMenu({ actions, children }: { actions: MenuAction[]; children: ReactElement }) {
+  const press = useLongPress()
+  const trigger = useRef<HTMLElement | null>(null)
+  if (!actions.length) return children
+  return (
+    <ContextMenu modal>
+      <ContextMenuTrigger
+        asChild
+        {...press}
+        ref={trigger}
+        className="select-none [-webkit-touch-callout:none]"
+      >
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          trigger.current?.focus({ preventScroll: true })
+        }}
+      >
+        <Items actions={actions} Item={ContextMenuItem} Separator={ContextMenuSeparator} />
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+/** The same actions behind a visible "⋯" button. */
+export function ItemMenuButton({ actions, label, className, size = 'icon', tabIndex }: { actions: MenuAction[]; label: string; className?: string; size?: 'icon' | 'lg'; tabIndex?: number }) {
+  if (!actions.length) return null
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant={size === 'lg' ? 'secondary' : 'ghost'} size={size === 'lg' ? 'lg' : 'icon'} aria-label={label} className={className} tabIndex={tabIndex}>
+          <Ellipsis />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Play, Shuffle, Play next and Add to queue for `load`ed entries (a container's songs, or one track). */
+export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shuffle = false } = {}): MenuAction[] {
+  const run = (shuffle: boolean, then: (entries: Entry[]) => void) => () =>
+    void load(shuffle)
+      .then((entries) => {
+        if (!entries.length) return void toast('Nothing to play here.')
+        then(entries)
+      })
+      .catch((e: Error) => toast.error(e.message))
+  return [
+    { label: 'Play', icon: Play, onSelect: run(false, (e) => playNow(e)) },
+    ...(shuffle ? [{ label: 'Shuffle', icon: Shuffle, onSelect: run(true, (e) => playNow(e)) }] : []),
+    { label: 'Play next', icon: ListPlus, onSelect: run(false, playNext) },
+    { label: 'Add to queue', icon: ListEnd, onSelect: run(false, addToQueue) },
+  ]
+}
+
+/**
+ * What can be done with a library item from a tile: queue music and videos; play, resume, mark
+ * watched, go up, fix the match for films and shows (on its title page, through `?do=`).
+ */
+export function useItemActions(item: Item, server: string, ref: string): MenuAction[] {
+  const navigate = useNav()
+  const admin = isAdminOf(useServers().find((s) => s.key === server))
+  const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
+  if (isQueueable(item.kind)) {
+    const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
+    return [
+      ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
+      ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
+    ]
+  }
+  if (isMusic(item.kind)) return []
+  const go = (what: string) => () => navigate(`/title/${ref}?do=${what}`)
+  const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
+  async function setWatched(watched: boolean) {
+    const path = { params: { path: { id: item.id } } }
+    try {
+      await unwrap(watched ? api(server).PUT('/api/v1/items/{id}/watched', path) : api(server).DELETE('/api/v1/items/{id}/watched', path))
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const actions: MenuAction[] = [{ label: resumable ? 'Resume' : 'Play', icon: Play, onSelect: go('play') }]
+  if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: go('start') })
+  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
+  actions.push(item.watched ? { label: 'Mark unwatched', icon: Check, onSelect: () => void setWatched(false) } : { label: `Mark${all} watched`, icon: Check, onSelect: () => void setWatched(true) })
+  const parent = open(item.parent_id)
+  if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
+  if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
+  return actions
+}
+
+/** Tiles get "⋯" only on focus or hover (the menu itself opens by right-click or a long press). */
+export const tileMenuClass = cn('absolute top-2 left-2 z-10 size-8 rounded-full bg-black/70 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 hover:bg-black/85')

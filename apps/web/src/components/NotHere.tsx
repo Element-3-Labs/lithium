@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { formatDuration, formatRuntime, isoDay, providerImage } from '@lithium/core'
 import { Inbox, Pause, Play } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import NextAiring, { airDay } from '@/components/NextAiring'
 import RequestCover from '@/components/RequestCover'
 import RequestDialog from '@/components/RequestDialog'
@@ -22,6 +23,17 @@ type TitleRequest = Schemas['TitleRequest']
 /** What the request dialog is open for. */
 type Asking = { kind: RequestKind; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
 
+/** The request dialog's candidate for a title with a request kind. */
+const askingFor = (detail: Detail): Asking => ({
+  kind: detail.request!.kind,
+  provider_id: detail.request!.providerId,
+  title: detail.title,
+  year: detail.year,
+  artist: detail.artist,
+  overview: detail.overview,
+  poster_url: detail.poster,
+})
+
 /** A title no server has: its details from the providers, and a Request button for people who may ask. */
 export default function NotHere({ reference }: { reference: string }) {
   const servers = useServers()
@@ -38,6 +50,17 @@ export default function NotHere({ reference }: { reference: string }) {
   /** Bumped by "Try again". */
   const [attempt, setAttempt] = useState(0)
   useTitle(`${(typeof detail === 'object' && detail?.title) || 'Not here yet'} · Lithium`)
+  // A Discover tile's "Request to add" lands here with `?do=request`.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    if (params.get('do') !== 'request' || typeof detail !== 'object' || !detail) return
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('do')
+      return next
+    }, { replace: true })
+    if (detail.request && askable.length) setAsking(askingFor(detail))
+  }, [params, detail])
 
   const askableKeys = askable.map((s) => s.key).join(' ')
   // A request on any of these servers counts.
@@ -138,20 +161,7 @@ export default function NotHere({ reference }: { reference: string }) {
                   </Link>
                 </>
               ) : (
-                <Button
-                  size="lg"
-                  onClick={() =>
-                    setAsking({
-                      kind: detail.request!.kind,
-                      provider_id: detail.request!.providerId,
-                      title: detail.title,
-                      year: detail.year,
-                      artist: detail.artist,
-                      overview: detail.overview,
-                      poster_url: detail.poster,
-                    })
-                  }
-                >
+                <Button size="lg" onClick={() => setAsking(askingFor(detail))}>
                   <Inbox /> Request to add
                 </Button>
               )

@@ -1,0 +1,160 @@
+// The play queue: Shuffle a library, Play next / Add to queue from track rows, the queue panel
+// (reorder, remove, clear), Repeat one, a restart restores it, videos play full screen and the queue
+// goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch.
+// Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
+// The server has an `alex` owner account and a Music library with an album of 2+ tracks; CLIPS is a
+// folder of short videos, added as a "Clips" library when missing.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const db = process.env.DB
+const clips = process.env.CLIPS
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+const sql = (statement) => execFileSync('sqlite3', [db, statement]).toString().trim()
+const [musicId, albumId] = sql(
+  `SELECT a.library_id, a.id FROM items a WHERE a.kind = 'album' AND (SELECT count(*) FROM items t WHERE t.parent_id = a.id) >= 2 LIMIT 1`,
+).split('|')
+const tracks = sql(`SELECT title FROM items WHERE parent_id = ${albumId} ORDER BY index_number`).split('\n')
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: name !== 'webkit' })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await page.waitForLoadState('networkidle')
+  const key = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key)
+  let clipsId = sql(`SELECT id FROM libraries WHERE name = 'Clips'`)
+  if (!clipsId) {
+    const made = await page.request.post(`${base}/api/v1/libraries`, { data: { name: 'Clips', kind: 'other', folders: [clips] } })
+    if (!made.ok()) throw new Error(`clips library: ${made.status()}`)
+    clipsId = String((await made.json()).id)
+    for (let i = 0; i < 40 && sql(`SELECT count(*) FROM items WHERE library_id = ${clipsId} AND kind = 'video'`) !== '2'; i++) await page.waitForTimeout(500)
+  }
+  const bar = page.getByRole('region', { name: /Now playing/ })
+  const audioTime = () => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1)
+  const panel = page.getByRole('dialog', { name: 'Queue' })
+  const queued = () => panel.getByRole('list', { name: 'Queue' }).locator('[data-queue-key]').evaluateAll((rows) => rows.map((r) => r.querySelector('.font-medium')?.textContent))
+
+  step('Shuffle on the music library plays in the bar')
+  await page.goto(`${base}/libraries/${key}/${musicId}`)
+  await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
+  await bar.waitFor({ timeout: 15000 })
+  await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
+
+  step('Play next and Add to queue from the album’s track rows')
+  await page.goto(`${base}/title/s-${key}-${albumId}`)
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor()
+  const more = await page.locator('header').getByRole('button', { name: 'More actions' }).count()
+  if (more !== 1) throw new Error(`the title header has ${more} "More actions" buttons`)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.waitForFunction((t) => document.querySelector('[role=region][aria-label^="Now playing"]')?.textContent?.includes(t), tracks[0])
+  await page.getByRole('button', { name: `More for ${tracks[1]}` }).click()
+  await page.getByRole('menuitem', { name: 'Add to queue' }).click()
+  await page.getByRole('button', { name: `More for ${tracks[0]}` }).click()
+  await page.getByRole('menuitem', { name: 'Play next' }).click()
+  await page.keyboard.press('q')
+  await panel.waitFor()
+  const order = await queued()
+  if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], tracks[1], tracks[1]])) throw new Error(`queue order: ${order}`)
+  await page.screenshot({ path: `${out}/queue-${name}-panel.png` })
+
+  step('Alt+↓ moves a row, Remove and Clear up next')
+  const rows = panel.locator('[data-queue-key]')
+  await rows.nth(1).focus()
+  await page.keyboard.press('Alt+ArrowDown')
+  if ((await queued()).join() !== [tracks[0], tracks[1], tracks[0], tracks[1]].join()) throw new Error(`after move: ${await queued()}`)
+  if (!(await rows.nth(2).evaluate((el) => el === document.activeElement))) throw new Error('focus did not follow the moved row')
+  await panel.getByRole('button', { name: `Remove ${tracks[1]}` }).first().click()
+  if ((await queued()).length !== 3) throw new Error(`after remove: ${await queued()}`)
+  await panel.getByRole('button', { name: 'Clear up next' }).click()
+  if ((await queued()).length !== 1) throw new Error(`after clear: ${await queued()}`)
+
+  step('Repeat one starts the song over at its end')
+  await panel.getByRole('button', { name: /^Repeat/ }).click() // all
+  await panel.getByRole('button', { name: /^Repeat/ }).click() // one
+  await page.keyboard.press('Escape')
+  await page.evaluate(() => {
+    const audio = document.querySelector('audio')
+    audio.currentTime = audio.duration - 0.3
+  })
+  await page.waitForFunction(() => {
+    const audio = document.querySelector('audio')
+    return audio && audio.currentTime > 0.2 && audio.currentTime < 3
+  }, null, { timeout: 15000 })
+
+  step('a reload restores the queue, put away')
+  await page.reload()
+  await page.getByRole('region', { name: `Queue: ${tracks[0]}` }).waitFor()
+  if ((await audioTime()) !== -1) throw new Error('a restored queue should not play by itself')
+  await page.getByRole('region', { name: `Queue: ${tracks[0]}` }).getByRole('button', { name: 'Clear the queue' }).click()
+
+  step('videos play full screen, and the queue goes on to the next one')
+  await page.goto(`${base}/libraries/${key}/${clipsId}`)
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  const player = page.getByRole('dialog', { name: /^Playing Clip 1/ })
+  await player.waitFor({ timeout: 15000 })
+  await page.getByRole('dialog', { name: /^Playing Clip 2/ }).waitFor({ timeout: 20000 })
+  await page.screenshot({ path: `${out}/queue-${name}-video.png` })
+  await page.getByRole('button', { name: 'Close player' }).click()
+  await page.getByRole('region', { name: 'Queue: Clip 2' }).getByRole('button', { name: 'Clear the queue' }).click()
+
+  step('item menus: right-click, Shift+F10, Enter held, and a short Enter still opens')
+  const tile = page.getByRole('link', { name: /Clip 1/ }).first()
+  // Esc closes the menu; it fades out, then focus is back on the tile.
+  const closeMenu = async () => {
+    await page.keyboard.press('Escape')
+    await page.getByRole('menu').waitFor({ state: 'detached' })
+    await tile.evaluate((el) => new Promise((done) => (function check() { el === document.activeElement ? done() : requestAnimationFrame(check) })()))
+  }
+  await tile.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Add to queue' }).waitFor()
+  await closeMenu()
+  await page.keyboard.press('Shift+F10')
+  await page.getByRole('menuitem', { name: 'Play next' }).waitFor()
+  await closeMenu()
+  const here = page.url()
+  await page.keyboard.down('Enter')
+  await page.waitForTimeout(700)
+  await page.keyboard.up('Enter')
+  await page.getByRole('menuitem', { name: 'Play', exact: true }).waitFor()
+  if (page.url() !== here) throw new Error('a held Enter must not open the tile')
+  await closeMenu()
+  await page.keyboard.press('Enter')
+  await page.waitForFunction((was) => location.href !== was, here)
+
+  if (name !== 'webkit') {
+    step('a long touch opens the menu without opening the tile')
+    await page.goBack()
+    const target = page.getByRole('link', { name: /Clip 2/ }).first()
+    await target.waitFor()
+    // The page transition from Back finishes before the tile is where a finger would be.
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-navigating') && document.getAnimations().every((a) => a.playState !== 'running'))
+    const box = await target.boundingBox()
+    const cdp = await context.newCDPSession(page)
+    const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point })
+    await page.waitForTimeout(800)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await page.getByRole('menuitem', { name: 'Add to queue' }).waitFor()
+    await page.waitForTimeout(400)
+    if (!page.url().endsWith(`/libraries/${key}/${clipsId}`)) throw new Error(`a long touch opened the tile: ${page.url()}`)
+    await page.screenshot({ path: `${out}/queue-${name}-touch-menu.png` })
+  }
+
+  if (errors.length) throw new Error(errors.join('\n'))
+  await browser.close()
+  console.log(`✓ [${name}] queue`)
+}
+
+for (const name of browsers) await run(name)

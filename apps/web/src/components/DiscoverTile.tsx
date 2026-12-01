@@ -1,8 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { providerImage } from '@lithium/core'
 import type { Found } from '@/lib/discover/cache'
-import { Disc3, Film, MicVocal, Tv } from 'lucide-react'
-import { Link } from '@/lib/nav'
+import { Disc3, ExternalLink, Film, Inbox, MicVocal, Tv } from 'lucide-react'
+import { ItemContextMenu, ItemMenuButton, type MenuAction, tileMenuClass } from '@/components/ItemMenu'
+import { Link, useNav } from '@/lib/nav'
+import { canRequest } from '@/lib/requests'
+import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
 const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Record<string, typeof Film>
@@ -12,7 +15,16 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
   const square = title.kind === 'album' || title.kind === 'artist'
   const Fallback = FALLBACK[title.kind] ?? Film
   const badge = here ? 'In your library' : request && request !== 'refused' ? 'Requested' : null
+  const navigate = useNav()
+  const askable = useServers().some(canRequest)
+  const page = `/title/${title.ref}`
+  const actions: MenuAction[] = [
+    { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
+    ...(!badge && askable && title.kind !== 'artist' ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+  ]
   return (
+    <div className="group/tile relative">
+    <ItemContextMenu actions={actions}>
     <Link to={`/title/${title.ref}`} className="group flex flex-col gap-3 rounded-lg outline-none">
       <div
         className={cn(
@@ -45,5 +57,8 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
         {title.subtitle && <p className="truncate text-sm text-muted-foreground">{title.subtitle}</p>}
       </div>
     </Link>
+    </ItemContextMenu>
+    <ItemMenuButton actions={actions} label={`More for ${title.title}`} className={tileMenuClass} tabIndex={-1} />
+    </div>
   )
 }

@@ -611,6 +611,107 @@ pub async fn children(
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
+pub struct PlayableQuery {
+    /// Random order across everything (default: album order).
+    #[serde(default)]
+    pub shuffle: bool,
+}
+
+/// A track or video to queue, with the album and artist it belongs to.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct Playable {
+    #[serde(flatten)]
+    #[sqlx(flatten)]
+    pub item: Item,
+    pub album: Option<String>,
+    pub album_id: Option<i64>,
+    pub artist: Option<String>,
+    pub artist_id: Option<i64>,
+}
+
+/// Most items `/playable` returns.
+// shortcut: a bigger library plays a 1000-item window (shuffle samples 1000 at random); paging the
+// queue would lift it.
+const PLAYABLE_LIMIT: i64 = 1000;
+
+/// The tracks and videos under `scope` (SQL on `i`, its album `al` and artist `ar`, `?2` bound).
+async fn playable(
+    state: &AppState,
+    current: &CurrentUser,
+    scope: &str,
+    id: i64,
+    shuffle: bool,
+) -> Result<Vec<Playable>, ApiError> {
+    let order = if shuffle {
+        "random()"
+    } else {
+        "ar.sort_title IS NULL, ar.sort_title, al.year IS NULL, al.year, al.sort_title,
+         i.index_number IS NULL, i.index_number, i.sort_title, i.id"
+    };
+    let rows = sqlx::query_as(&item_select_with(
+        ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
+        &format!(
+            "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
+             LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
+             WHERE i.kind IN ('track', 'video') AND {scope} AND {}
+             ORDER BY {order} LIMIT {PLAYABLE_LIMIT}",
+            library::age_filter("i", current.user.max_age)
+        ),
+    ))
+    .bind(current.user.id)
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(rows)
+}
+
+/// The tracks and videos of an item, to play or queue: an artist's songs album by album, an
+/// album's in order, a track or video itself. At most 1000.
+#[utoipa::path(
+    operation_id = "item_playable",
+    get,
+    path = "/items/{id}/playable",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id"), PlayableQuery),
+    responses((status = 200, body = Vec<Playable>), (status = 404, body = crate::error::Problem))
+)]
+pub async fn item_playable(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<PlayableQuery>,
+) -> Result<Json<Vec<Playable>>, ApiError> {
+    visible_item(&state, &current, id).await?;
+    let scope = "(i.id = ?2 OR i.parent_id = ?2 OR al.parent_id = ?2)";
+    Ok(Json(
+        playable(&state, &current, scope, id, query.shuffle).await?,
+    ))
+}
+
+/// All the tracks or videos of a library, to play or shuffle: music by artist, album and track,
+/// videos by title. At most 1000.
+#[utoipa::path(
+    operation_id = "library_playable",
+    get,
+    path = "/libraries/{id}/playable",
+    tag = "items",
+    params(("id" = i64, Path, description = "Library id"), PlayableQuery),
+    responses((status = 200, body = Vec<Playable>), (status = 404, body = crate::error::Problem))
+)]
+pub async fn library_playable(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiQuery(query): ApiQuery<PlayableQuery>,
+) -> Result<Json<Vec<Playable>>, ApiError> {
+    library::visible_library(&state, &current, id).await?;
+    Ok(Json(
+        playable(&state, &current, "i.library_id = ?2", id, query.shuffle).await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
 pub struct ImageQuery {
     /// Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920.
     pub width: Option<u32>,

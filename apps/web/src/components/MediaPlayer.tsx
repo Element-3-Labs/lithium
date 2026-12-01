@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
-import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
@@ -47,6 +47,10 @@ type Props = {
   onPausedChange?: (paused: boolean) => void
   /** Music: set to this player's play/pause, so track rows can pause it. */
   toggleRef?: { current: (() => void) | null }
+  /** The queue: what happens at the end (in place of "Up next"). */
+  onEnded?: () => void
+  /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
+  actions?: ReactNode
 }
 
 type Panel = 'settings' | 'info' | 'episodes'
@@ -139,7 +143,7 @@ export default function MediaPlayer(props: Props) {
 
   const duration = session?.duration ?? 0
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
-  const upNextVisible = !audioOnly && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
+  const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const intro = markers?.intro
   const skip =
     intro && position >= intro.start && position < intro.end
@@ -513,7 +517,8 @@ export default function MediaPlayer(props: Props) {
       void report(true)
       setEnded(true)
       reveal()
-      if (!cancelled) playNextOnce()
+      if (latestProps.current.onEnded) latestProps.current.onEnded()
+      else if (!cancelled) playNextOnce()
     },
     onError: onMediaError,
     children: textSubtitle?.url && (
@@ -574,6 +579,7 @@ export default function MediaPlayer(props: Props) {
             </div>
           )}
           <div className="ml-auto flex flex-none items-center gap-1">
+            {props.actions}
             <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
               <VolumeIcon className="size-5" />
             </Button>
@@ -672,6 +678,7 @@ export default function MediaPlayer(props: Props) {
           onVolume={changeVolume}
           onMute={toggleMute}
           onFullscreen={fullscreen}
+          actions={props.actions}
         />
       )}
 

@@ -2,23 +2,24 @@ import { Menu } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
-import MusicBar from '@/components/MusicBar'
+import QueuePlayer from '@/components/QueuePlayer'
 import BackButton from '@/components/BackButton'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
-import { music } from '@/lib/music'
+import { persistQueue, queue } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const playing = !!music.use()
+  const playing = !!queue.use()
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
+  useEffect(persistQueue, [])
   useFollowLibraries()
 
   return (
@@ -49,7 +50,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         <BackButton />
         {children}
       </main>
-      <MusicBar />
+      <QueuePlayer />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
     </div>

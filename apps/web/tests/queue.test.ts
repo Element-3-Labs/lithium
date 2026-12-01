@@ -1,0 +1,126 @@
+import type { Schemas } from '@lithium/api-client'
+import { afterEach, describe, expect, it } from 'vitest'
+import {
+  addToQueue,
+  afterEnd,
+  append,
+  type Entry,
+  insertNext,
+  isCurrent,
+  isMusic,
+  moved,
+  nextIndex,
+  playerToggle,
+  playNow,
+  previousIndex,
+  type Queue,
+  queue,
+  restore,
+  shuffleUpcoming,
+  step,
+  stop,
+  toEntries,
+  unshuffle,
+  without,
+} from '../src/lib/queue'
+
+const item = (id: number, kind: Schemas['Item']['kind'] = 'track') => ({ id, title: `T${id}`, kind }) as Schemas['Item']
+const entries = (...ids: number[]): Entry[] => toEntries('a', ids.map((id) => item(id)))
+const ids = (state: Queue | null) => state?.items.map((e) => e.item.id)
+const at = (list: Entry[], index: number, extra: Partial<Queue> = {}): Queue => ({ items: list, index, paused: false, repeat: 'off', ...extra })
+
+afterEach(() => {
+  stop()
+  playerToggle.current = null
+})
+
+describe('queue steps', () => {
+  it('plays next right after the current entry, adds at the end', () => {
+    const state = at(entries(1, 2, 3), 0)
+    expect(ids(insertNext(state, entries(9)))).toEqual([1, 9, 2, 3])
+    expect(ids(append(state, entries(9)))).toEqual([1, 2, 3, 9])
+    expect(insertNext(null, entries(9))).toMatchObject({ index: 0, paused: false })
+  })
+
+  it('keeps the same item twice apart by key', () => {
+    const [a] = entries(1)
+    const [b] = entries(1)
+    expect(a!.key).not.toBe(b!.key)
+  })
+
+  it('removes entries, and removing the current one goes on with the next', () => {
+    const list = entries(1, 2, 3, 4)
+    const state = at(list, 1)
+    expect(without(state, [list[0]!.key])).toMatchObject({ index: 0 })
+    const after = without(state, [list[1]!.key, list[2]!.key])!
+    expect(ids(after)).toEqual([1, 4])
+    expect(after.items[after.index]!.item.id).toBe(4)
+    expect(without(at(list.slice(0, 1), 0), [list[0]!.key])).toBeNull()
+    // The last one gone: the one before stays, paused.
+    expect(without(at(list, 3), [list[3]!.key])).toMatchObject({ index: 2, paused: true })
+  })
+
+  it('moves an entry and keeps the current one current', () => {
+    const list = entries(1, 2, 3)
+    const state = moved(at(list, 0), list[0]!.key, 2)
+    expect(ids(state)).toEqual([2, 3, 1])
+    expect(state.index).toBe(2)
+    expect(ids(moved(at(list, 0), list[2]!.key, -5))).toEqual([3, 1, 2])
+  })
+
+  it('shuffles only what comes next, and unshuffles back, keeping additions', () => {
+    const list = entries(1, 2, 3, 4, 5)
+    const reversed = shuffleUpcoming(at(list, 1), () => 0)
+    expect(ids(reversed)!.slice(0, 2)).toEqual([1, 2])
+    expect(ids(reversed)!.slice(2).sort()).toEqual([3, 4, 5])
+    const added = append(reversed, entries(9))!
+    expect(ids(unshuffle(added))).toEqual([1, 2, 3, 4, 5, 9])
+    expect(unshuffle(added).original).toBeUndefined()
+  })
+
+  it('goes on after the end as Repeat says', () => {
+    const list = entries(1, 2)
+    expect(afterEnd(at(list, 0))).toMatchObject({ index: 1, paused: false })
+    expect(afterEnd(at(list, 1))).toMatchObject({ index: 1, paused: true })
+    expect(afterEnd(at(list, 1, { repeat: 'all' }))).toMatchObject({ index: 0, paused: false })
+    expect(afterEnd(at(list, 1, { repeat: 'one' }))).toMatchObject({ index: 1, round: 1 })
+    expect(nextIndex(at(list, 1))).toBeNull()
+    expect(previousIndex(at(list, 0))).toBeNull()
+    expect(previousIndex(at(list, 0, { repeat: 'all' }))).toBe(1)
+  })
+
+  it('restores a saved queue put away and paused, and ignores junk', () => {
+    const saved = JSON.stringify({ items: entries(1, 2), index: 1, repeat: 'all' })
+    expect(restore(saved)).toMatchObject({ index: 1, repeat: 'all', paused: true, closed: true })
+    expect(restore('{')).toBeNull()
+    expect(restore(JSON.stringify({ items: [], index: 0 }))).toBeNull()
+    expect(restore(null)).toBeNull()
+  })
+})
+
+describe('queue store', () => {
+  it('plays from an entry; the current one toggles pause instead', () => {
+    const list = entries(1, 2, 3)
+    playNow(list, 1)
+    expect(queue.get()).toMatchObject({ index: 1, paused: false })
+    let toggled = 0
+    playerToggle.current = () => toggled++
+    playNow(entries(2), 0)
+    expect(toggled).toBe(1)
+    expect(isCurrent(queue.get(), list[1]!)).toBe(true)
+  })
+
+  it('steps through and stops at the ends', () => {
+    playNow(entries(1, 2), 0)
+    expect(step(1)).toBe(true)
+    expect(step(1)).toBe(false)
+    expect(queue.get()!.index).toBe(1)
+    addToQueue(entries(3))
+    expect(step(1)).toBe(true)
+  })
+
+  it('knows music from the rest', () => {
+    expect(isMusic('album')).toBe(true)
+    expect(isMusic('video')).toBe(false)
+  })
+})

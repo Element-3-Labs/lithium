@@ -755,6 +755,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The tracks and videos of an item, to play or queue: an artist's songs album by album, an
+         *     album's in order, a track or video itself. At most 1000.
+         */
+        get: operations["item_playable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/progress": {
         parameters: {
             query?: never;
@@ -964,6 +984,26 @@ export interface paths {
         put?: never;
         /** Previews organizing a library into its naming. Nothing on disk changes. */
         post: operations["preview_organize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{id}/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * All the tracks or videos of a library, to play or shuffle: music by artist, album and track,
+         *     videos by title. At most 1000.
+         */
+        get: operations["library_playable"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3100,6 +3140,15 @@ export interface components {
             /** @description Character played (actors); empty otherwise. */
             character: string;
             role: components["schemas"]["CreditRole"];
+        };
+        /** @description A track or video to queue, with the album and artist it belongs to. */
+        Playable: components["schemas"]["Item"] & {
+            album?: string | null;
+            /** Format: int64 */
+            album_id?: number | null;
+            artist?: string | null;
+            /** Format: int64 */
+            artist_id?: number | null;
         };
         PlaybackRequest: {
             /**
@@ -5837,6 +5886,39 @@ export interface operations {
             };
         };
     };
+    item_playable: {
+        parameters: {
+            query?: {
+                /** @description Random order across everything (default: album order). */
+                shuffle?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     progress: {
         parameters: {
             query?: never;
@@ -6637,6 +6719,39 @@ export interface operations {
             };
             /** @description Organizing already */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    library_playable: {
+        parameters: {
+            query?: {
+                /** @description Random order across everything (default: album order). */
+                shuffle?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

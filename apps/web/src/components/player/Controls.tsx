@@ -1,4 +1,5 @@
 import { formatDuration } from '@lithium/core'
+import type { ReactNode } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
@@ -31,6 +32,8 @@ type Props = {
   onVolume: (volume: number) => void
   onMute: () => void
   onFullscreen: () => void
+  /** Extra buttons on top (the queue's). */
+  actions?: ReactNode
 }
 
 /** The player's controls, Plex-style: back and info on top; title, transport and options at the bottom. */
@@ -48,6 +51,7 @@ export default function Controls(props: Props) {
           <ArrowLeft className="size-6" />
         </Button>
         <span className="flex-1" />
+        {props.actions}
         {props.onInfo && (
           <Button variant="ghost" size="icon-lg" aria-label="Stream info" onClick={props.onInfo}>
             <Info className="size-5" />

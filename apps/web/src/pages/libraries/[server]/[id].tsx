@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Search } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
 import PosterTile from '@/components/PosterTile'
 import { Button } from '@/components/ui/button'
@@ -15,6 +16,7 @@ import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
+import { playableOf, playNow } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -221,6 +223,17 @@ export default function Page() {
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
+            <div className="mt-5 flex flex-wrap gap-3">
+              <Button size="lg" onClick={() => void playableOf(server, { library: id }).then((entries) => playNow(entries))}>
+                <Play className="fill-current" /> Play
+              </Button>
+              <Button size="lg" variant="secondary" onClick={() => void playableOf(server, { library: id }, true).then((entries) => playNow(entries))}>
+                <Shuffle /> Shuffle
+              </Button>
+              <ItemMenuButton size="lg" label={`More for ${library.name}`} actions={queueActions((shuffle) => playableOf(server, { library: id }, shuffle)).slice(1)} />
+            </div>
+          )}
         </div>
         <div className="flex w-full flex-wrap items-center justify-end gap-3 lg:w-auto">
           <Select value={view.sort} onValueChange={(sort) => setView({ sort: sort as Sort, order: naturalOrder(sort as Sort) })}>

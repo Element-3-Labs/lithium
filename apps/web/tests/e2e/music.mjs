@@ -37,7 +37,7 @@ async function run(name) {
   await page.waitForLoadState('networkidle')
   await page.goto(`${base}/title/s-${key}-${firstTrack}`)
   await page.waitForURL(`${base}/title/s-${key}-${albumId}`)
-  const rows = page.getByRole('list').last().getByRole('button')
+  const rows = page.getByRole('list').last().locator('button[aria-pressed]')
   await rows.first().waitFor()
   if (await page.getByRole('button', { name: /Mark (un)?watched|Mark all watched/ }).count()) throw new Error('music shows "Mark watched"')
   if (!/\d+:\d\d/.test(await rows.first().innerText())) throw new Error('the track row shows no length')

@@ -4,7 +4,8 @@ import { plural } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
-import { isMusic } from '@/lib/music'
+import { ItemContextMenu, ItemMenuButton, tileMenuClass, useItemActions } from '@/components/ItemMenu'
+import { isMusic } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
@@ -47,8 +48,11 @@ export default function PosterTile({
   const progress = marks && showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
   const { named, claim } = useHeroTile(ref)
   const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
+  const actions = useItemActions(item, server, ref)
 
   return (
+    <div className="group/tile relative">
+    <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${ref}`}
       className="group flex flex-col gap-3 rounded-lg outline-none"
@@ -96,5 +100,9 @@ export default function PosterTile({
         {caption && <p className="truncate text-sm text-muted-foreground">{caption}</p>}
       </div>
     </Link>
+    </ItemContextMenu>
+    {/* Pointer users see it on hover; keyboards and remotes hold OK or use the menu key instead. */}
+    <ItemMenuButton actions={actions} label={`More for ${item.title}`} className={tileMenuClass} tabIndex={-1} />
+    </div>
   )
 }

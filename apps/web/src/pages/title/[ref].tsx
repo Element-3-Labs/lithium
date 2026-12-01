@@ -1,12 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, Ellipsis, Pause, Play, RotateCcw, TriangleAlert } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { Check, ListEnd, ListPlus, MicVocal, Pause, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
+import { ItemContextMenu, ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
-import { fixSaved } from '@/lib/fixSaved'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -18,7 +18,6 @@ import ScoreChips from '@/components/ScoreChips'
 import SourcePicker from '@/components/SourcePicker'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -27,7 +26,7 @@ import { useHeroDetail } from '@/hooks/useHeroPoster'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
-import { music, isCurrent, isMusic, playTrack, type QueuedTrack } from '@/lib/music'
+import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
@@ -125,7 +124,8 @@ export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
   const navigate = useNav()
-  const playingMusic = music.use()
+  const playingMusic = playQueue.use()
+  const [params, setParams] = useSearchParams()
   const [advanced] = useAdvanced()
   const signedIn = useServers()
   const heroNamed = useHeroDetail(ref)
@@ -172,8 +172,69 @@ export default function Page() {
     : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
   /** An album's tracks, each on the album's server when it has a copy there. */
-  const queue: QueuedTrack[] = item?.kind === 'album' ? children.map((child) => child.sources.find((s) => s.server === server) ?? child.sources[0]!) : []
-  const playAlbum = (index: number) => playTrack(queue, index, { subtitle: item?.title, poster: item?.poster_url })
+  /** An album's artist, for the queue's "Artist · Album" line. */
+  const [artist, setArtist] = useState<string | null>(null)
+  useEffect(() => {
+    setArtist(null)
+    if (item?.kind !== 'album' || item.parent_id == null) return
+    void unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id: item.parent_id } } })).then((found) => setArtist(found.title), () => {})
+  }, [item?.id, server])
+  /** An album's tracks, each on the album's server when it has a copy there. */
+  const queue: Entry[] = useMemo(
+    () =>
+      item?.kind === 'album'
+        ? children.flatMap((child) => {
+            const copy = child.sources.find((s) => s.server === server) ?? child.sources[0]!
+            return toEntries(copy.server, [copy.item], { album: item.title, albumId: copy.server === server ? item.id : null, artist, artistId: item.parent_id, poster: item.poster_url })
+          })
+        : [],
+    [children, item, server, artist],
+  )
+  const playAlbum = (index: number) => playNow(queue, index)
+  /** Everything an artist, album or video holds, from the first server that has it. */
+  const loadPlayable = (shuffle: boolean) => playableOf(server, { item: id }, shuffle)
+  const trackActions = (entry: Entry, index: number): MenuAction[] => [
+    { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
+    { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
+    { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
+    ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
+  ]
+  /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
+  const headerActions: MenuAction[] = !item
+    ? []
+    : [
+        ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
+        ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
+        ...(isAdmin && matchable
+          ? [
+              { label: 'Fill in missing info', icon: RefreshCw, onSelect: () => void refreshMetadata('missing'), group: true },
+              { label: 'Replace all info', icon: RefreshCw, onSelect: () => void refreshMetadata('replace') },
+              { label: 'Fix match…', icon: Wrench, onSelect: () => setMatchOpen(true), group: true },
+              ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
+            ]
+          : []),
+      ]
+  /** The header's main button: the album, the title (resumed), or a show's next episode. */
+  function primaryPlay() {
+    if (item?.kind === 'album' && queue.length) playAlbum(0)
+    else if (item?.kind === 'artist') void loadPlayable(false).then((entries) => playNow(entries))
+    else if (playable) resumeOrPlay(sources)
+    else if (nextUp) resumeOrPlay(nextUp.sources)
+  }
+
+  // A tile's menu sends its action here (`?do=play|start|fix`) once the title is loaded.
+  const action = params.get('do')
+  useEffect(() => {
+    if (!action || !item) return
+    setParams((current) => {
+      const next = new URLSearchParams(current)
+      next.delete('do')
+      return next
+    }, { replace: true })
+    if (action === 'play') primaryPlay()
+    else if (action === 'start') play(sources, true)
+    else if (action === 'fix' && isAdmin) setMatchOpen(true)
+  }, [action, item?.id, nextUp])
   const nextUpLabel = (() => {
     if (!nextUp) return ''
     const season = item?.kind === 'season' ? item.index_number : seasonOf
@@ -272,14 +333,13 @@ export default function Page() {
 
   async function refreshMetadata(mode: 'missing' | 'replace') {
     const { items } = await unwrap(api(server).POST('/api/v1/items/{id}/metadata/refresh', { params: { path: { id }, query: { mode } } }))
-    toast(items ? 'Refreshing info. The page updates when it’s done.' : 'Nothing is missing here.')
+    if (!items) toast('Nothing is missing here.')
   }
 
   async function confirmMatch() {
     try {
       const detail = await unwrap(api(server).POST('/api/v1/items/{id}/metadata/confirm', { params: { path: { id } } }))
       setItem(detail)
-      toast.success('Marked as right.', { description: fixSaved(detail) })
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -292,7 +352,6 @@ export default function Page() {
       setItem((current) => (current ? { ...current, ...updated } : current))
       setRating({ content_rating: '', min_age: '' })
       setRatingOpen(false)
-      toast.success(`Rated ${updated.content_rating} (ages ${updated.min_age}+).`)
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -302,7 +361,6 @@ export default function Page() {
     const updated = await unwrap(api(server).DELETE('/api/v1/items/{id}/rating', { params: { path: { id } } }))
     setItem((current) => (current ? { ...current, ...updated } : current))
     setRatingOpen(false)
-    toast('Using the provider’s rating again. It updates shortly.')
   }
 
   useEvents((event) => {
@@ -366,10 +424,15 @@ export default function Page() {
           {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
           {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
           <div className="flex flex-wrap gap-3 pt-2">
-            {item.kind === 'album' && queue.length > 0 ? (
-              <Button size="lg" onClick={() => playAlbum(0)}>
-                <Play className="fill-current" /> Play
-              </Button>
+            {(item.kind === 'album' && queue.length > 0) || item.kind === 'artist' ? (
+              <>
+                <Button size="lg" onClick={primaryPlay}>
+                  <Play className="fill-current" /> Play
+                </Button>
+                <Button size="lg" variant="secondary" onClick={() => void loadPlayable(true).then((entries) => playNow(entries))}>
+                  <Shuffle /> Shuffle
+                </Button>
+              </>
             ) : playable ? (
               <Button size="lg" onClick={() => resumeOrPlay(sources)}>
                 <Play className="fill-current" /> {resumeLabel}
@@ -389,23 +452,7 @@ export default function Page() {
                 <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
               </Button>
             )}
-            {isAdmin && matchable && (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="lg" variant="secondary" aria-label="More actions">
-                    <Ellipsis />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-60">
-                  <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
-                  <DropdownMenuItem onSelect={() => void refreshMetadata('missing')}>Fill in missing info</DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => void refreshMetadata('replace')}>Replace all info</DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setMatchOpen(true)}>Fix match…</DropdownMenuItem>
-                  {ratable && <DropdownMenuItem onSelect={() => setRatingOpen(true)}>Change rating…</DropdownMenuItem>}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            )}
+            <ItemMenuButton size="lg" label="More actions" actions={headerActions} />
           </div>
         </div>
       </header>
@@ -441,7 +488,8 @@ export default function Page() {
                 const sounding = current && !playingMusic?.paused
                 const Icon = sounding ? Pause : Play
                 return (
-                  <li key={childLink(child)}>
+                  <li key={childLink(child)} className="flex items-center gap-1">
+                    <ItemContextMenu actions={trackActions(track, index)}>
                     <button
                       type="button"
                       aria-pressed={current}
@@ -459,6 +507,8 @@ export default function Page() {
                       <span className="min-w-0 flex-1 truncate font-medium">{child.title}</span>
                       {(track.item.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(track.item.length!)}</span> : null}
                     </button>
+                    </ItemContextMenu>
+                    <ItemMenuButton actions={trackActions(track, index)} label={`More for ${child.title}`} />
                   </li>
                 )
               })}

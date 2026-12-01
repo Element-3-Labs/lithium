@@ -18,6 +18,7 @@ mod metadata;
 mod monitoring;
 mod organize;
 mod parental;
+mod playable;
 mod playback;
 mod private_indexers;
 mod profiles;
