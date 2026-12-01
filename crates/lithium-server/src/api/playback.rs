@@ -88,6 +88,9 @@ pub async fn progress(
         .execute(&state.db)
         .await?;
     record_play(&state, current.user.id, id, body.position, body.duration).await?;
+    if finished {
+        crate::api::playlists::finished(&state, &current.user, id).await?;
+    }
     Ok(Json(visible_item(&state, &current, id).await?))
 }
 
@@ -168,6 +171,9 @@ async fn set_watched(
     .bind(watched)
     .execute(&state.db)
     .await?;
+    if watched {
+        crate::api::playlists::finished(state, &current.user, id).await?;
+    }
     visible_item(state, current, id).await
 }
 

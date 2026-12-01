@@ -1521,6 +1521,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playlists/builtin/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's Favorites or Later (`favorites` or `later`), made the first time it's asked for:
+         *     always theirs, never shared, renamed or deleted, and it takes any kind.
+         */
+        get: operations["builtin_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/playlists/{id}": {
         parameters: {
             query?: never;
@@ -2448,6 +2468,17 @@ export interface components {
         Badge: {
             avatar_url?: string | null;
             name: string;
+        };
+        /** @description An item in Favorites or Later, and its entry (to remove it). */
+        BuiltinEntry: {
+            /** Format: int64 */
+            entry_id: number;
+            /** Format: int64 */
+            item_id: number;
+        };
+        /** @description The caller's Favorites or Later, and what's in it (by item, to show and toggle). */
+        BuiltinPlaylist: components["schemas"]["PlaylistSummary"] & {
+            entries: components["schemas"]["BuiltinEntry"][];
         };
         CalendarEntry: {
             date: string;
@@ -4236,6 +4267,8 @@ export interface components {
             /** @description Show paths, ids and expert settings in the UI. */
             advanced?: boolean | null;
             display_name?: string | null;
+            /** @description Keep finished titles in Later (by default they leave it). */
+            keep_finished_in_later?: boolean | null;
             /** @description Hide the setup checklist. */
             setup_dismissed?: boolean | null;
             /** @description Show this person's avatar to others on what they watched. */
@@ -4321,6 +4354,8 @@ export interface components {
             home_name?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description Finished titles stay in their Later playlist (by default they leave it). */
+            keep_finished_in_later: boolean;
             kind: components["schemas"]["UserKind"];
             /**
              * Format: int64
@@ -8428,6 +8463,36 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    builtin_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `favorites` or `later` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinPlaylist"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

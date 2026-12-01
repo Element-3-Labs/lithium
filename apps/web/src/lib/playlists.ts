@@ -58,10 +58,13 @@ export function usePlaylists() {
     .map((s) => s.key)
     .join(' ')
   useEffect(() => {
-    keys.split(' ').filter(Boolean).forEach(loadPlaylists)
+    keys.split(' ').filter(Boolean).forEach((key) => (loadPlaylists(key), loadBuiltins(key)))
   }, [keys])
   useEvents((event) => {
-    if (event.type === 'playlist.changed') loadPlaylists(event.server)
+    if (event.type !== 'playlist.changed') return
+    loadPlaylists(event.server)
+    const mine = builtins.get()[event.server]
+    if (mine && Object.values(mine).some((b) => b.id === event.data.id)) loadBuiltins(event.server)
   })
   return playlists.use()
 }
@@ -70,3 +73,41 @@ export function usePlaylists() {
 export type AddRequest = { server: string; items: { id: number; kind: string; title: string }[]; /** Said under the title (e.g. what was left out). */ note?: string }
 export const addingToPlaylist = createStore<AddRequest | null>(null)
 export const askPlaylist = (request: AddRequest) => addingToPlaylist.set(request)
+
+export type BuiltinKind = 'favorites' | 'later'
+type Builtin = Schemas['BuiltinPlaylist']
+/** Each server's Favorites and Later of the person (made the first time they're asked for). */
+export const builtins = createStore<Record<string, Partial<Record<BuiltinKind, Builtin>>>>({})
+
+export function loadBuiltins(server: string) {
+  for (const kind of ['favorites', 'later'] as const) {
+    unwrap(api(server).GET('/api/v1/playlists/builtin/{kind}', { params: { path: { kind } } }))
+      .then((found) => {
+        builtins.set((all) => ({ ...all, [server]: { ...all[server], [kind]: found } }))
+        // Just made: the list loaded before it doesn't have it yet.
+        if (!playlists.get()[server]?.some((p) => p.id === found.id)) loadPlaylists(server)
+      })
+      .catch(() => {})
+  }
+}
+
+/** Kinds Favorites and Later hold item by item (a container would add all it holds). */
+export const builtinKinds = ['track', 'movie', 'episode', 'video']
+
+/** The entry of `item` in the person's Favorites or Later on `server`, if it's there. */
+export const builtinEntry = (server: string, kind: BuiltinKind, item: number) => builtins.get()[server]?.[kind]?.entries.find((e) => e.item_id === item)
+
+/** Adds `item` to Favorites or Later, or takes it out when it's there. */
+export async function toggleBuiltin(server: string, kind: BuiltinKind, item: number) {
+  const playlist = builtins.get()[server]?.[kind]
+  if (!playlist) return
+  const entry = builtinEntry(server, kind, item)
+  const path = { params: { path: { id: playlist.id } } }
+  await unwrap(
+    entry
+      ? api(server).DELETE('/api/v1/playlists/{id}/items', { ...path, body: { entry_ids: [entry.entry_id] } })
+      : api(server).POST('/api/v1/playlists/{id}/items', { ...path, body: { item_ids: [item] } }),
+  )
+  loadBuiltins(server)
+  loadPlaylists(server)
+}

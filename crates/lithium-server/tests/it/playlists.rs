@@ -461,3 +461,198 @@ async fn playlists_are_shared_by_role_and_limited_by_kind() {
         StatusCode::NOT_FOUND
     );
 }
+
+#[tokio::test]
+async fn favorites_and_later_are_built_in_and_later_empties_itself() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let movies = media(&[
+        "Heat (1995)/Heat (1995).mkv",
+        "Ronin (1998)/Ronin (1998).mkv",
+    ]);
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let (_, page) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/libraries/{library}/items"),
+        &owner,
+        None,
+    )
+    .await;
+    let heat = page["items"][0]["id"].as_i64().unwrap();
+    let ronin = page["items"][1]["id"].as_i64().unwrap();
+
+    // Made the first time it's asked for, the same one after.
+    let (status, later) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(later["kind"], "later");
+    let id = later["id"].as_i64().unwrap();
+    let (_, again) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(again["id"], id);
+    assert_eq!(
+        send(
+            &app,
+            Method::GET,
+            "/api/v1/playlists/builtin/other",
+            &owner,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, favorites) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/favorites",
+        &owner,
+        None,
+    )
+    .await;
+    let (_, listed) = send(&app, Method::GET, "/api/v1/playlists", &owner, None).await;
+    assert_eq!(listed[0]["id"], favorites["id"]);
+    assert_eq!(listed[1]["id"], id);
+
+    // Never shared, renamed or deleted.
+    let (sam_id, _) = create_user(&app, &owner, "sam", "user").await;
+    let playlist = format!("/api/v1/playlists/{id}");
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &format!("{playlist}/members"),
+            &owner,
+            Some(json!({ "user_id": sam_id, "role": "view" }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PATCH,
+            &playlist,
+            &owner,
+            Some(json!({ "name": "Soon" }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(&app, Method::DELETE, &playlist, &owner, None).await.0,
+        StatusCode::CONFLICT
+    );
+
+    // Finished, a title leaves Later; marked watched too.
+    send(
+        &app,
+        Method::POST,
+        &format!("{playlist}/items"),
+        &owner,
+        Some(json!({ "item_ids": [heat, ronin] })),
+    )
+    .await;
+    let progress = |item: i64, position: f64| {
+        let app = app.clone();
+        let owner = owner.clone();
+        async move {
+            send(
+                &app,
+                Method::PUT,
+                &format!("/api/v1/items/{item}/progress"),
+                &owner,
+                Some(json!({ "position": position, "duration": 100.0 })),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(progress(heat, 30.0).await, StatusCode::OK);
+    let (_, halfway) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(halfway["entries"].as_array().unwrap().len(), 2);
+    progress(heat, 95.0).await;
+    let (_, done) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(
+        done["entries"],
+        json!([{ "item_id": ronin, "entry_id": done["entries"][0]["entry_id"] }])
+    );
+    send(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/items/{ronin}/watched"),
+        &owner,
+        None,
+    )
+    .await;
+    let (_, empty) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(empty["entries"], json!([]));
+
+    // Unless they keep finished titles there.
+    send(
+        &app,
+        Method::PATCH,
+        "/api/v1/me",
+        &owner,
+        Some(json!({ "keep_finished_in_later": true })),
+    )
+    .await;
+    send(
+        &app,
+        Method::POST,
+        &format!("{playlist}/items"),
+        &owner,
+        Some(json!({ "item_ids": [heat] })),
+    )
+    .await;
+    progress(heat, 99.0).await;
+    let (_, kept) = send(
+        &app,
+        Method::GET,
+        "/api/v1/playlists/builtin/later",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(kept["entries"].as_array().unwrap().len(), 1);
+}

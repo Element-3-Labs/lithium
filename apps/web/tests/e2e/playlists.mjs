@@ -33,6 +33,8 @@ async function run(name) {
   await signIn(alex, 'alex')
   // A clean slate: earlier runs' playlists go, and Rita may see every library.
   for (const p of await (await call(alex, 'GET', '/playlists')).json()) if (p.role === 'owner') await call(alex, 'DELETE', `/playlists/${p.id}`)
+  const favorites = await (await call(alex, 'GET', '/playlists/builtin/favorites')).json()
+  if (favorites.entries.length) await call(alex, 'DELETE', `/playlists/${favorites.id}/items`, { entry_ids: favorites.entries.map((e) => e.entry_id) })
   const users = await (await call(alex, 'GET', '/users')).json()
   const rita = users.find((u) => u.username === 'rita')
   const libraries = await (await call(alex, 'GET', '/libraries')).json()
@@ -124,6 +126,17 @@ async function run(name) {
   await alex.getByText('1 item').waitFor()
   await alex.getByRole('button', { name: 'Play', exact: true }).click()
   await alex.getByRole('region', { name: /^Now playing/ }).waitFor()
+
+  step('♥ on a movie puts it in Favorites, from the sidebar')
+  await alex.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Movies' }).first().click()
+  await alex.locator('main a[href^="/title/"]').first().click()
+  await alex.waitForURL(/\/title\//)
+  await alex.getByRole('button', { name: 'Add to Favorites' }).waitFor()
+  const movie = (await alex.getByRole('heading', { level: 1 }).textContent()).trim()
+  await alex.getByRole('button', { name: 'Add to Favorites' }).click()
+  await alex.getByRole('button', { name: 'In your Favorites', pressed: true }).waitFor()
+  await sidebar.getByRole('link', { name: /Favorites/ }).click()
+  await alex.getByRole('button', { name: `Play from here: ${movie}` }).waitFor()
 
   if (errors.length) throw new Error(errors.join('\n'))
   await browser.close()

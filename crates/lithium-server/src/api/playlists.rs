@@ -898,6 +898,104 @@ pub async fn remove_member(
     Ok(StatusCode::NO_CONTENT)
 }
 
+/// An item in Favorites or Later, and its entry (to remove it).
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct BuiltinEntry {
+    pub item_id: i64,
+    pub entry_id: i64,
+}
+
+/// The caller's Favorites or Later, and what's in it (by item, to show and toggle).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BuiltinPlaylist {
+    #[serde(flatten)]
+    pub summary: PlaylistSummary,
+    pub entries: Vec<BuiltinEntry>,
+}
+
+/// The id of `user`'s Favorites or Later (`kind`), made the first time it's asked for.
+async fn builtin_id(state: &AppState, user: i64, kind: &str) -> Result<i64, ApiError> {
+    let find = || {
+        sqlx::query_scalar::<_, i64>("SELECT id FROM playlists WHERE owner_id = ? AND kind = ?")
+            .bind(user)
+            .bind(kind)
+            .fetch_optional(&state.db)
+    };
+    if let Some(id) = find().await? {
+        return Ok(id);
+    }
+    let name = if kind == "favorites" {
+        "Favorites"
+    } else {
+        "Later"
+    };
+    match insert(state, user, name, None, None, kind, None).await {
+        Ok(id) => Ok(id),
+        // Asked for twice at once: the other request made it.
+        Err(_) => find().await?.ok_or(ApiError::NotFound),
+    }
+}
+
+/// The caller's Favorites or Later (`favorites` or `later`), made the first time it's asked for:
+/// always theirs, never shared, renamed or deleted, and it takes any kind.
+#[utoipa::path(operation_id = "builtin_playlist", get, path = "/playlists/builtin/{kind}", tag = "playlists",
+    params(("kind" = String, Path, description = "`favorites` or `later`")),
+    responses((status = 200, body = BuiltinPlaylist), (status = 404, body = crate::error::Problem)))]
+pub async fn builtin_playlist(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(kind): ApiPath<String>,
+) -> Result<Json<BuiltinPlaylist>, ApiError> {
+    if !builtin(&kind) {
+        return Err(ApiError::NotFound);
+    }
+    let id = builtin_id(&state, current.user.id, &kind).await?;
+    let entries = sqlx::query_as(&format!(
+        "SELECT e.item_id, e.id AS entry_id FROM playlist_items e JOIN items i ON i.id = e.item_id
+         WHERE e.playlist_id = ? AND {} ORDER BY e.position, e.id",
+        item_visible("i", &current)
+    ))
+    .bind(id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(BuiltinPlaylist {
+        summary: summary(&state, &current, id).await?,
+        entries,
+    }))
+}
+
+/// `user` finished `item` (or everything under it, marked watched): it leaves their Later, unless
+/// they keep finished titles there.
+pub(crate) async fn finished(
+    state: &AppState,
+    user: &crate::auth::User,
+    item: i64,
+) -> Result<(), ApiError> {
+    if user.keep_finished_in_later {
+        return Ok(());
+    }
+    let later: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM playlists WHERE owner_id = ? AND kind = 'later'")
+            .bind(user.id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some(later) = later else { return Ok(()) };
+    let removed = sqlx::query(
+        "DELETE FROM playlist_items WHERE playlist_id = ?1 AND item_id IN (
+            SELECT d.id FROM items d
+            WHERE d.id = ?2 OR d.parent_id = ?2 OR d.parent_id IN (SELECT id FROM items WHERE parent_id = ?2))",
+    )
+    .bind(later)
+    .bind(item)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if removed > 0 {
+        touch(state, later).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{category, check_kinds, rank};

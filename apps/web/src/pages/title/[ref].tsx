@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -32,6 +32,8 @@ import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
+import { cn } from '@/lib/utils'
+import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
@@ -127,6 +129,8 @@ export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
   const navigate = useNav()
+  // The ♥ and Later buttons, and the menus' labels, follow what's in Favorites and Later.
+  builtins.use()
   const playingMusic = playQueue.use()
   const [params, setParams] = useSearchParams()
   const [advanced] = useAdvanced()
@@ -211,7 +215,7 @@ export default function Page() {
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
-        ...playlistActions(item, server),
+        ...playlistActions(item, server, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
           ? [
               { label: 'Fill in missing info', icon: RefreshCw, onSelect: () => void refreshMetadata('missing'), group: true },
@@ -437,6 +441,12 @@ export default function Page() {
               <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
                 <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
               </Button>
+            )}
+            {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
+              <>
+                <BuiltinToggle server={server} item={item.id} kind="favorites" />
+                <BuiltinToggle server={server} item={item.id} kind="later" />
+              </>
             )}
             <ItemMenuButton size="lg" label="More actions" actions={headerActions} />
           </>
@@ -710,4 +720,21 @@ function playerContext(item: ItemDetail, server: string, series: Series | null |
         }
       : undefined,
   }
+}
+
+/** ♥ (Favorites) or Later for a title: pressed when it's in it. */
+function BuiltinToggle({ server, item, kind }: { server: string; item: number; kind: 'favorites' | 'later' }) {
+  const on = !!builtinEntry(server, kind, item)
+  const [label, Icon] = kind === 'favorites' ? ['Favorite', Heart] : ['Later', Clock]
+  return (
+    <Button
+      size="lg"
+      variant="secondary"
+      aria-pressed={on}
+      aria-label={kind === 'favorites' ? (on ? 'In your Favorites' : 'Add to Favorites') : on ? 'In your Later' : 'Save for later'}
+      onClick={() => void toggleBuiltin(server, kind, item).catch((e: Error) => toast.error(e.message))}
+    >
+      <Icon className={cn(on && kind === 'favorites' && 'fill-current text-primary', on && kind === 'later' && 'text-primary')} /> {label}
+    </Button>
+  )
 }

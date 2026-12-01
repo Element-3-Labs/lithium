@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check, Disc3, Ellipsis, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
+import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
 import { Fragment, type ReactElement, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,7 +8,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useLongPress } from '@/lib/longPress'
 import { useNav } from '@/lib/nav'
-import { askPlaylist, mediaKind } from '@/lib/playlists'
+import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -95,9 +95,20 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
   ]
 }
 
-/** "Add to playlist…" for an item that plays or holds media; none for others. */
-export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, server: string): MenuAction[] {
-  return mediaKind(item.kind) ? [{ label: 'Add to playlist…', icon: ListMusic, onSelect: () => askPlaylist({ server, items: [item] }), group: true }] : []
+/** Favorites, Later and "Add to playlist…" for an item that plays or holds media; none for others. */
+export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, server: string, { builtin = true } = {}): MenuAction[] {
+  if (!mediaKind(item.kind)) return []
+  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(server, kind, item.id).catch((e: Error) => toast.error(e.message))
+  const leaf = builtin && builtinKinds.includes(item.kind)
+  return [
+    ...(leaf
+      ? [
+          { label: builtinEntry(server, 'favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
+          { label: builtinEntry(server, 'later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
+        ]
+      : []),
+    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => askPlaylist({ server, items: [item] }), group: !leaf },
+  ]
 }
 
 /**
@@ -106,6 +117,8 @@ export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, serve
  */
 export function useItemActions(item: Item, server: string, ref: string): MenuAction[] {
   const navigate = useNav()
+  // Favorites and Later labels follow what's in them.
+  builtins.use()
   const admin = isAdminOf(useServers().find((s) => s.key === server))
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   if (isQueueable(item.kind)) {

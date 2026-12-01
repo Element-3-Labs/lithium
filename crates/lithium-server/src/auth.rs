@@ -91,6 +91,8 @@ pub struct User {
     pub setup_dismissed: bool,
     /// Others see this person's avatar on what they watched (Home → Top watched).
     pub share_activity: bool,
+    /// Finished titles stay in their Later playlist (by default they leave it).
+    pub keep_finished_in_later: bool,
     /// Optional contact email (not used to send mail yet).
     pub email: Option<String>,
     /// Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default.
@@ -114,6 +116,7 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.home_name AS home_name, users.username AS username, users.display_name AS display_name,
     users.role AS role, users.created_at AS created_at, users.advanced AS advanced,
     users.setup_dismissed AS setup_dismissed, users.share_activity AS share_activity,
+    users.keep_finished_in_later AS keep_finished_in_later,
     users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,

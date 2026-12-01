@@ -178,6 +178,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             playlists::delete
         ))
         .routes(routes!(playlists::update_me))
+        .routes(routes!(playlists::builtin_playlist))
         .routes(routes!(playlists::add_items, playlists::remove_items))
         .routes(routes!(playlists::reorder))
         .routes(routes!(playlists::playable))
