@@ -20,6 +20,7 @@ mod organize;
 mod parental;
 mod playable;
 mod playback;
+mod playlists;
 mod private_indexers;
 mod profiles;
 mod remote;

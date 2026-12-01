@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check, Disc3, Ellipsis, ListEnd, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
+import { Check, Disc3, Ellipsis, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
 import { Fragment, type ReactElement, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useLongPress } from '@/lib/longPress'
 import { useNav } from '@/lib/nav'
+import { askPlaylist, mediaKind } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -94,6 +95,11 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
   ]
 }
 
+/** "Add to playlist…" for an item that plays or holds media; none for others. */
+export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, server: string): MenuAction[] {
+  return mediaKind(item.kind) ? [{ label: 'Add to playlist…', icon: ListMusic, onSelect: () => askPlaylist({ server, items: [item] }), group: true }] : []
+}
+
 /**
  * What can be done with a library item from a tile: queue music and videos; play, resume, mark
  * watched, go up, fix the match for films and shows (on its title page, through `?do=`).
@@ -107,6 +113,7 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
     return [
       ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
+      ...playlistActions(item, server),
     ]
   }
   if (isMusic(item.kind)) return []
@@ -127,6 +134,7 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   const parent = open(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  actions.push(...playlistActions(item, server))
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
   return actions
 }

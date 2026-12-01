@@ -2,6 +2,7 @@ import { CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, 
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
+import PlaylistNav from '@/components/playlists/PlaylistNav'
 import UserAvatar from '@/components/UserAvatar'
 import { api } from '@/lib/connection'
 import { libraryRef, useLibraries } from '@/lib/libraries'
@@ -93,6 +94,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
           })}
         </>
       )}
+      <PlaylistNav onNavigate={onNavigate} />
 
       <div className="mt-auto flex flex-col gap-1 pt-8">
         {bottomLinks.map(renderLink)}

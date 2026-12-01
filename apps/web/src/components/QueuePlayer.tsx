@@ -66,7 +66,7 @@ export default function QueuePlayer() {
     setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || (state?.closed && entry.item.kind === 'video')) return
+    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return
     let live = true
     unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
       .then((found) => {
@@ -79,7 +79,7 @@ export default function QueuePlayer() {
     return () => {
       live = false
     }
-  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind === 'video'])
+  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
   if (!state || !entry) return null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
@@ -95,7 +95,7 @@ export default function QueuePlayer() {
 /** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */
 function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null) {
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
-  if (state.closed && entry.item.kind === 'video') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
+  if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   if (!detail) return null

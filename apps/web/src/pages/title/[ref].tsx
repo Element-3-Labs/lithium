@@ -9,7 +9,7 @@ import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
 import TitleHeader, { Facts } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
-import { ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
+import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
@@ -203,6 +203,7 @@ export default function Page() {
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
+    ...playlistActions(entry.item, entry.server),
   ]
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
@@ -210,6 +211,7 @@ export default function Page() {
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
+        ...playlistActions(item, server),
         ...(isAdmin && matchable
           ? [
               { label: 'Fill in missing info', icon: RefreshCw, onSelect: () => void refreshMetadata('missing'), group: true },

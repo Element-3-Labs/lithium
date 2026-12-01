@@ -18,6 +18,7 @@ pub(crate) mod me;
 mod organize;
 mod people;
 mod playback;
+pub(crate) mod playlists;
 mod profiles;
 pub(crate) mod quality_profiles;
 pub(crate) mod requests;
@@ -61,6 +62,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "me", description = "The signed-in user"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
+        (name = "playlists", description = "People's playlists, shared with others by role"),
         (name = "libraries", description = "Libraries, folders, access and scans"),
         (name = "items", description = "Browsing library contents, images and metadata"),
         (name = "playback", description = "Streaming, media info and per-user playback state"),
@@ -169,6 +171,19 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(search::search))
         .routes(routes!(search::lookup))
         .routes(routes!(search::present))
+        .routes(routes!(playlists::list, playlists::create))
+        .routes(routes!(
+            playlists::get,
+            playlists::update,
+            playlists::delete
+        ))
+        .routes(routes!(playlists::update_me))
+        .routes(routes!(playlists::add_items, playlists::remove_items))
+        .routes(routes!(playlists::reorder))
+        .routes(routes!(playlists::playable))
+        .routes(routes!(playlists::candidates))
+        .routes(routes!(playlists::set_member))
+        .routes(routes!(playlists::remove_member))
         .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))

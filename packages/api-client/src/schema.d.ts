@@ -1503,6 +1503,172 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's playlists and the ones shared with them: Favorites and Later first, then by name. */
+        get: operations["list_playlists"];
+        put?: never;
+        /** A new playlist, owned by the caller. */
+        post: operations["create_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A playlist with its members and the entries the caller can see, in order. */
+        get: operations["get_playlist"];
+        put?: never;
+        post?: never;
+        /** Deletes a playlist (owner only; Favorites and Later can't be). */
+        delete: operations["delete_playlist"];
+        options?: never;
+        head?: never;
+        /** Renames or describes a playlist (manage); its allowed kinds are the owner's. */
+        patch: operations["update_playlist"];
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People on this server the playlist can be shared with (manage): local accounts not in it yet. */
+        get: operations["playlist_share_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds items at the end (add). Albums, artists, shows and seasons add their tracks or
+         *     episodes; what's already there is skipped; a kind the playlist doesn't accept is refused (422).
+         */
+        post: operations["add_playlist_items"];
+        /** Removes entries (edit). */
+        delete: operations["remove_playlist_items"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** The caller's own settings for a playlist: in their sidebar, on their Home, seen. */
+        patch: operations["update_my_playlist_settings"];
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Shares the playlist with someone, or changes their role (manage). The owner's role stays. */
+        put: operations["set_playlist_member"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stops sharing with someone (manage), or leaves the playlist (anyone but the owner, for themselves). */
+        delete: operations["remove_playlist_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Puts the entries the caller can see in this order (edit). Entries hidden from them keep
+         *     their places: the listed ones are laid into the places they held.
+         */
+        put: operations["reorder_playlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The playlist's tracks, movies, episodes and videos the caller can see, to queue, in its order
+         *     or shuffled.
+         */
+        get: operations["playlist_playable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/profiles": {
         parameters: {
             query?: never;
@@ -2212,6 +2378,10 @@ export interface components {
              */
             wanted_id?: number | null;
         };
+        AddItems: {
+            /** @description Items to add; albums, artists, shows and seasons add their tracks or episodes. */
+            item_ids: number[];
+        };
         AddWanted: {
             /** @description `movie`, `show` or `album`. */
             kind: string;
@@ -2225,6 +2395,15 @@ export interface components {
             quality_profile_id?: number | null;
             /** @description Search the indexers right away (default true). */
             search?: boolean | null;
+        };
+        Added: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Already in the playlist, so not added again.
+             */
+            already: number;
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
@@ -2606,6 +2785,9 @@ export interface components {
              *     and HDR then plays on SDR screens with washed-out colours.
              */
             tonemap?: string | null;
+        };
+        Entries: {
+            entry_ids: number[];
         };
         /** @enum {string} */
         EntryKind: "video" | "sidecar" | "folder_file";
@@ -3131,6 +3313,12 @@ export interface components {
             subtitles: components["schemas"]["SubtitleStream"][];
             video: components["schemas"]["VideoStream"][];
         };
+        MemberInput: {
+            /** @description `view`, `add`, `edit` or `manage`. */
+            role: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
@@ -3145,6 +3333,12 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        MySettings: {
+            on_home?: boolean | null;
+            pinned?: boolean | null;
+            /** @description Marks everything added so far as seen. */
+            seen?: boolean;
+        };
         /** @description A network share; its password is never returned. */
         NetworkShare: {
             domain: string;
@@ -3160,6 +3354,12 @@ export interface components {
         };
         NewDevice: {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
+            name: string;
+        };
+        NewPlaylist: {
+            /** @description Kinds it accepts; omitted or null accepts any. */
+            allowed_kinds?: string[] | null;
+            description?: string | null;
             name: string;
         };
         NewRequest: {
@@ -3330,6 +3530,67 @@ export interface components {
             subtitle_tracks: components["schemas"]["SubtitleTrack"][];
             /** @description `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id. */
             url: string;
+        };
+        Playlist: components["schemas"]["PlaylistSummary"] & {
+            entries: components["schemas"]["PlaylistEntry"][];
+            members: components["schemas"]["PlaylistMember"][];
+        };
+        /** @description One entry of a playlist: the item, who added it and when. */
+        PlaylistEntry: components["schemas"]["Item"] & {
+            added_at: string;
+            /** Format: int64 */
+            added_by?: number | null;
+            added_by_name?: string | null;
+            /** Format: int64 */
+            entry_id: number;
+        };
+        /** @description Someone a playlist is shared with (or its owner). */
+        PlaylistMember: {
+            avatar_url?: string | null;
+            name: string;
+            role: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /**
+         * @description A playlist as its member sees it: their role and settings, how many items they can see,
+         *     how many others added since they last opened it, and up to four posters for its cover.
+         */
+        PlaylistSummary: {
+            /** @description Kinds it accepts (`music`, `movie`, `episode`, `video`); null accepts any. */
+            allowed_kinds?: string[] | null;
+            covers: string[];
+            description?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            item_count: number;
+            /** @description `manual`, `smart`, `favorites` or `later`. */
+            kind: string;
+            name: string;
+            /** @description On the caller's Home. */
+            on_home: boolean;
+            /** Format: int64 */
+            owner_id: number;
+            owner_name: string;
+            /** @description In the caller's sidebar. */
+            pinned: boolean;
+            /** @description The caller's role: `owner`, `manage`, `edit`, `add` or `view`. */
+            role: string;
+            /**
+             * Format: int64
+             * @description Items others added since the caller last opened it.
+             */
+            unseen: number;
+            updated_at: string;
+        };
+        PlaylistUpdate: {
+            /** @description Owner only: the kinds it accepts (one or more). */
+            allowed_kinds?: string[] | null;
+            /** @description Owner only: accept any kind again. */
+            any_kind?: boolean;
+            description?: string | null;
+            name?: string | null;
         };
         PreferredTerm: {
             /** Format: int64 */
@@ -3623,6 +3884,13 @@ export interface components {
         SetupStatus: {
             /** @description True until the owner account exists. */
             needs_setup: boolean;
+        };
+        /** @description Someone on this server a playlist can be shared with. */
+        ShareCandidate: {
+            avatar_url?: string | null;
+            name: string;
+            /** Format: int64 */
+            user_id: number;
         };
         ShareFolder: {
             name: string;
@@ -8110,6 +8378,533 @@ export interface operations {
             };
             /** @description Still preparing, or the conversion failed */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"][];
+                };
+            };
+        };
+    };
+    create_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPlaylist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_share_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareCandidate"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_playlist_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddItems"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Added"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_playlist_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Entries"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_playlist_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_playlist_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_playlist_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+                /** @description Member */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reorder_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Entries"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_playable: {
+        parameters: {
+            query?: {
+                /** @description Random order across everything (default: album order). */
+                shuffle?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

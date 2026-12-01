@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
+import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
 import BackButton from '@/components/BackButton'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
@@ -51,6 +52,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         {children}
       </main>
       <QueuePlayer />
+      <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
     </div>

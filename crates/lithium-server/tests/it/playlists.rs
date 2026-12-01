@@ -1,0 +1,463 @@
+use crate::common;
+
+use axum::Router;
+use axum::http::{Method, StatusCode};
+use common::{call, create_library, create_user, json, setup_owner};
+use lithium_server::build_router;
+use serde_json::{Value, json};
+
+async fn send(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let response = call(app, method, uri, Some(token), body).await;
+    let status = response.status();
+    let body = if status == StatusCode::NO_CONTENT {
+        Value::Null
+    } else {
+        json(response).await
+    };
+    (status, body)
+}
+
+fn titles(entries: &Value) -> Vec<&str> {
+    entries
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["title"].as_str().unwrap())
+        .collect()
+}
+
+/// Media on disk for a music and a movie library.
+fn media(files: &[&str]) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    for file in files {
+        let path = dir.path().join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, "").unwrap();
+    }
+    dir
+}
+
+#[tokio::test]
+async fn playlists_are_shared_by_role_and_limited_by_kind() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let music = media(&[
+        "Bea/Early (2001)/01 - Yankee.mp3",
+        "Bea/Early (2001)/02 - Zulu.mp3",
+        "Abe/Only (2010)/01 - Alpha.mp3",
+    ]);
+    let movies = media(&["Heat (1995)/Heat (1995).mkv"]);
+    let music_library = create_library(&app, &owner, "music", music.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let movie_library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(music_library).await;
+    state.scanner.wait_idle(movie_library).await;
+    let (_, songs) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/libraries/{music_library}/playable"),
+        &owner,
+        None,
+    )
+    .await;
+    let album = songs[1]["album_id"].as_i64().unwrap(); // Early: Yankee, Zulu
+    let alpha = songs[0]["id"].as_i64().unwrap();
+    let (_, page) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/libraries/{movie_library}/items"),
+        &owner,
+        None,
+    )
+    .await;
+    let heat = page["items"][0]["id"].as_i64().unwrap();
+
+    // A music-only playlist: an album adds its tracks once; a movie is refused.
+    let (status, created) = send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": " Road trip ", "allowed_kinds": ["music"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["name"], "Road trip");
+    assert_eq!(created["role"], "owner");
+    let id = created["id"].as_i64().unwrap();
+    let items = format!("/api/v1/playlists/{id}/items");
+    let (_, added) = send(
+        &app,
+        Method::POST,
+        &items,
+        &owner,
+        Some(json!({ "item_ids": [album] })),
+    )
+    .await;
+    assert_eq!(added, json!({ "added": 2, "already": 0 }));
+    let (_, again) = send(
+        &app,
+        Method::POST,
+        &items,
+        &owner,
+        Some(json!({ "item_ids": [album] })),
+    )
+    .await;
+    assert_eq!(again, json!({ "added": 0, "already": 2 }));
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        &items,
+        &owner,
+        Some(json!({ "item_ids": [heat] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": "x", "allowed_kinds": ["games"] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Someone it isn't shared with can't tell it exists.
+    let (rita_id, rita) = create_user(&app, &owner, "rita", "user").await;
+    send(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{rita_id}/libraries"),
+        &owner,
+        Some(json!({ "library_ids": [music_library, movie_library] })),
+    )
+    .await;
+    let playlist = format!("/api/v1/playlists/{id}");
+    assert_eq!(
+        send(&app, Method::GET, &playlist, &rita, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            &items,
+            &rita,
+            Some(json!({ "item_ids": [alpha] }))
+        )
+        .await
+        .0,
+        StatusCode::NOT_FOUND
+    );
+
+    // View plays; Add adds (and the owner sees who added what, as new); Edit removes and reorders.
+    let members = format!("/api/v1/playlists/{id}/members");
+    let (_, candidates) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/playlists/{id}/candidates"),
+        &owner,
+        None,
+    )
+    .await;
+    assert!(
+        candidates
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|c| c["user_id"] == rita_id)
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &members,
+            &owner,
+            Some(json!({ "user_id": rita_id, "role": "view" }))
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    let (status, seen) = send(&app, Method::GET, &playlist, &rita, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(titles(&seen["entries"]), ["Yankee", "Zulu"]);
+    assert_eq!(seen["role"], "view");
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            &items,
+            &rita,
+            Some(json!({ "item_ids": [alpha] }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    send(
+        &app,
+        Method::PUT,
+        &members,
+        &owner,
+        Some(json!({ "user_id": rita_id, "role": "add" })),
+    )
+    .await;
+    assert_eq!(
+        send(
+            &app,
+            Method::POST,
+            &items,
+            &rita,
+            Some(json!({ "item_ids": [alpha] }))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    let (_, mine) = send(&app, Method::GET, &playlist, &owner, None).await;
+    assert_eq!(mine["unseen"], 1);
+    assert_eq!(mine["entries"][2]["added_by_name"], "rita");
+    let (_, after) = send(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/playlists/{id}/me"),
+        &owner,
+        Some(json!({ "seen": true })),
+    )
+    .await;
+    assert_eq!(after["unseen"], 0);
+    let entry_ids: Vec<i64> = mine["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["entry_id"].as_i64().unwrap())
+        .collect();
+    let order = format!("/api/v1/playlists/{id}/order");
+    let reversed: Vec<i64> = entry_ids.iter().rev().copied().collect();
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &order,
+            &rita,
+            Some(json!({ "entry_ids": reversed }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            &items,
+            &rita,
+            Some(json!({ "entry_ids": [entry_ids[0]] }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    send(
+        &app,
+        Method::PUT,
+        &members,
+        &owner,
+        Some(json!({ "user_id": rita_id, "role": "edit" })),
+    )
+    .await;
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &order,
+            &rita,
+            Some(json!({ "entry_ids": reversed }))
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &order,
+            &rita,
+            Some(json!({ "entry_ids": [entry_ids[0]] }))
+        )
+        .await
+        .0,
+        StatusCode::BAD_REQUEST
+    );
+    let (_, played) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/playlists/{id}/playable"),
+        &rita,
+        None,
+    )
+    .await;
+    assert_eq!(titles(&played), ["Alpha", "Zulu", "Yankee"]);
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            &items,
+            &rita,
+            Some(json!({ "entry_ids": [entry_ids[0]] }))
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    // Edit doesn't share or rename; the owner's role can't change, and the owner can't leave.
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &members,
+            &rita,
+            Some(json!({ "user_id": rita_id, "role": "manage" }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PATCH,
+            &playlist,
+            &rita,
+            Some(json!({ "name": "Mine" }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    let (owner_id, _) = (created["owner_id"].as_i64().unwrap(), ());
+    assert_eq!(
+        send(
+            &app,
+            Method::PUT,
+            &members,
+            &owner,
+            Some(json!({ "user_id": owner_id, "role": "view" }))
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            &format!("{members}/{owner_id}"),
+            &owner,
+            None
+        )
+        .await
+        .0,
+        StatusCode::CONFLICT
+    );
+    // Manage renames but can't change the kinds, which are the owner's.
+    send(
+        &app,
+        Method::PUT,
+        &members,
+        &owner,
+        Some(json!({ "user_id": rita_id, "role": "manage" })),
+    )
+    .await;
+    assert_eq!(
+        send(
+            &app,
+            Method::PATCH,
+            &playlist,
+            &rita,
+            Some(json!({ "name": "Ours" }))
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        send(
+            &app,
+            Method::PATCH,
+            &playlist,
+            &rita,
+            Some(json!({ "any_kind": true }))
+        )
+        .await
+        .0,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        send(&app, Method::DELETE, &playlist, &rita, None).await.0,
+        StatusCode::FORBIDDEN
+    );
+
+    // Shared with someone who can't see the music library: the entries are hidden from them.
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    send(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{sam_id}/libraries"),
+        &owner,
+        Some(json!({ "library_ids": [movie_library] })),
+    )
+    .await;
+    send(
+        &app,
+        Method::PUT,
+        &members,
+        &owner,
+        Some(json!({ "user_id": sam_id, "role": "view" })),
+    )
+    .await;
+    let (_, hidden) = send(&app, Method::GET, &playlist, &sam, None).await;
+    assert_eq!(hidden["entries"], json!([]));
+    assert_eq!(hidden["item_count"], 0);
+
+    // Leaving, then it's gone for them; the owner deletes it.
+    assert_eq!(
+        send(
+            &app,
+            Method::DELETE,
+            &format!("{members}/{rita_id}"),
+            &rita,
+            None
+        )
+        .await
+        .0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send(&app, Method::GET, &playlist, &rita, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+    let (_, listed) = send(&app, Method::GET, "/api/v1/playlists", &owner, None).await;
+    assert_eq!(listed.as_array().unwrap().len(), 1);
+    assert_eq!(
+        send(&app, Method::DELETE, &playlist, &owner, None).await.0,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        send(&app, Method::GET, &playlist, &owner, None).await.0,
+        StatusCode::NOT_FOUND
+    );
+}
