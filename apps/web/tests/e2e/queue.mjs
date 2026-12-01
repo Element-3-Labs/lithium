@@ -126,11 +126,13 @@ async function run(name) {
     return audio && audio.currentTime > 0.2 && audio.currentTime < 3
   }, null, { timeout: 15000 })
 
-  step('a reload restores the queue, put away')
+  step('a reload restores the queue in the same music bar, paused')
   await page.reload()
-  await page.getByRole('region', { name: `Queue: ${tracks[0]}` }).waitFor()
-  if ((await audioTime()) !== -1) throw new Error('a restored queue should not play by itself')
-  await page.getByRole('region', { name: `Queue: ${tracks[0]}` }).getByRole('button', { name: 'Clear the queue' }).click()
+  const restored = page.getByRole('region', { name: `Now playing: ${tracks[0]}` })
+  await restored.getByLabel('Position').waitFor()
+  await page.waitForTimeout(1500)
+  if (!(await page.evaluate(() => { const a = document.querySelector('audio'); return !!a && a.paused && a.currentTime < 0.5 }))) throw new Error('a restored queue should wait, paused, in the music bar')
+  await restored.getByRole('button', { name: 'Stop and close the player' }).click()
 
   step('videos play full screen, and the queue goes on to the next one')
   await page.goto(`${base}/libraries/${key}/${clipsId}`)

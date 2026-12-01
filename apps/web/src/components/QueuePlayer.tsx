@@ -66,7 +66,7 @@ export default function QueuePlayer() {
     setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || state?.closed) return
+    if (!entry || entry.preview || (state?.closed && entry.item.kind === 'video')) return
     let live = true
     unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
       .then((found) => {
@@ -79,15 +79,16 @@ export default function QueuePlayer() {
     return () => {
       live = false
     }
-  }, [entry?.key, entry?.server, entry?.item.id, state?.closed])
+  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind === 'video'])
 
   if (!state || !entry) return null
   const panel = <QueuePanel />
-  if (state.closed) return <><PutAway entry={entry} canNext={nextIndex(state) != null} />{panel}</>
+  // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
+  if (state.closed && entry.item.kind === 'video') return <><PutAway entry={entry} canNext={nextIndex(state) != null} />{panel}</>
   if (entry.preview)
     return (
       <>
-        <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
+        <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
         {panel}
       </>
     )
@@ -107,6 +108,7 @@ export default function QueuePlayer() {
         onEnded={ended}
         onPausedChange={setPaused}
         toggleRef={playerToggle}
+        startPaused={state.paused}
         actions={<QueueButtons />}
         onClose={() => {
           playerToggle.current = null
@@ -121,7 +123,7 @@ export default function QueuePlayer() {
 }
 
 /** A Discover preview in the bar: 30 seconds straight from the store, no server session or progress. */
-function PreviewBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious: boolean; canNext: boolean }) {
+function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry; startPaused: boolean; canPrevious: boolean; canNext: boolean }) {
   const audio = useRef<HTMLAudioElement>(null)
   const [position, setPosition] = useState(0)
   const [duration, setDuration] = useState(30)
@@ -137,7 +139,7 @@ function PreviewBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious
   // Set on every render, as MediaPlayer does: the queue clears it when the entry changes.
   playerToggle.current = toggle
   useEffect(() => {
-    void audio.current?.play().catch(() => setFailed(true))
+    if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
   return (
     <div role="region" aria-label={`Now playing: ${entry.item.title} (preview)`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">

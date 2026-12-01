@@ -43,6 +43,8 @@ type Props = {
   markers?: PlayerMarkers
   /** Music: the track before this one in the queue. */
   previous?: () => void
+  /** Music: load without playing (a queue restored after a restart). */
+  startPaused?: boolean
   /** Music: follows play and pause, for the track rows. */
   onPausedChange?: (paused: boolean) => void
   /** Music: set to this player's play/pause, so track rows can pause it. */
@@ -234,7 +236,7 @@ export default function MediaPlayer(props: Props) {
       player.loadSource(url)
       player.attachMedia(element)
     }
-    element.play().catch(() => {})
+    if (!latestProps.current.startPaused) element.play().catch(() => {})
     return current
   }
 
