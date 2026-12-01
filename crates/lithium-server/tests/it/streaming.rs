@@ -904,3 +904,163 @@ async fn an_unreachable_indexer_says_nothing_about_a_title() {
             .unwrap();
     assert_eq!(checked, ("pending".into(), None));
 }
+
+/// A Torznab indexer listing one release, `title`, whose link is `link`.
+async fn feed_of(title: &'static str, link: String) -> String {
+    let caps = r#"<caps><searching><search available="yes" supportedParams="q"/>
+<movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,season,ep,tvdbid"/></searching></caps>"#;
+    let feed = format!(
+        r#"<rss xmlns:torznab="http://torznab.com/schemas/2015/feed"><channel><item><title>{title}</title><guid>real</guid>
+<link>{link}</link><size>8589934592</size><torznab:attr name="seeders" value="5"/></item></channel></rss>"#
+    );
+    let api = move |axum::extract::RawQuery(q): axum::extract::RawQuery| {
+        let body = if q.is_some_and(|q| q.contains("t=caps")) {
+            caps.to_owned()
+        } else {
+            feed.clone()
+        };
+        async move { body }
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, Router::new().route("/api", get(api))).into_future());
+    base
+}
+
+#[tokio::test]
+async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone() {
+    const NAME: &str = "Test.Movie.2024.1080p.WEB-DL.x264-LITH";
+    let seed_dir = tempfile::tempdir().unwrap();
+    let video = seed_dir.path().join("sample.mp4");
+    if !common::sample_video(&video) {
+        return;
+    }
+    let content = std::fs::read(&video).unwrap();
+    let (_seeder, peer, torrent, _) =
+        crate::downloads::seed_file(seed_dir.path(), &format!("{NAME}.mp4"), content).await;
+    let torrents = crate::downloads::torrent_server(torrent).await;
+    let (app, state, _data, _downloads) = crate::downloads::app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let feed = feed_of(NAME, format!("{torrents}/t.torrent")).await;
+    sqlx::query(
+        "INSERT INTO indexers (name, kind, url, caps, created_at) VALUES ('Feed', 'torznab', ?,
+            '{\"movie\": [\"q\", \"imdbid\"], \"tv\": [\"q\"], \"search\": [\"q\"]}', '2026-01-01T00:00:00Z')",
+    )
+    .bind(format!("{feed}/api"))
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let (_, library) = create(
+        &app,
+        &owner,
+        json!({ "name": "Stream", "kind": "movies", "source": "indexers", "catalog_lists": false, "catalog_rss": false }),
+    )
+    .await;
+    // A found movie whose kept release has since gone (its link answers 404).
+    let movie: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, year, metadata_status, added_at)
+         VALUES (?, 'movie', 'Test Movie', 'test movie', 'tmdb:1', 2024, 'matched', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(library["id"].as_i64().unwrap())
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO availability (item_id, state, release_title, download, quality, seeders, checked_at, next_check_at)
+         VALUES (?, 'available', 'Test.Movie.2024.720p.HDTV.x264-GONE', ?, 'hdtv-720p', 9,
+                 strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), '2099-01-01T00:00:00Z')",
+    )
+    .bind(movie)
+    .bind(format!("{torrents}/gone.torrent"))
+    .execute(&state.db)
+    .await
+    .unwrap();
+
+    let play = |token: &str| {
+        let (app, token) = (app.clone(), token.to_owned());
+        async move {
+            call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/items/{movie}/playback"),
+                Some(&token),
+                Some(json!({ "capabilities": { "containers": ["mp4", "mov"], "video_codecs": ["h264"], "audio_codecs": ["aac"] } })),
+            )
+            .await
+        }
+    };
+    let mut events = state.events.subscribe();
+    let response = play(&owner).await;
+    let status = response.status();
+    let session = json(response).await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    // Clients watching saw it start: search, the gone release, then the found one.
+    let mut steps = Vec::new();
+    while let Ok(message) = events.try_recv() {
+        let event: Value = serde_json::from_str(&message).unwrap();
+        if event["type"] == "item.stream" && event["data"]["item_id"] == movie {
+            steps.push(event["data"]["state"].as_str().unwrap().to_owned());
+        }
+    }
+    assert_eq!(
+        steps,
+        [
+            "searching",
+            "connecting",
+            "connecting",
+            "buffering",
+            "playing"
+        ]
+    );
+    assert!(session["url"].is_string(), "{session}");
+    let streams: Vec<(String, Option<i64>, String)> =
+        sqlx::query_as("SELECT purpose, item_id, release_title FROM downloads")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(streams, [("stream".into(), Some(movie), NAME.into())]);
+
+    // Playing again uses the same download; the position is kept on the movie.
+    call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/items/{movie}/progress"),
+        Some(&owner),
+        Some(json!({ "position": 1.0, "duration": 2.0 })),
+    )
+    .await;
+    assert_eq!(play(&owner).await.status(), StatusCode::OK);
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM downloads")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(count, 1);
+    let item = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/items/{movie}"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(item["position"], 1.0);
+
+    // A device that needs it gets the stream converted.
+    let converted = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/items/{movie}/playback"),
+        Some(&owner),
+        Some(json!({ "capabilities": { "hls": true, "video_codecs": ["h264"], "audio_codecs": ["aac"] } })),
+    )
+    .await;
+    assert_eq!(converted.status(), StatusCode::OK);
+    assert_ne!(json(converted).await["method"], "direct");
+
+    // Without access to the library: not found.
+    let (_, stranger) = create_user(&app, &owner, "kim", "user").await;
+    assert_eq!(play(&stranger).await.status(), StatusCode::NOT_FOUND);
+}

@@ -1,0 +1,397 @@
+//! Playing a streaming library's title: a release found on the indexers is streamed through the
+//! torrent engine, fetching only the file played, into the usual playback.
+
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde_json::json;
+use tracing::{info, warn};
+
+use crate::AppState;
+use crate::acquire::availability::{self, Kept};
+use crate::acquire::budget::Origin;
+use crate::acquire::torrents::{AddError, NewDownload, StreamError, TorrentFile, resolve_link};
+use crate::acquire::{access, release};
+use crate::api::stream::{PlaybackSession, session_response, starting};
+use crate::auth::{CurrentUser, NOW};
+use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::library::ItemKind;
+use crate::playback::decide::{self, PlaybackRequest};
+
+/// How long one release gets to give its file list and first bytes before the next is tried.
+const ATTEMPT: Duration = Duration::from_secs(60);
+/// Releases tried at most.
+const RELEASES: usize = 3;
+/// A kept release older than this is searched again first.
+const FRESH: Duration = Duration::from_secs(24 * 3600);
+
+/// The movie or episode to play, with the title its availability is kept on.
+struct Target {
+    item_id: i64,
+    /// The movie, or the episode's show.
+    title_id: i64,
+    /// An episode's season and number.
+    episode: Option<(i64, i64)>,
+}
+
+async fn target(state: &AppState, current: &CurrentUser, id: i64) -> Result<Target, ApiError> {
+    let item = crate::api::items::visible_item(state, current, id).await?;
+    let streaming = crate::acquire::catalog::is_streaming(&state.db, id).await?;
+    if !streaming || !matches!(item.kind, ItemKind::Movie | ItemKind::Episode) {
+        return Err(ApiError::BadRequest(
+            "only a streaming library's movies and episodes stream".into(),
+        ));
+    }
+    if item.kind == ItemKind::Movie {
+        return Ok(Target {
+            item_id: id,
+            title_id: id,
+            episode: None,
+        });
+    }
+    let (show, season): (i64, Option<i64>) =
+        sqlx::query_as("SELECT s.parent_id, s.index_number FROM items s WHERE s.id = ?")
+            .bind(item.parent_id)
+            .fetch_one(&state.db)
+            .await?;
+    let (Some(season), Some(number)) = (season, item.index_number) else {
+        return Err(ApiError::BadRequest("this episode has no number".into()));
+    };
+    Ok(Target {
+        item_id: id,
+        title_id: show,
+        episode: Some((season, number)),
+    })
+}
+
+/// Tells watching clients how starting a stream goes.
+fn progress(state: &AppState, item_id: i64, step: &str, detail: serde_json::Value) {
+    let mut data = json!({ "item_id": item_id, "state": step });
+    if let (Some(data), Some(detail)) = (data.as_object_mut(), detail.as_object()) {
+        data.extend(detail.clone());
+    }
+    state.events.publish("item.stream", data);
+}
+
+/// The kept release, when recent, else nothing (to search).
+async fn kept(state: &AppState, target: &Target) -> Result<Option<Kept>, ApiError> {
+    if target.episode.is_some() {
+        // A show's kept release is one of its episodes or seasons, not necessarily this one.
+        return Ok(None);
+    }
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        release_title: String,
+        download: String,
+        info_hash: Option<String>,
+        size: Option<i64>,
+        seeders: Option<i64>,
+        indexer_id: Option<i64>,
+        quality: String,
+        /// Seconds since it was checked.
+        age: f64,
+    }
+    let row: Option<Row> = sqlx::query_as(
+        "SELECT release_title, download, info_hash, size, seeders, indexer_id, quality,
+                (julianday('now') - julianday(checked_at)) * 86400 AS age
+         FROM availability WHERE item_id = ? AND state = 'available' AND download IS NOT NULL",
+    )
+    .bind(target.title_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(row) = row.filter(|r| r.age <= FRESH.as_secs_f64()) else {
+        return Ok(None);
+    };
+    let Row {
+        release_title: title,
+        download,
+        info_hash,
+        size,
+        seeders,
+        indexer_id,
+        quality,
+        ..
+    } = row;
+    Ok(Some(Kept {
+        release: crate::acquire::indexer::Release {
+            indexer_id: indexer_id.unwrap_or_default(),
+            indexer: String::new(),
+            protocol: "torrent".into(),
+            info: release::parse(&title),
+            title,
+            guid: String::new(),
+            download: Some(download),
+            info_hash,
+            size,
+            seeders,
+            peers: None,
+            published: None,
+            imdb_id: None,
+            tvdb_id: None,
+        },
+        quality,
+    }))
+}
+
+/// The download streaming `kept`: the one already holding that torrent, or a new one.
+async fn download_for(state: &AppState, target: &Target, kept: &Kept) -> anyhow::Result<i64> {
+    if let Some(hash) = &kept.release.info_hash
+        && let Some(id) = state.torrents.id_of(hash).await?
+    {
+        return Ok(id);
+    }
+    let link = kept
+        .release
+        .download
+        .clone()
+        .ok_or_else(|| anyhow::anyhow!("the release has no link"))?;
+    let auth = access::Auth::load(&state.db, kept.release.indexer_id).await?;
+    let solver = access::solver(&state.db).await?;
+    let (source, torrent) = resolve_link(&link, auth.as_ref(), solver.as_deref())
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let added = state
+        .torrents
+        .add(NewDownload {
+            source: source.clone(),
+            torrent: torrent.clone(),
+            release_title: Some(kept.release.title.clone()),
+            indexer_id: (kept.release.indexer_id > 0).then_some(kept.release.indexer_id),
+            size: kept.release.size,
+            guid: (!kept.release.guid.is_empty()).then(|| kept.release.guid.clone()),
+            target: None,
+            stream_for: Some(target.title_id),
+        })
+        .await;
+    match added {
+        Ok(download) => Ok(download.id),
+        // Added meanwhile (another viewer): that one.
+        Err(AddError::Duplicate) => {
+            let hash = match &torrent {
+                Some(bytes) => librqbit::torrent_from_bytes(bytes)?.info_hash.as_string(),
+                None => librqbit::Magnet::parse(&source)?
+                    .as_id20()
+                    .ok_or_else(|| anyhow::anyhow!("no hash"))?
+                    .as_string(),
+            };
+            state
+                .torrents
+                .id_of(&hash)
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("the download vanished"))
+        }
+        Err(e) => Err(anyhow::anyhow!("{e}")),
+    }
+}
+
+/// The file to play: a movie's largest video, or the video holding the episode.
+fn pick(files: &[TorrentFile], episode: Option<(i64, i64)>) -> Option<usize> {
+    let videos = files.iter().filter(|f| f.video);
+    match episode {
+        None => videos.max_by_key(|f| f.size).map(|f| f.index),
+        Some((season, number)) => videos
+            .filter(|f| {
+                let name = f.name.rsplit(['/', '\\']).next().unwrap_or(&f.name);
+                let info = release::parse(name);
+                info.season == Some(season) && info.episodes.contains(&number)
+            })
+            .max_by_key(|f| f.size)
+            .map(|f| f.index),
+    }
+}
+
+/// One release, tried until it plays or `deadline`: its files, the file, its first bytes.
+async fn attempt(
+    state: &AppState,
+    current: &CurrentUser,
+    target: &Target,
+    kept: &Kept,
+    request: &PlaybackRequest,
+    deadline: Instant,
+) -> Result<Json<PlaybackSession>, String> {
+    progress(
+        state,
+        target.item_id,
+        "connecting",
+        json!({ "release": kept.release.title }),
+    );
+    let download = download_for(state, target, kept)
+        .await
+        .map_err(|e| format!("the release couldn't be fetched: {e:#}"))?;
+    let files = loop {
+        match state.torrents.torrent_files(download).await {
+            Ok(files) => break files,
+            Err(StreamError::NotReady) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            Err(StreamError::NotReady) => return Err("no peers answered in time".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+    };
+    let Some(file) = pick(&files, target.episode) else {
+        return Err("the release doesn't hold this title's video".into());
+    };
+    progress(state, target.item_id, "buffering", json!({}));
+    let (url, chosen) = state
+        .torrents
+        .prepare_stream(download, Some(file))
+        .await
+        .map_err(|e| e.to_string())?;
+    let input = PathBuf::from(&url);
+    let mut info = loop {
+        match crate::media::probe(&state.ffprobe, &input).await {
+            Ok(info) => break info,
+            Err(crate::media::ProbeError::NotInstalled(_)) => {
+                return Err("ffprobe is not available on the server".into());
+            }
+            Err(_) if Instant::now() < deadline => tokio::time::sleep(Duration::from_secs(1)).await,
+            Err(_) => return Err("the start of the video didn't arrive in time".into()),
+        }
+    };
+    // The stream URL has no extension; the container comes from the file's name.
+    info.container = crate::media::container(std::path::Path::new(&chosen.name));
+    let decision =
+        decide::decide(&info, request).map_err(|message| format!("unplayable: {message}"))?;
+    let start = request
+        .start
+        .unwrap_or(0.0)
+        .clamp(0.0, info.duration.unwrap_or(f64::MAX).max(0.0));
+    // Negative ids keep download sessions apart from library files.
+    let session = state
+        .transcoder
+        .start(current.user.id, -download, &input, &url, &decision, start)
+        .await
+        .map_err(|e| starting(e).to_string())?;
+    let _ = sqlx::query(&format!(
+        "UPDATE downloads SET last_played_at = {NOW} WHERE id = ?"
+    ))
+    .bind(download)
+    .execute(&state.db)
+    .await;
+    Ok(Json(session_response(
+        &session,
+        decision,
+        &info,
+        start,
+        &[],
+    )))
+}
+
+/// Plays a streaming library's movie or episode: its kept release (or the best one found now)
+/// through the torrent engine, the next release when one doesn't start. Publishes `item.stream`
+/// events while it starts.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/playback",
+    operation_id = "play_item",
+    tag = "playback",
+    params(("id" = i64, Path, description = "Movie or episode id")),
+    request_body = PlaybackRequest,
+    responses(
+        (status = 200, body = PlaybackSession),
+        (status = 400, description = "Not a streaming library's movie or episode", body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 503, description = "No release could be played", body = crate::error::Problem),
+    )
+)]
+pub async fn play(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(mut request): ApiJson<PlaybackRequest>,
+) -> Result<Json<PlaybackSession>, ApiError> {
+    request.preferred_audio_language = current.user.audio_language.clone();
+    let target = target(&state, &current, id).await?;
+    progress(&state, id, "searching", json!({}));
+    let mut releases: Vec<Kept> = kept(&state, &target).await?.into_iter().collect();
+    let mut searched = false;
+    let mut tried: Vec<String> = Vec::new();
+    let mut reason = String::from("no release was found");
+    while tried.len() < RELEASES {
+        let Some(next) = releases
+            .iter()
+            .position(|k| !tried.contains(&k.release.title))
+            .map(|i| releases.remove(i))
+        else {
+            if searched {
+                break;
+            }
+            searched = true;
+            let Some(title) = availability::title(&state, target.title_id).await? else {
+                break;
+            };
+            releases =
+                availability::accepted(&state, &title, target.episode, Origin::Direct).await?;
+            continue;
+        };
+        tried.push(next.release.title.clone());
+        match attempt(
+            &state,
+            &current,
+            &target,
+            &next,
+            &request,
+            Instant::now() + ATTEMPT,
+        )
+        .await
+        {
+            Ok(session) => {
+                info!(item_id = id, release = next.release.title, "streaming");
+                progress(&state, id, "playing", json!({}));
+                return Ok(session);
+            }
+            Err(why) => {
+                warn!(
+                    item_id = id,
+                    release = next.release.title,
+                    why,
+                    "release didn't play"
+                );
+                reason = why;
+            }
+        }
+    }
+    progress(&state, id, "failed", json!({ "reason": reason }));
+    Err(ApiError::Rejected(
+        StatusCode::SERVICE_UNAVAILABLE,
+        format!(
+            "This title can’t be streamed right now: {}.",
+            reason.trim_end_matches('.')
+        ),
+    ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn file(index: usize, name: &str, size: u64) -> TorrentFile {
+        TorrentFile {
+            index,
+            name: name.into(),
+            size,
+            video: crate::acquire::streaming::is_video(name, size),
+        }
+    }
+
+    #[test]
+    fn picks_the_movie_or_the_episode() {
+        let movie = [
+            file(0, "Film/Film.2024.1080p.mkv", 4_000_000_000),
+            file(1, "Film/Sample/film-sample.mkv", 40_000_000),
+            file(2, "Film/Film.2024.nfo", 2_000),
+        ];
+        assert_eq!(pick(&movie, None), Some(0));
+        let pack = [
+            file(0, "Show.S02/Show.S02E01.1080p.mkv", 1_500_000_000),
+            file(1, "Show.S02/Show.S02E02.1080p.mkv", 1_500_000_000),
+            file(2, "Show.S02/Show.S02E03.1080p.mkv", 1_500_000_000),
+        ];
+        assert_eq!(pick(&pack, Some((2, 2))), Some(1));
+        assert_eq!(pick(&pack, Some((2, 9))), None);
+        assert_eq!(pick(&pack, Some((1, 2))), None);
+    }
+}

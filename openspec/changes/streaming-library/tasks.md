@@ -47,7 +47,7 @@
   - after metadata, `only_files` / `update_only_files` to fetch only the selected files (librqbit 9.1).
 
   Verify with a test in `tests/it/downloads.rs` with a two-file torrent from the local seeder: only the selected file completes; selecting the second adds it.
-- [ ] 5.2 Factor `start_torrent_playback` out of `api/downloads.rs` `play`, and add `POST /items/{id}/playback`:
+- [x] 5.2 Factor `start_torrent_playback` out of `api/downloads.rs` `play`, and add `POST /items/{id}/playback`:
   - resolve (stale → search with `Origin::Person`), pick the file by parsed season and episode, probe, decide, transcode;
   - `item.stream` events, a 60 s watchdog with up to 3 releases, `503` with the reason, a 3-minute overall limit.
 

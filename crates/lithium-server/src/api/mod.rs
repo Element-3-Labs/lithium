@@ -28,6 +28,7 @@ mod settings;
 mod shares;
 mod stats;
 mod stream;
+mod stream_items;
 pub(crate) mod subtitles;
 mod users;
 mod wanted;
@@ -204,6 +205,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
+        .routes(routes!(stream_items::play))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
         .routes(routes!(indexers::list, indexers::create))

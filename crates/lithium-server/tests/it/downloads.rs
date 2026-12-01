@@ -28,7 +28,7 @@ async fn seeder(dir: &std::path::Path) -> (Arc<librqbit::Session>, SocketAddr, V
 }
 
 /// A local session seeding `content` as `name`.
-async fn seed_file(
+pub(crate) async fn seed_file(
     dir: &std::path::Path,
     name: &str,
     content: Vec<u8>,
@@ -87,7 +87,7 @@ async fn seed_file(
 }
 
 /// Serves `bytes` as a .torrent at `/t.torrent`, and a redirect to a magnet at `/m`.
-async fn torrent_server(bytes: Vec<u8>) -> String {
+pub(crate) async fn torrent_server(bytes: Vec<u8>) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
     let app = Router::new().route(
@@ -98,7 +98,7 @@ async fn torrent_server(bytes: Vec<u8>) -> String {
     base
 }
 
-async fn app_with_engine(
+pub(crate) async fn app_with_engine(
     peer: SocketAddr,
 ) -> (Router, AppState, tempfile::TempDir, tempfile::TempDir) {
     let (mut state, data) = common::state().await;

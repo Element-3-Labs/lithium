@@ -76,8 +76,9 @@ pub fn spawn(state: AppState) {
     });
 }
 
+/// A streaming library's title, as searched.
 #[derive(sqlx::FromRow)]
-struct Due {
+pub struct Due {
     item_id: i64,
     kind: LibraryKind,
     title: String,
@@ -198,7 +199,39 @@ pub struct Kept {
 /// The best torrent release naming the title that its library's profile accepts, with enough
 /// seeders; `None` when there is none.
 async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
-    let releases = crate::api::indexers::search_all(state, &query_of(title), Origin::Background)
+    Ok(accepted(state, title, None, Origin::Background)
+        .await?
+        .into_iter()
+        .next())
+}
+
+/// A streaming title by its item id (a movie or a show), as the checker reads it.
+pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
+    Ok(sqlx::query_as(
+        "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
+                l.quality_profile_id AS profile_id
+         FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
+         WHERE a.item_id = ?",
+    )
+    .bind(item_id)
+    .fetch_optional(&state.db)
+    .await?)
+}
+
+/// The torrent releases naming a title — and, for `episode` (season, number), holding that
+/// episode or its whole season — that its library's profile accepts, with enough seeders; best
+/// first.
+pub async fn accepted(
+    state: &AppState,
+    title: &Due,
+    episode: Option<(i64, i64)>,
+    origin: Origin,
+) -> Result<Vec<Kept>> {
+    let mut query = query_of(title);
+    if let Some((season, _)) = episode {
+        query.season = Some(season);
+    }
+    let releases = crate::api::indexers::search_all(state, &query, origin)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let rules = match title.profile_id {
@@ -214,10 +247,21 @@ async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
     } else {
         45
     };
+    let holds = |r: &Release| match episode {
+        None => true,
+        Some((season, number)) => {
+            r.info.season == Some(season)
+                && (r.info.episodes.is_empty() || r.info.episodes.contains(&number))
+        }
+    };
     let candidates: Vec<Release> = releases
         .into_iter()
         .filter(|r| {
-            r.protocol == "torrent" && r.seeders.unwrap_or(0) >= min_seeders && names(title, r)
+            r.protocol == "torrent"
+                && r.download.is_some()
+                && r.seeders.unwrap_or(0) >= min_seeders
+                && names(title, r)
+                && holds(r)
         })
         .collect();
     let judged = crate::api::indexers::judge(
@@ -227,14 +271,15 @@ async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
     );
     Ok(judged
         .into_iter()
-        .find(|f| f.decision.as_ref().is_none_or(|d| d.accepted))
+        .filter(|f| f.decision.as_ref().is_none_or(|d| d.accepted))
         .map(|f| Kept {
             quality: f
                 .decision
                 .map(|d| d.quality)
                 .unwrap_or_else(|| super::quality::of(&f.release.info).to_owned()),
             release: f.release,
-        }))
+        })
+        .collect())
 }
 
 /// Records a check: the kept release and the title shown, or the title hidden with its next check
