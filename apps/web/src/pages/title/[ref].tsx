@@ -13,6 +13,7 @@ import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
+import CastButton from '@/components/CastButton'
 import MediaPlayer from '@/components/MediaPlayer'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -432,6 +433,9 @@ export default function Page() {
                 <Play className="fill-current" /> {nextUpLabel}
               </Button>
             ) : null}
+            {playable && item.kind !== 'track' && (
+              <CastButton server={server} item={item} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
+            )}
             {playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
                 <RotateCcw /> From the start

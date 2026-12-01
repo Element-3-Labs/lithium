@@ -3,6 +3,7 @@ import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithi
 import type Hls from 'hls.js'
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import CastButton from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
@@ -750,7 +751,15 @@ export default function MediaPlayer(props: Props) {
           onVolume={changeVolume}
           onMute={toggleMute}
           onFullscreen={fullscreen}
-          actions={props.actions}
+          actions={
+            <>
+              {props.actions}
+              {server && item && !props.cast && (
+                // Hands over where this player is, with its tracks; this player then closes.
+                <CastButton compact server={server} item={item} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
+              )}
+            </>
+          }
         />
       )}
 

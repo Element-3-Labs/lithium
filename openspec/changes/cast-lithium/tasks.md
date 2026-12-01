@@ -12,8 +12,8 @@
 
 ## 3. Web
 - [x] 3.1 `lib/cast.ts` (store, API calls) and `useCastReceiver()`: announcing per server socket, the "Allow casting to this screen" setting (on in shells, off in browsers), and opening `MediaPlayer` in cast mode on `cast.play`: grant playback, state reports, `cast.control` applied, "Cast from …" shown. Verify with unit tests for the default-setting logic and the state throttling, and `pnpm typecheck`.
-- [ ] 3.2 `CastButton` and `CastPicker` in player controls and title headers (shown only when another receiver exists). Casting from the player hands over at the current position. Verify with `pnpm typecheck` and by hand with the keyboard.
-- [ ] 3.3 `CastBar` remote (title, receiver, seek bar, play/pause, audio and subtitles, volume, Stop, "isn't answering" after 15 seconds), D-pad usable. Verify with e2e `apps/web/tests/e2e/cast.mjs` (Chrome, two contexts as two local accounts):
+- [x] 3.2 `CastButton` and `CastPicker` in player controls and title headers (shown only when another receiver exists). Casting from the player hands over at the current position. Verify with `pnpm typecheck` and by hand with the keyboard.
+- [x] 3.3 `CastBar` remote (title, receiver, seek bar, play/pause, audio and subtitles, volume, Stop, "isn't answering" after 15 seconds), D-pad usable. Verify with e2e `apps/web/tests/e2e/cast.mjs` (Chrome, two contexts as two local accounts):
   - the receiver tab allows casting;
   - the other casts a movie;
   - the receiver plays from the right position;

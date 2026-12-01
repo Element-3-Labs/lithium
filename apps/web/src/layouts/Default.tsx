@@ -5,19 +5,21 @@ import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
 import BackButton from '@/components/BackButton'
+import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
+import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const playing = !!queue.use()
+  const playing = !!queue.use() || !!casting.use()
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
@@ -54,6 +56,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       </main>
       <QueuePlayer />
       <CastReceiver />
+      <CastBar />
       <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />

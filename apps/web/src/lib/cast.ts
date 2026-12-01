@@ -9,7 +9,7 @@ import { createStore } from './store'
 export type CastControl = Schemas['CastControl']
 export type CastState = Schemas['CastState']
 export type Receiver = Schemas['Receiver']
-type CastItem = { id: number; kind: string; title: string; poster_url?: string | null }
+export type CastItem = { id: number; kind: string; title: string; poster_url?: string | null }
 
 /** Something another device cast to this screen (the `cast.play` event), playing here. */
 export type Incoming = {
@@ -68,6 +68,15 @@ function receiverKind(): 'tv' | 'desktop' | 'browser' {
 /** A receiver reports at least this often while playing (and at once on a change). */
 export const REPORT_EVERY = 2000
 export const reportDue = (last: number, now: number, changed: boolean) => changed || now - last >= REPORT_EVERY
+
+/** The remote says the screen isn't answering after this long without a report. */
+export const SILENT_AFTER = 15_000
+
+/** Where the screen is now, from its last report (`heard` ms ago) while it plays. */
+export function livePosition(state: { position: number; duration: number; paused: boolean }, heard: number, now: number): number {
+  const moved = state.paused ? 0 : Math.max(0, now - heard) / 1000
+  return Math.min(state.position + moved, state.duration || Infinity)
+}
 
 /**
  * Casting on this device, mounted once: announces it as a receiver while allowed, opens what's
