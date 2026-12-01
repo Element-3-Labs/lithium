@@ -8,6 +8,7 @@ import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
+import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
 /** A drag in progress: the entry, where it was, and the slot (0…length) it would land before. */
@@ -31,6 +32,8 @@ export default function QueuePanel() {
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
   const items = state?.items ?? []
+  // Up/down buttons are for remotes; a mouse drags, a keyboard has Alt+↑/↓, and the menu has both.
+  const tv = isTv()
 
   /** Focuses a row's control (`play`, `up`, `down`, `remove`) once drawn; a disabled one gives way to another. */
   const focusControl = (key: string, act: string) =>
@@ -239,12 +242,16 @@ export default function QueuePanel() {
                     {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
                   </button>
                 </ItemContextMenu>
+                {tv && (
+                  <>
                 <Button variant="ghost" size="icon" className="size-8" data-act="up" aria-label={`Move ${entry.item.title} up`} disabled={index === 0} onClick={() => shift(entry, index, -1, 'up')}>
                   <ArrowUp className="size-4" />
                 </Button>
                 <Button variant="ghost" size="icon" className="size-8" data-act="down" aria-label={`Move ${entry.item.title} down`} disabled={index === items.length - 1} onClick={() => shift(entry, index, 1, 'down')}>
                   <ArrowDown className="size-4" />
                 </Button>
+                  </>
+                )}
                 <Button variant="ghost" size="icon" className="size-8" data-act="remove" aria-label={`Remove ${entry.item.title}`} onClick={() => dropOne(entry, index)}>
                   <X className="size-4" />
                 </Button>
