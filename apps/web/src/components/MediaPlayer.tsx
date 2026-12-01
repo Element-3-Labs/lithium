@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
@@ -595,7 +595,8 @@ export default function MediaPlayer(props: Props) {
               aria-keyshortcuts="Enter"
               aria-description="Press OK to change"
               aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-              className="hidden w-24 cursor-pointer accent-[var(--primary)] lg:block"
+              className="player-range player-volume hidden w-24 lg:block"
+              style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
               onChange={(event) => changeVolume(Number(event.target.value))}
             />
             <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={close}>

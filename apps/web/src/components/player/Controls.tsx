@@ -1,5 +1,5 @@
 import { formatDuration } from '@lithium/core'
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
@@ -122,7 +122,8 @@ export default function Controls(props: Props) {
               aria-keyshortcuts="Enter"
               aria-description="Press OK to change"
               aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-              className="hidden w-24 cursor-pointer accent-[var(--primary)] md:block"
+              className="player-range player-volume hidden w-24 md:block"
+              style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
               onChange={(event) => props.onVolume(Number(event.target.value))}
             />
             {!audioOnly && (

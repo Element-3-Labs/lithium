@@ -159,3 +159,6 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 @keyframes sheet-in { from { transform: var(--sheet-from); } }
 @keyframes sheet-out { to { transform: var(--sheet-from); } }
 @keyframes sheet-fade { from { opacity: 0; } }
+/* Volume: the seek bar's handle on a track filled up to the level (--fill, set on the input). */
+.player-volume::-webkit-slider-runnable-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), rgb(255 255 255 / 0.2) var(--fill, 0%)); }
+.player-volume::-moz-range-track { border-radius: 9999px; background: linear-gradient(to right, var(--primary) var(--fill, 0%), rgb(255 255 255 / 0.2) var(--fill, 0%)); }
