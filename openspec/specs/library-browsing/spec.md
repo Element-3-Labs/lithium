@@ -89,3 +89,10 @@ Item responses SHALL include `runtime`, `tagline`, `studios` and `scores` (empty
 #### Scenario: Same film elsewhere
 - **WHEN** an app asks a server for `imdb=tt1254207`
 - **THEN** that server's copies of the film are returned, with the user's progress on each
+
+### Requirement: File length in item responses
+Item responses SHALL include `length`: the length in seconds of the item's newest file, as probed, or `null` when it has no file or the file isn't probed yet.
+
+#### Scenario: Track list
+- **WHEN** a client lists an album's children
+- **THEN** each track carries its file's length, without a request per track
