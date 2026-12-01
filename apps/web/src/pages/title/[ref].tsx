@@ -196,6 +196,8 @@ export default function Page() {
   const playAlbum = (index: number) => playNow(queue, index)
   /** Everything an artist, album or video holds, from the first server that has it. */
   const loadPlayable = (shuffle: boolean) => playableOf(server, { item: id }, shuffle)
+  // The header's Play and Shuffle: same loading as the menu, so an empty result or an error says so.
+  const [playAll, shuffleAll] = queueActions(loadPlayable, { shuffle: true })
   const trackActions = (entry: Entry, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
@@ -220,7 +222,7 @@ export default function Page() {
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
   function primaryPlay() {
     if (item?.kind === 'album' && queue.length) playAlbum(0)
-    else if (item?.kind === 'artist') void loadPlayable(false).then((entries) => playNow(entries))
+    else if (item?.kind === 'artist') playAll!.onSelect()
     else if (playable) resumeOrPlay(sources)
     else if (nextUp) resumeOrPlay(nextUp.sources)
   }
@@ -411,7 +413,7 @@ export default function Page() {
                 <Button size="lg" onClick={primaryPlay}>
                   <Play className="fill-current" /> Play
                 </Button>
-                <Button size="lg" variant="secondary" onClick={() => void loadPlayable(true).then((entries) => playNow(entries))}>
+                <Button size="lg" variant="secondary" onClick={() => shuffleAll!.onSelect()}>
                   <Shuffle /> Shuffle
                 </Button>
               </>
