@@ -1044,6 +1044,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a title to a streaming library (anyone who can see it), or finds it there; it is checked
+         *     for a release at once. `201` with the item when added, `200` when it was there already.
+         */
+        post: operations["add_library_title"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/links": {
         parameters: {
             query?: never;
@@ -2911,6 +2931,7 @@ export interface components {
              *     only this server keeps it.
              */
             match_saved_to?: string | null;
+            stream?: null | components["schemas"]["StreamInfo"];
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
@@ -3196,6 +3217,12 @@ export interface components {
             message?: string | null;
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
             provider_id: string;
+        };
+        /** @description A title to add to a streaming library, by a provider's id. */
+        NewTitle: {
+            id: string;
+            /** @description `tmdb` for a movie; `tvmaze`, `thetvdb`, `imdb` or `tmdb` for a show. */
+            provider: string;
         };
         NextEpisode: {
             episode: components["schemas"]["Item"];
@@ -3740,6 +3767,17 @@ export interface components {
         };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        /** @description What a streaming library's title streams from. */
+        StreamInfo: {
+            /** @description When it was last checked (ISO 8601, UTC); null before the first check. */
+            checked_at?: string | null;
+            /** @description Quality of the kept release, e.g. `webdl-1080p`. */
+            quality?: string | null;
+            /** Format: int64 */
+            seeders?: number | null;
+            /** @description `pending` (first check running), `available` or `unavailable`. */
+            state: string;
+        };
         /** @description A subtitle file outside the video. */
         SubtitleFile: {
             forced: boolean;
@@ -7047,6 +7085,56 @@ export interface operations {
             };
             /** @description A streaming library isn't scanned */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_library_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTitle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

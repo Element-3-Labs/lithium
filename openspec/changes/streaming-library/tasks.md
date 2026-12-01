@@ -39,7 +39,7 @@
   - the `availability` record, the `items.unavailable` flag, and the 1 h / 7 d / 1-7-30 d schedule.
 
   Verify with tests using the fake indexer: found → visible with quality and seeders; nothing → hidden, with the next check a day later; an on-demand title is checked at once.
-- [ ] 4.2 The `stream` field on `ItemDetail` (state, quality, seeders, checked at). Verify with an API test and the regenerated client (`pnpm generate:api`, `pnpm typecheck`).
+- [x] 4.2 The `stream` field on `ItemDetail` (state, quality, seeders, checked at). Verify with an API test and the regenerated client (`pnpm generate:api`, `pnpm typecheck`).
 
 ## 5. Playing
 - [ ] 5.1 Torrent engine:

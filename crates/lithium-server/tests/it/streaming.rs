@@ -823,6 +823,28 @@ async fn titles_are_shown_once_a_release_is_found() {
     .unwrap();
     assert_eq!(state_of, "unavailable");
     assert!((0.9..1.1).contains(&days), "{days}");
+
+    // The title's detail says what it streams from; an episode tells its show's.
+    let detail = |id: &Value| {
+        let (app, owner, uri) = (app.clone(), owner.clone(), format!("/api/v1/items/{id}"));
+        async move { json(call(&app, Method::GET, &uri, Some(&owner), None).await).await }
+    };
+    let stream = detail(&movie["id"]).await["stream"].clone();
+    assert_eq!(stream["state"], "available");
+    assert_eq!(stream["quality"], "bluray-1080p");
+    assert_eq!(stream["seeders"], 10);
+    assert!(stream["checked_at"].is_string());
+    let episode: i64 = sqlx::query_scalar(
+        "SELECT e.id FROM items e JOIN items s ON s.id = e.parent_id WHERE s.parent_id = ? LIMIT 1",
+    )
+    .bind(show["id"].as_i64().unwrap())
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        detail(&json!(episode)).await["stream"]["state"],
+        "unavailable"
+    );
     let page = json(
         call(
             &app,

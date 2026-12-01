@@ -114,6 +114,21 @@ pub struct ItemDetail {
     /// File name of the NFO next to the media holding a fixed or confirmed match; null when
     /// only this server keeps it.
     pub match_saved_to: Option<String>,
+    /// A streaming library's title (seasons and episodes: their show's): whether a release was
+    /// found to stream it. Null outside streaming libraries.
+    pub stream: Option<StreamInfo>,
+}
+
+/// What a streaming library's title streams from.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct StreamInfo {
+    /// `pending` (first check running), `available` or `unavailable`.
+    pub state: String,
+    /// Quality of the kept release, e.g. `webdl-1080p`.
+    pub quality: Option<String>,
+    pub seeders: Option<i64>,
+    /// When it was last checked (ISO 8601, UTC); null before the first check.
+    pub checked_at: Option<String>,
 }
 
 /// A provider entry an item could be matched to.
@@ -601,6 +616,17 @@ pub async fn get(
     .fetch_one(&state.db)
     .await?;
     let (match_notes, match_alternative) = match_verdict(notes, alternative);
+    // The top-level item (a show, for a season or an episode) holds the availability.
+    let stream: Option<StreamInfo> = sqlx::query_as(
+        "SELECT a.state, a.quality, a.seeders, a.checked_at FROM availability a
+         WHERE a.item_id = coalesce(
+             (SELECT g.id FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = (SELECT parent_id FROM items WHERE id = ?1)),
+             (SELECT parent_id FROM items WHERE id = ?1),
+             ?1)",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
     let file_name = |path: Option<String>| {
         path.map(|p| match p.strip_prefix("embedded:") {
             Some(_) => "embedded in the first track".to_owned(),
@@ -623,6 +649,7 @@ pub async fn get(
         match_checked,
         match_alternative,
         match_saved_to: file_name(saved),
+        stream,
     }))
 }
 
