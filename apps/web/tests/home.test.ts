@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/lib/home'
+import { homeStats, interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/lib/home'
 import { parseSections } from '../src/lib/homeSections'
 
 type Item = Schemas['Item']
@@ -57,5 +57,16 @@ describe('home sections on this device', () => {
     expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30 })
     expect(parseSections('{"perRow":7}').perRow).toBe(20)
     expect(parseSections('not json').top).toBe(true)
+  })
+})
+
+describe('homeStats', () => {
+  const lib = (kind: Schemas['Library']['kind'], item_count: number, total_size = 0) => ({ kind, stats: { item_count, total_size } }) as Schemas['Library']
+  it('adds up libraries of every server by kind, then the size', () => {
+    expect(homeStats([lib('movies', 1200, 2 ** 40), lib('shows', 1), lib('movies', 4, 2 ** 40)])).toEqual(['1,204 movies', '1 show', '2.0 TB'])
+  })
+  it('leaves out empty kinds and a zero size', () => {
+    expect(homeStats([lib('music', 0), lib('other', 3)])).toEqual(['3 videos'])
+    expect(homeStats([])).toEqual([])
   })
 })

@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useTitle } from '@/lib/head'
-import { mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
+import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
@@ -169,7 +169,18 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-12">
       <FocusBackdrop item={featured} server={featuredServer} />
-      <div className="-mb-6 flex justify-end">
+      <div className="-mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <p className="text-sm text-muted-foreground">
+          {homeStats(libraries).map((stat, i) => {
+            const [count, ...words] = stat.split(' ')
+            return (
+              <span key={stat}>
+                {i > 0 && ' · '}
+                <strong className="font-semibold text-foreground">{count}</strong> {words.join(' ')}
+              </span>
+            )
+          })}
+        </p>
         <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
           <SlidersHorizontal /> Home settings
         </Button>

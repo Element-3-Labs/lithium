@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { formatBytes, plural } from '@lithium/core'
 import { mergeTitles, type Source } from './titles'
 
 type Item = Schemas['Item']
@@ -80,4 +81,19 @@ export function watchedBy(names: string[], viewers: number): string {
   if (!shown.length) return `Watched by ${viewers} ${viewers === 1 ? 'person' : 'people'}`
   if (!rest) return `Watched by ${shown.join(' and ')}`
   return `Watched by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
+}
+
+const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video' } as const
+
+/** The collection in one line's parts: "1,204 movies", "87 shows"…, then the total size. Empty kinds are left out. */
+export function homeStats(libraries: Pick<Schemas['Library'], 'kind' | 'stats'>[]): string[] {
+  if (!libraries.length) return []
+  const counts = { movies: 0, shows: 0, music: 0, other: 0 }
+  let size = 0
+  for (const library of libraries) {
+    counts[library.kind] += library.stats.item_count
+    size += library.stats.total_size
+  }
+  const kinds = (Object.keys(STAT_WORDS) as (keyof typeof STAT_WORDS)[]).filter((kind) => counts[kind] > 0)
+  return [...kinds.map((kind) => plural(counts[kind], STAT_WORDS[kind])), ...(size > 0 ? [formatBytes(size)] : [])]
 }
