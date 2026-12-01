@@ -70,5 +70,5 @@
 - [x] 6.3 "Add to <streaming library>" in the DiscoverTile, CalendarEntry and NotHere menus and title page, when a visible streaming library of that kind exists. Verify with e2e: add a movie from Discover, it gets checked, and Play streams it.
 
 ## 7. Integration checks
-- [ ] 7.1 e2e `apps/web/tests/e2e/streaming.mjs` end to end in Chrome, with a fake Torznab feed and the local seeder (create, catalog, browse, search, play, Keep a copy, D-pad on the new controls), plus `home.mjs`, `discover.mjs` and `calendar.mjs`. Verify that all pass.
+- [x] 7.1 e2e `apps/web/tests/e2e/streaming.mjs` end to end in Chrome, with a fake Torznab feed and the local seeder (create, catalog, browse, search, play, Keep a copy, D-pad on the new controls), plus `home.mjs`, `discover.mjs` and `calendar.mjs`. Verify that all pass.
 - [ ] 7.2 Full pre-commit checks (`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, `pnpm typecheck && pnpm test`) and `/impeccable audit` on the new UI. Verify that all pass.
