@@ -128,6 +128,7 @@ pub async fn add_title(
     .await?;
     tx.commit().await?;
     state.metadata.request();
+    state.availability.request(state);
     Ok((item, true))
 }
 

@@ -1,0 +1,290 @@
+//! Whether a streaming library's titles can be played: each title is searched on the indexers by
+//! its ids (within their budgets), and the best release its library's quality profile accepts is
+//! kept. Titles without one are hidden, and checked again later.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::Result;
+use tracing::{info, warn};
+
+use super::budget::Origin;
+use super::indexer::{Release, SearchQuery};
+use crate::AppState;
+use crate::library::{LibraryKind, parse};
+
+/// Titles checked per run (each is one search per indexer).
+const PER_RUN: i64 = 20;
+/// How often the checker looks for titles due a check.
+const EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Runs the checks in the background, one run at a time.
+#[derive(Default)]
+pub struct Checker {
+    /// Running, and asked to run again when done.
+    state: Mutex<(bool, bool)>,
+}
+
+impl Checker {
+    /// Checks the titles that are due, soon.
+    pub fn request(self: &Arc<Self>, state: &AppState) {
+        {
+            let mut flags = self.state.lock().expect("checker lock");
+            if flags.0 {
+                flags.1 = true;
+                return;
+            }
+            *flags = (true, false);
+        }
+        let (this, state) = (Arc::clone(self), state.clone());
+        tokio::spawn(async move {
+            loop {
+                // New titles get their ids from the metadata agent first.
+                state.metadata.wait_idle().await;
+                match check_due(&state).await {
+                    Ok(checked) if checked > 0 => info!(checked, "streaming titles checked"),
+                    Ok(_) => {}
+                    Err(e) => warn!(error = format!("{e:#}"), "availability checks failed"),
+                }
+                let mut flags = this.state.lock().expect("checker lock");
+                if !flags.1 {
+                    flags.0 = false;
+                    return;
+                }
+                flags.1 = false;
+            }
+        });
+    }
+
+    /// Waits until no run is going (tests).
+    pub async fn wait_idle(&self) {
+        while self.state.lock().expect("checker lock").0 {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+/// Checks due titles every few minutes.
+pub fn spawn(state: AppState) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(EVERY);
+        loop {
+            every.tick().await;
+            state.availability.request(&state);
+        }
+    });
+}
+
+#[derive(sqlx::FromRow)]
+struct Due {
+    item_id: i64,
+    kind: LibraryKind,
+    title: String,
+    year: Option<i64>,
+    runtime: Option<i64>,
+    external_ids: sqlx::types::Json<BTreeMap<String, String>>,
+    metadata_status: String,
+    misses: i64,
+    profile_id: Option<i64>,
+}
+
+/// Checks up to [`PER_RUN`] titles that are due, oldest first; returns how many were checked.
+/// Stops early when every indexer is resting or over its budget.
+pub async fn check_due(state: &AppState) -> Result<usize> {
+    let due: Vec<Due> = sqlx::query_as(
+        "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
+                l.quality_profile_id AS profile_id
+         FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
+         WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+           AND i.metadata_status NOT IN ('pending')
+         ORDER BY a.next_check_at, a.item_id LIMIT ?",
+    )
+    .bind(PER_RUN)
+    .fetch_all(&state.db)
+    .await?;
+    let mut checked = 0;
+    for title in due {
+        if !any_indexer_free(state).await? {
+            break;
+        }
+        let found = match title.metadata_status.as_str() {
+            // Without metadata there are no ids to search by: not playable until it matches.
+            "matched" => {
+                let found = best_release(state, &title).await?;
+                // Nothing found and no indexer left free: they failed or were spent, so this
+                // says nothing about the title. It stays due.
+                if found.is_none() && !any_indexer_free(state).await? {
+                    break;
+                }
+                found
+            }
+            _ => None,
+        };
+        record(state, &title, found.as_ref()).await?;
+        checked += 1;
+    }
+    Ok(checked)
+}
+
+/// Whether a background search would reach at least one enabled indexer now.
+async fn any_indexer_free(state: &AppState) -> Result<bool> {
+    let indexers: Vec<(i64, i64)> =
+        sqlx::query_as("SELECT id, searches_per_hour FROM indexers WHERE enabled")
+            .fetch_all(&state.db)
+            .await?;
+    Ok(indexers
+        .into_iter()
+        .any(|(id, per_hour)| state.budgets.resumes_in(id, per_hour).is_none()))
+}
+
+/// The search for a title: by its ids, with its name as text for indexers without id search.
+fn query_of(title: &Due) -> SearchQuery {
+    let id = |key: &str| title.external_ids.get(key).cloned();
+    match title.kind {
+        LibraryKind::Movies => SearchQuery {
+            q: Some(match title.year {
+                Some(year) => format!("{} {year}", title.title),
+                None => title.title.clone(),
+            }),
+            kind: Some("movie".into()),
+            imdb: id("imdb"),
+            tmdb: id("tmdb"),
+            runtime: title.runtime,
+            ..SearchQuery::default()
+        },
+        _ => SearchQuery {
+            q: Some(title.title.clone()),
+            kind: Some("show".into()),
+            tvdb: id("thetvdb"),
+            imdb: id("imdb"),
+            ..SearchQuery::default()
+        },
+    }
+}
+
+/// Whether `release` is this title: by an id it carries, else by its parsed name (and year).
+fn names(title: &Due, release: &Release) -> bool {
+    let id = |key: &str| title.external_ids.get(key);
+    let by_id = |carried: &Option<String>, key: &str| {
+        carried.as_deref().zip(id(key)).is_some_and(|(a, b)| {
+            a.trim_start_matches("tt").trim_start_matches('0')
+                == b.trim_start_matches("tt").trim_start_matches('0')
+        })
+    };
+    if by_id(&release.imdb_id, "imdb") || by_id(&release.tvdb_id, "thetvdb") {
+        return true;
+    }
+    let same_name = parse::normalize(&release.info.title) == parse::normalize(&title.title);
+    match title.kind {
+        LibraryKind::Movies => {
+            same_name
+                && release.info.season.is_none()
+                && match (release.info.year, title.year) {
+                    (Some(a), Some(b)) => (a - b).abs() <= 1,
+                    _ => true,
+                }
+        }
+        _ => same_name && release.info.season.is_some(),
+    }
+}
+
+/// A release kept for a title.
+pub struct Kept {
+    pub release: Release,
+    pub quality: String,
+}
+
+/// The best torrent release naming the title that its library's profile accepts, with enough
+/// seeders; `None` when there is none.
+async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
+    let releases = crate::api::indexers::search_all(state, &query_of(title), Origin::Background)
+        .await
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let rules = match title.profile_id {
+        Some(id) => crate::api::quality_profiles::find(state, id)
+            .await
+            .ok()
+            .map(|p| p.rules()),
+        None => None,
+    };
+    let min_seeders = rules.as_ref().map_or(1, |r| r.min_seeders.max(1));
+    let default_runtime = if title.kind == LibraryKind::Movies {
+        110
+    } else {
+        45
+    };
+    let candidates: Vec<Release> = releases
+        .into_iter()
+        .filter(|r| {
+            r.protocol == "torrent" && r.seeders.unwrap_or(0) >= min_seeders && names(title, r)
+        })
+        .collect();
+    let judged = crate::api::indexers::judge(
+        candidates,
+        rules.as_ref(),
+        title.runtime.unwrap_or(default_runtime),
+    );
+    Ok(judged
+        .into_iter()
+        .find(|f| f.decision.as_ref().is_none_or(|d| d.accepted))
+        .map(|f| Kept {
+            quality: f
+                .decision
+                .map(|d| d.quality)
+                .unwrap_or_else(|| super::quality::of(&f.release.info).to_owned()),
+            release: f.release,
+        }))
+}
+
+/// Records a check: the kept release and the title shown, or the title hidden with its next check
+/// further off after each miss (1 day, 7 days, then 30).
+async fn record(state: &AppState, title: &Due, found: Option<&Kept>) -> Result<()> {
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    match found {
+        Some(kept) => {
+            let r = &kept.release;
+            sqlx::query(
+                "UPDATE availability SET state = 'available', release_title = ?, download = ?, info_hash = ?,
+                    size = ?, quality = ?, seeders = ?, indexer_id = ?, misses = 0,
+                    checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+                    next_check_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+7 days')
+                 WHERE item_id = ?",
+            )
+            .bind(&r.title)
+            .bind(&r.download)
+            .bind(&r.info_hash)
+            .bind(r.size)
+            .bind(&kept.quality)
+            .bind(r.seeders)
+            .bind(r.indexer_id)
+            .bind(title.item_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+        None => {
+            let wait = match title.misses {
+                0 => "+1 days",
+                1 => "+7 days",
+                _ => "+30 days",
+            };
+            sqlx::query(
+                "UPDATE availability SET state = 'unavailable', misses = misses + 1,
+                    checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
+                    next_check_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)
+                 WHERE item_id = ?",
+            )
+            .bind(wait)
+            .bind(title.item_id)
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    sqlx::query("UPDATE items SET unavailable = ? WHERE id = ?")
+        .bind(found.is_none())
+        .bind(title.item_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(())
+}

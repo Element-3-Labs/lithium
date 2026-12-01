@@ -1,6 +1,7 @@
 //! Acquisition: indexers, release parsing, and later profiles, downloads and import.
 
 pub mod access;
+pub mod availability;
 pub mod budget;
 pub mod catalog;
 pub mod decide;

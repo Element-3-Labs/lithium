@@ -72,6 +72,8 @@ pub struct AppState {
     pub budgets: Arc<acquire::budget::Budgets>,
     /// Fills streaming libraries from the provider lists.
     pub catalog: Arc<acquire::catalog::Catalog>,
+    /// Checks streaming libraries' titles for a playable release.
+    pub availability: Arc<acquire::availability::Checker>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -133,6 +135,7 @@ impl AppState {
             shares,
             budgets: Arc::default(),
             catalog: Arc::default(),
+            availability: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -217,6 +220,7 @@ pub async fn run_until(
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
     acquire::catalog::spawn(state.clone());
+    acquire::availability::spawn(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();

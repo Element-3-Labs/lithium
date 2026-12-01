@@ -668,7 +668,7 @@ async fn torznab(titles: &'static [&'static str]) -> String {
         .iter()
         .enumerate()
         .map(|(n, title)| {
-            format!(r#"<item><title>{title}</title><guid>g{n}</guid><link>magnet:?xt=urn:btih:{n:040}</link><size>1000</size>
+            format!(r#"<item><title>{title}</title><guid>g{n}</guid><link>magnet:?xt=urn:btih:{n:040}</link><size>8589934592</size>
 <torznab:attr name="seeders" value="10"/></item>"#)
         })
         .collect();
@@ -743,4 +743,142 @@ async fn releases_on_the_feed_add_their_titles() {
         SHOW_SEARCHES.load(std::sync::atomic::Ordering::SeqCst),
         searches
     );
+}
+
+#[tokio::test]
+async fn titles_are_shown_once_a_release_is_found() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let feed = torznab(&["The.Matrix.1999.1080p.BluRay.x264-GRP"]).await;
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&owner),
+        Some(json!({ "name": "Feed", "kind": "torznab", "url": feed })),
+    )
+    .await;
+    let quiet = |name: &str, kind: &str| json!({ "name": name, "kind": kind, "source": "indexers", "catalog_lists": false, "catalog_rss": false });
+    let (_, movies) = create(&app, &owner, quiet("Movies", "movies")).await;
+    let (_, shows) = create(&app, &owner, quiet("Shows", "shows")).await;
+    let add = |library: &Value, body: Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let uri = format!("/api/v1/libraries/{}/titles", library["id"]);
+        async move { json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await }
+    };
+    let movie = add(&movies, json!({ "provider": "tmdb", "id": "603" })).await;
+    let show = add(&shows, json!({ "provider": "tvmaze", "id": "169" })).await;
+    state.metadata.wait_idle().await;
+    state.availability.wait_idle().await;
+
+    // Found: listed, with what was kept.
+    let row: (String, String, i64, String) = sqlx::query_as(
+        "SELECT state, quality, seeders, release_title FROM availability WHERE item_id = ?",
+    )
+    .bind(movie["id"].as_i64().unwrap())
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(
+        row,
+        (
+            "available".into(),
+            "bluray-1080p".into(),
+            10,
+            "The.Matrix.1999.1080p.BluRay.x264-GRP".into()
+        )
+    );
+    let page = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", movies["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(page["total"], 1);
+
+    // Not found: hidden, and looked at again in a day.
+    let (state_of, days): (String, f64) = sqlx::query_as(
+        "SELECT state, julianday(next_check_at) - julianday('now') FROM availability WHERE item_id = ?",
+    )
+    .bind(show["id"].as_i64().unwrap())
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(state_of, "unavailable");
+    assert!((0.9..1.1).contains(&days), "{days}");
+    let page = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}/items", shows["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(page["total"], 0);
+}
+
+#[tokio::test]
+async fn an_unreachable_indexer_says_nothing_about_a_title() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    indexer(&state).await;
+    let (_, movies) = create(
+        &app,
+        &owner,
+        json!({ "name": "Movies", "kind": "movies", "source": "indexers", "catalog_lists": false }),
+    )
+    .await;
+    let uri = format!("/api/v1/libraries/{}/titles", movies["id"]);
+    let movie = json(
+        call(
+            &app,
+            Method::POST,
+            &uri,
+            Some(&owner),
+            Some(json!({ "provider": "tmdb", "id": "603" })),
+        )
+        .await,
+    )
+    .await;
+    state.metadata.wait_idle().await;
+    state.availability.wait_idle().await;
+    let checked: (String, Option<String>) =
+        sqlx::query_as("SELECT state, checked_at FROM availability WHERE item_id = ?")
+            .bind(movie["id"].as_i64().unwrap())
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(checked, ("pending".into(), None));
 }

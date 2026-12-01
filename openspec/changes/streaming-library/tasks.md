@@ -34,7 +34,7 @@
 - [x] 3.3 RSS matching into streaming libraries, through metadata search with the `catalog_names` cache. Verify with a test extending the fake Torznab feed in `tests/it/monitoring.rs`: a release on the feed adds its show; a second one with the same name does no second lookup; a wrong year adds nothing.
 
 ## 4. Availability
-- [ ] 4.1 `acquire/availability.rs`:
+- [x] 4.1 `acquire/availability.rs`:
   - `Job::Availability`: due titles, searched by id within budgets and judged with the library's profile and minimum seeders;
   - the `availability` record, the `items.unavailable` flag, and the 1 h / 7 d / 1-7-30 d schedule.
 
