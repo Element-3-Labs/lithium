@@ -25,6 +25,7 @@ import { episodeCode } from '@/lib/overview'
 import { api, useServers } from '@/lib/servers'
 import { continueRows } from '@/lib/sources'
 import { childRef, type Source, titleRef } from '@/lib/titles'
+import PlaylistRows from '@/components/playlists/PlaylistRows'
 
 type Item = Schemas['Item']
 const SECTIONS = ['available', 'top', 'recent', 'next', 'rediscover'] as const
@@ -329,6 +330,7 @@ export default function Page() {
         />
       )}
 
+      <PlaylistRows onFeature={feature} />
       {shown.map((library) => {
         const ref = libraryRef(library)
         const shelf = shelves[ref]

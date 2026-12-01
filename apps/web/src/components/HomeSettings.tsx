@@ -1,4 +1,5 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import PlaylistHomeSettings from '@/components/playlists/PlaylistHomeSettings'
 import { Switch } from '@/components/ui/switch'
 import { homeSections, PER_ROW, setHomeSections } from '@/lib/homeSections'
 import { type Library, libraryRef } from '@/lib/libraries'
@@ -90,6 +91,7 @@ export default function HomeSettings({ open, onOpenChange, libraries, several }:
             </ul>
           </>
         )}
+        <PlaylistHomeSettings />
       </DialogContent>
     </Dialog>
   )

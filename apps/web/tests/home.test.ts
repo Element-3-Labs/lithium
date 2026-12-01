@@ -5,7 +5,7 @@ import { parseSections } from '../src/lib/homeSections'
 
 type Item = Schemas['Item']
 const item = (id: number, tmdb?: string, kind: Item['kind'] = 'movie') => ({ id, kind, title: `T${id}`, external_ids: tmdb ? { tmdb } : {} }) as unknown as Item
-const empty = { available: [], top: [], recent: [], next: [], rediscover: [] }
+const empty = { available: [], top: [], recent: [], next: [], rediscover: [], playlists: [] }
 const home = (server: string, part: Partial<Schemas['Home']>): ServerHome => ({ server, home: { ...empty, ...part } })
 
 describe('home rows across servers', () => {

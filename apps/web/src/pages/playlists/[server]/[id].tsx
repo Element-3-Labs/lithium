@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatDuration, timeAgo, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
@@ -61,7 +61,8 @@ export default function Page() {
     setPlaylist(undefined)
     // Opening it marks what others added as seen.
     void load().then((found) => {
-      if (found?.unseen) void client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { seen: true } }).then(() => loadPlaylists(server))
+      // Best effort: leaving the page before it's done just keeps the items new.
+      if (found?.unseen) void client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { seen: true } }).then(() => loadPlaylists(server), () => {})
     })
   }, [load])
   useEvents((event) => {
@@ -145,9 +146,15 @@ export default function Page() {
           { label: 'Edit details…', icon: Pencil, onSelect: () => setDialog('edit') },
         ]
       : []),
+    {
+      label: playlist.on_home ? 'Remove from Home' : 'Show on Home',
+      icon: House,
+      onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { on_home: !playlist.on_home } })).then(() => loadPlaylists(server))),
+      group: true,
+    },
     playlist.pinned
-      ? { label: 'Remove from sidebar', icon: PinOff, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: false } })).then(() => loadPlaylists(server))), group: true }
-      : { label: 'Pin to sidebar', icon: Pin, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: true } })).then(() => loadPlaylists(server))), group: true },
+      ? { label: 'Remove from sidebar', icon: PinOff, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: false } })).then(() => loadPlaylists(server))) }
+      : { label: 'Pin to sidebar', icon: Pin, onSelect: () => void run(unwrap(client.PATCH('/api/v1/playlists/{id}/me', { ...path, body: { pinned: true } })).then(() => loadPlaylists(server))) },
     ...(!owner ? [{ label: 'Leave', icon: LogOut, onSelect: () => setDialog('leave'), group: true }] : []),
     ...(owner && !builtin ? [{ label: 'Delete…', icon: Trash2, onSelect: () => setDialog('delete'), group: true }] : []),
   ]

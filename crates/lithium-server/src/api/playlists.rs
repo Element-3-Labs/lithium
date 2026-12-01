@@ -1208,6 +1208,70 @@ pub async fn preview(
     Ok(Json(SmartPreview { count, items }))
 }
 
+/// A playlist shown on Home, with its first titles the caller can see.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct HomePlaylist {
+    pub id: i64,
+    pub name: String,
+    pub kind: String,
+    pub items: Vec<Item>,
+}
+
+/// The caller's playlists they show on Home (by name), each with titles `offset..offset + limit`.
+pub(crate) async fn home_rows(
+    state: &AppState,
+    current: &CurrentUser,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<HomePlaylist>, ApiError> {
+    let shown: Vec<(i64, String, String, Option<String>)> = sqlx::query_as(
+        "SELECT p.id, p.name, p.kind, p.rules FROM playlists p
+         JOIN playlist_members m ON m.playlist_id = p.id AND m.user_id = ? AND m.on_home
+         ORDER BY lower(p.name), p.id",
+    )
+    .bind(current.user.id)
+    .fetch_all(&state.db)
+    .await?;
+    let mut rows = Vec::with_capacity(shown.len());
+    for (id, name, kind, rules) in shown {
+        let items: Vec<Item> = match rules
+            .as_deref()
+            .and_then(|r| serde_json::from_str::<SmartRules>(r).ok())
+        {
+            Some(mut rules) if kind == "smart" => {
+                rules.limit = (offset + limit).min(rules.limit);
+                smart_rows(state, current, &rules, "")
+                    .await?
+                    .into_iter()
+                    .skip(offset as usize)
+                    .collect()
+            }
+            _ => {
+                sqlx::query_as(&item_select(&format!(
+                    "JOIN playlist_items e ON e.item_id = i.id WHERE e.playlist_id = ?2 AND {}
+                 ORDER BY e.position, e.id LIMIT ?3 OFFSET ?4",
+                    item_visible("i", current)
+                )))
+                .bind(current.user.id)
+                .bind(id)
+                .bind(limit)
+                .bind(offset)
+                .fetch_all(&state.db)
+                .await?
+            }
+        };
+        if !items.is_empty() {
+            rows.push(HomePlaylist {
+                id,
+                name,
+                kind,
+                items,
+            });
+        }
+    }
+    Ok(rows)
+}
+
 /// An item in Favorites or Later, and its entry (to remove it).
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
 pub struct BuiltinEntry {

@@ -32,7 +32,7 @@ async function run(name) {
   alex.on('pageerror', (e) => errors.push(e.message))
   await signIn(alex, 'alex')
   // A clean slate: earlier runs' playlists go, and Rita may see every library.
-  for (const p of await (await call(alex, 'GET', '/playlists')).json()) if (p.role === 'owner') await call(alex, 'DELETE', `/playlists/${p.id}`)
+  for (const p of await (await call(alex, 'GET', '/playlists')).json()) if (p.role === 'owner' && p.kind !== 'favorites' && p.kind !== 'later') await call(alex, 'DELETE', `/playlists/${p.id}`)
   const favorites = await (await call(alex, 'GET', '/playlists/builtin/favorites')).json()
   if (favorites.entries.length) await call(alex, 'DELETE', `/playlists/${favorites.id}/items`, { entry_ids: favorites.entries.map((e) => e.entry_id) })
   const users = await (await call(alex, 'GET', '/users')).json()
@@ -137,6 +137,14 @@ async function run(name) {
   await alex.getByRole('button', { name: 'In your Favorites', pressed: true }).waitFor()
   await sidebar.getByRole('link', { name: /Favorites/ }).click()
   await alex.getByRole('button', { name: `Play from here: ${movie}` }).waitFor()
+
+  step('Show on Home makes it a row on Home')
+  await sidebar.getByRole('link', { name: /Road trip/ }).click()
+  await alex.getByRole('heading', { name: 'Road trip' }).waitFor()
+  await alex.getByRole('button', { name: 'More actions' }).click()
+  await alex.getByRole('menuitem', { name: 'Show on Home' }).click()
+  await alex.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).click()
+  await alex.getByRole('heading', { name: 'Road trip' }).waitFor()
 
   step('a smart playlist of unwatched movies fills itself, with its live count')
   await alex.goto(`${base}/playlists?new=1`)

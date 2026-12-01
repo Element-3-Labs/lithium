@@ -853,3 +853,126 @@ async fn smart_playlists_fill_themselves_from_rules() {
     let (_, narrowed) = send(&app, Method::GET, &playlist, &owner, None).await;
     assert_eq!(titles(&narrowed["entries"]), ["Ronin"]);
 }
+
+#[tokio::test]
+async fn playlists_shown_on_home_come_with_their_first_titles() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let movies = media(&[
+        "Heat (1995)/Heat (1995).mkv",
+        "Ronin (1998)/Ronin (1998).mkv",
+        "Alien (1979)/Alien (1979).mkv",
+    ]);
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let (_, page) = send(
+        &app,
+        Method::GET,
+        &format!("/api/v1/libraries/{library}/items"),
+        &owner,
+        None,
+    )
+    .await;
+    let ids: Vec<i64> = page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["id"].as_i64().unwrap())
+        .collect();
+
+    let (_, list) = send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": "Weekend" })),
+    )
+    .await;
+    let list = list["id"].as_i64().unwrap();
+    send(
+        &app,
+        Method::POST,
+        &format!("/api/v1/playlists/{list}/items"),
+        &owner,
+        Some(json!({ "item_ids": ids })),
+    )
+    .await;
+    let (_, smart) = send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": "All films", "rules": { "kinds": ["movie"], "sort": "title" } })),
+    )
+    .await;
+    let smart = smart["id"].as_i64().unwrap();
+    send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": "Empty" })),
+    )
+    .await;
+
+    // Nothing until someone puts it on their Home.
+    let (_, home) = send(
+        &app,
+        Method::GET,
+        "/api/v1/home?sections=playlists",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(home["playlists"], json!([]));
+    for id in [list, smart] {
+        send(
+            &app,
+            Method::PATCH,
+            &format!("/api/v1/playlists/{id}/me"),
+            &owner,
+            Some(json!({ "on_home": true })),
+        )
+        .await;
+    }
+    let (_, home) = send(
+        &app,
+        Method::GET,
+        "/api/v1/home?sections=playlists&limit=2",
+        &owner,
+        None,
+    )
+    .await;
+    let rows = home["playlists"].as_array().unwrap();
+    assert_eq!(
+        rows.iter()
+            .map(|r| r["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["All films", "Weekend"]
+    );
+    assert_eq!(titles(&rows[0]["items"]), ["Alien", "Heat"]);
+    assert_eq!(rows[1]["items"].as_array().unwrap().len(), 2);
+    let (_, next) = send(
+        &app,
+        Method::GET,
+        "/api/v1/home?sections=playlists&limit=2&offset=2",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(titles(&next["playlists"][0]["items"]), ["Ronin"]);
+    // Only the caller's own Home: someone else doesn't get it.
+    let (_, sam) = create_user(&app, &owner, "sam", "user").await;
+    let (_, theirs) = send(
+        &app,
+        Method::GET,
+        "/api/v1/home?sections=playlists",
+        &sam,
+        None,
+    )
+    .await;
+    assert_eq!(theirs["playlists"], json!([]));
+}

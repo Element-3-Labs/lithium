@@ -2891,9 +2891,19 @@ export interface components {
             /** @description The caller's requests that became available (until dismissed). */
             available: components["schemas"]["AvailableTitle"][];
             next: components["schemas"]["NextEpisode"][];
+            /** @description The caller's playlists they show on Home, each with its first titles. */
+            playlists: components["schemas"]["HomePlaylist"][];
             recent: components["schemas"]["RecentTitle"][];
             rediscover: components["schemas"]["Item"][];
             top: components["schemas"]["WatchedTitle"][];
+        };
+        /** @description A playlist shown on Home, with its first titles the caller can see. */
+        HomePlaylist: {
+            /** Format: int64 */
+            id: number;
+            items: components["schemas"]["Item"][];
+            kind: string;
+            name: string;
         };
         /** @description What a release name is, with the titles it may be. */
         Identified: {
@@ -5788,7 +5798,10 @@ export interface operations {
     home: {
         parameters: {
             query?: {
-                /** @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover` (default all). */
+                /**
+                 * @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,
+                 *     `playlists` (default all).
+                 */
                 sections?: string;
                 /** @description Titles per row, 1–100 (default 20). */
                 limit?: number;
