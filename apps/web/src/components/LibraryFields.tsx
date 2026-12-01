@@ -7,6 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAdvanced } from '@/lib/session'
+import { isShareFolder } from '@/lib/shares'
+import { Link } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 
 type Kind = Schemas['LibraryKind']
@@ -23,6 +26,8 @@ const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows'
 function folderLabel(path: string) {
   const parts = path.split(/[\\/]/).filter(Boolean)
   const name = parts.at(-1) ?? path
+  // smb://nas/share/Music: "Music · on share (network share)"; the share itself: "share · on nas".
+  if (isShareFolder(path)) return parts.length > 3 ? `${name} · on ${parts[2]} (network share)` : `${name} · on ${parts[1]}`
   return parts.length > 1 ? `${name} · in ${parts.at(-2)}` : name
 }
 
@@ -39,6 +44,7 @@ export default function LibraryFields(props: {
   const { kind, name, folders, kindLocked } = props
   const [picking, setPicking] = useState(folders.length === 0)
   const [advanced] = useAdvanced()
+  const serverKey = useServerKey()
 
   function chooseKind(value: Kind) {
     if (!name || Object.values(defaultNames).includes(name)) props.onNameChange(defaultNames[value])
@@ -97,7 +103,16 @@ export default function LibraryFields(props: {
           </ul>
         )}
         {picking ? (
-          <FolderPicker onChoose={addFolder} />
+          <>
+            <FolderPicker onChoose={addFolder} shares />
+            <p className="text-sm text-muted-foreground">
+              Media on a NAS or another computer?{' '}
+              <Link to={serverPath(serverKey, '/settings/shares')} className="text-primary underline underline-offset-4">
+                Add it as a network share
+              </Link>
+              , then pick its folders here.
+            </p>
+          </>
         ) : (
           <Button type="button" variant="outline" className="self-start" onClick={() => setPicking(true)}>
             Add another folder

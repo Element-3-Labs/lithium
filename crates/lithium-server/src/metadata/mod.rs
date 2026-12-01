@@ -353,6 +353,8 @@ pub struct Agent {
     scanning: Mutex<HashMap<i64, i64>>,
     /// Albums and EPs per artist MusicBrainz id, for the current run.
     artist_albums: tokio::sync::Mutex<HashMap<String, Vec<Matched>>>,
+    /// Files next to the media (NFO, artwork), local or on a network share.
+    pub shares: Arc<crate::share::Shares>,
 }
 
 impl Agent {
@@ -361,9 +363,11 @@ impl Agent {
         events: EventBus,
         urls: ProviderUrls,
         images_dir: PathBuf,
+        shares: Arc<crate::share::Shares>,
     ) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             db,
+            shares,
             events,
             http: Http::new(urls)?,
             images_dir,
@@ -526,8 +530,10 @@ impl Agent {
                 let ids: BTreeMap<String, String> =
                     serde_json::from_str(&external_ids).unwrap_or_default();
                 let nfo = match local_nfo {
-                    Some(path) if !storage::is_ours(&self.db, &path).await => {
-                        tokio::task::spawn_blocking(move || nfo::read(Path::new(&path))).await?
+                    Some(path) if !storage::is_ours(&self.db, &self.shares, &path).await => {
+                        let fs = crate::share::Blocking::new(&self.shares);
+                        tokio::task::spawn_blocking(move || nfo::read(&fs, Path::new(&path)))
+                            .await?
                     }
                     _ => None,
                 };
@@ -768,9 +774,12 @@ impl Agent {
     async fn process(&self, item: &Work, settings: &ProviderSettings, shows: &Shows) -> Result<()> {
         // An NFO Lithium wrote echoes provider data; only the owner's own NFO wins.
         let nfo = match &item.local_nfo {
-            Some(path) if !storage::is_ours(&self.db, path).await => {
+            Some(path) if !storage::is_ours(&self.db, &self.shares, path).await => {
                 let path = PathBuf::from(path);
-                tokio::task::spawn_blocking(move || nfo::read(&path)).await?
+                {
+                    let fs = crate::share::Blocking::new(&self.shares);
+                    tokio::task::spawn_blocking(move || nfo::read(&fs, &path)).await?
+                }
             }
             _ => None,
         };
@@ -1321,20 +1330,17 @@ impl Agent {
         }
         let saved = match local_nfo {
             // The owner's NFO: only its ids change.
-            Some(path) if !storage::is_ours(&self.db, &path).await => {
-                let file = PathBuf::from(&path);
-                let ids_for = ids.clone();
-                let written = tokio::task::spawn_blocking(move || -> std::io::Result<bool> {
-                    let text = std::fs::read_to_string(&file)?;
-                    let Some(updated) = nfo::set_ids(&text, &ids_for) else {
+            Some(path) if !storage::is_ours(&self.db, &self.shares, &path).await => {
+                let written: std::io::Result<bool> = async {
+                    let text = self.shares.read(&path, nfo::MAX_SIZE).await?;
+                    let Some(updated) = nfo::set_ids(&String::from_utf8_lossy(&text), &ids) else {
                         return Ok(false);
                     };
-                    let tmp = file.with_extension("lithium-tmp");
-                    std::fs::write(&tmp, updated)?;
-                    std::fs::rename(&tmp, &file)?;
+                    // To a temporary name, then renamed over the owner's file.
+                    self.shares.write(&path, updated.as_bytes()).await?;
                     Ok(true)
-                })
-                .await?;
+                }
+                .await;
                 match written {
                     Ok(true) => Some(path),
                     Ok(false) => None,
@@ -1354,6 +1360,7 @@ impl Agent {
                     let xml = nfo::ids_nfo(root, &title, year, &ids);
                     match crate::library::artwork::write_ours(
                         &self.db,
+                        &self.shares,
                         &target,
                         library_id,
                         item_id,

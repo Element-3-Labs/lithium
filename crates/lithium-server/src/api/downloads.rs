@@ -409,7 +409,14 @@ pub async fn play(
     // Negative ids keep download sessions apart from library files.
     let session = state
         .transcoder
-        .start(current.user.id, -id, &input, &decision, start)
+        .start(
+            current.user.id,
+            -id,
+            &input,
+            &input.to_string_lossy(),
+            &decision,
+            start,
+        )
         .await
         .map_err(crate::api::stream::starting)?;
     Ok(Json(crate::api::stream::session_response(

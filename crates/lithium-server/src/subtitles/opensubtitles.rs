@@ -54,11 +54,11 @@ pub async fn credentials(db: &SqlitePool) -> anyhow::Result<Option<Credentials>>
 
 /// OpenSubtitles' file hash: size plus the wrapping sum of the little-endian 64-bit words of the
 /// first and last 64 KiB, as 16 hex digits.
-pub fn hash(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
-    let size = file.metadata()?.len();
+pub fn hash(fs: &crate::share::Blocking, path: &Path) -> std::io::Result<String> {
+    let size = fs.stat(path)?.size;
+    let mut file = fs.open(path)?;
     let mut sum = size;
-    let mut add = |file: &mut std::fs::File, from: u64| -> std::io::Result<()> {
+    let mut add = |file: &mut Box<dyn crate::share::ReadSeek>, from: u64| -> std::io::Result<()> {
         file.seek(SeekFrom::Start(from))?;
         let mut buf = Vec::with_capacity(CHUNK as usize);
         file.take(CHUNK).read_to_end(&mut buf)?;
@@ -334,12 +334,13 @@ pub async fn download(http: &Http, creds: &Credentials, file_id: &str) -> Result
 mod tests {
     use super::*;
 
-    #[test]
-    fn hashes_follow_the_opensubtitles_formula() {
+    #[tokio::test]
+    async fn hashes_follow_the_opensubtitles_formula() {
+        let fs = crate::share::Blocking::local_only().await;
         let dir = tempfile::tempdir().unwrap();
         let zeros = dir.path().join("zeros");
         std::fs::write(&zeros, vec![0u8; 200_000]).unwrap();
-        assert_eq!(hash(&zeros).unwrap(), format!("{:016x}", 200_000));
+        assert_eq!(hash(&fs, &zeros).unwrap(), format!("{:016x}", 200_000));
 
         // First word 1, last word 2: size + 1 + 2 (the two 64 KiB windows don't overlap).
         let mut bytes = vec![0u8; 200_000];
@@ -347,12 +348,12 @@ mod tests {
         bytes[200_000 - 8] = 2;
         let words = dir.path().join("words");
         std::fs::write(&words, bytes).unwrap();
-        assert_eq!(hash(&words).unwrap(), format!("{:016x}", 200_003));
+        assert_eq!(hash(&fs, &words).unwrap(), format!("{:016x}", 200_003));
 
         // Smaller than 64 KiB: the whole file counts twice.
         let small = dir.path().join("small");
         std::fs::write(&small, [5u8, 0, 0, 0, 0, 0, 0, 0]).unwrap();
-        assert_eq!(hash(&small).unwrap(), format!("{:016x}", 8 + 5 + 5));
+        assert_eq!(hash(&fs, &small).unwrap(), format!("{:016x}", 8 + 5 + 5));
     }
 
     #[test]

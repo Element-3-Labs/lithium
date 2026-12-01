@@ -7,7 +7,6 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -21,6 +20,7 @@ use crate::acquire::naming::{self, Naming};
 use crate::acquire::{release, torrents};
 use crate::auth::NOW;
 use crate::library::parse;
+use crate::share::{self, Meta, Shares};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -77,15 +77,16 @@ struct FileRow {
     show_status: Option<String>,
 }
 
-fn mtime(meta: &std::fs::Metadata) -> i64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs() as i64)
+fn mtime(meta: &Meta) -> i64 {
+    meta.mtime_ns / 1_000_000_000
 }
 
-/// Whether two paths are the same file (a case-only rename on a case-insensitive disk).
+/// Whether two paths are the same file (a case-only rename on a case-insensitive disk; network
+/// shares are compared by name, as SMB servers ignore case).
 fn same_file(a: &Path, b: &Path) -> bool {
+    if share::is_share(&a.to_string_lossy()) {
+        return a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase();
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -137,39 +138,8 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = Vec::new();
     // Target paths already given out, case-insensitively.
     let mut taken: HashSet<String> = HashSet::new();
+    let files = &state.shares;
     let mut listings: HashMap<PathBuf, Vec<String>> = HashMap::new();
-    let mut list = |dir: &Path| -> Vec<String> {
-        listings
-            .entry(dir.to_path_buf())
-            .or_insert_with(|| {
-                let mut names: Vec<String> = std::fs::read_dir(dir)
-                    .into_iter()
-                    .flatten()
-                    .flatten()
-                    .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
-                    .map(|e| e.file_name().to_string_lossy().into_owned())
-                    .collect();
-                names.sort();
-                names
-            })
-            .clone()
-    };
-    let claim = |entry: &mut Entry, taken: &mut HashSet<String>| {
-        if entry.status != EntryStatus::Move {
-            return;
-        }
-        let key = entry.to.to_lowercase();
-        let (from, to) = (Path::new(&entry.from), Path::new(&entry.to));
-        if taken.contains(&key) {
-            entry.status = EntryStatus::Skipped;
-            entry.reason = Some("another file gets this name".into());
-        } else if to.symlink_metadata().is_ok() && !same_file(from, to) {
-            entry.status = EntryStatus::Skipped;
-            entry.reason = Some("a file with this name is already there".into());
-        } else {
-            taken.insert(key);
-        }
-    };
 
     // Videos, then the files named after them.
     let mut claimed: HashSet<PathBuf> = HashSet::new();
@@ -217,7 +187,7 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
         };
         let naming = naming.with_release(parse::stem(&from));
         let size = row.size.max(0) as u64;
-        let modified = std::fs::metadata(&from).map(|m| mtime(&m)).unwrap_or(0);
+        let modified = files.stat(&row.path).await.map(|m| mtime(&m)).unwrap_or(0);
         let mut entry = Entry {
             kind: EntryKind::Video,
             from: row.path.clone(),
@@ -241,9 +211,10 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
             .extension()
             .map(|e| format!(".{}", e.to_string_lossy()))
             .unwrap_or_default();
-        let dir = folders
-            .iter()
-            .fold(root.clone(), |dir, part| existing_case(&dir, part));
+        let mut dir = root.clone();
+        for part in folders {
+            dir = existing_case(files, &dir, part).await;
+        }
         let to = dir.join(format!("{stem}{ext}"));
         let rel = to
             .strip_prefix(&root)
@@ -258,7 +229,7 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
             entry.reason = Some("Lithium wouldn't recognize it there; check the naming".into());
         } else {
             entry.status = EntryStatus::Move;
-            claim(&mut entry, &mut taken);
+            claim(files, &mut entry, &mut taken).await;
         }
         let moving = entry.status == EntryStatus::Move;
         let video_entry = entry.clone();
@@ -270,7 +241,7 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
         let source_dir = from.parent().unwrap_or(&root).to_path_buf();
         let old_stem = parse::stem(&from).to_owned();
         let file_name = from.file_name().map(|n| n.to_string_lossy().into_owned());
-        for name in list(&source_dir) {
+        for name in list(files, &mut listings, &source_dir).await {
             let rest = name.strip_prefix(old_stem.as_str()).unwrap_or_default();
             if Some(&name) == file_name.as_ref()
                 || !(rest.starts_with('.') || rest.starts_with('-'))
@@ -280,7 +251,7 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
                 continue;
             }
             let path = source_dir.join(&name);
-            let meta = std::fs::metadata(&path).ok();
+            let meta = files.stat(&path.to_string_lossy()).await.ok();
             let mut sidecar = Entry {
                 kind: EntryKind::Sidecar,
                 from: path.to_string_lossy().into_owned(),
@@ -289,13 +260,13 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
                     .to_string_lossy()
                     .into_owned(),
                 root: video_entry.root.clone(),
-                size: meta.as_ref().map_or(0, |m| m.len()),
+                size: meta.as_ref().map_or(0, |m| m.size),
                 mtime: meta.as_ref().map_or(0, mtime),
                 status: EntryStatus::Move,
                 reason: None,
                 group: video_entry.group.clone(),
             };
-            claim(&mut sidecar, &mut taken);
+            claim(files, &mut sidecar, &mut taken).await;
             claimed.insert(path);
             entries.push(sidecar);
         }
@@ -392,29 +363,72 @@ pub async fn plan(state: &AppState, library_id: i64) -> Result<Vec<Entry>> {
     }
     folder_moves.sort();
     for (from_dir, to_dir, root, group) in folder_moves {
-        for name in list(&from_dir) {
+        for name in list(files, &mut listings, &from_dir).await {
             let path = from_dir.join(&name);
             if claimed.contains(&path) || media.contains(&path) || is_video(&name) {
                 continue;
             }
-            let meta = std::fs::metadata(&path).ok();
+            let meta = files.stat(&path.to_string_lossy()).await.ok();
             let mut file = Entry {
                 kind: EntryKind::FolderFile,
                 from: path.to_string_lossy().into_owned(),
-                to: existing_case(&to_dir, &name).to_string_lossy().into_owned(),
+                to: existing_case(files, &to_dir, &name)
+                    .await
+                    .to_string_lossy()
+                    .into_owned(),
                 root: root.clone(),
-                size: meta.as_ref().map_or(0, |m| m.len()),
+                size: meta.as_ref().map_or(0, |m| m.size),
                 mtime: meta.as_ref().map_or(0, mtime),
                 status: EntryStatus::Move,
                 reason: None,
                 group: group.clone(),
             };
-            claim(&mut file, &mut taken);
+            claim(files, &mut file, &mut taken).await;
             claimed.insert(path);
             entries.push(file);
         }
     }
     Ok(entries)
+}
+
+/// The files (not folders) in `dir`, by name, listed once per plan.
+async fn list(
+    files: &Shares,
+    listings: &mut HashMap<PathBuf, Vec<String>>,
+    dir: &Path,
+) -> Vec<String> {
+    if let Some(names) = listings.get(dir) {
+        return names.clone();
+    }
+    let mut names: Vec<String> = files
+        .list(&dir.to_string_lossy())
+        .await
+        .into_iter()
+        .flatten()
+        .filter(|(_, meta)| !meta.is_dir)
+        .map(|(name, _)| name)
+        .collect();
+    names.sort();
+    listings.insert(dir.to_path_buf(), names.clone());
+    names
+}
+
+/// Gives `entry` its target name, unless another entry or an existing file has it.
+async fn claim(files: &Shares, entry: &mut Entry, taken: &mut HashSet<String>) {
+    if entry.status != EntryStatus::Move {
+        return;
+    }
+    let key = entry.to.to_lowercase();
+    let (from, to) = (Path::new(&entry.from), Path::new(&entry.to));
+    if taken.contains(&key) {
+        entry.status = EntryStatus::Skipped;
+        entry.reason = Some("another file gets this name".into());
+    } else if files.exists(&entry.to).await && !same_file(from, to) {
+        entry.status = EntryStatus::Skipped;
+        entry.reason = Some("a file with this name is already there".into());
+    } else {
+        taken.insert(key);
+    }
 }
 
 /// Stores a planned run.
@@ -496,38 +510,39 @@ async fn apply_entry(
     entry: &Entry,
 ) -> (EntryStatus, Option<String>) {
     let (from, to) = (Path::new(&entry.from), Path::new(&entry.to));
-    let source = from.symlink_metadata().ok();
+    let files = &state.shares;
+    let source = files.stat(&entry.from).await.ok();
     // Resuming: already moved before a restart.
     if source.is_none()
-        && let Ok(moved) = to.metadata()
-        && moved.len() == entry.size
+        && let Ok(moved) = files.stat(&entry.to).await
+        && moved.size == entry.size
     {
         return match record_move(state, library_id, &entry.from, &entry.to).await {
             Ok(()) => (EntryStatus::Done, None),
             Err(e) => (EntryStatus::Failed, Some(format!("{e:#}"))),
         };
     }
-    let Some(source) = source.filter(|m| m.is_file()) else {
+    let Some(source) = source.filter(|m| !m.is_dir) else {
         return (EntryStatus::Skipped, Some("the file is gone".into()));
     };
-    if source.len() != entry.size || mtime(&source) != entry.mtime {
+    if source.size != entry.size || mtime(&source) != entry.mtime {
         return (
             EntryStatus::Skipped,
             Some("changed since the preview".into()),
         );
     }
-    if to.symlink_metadata().is_ok() && !same_file(from, to) {
+    if files.exists(&entry.to).await && !same_file(from, to) {
         return (EntryStatus::Skipped, Some("a file is there now".into()));
     }
     if let Some(parent) = to.parent()
-        && let Err(e) = tokio::fs::create_dir_all(parent).await
+        && let Err(e) = files.create_dir_all(&parent.to_string_lossy()).await
     {
         return (
             EntryStatus::Failed,
             Some(format!("cannot create the folder: {e}")),
         );
     }
-    if let Err(e) = tokio::fs::rename(from, to).await {
+    if let Err(e) = files.rename(&entry.from, &entry.to).await {
         return (EntryStatus::Failed, Some(format!("cannot move it: {e}")));
     }
     match record_move(state, library_id, &entry.from, &entry.to).await {
@@ -540,7 +555,7 @@ async fn apply_entry(
 }
 
 /// Removes folders left empty by the moves, walking up to (not including) the library folder.
-fn remove_empty(entries: &[Entry]) {
+async fn remove_empty(files: &Shares, entries: &[Entry]) {
     let mut dirs: Vec<(PathBuf, PathBuf)> = entries
         .iter()
         .filter(|e| e.status == EntryStatus::Done)
@@ -557,7 +572,7 @@ fn remove_empty(entries: &[Entry]) {
         let mut current = dir.as_path();
         while current != root && current.starts_with(&root) {
             // Fails on a folder that isn't empty: only empty folders go.
-            if std::fs::remove_dir(current).is_err() {
+            if files.remove_dir(&current.to_string_lossy()).await.is_err() {
                 break;
             }
             match current.parent() {
@@ -612,7 +627,7 @@ async fn apply(state: &AppState, run_id: i64) -> Result<()> {
             );
         }
     }
-    remove_empty(&entries);
+    remove_empty(&state.shares, &entries).await;
     save_entries(state, run_id, &entries).await?;
     sqlx::query(&format!(
         "UPDATE organize_runs SET state = 'done', applied_at = {NOW} WHERE id = ?"

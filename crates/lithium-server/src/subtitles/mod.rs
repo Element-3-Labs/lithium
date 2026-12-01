@@ -116,16 +116,17 @@ fn describe(rest: &str) -> (Option<String>, bool, bool) {
 }
 
 /// Subtitle files next to `video` whose name starts with the video's name, sorted by name.
-pub fn sidecars(video: &Path) -> Vec<External> {
+pub fn sidecars(fs: &crate::share::Blocking, video: &Path) -> Vec<External> {
     let (Some(dir), Some(stem)) = (video.parent(), video.file_stem()) else {
         return Vec::new();
     };
     let stem = stem.to_string_lossy().to_lowercase();
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = fs.list(dir) else {
         return Vec::new();
     };
     let mut found: Vec<External> = entries
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        .into_iter()
+        .map(|(name, _)| dir.join(name))
         .filter(|p| is_subtitle(p))
         .filter_map(|path| {
             let name = path.file_name()?.to_string_lossy().to_lowercase();
@@ -145,9 +146,14 @@ pub fn sidecars(video: &Path) -> Vec<External> {
 }
 
 /// Every external subtitle of a media file: sidecars first, then downloaded ones, in a stable order.
-pub async fn external(db: &SqlitePool, file_id: i64, video: &Path) -> Result<Vec<External>> {
-    let video = video.to_path_buf();
-    let mut all = tokio::task::spawn_blocking(move || sidecars(&video)).await?;
+pub async fn external(
+    db: &SqlitePool,
+    fs: &crate::share::Blocking,
+    file_id: i64,
+    video: &Path,
+) -> Result<Vec<External>> {
+    let (video, fs) = (video.to_path_buf(), fs.clone());
+    let mut all = tokio::task::spawn_blocking(move || sidecars(&fs, &video)).await?;
     let rows: Vec<(i64, String, String, bool, bool)> = sqlx::query_as(
         "SELECT id, path, language, forced, hearing_impaired FROM subtitles WHERE file_id = ? ORDER BY id",
     )
@@ -171,6 +177,7 @@ pub async fn external(db: &SqlitePool, file_id: i64, video: &Path) -> Result<Vec
 /// episode's ids (else its title).
 pub async fn query_for(
     db: &SqlitePool,
+    fs: &crate::share::Blocking,
     file_id: i64,
     video: &Path,
 ) -> Result<opensubtitles::Query> {
@@ -197,8 +204,8 @@ pub async fn query_for(
         .bind(file_id)
         .fetch_optional(db)
         .await?;
-    let video = video.to_path_buf();
-    let hash = tokio::task::spawn_blocking(move || opensubtitles::hash(&video))
+    let (video, fs) = (video.to_path_buf(), fs.clone());
+    let hash = tokio::task::spawn_blocking(move || opensubtitles::hash(&fs, &video))
         .await?
         .ok();
     let Some(Row {
@@ -301,8 +308,8 @@ mod tests {
         assert_eq!(provider_languages("tlh"), "tlh");
     }
 
-    #[test]
-    fn sidecars_are_found_and_described() {
+    #[tokio::test]
+    async fn sidecars_are_found_and_described() {
         let dir = tempfile::tempdir().unwrap();
         let video = dir.path().join("Movie (2010).mkv");
         for name in [
@@ -315,7 +322,7 @@ mod tests {
         ] {
             std::fs::write(dir.path().join(name), "").unwrap();
         }
-        let found = sidecars(&video);
+        let found = sidecars(&crate::share::Blocking::local_only().await, &video);
         let names: Vec<(String, Option<String>, bool, bool)> = found
             .iter()
             .map(|s| {

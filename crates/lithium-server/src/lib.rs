@@ -16,6 +16,7 @@ pub mod metadata;
 pub mod playback;
 pub mod public_name;
 pub mod remote;
+pub mod share;
 pub mod subtitles;
 mod ui;
 
@@ -65,6 +66,8 @@ pub struct AppState {
     pub remote: Arc<remote::Remote>,
     /// How the endpoint reaches the network (tests stay on loopback).
     pub remote_network: remote::Network,
+    /// Network shares and the file operations on any library path, local or on a share.
+    pub shares: Arc<share::Shares>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -81,14 +84,24 @@ impl AppState {
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db, data_dir).await?);
         let events = events::EventBus::default();
+        let shares = share::Shares::new(db.clone(), data_dir);
+        share::loopback::start(Arc::clone(&shares))
+            .await
+            .context("cannot listen on the loopback address for network shares")?;
         let metadata = metadata::Agent::new(
             db.clone(),
             events.clone(),
             providers,
             data_dir.join("images"),
+            Arc::clone(&shares),
         )?;
         Ok(Self {
-            scanner: library::scan::Scanner::new(db.clone(), events.clone(), Arc::clone(&metadata)),
+            scanner: library::scan::Scanner::new(
+                db.clone(),
+                events.clone(),
+                Arc::clone(&metadata),
+                Arc::clone(&shares),
+            ),
             monitor: Arc::default(),
             analysis: Arc::default(),
             remote: Arc::default(),
@@ -113,6 +126,7 @@ impl AppState {
             events,
             throttle: auth::LoginThrottle::default(),
             dns: Arc::new(public_name::SystemDns),
+            shares,
             data_dir: data_dir.to_path_buf(),
         })
     }

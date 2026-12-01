@@ -804,12 +804,38 @@ async fn image_file(
                 let target = cache.join(format!("embedded-{version}.img"));
                 let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
                 let (track, out) = (std::path::PathBuf::from(track), target.clone());
+                let fs = crate::share::Blocking::new(&state.shares);
                 let ok = exists
-                    || tokio::task::spawn_blocking(move || images::extract_embedded(&track, &out))
-                        .await
-                        .map_err(anyhow::Error::from)?
-                        .unwrap_or(false);
+                    || tokio::task::spawn_blocking(move || {
+                        images::extract_embedded(&fs, &track, &out)
+                    })
+                    .await
+                    .map_err(anyhow::Error::from)?
+                    .unwrap_or(false);
                 ok.then_some(target)
+            }
+            // Artwork next to media on a share: a copy in the cache, read once per version.
+            None if crate::share::is_share(&local) => {
+                let ext = std::path::Path::new(&local)
+                    .extension()
+                    .map_or_else(|| "img".into(), |e| e.to_string_lossy().to_lowercase());
+                let copy = cache.join(format!("local-{kind}-{version}.{ext}"));
+                if !tokio::fs::try_exists(&copy).await.unwrap_or(false) {
+                    match state.shares.read(&local, 32 << 20).await {
+                        Ok(bytes) => {
+                            tokio::fs::create_dir_all(&cache)
+                                .await
+                                .map_err(anyhow::Error::from)?;
+                            tokio::fs::write(&copy, bytes)
+                                .await
+                                .map_err(anyhow::Error::from)?;
+                        }
+                        Err(e) => {
+                            tracing::debug!(path = local, error = %e, "share artwork unavailable")
+                        }
+                    }
+                }
+                Some(copy)
             }
             None => Some(std::path::PathBuf::from(local)),
         };
@@ -870,7 +896,7 @@ async fn episode_frame(
             &state.transcoder.ffmpeg,
             &images::item_dir(images_dir, id),
             &name,
-            std::path::Path::new(&path),
+            std::path::Path::new(&state.shares.input(&path)),
             duration,
         )
         .await

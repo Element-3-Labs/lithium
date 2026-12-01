@@ -69,9 +69,13 @@ pub async fn stream(
 ) -> Result<Response, ApiError> {
     let file = visible_file(&state, &current, id).await?;
     state.analysis.playing();
-    if !tokio::fs::try_exists(&file.path).await.unwrap_or(false) {
+    let path = file.path.to_string_lossy();
+    if !state.shares.exists(&path).await {
         state.scanner.request(file.library_id);
         return Err(ApiError::NotFound);
+    }
+    if crate::share::is_share(&path) {
+        return Ok(crate::share::loopback::respond(&state.shares, &path, request.headers()).await);
     }
     match ServeFile::new(&file.path).oneshot(request).await {
         Ok(response) => Ok(response.into_response()),
@@ -115,22 +119,25 @@ pub(crate) async fn media_info(
     {
         return Ok(cached);
     }
-    let info = media::probe(&state.ffprobe, &file.path)
-        .await
-        .map_err(|e| match e {
-            ProbeError::NotInstalled(_) => {
-                tracing::warn!(error = %e, "media info unavailable");
-                ApiError::Rejected(
-                    StatusCode::SERVICE_UNAVAILABLE,
-                    "ffprobe is not available on the server".into(),
-                )
-            }
-            ProbeError::NotMedia(reason) => ApiError::Rejected(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!("not a readable media file: {reason}"),
-            ),
-            ProbeError::Other(e) => ApiError::Internal(e),
-        })?;
+    let info = media::probe(
+        &state.ffprobe,
+        std::path::Path::new(&state.shares.input(&file.path.to_string_lossy())),
+    )
+    .await
+    .map_err(|e| match e {
+        ProbeError::NotInstalled(_) => {
+            tracing::warn!(error = %e, "media info unavailable");
+            ApiError::Rejected(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "ffprobe is not available on the server".into(),
+            )
+        }
+        ProbeError::NotMedia(reason) => ApiError::Rejected(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("not a readable media file: {reason}"),
+        ),
+        ProbeError::Other(e) => ApiError::Internal(e),
+    })?;
     sqlx::query("UPDATE media_files SET probe = ? WHERE id = ?")
         .bind(serde_json::to_string(&info).map_err(anyhow::Error::from)?)
         .bind(id)

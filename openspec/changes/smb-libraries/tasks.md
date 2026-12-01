@@ -1,64 +1,55 @@
 # Tasks
 
-Assumes credentials stored per folder (design, open question 1). Phase 2 (writing to shares) is groups 9–10, after phase 1 ships.
+Credentials live in a shares list reused by libraries, and writes come with this change (decided with the user).
 
 ## 1. Share addresses and secrets
 
-- [ ] 1.1 Add `smb2 = "=0.43.2"` (tokio feature) and `chacha20poly1305` (exact version) to the server. Verify: `cargo build`, and clippy stays clean.
-- [ ] 1.2 `ShareAddr::parse`/`Display` for `smb://host[:port]/share[/path]`: normalises separators and the trailing slash, defaults to port 445, refuses empty host or share. Verify: unit tests for IPv4, a name, a port, a path, the trailing slash, spaces and percent-encoding, and bad input.
-- [ ] 1.3 Secrets: `<data dir>/secrets.key` (32 random bytes, 0600, created on first use), `seal`/`open` with ChaCha20-Poly1305 and a random nonce, and a token HMAC key derived from it. Verify: unit tests for a round-trip, a tampered value refused, a missing key giving "needs password again", and the file mode.
-- [ ] 1.4 Migration: `library_folders.username`, `domain`, `secret`, `allow_guest` (nullable). Verify: migration test on an existing database, with local folders unchanged.
+- [x] 1.1 Add `smb2 = "=0.43.2"` (tokio) and `chacha20poly1305 = "=0.11.0"`. Verify: `cargo build`, clippy clean.
+- [x] 1.2 `share::Addr::parse`/`Display` for `smb://host[:port]/share[/path]`: separators and trailing slash normalised, port 445 by default, empty host or share refused, `.`/`..` segments refused, `%` and spaces kept as written. Verify: unit test (IPv4, IPv6, name, port, path, trailing slash, spaces, `%`, bad input).
+- [x] 1.3 Secrets: `<data dir>/secrets.key` (32 random bytes, 0600, created on first use), `seal`/`open` (ChaCha20-Poly1305, random nonce), HMAC-SHA256 tokens from a derived key. Verify: unit tests (round-trip, tampered value refused, key gone refused, file mode, RFC 4231 vector).
+- [x] 1.4 Migration `0038_network_shares.sql`: the `network_shares` table, unique by address. Verify: the migration tests.
 
-## 2. Connection pool and sources
+## 2. Connections and file access
 
-- [ ] 2.1 `smb::Pool`: one client and tree per (host, port, share, username, domain); 10 s connect and 30 s response timeouts; reconnect once on a dropped connection; 16-reader semaphore; idle close after 10 minutes. Verify: integration test (task 8.1), where a paused server gives an error within the deadline and a resumed one reconnects.
-- [ ] 2.2 `Source::from_path`: local or share, with `stat`, `list_dir`, `read_range`, `read_small(limit)`, `open_reader`. Verify: unit tests for local paths; integration tests for shares.
-- [ ] 2.3 Turn the `faster-scans` folder probe into `Source::stat` (still bounded, one call in flight per folder). Verify: the existing offline-folder tests pass, plus a share variant.
+- [x] 2.1 `share::Shares`: one session per share (10 s connect, 30 s response, auto-reconnect, one retry on a dropped connection), 16 readers per share, idle sessions closed after 10 minutes. Verify: Samba test with the server paused mid-scan.
+- [x] 2.2 One set of file operations for local and share paths (`stat`, `list`, `read`, `reader`, `write`, `copy_in`, `rename`, `remove`, `remove_dir`, `create_dir_all`, `watch`, `input`), plus `share::Blocking` (with `Read + Seek`) for blocking threads. Verify: unit test for local writes; Samba tests for shares.
+- [x] 2.3 The scanner's folder probe reaches shares through the connection, bounded by the test deadline. Verify: the offline-folder Samba test, and the existing local offline tests.
 
-## 3. Libraries API
+## 3. Shares and libraries API
 
-- [ ] 3.1 Library folders accept `{ path }` or `{ path: "smb://…", username, password?, domain?, allow_guest? }`; check reachability on create and update (`400` with the reason); a missing `password` keeps the stored one. Verify: integration tests for create, a wrong password (`400`), and renaming without the password.
-- [ ] 3.2 Responses show `username`, `domain`, `allow_guest` and `password_set`, and never the password. Verify: a test that greps the JSON for the password.
-- [ ] 3.3 `POST /api/v1/libraries/test-folder` (admins, 10 s, never stores anything) answers `ok` with the root's entry count, or a reason. Verify: tests for each reason against the Samba container (unknown host, refused, bad sign-in, missing share or path, timeout through a paused container).
-- [ ] 3.4 The folder picker browses shares: a server's shares, and a folder's subfolders down to the share root. Verify: integration test.
-- [ ] 3.5 Moving a folder to a share: editing a folder's path to a reachable share rewrites `media_files` and the other stored paths by prefix in one transaction, then scans. Verify: test where items and watch history keep their ids after the move.
-- [ ] 3.6 `pnpm generate` and api-client types. Verify: web typecheck.
+- [x] 3.1 `/api/v1/network-shares` list, add, change, remove: sign-in checked before saving (`400` with the reason), `409` for a duplicate or a share in use, a changed sign-in reconnects its libraries, a new address moves their folders. Verify: Samba test (wrong password refused, nothing stored).
+- [x] 3.2 Responses show `password_set`, never the password; the stored value is encrypted. Verify: Samba test greps the list and the database for the password.
+- [x] 3.3 `POST /api/v1/network-shares/test`: a share, a folder, or a server's shares, within 10 s, with a reason on failure; stores nothing. Verify: Samba test (share, server's shares, missing folder).
+- [x] 3.4 `GET /api/v1/network-shares/{id}/folders`: subfolders and parent, no climbing out. Verify: Samba test (root, `../etc` refused).
+- [x] 3.5 Library folders may be on a listed share (checked within 10 s); replacing one folder with another moves the stored paths by prefix (files, track keys, local artwork and NFO, written and imported files), keeping item ids. Verify: Samba test moving a mounted folder onto its share.
+- [x] 3.6 `pnpm generate` and api-client types. Verify: web typecheck.
 
 ## 4. Scanning shares
 
-- [ ] 4.1 A share version of `walk()` returning the same entries, side files and folder dates; listings run one at a time per share. Verify: a quick or deep scan of the 5,000-file Samba fixture gives the same items as the same tree scanned locally.
-- [ ] 4.2 Watch share folders with SMB notifications, through the debounce into a targeted scan; on error, poll and retry the watch with backoff. Verify: a file written through a second SMB client appears within about 10 s; the watch's failure leaves polling in place.
-- [ ] 4.3 Side files (posters, NFO, subtitles) and the OpenSubtitles hash through `Source`. Verify: tests with a share fixture holding `poster.jpg`, `movie.nfo` and `.srt`, plus a hash equal to the local file's.
+- [x] 4.1 The walk reads through `share::Blocking`, the same for shares and local folders (quick scans, folder dates, side files); an unreadable entry keeps its item. Verify: Samba scan test (hidden folders skipped, poster found, a file added on the NAS found by a quick scan) and the existing scan tests.
+- [x] 4.2 SMB change notifications per share folder, debounced into a quick scan; on error, polling and retries with backoff. Verify: Samba test where another client's file arrives within 15 s.
+- [x] 4.3 Music tags, NFO files, embedded covers, external subtitles and the OpenSubtitles hash read through the shares. Verify: existing unit tests (with the shared adapter) and the Samba tests.
 
 ## 5. Playback and media tools
 
-- [ ] 5.1 Direct streaming of share files in `api/stream.rs`: ranges, `416`, `HEAD`, `ETag`. Verify: the existing streaming tests run against a share-backed file.
-- [ ] 5.2 Loopback listener `127.0.0.1:<random>` with `GET /smb/{file_id}?t=` (HMAC token bound to the file, 24 h). Verify: tests where a wrong or expired token or another file id is refused, and a range works.
-- [ ] 5.3 ffmpeg and ffprobe inputs for share files use the loopback URL with `-seekable 1 -reconnect 1 -reconnect_on_network_error 1`, in `playback/command.rs`, `analysis.rs`, `metadata/images.rs` and the media-info probe. Verify: integration test that transcodes and seeks a share-backed file, and makes a thumbnail; no credentials appear in logs (a log capture assertion).
+- [x] 5.1 Direct streaming and direct-play sessions serve ranges from shares. Verify: Samba test (`206`, exact bytes).
+- [x] 5.2 Loopback listener `127.0.0.1:<random>` with `GET /smb?e=&t=&p=` (HMAC token bound to the path, 24 h). Verify: Samba test (range works, forged token and another path refused, no credentials in the address).
+- [x] 5.3 ffmpeg and ffprobe read share files through it: media info, transcoding, subtitle extraction, preview thumbnails, analysis, episode frames. Verify: Samba test (media info and an HLS conversion from the share).
 
-## 6. Read-only phase 1
+## 6. Writes to shares
 
-- [ ] 6.1 Organizing refuses share folders with `409` and a message. Verify: API test, and nothing written to the share (the fixture's checksum is unchanged).
-- [ ] 6.2 Imports skip libraries without a local folder and say why on the download. Verify: an `acquire` test.
-- [ ] 6.3 Artwork and NFO writes for share folders go to Lithium's storage only. Verify: test where the share fixture is unchanged after the artwork pass.
+- [x] 6.1 Imports copy finished downloads onto shares under a temporary name, check the size, then rename; older versions removed only when unchanged. Verify: Samba test (copy, source kept; server paused mid-copy leaves nothing under the final name).
+- [x] 6.2 Organize moves and renames on shares, and undoes. Verify: Samba test (preview changes nothing, apply, undo back to the start).
+- [x] 6.3 Artwork and NFO files written next to the media through a temporary name, only over Lithium's own unchanged files. Verify: Samba test (written, replaced, owner's file left alone).
 
 ## 7. Web
 
-- [ ] 7.1 `LibraryFields`: each folder row has a "Local folder / Network share" choice (`Choice`), and Network share has address, username and password fields ("saved" when `password_set`) plus **Test connection** showing the reason; the domain and guest access sit behind Advanced; D-pad usable. Verify: e2e against 18802 and the Samba container (Chrome).
-- [ ] 7.2 `FolderPicker` in share mode lists shares, then folders. Verify: e2e.
-- [ ] 7.3 "Lithium only reads network shares for now" in the dialog, and organize turned off with the reason for share libraries; `LibraryStatus` shows share errors in plain words. Verify: e2e and screenshots.
+- [x] 7.1 "Network shares" settings page: list, add, edit, remove (disabled while used), Test connection with the reason, "Use <share>" when only the server was given; name and domain under Advanced. Verify: e2e (Chrome) and a screenshot.
+- [x] 7.2 Folder picker (library dialog) browses this server's folders or a share; share folders labelled "· on <share> (network share)"; a hint links to Network shares. Verify: e2e (Chrome).
+- [x] 7.3 Unit tests for the test-result wording and share folder detection. Verify: vitest.
 
-## 8. Tests and CI
+## 8. Tests, CI and docs
 
-- [ ] 8.1 A Samba fixture for integration tests (`tests/it/smb.rs`): it starts `servercontainers/samba:smbd-only-a3.24.1-s4.23.8-r0` through Docker on a free port, with signing required, a user and a 5,000-file tree plus a media sample. Tests are skipped, with a printed note, when Docker isn't there or `LITHIUM_SMB_TESTS` is unset. Verify: `cargo nextest run -E 'test(/^smb::/)'` passes locally.
-- [ ] 8.2 A CI job running the SMB tests with Docker. Verify: the workflow is green on a branch.
-- [ ] 8.3 Docs: setting up a share library, what's stored and where (`secrets.key`), read-only for now. Verify: review.
-
-## 9. Phase 2: imports into share libraries
-
-- [ ] 9.1 Copy a finished download into a share folder with `write_file_pipelined` / `rename` (temporary name, then rename), checking the size afterwards; then a targeted scan. Verify: integration test, including a server paused mid-copy, which leaves no partial file under the final name.
-
-## 10. Phase 2: organize and artwork on shares
-
-- [ ] 10.1 Organize moves and renames within a share (SMB rename), with undo. Verify: integration tests that mirror the local organize tests.
-- [ ] 10.2 Artwork and NFO written next to media on shares, when the library asks for it. Verify: integration test.
+- [x] 8.1 Samba fixture (`tests/it/smb.rs`, pinned image, this user's uid), skipped with a note without `LITHIUM_SMB_TESTS` or Docker. Verify: `LITHIUM_SMB_TESTS=1 cargo nextest run -E 'test(/^smb::/)'` passes locally.
+- [x] 8.2 CI pulls the Samba image and runs the suite with `LITHIUM_SMB_TESTS=1`. Verify: the workflow on a branch (not run yet).
+- [x] 8.3 Docs: `docs/architecture/network-shares.md` (setup, what's stored and where, writes, limits).

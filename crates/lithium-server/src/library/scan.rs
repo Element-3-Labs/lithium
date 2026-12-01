@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -20,6 +20,7 @@ use super::{ItemKind, LibraryKind};
 use crate::auth::NOW;
 use crate::events::EventBus;
 use crate::metadata::Agent;
+use crate::share::{self, Shares};
 
 /// Quiet time after the last file change before a library is rescanned.
 const DEBOUNCE: Duration = Duration::from_secs(5);
@@ -138,12 +139,20 @@ pub struct Scanner {
     /// One listing at a time per mounted volume.
     mounts: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
     watchers: Mutex<Vec<notify::RecommendedWatcher>>,
+    /// Change notifications on share folders (SMB CHANGE_NOTIFY), one task per folder.
+    share_watches: Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    shares: Arc<Shares>,
     changes_tx: mpsc::UnboundedSender<i64>,
     changes_rx: Mutex<Option<mpsc::UnboundedReceiver<i64>>>,
 }
 
 impl Scanner {
-    pub fn new(db: SqlitePool, events: EventBus, metadata: Arc<Agent>) -> Arc<Self> {
+    pub fn new(
+        db: SqlitePool,
+        events: EventBus,
+        metadata: Arc<Agent>,
+        shares: Arc<Shares>,
+    ) -> Arc<Self> {
         let (changes_tx, changes_rx) = mpsc::unbounded_channel();
         Arc::new(Self {
             db,
@@ -155,6 +164,8 @@ impl Scanner {
             network: Mutex::default(),
             mounts: Mutex::default(),
             watchers: Mutex::default(),
+            share_watches: Mutex::default(),
+            shares,
             changes_tx,
             changes_rx: Mutex::new(Some(changes_rx)),
         })
@@ -316,6 +327,24 @@ impl Scanner {
         if waiting {
             return None;
         }
+        if share::is_share(root) {
+            // Shares are reached through the server's own connection, bounded by its deadlines.
+            let answered = tokio::time::timeout(share::TEST_TIMEOUT, self.shares.stat(root)).await;
+            let reached = match answered {
+                Ok(Ok(meta)) if meta.is_dir => Some((share_device(root), true)),
+                Ok(Ok(_)) => None,
+                Ok(Err(e)) => {
+                    warn!(
+                        folder = root,
+                        reason = share::reason(&e),
+                        "share folder unavailable"
+                    );
+                    None
+                }
+                Err(_) => None,
+            };
+            return self.record_reach(root, reached);
+        }
         let path = PathBuf::from(root);
         let reached = self
             .blocking(
@@ -329,6 +358,11 @@ impl Scanner {
             )
             .await
             .and_then(Result::ok);
+        self.record_reach(root, reached)
+    }
+
+    /// Records whether `root` answered: offline folders wait longer before each new try.
+    fn record_reach(&self, root: &str, reached: Option<(u64, bool)>) -> Option<(u64, bool)> {
         let mut offline = self.offline.lock().expect("offline lock");
         match reached {
             Some((_, network)) => {
@@ -393,7 +427,18 @@ impl Scanner {
                 .fetch_all(&self.db)
                 .await?;
         let mut watchers = Vec::with_capacity(folders.len());
+        let mut share_watches = self.share_watches.lock().expect("share watches lock");
+        share_watches.drain(..).for_each(|task| task.abort());
         for (library_id, path) in folders {
+            if share::is_share(&path) {
+                share_watches.push(tokio::spawn(watch_share(
+                    Arc::clone(&self.shares),
+                    path,
+                    library_id,
+                    self.changes_tx.clone(),
+                )));
+                continue;
+            }
             let tx = self.changes_tx.clone();
             let handler = move |event: notify::Result<notify::Event>| {
                 if event.is_ok_and(|e| !matches!(e.kind, EventKind::Access(_))) {
@@ -411,6 +456,7 @@ impl Scanner {
                 }
             }
         }
+        drop(share_watches);
         *self.watchers.lock().expect("watchers lock") = watchers;
         Ok(())
     }
@@ -518,9 +564,10 @@ impl Scanner {
             let walk_root = PathBuf::from(&root);
             let mount = self.mount(device);
             let _one_at_a_time = mount.lock().await;
+            let fs = share::Blocking::new(&self.shares);
             let walked = self
                 .blocking(&root, WALK_TIMEOUT, move || {
-                    walk(&walk_root, kind, &known, only.as_ref())
+                    walk(&fs, &walk_root, kind, &known, only.as_ref())
                 })
                 .await;
             match walked {
@@ -629,7 +676,7 @@ impl Scanner {
         };
         progress(processed);
         for batch in work.chunks(BATCH) {
-            let nodes = chains(kind, batch).await?;
+            let nodes = chains(share::Blocking::new(&self.shares), kind, batch).await?;
             let mut tx = crate::db::begin_write(&self.db).await?;
             for ((replaces, file), chain) in batch.iter().zip(nodes) {
                 if let Some(id) = replaces {
@@ -870,7 +917,7 @@ impl Scanner {
             let nfo_changed = match &new_nfo {
                 Some(path) => {
                     (new_nfo != nfo || new_mtime != mtime)
-                        && !crate::metadata::storage::is_ours(&self.db, path).await
+                        && !crate::metadata::storage::is_ours(&self.db, &self.shares, path).await
                 }
                 None => false,
             };
@@ -932,14 +979,16 @@ struct Walked {
 
 /// Lists `root`, skipping hidden entries. A folder from `known` whose date didn't change isn't
 /// listed: its subfolders and files are as recorded. With `only`, known folders outside it aren't
-/// even checked (targeted scans). Errors when `root` itself can't be read.
+/// even checked (targeted scans). Errors when `root` itself can't be read. Works the same on a
+/// local folder and on a share (through `fs`).
 fn walk(
+    fs: &share::Blocking,
     root: &Path,
     kind: LibraryKind,
     known: &HashMap<PathBuf, Dir>,
     only: Option<&HashSet<PathBuf>>,
 ) -> std::io::Result<Walked> {
-    std::fs::read_dir(root)?;
+    fs.list(root)?;
     let mut children: HashMap<&Path, Vec<&Path>> = HashMap::new();
     for dir in known.keys() {
         if let Some(parent) = dir.parent() {
@@ -955,10 +1004,10 @@ fn walk(
             Some(info) if trusted => info.mtime,
             _ => {
                 out.checked += 1;
-                match std::fs::metadata(&dir) {
+                match fs.stat(&dir) {
                     // A folder reached twice (a symlink loop) is listed once.
-                    Ok(meta) if !visited.insert(identity(&meta, &dir)) => continue,
-                    Ok(meta) => nanos(&meta),
+                    Ok(_) if !visited.insert(identity(&dir)) => continue,
+                    Ok(meta) => meta.mtime_ns,
                     Err(_) => {
                         out.unreadable.push(dir);
                         continue;
@@ -978,35 +1027,27 @@ fn walk(
             out.unchanged.insert(dir);
             continue;
         }
-        let Ok(entries) = std::fs::read_dir(&dir) else {
+        let Ok(entries) = fs.list(&dir) else {
             out.unreadable.push(dir);
             continue;
         };
         let mut sidecars = Vec::new();
-        for entry in entries.flatten() {
-            if entry.file_name().to_string_lossy().starts_with('.') {
-                continue;
-            }
-            let path = entry.path();
-            let Ok(file_type) = entry.file_type() else {
-                continue;
-            };
-            if file_type.is_dir() {
-                stack.push(path);
+        for (name, meta) in entries {
+            if name.starts_with('.') {
                 continue;
             }
             out.checked += 1;
-            // Links are followed, to folders too.
-            let Ok(meta) = std::fs::metadata(&path) else {
+            let path = dir.join(&name);
+            let Ok(meta) = meta else {
                 out.unreadable.push(path);
                 continue;
             };
-            if meta.is_dir() {
+            if meta.is_dir {
                 stack.push(path);
-            } else if meta.is_file() {
-                let modified = nanos(&meta) / 1_000_000_000;
-                if parse::is_media(kind, &path, meta.len()) {
-                    out.files.push((path, meta.len() as i64, modified));
+            } else {
+                let modified = meta.mtime_ns / 1_000_000_000;
+                if parse::is_media(kind, &path, meta.size) {
+                    out.files.push((path, meta.size as i64, modified));
                 } else if local::is_sidecar(&path) {
                     sidecars.push((path, modified));
                 }
@@ -1017,25 +1058,70 @@ fn walk(
     Ok(out)
 }
 
-/// Modification time in nanoseconds since the epoch (0 when unknown).
-fn nanos(meta: &std::fs::Metadata) -> i64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_nanos() as i64)
+/// What makes a folder the same folder when reached through a link: its volume and inode on a
+/// local disk, its path on a share (SMB links aren't followed into loops).
+fn identity(dir: &Path) -> String {
+    if share::is_share(&dir.to_string_lossy()) {
+        return dir.to_string_lossy().into_owned();
+    }
+    #[cfg(unix)]
+    if let Ok(meta) = std::fs::metadata(dir) {
+        use std::os::unix::fs::MetadataExt;
+        return format!("{}:{}", meta.dev(), meta.ino());
+    }
+    // shortcut: no inode in stable std off Unix; a link loop there is cut by canonical paths.
+    std::fs::canonicalize(dir).map_or_else(
+        |_| dir.to_string_lossy().into_owned(),
+        |p| p.to_string_lossy().into_owned(),
+    )
 }
 
-/// What makes a folder the same folder when reached through a link.
-#[cfg(unix)]
-fn identity(meta: &std::fs::Metadata, _: &Path) -> (u64, u64) {
-    use std::os::unix::fs::MetadataExt;
-    (meta.dev(), meta.ino())
+/// A volume number for a share folder, so listings of one share run one at a time.
+fn share_device(root: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    share::Addr::parse(root)
+        .map(|a| a.root().to_lowercase())
+        .hash(&mut hasher);
+    hasher.finish() | 1 << 63
 }
 
-#[cfg(not(unix))]
-fn identity(_: &std::fs::Metadata, path: &Path) -> PathBuf {
-    // shortcut: no inode in stable std; a link loop is cut by canonical paths instead.
-    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+/// Follows SMB change notifications on a share folder: each batch asks for a quick scan of the
+/// library (debounced). When the share refuses them or stops, the 5-minute polling covers it,
+/// and the watch is tried again with growing waits.
+async fn watch_share(
+    shares: Arc<Shares>,
+    root: String,
+    library_id: i64,
+    changes: mpsc::UnboundedSender<i64>,
+) {
+    let mut wait = Duration::from_secs(30);
+    loop {
+        match shares.watch(&root).await {
+            Ok(mut watcher) => {
+                wait = Duration::from_secs(30);
+                loop {
+                    match watcher.next_events().await {
+                        Ok(events) if events.is_empty() => {}
+                        Ok(_) => {
+                            if changes.send(library_id).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e) => {
+                            debug!(folder = root, error = %e, "share change notifications stopped");
+                            break;
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                debug!(folder = root, error = %e, "share change notifications unavailable; polling")
+            }
+        }
+        tokio::time::sleep(wait).await;
+        wait = (wait * 2).min(Duration::from_secs(30 * 60));
+    }
 }
 
 /// The volume a path is on.
@@ -1149,6 +1235,7 @@ async fn store_dirs(
 
 /// Item chains for a batch of files (`None` when a file cannot be parsed).
 async fn chains(
+    fs: share::Blocking,
     kind: LibraryKind,
     batch: &[(Option<i64>, Found)],
 ) -> Result<Vec<Option<Vec<Node>>>> {
@@ -1160,7 +1247,7 @@ async fn chains(
         return tokio::task::spawn_blocking(move || {
             files
                 .iter()
-                .map(|(path, rel)| Some(music_chain(rel, read_tags(path), path)))
+                .map(|(path, rel)| Some(music_chain(rel, read_tags(&fs, path), path)))
                 .collect()
         })
         .await
@@ -1265,9 +1352,15 @@ fn music_chain(rel: &Path, tags: Tags, path: &Path) -> Vec<Node> {
     ]
 }
 
-fn read_tags(path: &Path) -> Tags {
+fn read_tags(fs: &share::Blocking, path: &Path) -> Tags {
     use lofty::prelude::{Accessor, ItemKey, TaggedFileExt};
-    let Ok(file) = lofty::read_from_path(path) else {
+    let Ok(file) = fs.open(path).and_then(|reader| {
+        lofty::probe::Probe::new(std::io::BufReader::new(reader))
+            .guess_file_type()
+            .map_err(std::io::Error::other)?
+            .read()
+            .map_err(std::io::Error::other)
+    }) else {
         return Tags::default();
     };
     let Some(tag) = file.primary_tag().or_else(|| file.first_tag()) else {

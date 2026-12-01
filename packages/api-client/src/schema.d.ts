@@ -1257,6 +1257,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/network-shares": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All network shares. */
+        get: operations["list_network_shares"];
+        put?: never;
+        /** Adds a share once the server could sign in to it. */
+        post: operations["create_network_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network-shares/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tries a share (or a folder in it) with the given sign-in, or a stored share's; stores nothing.
+         *     An address with no share lists the server's shares.
+         */
+        post: operations["test_network_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/network-shares/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a share no library uses. */
+        delete: operations["delete_network_share"];
+        options?: never;
+        head?: never;
+        /**
+         * Changes a share. New sign-in details are checked first, and every library on the share
+         *     reconnects with them; a new address moves its library folders along.
+         */
+        patch: operations["update_network_share"];
+        trace?: never;
+    };
+    "/api/v1/network-shares/{id}/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The subfolders of a folder in a stored share, for picking a library folder. */
+        get: operations["network_share_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -3032,6 +3108,19 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        /** @description A network share; its password is never returned. */
+        NetworkShare: {
+            domain: string;
+            /** @description Library folders on this share. */
+            folders: string[];
+            /** Format: int64 */
+            id: number;
+            name: string;
+            password_set: boolean;
+            /** @description `smb://host[:port]/share` */
+            url: string;
+            username: string;
+        };
         NewDevice: {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
@@ -3493,6 +3582,49 @@ export interface components {
         SetupStatus: {
             /** @description True until the owner account exists. */
             needs_setup: boolean;
+        };
+        ShareFolder: {
+            name: string;
+            /** @description `smb://host/share/path` */
+            path: string;
+        };
+        ShareFolders: {
+            folders: components["schemas"]["ShareFolder"][];
+            /** @description None at the share's root. */
+            parent?: string | null;
+            /** @description `smb://host/share/path` */
+            path: string;
+        };
+        ShareInput: {
+            domain?: string | null;
+            /** @description Defaults to `host/share`. */
+            name?: string | null;
+            /** @description Write-only; leaving it out keeps the stored one, an empty string removes it. */
+            password?: string | null;
+            /** @description `smb://host[:port]/share` */
+            url?: string | null;
+            username?: string | null;
+        };
+        ShareTest: {
+            /** @description Entries at the folder's root. */
+            entries?: number | null;
+            ok: boolean;
+            /** @description Why it couldn't be reached, in plain words. */
+            reason?: string | null;
+            /** @description The server's shares, when the address named none. */
+            shares: string[];
+        };
+        ShareTestInput: {
+            domain?: string | null;
+            /**
+             * Format: int64
+             * @description A stored share whose password is used when `password` is left out.
+             */
+            id?: number | null;
+            password?: string | null;
+            /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
+            url: string;
+            username?: string | null;
         };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
@@ -7346,6 +7478,272 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_network_shares: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkShare"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkShare"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description That share is already in the list */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareTestInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareTest"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Libraries still use it */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShareInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkShare"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    network_share_folders: {
+        parameters: {
+            query?: {
+                /** @description A folder inside the share (`Movies/2024`), or its full address; the root when left out. */
+                path?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Share id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareFolders"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

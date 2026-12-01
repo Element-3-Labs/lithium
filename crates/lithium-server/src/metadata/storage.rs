@@ -93,7 +93,7 @@ impl Agent {
             .filter(|p| !p.starts_with("embedded:"))
             .map(PathBuf::from);
         let ours = match &local_path {
-            Some(path) => artwork::is_ours_unchanged(&self.db, path).await?,
+            Some(path) => artwork::is_ours_unchanged(&self.db, &self.shares, path).await?,
             None => false,
         };
         if local.is_some() && !ours {
@@ -115,7 +115,11 @@ impl Agent {
             Source::Existing => {
                 let existing = cache_file.clone().or(local_path.clone().filter(|_| ours));
                 match existing {
-                    Some(path) => tokio::fs::read(path).await.ok(),
+                    Some(path) => self
+                        .shares
+                        .read(&path.to_string_lossy(), 64 << 20)
+                        .await
+                        .ok(),
                     None => None,
                 }
             }
@@ -152,7 +156,7 @@ impl Agent {
             && let Some(path) = &local_path
             && target.as_deref() != Some(path.as_path())
         {
-            artwork::remove_ours(&self.db, path).await?;
+            artwork::remove_ours(&self.db, &self.shares, path).await?;
         }
         images::clear(&self.images_dir, item_id, kind).await?;
         let Some(bytes) = bytes else {
@@ -168,6 +172,7 @@ impl Agent {
                 // `false`: the owner has a file there, which then counts as theirs.
                 artwork::write_ours(
                     &self.db,
+                    &self.shares,
                     &target,
                     settings.library_id,
                     item_id,
@@ -265,8 +270,8 @@ impl Agent {
 
 /// Whether a path is an NFO or image Lithium wrote and nobody changed (then it isn't the
 /// owner's information, and is not read as such).
-pub async fn is_ours(db: &sqlx::SqlitePool, path: &str) -> bool {
-    artwork::is_ours_unchanged(db, Path::new(path))
+pub async fn is_ours(db: &sqlx::SqlitePool, files: &crate::share::Shares, path: &str) -> bool {
+    artwork::is_ours_unchanged(db, files, Path::new(path))
         .await
         .unwrap_or(false)
 }
@@ -348,7 +353,7 @@ impl Agent {
                 .fetch_one(&self.db)
                 .await?;
             let ours = match &local {
-                Some(path) => is_ours(&self.db, path).await,
+                Some(path) => is_ours(&self.db, &self.shares, path).await,
                 None => false,
             };
             if local.is_some() && !ours {
@@ -394,7 +399,7 @@ impl Agent {
             return Ok(());
         }
         let ours = match &local {
-            Some(path) => is_ours(&self.db, path).await,
+            Some(path) => is_ours(&self.db, &self.shares, path).await,
             None => false,
         };
         if local.is_some() && !ours {
@@ -402,7 +407,7 @@ impl Agent {
         }
         if !settings.write_nfo {
             if let Some(path) = local.filter(|_| ours) {
-                artwork::remove_ours(&self.db, Path::new(&path)).await?;
+                artwork::remove_ours(&self.db, &self.shares, Path::new(&path)).await?;
                 self.set_local_nfo(item_id, None).await?;
                 // A match an admin fixed stays saved: the full NFO gives way to the small one.
                 if saved_fix.as_deref() == Some(path.as_str()) {
@@ -417,6 +422,7 @@ impl Agent {
         let xml = self.kodi_nfo(item_id, kind).await?;
         if artwork::write_ours(
             &self.db,
+            &self.shares,
             &target,
             settings.library_id,
             item_id,

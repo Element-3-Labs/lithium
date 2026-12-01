@@ -140,7 +140,8 @@ async fn next_unprobed(state: &AppState) -> Result<Option<(i64, String)>> {
 /// Reads and caches a file's media info (the same cache playback uses), or records why not.
 /// Errors only when ffprobe is missing or the database fails.
 async fn probe(state: &AppState, id: i64, path: &Path) -> Result<()> {
-    let (probe, error) = match crate::media::probe(&state.ffprobe, path).await {
+    let input = std::path::PathBuf::from(state.shares.input(&path.to_string_lossy()));
+    let (probe, error) = match crate::media::probe(&state.ffprobe, &input).await {
         Ok(info) => (Some(serde_json::to_string(&info)?), None),
         Err(e @ crate::media::ProbeError::NotInstalled(_)) => return Err(e.into()),
         Err(crate::media::ProbeError::NotMedia(reason)) => (None, Some(reason)),
@@ -222,7 +223,8 @@ async fn make(state: &AppState, root: &Path, id: i64, path: &Path) -> Result<()>
         .await
         .with_context(|| format!("cannot create {}", tmp.display()))?;
 
-    let made = match sheets(&state.transcoder.ffmpeg, path, &tmp, || busy(state)).await {
+    let input = std::path::PathBuf::from(state.shares.input(&path.to_string_lossy()));
+    let made = match sheets(&state.transcoder.ffmpeg, &input, &tmp, || busy(state)).await {
         Ok(Some(made)) => Ok(made),
         Ok(None) => Err("no video frames".to_owned()),
         Err(Failure::Busy) => {

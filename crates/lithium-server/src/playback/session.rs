@@ -151,6 +151,8 @@ impl Transcoder {
         user_id: i64,
         file_id: i64,
         input: &Path,
+        // What FFmpeg reads: `input`, or a loopback address for a file on a network share.
+        tool_input: &str,
         decision: &Decision,
         start: f64,
     ) -> Result<Arc<Session>, StartError> {
@@ -193,7 +195,7 @@ impl Transcoder {
             let dir = self.root.join(&id);
             tokio::fs::create_dir_all(&dir).await?;
             let encoders = self.encoders().await.clone();
-            let args = command::hls_args(input, start, decision, &encoders, &dir);
+            let args = command::hls_args(Path::new(tool_input), start, decision, &encoders, &dir);
             let mut child = tokio::process::Command::new(&self.ffmpeg)
                 .args(&args)
                 .stdin(Stdio::null())

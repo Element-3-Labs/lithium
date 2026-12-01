@@ -35,34 +35,40 @@ Not measured: a real NAS over Wi-Fi or gigabit (loopback hides latency), Synolog
 ## Goals / Non-Goals
 **Goals:** share folders work with only an address and credentials; every call to a share has a deadline; all reads work (scan, play, transcode, thumbnails, analysis, subtitle hash, side files); secrets are kept private; the UI is simple by default.
 
-**Non-goals (phase 1):** writing to shares (organize, imports into share libraries, artwork or NFO written next to media); Kerberos or domain-joined sign-in; DFS beyond what the crate resolves by itself; NFS or WebDAV.
+**Non-goals:** Kerberos or domain-joined sign-in; DFS beyond what the crate resolves by itself (same server only); NFS or WebDAV; one share used with two accounts.
 
 ## Decisions
-1. **Folder addresses stay in `library_folders.path`.** A share folder's path is its normalised `smb://host[:port]/share/path`. A media file's path is the folder's address plus its relative path, so `media_files.path` keeps meaning "where this file lives", and the existing unique keys and lookups don't change. One helper turns a path string into a `Source::Local(PathBuf)` or a `Source::Share(ShareAddr, rel)`; every consumer asks it instead of calling `std::fs`.
-2. **Credentials live on the folder.** A migration adds `library_folders.username`, `domain`, `secret` and `allow_guest`. Folders that point to the same share with the same username share one connection. Per-folder credentials keep libraries independent: one admin can set up Movies with a read-only account, another sets up Music.
+1. **Folder addresses stay in `library_folders.path`.** A share folder's path is its normalised `smb://host[:port]/share/path`, stored literally (never percent-decoded, so a name with `%` survives). A media file's path is the folder's address plus its relative path, so `media_files.path` keeps meaning "where this file lives", and the existing unique keys and lookups don't change. Path strings keep working with the scanner's lexical `Path` operations (`parent`, `join`, `starts_with`).
+   - Every file operation goes through one `share::Shares` (in `AppState`, the scanner and the metadata agent): `stat`, `list`, `read`, `reader`, `write`, `copy_in`, `rename`, `remove`, `create_dir_all`, `watch`, and `input` for media tools. Each serves local paths with `std`/`tokio` and share paths through SMB, so callers don't branch.
+   - Code already in a blocking thread (the walk, tag reading, NFO parsing, the subtitle hash, embedded covers) uses `share::Blocking`: the same calls, plus a `Read + Seek` over a share file read ahead in 256 KiB pieces.
+2. **Credentials live in a shares list** (the user's choice): a `network_shares` table (migration `0038`) with the address (host, port, share), username, domain and the encrypted password, unique by address. A library folder finds its share by host, port and share name, so the folder keeps a plain path rather than a `share_id`: no change to `library_folders`, and every path resolves on its own. One share has one account (a share wanted with two accounts can be listed under two addresses, IP and name). Changing a share's sign-in drops its connection, so every library on it reconnects with the new details; a new address moves its library folders along (decision 11); a share libraries use can't be removed (`409`).
 3. **Encryption at rest:** ChaCha20-Poly1305 (`chacha20poly1305`, RustCrypto, pure Rust). A random 96-bit nonce is used per value, and `secret` is stored as `base64(nonce || ciphertext)`. The key is 32 random bytes in `<data dir>/secrets.key`, created on first use with mode 0600.
    - Why not the server identity key: that's a signing key with another purpose. Mixing them would tie a password leak to identity rotation, and the reverse.
    - What this protects: the database on its own (backups, a `lithium.db` shared in a bug report). It doesn't protect a copy of the whole data folder; that limit is written in the docs.
-   - **API:** like indexers (`api_key_set`), a folder reports `password_set`. A `password` field in a request replaces the stored one; leaving it out keeps it.
-4. **Connection pool:** a map `(host, port, share, username, domain)` → one `smb2::SmbClient` plus its `Tree`, behind an async mutex for control calls (list, stat, open). Positioned reads go through `FileReader`s, which are `'static` and run concurrently over the one session. A semaphore allows 16 open readers per share.
+   - **API:** like indexers (`api_key_set`), a share reports `password_set`. A `password` field in a request replaces the stored one; leaving it out keeps it; an empty one removes it.
+4. **Connection pool:** a map from share id → one `smb2::SmbClient` plus its `Tree`, behind an async mutex for control calls (list, stat, open). Positioned reads go through `FileReader`s, which are `'static` and run concurrently over the one session. A semaphore allows 16 open readers per share.
    - **Config:** connect timeout 10 s; `response_timeout` 30 s (sized for a NAS waking its disks); auto-reconnect on.
-   - **Idle:** a connection unused for 10 minutes is closed.
+   - **Idle:** a connection unused for 10 minutes, with no file open, is closed (checked every minute).
+   - **Reconnect:** a call that meets a dropped connection or session drops it and runs once more on a fresh one.
    - **Folder probe:** the `faster-scans` probe becomes "stat the folder through its source". For shares it is bounded by these timeouts instead of `spawn_blocking`.
-5. **Walking a share:** `walk()` gets a share version that returns the same `(path, size, mtime)` entries, side files and folder dates, so the diff, quick scans (`scan_dirs`) and imports stay as they are. Listings run one folder at a time per share (the crate pipelines within each request).
-6. **Watching:** each share folder runs a recursive `watch()` task. Its events are mapped to their parent folders and go through the existing debounce into a targeted scan (the path `faster-scans` added for imports). An error ends the watch; the folder falls back to the 5-minute quick scans and the watch is retried with backoff. Notifications don't cover changes made on the NAS itself, so polling stays for every share.
+5. **Walking a share:** the one `walk()` reads through `share::Blocking`, so a share returns the same `(path, size, mtime)` entries, side files and folder dates, and the diff, quick scans (`scan_dirs`) and imports stay as they are. A folder's entries come with their own result, so an unreadable file still keeps its item. Listings run one share at a time (the share's root hashed into the scanner's per-volume lock).
+6. **Watching:** each share folder runs a recursive `watch()` task. Each batch of events goes through the existing debounce into a quick scan of the library, which lists only the folders whose date changed. An error ends the watch; the folder falls back to the 5-minute quick scans and the watch is retried with backoff. Notifications don't cover changes made on the NAS itself, so polling stays for every share.
 7. **Media tools read through loopback HTTP.**
-   - A second listener on `127.0.0.1:<random port>` serves `GET /smb/{file_id}?t=<token>` with ranges. It isn't on the public listener, so a reverse proxy on the same host can't reach it.
-   - The token is `HMAC-SHA256(key derived from secrets.key, file_id || expiry)`, valid for 24 h.
-   - ffmpeg and ffprobe get `http://127.0.0.1:<port>/smb/<id>?t=…` with `-seekable 1 -reconnect 1 -reconnect_on_network_error 1`; `-ss` before `-i` keeps seeking by range.
+   - A second listener on `127.0.0.1:<random port>` serves `GET /smb?e=<expiry>&t=<token>&p=<share path>` with ranges. It isn't on the public listener, so a reverse proxy on the same host can't reach it.
+   - The token is `HMAC-SHA256(key derived from secrets.key, expiry || path)`, valid for 24 h and bound to that one path, so side files (external subtitles) work the same way without a database lookup.
+   - ffmpeg and ffprobe get that address as their input (`Shares::input`); seeking uses HTTP ranges. shortcut: no extra `-reconnect` flags; a dropped read fails the conversion, which the player reports.
    - Paths and credentials never reach a command line or a log.
    - Direct streaming (`/files/{id}/stream`) reads the share in-process: it opens a `FileReader` and serves ranges in 1 MiB `read_at` pieces.
-8. **Side files and hashing:** reading posters, NFO and subtitle files next to the media goes through `Source::read_small(limit = 16 MiB)`. The OpenSubtitles hash uses two 64 KiB `read_at`s.
-9. **Read-only phase 1:** `library/organize.rs` refuses share folders (`409`). `acquire/import.rs` skips libraries without a local folder and says why on the download. Artwork and NFO writes always go to Lithium's own artwork storage for share folders. The library dialog shows "Lithium only reads network shares for now."
-10. **UI** (`LibraryDialog` / `LibraryFields` / `FolderPicker` / `LibraryStatus`):
-    - each folder row has a "Local folder / Network share" choice;
-    - Network share shows the address, username and password fields (a password field reading "••••• saved" when `password_set`) and **Test connection**, which shows the reason on failure;
-    - **Browse** opens the picker inside the share. The share list and folders come from the server, so a server address alone lists its shares;
-    - Advanced reveals the domain and "Allow guest access"; the port lives in the URL;
+8. **Side files and hashing:** posters and backdrops next to the media are copied once per version into the server's image cache, then resized from there; NFO files (≤ 1 MiB), embedded album covers and the OpenSubtitles hash (two 64 KiB reads) go through `share::Blocking`.
+9. **Writes now, safely** (the user's choice, instead of a read-only phase):
+    - **Imports** of finished downloads into a share library copy the file (`copy_in`) to a hidden temporary name next to its destination, check the copy's size, then rename it into place; the download's own file is never touched, and a failure leaves nothing under the final name. Older versions are removed only when unchanged, as for local folders.
+    - **Organize** moves and renames within a share (SMB rename, refusing an existing target), creates folders as needed, removes folders it emptied, and undoes like local runs. A case-only rename counts as the same file, as SMB servers ignore case.
+    - **Artwork and NFO files** next to the media are written the same way (temporary name, then a replacing rename), only over files Lithium wrote and nobody changed.
+    - shortcut: a copy is checked by size only, not by hash; a hash would read the whole file back over the network.
+10. **UI:**
+    - a **Network shares** settings page: the list (name, address, user, how many library folders use it), add and edit forms (address, username, password reading "Saved (hidden)" when `password_set`; name and domain under Advanced), **Test connection** with the reason on failure, and "Use <share>" buttons when an address named only the server; Remove is disabled while libraries use the share;
+    - the **folder picker** (library dialog only) gets a *Where* choice: "This server's folders" or a share; the download folder picker stays local, as torrents write on this machine;
+    - library folders on a share read "Movies · on media (network share)"; a hint under the picker links to Network shares;
     - dropdowns use `Choice`, D-pad works, and there are no success toasts.
 11. **Moving an existing library onto SMB** (for the user's Claudy, today on `/Volumes/Walter/...`): editing a folder from `/Volumes/Walter/Medias/Movies` to `smb://192.168.1.252/Walter/Medias/Movies` rewrites the stored paths by prefix, in one transaction, when the new folder is reachable. Items, watch history and artwork stay; a scan then confirms. This avoids removing and re-adding every item.
 
@@ -72,12 +78,12 @@ Not measured: a real NAS over Wi-Fi or gigabit (loopback hides latency), Synolog
 - **Notifications:** they miss changes made on the NAS itself. *Mitigation:* the 5-minute quick scans stay.
 - **ffmpeg over HTTP:** it adds one hop; on loopback it's negligible (≥1 GB/s in the spike, against ≥10 MB/s for a high-bitrate 4K remux). Seeking is a few round-trips per seek.
 - **Key next to the database:** encryption only protects the database copied on its own, and the docs say so.
-- **Phase 1 is read-only:** a "share-only" library can't receive downloads until phase 2. The admin is told on the download and in the dialog.
+- **Writes over the network:** a copy can fail midway (NAS asleep, Wi-Fi drop). *Mitigation:* temporary names and a size check before the rename; the source is kept; the integration test pauses the server mid-copy.
 
 ## Migration Plan
-- **Additive migration:** nullable columns on `library_folders`; existing local folders don't change. The key file is created on the first save of a share password.
+- **Additive migration:** a new `network_shares` table; existing local folders don't change. The key file is created on the first save of a share password.
 - **Rollback:** older servers ignore the new columns, but would treat a `smb://` folder as a missing path. It stays offline, and its items are kept.
 
-## Open Questions
-- Should one share connection be defined once per server ("Network shares" settings) and reused by libraries, instead of per folder? Per folder is simpler for a first version; a shared list could come later.
-- Phase 2 order: imports into share libraries first, which the user's downloads need, then organize, then artwork written next to media.
+## Decisions taken with the user
+- Credentials live in a shares list in the server settings, reused by libraries (not per folder).
+- Writes come with this change: imports, then organize, then artwork and NFO files next to the media.

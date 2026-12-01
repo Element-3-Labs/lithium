@@ -23,6 +23,7 @@ const SECTIONS = [
   { path: '/settings/quality', label: 'Quality' },
   { path: '/settings/downloads', label: 'Download settings' },
   { path: '/settings/subtitles', label: 'Subtitles' },
+  { path: '/settings/shares', label: 'Network shares' },
 ]
 
 /** Frame of one administered server (`/server/<key>/…`): its name, then its sections. */

@@ -11,7 +11,7 @@ use regex::Regex;
 use super::details::{Credit, CreditRole, Details, MAX_ACTORS, PersonIds, Score};
 
 /// NFOs larger than this are not media info.
-const MAX_SIZE: u64 = 1024 * 1024;
+pub const MAX_SIZE: u64 = 1024 * 1024;
 
 static IMDB_ID: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b(tt\d{6,10})\b").unwrap());
 static TMDB_URL: LazyLock<Regex> =
@@ -50,13 +50,14 @@ pub struct Nfo {
 }
 
 /// Reads and parses an NFO; `None` (with a warning) when it can't be used.
-pub fn read(path: &Path) -> Option<Nfo> {
-    let size = std::fs::metadata(path).ok()?.len();
+pub fn read(fs: &crate::share::Blocking, path: &Path) -> Option<Nfo> {
+    let size = fs.stat(path).ok()?.size;
     if size > MAX_SIZE {
         tracing::warn!(path = %path.display(), size, "NFO too large; ignored");
         return None;
     }
-    let bytes = std::fs::read(path).ok()?;
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut fs.open(path).ok()?, &mut bytes).ok()?;
     let nfo = parse(&String::from_utf8_lossy(&bytes));
     if nfo.is_none() {
         tracing::warn!(path = %path.display(), "NFO not readable; ignored");

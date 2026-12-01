@@ -1,7 +1,7 @@
 //! Adaptive playback API: decide per client, then serve through a session URL.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
@@ -93,7 +93,8 @@ pub async fn start(
 ) -> Result<Json<PlaybackSession>, ApiError> {
     request.preferred_audio_language = current.user.audio_language.clone();
     let file = visible_file(&state, &current, id).await?;
-    if !tokio::fs::try_exists(&file.path).await.unwrap_or(false) {
+    let path = file.path.to_string_lossy().into_owned();
+    if !state.shares.exists(&path).await {
         state.scanner.request(file.library_id);
         return Err(ApiError::NotFound);
     }
@@ -106,10 +107,23 @@ pub async fn start(
         .clamp(0.0, info.duration.unwrap_or(f64::MAX).max(0.0));
     let session = state
         .transcoder
-        .start(current.user.id, id, &file.path, &decision, start)
+        .start(
+            current.user.id,
+            id,
+            &file.path,
+            &state.shares.input(&path),
+            &decision,
+            start,
+        )
         .await
         .map_err(starting)?;
-    let external = crate::subtitles::external(&state.db, id, &file.path).await?;
+    let external = crate::subtitles::external(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        id,
+        &file.path,
+    )
+    .await?;
     Ok(Json(session_response(
         &session, decision, &info, start, &external,
     )))
@@ -279,6 +293,12 @@ pub async fn session_file(
                 .map_err(|_| ApiError::NotFound)?;
             return Ok(crate::acquire::streaming::respond(stream, request.headers()).await);
         }
+        let input = session.input.to_string_lossy();
+        if crate::share::is_share(&input) {
+            return Ok(
+                crate::share::loopback::respond(&state.shares, &input, request.headers()).await,
+            );
+        }
         return match ServeFile::new(&session.input).oneshot(request).await {
             Ok(response) => Ok(response.into_response()),
             Err(never) => match never {},
@@ -383,8 +403,13 @@ pub async fn subtitles(
             if session.file_id <= 0 {
                 return Err(ApiError::NotFound);
             }
-            let external =
-                crate::subtitles::external(&state.db, session.file_id, &session.input).await?;
+            let external = crate::subtitles::external(
+                &state.db,
+                &crate::share::Blocking::new(&state.shares),
+                session.file_id,
+                &session.input,
+            )
+            .await?;
             let path = external.into_iter().nth(n).ok_or(ApiError::NotFound)?.path;
             extract(&state, &path, session.start, 0).await?
         }
@@ -412,7 +437,11 @@ async fn extract(
     stream: i64,
 ) -> Result<Vec<u8>, ApiError> {
     let run = tokio::process::Command::new(&state.transcoder.ffmpeg)
-        .args(command::webvtt_args(input, start, stream))
+        .args(command::webvtt_args(
+            Path::new(&state.shares.input(&input.to_string_lossy())),
+            start,
+            stream,
+        ))
         .kill_on_drop(true)
         .output();
     let output = tokio::time::timeout(SUBTITLE_WAIT, run)
@@ -470,7 +499,7 @@ async fn embedded_track(
         Arc::clone(extracting.entry(key).or_default())
     };
     let ffmpeg = state.transcoder.ffmpeg.clone();
-    let input = input.to_path_buf();
+    let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
     let job = tokio::spawn(async move {
         let _one = lock.lock().await;
         if let Ok(vtt) = tokio::fs::read_to_string(&path).await {

@@ -111,7 +111,7 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Library>), ApiError> {
     current.require_admin()?;
     let name = library::validate_name(&body.name)?;
-    let folders = library::validate_folders(&body.folders)?;
+    let folders = library::validate_folders(&state.shares, &body.folders).await?;
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
@@ -185,11 +185,10 @@ pub async fn update(
         .as_deref()
         .map(library::validate_name)
         .transpose()?;
-    let folders = body
-        .folders
-        .as_deref()
-        .map(library::validate_folders)
-        .transpose()?;
+    let folders = match body.folders.as_deref() {
+        Some(folders) => Some(library::validate_folders(&state.shares, folders).await?),
+        None => None,
+    };
 
     if let Some(Some(quality)) = body.artwork_quality
         && !(40..=100).contains(&quality)
@@ -209,7 +208,7 @@ pub async fn update(
         || body.write_nfo == Some(true);
     if writes && (storage_changed || nfo_changed) {
         let folders = folders.clone().unwrap_or_else(|| existing.folders.clone());
-        library::artwork::check_writable(&folders)
+        library::artwork::check_writable(&state.shares, &folders)
             .await
             .map_err(ApiError::BadRequest)?;
     }
@@ -287,14 +286,31 @@ pub async fn update(
     }
     let folders_changed = folders.as_ref().is_some_and(|f| *f != existing.folders);
     if let Some(folders) = folders.filter(|_| folders_changed) {
-        for old in existing.folders.iter().filter(|old| !folders.contains(old)) {
+        let removed: Vec<&String> = existing
+            .folders
+            .iter()
+            .filter(|old| !folders.contains(old))
+            .collect();
+        let added: Vec<&String> = folders
+            .iter()
+            .filter(|new| !existing.folders.contains(new))
+            .collect();
+        // One folder swapped for another (a share instead of its mount, say): its items move along.
+        let (removed, added) = match (removed.as_slice(), added.as_slice()) {
+            ([from], [to]) => {
+                library::move_folder(&mut tx, from, to).await?;
+                (Vec::new(), Vec::new())
+            }
+            _ => (removed, added),
+        };
+        for old in removed {
             sqlx::query("DELETE FROM library_folders WHERE library_id = ? AND path = ?")
                 .bind(id)
                 .bind(old)
                 .execute(&mut *tx)
                 .await?;
         }
-        for new in folders.iter().filter(|new| !existing.folders.contains(new)) {
+        for new in added {
             sqlx::query("INSERT INTO library_folders (library_id, path) VALUES (?, ?)")
                 .bind(id)
                 .bind(new)
@@ -340,7 +356,8 @@ pub async fn delete(
                 .fetch_all(&state.db)
                 .await?;
         for path in written {
-            library::artwork::remove_ours(&state.db, std::path::Path::new(&path)).await?;
+            library::artwork::remove_ours(&state.db, &state.shares, std::path::Path::new(&path))
+                .await?;
         }
     }
     let result = sqlx::query("DELETE FROM libraries WHERE id = ?")

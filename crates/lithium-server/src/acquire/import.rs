@@ -5,7 +5,6 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Component, Path, PathBuf};
-use std::time::UNIX_EPOCH;
 
 use anyhow::{Context, Result, anyhow, bail};
 use sqlx::SqlitePool;
@@ -18,6 +17,7 @@ use super::{quality, release, torrents};
 use crate::AppState;
 use crate::auth::NOW;
 use crate::library::{ItemKind, LibraryKind, parse};
+use crate::share::{self, Meta, Shares};
 
 const SUBTITLE_EXTENSIONS: &[&str] = &["srt", "ass", "ssa", "sub", "vtt"];
 /// Album artwork that comes along with the tracks.
@@ -202,23 +202,24 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
             let (file, folders) = parts.split_last().context("empty template")?;
             let dir = if template.contains('/') {
                 // The template lays out the folders below the library folder.
-                let root = item_root(&state.db, &wanted, Path::new(first_folder)).await?;
-                folders
-                    .iter()
-                    .fold(root, |dir, part| existing_case(&dir, part))
+                let mut dir = item_root(&state.db, &wanted, Path::new(first_folder)).await?;
+                for part in folders {
+                    dir = existing_case(&state.shares, &dir, part).await;
+                }
+                dir
             } else {
-                destination(&state.db, &wanted, planned.episode, Path::new(first_folder)).await?
+                destination(state, &wanted, planned.episode, Path::new(first_folder)).await?
             };
             (dir, Some(file.clone()))
         } else {
             (
-                destination(&state.db, &wanted, planned.episode, Path::new(first_folder)).await?,
+                destination(state, &wanted, planned.episode, Path::new(first_folder)).await?,
                 None,
             )
         };
         let video_name = file_name(&planned.video, stem.as_deref(), &planned.video);
         let video = transfer(
-            &state.db,
+            state,
             &wanted,
             download_id,
             planned,
@@ -229,16 +230,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
         .await?;
         for subtitle in &planned.subtitles {
             let name = file_name(subtitle, stem.as_deref(), &planned.video);
-            transfer(
-                &state.db,
-                &wanted,
-                download_id,
-                planned,
-                subtitle,
-                &dir,
-                &name,
-            )
-            .await?;
+            transfer(state, &wanted, download_id, planned, subtitle, &dir, &name).await?;
         }
         imported_videos.push((planned.episode, video));
     }
@@ -251,7 +243,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     // shortcut: albums are never replaced, as lossy tracks don't tell their quality (see monitor::album_quality).
     if library.replace_upgrades && wanted.kind != "album" {
         for (episode, video) in &imported_videos {
-            let removed = remove_older(&state.db, &wanted, *episode, video).await?;
+            let removed = remove_older(state, &wanted, *episode, video).await?;
             touched.extend(
                 removed
                     .iter()
@@ -288,15 +280,27 @@ async fn fetch_subtitles(state: &AppState, video: &Path) -> Result<()> {
     else {
         return Ok(());
     };
-    let mut have: Vec<String> = crate::subtitles::external(&state.db, file_id, video)
-        .await?
-        .into_iter()
-        .filter_map(|e| e.language)
-        .collect();
-    if let Ok(info) = crate::media::probe(&state.ffprobe, video).await {
+    let mut have: Vec<String> = crate::subtitles::external(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        file_id,
+        video,
+    )
+    .await?
+    .into_iter()
+    .filter_map(|e| e.language)
+    .collect();
+    let input = PathBuf::from(state.shares.input(&video.to_string_lossy()));
+    if let Ok(info) = crate::media::probe(&state.ffprobe, &input).await {
         have.extend(info.subtitles.into_iter().filter_map(|s| s.language));
     }
-    let query = crate::subtitles::query_for(&state.db, file_id, video).await?;
+    let query = crate::subtitles::query_for(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        file_id,
+        video,
+    )
+    .await?;
     let has_ids = query.imdb.is_some()
         || query.tmdb.is_some()
         || query.parent_imdb.is_some()
@@ -476,17 +480,15 @@ async fn existing(db: &SqlitePool, wanted: &Wanted) -> Result<Vec<(String, Strin
 }
 
 /// `dir/name`, or the folder already in `dir` whose name differs only in case ("Season 01").
-pub fn existing_case(dir: &Path, name: &str) -> PathBuf {
+pub async fn existing_case(files: &Shares, dir: &Path, name: &str) -> PathBuf {
     let lower = name.to_lowercase();
-    std::fs::read_dir(dir)
+    files
+        .list(&dir.to_string_lossy())
+        .await
         .into_iter()
         .flatten()
-        .flatten()
-        .find(|e| {
-            e.file_name().to_string_lossy().to_lowercase() == lower
-                && e.file_type().is_ok_and(|t| t.is_dir())
-        })
-        .map_or_else(|| dir.join(name), |e| e.path())
+        .find(|(entry, meta)| meta.is_dir && entry.to_lowercase() == lower)
+        .map_or_else(|| dir.join(name), |(entry, _)| dir.join(entry))
 }
 
 /// The library folder that already holds the movie or show, else `first_folder`.
@@ -499,12 +501,12 @@ async fn item_root(db: &SqlitePool, wanted: &Wanted, first_folder: &Path) -> Res
 
 /// The folder the movie or show already uses in the library, else a new one under `first_folder`.
 async fn destination(
-    db: &SqlitePool,
+    state: &AppState,
     wanted: &Wanted,
     episode: Option<(i64, i64)>,
     first_folder: &Path,
 ) -> Result<PathBuf> {
-    let existing = existing(db, wanted).await?;
+    let existing = existing(&state.db, wanted).await?;
     if wanted.kind == "album" {
         // The album's own folder, else Artist/Album (Year), reusing the artist's folder.
         if let Some(parent) = existing
@@ -518,7 +520,11 @@ async fn destination(
             Some(year) => format!("{} ({year})", wanted.title),
             None => wanted.title.clone(),
         };
-        return Ok(existing_case(first_folder, &sanitize(artist)).join(sanitize(&album)));
+        return Ok(
+            existing_case(&state.shares, first_folder, &sanitize(artist))
+                .await
+                .join(sanitize(&album)),
+        );
     }
     let season = episode.map(|(s, _)| s);
     // An episode of the same season already in the library: its folder.
@@ -529,15 +535,27 @@ async fn destination(
     {
         return Ok(parent.to_path_buf());
     }
-    let own_folder = existing.iter().find_map(|(path, root, _)| {
-        let first = Path::new(path)
+    let mut own_folder = None;
+    for (path, root, _) in &existing {
+        let Some(first) = Path::new(path)
             .strip_prefix(root)
-            .ok()?
-            .components()
-            .next()?;
+            .ok()
+            .and_then(|r| r.components().next())
+        else {
+            continue;
+        };
         let dir = Path::new(root).join(first.as_os_str());
-        (matches!(first, Component::Normal(_)) && dir.is_dir()).then_some(dir)
-    });
+        if matches!(first, Component::Normal(_))
+            && state
+                .shares
+                .stat(&dir.to_string_lossy())
+                .await
+                .is_ok_and(|m| m.is_dir)
+        {
+            own_folder = Some(dir);
+            break;
+        }
+    }
     let base = own_folder.unwrap_or_else(|| {
         let name = match (wanted.kind.as_str(), wanted.year) {
             ("movie", Some(year)) => format!("{} ({year})", wanted.title),
@@ -573,16 +591,13 @@ fn file_name(file: &Path, stem: Option<&str>, video: &Path) -> String {
     format!("{stem}{rest}")
 }
 
-fn mtime(meta: &std::fs::Metadata) -> i64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_secs() as i64)
+fn mtime(meta: &Meta) -> i64 {
+    meta.mtime_ns / 1_000_000_000
 }
 
 /// Links or copies `source` into `dir` as `name` (never overwriting) and records it. Returns the path.
 async fn transfer(
-    db: &SqlitePool,
+    state: &AppState,
     wanted: &Wanted,
     download_id: i64,
     planned: &Planned,
@@ -594,17 +609,29 @@ async fn transfer(
         .await
         .with_context(|| format!("cannot read {}", source.display()))?
         .len();
-    tokio::fs::create_dir_all(dir)
+    let files = &state.shares;
+    files
+        .create_dir_all(&dir.to_string_lossy())
         .await
         .with_context(|| format!("cannot create {}", dir.display()))?;
-    let dest = free_name(dir, name, size).await?;
-    if tokio::fs::metadata(&dest).await.is_err() {
-        let (source_owned, dest_owned) = (source.to_path_buf(), dest.clone());
-        tokio::task::spawn_blocking(move || link_or_copy(&source_owned, &dest_owned))
-            .await?
-            .with_context(|| format!("cannot import into {}", dir.display()))?;
+    let dest = free_name(files, dir, name, size).await?;
+    let dest_text = dest.to_string_lossy().into_owned();
+    if !files.exists(&dest_text).await {
+        if share::is_share(&dest_text) {
+            // Onto a network share: copied under a temporary name, checked, then renamed.
+            files
+                .copy_in(source, &dest_text)
+                .await
+                .with_context(|| format!("cannot import into {}", dir.display()))?;
+        } else {
+            let (source_owned, dest_owned) = (source.to_path_buf(), dest.clone());
+            tokio::task::spawn_blocking(move || link_or_copy(&source_owned, &dest_owned))
+                .await?
+                .with_context(|| format!("cannot import into {}", dir.display()))?;
+        }
     }
-    let meta = tokio::fs::metadata(&dest).await?;
+    let meta = files.stat(&dest_text).await?;
+    let db = &state.db;
     sqlx::query(&format!(
         "INSERT INTO imported_files (path, library_id, download_id, wanted_id, season, episode, size, mtime, imported_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW})
@@ -616,7 +643,7 @@ async fn transfer(
     .bind(wanted.id)
     .bind(planned.episode.map(|e| e.0))
     .bind(planned.episode.map(|e| e.1))
-    .bind(meta.len() as i64)
+    .bind(meta.size as i64)
     .bind(mtime(&meta))
     .execute(db)
     .await?;
@@ -624,7 +651,7 @@ async fn transfer(
 }
 
 /// `dir/name`, or `name (2)`… when a different file holds it. A same-size file counts as imported already.
-async fn free_name(dir: &Path, name: &str, size: u64) -> Result<PathBuf> {
+async fn free_name(files: &Shares, dir: &Path, name: &str, size: u64) -> Result<PathBuf> {
     let path = Path::new(name);
     let stem = path
         .file_stem()
@@ -640,9 +667,9 @@ async fn free_name(dir: &Path, name: &str, size: u64) -> Result<PathBuf> {
         } else {
             dir.join(format!("{stem} ({n}){ext}"))
         };
-        match tokio::fs::metadata(&candidate).await {
+        match files.stat(&candidate.to_string_lossy()).await {
             Err(_) => return Ok(candidate),
-            Ok(meta) if meta.len() == size => return Ok(candidate),
+            Ok(meta) if meta.size == size => return Ok(candidate),
             Ok(_) => continue,
         }
     }
@@ -667,11 +694,12 @@ fn link_or_copy(source: &Path, dest: &Path) -> std::io::Result<()> {
 /// After an upgrade: removes older files of the same movie or episode, but only those Lithium
 /// imported and that are unchanged since (size and modification time). Their subtitles go too.
 async fn remove_older(
-    db: &SqlitePool,
+    state: &AppState,
     wanted: &Wanted,
     episode: Option<(i64, i64)>,
     new_video: &Path,
 ) -> Result<Vec<PathBuf>> {
+    let (db, files) = (&state.db, &state.shares);
     let mut removed = Vec::new();
     let new_quality = quality::rank(quality::of(&release::parse(parse::stem(new_video))));
     let older: Vec<(String, i64, i64)> = sqlx::query_as(
@@ -701,14 +729,14 @@ async fn remove_older(
         {
             continue;
         }
-        let Ok(meta) = tokio::fs::metadata(&path).await else {
+        let Ok(meta) = files.stat(&path.to_string_lossy()).await else {
             continue;
         };
-        if meta.len() as i64 != size || mtime(&meta) != recorded_mtime {
+        if meta.size as i64 != size || mtime(&meta) != recorded_mtime {
             info!(path = %path.display(), "older file changed since import; kept");
             continue;
         }
-        tokio::fs::remove_file(&path).await?;
+        files.remove(&path.to_string_lossy()).await?;
         sqlx::query("DELETE FROM imported_files WHERE path = ?")
             .bind(path.to_string_lossy())
             .execute(db)

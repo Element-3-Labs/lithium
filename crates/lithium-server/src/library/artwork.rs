@@ -8,6 +8,8 @@ use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
+
+use crate::share::Shares;
 use utoipa::ToSchema;
 
 use super::{ItemKind, parse};
@@ -201,14 +203,14 @@ pub async fn targets(db: &SqlitePool, item_id: i64) -> Result<Targets> {
 }
 
 /// Whether `path` is a file Lithium wrote and nobody changed since.
-pub async fn is_ours_unchanged(db: &SqlitePool, path: &Path) -> Result<bool> {
+pub async fn is_ours_unchanged(db: &SqlitePool, files: &Shares, path: &Path) -> Result<bool> {
     let hash: Option<String> =
         sqlx::query_scalar("SELECT sha256 FROM written_files WHERE path = ?")
             .bind(path.to_string_lossy())
             .fetch_optional(db)
             .await?;
     let Some(hash) = hash else { return Ok(false) };
-    Ok(match tokio::fs::read(path).await {
+    Ok(match files.read(&path.to_string_lossy(), 64 << 20).await {
         Ok(bytes) => sha256(&bytes) == hash,
         Err(_) => false,
     })
@@ -218,18 +220,19 @@ pub async fn is_ours_unchanged(db: &SqlitePool, path: &Path) -> Result<bool> {
 /// Returns `false` (and writes nothing) when the owner has a file there.
 pub async fn write_ours(
     db: &SqlitePool,
+    files: &Shares,
     path: &Path,
     library_id: i64,
     item_id: i64,
     kind: &str,
     bytes: &[u8],
 ) -> Result<bool> {
-    if tokio::fs::try_exists(path).await? && !is_ours_unchanged(db, path).await? {
+    let text = path.to_string_lossy();
+    if files.exists(&text).await && !is_ours_unchanged(db, files, path).await? {
         return Ok(false);
     }
-    let tmp = path.with_extension("lithium-tmp");
-    tokio::fs::write(&tmp, bytes).await?;
-    tokio::fs::rename(&tmp, path).await?;
+    // To a temporary name, then renamed into place: a failed write leaves the old file.
+    files.write(&text, bytes).await?;
     sqlx::query(&format!(
         "INSERT INTO written_files (path, library_id, item_id, kind, sha256, written_at)
          VALUES (?, ?, ?, ?, ?, {NOW})
@@ -248,8 +251,9 @@ pub async fn write_ours(
 
 /// Removes a file Lithium wrote, if unchanged; an edited one stays (and becomes the owner's).
 /// Either way it leaves the ledger. Returns whether it was removed.
-pub async fn remove_ours(db: &SqlitePool, path: &Path) -> Result<bool> {
-    let removed = is_ours_unchanged(db, path).await? && tokio::fs::remove_file(path).await.is_ok();
+pub async fn remove_ours(db: &SqlitePool, files: &Shares, path: &Path) -> Result<bool> {
+    let removed = is_ours_unchanged(db, files, path).await?
+        && files.remove(&path.to_string_lossy()).await.is_ok();
     sqlx::query("DELETE FROM written_files WHERE path = ?")
         .bind(path.to_string_lossy())
         .execute(db)
@@ -258,13 +262,12 @@ pub async fn remove_ours(db: &SqlitePool, path: &Path) -> Result<bool> {
 }
 
 /// Checks Lithium may write in every folder of a library (creates and deletes a probe file).
-pub async fn check_writable(folders: &[String]) -> Result<(), String> {
+pub async fn check_writable(files: &Shares, folders: &[String]) -> Result<(), String> {
     for folder in folders {
-        let probe =
-            Path::new(folder).join(format!(".lithium-write-check-{}", uuid::Uuid::new_v4()));
-        match tokio::fs::write(&probe, b"").await {
+        let probe = format!("{folder}/.lithium-write-check-{}", uuid::Uuid::new_v4());
+        match files.write(&probe, b"").await {
             Ok(()) => {
-                let _ = tokio::fs::remove_file(&probe).await;
+                let _ = files.remove(&probe).await;
             }
             Err(e) => return Err(format!("Lithium can't write to {folder}: {e}")),
         }

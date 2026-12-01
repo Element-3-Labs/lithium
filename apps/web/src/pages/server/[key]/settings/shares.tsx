@@ -1,0 +1,226 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { HardDrive } from 'lucide-react'
+import { type FormEvent, useEffect, useState } from 'react'
+import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/lib/connection'
+import { useTitle } from '@/lib/head'
+import { useAdvanced } from '@/lib/session'
+import { shareTestMessage } from '@/lib/shares'
+
+type Share = Schemas['NetworkShare']
+type Fields = { url: string; username: string; password: string; domain: string; name: string }
+
+const empty: Fields = { url: '', username: '', password: '', domain: '', name: '' }
+
+/** The server's network shares (SMB): library folders can live on them. */
+export default function Page() {
+  useTitle('Network shares · Lithium')
+  const [shares, setShares] = useState<Share[] | null>(null)
+  const [editing, setEditing] = useState<number | 'new' | null>(null)
+  const [error, setError] = useState('')
+
+  const load = async () => setShares(await unwrap(api().GET('/api/v1/network-shares')))
+  useEffect(() => {
+    void load().catch((e: Error) => setError(e.message))
+  }, [])
+
+  async function remove(share: Share) {
+    setError('')
+    try {
+      await unwrap(api().DELETE('/api/v1/network-shares/{id}', { params: { path: { id: share.id } } }))
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  return (
+    <ServerSettingsLayout
+      title="Network shares"
+      description="Folders on a NAS or another computer (SMB). Lithium signs in to them itself, so libraries on them work without mounting anything on this machine."
+    >
+      {shares && shares.length > 0 && (
+        <ul className="mb-8 flex flex-col gap-3">
+          {shares.map((share) =>
+            editing === share.id ? (
+              <li key={share.id}>
+                <ShareForm share={share} onDone={() => void load().then(() => setEditing(null))} onCancel={() => setEditing(null)} />
+              </li>
+            ) : (
+              <li key={share.id} className="flex flex-wrap items-center gap-4 rounded-lg bg-background px-5 py-4">
+                <HardDrive className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-medium">{share.name}</p>
+                  <p className="truncate text-sm text-muted-foreground">
+                    {share.url}
+                    {share.username && ` · ${share.username}`}
+                    {share.folders.length > 0 && ` · used by ${share.folders.length} library ${share.folders.length === 1 ? 'folder' : 'folders'}`}
+                  </p>
+                </div>
+                <Button variant="secondary" onClick={() => setEditing(share.id)}>
+                  Edit
+                </Button>
+                <Button
+                  variant="ghost"
+                  className="text-danger hover:text-danger"
+                  disabled={share.folders.length > 0}
+                  title={share.folders.length > 0 ? 'Libraries use it: change or remove their folders first' : undefined}
+                  onClick={() => void remove(share)}
+                >
+                  Remove
+                </Button>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {shares?.length === 0 && editing !== 'new' && <p className="mb-6 text-muted-foreground">No network shares yet.</p>}
+      {editing === 'new' ? (
+        <ShareForm onDone={() => void load().then(() => setEditing(null))} onCancel={() => setEditing(null)} />
+      ) : (
+        <Button onClick={() => setEditing('new')}>Add a network share</Button>
+      )}
+      {error && (
+        <p className="mt-4 text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </ServerSettingsLayout>
+  )
+}
+
+/** Adds a share, or changes one: its address and sign-in, checked before saving. */
+function ShareForm({ share, onDone, onCancel }: { share?: Share; onDone: () => void; onCancel: () => void }) {
+  const [advanced] = useAdvanced()
+  const [fields, setFields] = useState<Fields>(share ? { ...empty, url: share.url, username: share.username, domain: share.domain, name: share.name } : empty)
+  const [busy, setBusy] = useState<'test' | 'save' | null>(null)
+  const [result, setResult] = useState<{ ok: boolean; text: string; shares: string[] } | null>(null)
+  const [error, setError] = useState('')
+  const set = (patch: Partial<Fields>) => setFields((f) => ({ ...f, ...patch }))
+  const id = share ? `share-${share.id}` : 'share-new'
+
+  async function test() {
+    setBusy('test')
+    setResult(null)
+    try {
+      const outcome = await unwrap(
+        api().POST('/api/v1/network-shares/test', {
+          body: { id: share?.id, url: fields.url.trim(), username: fields.username.trim(), password: fields.password || undefined, domain: fields.domain.trim() || undefined },
+        }),
+      )
+      setResult({ ok: outcome.ok, text: shareTestMessage(outcome), shares: outcome.shares })
+    } catch (e) {
+      setResult({ ok: false, text: (e as Error).message, shares: [] })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function save(event: FormEvent) {
+    event.preventDefault()
+    setBusy('save')
+    setError('')
+    const body = {
+      url: fields.url.trim(),
+      username: fields.username.trim(),
+      // Left out keeps the saved one.
+      password: fields.password || undefined,
+      domain: fields.domain.trim(),
+      name: fields.name.trim() || undefined,
+    }
+    try {
+      if (share) await unwrap(api().PATCH('/api/v1/network-shares/{id}', { params: { path: { id: share.id } }, body }))
+      else await unwrap(api().POST('/api/v1/network-shares', { body }))
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-4 rounded-lg border p-5" onSubmit={(e) => void save(e)}>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={`${id}-url`}>Address</Label>
+        <Input
+          id={`${id}-url`}
+          value={fields.url}
+          onChange={(e) => set({ url: e.target.value })}
+          placeholder="smb://nas.local/media"
+          required
+          autoComplete="off"
+          spellCheck={false}
+          className="h-11"
+        />
+        <p className="text-sm text-muted-foreground">The server and the shared folder. Only the server (smb://nas.local) lists its shares when you test it.</p>
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-user`}>Username</Label>
+          <Input id={`${id}-user`} value={fields.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" className="h-11" />
+        </div>
+        <div className="flex min-w-48 flex-1 flex-col gap-2">
+          <Label htmlFor={`${id}-password`}>Password</Label>
+          <Input
+            id={`${id}-password`}
+            type="password"
+            value={fields.password}
+            onChange={(e) => set({ password: e.target.value })}
+            placeholder={share?.password_set ? 'Saved (hidden)' : ''}
+            autoComplete="new-password"
+            className="h-11"
+          />
+        </div>
+      </div>
+      {advanced && (
+        <div className="flex flex-wrap gap-3">
+          <div className="flex min-w-48 flex-1 flex-col gap-2">
+            <Label htmlFor={`${id}-name`}>Name</Label>
+            <Input id={`${id}-name`} value={fields.name} onChange={(e) => set({ name: e.target.value })} placeholder="server/share" className="h-11" />
+          </div>
+          <div className="flex min-w-48 flex-1 flex-col gap-2">
+            <Label htmlFor={`${id}-domain`}>Domain</Label>
+            <Input id={`${id}-domain`} value={fields.domain} onChange={(e) => set({ domain: e.target.value })} placeholder="WORKGROUP" className="h-11" />
+          </div>
+        </div>
+      )}
+      <div aria-live="polite">
+        {result && (
+          <div className="flex flex-col gap-2">
+            <p className={result.ok ? 'text-sm text-success' : 'text-sm text-danger'}>{result.text}</p>
+            {result.shares.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {result.shares.map((name) => (
+                  <Button key={name} type="button" variant="secondary" size="sm" onClick={() => set({ url: `${fields.url.trim().replace(/\/+$/, '')}/${name}` })}>
+                    Use {name}
+                  </Button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {error && (
+          <p className="text-sm text-danger" role="alert">
+            {error}
+          </p>
+        )}
+      </div>
+      <div className="flex flex-wrap gap-3">
+        <Button type="submit" disabled={busy !== null || !fields.url.trim()}>
+          {busy === 'save' ? 'Checking…' : share ? 'Save' : 'Add share'}
+        </Button>
+        <Button type="button" variant="secondary" disabled={busy !== null || !fields.url.trim()} onClick={() => void test()}>
+          {busy === 'test' ? 'Testing…' : 'Test connection'}
+        </Button>
+        <Button type="button" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}

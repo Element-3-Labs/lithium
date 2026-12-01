@@ -25,7 +25,11 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-nextest@0.9.152
+      - name: Samba for the network share tests
+        run: docker pull servercontainers/samba:smbd-only-a3.24.1-s4.23.8-r0
       - run: cargo nextest run --workspace --profile ci
+        env:
+          LITHIUM_SMB_TESTS: "1"
       # nextest doesn't run doctests.
       - run: cargo test --workspace --doc
       - name: API client is up to date with the server

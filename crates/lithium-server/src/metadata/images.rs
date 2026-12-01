@@ -249,10 +249,12 @@ pub async fn local_variant(
 
 /// Extracts the cover embedded in an audio file to `target` (front cover first).
 /// `false` when the file has no picture.
-pub fn extract_embedded(track: &Path, target: &Path) -> Result<bool> {
+pub fn extract_embedded(fs: &crate::share::Blocking, track: &Path, target: &Path) -> Result<bool> {
     use lofty::picture::PictureType;
     use lofty::prelude::TaggedFileExt;
-    let file = lofty::read_from_path(track)?;
+    let file = lofty::probe::Probe::new(std::io::BufReader::new(fs.open(track)?))
+        .guess_file_type()?
+        .read()?;
     let pictures: Vec<_> = file.tags().iter().flat_map(|t| t.pictures()).collect();
     let Some(picture) = pictures
         .iter()

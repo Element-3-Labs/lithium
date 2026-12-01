@@ -117,7 +117,13 @@ pub async fn list(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<Json<Vec<SubtitleFile>>, ApiError> {
     let file = visible_file(&state, &current, id).await?;
-    let external = subtitles::external(&state.db, id, &file.path).await?;
+    let external = subtitles::external(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        id,
+        &file.path,
+    )
+    .await?;
     Ok(Json(external.into_iter().map(Into::into).collect()))
 }
 
@@ -140,7 +146,13 @@ pub async fn search(
     let creds = creds(&state).await?;
     let language = subtitles::language(&query.language)
         .ok_or_else(|| ApiError::BadRequest("unknown language".into()))?;
-    let what = subtitles::query_for(&state.db, id, &file.path).await?;
+    let what = subtitles::query_for(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        id,
+        &file.path,
+    )
+    .await?;
     let found = opensubtitles::search(&state.metadata.http, &creds, &what, language)
         .await
         .map_err(provider)?;
@@ -187,11 +199,16 @@ pub async fn download(
         SaveError::Other(e) => ApiError::Internal(e),
     })?;
     let file = visible_file(&state, &current, id).await?;
-    let entry = subtitles::external(&state.db, id, &file.path)
-        .await?
-        .into_iter()
-        .find(|e| e.downloaded == Some(saved))
-        .ok_or(ApiError::NotFound)?;
+    let entry = subtitles::external(
+        &state.db,
+        &crate::share::Blocking::new(&state.shares),
+        id,
+        &file.path,
+    )
+    .await?
+    .into_iter()
+    .find(|e| e.downloaded == Some(saved))
+    .ok_or(ApiError::NotFound)?;
     Ok((StatusCode::CREATED, Json(entry.into())))
 }
 

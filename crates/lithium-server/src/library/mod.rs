@@ -262,8 +262,12 @@ pub async fn visible_libraries(
     Ok(libraries)
 }
 
-/// Checks each folder is an absolute, readable directory; trims trailing separators and duplicates.
-pub fn validate_folders(folders: &[String]) -> Result<Vec<String>, ApiError> {
+/// Checks each folder is an absolute, readable directory, or a folder on one of the server's
+/// network shares that answers; trims trailing separators and duplicates.
+pub async fn validate_folders(
+    shares: &crate::share::Shares,
+    folders: &[String],
+) -> Result<Vec<String>, ApiError> {
     if folders.is_empty() {
         return Err(ApiError::BadRequest(
             "folders must contain at least one folder".into(),
@@ -272,22 +276,106 @@ pub fn validate_folders(folders: &[String]) -> Result<Vec<String>, ApiError> {
     let mut valid: Vec<String> = Vec::new();
     for folder in folders {
         let trimmed = folder.trim();
-        let trimmed = match trimmed.trim_end_matches(['/', '\\']) {
-            "" => trimmed,
-            t => t,
+        let checked = if crate::share::is_share(trimmed) {
+            share_folder(shares, folder, trimmed).await?
+        } else {
+            let trimmed = match trimmed.trim_end_matches(['/', '\\']) {
+                "" => trimmed,
+                t => t,
+            };
+            let path = Path::new(trimmed);
+            let readable = path.is_absolute() && path.is_dir() && std::fs::read_dir(path).is_ok();
+            if !readable {
+                return Err(ApiError::BadRequest(format!(
+                    "folder {folder} must be an absolute path to an existing, readable directory"
+                )));
+            }
+            trimmed.to_owned()
         };
-        let path = Path::new(trimmed);
-        let readable = path.is_absolute() && path.is_dir() && std::fs::read_dir(path).is_ok();
-        if !readable {
-            return Err(ApiError::BadRequest(format!(
-                "folder {folder} must be an absolute path to an existing, readable directory"
-            )));
-        }
-        if !valid.iter().any(|v| v == trimmed) {
-            valid.push(trimmed.to_owned());
+        if !valid.contains(&checked) {
+            valid.push(checked);
         }
     }
     Ok(valid)
+}
+
+/// A share folder normalised, once it answers as a folder within the test deadline.
+async fn share_folder(
+    shares: &crate::share::Shares,
+    folder: &str,
+    trimmed: &str,
+) -> Result<String, ApiError> {
+    let addr = crate::share::Addr::parse(trimmed).ok_or_else(|| {
+        ApiError::BadRequest(format!(
+            "folder {folder} isn't a share address like smb://nas.local/media/Movies"
+        ))
+    })?;
+    let path = addr.to_string();
+    let found = tokio::time::timeout(crate::share::TEST_TIMEOUT, shares.stat(&path)).await;
+    match found {
+        Ok(Ok(meta)) if meta.is_dir => Ok(path),
+        Ok(Ok(_)) => Err(ApiError::BadRequest(format!(
+            "folder {folder} is a file, not a folder"
+        ))),
+        Ok(Err(e)) => Err(ApiError::BadRequest(format!(
+            "folder {folder} can't be used: {}",
+            crate::share::reason(&e)
+        ))),
+        Err(_) => Err(ApiError::BadRequest(format!(
+            "folder {folder} can't be used: it didn't answer in time"
+        ))),
+    }
+}
+
+/// Moves a library folder to a new path holding the same files (a share instead of its mount,
+/// say), keeping its items, history and artwork: every stored path under it is rewritten.
+pub async fn move_folder(
+    tx: &mut sqlx::Transaction<'_, sqlx::Sqlite>,
+    from: &str,
+    to: &str,
+) -> Result<(), ApiError> {
+    // `?1`: old prefix, `?2`: new prefix; a path is under the folder when it is the folder or
+    // starts with it plus a separator.
+    let under = |column: &str| {
+        format!("({column} = ?1 OR substr({column}, 1, length(?1) + 1) = ?1 || '/')")
+    };
+    let moved = |column: &str| format!("?2 || substr({column}, length(?1) + 1)");
+    let folder_ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM library_folders WHERE path = ?")
+        .bind(from)
+        .fetch_all(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE library_folders SET path = ?2 WHERE path = ?1")
+        .bind(from)
+        .bind(to)
+        .execute(&mut **tx)
+        .await?;
+    for (table, column, extra) in [
+        ("media_files", "path", ""),
+        ("items", "match_key", " AND kind = 'track'"),
+        ("items", "local_poster", ""),
+        ("items", "local_backdrop", ""),
+        ("items", "local_nfo", ""),
+        ("written_files", "path", ""),
+        ("imported_files", "path", ""),
+    ] {
+        sqlx::query(&format!(
+            "UPDATE {table} SET {column} = {} WHERE {}{extra}",
+            moved(column),
+            under(column)
+        ))
+        .bind(from)
+        .bind(to)
+        .execute(&mut **tx)
+        .await?;
+    }
+    // The next scan lists the folder afresh.
+    for id in folder_ids {
+        sqlx::query("DELETE FROM scan_dirs WHERE folder_id = ?")
+            .bind(id)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 pub fn validate_name(name: &str) -> Result<String, ApiError> {
@@ -305,28 +393,52 @@ pub fn validate_name(name: &str) -> Result<String, ApiError> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn folder_validation() {
+    #[tokio::test]
+    async fn folder_validation() {
         let dir = tempfile::tempdir().unwrap();
+        let db = sqlx::sqlite::SqlitePoolOptions::new()
+            .connect("sqlite::memory:")
+            .await
+            .unwrap();
+        sqlx::migrate!().run(&db).await.unwrap();
+        let shares = crate::share::Shares::new(db, dir.path());
         let path = dir.path().to_str().unwrap().to_owned();
         let with_slash = format!("{path}/");
         assert_eq!(
-            validate_folders(&[with_slash, path.clone()]).unwrap(),
+            validate_folders(&shares, &[with_slash, path.clone()])
+                .await
+                .unwrap(),
             vec![path.clone()]
         );
 
         let file = dir.path().join("file.txt");
         std::fs::write(&file, "").unwrap();
-        for bad in [file.to_str().unwrap(), "relative/path", "/does/not/exist"] {
-            let err = validate_folders(&[bad.to_owned()]).unwrap_err();
+        for bad in [
+            file.to_str().unwrap(),
+            "relative/path",
+            "/does/not/exist",
+            "smb://",
+            "smb://nas/s/../x",
+        ] {
+            let err = validate_folders(&shares, &[bad.to_owned()])
+                .await
+                .unwrap_err();
             assert!(
                 matches!(&err, ApiError::BadRequest(d) if d.contains(bad)),
                 "{bad}"
             );
         }
-        assert!(validate_folders(&[]).is_err());
+        // A share the server doesn't know.
+        let err = validate_folders(&shares, &["smb://nas.invalid/media/Movies".to_owned()])
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(&err, ApiError::BadRequest(d) if d.contains("smb://nas.invalid/media/Movies")),
+            "{err:?}"
+        );
+        assert!(validate_folders(&shares, &[]).await.is_err());
         assert_eq!(
-            validate_folders(&["/".to_owned()]).unwrap(),
+            validate_folders(&shares, &["/".to_owned()]).await.unwrap(),
             vec!["/".to_owned()]
         );
     }

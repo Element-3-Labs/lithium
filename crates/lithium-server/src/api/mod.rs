@@ -25,6 +25,7 @@ mod search;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
+mod shares;
 mod stats;
 mod stream;
 pub(crate) mod subtitles;
@@ -159,6 +160,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(libraries::get_access, libraries::set_access))
         .routes(routes!(libraries::refresh_metadata))
         .routes(routes!(libraries::refresh_all_metadata))
+        .routes(routes!(shares::list, shares::create))
+        .routes(routes!(shares::update, shares::delete))
+        .routes(routes!(shares::test))
+        .routes(routes!(shares::folders))
         .routes(routes!(people::get))
         .routes(routes!(people::photo))
         .routes(routes!(search::search))

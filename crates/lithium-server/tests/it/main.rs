@@ -27,6 +27,7 @@ mod requests;
 mod scan;
 mod search;
 mod server_settings;
+mod smb;
 mod startup;
 mod stats;
 mod subtitles;

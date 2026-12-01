@@ -76,7 +76,7 @@ pub fn parse_range(value: Option<&str>, len: u64) -> Result<Option<ByteRange>, U
     Ok(Some(ByteRange { start, end }))
 }
 
-fn content_type(name: &str) -> &'static str {
+pub(crate) fn content_type(name: &str) -> &'static str {
     match Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
@@ -89,6 +89,11 @@ fn content_type(name: &str) -> &'static str {
         Some("avi") => "video/x-msvideo",
         Some("mov") => "video/quicktime",
         Some("ts" | "m2ts") => "video/mp2t",
+        Some("mp3") => "audio/mpeg",
+        Some("flac") => "audio/flac",
+        Some("m4a" | "aac" | "alac") => "audio/mp4",
+        Some("ogg" | "oga" | "opus") => "audio/ogg",
+        Some("wav") => "audio/wav",
         _ => "application/octet-stream",
     }
 }
