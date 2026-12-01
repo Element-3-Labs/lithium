@@ -243,15 +243,24 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
         imported_videos.push((planned.episode, video));
     }
 
+    // Only the folders this import touched are indexed: no library scan.
+    let mut touched: Vec<PathBuf> = imported_videos
+        .iter()
+        .filter_map(|(_, video)| video.parent().map(Path::to_path_buf))
+        .collect();
     // shortcut: albums are never replaced, as lossy tracks don't tell their quality (see monitor::album_quality).
     if library.replace_upgrades && wanted.kind != "album" {
         for (episode, video) in &imported_videos {
-            remove_older(&state.db, &wanted, *episode, video).await?;
+            let removed = remove_older(&state.db, &wanted, *episode, video).await?;
+            touched.extend(
+                removed
+                    .iter()
+                    .filter_map(|p| p.parent().map(Path::to_path_buf)),
+            );
         }
     }
 
-    state.scanner.request(wanted.library_id);
-    state.scanner.wait_idle(wanted.library_id).await;
+    state.scanner.scan_dirs(wanted.library_id, touched).await?;
     match_item(state, &wanted, &imported_videos[0].1).await?;
     for (_, video) in imported_videos.iter().filter(|_| wanted.kind != "album") {
         if let Err(e) = fetch_subtitles(state, video).await {
@@ -662,7 +671,8 @@ async fn remove_older(
     wanted: &Wanted,
     episode: Option<(i64, i64)>,
     new_video: &Path,
-) -> Result<()> {
+) -> Result<Vec<PathBuf>> {
+    let mut removed = Vec::new();
     let new_quality = quality::rank(quality::of(&release::parse(parse::stem(new_video))));
     let older: Vec<(String, i64, i64)> = sqlx::query_as(
         "SELECT path, size, mtime FROM imported_files
@@ -704,8 +714,9 @@ async fn remove_older(
             .execute(db)
             .await?;
         info!(path = %path.display(), "older version removed after upgrade");
+        removed.push(path);
     }
-    Ok(())
+    Ok(removed)
 }
 
 /// Matches the imported item (the movie, the episode's show or the track's album) to the wanted entry's provider id.

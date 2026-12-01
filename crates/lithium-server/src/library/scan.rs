@@ -13,7 +13,6 @@ use sqlx::{Sqlite, SqlitePool, Transaction};
 use tokio::sync::mpsc;
 use tokio::time::Instant;
 use tracing::{debug, error, info, warn};
-use walkdir::WalkDir;
 
 use super::local;
 use super::parse::{self, Tags};
@@ -24,8 +23,20 @@ use crate::metadata::Agent;
 
 /// Quiet time after the last file change before a library is rescanned.
 const DEBOUNCE: Duration = Duration::from_secs(5);
-/// Rescan interval, for folders whose changes are not reported (e.g. network shares).
+/// How often libraries are checked: network shares get a quick scan (their changes aren't
+/// reported to watchers); others only when a scan below is due.
+// shortcut: fixed; a setting under Advanced if someone needs another pace.
+const POLL_EVERY: Duration = Duration::from_secs(5 * 60);
+/// A quick scan of local folders this long after the last one (watchers can miss changes).
 const RESCAN_EVERY: Duration = Duration::from_secs(60 * 60);
+/// A deep scan this long after the last one, for files edited in place.
+const DEEP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+/// How long a library folder may take to answer before it counts as offline.
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
+/// How long listing a library folder may take before the scan moves on without it.
+const WALK_TIMEOUT: Duration = Duration::from_secs(10 * 60);
+/// First and longest wait before an offline folder is tried again.
+const OFFLINE_RETRY: (Duration, Duration) = (Duration::from_secs(60), Duration::from_secs(60 * 60));
 /// Files imported per database transaction.
 const BATCH: usize = 200;
 
@@ -38,6 +49,31 @@ pub struct ScanReport {
     pub unrecognized: usize,
     /// Folders that could not be read; their files were kept.
     pub error: Option<String>,
+}
+
+/// How much of a library a scan looks at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Mode {
+    /// These folders (and those above them) are listed; the rest is taken as indexed, unchecked.
+    Dirs(Vec<PathBuf>),
+    /// Every folder's date is checked; only changed folders are listed.
+    Quick,
+    /// Everything is listed and every file checked, catching files edited in place.
+    Deep,
+}
+
+impl Mode {
+    /// One scan that covers both.
+    fn merge(self, other: Mode) -> Mode {
+        match (self, other) {
+            (Mode::Deep, _) | (_, Mode::Deep) => Mode::Deep,
+            (Mode::Quick, _) | (_, Mode::Quick) => Mode::Quick,
+            (Mode::Dirs(mut a), Mode::Dirs(b)) => {
+                a.extend(b);
+                Mode::Dirs(a)
+            }
+        }
+    }
 }
 
 /// A media file found on disk.
@@ -58,20 +94,30 @@ struct Node {
     index: Option<i64>,
 }
 
-/// While alive, no scan of the library runs; dropping it scans once.
+/// While alive, no scan of the library runs; dropping it scans once (`rescan`), or runs the scans
+/// requested meanwhile.
 pub struct ScanHold {
     scanner: Arc<Scanner>,
     library_id: i64,
+    rescan: bool,
 }
 
 impl Drop for ScanHold {
     fn drop(&mut self) {
-        self.scanner
+        let pending = self
+            .scanner
             .jobs
             .lock()
             .expect("jobs lock")
-            .remove(&self.library_id);
-        self.scanner.request(self.library_id);
+            .remove(&self.library_id)
+            .flatten();
+        let mode = match (pending, self.rescan) {
+            (Some(pending), true) => pending.merge(Mode::Quick),
+            (Some(pending), false) => pending,
+            (None, true) => Mode::Quick,
+            (None, false) => return,
+        };
+        self.scanner.request_mode(self.library_id, mode);
     }
 }
 
@@ -80,8 +126,17 @@ pub struct Scanner {
     db: SqlitePool,
     events: EventBus,
     metadata: Arc<Agent>,
-    /// Libraries being scanned → whether another scan was requested meanwhile.
-    jobs: Mutex<HashMap<i64, bool>>,
+    /// Libraries being scanned → the scan requested meanwhile, if any.
+    jobs: Mutex<HashMap<i64, Option<Mode>>>,
+    /// Folders with a file-system call still running (a hung share): left alone until it returns,
+    /// so blocked threads never pile up.
+    busy: Arc<Mutex<HashSet<String>>>,
+    /// Offline folders → when to try again, and the wait after that.
+    offline: Mutex<HashMap<String, (Instant, Duration)>>,
+    /// Whether each folder is on a network share, as of its last check.
+    network: Mutex<HashMap<String, bool>>,
+    /// One listing at a time per mounted volume.
+    mounts: Mutex<HashMap<u64, Arc<tokio::sync::Mutex<()>>>>,
     watchers: Mutex<Vec<notify::RecommendedWatcher>>,
     changes_tx: mpsc::UnboundedSender<i64>,
     changes_rx: Mutex<Option<mpsc::UnboundedReceiver<i64>>>,
@@ -95,6 +150,10 @@ impl Scanner {
             events,
             metadata,
             jobs: Mutex::default(),
+            busy: Arc::default(),
+            offline: Mutex::default(),
+            network: Mutex::default(),
+            mounts: Mutex::default(),
             watchers: Mutex::default(),
             changes_tx,
             changes_rx: Mutex::new(Some(changes_rx)),
@@ -108,29 +167,52 @@ impl Scanner {
             .contains_key(&library_id)
     }
 
-    /// Scans `library_id` soon. During a running scan, schedules exactly one more.
+    /// Quick-scans `library_id` soon (only folders whose date changed are listed).
     pub fn request(self: &Arc<Self>, library_id: i64) {
+        self.request_mode(library_id, Mode::Quick);
+    }
+
+    /// Scans `library_id` soon. During a running scan, schedules exactly one more, covering every
+    /// request made meanwhile.
+    pub fn request_mode(self: &Arc<Self>, library_id: i64, mode: Mode) {
         let mut jobs = self.jobs.lock().expect("jobs lock");
-        if let Some(rerun) = jobs.get_mut(&library_id) {
-            *rerun = true;
+        if let Some(pending) = jobs.get_mut(&library_id) {
+            *pending = Some(match pending.take() {
+                Some(earlier) => earlier.merge(mode),
+                None => mode,
+            });
             return;
         }
-        jobs.insert(library_id, false);
+        jobs.insert(library_id, None);
         let this = Arc::clone(self);
         tokio::spawn(async move {
+            let mut mode = mode;
             loop {
-                if let Err(e) = this.scan(library_id).await {
+                if let Err(e) = this.scan_with(library_id, mode).await {
                     error!(library_id, error = format!("{e:#}"), "library scan failed");
                 }
                 let mut jobs = this.jobs.lock().expect("jobs lock");
-                if jobs.get(&library_id) == Some(&true) {
-                    jobs.insert(library_id, false);
-                } else {
-                    jobs.remove(&library_id);
-                    return;
+                match jobs.get_mut(&library_id).and_then(Option::take) {
+                    Some(next) => mode = next,
+                    None => {
+                        jobs.remove(&library_id);
+                        return;
+                    }
                 }
             }
         });
+    }
+
+    /// Indexes what changed in `dirs` now (e.g. a finished download), without scanning the rest
+    /// of the library. Waits for a running scan first.
+    pub async fn scan_dirs(
+        self: &Arc<Self>,
+        library_id: i64,
+        dirs: Vec<PathBuf>,
+    ) -> Result<ScanReport> {
+        let mut hold = self.hold(library_id).await;
+        hold.rescan = false;
+        self.scan_with(library_id, Mode::Dirs(dirs)).await
     }
 
     /// Keeps scans of `library_id` from running until the hold is dropped (after a running scan
@@ -140,7 +222,7 @@ impl Scanner {
             {
                 let mut jobs = self.jobs.lock().expect("jobs lock");
                 if let std::collections::hash_map::Entry::Vacant(slot) = jobs.entry(library_id) {
-                    slot.insert(false);
+                    slot.insert(None);
                     break;
                 }
             }
@@ -149,6 +231,7 @@ impl Scanner {
         ScanHold {
             scanner: Arc::clone(self),
             library_id,
+            rescan: true,
         }
     }
 
@@ -159,35 +242,148 @@ impl Scanner {
         }
     }
 
-    /// Background work: scan everything now, watch folders, rescan every hour.
+    /// Background work: watch folders, then every [`POLL_EVERY`] (starting now) scan the libraries
+    /// that are due — none at a restart when everything was scanned lately.
     pub async fn start(self: &Arc<Self>) -> Result<()> {
-        let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM libraries")
-            .fetch_all(&self.db)
-            .await?;
-        for id in &ids {
-            self.request(*id);
-        }
         self.refresh_watchers().await?;
-
         let changes = self.changes_rx.lock().expect("rx lock").take();
         if let Some(changes) = changes {
             tokio::spawn(debounce_changes(Arc::clone(self), changes));
         }
         let this = Arc::clone(self);
         tokio::spawn(async move {
-            let mut timer = tokio::time::interval_at(Instant::now() + RESCAN_EVERY, RESCAN_EVERY);
+            let mut timer = tokio::time::interval(POLL_EVERY);
             loop {
                 timer.tick().await;
-                match sqlx::query_scalar::<_, i64>("SELECT id FROM libraries")
-                    .fetch_all(&this.db)
-                    .await
-                {
-                    Ok(ids) => ids.into_iter().for_each(|id| this.request(id)),
-                    Err(e) => error!(error = %e, "periodic rescan failed"),
+                if let Err(e) = this.poll().await {
+                    error!(error = format!("{e:#}"), "periodic library check failed");
                 }
             }
         });
         Ok(())
+    }
+
+    /// Requests the scans that are due (see [`due`]).
+    async fn poll(self: &Arc<Self>) -> Result<()> {
+        let libraries: Vec<(i64, Option<f64>, Option<f64>)> = sqlx::query_as(
+            "SELECT id, (julianday('now') - julianday(last_scan_at)) * 86400,
+                    (julianday('now') - julianday(last_deep_scan_at)) * 86400 FROM libraries",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        let folders: Vec<(i64, String)> =
+            sqlx::query_as("SELECT library_id, path FROM library_folders")
+                .fetch_all(&self.db)
+                .await?;
+        for (library_id, last_scan, last_deep) in libraries {
+            let mut network = false;
+            for (_, root) in folders.iter().filter(|(id, _)| *id == library_id) {
+                let known = self
+                    .network
+                    .lock()
+                    .expect("network lock")
+                    .get(root)
+                    .copied();
+                network |= match known {
+                    Some(network) => network,
+                    // Not checked since the start: ask (a stat, bounded by PROBE_TIMEOUT).
+                    None => self.reach(root).await.is_some_and(|(_, network)| network),
+                };
+            }
+            let age = |seconds: Option<f64>| seconds.map(|s| Duration::from_secs_f64(s.max(0.0)));
+            if let Some(mode) = due(age(last_scan), age(last_deep), network) {
+                self.request_mode(library_id, mode);
+            }
+        }
+        Ok(())
+    }
+
+    /// Offline folders are tried again at the next scan (someone asked for one).
+    pub fn retry_offline(&self) {
+        self.offline.lock().expect("offline lock").clear();
+    }
+
+    /// Checks that `root` answers, in a blocking thread bounded by [`PROBE_TIMEOUT`]: its volume
+    /// and whether it's a network share. `None` while it is offline, with growing waits between
+    /// checks.
+    async fn reach(&self, root: &str) -> Option<(u64, bool)> {
+        let waiting = self
+            .offline
+            .lock()
+            .expect("offline lock")
+            .get(root)
+            .is_some_and(|(retry_at, _)| *retry_at > Instant::now());
+        if waiting {
+            return None;
+        }
+        let path = PathBuf::from(root);
+        let reached = self
+            .blocking(
+                root,
+                PROBE_TIMEOUT,
+                move || -> std::io::Result<(u64, bool)> {
+                    let meta = std::fs::metadata(&path)?;
+                    std::fs::read_dir(&path)?;
+                    Ok((device(&meta), is_network(&path)))
+                },
+            )
+            .await
+            .and_then(Result::ok);
+        let mut offline = self.offline.lock().expect("offline lock");
+        match reached {
+            Some((_, network)) => {
+                offline.remove(root);
+                self.network
+                    .lock()
+                    .expect("network lock")
+                    .insert(root.to_owned(), network);
+            }
+            None => {
+                let wait = offline.get(root).map_or(OFFLINE_RETRY.0, |(_, wait)| {
+                    (*wait * 2).min(OFFLINE_RETRY.1)
+                });
+                offline.insert(root.to_owned(), (Instant::now() + wait, wait));
+                warn!(
+                    folder = root,
+                    retry_in_s = wait.as_secs(),
+                    "library folder offline"
+                );
+            }
+        }
+        reached
+    }
+
+    /// Runs `work` on `root` in a blocking thread, at most one at a time per folder, waiting at
+    /// most `limit`. `None` when an earlier call on the folder hasn't returned yet (a hung share),
+    /// or when the limit passed (the thread then finishes on its own; the folder stays busy).
+    async fn blocking<T: Send + 'static>(
+        &self,
+        root: &str,
+        limit: Duration,
+        work: impl FnOnce() -> T + Send + 'static,
+    ) -> Option<T> {
+        if !self.busy.lock().expect("busy lock").insert(root.to_owned()) {
+            return None;
+        }
+        let busy = Arc::clone(&self.busy);
+        let key = root.to_owned();
+        let task = tokio::task::spawn_blocking(move || {
+            let out = work();
+            busy.lock().expect("busy lock").remove(&key);
+            out
+        });
+        tokio::time::timeout(limit, task).await.ok()?.ok()
+    }
+
+    /// The lock that keeps listings of one volume one at a time.
+    fn mount(&self, device: u64) -> Arc<tokio::sync::Mutex<()>> {
+        Arc::clone(
+            self.mounts
+                .lock()
+                .expect("mounts lock")
+                .entry(device)
+                .or_default(),
+        )
     }
 
     /// Re-creates filesystem watchers for every library folder.
@@ -219,8 +415,13 @@ impl Scanner {
         Ok(())
     }
 
-    /// Scans one library now and records the result.
+    /// Deep-scans one library now and records the result.
     pub async fn scan(&self, library_id: i64) -> Result<ScanReport> {
+        self.scan_with(library_id, Mode::Deep).await
+    }
+
+    /// Scans one library now and records the result.
+    pub async fn scan_with(&self, library_id: i64, mode: Mode) -> Result<ScanReport> {
         let kind: Option<LibraryKind> =
             sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
                 .bind(library_id)
@@ -236,14 +437,18 @@ impl Scanner {
         );
         let started = std::time::Instant::now();
         self.metadata.set_scanning(library_id, true);
-        let scanned = self.scan_library(library_id, kind).await;
+        let deep = mode == Mode::Deep;
+        let scanned = self.scan_library(library_id, kind, mode).await;
         self.metadata.set_scanning(library_id, false);
         match scanned {
             Ok(report) => {
                 sqlx::query(&format!(
-                    "UPDATE libraries SET last_scan_at = {NOW}, last_scan_error = ? WHERE id = ?"
+                    "UPDATE libraries SET last_scan_at = {NOW}, last_scan_error = ?,
+                        last_deep_scan_at = CASE WHEN ? THEN {NOW} ELSE last_deep_scan_at END
+                     WHERE id = ?"
                 ))
                 .bind(&report.error)
+                .bind(deep && report.error.is_none())
                 .bind(library_id)
                 .execute(&self.db)
                 .await?;
@@ -273,50 +478,111 @@ impl Scanner {
         }
     }
 
-    async fn scan_library(&self, library_id: i64, kind: LibraryKind) -> Result<ScanReport> {
+    async fn scan_library(
+        &self,
+        library_id: i64,
+        kind: LibraryKind,
+        mode: Mode,
+    ) -> Result<ScanReport> {
         let folders: Vec<(i64, String)> =
             sqlx::query_as("SELECT id, path FROM library_folders WHERE library_id = ?")
                 .bind(library_id)
                 .fetch_all(&self.db)
                 .await?;
 
+        let started = std::time::Instant::now();
         let mut found = Vec::new();
         let mut sidecars: HashMap<PathBuf, Vec<local::SideFile>> = HashMap::new();
         let mut roots = Vec::new();
         let mut readable = HashSet::new();
         let mut skipped_dirs = Vec::new();
+        let mut unchanged = HashSet::new();
+        let mut walked_dirs = Vec::new();
         let mut errors = Vec::new();
+        let (mut listed, mut checked) = (0, 0);
         for (folder_id, root) in folders {
             roots.push(PathBuf::from(&root));
-            let walk_root = root.clone();
-            match tokio::task::spawn_blocking(move || walk(&walk_root, kind)).await? {
-                Ok((files, side, unreadable)) => {
+            let Some((device, _)) = self.reach(&root).await else {
+                errors.push(format!("Offline: can't reach {root}"));
+                continue;
+            };
+            let known = if mode == Mode::Deep {
+                HashMap::new()
+            } else {
+                self.known_dirs(folder_id).await?
+            };
+            let only = match &mode {
+                Mode::Dirs(dirs) => Some(with_parents(Path::new(&root), dirs)),
+                _ => None,
+            };
+            let walk_root = PathBuf::from(&root);
+            let mount = self.mount(device);
+            let _one_at_a_time = mount.lock().await;
+            let walked = self
+                .blocking(&root, WALK_TIMEOUT, move || {
+                    walk(&walk_root, kind, &known, only.as_ref())
+                })
+                .await;
+            match walked {
+                Some(Ok(walked)) => {
                     readable.insert(folder_id);
-                    skipped_dirs.extend(unreadable);
-                    for (path, mtime) in side {
-                        let Some(dir) = path.parent() else { continue };
-                        let name = path
-                            .file_name()
-                            .map(|n| n.to_string_lossy().to_lowercase())
-                            .unwrap_or_default();
-                        sidecars
-                            .entry(dir.to_path_buf())
-                            .or_default()
-                            .push(local::SideFile { name, path, mtime });
+                    listed += walked.dirs.len() - walked.unchanged.len();
+                    checked += walked.checked;
+                    skipped_dirs.extend(walked.unreadable);
+                    unchanged.extend(walked.unchanged);
+                    for (dir, info) in &walked.dirs {
+                        let files = info.sidecars.iter().map(|(path, mtime)| local::SideFile {
+                            name: path
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_lowercase())
+                                .unwrap_or_default(),
+                            path: path.clone(),
+                            mtime: *mtime,
+                        });
+                        sidecars.entry(dir.clone()).or_default().extend(files);
                     }
-                    found.extend(files.into_iter().map(|(path, size, modified)| Found {
-                        folder_id,
-                        rel: path.strip_prefix(&root).unwrap_or(&path).to_path_buf(),
-                        path,
-                        size,
-                        modified,
-                    }));
+                    walked_dirs.push((folder_id, walked.dirs));
+                    found.extend(
+                        walked
+                            .files
+                            .into_iter()
+                            .map(|(path, size, modified)| Found {
+                                folder_id,
+                                rel: path.strip_prefix(&root).unwrap_or(&path).to_path_buf(),
+                                path,
+                                size,
+                                modified,
+                            }),
+                    );
                 }
-                Err(e) => {
+                Some(Err(e)) => {
                     warn!(folder = root, error = %e, "library folder unavailable; keeping its items");
-                    errors.push(format!("folder {root} is unavailable: {e}"));
+                    errors.push(format!("Offline: can't reach {root} ({e})"));
+                }
+                None => {
+                    warn!(
+                        folder = root,
+                        "library folder too slow to list; keeping its items"
+                    );
+                    errors.push(format!(
+                        "Offline: can't reach {root} (it stopped answering)"
+                    ));
                 }
             }
+        }
+        let walk_ms = started.elapsed().as_millis() as u64;
+        // Every folder as the last scan left it: nothing to compare or import.
+        if mode != Mode::Deep && listed == 0 && skipped_dirs.is_empty() {
+            debug!(
+                library_id,
+                walk_ms,
+                folders_trusted = unchanged.len(),
+                "library unchanged"
+            );
+            return Ok(ScanReport {
+                error: (!errors.is_empty()).then(|| errors.join("; ")),
+                ..ScanReport::default()
+            });
         }
 
         let known: Vec<(i64, String, i64, i64, i64)> = sqlx::query_as(
@@ -331,7 +597,16 @@ impl Scanner {
             .collect();
 
         let mut report = ScanReport::default();
-        let mut seen = HashSet::new();
+        // Files in folders that weren't listed are as indexed.
+        let mut seen: HashSet<String> = known
+            .keys()
+            .filter(|path| {
+                Path::new(path)
+                    .parent()
+                    .is_some_and(|dir| unchanged.contains(dir))
+            })
+            .cloned()
+            .collect();
         let mut work = Vec::new();
         for file in found {
             let path = file.path.to_string_lossy().into_owned();
@@ -344,6 +619,7 @@ impl Scanner {
         }
 
         // Unchanged files count as processed; new and changed ones are added batch by batch.
+        let diffed = std::time::Instant::now();
         let mut processed = seen.len() - work.len();
         let progress = |processed: usize| {
             self.events.publish(
@@ -393,11 +669,39 @@ impl Scanner {
             }
         }
         remove_orphans(&mut tx, library_id).await?;
+        for (folder_id, dirs) in &walked_dirs {
+            store_dirs(&mut tx, *folder_id, dirs).await?;
+        }
         tx.commit().await?;
 
         self.update_local(library_id, &sidecars, &roots).await?;
         report.error = (!errors.is_empty()).then(|| errors.join("; "));
+        info!(
+            library_id,
+            walk_ms,
+            import_ms = diffed.elapsed().as_millis() as u64,
+            folders_listed = listed,
+            folders_trusted = unchanged.len(),
+            entries_checked = checked,
+            "library scan timings"
+        );
         Ok(report)
+    }
+
+    /// The folders of a library folder as the last scan saw them.
+    async fn known_dirs(&self, folder_id: i64) -> Result<HashMap<PathBuf, Dir>> {
+        let rows: Vec<(String, i64, String)> =
+            sqlx::query_as("SELECT path, mtime, sidecars FROM scan_dirs WHERE folder_id = ?")
+                .bind(folder_id)
+                .fetch_all(&self.db)
+                .await?;
+        Ok(rows
+            .into_iter()
+            .map(|(path, mtime, sidecars)| {
+                let sidecars = serde_json::from_str(&sidecars).unwrap_or_default();
+                (PathBuf::from(path), Dir { mtime, sidecars })
+            })
+            .collect())
     }
 }
 
@@ -603,52 +907,244 @@ impl Scanner {
     }
 }
 
-/// Media files `(path, size, modified unix seconds)`, artwork and NFO files `(path, modified)`,
-/// and unreadable subfolders.
-type Walked = (Vec<(PathBuf, i64, i64)>, Vec<(PathBuf, i64)>, Vec<PathBuf>);
+/// A folder as a scan saw it: its date (nanoseconds) and its artwork and NFO files
+/// `(path, modified unix seconds)`.
+#[derive(Debug, Clone, Default)]
+pub struct Dir {
+    mtime: i64,
+    sidecars: Vec<(PathBuf, i64)>,
+}
 
-/// Collects media files under `root`: (path, size, modified unix seconds), plus unreadable subfolders.
-/// Errors when `root` itself is missing or unreadable.
-fn walk(root: &str, kind: LibraryKind) -> std::io::Result<Walked> {
+/// What a walk found under a library folder.
+#[derive(Debug, Default)]
+struct Walked {
+    /// Media files in listed folders: (path, size, modified unix seconds).
+    files: Vec<(PathBuf, i64, i64)>,
+    /// Every folder reached, listed or not.
+    dirs: HashMap<PathBuf, Dir>,
+    /// Folders not listed (unchanged, or outside a targeted scan): their files are as indexed.
+    unchanged: HashSet<PathBuf>,
+    /// Folders and files that could not be read; their indexed files are kept.
+    unreadable: Vec<PathBuf>,
+    /// File-system entries looked at (stat calls), for the timings log.
+    checked: usize,
+}
+
+/// Lists `root`, skipping hidden entries. A folder from `known` whose date didn't change isn't
+/// listed: its subfolders and files are as recorded. With `only`, known folders outside it aren't
+/// even checked (targeted scans). Errors when `root` itself can't be read.
+fn walk(
+    root: &Path,
+    kind: LibraryKind,
+    known: &HashMap<PathBuf, Dir>,
+    only: Option<&HashSet<PathBuf>>,
+) -> std::io::Result<Walked> {
     std::fs::read_dir(root)?;
-    let mut files = Vec::new();
-    let mut sidecars = Vec::new();
-    let mut unreadable = Vec::new();
-    let entries = WalkDir::new(root)
-        .follow_links(true)
-        .into_iter()
-        .filter_entry(|entry| {
-            entry.depth() == 0 || !entry.file_name().to_string_lossy().starts_with('.')
-        });
-    for entry in entries {
-        let entry = match entry {
-            Ok(entry) => entry,
-            Err(e) => {
-                if let Some(path) = e.path() {
-                    unreadable.push(path.to_path_buf());
-                }
-                continue;
-            }
-        };
-        if !entry.file_type().is_file() {
-            continue;
-        }
-        let Ok(meta) = entry.metadata() else {
-            unreadable.push(entry.path().to_path_buf());
-            continue;
-        };
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-            .map_or(0, |d| d.as_secs() as i64);
-        if parse::is_media(kind, entry.path(), meta.len()) {
-            files.push((entry.into_path(), meta.len() as i64, modified));
-        } else if local::is_sidecar(entry.path()) {
-            sidecars.push((entry.into_path(), modified));
+    let mut children: HashMap<&Path, Vec<&Path>> = HashMap::new();
+    for dir in known.keys() {
+        if let Some(parent) = dir.parent() {
+            children.entry(parent).or_default().push(dir);
         }
     }
-    Ok((files, sidecars, unreadable))
+    let mut out = Walked::default();
+    let mut visited = HashSet::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let trusted = only.is_some_and(|only| !only.contains(&dir));
+        let mtime = match known.get(&dir) {
+            Some(info) if trusted => info.mtime,
+            _ => {
+                out.checked += 1;
+                match std::fs::metadata(&dir) {
+                    // A folder reached twice (a symlink loop) is listed once.
+                    Ok(meta) if !visited.insert(identity(&meta, &dir)) => continue,
+                    Ok(meta) => nanos(&meta),
+                    Err(_) => {
+                        out.unreadable.push(dir);
+                        continue;
+                    }
+                }
+            }
+        };
+        if let Some(info) = known.get(&dir).filter(|info| info.mtime == mtime) {
+            stack.extend(
+                children
+                    .get(dir.as_path())
+                    .into_iter()
+                    .flatten()
+                    .map(|c| c.to_path_buf()),
+            );
+            out.dirs.insert(dir.clone(), info.clone());
+            out.unchanged.insert(dir);
+            continue;
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            out.unreadable.push(dir);
+            continue;
+        };
+        let mut sidecars = Vec::new();
+        for entry in entries.flatten() {
+            if entry.file_name().to_string_lossy().starts_with('.') {
+                continue;
+            }
+            let path = entry.path();
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() {
+                stack.push(path);
+                continue;
+            }
+            out.checked += 1;
+            // Links are followed, to folders too.
+            let Ok(meta) = std::fs::metadata(&path) else {
+                out.unreadable.push(path);
+                continue;
+            };
+            if meta.is_dir() {
+                stack.push(path);
+            } else if meta.is_file() {
+                let modified = nanos(&meta) / 1_000_000_000;
+                if parse::is_media(kind, &path, meta.len()) {
+                    out.files.push((path, meta.len() as i64, modified));
+                } else if local::is_sidecar(&path) {
+                    sidecars.push((path, modified));
+                }
+            }
+        }
+        out.dirs.insert(dir, Dir { mtime, sidecars });
+    }
+    Ok(out)
+}
+
+/// Modification time in nanoseconds since the epoch (0 when unknown).
+fn nanos(meta: &std::fs::Metadata) -> i64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_nanos() as i64)
+}
+
+/// What makes a folder the same folder when reached through a link.
+#[cfg(unix)]
+fn identity(meta: &std::fs::Metadata, _: &Path) -> (u64, u64) {
+    use std::os::unix::fs::MetadataExt;
+    (meta.dev(), meta.ino())
+}
+
+#[cfg(not(unix))]
+fn identity(_: &std::fs::Metadata, path: &Path) -> PathBuf {
+    // shortcut: no inode in stable std; a link loop is cut by canonical paths instead.
+    std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// The volume a path is on.
+#[cfg(unix)]
+fn device(meta: &std::fs::Metadata) -> u64 {
+    use std::os::unix::fs::MetadataExt;
+    meta.dev()
+}
+
+#[cfg(not(unix))]
+fn device(_: &std::fs::Metadata) -> u64 {
+    0
+}
+
+/// Whether `path` is on a network share, whose changes made elsewhere no watcher reports.
+#[cfg(target_os = "macos")]
+fn is_network(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a NUL-terminated path and a zeroed struct statfs to fill.
+    if unsafe { libc::statfs(path.as_ptr(), &mut fs) } != 0 {
+        return false;
+    }
+    // SAFETY: statfs filled f_fstypename with a NUL-terminated name.
+    let name = unsafe { std::ffi::CStr::from_ptr(fs.f_fstypename.as_ptr()) };
+    matches!(
+        name.to_bytes(),
+        b"smbfs" | b"nfs" | b"afpfs" | b"webdav" | b"cifs" | b"macfuse" | b"osxfuse"
+    )
+}
+
+#[cfg(target_os = "linux")]
+fn is_network(path: &Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else {
+        return false;
+    };
+    let mut fs: libc::statfs = unsafe { std::mem::zeroed() };
+    // SAFETY: a NUL-terminated path and a zeroed struct statfs to fill.
+    if unsafe { libc::statfs(path.as_ptr(), &mut fs) } != 0 {
+        return false;
+    }
+    // NFS, SMB, CIFS, SMB2 and FUSE (sshfs, rclone…).
+    matches!(
+        fs.f_type as i64,
+        0x6969 | 0x517B | 0xFF534D42_u32 as i64 | 0xFE534D42_u32 as i64 | 0x6573_5546
+    )
+}
+
+#[cfg(windows)]
+fn is_network(path: &Path) -> bool {
+    // shortcut: UNC paths only; a mapped network drive letter counts as local.
+    path.to_string_lossy().starts_with(r"\\")
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", windows)))]
+fn is_network(_: &Path) -> bool {
+    false
+}
+
+/// The scan a library needs at a poll, if any: deep when never scanned or the last deep scan is
+/// older than [`DEEP_EVERY`]; quick on network shares (watchers miss their changes), or when the
+/// last scan is older than [`RESCAN_EVERY`].
+fn due(last_scan: Option<Duration>, last_deep: Option<Duration>, network: bool) -> Option<Mode> {
+    match (last_scan, last_deep) {
+        (None, _) | (_, None) => Some(Mode::Deep),
+        (_, Some(deep)) if deep >= DEEP_EVERY => Some(Mode::Deep),
+        (Some(scan), _) if network || scan >= RESCAN_EVERY => Some(Mode::Quick),
+        _ => None,
+    }
+}
+
+/// `dirs` and the folders between them and `root`, for a targeted scan: listing those finds new
+/// subfolders on the way.
+fn with_parents(root: &Path, dirs: &[PathBuf]) -> HashSet<PathBuf> {
+    let mut out = HashSet::new();
+    for dir in dirs.iter().filter(|dir| dir.starts_with(root)) {
+        out.extend(
+            dir.ancestors()
+                .take_while(|a| a.starts_with(root))
+                .map(Path::to_path_buf),
+        );
+    }
+    out
+}
+
+/// Records the folders a walk reached, replacing what the last scan saw.
+async fn store_dirs(
+    tx: &mut Transaction<'_, Sqlite>,
+    folder_id: i64,
+    dirs: &HashMap<PathBuf, Dir>,
+) -> Result<()> {
+    sqlx::query("DELETE FROM scan_dirs WHERE folder_id = ?")
+        .bind(folder_id)
+        .execute(&mut **tx)
+        .await?;
+    for (path, dir) in dirs {
+        sqlx::query("INSERT INTO scan_dirs (folder_id, path, mtime, sidecars) VALUES (?, ?, ?, ?)")
+            .bind(folder_id)
+            .bind(path.to_string_lossy())
+            .bind(dir.mtime)
+            .bind(serde_json::to_string(&dir.sidecars)?)
+            .execute(&mut **tx)
+            .await?;
+    }
+    Ok(())
 }
 
 /// Item chains for a batch of files (`None` when a file cannot be parsed).
@@ -882,5 +1378,51 @@ async fn debounce_changes(scanner: Arc<Scanner>, mut changes: mpsc::UnboundedRec
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MINUTE: Duration = Duration::from_secs(60);
+
+    #[test]
+    fn due_scans() {
+        // Never scanned, or no deep scan for a day: deep.
+        assert_eq!(due(None, None, false), Some(Mode::Deep));
+        assert_eq!(due(Some(MINUTE), None, false), Some(Mode::Deep));
+        assert_eq!(due(Some(MINUTE), Some(DEEP_EVERY), false), Some(Mode::Deep));
+        // A restart right after a scan: nothing for local folders, a quick look at shares.
+        assert_eq!(due(Some(MINUTE), Some(MINUTE), false), None);
+        assert_eq!(due(Some(MINUTE), Some(MINUTE), true), Some(Mode::Quick));
+        // Local folders an hour after their last scan, in case a watcher missed something.
+        assert_eq!(
+            due(Some(RESCAN_EVERY), Some(2 * RESCAN_EVERY), false),
+            Some(Mode::Quick)
+        );
+    }
+
+    #[test]
+    fn merged_requests_cover_both() {
+        let dirs = |d: &[&str]| Mode::Dirs(d.iter().map(PathBuf::from).collect());
+        assert_eq!(dirs(&["/a"]).merge(dirs(&["/b"])), dirs(&["/a", "/b"]));
+        assert_eq!(dirs(&["/a"]).merge(Mode::Quick), Mode::Quick);
+        assert_eq!(Mode::Quick.merge(Mode::Deep), Mode::Deep);
+    }
+
+    #[test]
+    fn targeted_scans_list_the_folders_up_to_the_root() {
+        let only = with_parents(
+            Path::new("/m"),
+            &[
+                PathBuf::from("/m/Lost/Season 1"),
+                PathBuf::from("/elsewhere"),
+            ],
+        );
+        let expected: HashSet<PathBuf> = ["/m", "/m/Lost", "/m/Lost/Season 1"]
+            .map(PathBuf::from)
+            .into();
+        assert_eq!(only, expected);
     }
 }

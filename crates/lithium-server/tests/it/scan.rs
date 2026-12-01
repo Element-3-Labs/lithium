@@ -400,3 +400,114 @@ async fn first_scan_reports_progress_up_to_the_total() {
     }
     assert_eq!(processed, [0, 200, 400, 450]);
 }
+
+/// Timings on a real tree: `LITHIUM_BENCH_DIR=<shows folder> cargo nextest run --run-ignored only bench_scans`.
+#[tokio::test]
+#[ignore = "benchmark; needs LITHIUM_BENCH_DIR"]
+async fn bench_scans() {
+    let dir = std::env::var("LITHIUM_BENCH_DIR").expect("LITHIUM_BENCH_DIR");
+    let f = fixture().await;
+    let started = std::time::Instant::now();
+    let id = f.library("shows", &[Path::new(&dir)]).await;
+    println!("first scan: {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    f.state.scanner.scan(id).await.unwrap();
+    println!("unchanged deep rescan: {:?}", started.elapsed());
+    let started = std::time::Instant::now();
+    f.state
+        .scanner
+        .scan_with(id, lithium_server::library::scan::Mode::Quick)
+        .await
+        .unwrap();
+    println!("unchanged quick rescan: {:?}", started.elapsed());
+}
+
+#[tokio::test]
+async fn quick_scans_list_only_changed_folders() {
+    use lithium_server::library::scan::Mode;
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    touch(media.path(), "Lost/Season 1/Lost.S01E01.mkv");
+    touch(media.path(), "Lost/Season 2/Lost.S02E01.mkv");
+    touch(media.path(), "Fargo/Season 1/Fargo.S01E01.mkv");
+    let id = f.library("shows", &[media.path()]).await;
+    let quick = || f.state.scanner.scan_with(id, Mode::Quick);
+
+    // Nothing changed: no folder is listed, nothing is lost.
+    let report = quick().await.unwrap();
+    assert_eq!((report.added, report.updated, report.removed), (0, 0, 0));
+
+    // A file added deep inside, one removed, a folder renamed.
+    touch(media.path(), "Lost/Season 2/Lost.S02E02.mkv");
+    std::fs::remove_file(media.path().join("Lost/Season 1/Lost.S01E01.mkv")).unwrap();
+    std::fs::rename(
+        media.path().join("Fargo"),
+        media.path().join("Fargo (2014)"),
+    )
+    .unwrap();
+    let report = quick().await.unwrap();
+    assert_eq!((report.added, report.removed), (2, 2), "{report:?}");
+    // The renamed folder's episode is indexed again under its new path (the year isn't in the name).
+    assert_eq!(titles(&f.top(id).await), ["Fargo", "Lost"]);
+
+    // A file edited in place doesn't change its folder's date: only a deep scan sees it.
+    std::fs::write(
+        media.path().join("Lost/Season 2/Lost.S02E01.mkv"),
+        "now bigger",
+    )
+    .unwrap();
+    assert_eq!(quick().await.unwrap().updated, 0);
+    assert_eq!(f.state.scanner.scan(id).await.unwrap().updated, 1);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn quick_scans_keep_items_of_unreadable_folders() {
+    use lithium_server::library::scan::Mode;
+    use std::os::unix::fs::PermissionsExt;
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    touch(media.path(), "Lost/Season 1/Lost.S01E01.mkv");
+    touch(media.path(), "Lost/Season 2/Lost.S02E01.mkv");
+    let id = f.library("shows", &[media.path()]).await;
+
+    let locked = media.path().join("Lost/Season 1");
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    // Its parent changes, so the locked folder is reached and can't be read.
+    touch(media.path(), "Lost/notes.txt");
+    let report = f.state.scanner.scan_with(id, Mode::Quick).await;
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(report.unwrap().removed, 0);
+}
+
+#[tokio::test]
+async fn targeted_scans_index_only_their_folders() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    touch(media.path(), "Lost/Season 1/Lost.S01E01.mkv");
+    let id = f.library("shows", &[media.path()]).await;
+
+    // A finished download lands in a new show folder; something else changed meanwhile.
+    touch(media.path(), "Fargo/Season 1/Fargo.S01E01.mkv");
+    touch(media.path(), "Lost/Season 1/Lost.S01E02.mkv");
+    let report = f
+        .state
+        .scanner
+        .scan_dirs(id, vec![media.path().join("Fargo/Season 1")])
+        .await
+        .unwrap();
+    assert_eq!((report.added, report.removed), (1, 0), "{report:?}");
+    assert_eq!(titles(&f.top(id).await), ["Fargo", "Lost"]);
+
+    // The rest is found by the next quick scan.
+    f.state.scanner.request(id);
+    f.state.scanner.wait_idle(id).await;
+    let lost = f
+        .top(id)
+        .await
+        .into_iter()
+        .find(|s| s["title"] == "Lost")
+        .unwrap();
+    let season = f.children(&lost).await.remove(0);
+    assert_eq!(f.children(&season).await.len(), 2);
+}

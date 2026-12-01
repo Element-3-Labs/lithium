@@ -374,7 +374,9 @@ pub async fn scan(
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
     library::visible_library(&state, &current, id).await?;
-    state.scanner.request(id);
+    // Asked for: offline folders are tried again, everything listed and every file checked.
+    state.scanner.retry_offline();
+    state.scanner.request_mode(id, library::scan::Mode::Deep);
     Ok(StatusCode::ACCEPTED)
 }
 

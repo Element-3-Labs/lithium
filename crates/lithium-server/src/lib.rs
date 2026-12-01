@@ -193,21 +193,38 @@ pub async fn run_until(
     tokio::spawn(async move {
         transcoder.encoders().await;
     });
-    state
-        .scanner
-        .start()
-        .await
-        .context("cannot start library scanner")?;
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
     analysis::spawn(state.clone());
-    if let Err(e) = library::organize::resume(&state).await {
-        warn!(error = format!("{e:#}"), "organizing not resumed");
-    }
-    if let Err(e) = state.torrents.resume().await {
-        warn!(error = format!("{e:#}"), "downloads not resumed");
-    }
+    // Work that may touch slow folders or shares runs once the server answers.
+    let background = state.clone();
+    tokio::spawn(async move {
+        let timed = std::time::Instant::now();
+        if let Err(e) = background.scanner.start().await {
+            warn!(error = format!("{e:#}"), "library scanner not started");
+        }
+        info!(
+            elapsed_ms = timed.elapsed().as_millis() as u64,
+            "library watchers ready"
+        );
+        let timed = std::time::Instant::now();
+        if let Err(e) = library::organize::resume(&background).await {
+            warn!(error = format!("{e:#}"), "organizing not resumed");
+        }
+        info!(
+            elapsed_ms = timed.elapsed().as_millis() as u64,
+            "organizing resumed"
+        );
+        let timed = std::time::Instant::now();
+        if let Err(e) = background.torrents.resume().await {
+            warn!(error = format!("{e:#}"), "downloads not resumed");
+        }
+        info!(
+            elapsed_ms = timed.elapsed().as_millis() as u64,
+            "downloads resumed"
+        );
+    });
     let expired = auth::remove_expired_sessions(&state.db)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;

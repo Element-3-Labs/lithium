@@ -3056,6 +3056,7 @@ dependencies = [
  "hyper-util",
  "image",
  "iroh",
+ "libc",
  "librqbit",
  "lofty",
  "mdns-sd",

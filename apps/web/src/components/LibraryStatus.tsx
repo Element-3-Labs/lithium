@@ -44,7 +44,8 @@ export default function LibraryStatus({ library }: { library: Library }) {
       return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · added ${c.processed.toLocaleString('en-US')} so far` }
     }
     if (left !== undefined) return { tone: 'text-info', text: `Organizing · ${plural(left, 'file')} left` }
-    if (library.last_scan_error) return { tone: 'text-danger', text: 'A folder can’t be reached. Its items are kept.' }
+    // e.g. "Offline: can't reach /Volumes/Walter/Movies"; the server retries on its own.
+    if (library.last_scan_error) return { tone: 'text-danger', text: `${library.last_scan_error}. Its items are kept.` }
     if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
     if (library.stats.artwork_moving > 0) return { tone: 'text-info', text: `Moving artwork · ${library.stats.artwork_moving.toLocaleString('en-US')} left` }
     if (library.stats.metadata_refreshing > 0) return { tone: 'text-info', text: `Refreshing info · ${library.stats.metadata_refreshing.toLocaleString('en-US')} left` }

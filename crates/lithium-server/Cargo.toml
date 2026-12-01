@@ -20,6 +20,7 @@ hickory-resolver = "0.25.2"
 iroh = "1.5.0"
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
+libc = "0.2.191"
 lofty = "0.24.0"
 mdns-sd = "0.22.0"
 notify = "8.2.1"
@@ -42,7 +43,6 @@ tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 utoipa = "5.5.0"
 utoipa-axum = "0.2.0"
 uuid = { version = "1.26.1", features = ["v4"] }
-walkdir = "2.5.1"
 fs4 = "1"
 futures-util = "0.3.34"
 
@@ -52,3 +52,4 @@ image = { version = "0.25.9", default-features = false, features = ["png", "jpeg
 tempfile = "3.27.0"
 tokio = { version = "1.54.1", features = ["test-util", "macros", "rt-multi-thread"] }
 tokio-tungstenite = "0.30.0"
+walkdir = "2.5.1"
