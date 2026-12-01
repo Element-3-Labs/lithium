@@ -16,13 +16,13 @@
 - [x] 1.4 `item_visible` gains `unavailable = 0`, plus an admin-only listing parameter for "Not available". Verify with tests that folder-library listings are unchanged, and that an unavailable item is hidden from items, search, home, calendar and `items/present`, and answers `404`.
 
 ## 2. Search budget
-- [ ] 2.1 Per-indexer token bucket and backoff (`Origin::Background` / `Person`):
+- [x] 2.1 Per-indexer token bucket and backoff (`Origin::Background` / `Person`):
   - `search_all` takes the origin;
   - `PATCH /indexers/{id}` accepts `searches_per_hour` (1–1000);
   - the indexer response says when it searches again.
 
   Verify with tests in `tests/it/indexers.rs` on the existing `mock`: the budget is spent, then skipped; 429 with `Retry-After`; a person's search goes through.
-- [ ] 2.2 Indexer settings UI: "Searches per hour" under Advanced, and "Resting until …" in the list. Verify with `pnpm typecheck` and by eye with a D-pad.
+- [x] 2.2 Indexer settings UI: "Searches per hour" under Advanced, and "Resting until …" in the list. Verify with `pnpm typecheck` and by eye with a D-pad.
 
 ## 3. Catalog
 - [ ] 3.1 Add titles:

@@ -7,8 +7,8 @@ use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, anyhow, bail};
-use reqwest::header::{COOKIE, HeaderMap, LOCATION, SERVER, USER_AGENT};
+use anyhow::{Context, Result, anyhow};
+use reqwest::header::{COOKIE, HeaderMap, LOCATION, RETRY_AFTER, SERVER, USER_AGENT};
 use reqwest::{StatusCode, Url};
 use serde::Deserialize;
 use sqlx::SqlitePool;
@@ -93,6 +93,8 @@ pub struct Fetched {
     pub status: StatusCode,
     /// A redirect's target.
     pub location: Option<String>,
+    /// `Retry-After`, in seconds, when given as a number.
+    pub retry_after: Option<u64>,
     pub body: axum::body::Bytes,
 }
 
@@ -153,6 +155,10 @@ pub async fn get(
                     .get(LOCATION)
                     .and_then(|l| l.to_str().ok())
                     .map(str::to_owned),
+                retry_after: headers
+                    .get(RETRY_AFTER)
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.trim().parse().ok()),
                 body,
             });
         }
@@ -160,13 +166,14 @@ pub async fn get(
             break;
         }
         let Some(solver) = solver else {
-            bail!(
-                "the site asks for an anti-bot check: set a challenge solver in Settings → Indexers"
-            );
+            return Err(super::budget::Challenged(
+                "the site asks for an anti-bot check: set a challenge solver in Settings → Indexers",
+            )
+            .into());
         };
         solve(solver, &url).await?;
     }
-    bail!("the site's anti-bot check couldn't be passed")
+    Err(super::budget::Challenged("the site's anti-bot check couldn't be passed").into())
 }
 
 #[derive(Deserialize)]

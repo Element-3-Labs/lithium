@@ -68,6 +68,8 @@ pub struct AppState {
     pub remote_network: remote::Network,
     /// Network shares and the file operations on any library path, local or on a share.
     pub shares: Arc<share::Shares>,
+    /// How often the server searches each indexer on its own.
+    pub budgets: Arc<acquire::budget::Budgets>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -127,6 +129,7 @@ impl AppState {
             throttle: auth::LoginThrottle::default(),
             dns: Arc::new(public_name::SystemDns),
             shares,
+            budgets: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }

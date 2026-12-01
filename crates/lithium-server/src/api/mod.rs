@@ -8,7 +8,7 @@ mod files;
 mod filesystem;
 mod health;
 mod home;
-pub(crate) mod indexers;
+pub mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;

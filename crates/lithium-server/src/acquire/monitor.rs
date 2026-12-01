@@ -443,7 +443,7 @@ pub fn search_query(wanted: &Wanted) -> SearchQuery {
 }
 
 async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
-    crate::api::indexers::search_all(state, &query)
+    crate::api::indexers::search_all(state, &query, crate::acquire::budget::Origin::Direct)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
 }

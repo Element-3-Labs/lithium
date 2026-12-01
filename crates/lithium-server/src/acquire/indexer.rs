@@ -392,6 +392,12 @@ pub async fn fetch(
     if status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN {
         bail!("the indexer refused the credentials ({status})");
     }
+    if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
+        return Err(super::budget::RateLimited {
+            retry_after: fetched.retry_after,
+        }
+        .into());
+    }
     if !status.is_success() {
         bail!("the indexer answered {status}");
     }

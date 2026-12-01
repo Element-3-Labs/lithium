@@ -2701,6 +2701,13 @@ export interface components {
             password_set: boolean;
             /** Format: int64 */
             priority: number;
+            /** @description When the server's own searches resume (after a rest or a spent budget); none: now. */
+            resumes_at?: string | null;
+            /**
+             * Format: int64
+             * @description Searches the server may make on its own per rolling hour (streaming libraries' checks).
+             */
+            searches_per_hour: number;
             /**
              * Format: int64
              * @description Minimum seeding time in minutes; none uses the global setting.
@@ -2728,6 +2735,11 @@ export interface components {
             password?: string | null;
             /** Format: int64 */
             priority?: number | null;
+            /**
+             * Format: int64
+             * @description Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
+             */
+            searches_per_hour?: number | null;
             /**
              * Format: int64
              * @description Minimum seeding minutes; null uses the global setting.
