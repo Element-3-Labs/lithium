@@ -110,9 +110,10 @@
     margin-inline: calc(-1 * var(--pad));
     padding-inline: var(--pad);
     scroll-padding-inline: var(--pad);
-    /* What scrolls into the side margins (beside the sidebar, at the window edge) is dimmed. */
-    mask-image: linear-gradient(to right, rgb(0 0 0 / 0.15), #000 var(--pad), #000 calc(100% - var(--pad)), rgb(0 0 0 / 0.15));
   }
+  /* A tile scrolled into the side margins (beside the sidebar, at the window edge) is dimmed (lib/bleedDim.ts). */
+  .bleed > * { transition: opacity 200ms ease-out; }
+  .bleed > [data-outside] { opacity: 0.35; }
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
   /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
   @media (min-width: 64rem) { .bleed { --pad: calc(3.5rem + max(0px, (100vw - 14.5rem - 1600px) / 2)); } }
