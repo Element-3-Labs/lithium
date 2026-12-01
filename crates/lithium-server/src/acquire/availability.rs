@@ -40,8 +40,6 @@ impl Checker {
         let (this, state) = (Arc::clone(self), state.clone());
         tokio::spawn(async move {
             loop {
-                // New titles get their ids from the metadata agent first.
-                state.metadata.wait_idle().await;
                 match check_due(&state).await {
                     Ok(checked) if checked > 0 => info!(checked, "streaming titles checked"),
                     Ok(_) => {}
@@ -65,8 +63,22 @@ impl Checker {
     }
 }
 
-/// Checks due titles every few minutes.
+/// Checks due titles every few minutes, and as soon as the metadata agent matched new ones
+/// (`metadata.updated`): a title is searched by its ids, which matching gives it.
 pub fn spawn(state: AppState) {
+    let mut events = state.events.subscribe();
+    let listener = state.clone();
+    tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(message) if message.contains("\"metadata.updated\"") => {
+                    listener.availability.request(&listener);
+                }
+                Ok(_) | Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => {}
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
     tokio::spawn(async move {
         let mut every = tokio::time::interval(EVERY);
         loop {
@@ -97,8 +109,7 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
         "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
                 l.quality_profile_id AS profile_id
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
-         WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
-           AND i.metadata_status NOT IN ('pending')
+         WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AND i.metadata_status != 'pending'
          ORDER BY a.next_check_at, a.item_id LIMIT ?",
     )
     .bind(PER_RUN)

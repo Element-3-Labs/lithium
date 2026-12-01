@@ -281,6 +281,8 @@ pub async fn create(
     .bind(input.searches_per_hour.unwrap_or(60))
     .fetch_one(&state.db)
     .await?;
+    // Ids are reused: a new indexer doesn't inherit a removed one's rest.
+    state.budgets.forget(id);
     check(&state, id).await?;
     Ok((StatusCode::CREATED, Json(find(&state, id).await?)))
 }
@@ -332,6 +334,8 @@ pub async fn update(
     let credentials =
         input.username.is_some() || input.password.is_some() || input.cookie.is_some();
     if input.url.is_some() || key.is_some() || input.kind.is_some() || credentials {
+        // Another address or sign-in: the rest earned by the old one doesn't apply.
+        state.budgets.forget(id);
         check(&state, id).await?;
     }
     Ok(Json(find(&state, id).await?))
@@ -354,6 +358,7 @@ pub async fn delete(
     if deleted.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    state.budgets.forget(id);
     Ok(StatusCode::NO_CONTENT)
 }
 

@@ -781,6 +781,8 @@ async fn titles_are_shown_once_a_release_is_found() {
     let movie = add(&movies, json!({ "provider": "tmdb", "id": "603" })).await;
     let show = add(&shows, json!({ "provider": "tvmaze", "id": "169" })).await;
     state.metadata.wait_idle().await;
+    // What the server does on `metadata.updated`: the titles now matched are checked.
+    state.availability.request(&state);
     state.availability.wait_idle().await;
 
     // Found: listed, with what was kept.
@@ -895,6 +897,8 @@ async fn an_unreachable_indexer_says_nothing_about_a_title() {
     )
     .await;
     state.metadata.wait_idle().await;
+    // What the server does on `metadata.updated`: the titles now matched are checked.
+    state.availability.request(&state);
     state.availability.wait_idle().await;
     let checked: (String, Option<String>) =
         sqlx::query_as("SELECT state, checked_at FROM availability WHERE item_id = ?")

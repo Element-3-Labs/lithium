@@ -152,6 +152,12 @@ impl Budgets {
         }
     }
 
+    /// Starts indexer `id` afresh: a new or removed indexer (ids are reused), or new address or
+    /// credentials.
+    pub fn forget(&self, id: i64) {
+        self.indexers.lock().expect("budgets lock").remove(&id);
+    }
+
     /// Seconds until background searches of indexer `id` resume; `None` when they may run now.
     pub fn resumes_in(&self, id: i64, per_hour: i64) -> Option<u64> {
         let now = Instant::now();
@@ -216,6 +222,16 @@ mod tests {
         budgets.record_at(2, Outcome::Busy(Some(Duration::from_secs(5))), start);
         assert!(!budgets.admit_at(2, 60, Origin::Background, start + Duration::from_secs(3599)));
         assert!(budgets.admit_at(2, 60, Origin::Direct, start + Duration::from_secs(10)));
+    }
+
+    #[test]
+    fn a_forgotten_indexer_starts_afresh() {
+        let budgets = Budgets::default();
+        let start = Instant::now();
+        budgets.record_at(1, Outcome::Failed, start);
+        assert!(!budgets.admit_at(1, 60, Origin::Background, start));
+        budgets.forget(1);
+        assert!(budgets.admit_at(1, 60, Origin::Background, start));
     }
 
     #[test]
