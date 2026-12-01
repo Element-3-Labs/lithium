@@ -130,3 +130,12 @@
 ::view-transition-new(poster) { animation-duration: 320ms; height: 100%; object-fit: cover; }
 /* The navigation stays put. */
 ::view-transition-group(nav) { animation: none; }
+/* The players' seek and volume sliders (the video player's and the trailer's). */
+.player-range { appearance: none; background: transparent; height: 1.5rem; cursor: pointer; }
+.player-range::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+.player-range::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 9999px; background: var(--primary); }
+.player-range::-moz-range-track { height: 4px; background: transparent; }
+.player-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 9999px; background: var(--primary); }
+.player-range:focus-visible { outline: none; }
+.player-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--ring); }
+.player-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--ring); }

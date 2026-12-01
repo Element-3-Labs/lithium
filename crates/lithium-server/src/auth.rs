@@ -100,7 +100,8 @@ pub struct User {
     pub subtitle_language: Option<String>,
     /// Whether a PIN is set for switching to this profile on shared devices.
     pub has_pin: bool,
-    /// Profile photo URL; it changes whenever the photo does. Null without a photo.
+    /// Profile photo URL; it changes whenever the photo does. Without a photo but with an email,
+    /// it serves the email's Gravatar (404 when there is none). Null with neither.
     pub avatar_url: Option<String>,
     /// Kids profile: highest minimum age of movies and shows shown. Null for no limit.
     pub max_age: Option<i64>,
@@ -117,8 +118,9 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
     users.max_age AS max_age, users.requests AS requests,
-    (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
-     FROM user_avatars a WHERE a.user_id = users.id) AS avatar_url";
+    COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
+     FROM user_avatars a WHERE a.user_id = users.id),
+     CASE WHEN users.email IS NOT NULL THEN '/api/v1/users/' || users.id || '/avatar?v=gravatar' END) AS avatar_url";
 
 /// SQL condition (on `users`) for accounts that can be switched to on a shared device
 /// without a password: local accounts with a PIN, and kids profiles (PIN optional).

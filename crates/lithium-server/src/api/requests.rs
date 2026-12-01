@@ -129,8 +129,9 @@ fn request_select(current: &CurrentUser, rest: &str) -> String {
     let anywhere = item_of("1");
     format!(
         "SELECT r.id, r.user_id, u.display_name AS user_name,
-            (SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
-             FROM user_avatars a WHERE a.user_id = u.id) AS user_avatar_url,
+            COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
+             FROM user_avatars a WHERE a.user_id = u.id),
+             CASE WHEN u.email IS NOT NULL THEN '/api/v1/users/' || u.id || '/avatar?v=gravatar' END) AS user_avatar_url,
             r.kind, r.provider_id, r.title, r.year, r.artist, r.poster_url, r.message,
             CASE WHEN r.status != 'accepted' THEN r.status
                  WHEN {anywhere} IS NOT NULL THEN 'available'

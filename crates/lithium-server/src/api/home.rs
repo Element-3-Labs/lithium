@@ -196,8 +196,10 @@ async fn top(
 }
 
 /// Avatar URL of `users` row `u`, as the user APIs build it.
-const AVATAR_URL: &str = "(SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
-     FROM user_avatars a WHERE a.user_id = u.id)";
+const AVATAR_URL: &str =
+    "COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
+     FROM user_avatars a WHERE a.user_id = u.id),
+     CASE WHEN u.email IS NOT NULL THEN '/api/v1/users/' || u.id || '/avatar?v=gravatar' END)";
 
 /// Newest movies, shows and videos; a show counts from its newest episode.
 async fn recent(

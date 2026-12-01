@@ -12,6 +12,8 @@ type RawClient = Record<'PUT' | 'DELETE', (path: string, init: { body?: File; bo
 
 /** Change or remove a profile photo. `endpoint` is `/api/v1/me/avatar` or `/api/v1/users/{id}/avatar`. */
 export default function AvatarPicker({ name, seed, url = null, endpoint, onChanged }: { name: string; seed: string | number; url?: string | null; endpoint: string; onChanged?: () => void }) {
+  // Without an upload the server falls back to the email's Gravatar: nothing to remove.
+  const uploaded = !!url && !url.endsWith('v=gravatar')
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
@@ -47,9 +49,9 @@ export default function AvatarPicker({ name, seed, url = null, endpoint, onChang
           }}
         />
         <Button type="button" variant="secondary" disabled={busy} onClick={() => input.current?.click()}>
-          <ImageUp /> {url ? 'Change photo' : 'Add a photo'}
+          <ImageUp /> {uploaded ? 'Change photo' : 'Add a photo'}
         </Button>
-        {url && (
+        {uploaded && (
           <Button type="button" variant="ghost" disabled={busy} onClick={() => void send('DELETE')}>
             <Trash2 /> Remove
           </Button>

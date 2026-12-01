@@ -515,15 +515,7 @@ export default function MediaPlayer(props: Props) {
       onPointerMove={reveal}
       onFocus={reveal}
     >
-      <style>{`video::cue { font-size: ${subtitleSizes[size]}; line-height: 1.35; background: rgb(0 0 0 / 0.65); color: #fff; }
-.player-range { appearance: none; background: transparent; height: 1.5rem; cursor: pointer; }
-.player-range::-webkit-slider-runnable-track { height: 4px; background: transparent; }
-.player-range::-webkit-slider-thumb { appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 9999px; background: var(--primary); }
-.player-range::-moz-range-track { height: 4px; background: transparent; }
-.player-range::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 9999px; background: var(--primary); }
-.player-range:focus-visible { outline: none; }
-.player-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 4px var(--ring); }
-.player-range:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 4px var(--ring); }`}</style>
+      <style>{`video::cue { font-size: ${subtitleSizes[size]}; line-height: 1.35; background: rgb(0 0 0 / 0.65); color: #fff; }`}</style>
       <div className="relative grid flex-1 place-items-center">
         {error && (
           <div className="flex max-w-md flex-col items-center gap-6 px-6 text-center" role="alert">

@@ -215,9 +215,11 @@ pub async fn get(
     ApiPath(id): ApiPath<i64>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    let row: Option<(Vec<u8>, String)> = sqlx::query_as(&format!(
-        "SELECT a.image, a.version FROM user_avatars a JOIN users ON users.id = a.user_id
-         WHERE a.user_id = ?1 AND (?1 = ?2 OR ?3 OR (?4 AND {SWITCHABLE})
+    // The upload (image, version), if any, and the email for Gravatar.
+    type Row = (Option<Vec<u8>>, Option<String>, Option<String>);
+    let row: Option<Row> = sqlx::query_as(&format!(
+        "SELECT a.image, a.version, users.email FROM users LEFT JOIN user_avatars a ON a.user_id = users.id
+         WHERE users.id = ?1 AND (?1 = ?2 OR ?3 OR (?4 AND {SWITCHABLE})
            OR (users.share_activity = 1 AND EXISTS (SELECT 1 FROM plays p WHERE p.user_id = ?1)))"
     ))
     .bind(id)
@@ -226,7 +228,10 @@ pub async fn get(
     .bind(current.user.kind == crate::auth::UserKind::Local)
     .fetch_optional(&state.db)
     .await?;
-    let (image, version) = row.ok_or(ApiError::NotFound)?;
+    let (image, version, email) = row.ok_or(ApiError::NotFound)?;
+    let (Some(image), Some(version)) = (image, version) else {
+        return gravatar(&state, email.as_deref().ok_or(ApiError::NotFound)?).await;
+    };
     let etag = format!("\"{version}\"");
     let cache = [
         (header::ETAG, etag.clone()),
@@ -242,4 +247,57 @@ pub async fn get(
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
     Ok((cache, [(header::CONTENT_TYPE, "image/jpeg")], image).into_response())
+}
+
+/// Gravatar's address for an email: SHA-256 of it trimmed and lowercased; 404 when it has none.
+fn gravatar_url(email: &str) -> String {
+    let hash: String = Sha256::digest(email.trim().to_lowercase().as_bytes())
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    format!("https://gravatar.com/avatar/{hash}?s={SIZE}&d=404")
+}
+
+/// The email's Gravatar, fetched by the server so clients never see the email's hash and
+/// Gravatar never sees who looks. Kept a day: the URL doesn't change with the email.
+async fn gravatar(state: &AppState, email: &str) -> Result<Response, ApiError> {
+    let response = state
+        .metadata
+        .http
+        .client
+        .get(gravatar_url(email))
+        .send()
+        .await
+        .map_err(|_| ApiError::NotFound)?;
+    if !response.status().is_success() {
+        return Err(ApiError::NotFound);
+    }
+    let kind = response
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| v.starts_with("image/"))
+        .unwrap_or("image/jpeg")
+        .to_owned();
+    let image = response.bytes().await.map_err(|_| ApiError::NotFound)?;
+    Ok((
+        [
+            (header::CONTENT_TYPE, kind),
+            (header::CACHE_CONTROL, "private, max-age=86400".to_owned()),
+        ],
+        image,
+    )
+        .into_response())
+}
+
+#[cfg(test)]
+mod gravatar_tests {
+    #[test]
+    fn hashes_the_trimmed_lowercased_email() {
+        // Gravatar's documented example: MyEmailAddress@example.com.
+        assert_eq!(
+            super::gravatar_url(" MyEmailAddress@example.com "),
+            "https://gravatar.com/avatar/84059b07d4be67b806386c0aad8070a23f18836bbaae342275dc0a83414c32ee?s=512&d=404"
+        );
+    }
 }
