@@ -9,11 +9,9 @@ export type TrackRow = { key: string; number: number | null; title: string; leng
 
 const FORMATS: Record<string, string> = { mp3: 'MP3', flac: 'FLAC', aac: 'AAC', alac: 'ALAC', opus: 'Opus', vorbis: 'Vorbis', wmav2: 'WMA', ape: 'APE', wavpack: 'WavPack' }
 
-/** "FLAC · 1,411 kbps" from a probed codec and bitrate (bits per second); what's unknown is left out. */
-export function audioQuality(codec: string | null | undefined, bitrate: number | null | undefined): string {
-  const format = codec ? (FORMATS[codec] ?? (codec.startsWith('pcm_') ? 'WAV' : codec.toUpperCase())) : null
-  const kbps = bitrate && bitrate > 0 ? `${Math.round(bitrate / 1000).toLocaleString('en-US')} kbps` : null
-  return [format, kbps].filter(Boolean).join(' · ')
+/** "FLAC", "MP3"… from a probed codec; empty when unknown. */
+export function audioFormat(codec: string | null | undefined): string {
+  return codec ? (FORMATS[codec] ?? (codec.startsWith('pcm_') ? 'WAV' : codec.toUpperCase())) : ''
 }
 
 /**
