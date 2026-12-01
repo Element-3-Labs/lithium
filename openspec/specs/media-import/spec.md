@@ -13,7 +13,7 @@ When a download linked to a wanted entry finishes, Lithium SHALL import it into 
 
 Lithium SHALL hard-link files when possible and copy them otherwise. It SHALL never move or change the downloaded files.
 
-After the import, the library SHALL be rescanned, and the new item matched by the wanted entry's provider id.
+After the import, Lithium SHALL index the folders the import touched (the new files', and those of older versions it removed), without scanning the rest of the library. It SHALL then match the new item by the wanted entry's provider id.
 
 #### Scenario: Movie imported while seeding
 - **WHEN** a linked movie download finishes
