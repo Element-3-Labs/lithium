@@ -206,6 +206,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
         .routes(routes!(stream_items::play))
+        .routes(routes!(stream_items::keep))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
         .routes(routes!(indexers::list, indexers::create))

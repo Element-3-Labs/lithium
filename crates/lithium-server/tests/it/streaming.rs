@@ -958,8 +958,8 @@ async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone(
     .await;
     // A found movie whose kept release has since gone (its link answers 404).
     let movie: i64 = sqlx::query_scalar(
-        "INSERT INTO items (library_id, kind, title, sort_title, match_key, year, metadata_status, added_at)
-         VALUES (?, 'movie', 'Test Movie', 'test movie', 'tmdb:1', 2024, 'matched', '2026-01-01T00:00:00Z') RETURNING id",
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, provider_id, year, metadata_status, added_at)
+         VALUES (?, 'movie', 'Test Movie', 'test movie', 'tmdb:1', '1', 2024, 'matched', '2026-01-01T00:00:00Z') RETURNING id",
     )
     .bind(library["id"].as_i64().unwrap())
     .fetch_one(&state.db)
@@ -1063,6 +1063,99 @@ async fn a_streamed_movie_plays_from_the_next_release_when_the_kept_one_is_gone(
     // Without access to the library: not found.
     let (_, stranger) = create_user(&app, &owner, "kim", "user").await;
     assert_eq!(play(&stranger).await.status(), StatusCode::NOT_FOUND);
+
+    // Keep a copy: fetched in full, then imported into a folder library.
+    let folder = tempfile::tempdir().unwrap();
+    let films = common::create_library(&app, &owner, "movies", folder.path()).await;
+    sqlx::query(
+        "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, monitor, added_at)
+         VALUES (?, 'movie', 'tmdb', '1', 'Test Movie', 2024, 'none', '2026-01-01T00:00:00Z')",
+    )
+    .bind(films["id"].as_i64().unwrap())
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let keep = |library: &Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let body = json!({ "library_id": library["id"] });
+        async move {
+            call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/items/{movie}/keep"),
+                Some(&owner),
+                Some(body),
+            )
+            .await
+        }
+    };
+    // Not into a streaming library, and not by a user.
+    assert_eq!(keep(&library).await.status(), StatusCode::BAD_REQUEST);
+    let (_, user) = create_user(&app, &owner, "sam", "user").await;
+    let forbidden = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/items/{movie}/keep"),
+        Some(&user),
+        Some(json!({ "library_id": films["id"] })),
+    )
+    .await;
+    assert_eq!(forbidden.status(), StatusCode::FORBIDDEN);
+    let kept = keep(&films).await;
+    assert_eq!(kept.status(), StatusCode::OK);
+    let download = json(kept).await["id"].as_i64().unwrap();
+    let imported = || {
+        walk(folder.path())
+            .into_iter()
+            .any(|p| p.extension().is_some_and(|e| e == "mp4"))
+    };
+    // Once it finishes it's imported, as the server does on `download.completed`.
+    for _ in 0..200 {
+        state.torrents.tick().await.unwrap();
+        let done: Option<String> =
+            sqlx::query_scalar("SELECT completed_at FROM downloads WHERE id = ?")
+                .bind(download)
+                .fetch_one(&state.db)
+                .await
+                .unwrap();
+        if done.is_some() {
+            state.monitor.request(
+                &state,
+                lithium_server::acquire::monitor::Job::Import(download),
+            );
+            state.monitor.wait_idle().await;
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert!(
+        imported(),
+        "the kept movie was imported into the folder library"
+    );
+    let purpose: String = sqlx::query_scalar("SELECT purpose FROM downloads")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(purpose, "download");
+    // The streaming library keeps the title.
+    let again = play(&owner).await;
+    let status = again.status();
+    let body = json(again).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+}
+
+/// Every file under `dir`.
+fn walk(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walk(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
 }
 
 #[tokio::test]

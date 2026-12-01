@@ -203,6 +203,28 @@ fn pick(files: &[TorrentFile], episode: Option<(i64, i64)>) -> Option<usize> {
     }
 }
 
+/// The download holding `kept`, once its files are known (by `deadline`).
+async fn fetched(
+    state: &AppState,
+    target: &Target,
+    kept: &Kept,
+    deadline: Instant,
+) -> Result<(i64, Vec<TorrentFile>), String> {
+    let download = download_for(state, target, kept)
+        .await
+        .map_err(|e| format!("the release couldn't be fetched: {e:#}"))?;
+    loop {
+        match state.torrents.torrent_files(download).await {
+            Ok(files) => return Ok((download, files)),
+            Err(StreamError::NotReady) if Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            Err(StreamError::NotReady) => return Err("no peers answered in time".into()),
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+}
+
 /// One release, tried until it plays or `deadline`: its files, the file, its first bytes.
 async fn attempt(
     state: &AppState,
@@ -218,19 +240,7 @@ async fn attempt(
         "connecting",
         json!({ "release": kept.release.title }),
     );
-    let download = download_for(state, target, kept)
-        .await
-        .map_err(|e| format!("the release couldn't be fetched: {e:#}"))?;
-    let files = loop {
-        match state.torrents.torrent_files(download).await {
-            Ok(files) => break files,
-            Err(StreamError::NotReady) if Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(500)).await;
-            }
-            Err(StreamError::NotReady) => return Err("no peers answered in time".into()),
-            Err(e) => return Err(e.to_string()),
-        }
-    };
+    let (download, files) = fetched(state, target, kept, deadline).await?;
     let Some(file) = pick(&files, target.episode) else {
         return Err("the release doesn't hold this title's video".into());
     };
@@ -359,6 +369,169 @@ pub async fn play(
         StatusCode::SERVICE_UNAVAILABLE,
         format!(
             "This title can’t be streamed right now: {}.",
+            reason.trim_end_matches('.')
+        ),
+    ))
+}
+
+/// What to keep of a streamed title.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum KeepScope {
+    /// The movie, or the episode.
+    Item,
+    /// The episode's whole season.
+    Season,
+}
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct Keep {
+    /// The folder library (of the same kind) it is imported into.
+    pub library_id: i64,
+    /// `item` (default) or, for an episode, `season`.
+    pub scope: Option<KeepScope>,
+}
+
+/// Keeps a streamed movie, episode or season (admins): its release is fetched in full and
+/// imported into a folder library when done, as a finished download is. The streaming library
+/// keeps the title.
+#[utoipa::path(
+    post,
+    path = "/items/{id}/keep",
+    operation_id = "keep_item",
+    tag = "playback",
+    params(("id" = i64, Path, description = "Movie or episode id")),
+    request_body = Keep,
+    responses(
+        (status = 200, body = crate::acquire::torrents::Download),
+        (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+        (status = 503, description = "No release could be fetched", body = crate::error::Problem),
+    )
+)]
+pub async fn keep(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<Keep>,
+) -> Result<Json<crate::acquire::torrents::Download>, ApiError> {
+    current.require_admin()?;
+    let target = target(&state, &current, id).await?;
+    let season = body.scope == Some(KeepScope::Season);
+    if season && target.episode.is_none() {
+        return Err(ApiError::BadRequest(
+            "only an episode's season can be kept".into(),
+        ));
+    }
+    let library = crate::library::visible_library(&state, &current, body.library_id).await?;
+    if library.source != crate::library::LibrarySource::Folders {
+        return Err(ApiError::BadRequest(
+            "keep a copy in a library with folders".into(),
+        ));
+    }
+    let (kind, provider_id): (ItemKind, Option<String>) =
+        sqlx::query_as("SELECT kind, provider_id FROM items WHERE id = ?")
+            .bind(target.title_id)
+            .fetch_one(&state.db)
+            .await?;
+    let provider_id =
+        provider_id.ok_or_else(|| ApiError::BadRequest("the title isn't matched yet".into()))?;
+    let kind = if kind == ItemKind::Movie {
+        "movie"
+    } else {
+        "show"
+    };
+    // Checks the library's kind too.
+    let wanted = crate::api::wanted::ensure_entry(&state, kind, &provider_id, library.id).await?;
+
+    // A season pack for a season; the movie or episode's own release otherwise.
+    let wanted_episode = match (season, target.episode) {
+        (true, Some((s, _))) => Some((s, 0)),
+        (_, episode) => episode,
+    };
+    // The kept release first (it may already be downloaded), then what the indexers have now.
+    let mut releases: Vec<Kept> = if season {
+        Vec::new()
+    } else {
+        kept(&state, &target).await?.into_iter().collect()
+    };
+    let Some(title) = availability::title(&state, target.title_id).await? else {
+        return Err(ApiError::NotFound);
+    };
+    for found in availability::accepted(&state, &title, wanted_episode, Origin::Direct).await? {
+        if !releases
+            .iter()
+            .any(|k| k.release.title == found.release.title)
+        {
+            releases.push(found);
+        }
+    }
+    let mut reason = String::from("no release was found");
+    for candidate in releases.iter().take(RELEASES) {
+        let (download, files) =
+            match fetched(&state, &target, candidate, Instant::now() + ATTEMPT).await {
+                Ok(found) => found,
+                Err(why) => {
+                    reason = why;
+                    continue;
+                }
+            };
+        let chosen: Vec<usize> = match (season, target.episode) {
+            (true, Some((s, _))) => files
+                .iter()
+                .filter(|f| {
+                    f.video
+                        && release::parse(f.name.rsplit(['/', '\\']).next().unwrap_or(&f.name))
+                            .season
+                            == Some(s)
+                })
+                .map(|f| f.index)
+                .collect(),
+            _ => pick(&files, target.episode).into_iter().collect(),
+        };
+        if chosen.is_empty() {
+            reason = "the release doesn't hold it".into();
+            continue;
+        }
+        state.torrents.select_files(download, &chosen).await?;
+        let (episodes, season_number) = match (season, target.episode) {
+            (false, Some((s, e))) => (Some(sqlx::types::Json(vec![e])), Some(s)),
+            (true, Some((s, _))) => (None, Some(s)),
+            _ => (None, None),
+        };
+        let (completed, stopped): (Option<String>, bool) = sqlx::query_as(
+            "UPDATE downloads SET purpose = 'download', wanted_id = ?, library_id = ?, season = ?, episodes = ?,
+                import_error = NULL WHERE id = ? RETURNING completed_at, state IN ('paused', 'completed', 'queued')",
+        )
+        .bind(wanted)
+        .bind(library.id)
+        .bind(season_number)
+        .bind(episodes)
+        .bind(download)
+        .fetch_one(&state.db)
+        .await?;
+        // A stream that is still running carries on as is.
+        if stopped {
+            state.torrents.resume_download(download).await?;
+        }
+        if completed.is_some() {
+            state
+                .monitor
+                .request(&state, crate::acquire::monitor::Job::Import(download));
+        }
+        info!(item_id = id, library = library.id, "kept a copy");
+        return state
+            .torrents
+            .get(download)
+            .await?
+            .map(Json)
+            .ok_or(ApiError::NotFound);
+    }
+    Err(ApiError::Rejected(
+        StatusCode::SERVICE_UNAVAILABLE,
+        format!(
+            "Nothing could be fetched to keep: {}.",
             reason.trim_end_matches('.')
         ),
     ))

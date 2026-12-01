@@ -701,6 +701,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keeps a streamed movie, episode or season (admins): its release is fetched in full and
+         *     imported into a folder library when done, as a finished download is. The streaming library
+         *     keeps the title.
+         */
+        post: operations["keep_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/candidates": {
         parameters: {
             query?: never;
@@ -786,6 +807,27 @@ export interface paths {
         get: operations["item_playable"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plays a streaming library's movie or episode: its kept release (or the best one found now)
+         *     through the torrent engine, the next release when one doesn't start. Publishes `item.stream`
+         *     events while it starts.
+         */
+        post: operations["play_item"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2602,6 +2644,16 @@ export interface components {
              * @description Stop seeding at this share ratio; 0 seeds without a ratio limit.
              */
             seed_ratio: number;
+            /**
+             * Format: int64
+             * @description Streams unplayed this many days are removed (once their seeding rules are met).
+             */
+            stream_cache_days: number;
+            /**
+             * Format: int64
+             * @description Streams beyond this many GB are removed, least recently played first.
+             */
+            stream_cache_gb: number;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -2974,6 +3026,19 @@ export interface components {
              */
             offset: number;
         };
+        Keep: {
+            /**
+             * Format: int64
+             * @description The folder library (of the same kind) it is imported into.
+             */
+            library_id: number;
+            scope?: null | components["schemas"]["KeepScope"];
+        };
+        /**
+         * @description What to keep of a streamed title.
+         * @enum {string}
+         */
+        KeepScope: "item" | "season";
         Library: {
             /**
              * Format: int64
@@ -4003,6 +4068,16 @@ export interface components {
             seed_minutes?: number | null;
             /** Format: double */
             seed_ratio?: number | null;
+            /**
+             * Format: int64
+             * @description Days, 1 to 365.
+             */
+            stream_cache_days?: number | null;
+            /**
+             * Format: int64
+             * @description GB, 1 to 100000.
+             */
+            stream_cache_gb?: number | null;
         };
         UpdateLibrary: {
             /**
@@ -5961,6 +6036,65 @@ export interface operations {
             };
         };
     };
+    keep_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie or episode id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Keep"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Download"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No release could be fetched */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     match_candidates: {
         parameters: {
             query?: {
@@ -6193,6 +6327,58 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    play_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie or episode id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            /** @description Not a streaming library's movie or episode */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No release could be played */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
