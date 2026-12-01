@@ -110,6 +110,8 @@
     margin-inline: calc(-1 * var(--pad));
     padding-inline: var(--pad);
     scroll-padding-inline: var(--pad);
+    /* What scrolls into the side margins (beside the sidebar, at the window edge) is dimmed. */
+    mask-image: linear-gradient(to right, rgb(0 0 0 / 0.15), #000 var(--pad), #000 calc(100% - var(--pad)), rgb(0 0 0 / 0.15));
   }
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
   /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
