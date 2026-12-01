@@ -56,16 +56,26 @@ pub async fn progress(
             "only movies, episodes, tracks and videos have progress".into(),
         ));
     }
-    let valid = body.position.is_finite()
-        && body.duration.is_finite()
-        && body.position >= 0.0
-        && body.duration > 0.0;
+    record_progress(&state, &current.user, id, body.position, body.duration).await?;
+    Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// Saves `user`'s position in playable item `id` (and plays, watched state, playlists), for
+/// `PUT /items/{id}/progress` and casting. The caller checked the item.
+pub(crate) async fn record_progress(
+    state: &AppState,
+    user: &crate::auth::User,
+    id: i64,
+    position: f64,
+    duration: f64,
+) -> Result<(), ApiError> {
+    let valid = position.is_finite() && duration.is_finite() && position >= 0.0 && duration > 0.0;
     if !valid {
         return Err(ApiError::BadRequest(
             "position must be ≥ 0 and duration > 0 (seconds)".into(),
         ));
     }
-    let finished = body.position >= body.duration * WATCHED_RATIO;
+    let finished = position >= duration * WATCHED_RATIO;
     let sql = if finished {
         format!(
             "INSERT INTO user_item_state (user_id, item_id, position, duration, watched, play_count, last_played_at)
@@ -81,17 +91,17 @@ pub async fn progress(
         )
     };
     sqlx::query(&sql)
-        .bind(current.user.id)
+        .bind(user.id)
         .bind(id)
-        .bind(body.position)
-        .bind(body.duration)
+        .bind(position)
+        .bind(duration)
         .execute(&state.db)
         .await?;
-    record_play(&state, current.user.id, id, body.position, body.duration).await?;
+    record_play(state, user.id, id, position, duration).await?;
     if finished {
-        crate::api::playlists::finished(&state, &current.user, id).await?;
+        crate::api::playlists::finished(state, user, id).await?;
     }
-    Ok(Json(visible_item(&state, &current, id).await?))
+    Ok(())
 }
 
 /// A play continues while reports come less than this far apart.

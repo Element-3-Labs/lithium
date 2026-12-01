@@ -89,16 +89,27 @@ pub async fn start(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
-    ApiJson(mut request): ApiJson<PlaybackRequest>,
+    ApiJson(request): ApiJson<PlaybackRequest>,
 ) -> Result<Json<PlaybackSession>, ApiError> {
+    Ok(Json(start_file(&state, &current, id, request).await?))
+}
+
+/// Starts a playback session of file `id` for `current` (its access, age limit, audio language),
+/// with the playing device's capabilities in `request`.
+pub(crate) async fn start_file(
+    state: &AppState,
+    current: &CurrentUser,
+    id: i64,
+    mut request: PlaybackRequest,
+) -> Result<PlaybackSession, ApiError> {
     request.preferred_audio_language = current.user.audio_language.clone();
-    let file = visible_file(&state, &current, id).await?;
+    let file = visible_file(state, current, id).await?;
     let path = file.path.to_string_lossy().into_owned();
     if !state.shares.exists(&path).await {
         state.scanner.request(file.library_id);
         return Err(ApiError::NotFound);
     }
-    let info = media_info(&state, id, &file).await?;
+    let info = media_info(state, id, &file).await?;
     let decision = decide::decide(&info, &request)
         .map_err(|message| ApiError::Rejected(StatusCode::UNPROCESSABLE_ENTITY, message))?;
     let start = request
@@ -124,9 +135,9 @@ pub async fn start(
         &file.path,
     )
     .await?;
-    Ok(Json(session_response(
+    Ok(session_response(
         &session, decision, &info, start, &external,
-    )))
+    ))
 }
 
 /// Why a session couldn't start, for the client.
