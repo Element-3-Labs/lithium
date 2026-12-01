@@ -633,3 +633,27 @@ pub async fn tv_ids(http: &Http, key: &str, id: &str) -> Result<(Option<String>,
     let ids: TvExternalIds = http.json(request).await?.unwrap_or_default();
     Ok((ids.tvdb_id.map(|i| i.to_string()), non_empty(ids.imdb_id)))
 }
+
+#[derive(Deserialize, Default)]
+struct ListPage {
+    #[serde(default)]
+    results: Vec<ListEntry>,
+    #[serde(default)]
+    total_pages: i64,
+}
+
+#[derive(Deserialize)]
+struct ListEntry {
+    id: i64,
+}
+
+/// The TMDB ids on page `page` of a list (`/movie/popular`, `/trending/tv/week`…), and whether
+/// the list has more pages.
+pub async fn list(http: &Http, key: &str, path: &str, page: i64) -> Result<(Vec<i64>, bool)> {
+    let request = get(http, key, path, "en-US").query(&[("page", page.to_string())]);
+    let found: ListPage = http.json(request).await?.unwrap_or_default();
+    Ok((
+        found.results.into_iter().map(|e| e.id).collect(),
+        page < found.total_pages,
+    ))
+}

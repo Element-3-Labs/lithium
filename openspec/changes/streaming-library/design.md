@@ -67,7 +67,8 @@ See proposal.md for why. What the code gives us today (server paths relative to 
      - New `tmdb::list(http, key, language, path, page)` for `/trending/{movie,tv}/week`, `/movie/popular`, `/movie/top_rated`, `/movie/now_playing`, `/movie/upcoming`, `/tv/popular`, `/tv/top_rated` and `/tv/on_the_air` (10 pages each).
      - TMDB shows map to TVDB ids through `external_ids`, then to TVmaze ids through `tvmaze::lookup`, so show items use the same provider as folder libraries.
      - Without a key, shows use `tvmaze::schedule` for 7 days and movies take no list titles.
-     - A daily `Job::Catalog(library_id)`.
+     - A daily refresh per library, run by its own background runner (`catalog::Catalog`: one run per library at a time, started at creation and checked hourly), **not** the monitor's queue: a run takes minutes of provider calls and would hold up RSS grabs and imports. The last refresh is stored in the library's `last_scan_at`, unused otherwise for streaming libraries.
+     - TMDB → TVmaze show mappings are remembered in `catalog_names` (`tmdb:<id>`), so later refreshes don't look them up again.
    - **RSS:** `rss()` keeps its one empty-query feed fetch. After matching `wanted`, each release that isn't wanted is parsed. For each streaming library of the matching kind it is looked up through metadata search (movie: `tmdb::search_movies` with title and year; show: `tvmaze::search_shows`), and only an exact normalised-title match (year ±1 for movies) adds a title.
      - Lookups are cached per normalised name for 7 days, in a `catalog_names` table, so a busy feed costs at most one lookup per new name.
      - shortcut: the cache only grows; the planned cleanup is to drop names older than 30 days.

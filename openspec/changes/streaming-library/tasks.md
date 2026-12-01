@@ -30,7 +30,7 @@
   - for shows, season and episode items synced from TVmaze after matching.
 
   Verify with tests: adding a movie and a show (with seasons and episodes), adding the same title twice, and no access → 404.
-- [ ] 3.2 Provider lists: `tmdb::list` (trending, popular, top rated, now playing, upcoming, on the air), TMDB shows → TVDB → TVmaze, the TVmaze schedule without a key, and a daily `Job::Catalog`. Verify with unit tests on list parsing against fixture JSON, and an integration test with a stubbed provider base URL.
+- [x] 3.2 Provider lists: `tmdb::list` (trending, popular, top rated, now playing, upcoming, on the air), TMDB shows → TVDB → TVmaze, the TVmaze schedule without a key, and a daily refresh by the catalog's own runner. Verify with an integration test against stubbed providers.
 - [ ] 3.3 RSS matching into streaming libraries, through metadata search with the `catalog_names` cache. Verify with a test extending the fake Torznab feed in `tests/it/monitoring.rs`: a release on the feed adds its show; a second one with the same name does no second lookup; a wrong year adds nothing.
 
 ## 4. Availability

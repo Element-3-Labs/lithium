@@ -41,7 +41,34 @@ async fn providers() -> ProviderUrls {
     }
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
+    let page = |ids: &[i64]| {
+        let results: Vec<Value> = ids.iter().map(|id| json!({ "id": id })).collect();
+        axum::Json(json!({ "results": results, "total_pages": 1 }))
+    };
+    let (popular_movies, popular_shows) = (page(&[603, 604]), page(&[1396]));
+    let airing = json!([{ "season": 2, "number": 1, "airdate": "2026-12-01",
+        "show": { "id": 169, "name": "Breaking Bad" } }]);
     let app = Router::new()
+        .route(
+            "/tmdb/movie/popular",
+            get(move || async move { popular_movies }),
+        )
+        .route(
+            "/tmdb/tv/popular",
+            get(move || async move { popular_shows }),
+        )
+        .route(
+            "/tmdb/tv/1396/external_ids",
+            get(|| async { axum::Json(json!({ "tvdb_id": 81189, "imdb_id": "tt0903747" })) }),
+        )
+        .route("/tvmaze/schedule", {
+            let airing = airing.clone();
+            get(move || async move { axum::Json(airing) })
+        })
+        .route(
+            "/tvmaze/schedule/web",
+            get(|| async { axum::Json(json!([])) }),
+        )
         .route("/tmdb/movie/{id}", get(movie))
         .route("/tvmaze/shows/{id}", get(show))
         .route("/tvmaze/lookup/shows", get(lookup))
@@ -372,13 +399,13 @@ async fn titles_are_added_by_id_with_their_episodes() {
     let (_, movies) = create(
         &app,
         &owner,
-        json!({ "name": "Stream movies", "kind": "movies", "source": "indexers" }),
+        json!({ "name": "Stream movies", "kind": "movies", "source": "indexers", "catalog_lists": false }),
     )
     .await;
     let (_, shows) = create(
         &app,
         &owner,
-        json!({ "name": "Stream shows", "kind": "shows", "source": "indexers" }),
+        json!({ "name": "Stream shows", "kind": "shows", "source": "indexers", "catalog_lists": false }),
     )
     .await;
     let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
@@ -503,7 +530,7 @@ async fn titles_are_added_by_id_with_their_episodes() {
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
-    let (_, stranger) = create_user(&app, &owner, "kim", "user").await;
+    let (_, stranger) = create_user(&app, &owner, "kim", "user").await; // no access
     let (status, _) = add(
         &movies,
         &stranger,
@@ -511,4 +538,101 @@ async fn titles_are_added_by_id_with_their_episodes() {
     )
     .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+/// The provider refs (`tmdb:603`) of a library's top-level items, sorted.
+async fn refs(state: &AppState, library: &Value) -> Vec<String> {
+    sqlx::query_scalar(
+        "SELECT match_key FROM items WHERE library_id = ? AND parent_id IS NULL ORDER BY match_key",
+    )
+    .bind(library["id"].as_i64().unwrap())
+    .fetch_all(&state.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_new_streaming_library_fills_from_the_provider_lists() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    indexer(&state).await;
+
+    // Without a TMDB key: shows come from TVmaze's schedule, movies from nowhere yet.
+    let (_, shows) = create(
+        &app,
+        &owner,
+        json!({ "name": "Shows", "kind": "shows", "source": "indexers" }),
+    )
+    .await;
+    let (_, movies) = create(
+        &app,
+        &owner,
+        json!({ "name": "Movies", "kind": "movies", "source": "indexers" }),
+    )
+    .await;
+    state.catalog.wait_idle().await;
+    assert_eq!(refs(&state, &shows).await, ["tvmaze:169"]);
+    assert!(refs(&state, &movies).await.is_empty());
+
+    // With one: TMDB's lists, a TMDB show found on TVmaze through its TheTVDB id.
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let (_, more_shows) = create(
+        &app,
+        &owner,
+        json!({ "name": "More shows", "kind": "shows", "source": "indexers" }),
+    )
+    .await;
+    let (_, more_movies) = create(
+        &app,
+        &owner,
+        json!({ "name": "More movies", "kind": "movies", "source": "indexers" }),
+    )
+    .await;
+    state.catalog.wait_idle().await;
+    assert_eq!(refs(&state, &more_shows).await, ["tvmaze:169"]);
+    assert_eq!(refs(&state, &more_movies).await, ["tmdb:603", "tmdb:604"]);
+    let refreshed = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}", more_movies["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert!(refreshed["last_scan_at"].is_string(), "{refreshed}");
+    // Titles are new until checked: hidden from listings.
+    assert_eq!(refreshed["stats"]["item_count"], 0);
+
+    // The TMDB show's TVmaze id is remembered for the next refresh.
+    let mapped: String = sqlx::query_scalar(
+        "SELECT provider || ':' || provider_id FROM catalog_names WHERE name = 'tmdb:1396'",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(mapped, "tvmaze:169");
+
+    // Lists off: nothing comes from them.
+    let (_, quiet) = create(
+        &app,
+        &owner,
+        json!({ "name": "Quiet", "kind": "movies", "source": "indexers", "catalog_lists": false }),
+    )
+    .await;
+    state.catalog.wait_idle().await;
+    assert!(refs(&state, &quiet).await.is_empty());
 }

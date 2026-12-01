@@ -177,8 +177,10 @@ pub async fn create(
     }
     tx.commit().await?;
 
-    // A streaming library is never scanned.
-    if !streaming {
+    // A streaming library is never scanned: its catalog fills from the provider lists instead.
+    if streaming {
+        state.catalog.refresh(&state, id);
+    } else {
         after_folder_change(&state, Some(id)).await;
     }
     Ok((

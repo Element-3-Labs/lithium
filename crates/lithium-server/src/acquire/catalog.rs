@@ -1,8 +1,13 @@
 //! What streaming libraries hold: titles added by provider id, stored as ordinary items without
 //! files, filled in by the metadata agent and checked by `availability`.
 
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
 use anyhow::Result;
 use sqlx::SqlitePool;
+use tracing::{info, warn};
 
 use crate::AppState;
 use crate::auth::NOW;
@@ -228,4 +233,248 @@ async fn child(
     .bind(air_date)
     .fetch_one(&mut **tx)
     .await?)
+}
+
+/// Pages of each provider list a catalog reads (20 titles a page).
+const LIST_PAGES: i64 = 10;
+const MOVIE_LISTS: [&str; 5] = [
+    "/trending/movie/week",
+    "/movie/popular",
+    "/movie/top_rated",
+    "/movie/now_playing",
+    "/movie/upcoming",
+];
+const SHOW_LISTS: [&str; 4] = [
+    "/trending/tv/week",
+    "/tv/popular",
+    "/tv/top_rated",
+    "/tv/on_the_air",
+];
+/// How often streaming libraries take titles from the provider lists.
+const LISTS_EVERY: Duration = Duration::from_secs(24 * 3600);
+/// How often the runner looks for libraries due a refresh.
+const CHECK_EVERY: Duration = Duration::from_secs(3600);
+/// Days of TVmaze schedule a shows library takes without a TMDB key, and the country it uses.
+const SCHEDULE_DAYS: i64 = 7;
+// shortcut: one country for every server; the server's own region would need a setting.
+const SCHEDULE_COUNTRY: &str = "US";
+
+/// Fills streaming libraries from the provider lists in the background: one run per library at a
+/// time, apart from the monitor's queue (a run takes minutes of provider calls).
+#[derive(Default)]
+pub struct Catalog {
+    running: Mutex<HashSet<i64>>,
+}
+
+impl Catalog {
+    /// Takes titles from the provider lists into library `library_id` soon, unless that's running.
+    pub fn refresh(self: &Arc<Self>, state: &AppState, library_id: i64) {
+        if !self
+            .running
+            .lock()
+            .expect("catalog lock")
+            .insert(library_id)
+        {
+            return;
+        }
+        let (this, state) = (Arc::clone(self), state.clone());
+        tokio::spawn(async move {
+            let outcome = fill_lists(&state, library_id).await;
+            let error = outcome.as_ref().err().map(|e| format!("{e:#}"));
+            match &outcome {
+                Ok(added) => info!(library_id, added, "streaming catalog refreshed"),
+                Err(e) => warn!(
+                    library_id,
+                    error = format!("{e:#}"),
+                    "streaming catalog refresh failed"
+                ),
+            }
+            // The last refresh is the library's "last scan" (streaming libraries aren't scanned).
+            let recorded = sqlx::query(&format!(
+                "UPDATE libraries SET last_scan_at = CASE WHEN ?1 IS NULL THEN {NOW} ELSE last_scan_at END,
+                    last_scan_error = ?1 WHERE id = ?2"
+            ))
+            .bind(error)
+            .bind(library_id)
+            .execute(&state.db)
+            .await;
+            if let Err(e) = recorded {
+                warn!(
+                    library_id,
+                    error = format!("{e:#}"),
+                    "cannot record a catalog refresh"
+                );
+            }
+            this.running
+                .lock()
+                .expect("catalog lock")
+                .remove(&library_id);
+        });
+    }
+
+    /// Waits until no refresh is running (tests).
+    pub async fn wait_idle(&self) {
+        while !self.running.lock().expect("catalog lock").is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+/// Every hour, refreshes the streaming libraries whose lists are on and weren't refreshed today.
+pub fn spawn(state: AppState) {
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(CHECK_EVERY);
+        loop {
+            every.tick().await;
+            let due: Result<Vec<i64>, sqlx::Error> = sqlx::query_scalar(
+                "SELECT id FROM libraries WHERE source = 'indexers' AND catalog_lists
+                 AND (last_scan_at IS NULL OR julianday('now') - julianday(last_scan_at) >= ?)",
+            )
+            .bind(LISTS_EVERY.as_secs_f64() / 86400.0)
+            .fetch_all(&state.db)
+            .await;
+            match due {
+                Ok(due) => due
+                    .into_iter()
+                    .for_each(|id| state.catalog.refresh(&state, id)),
+                Err(e) => warn!(error = format!("{e:#}"), "cannot list streaming libraries"),
+            }
+        }
+    });
+}
+
+/// Adds the titles of the provider lists to library `library_id`; returns how many were new.
+pub async fn fill_lists(state: &AppState, library_id: i64) -> Result<usize> {
+    let row: Option<(LibraryKind, bool)> = sqlx::query_as(
+        "SELECT kind, catalog_lists FROM libraries WHERE id = ? AND source = 'indexers'",
+    )
+    .bind(library_id)
+    .fetch_optional(&state.db)
+    .await?;
+    let Some((kind, true)) = row else {
+        return Ok(0);
+    };
+    let http = &state.metadata.http;
+    let key = metadata::provider_settings(&state.db).await?.tmdb_key;
+    let mut titles: Vec<TitleRef> = Vec::new();
+    let mut push = |provider: &str, id: String| {
+        let title = TitleRef {
+            provider: provider.to_owned(),
+            id,
+        };
+        if !titles.contains(&title) {
+            titles.push(title);
+        }
+    };
+    match (&key, kind) {
+        (Some(key), LibraryKind::Movies | LibraryKind::Shows) => {
+            let lists: &[&str] = if kind == LibraryKind::Movies {
+                &MOVIE_LISTS
+            } else {
+                &SHOW_LISTS
+            };
+            for path in lists {
+                for page in 1..=LIST_PAGES {
+                    let (ids, more) = tmdb::list(http, key, path, page).await?;
+                    ids.into_iter().for_each(|id| push("tmdb", id.to_string()));
+                    if !more {
+                        break;
+                    }
+                }
+            }
+        }
+        (None, LibraryKind::Shows) => {
+            let dates: Vec<String> = sqlx::query_scalar(
+                "WITH RECURSIVE d(n) AS (SELECT 0 UNION ALL SELECT n + 1 FROM d WHERE n + 1 < ?)
+                 SELECT date('now', '+' || n || ' days') FROM d",
+            )
+            .bind(SCHEDULE_DAYS)
+            .fetch_all(&state.db)
+            .await?;
+            for date in dates {
+                for airing in tvmaze::schedule(http, &date, SCHEDULE_COUNTRY).await? {
+                    push("tvmaze", airing.show_id);
+                }
+            }
+        }
+        // No key: movies take titles from RSS feeds and on demand only.
+        _ => return Ok(0),
+    }
+    let mut added = 0;
+    for title in titles {
+        // TMDB shows map to TVmaze through their TheTVDB or IMDb id; known ones once.
+        let title = match cached_show(&state.db, kind, &title).await? {
+            Some(known) => known,
+            None => title,
+        };
+        match add_title(state, library_id, kind, &title).await {
+            Ok((item, true)) => {
+                added += 1;
+                remember_show(&state.db, kind, &title_of(&state.db, item).await?, &title).await?;
+            }
+            Ok((item, false)) => {
+                remember_show(&state.db, kind, &title_of(&state.db, item).await?, &title).await?
+            }
+            // A title a provider can't map (a TMDB show unknown to TVmaze) is skipped.
+            Err(ApiError::BadRequest(reason)) => {
+                tracing::debug!(?title, reason, "list title skipped")
+            }
+            Err(e) => return Err(anyhow::anyhow!("{e}")),
+        }
+    }
+    Ok(added)
+}
+
+/// The item's provider ref (`tvmaze:169`).
+async fn title_of(db: &SqlitePool, item: i64) -> Result<String> {
+    Ok(
+        sqlx::query_scalar("SELECT match_key FROM items WHERE id = ?")
+            .bind(item)
+            .fetch_one(db)
+            .await?,
+    )
+}
+
+/// A TMDB show already mapped to its TVmaze id, as a TVmaze ref.
+async fn cached_show(
+    db: &SqlitePool,
+    kind: LibraryKind,
+    title: &TitleRef,
+) -> Result<Option<TitleRef>> {
+    if kind != LibraryKind::Shows || title.provider != "tmdb" {
+        return Ok(None);
+    }
+    let found: Option<(String, String)> = sqlx::query_as(
+        "SELECT provider, provider_id FROM catalog_names WHERE kind = 'show' AND name = ? AND year = 0
+         AND provider != ''",
+    )
+    .bind(format!("tmdb:{}", title.id))
+    .fetch_optional(db)
+    .await?;
+    Ok(found.map(|(provider, id)| TitleRef { provider, id }))
+}
+
+/// Remembers which TVmaze show a TMDB show is, so the next refresh needs no lookup.
+async fn remember_show(
+    db: &SqlitePool,
+    kind: LibraryKind,
+    key: &str,
+    title: &TitleRef,
+) -> Result<()> {
+    if kind != LibraryKind::Shows || title.provider != "tmdb" {
+        return Ok(());
+    }
+    let Some((provider, id)) = key.split_once(':') else {
+        return Ok(());
+    };
+    sqlx::query(&format!(
+        "INSERT OR REPLACE INTO catalog_names (kind, name, year, provider, provider_id, looked_at)
+         VALUES ('show', ?, 0, ?, ?, {NOW})"
+    ))
+    .bind(format!("tmdb:{}", title.id))
+    .bind(provider)
+    .bind(id)
+    .execute(db)
+    .await?;
+    Ok(())
 }

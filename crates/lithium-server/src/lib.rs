@@ -70,6 +70,8 @@ pub struct AppState {
     pub shares: Arc<share::Shares>,
     /// How often the server searches each indexer on its own.
     pub budgets: Arc<acquire::budget::Budgets>,
+    /// Fills streaming libraries from the provider lists.
+    pub catalog: Arc<acquire::catalog::Catalog>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -130,6 +132,7 @@ impl AppState {
             dns: Arc::new(public_name::SystemDns),
             shares,
             budgets: Arc::default(),
+            catalog: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -213,6 +216,7 @@ pub async fn run_until(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
+    acquire::catalog::spawn(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
