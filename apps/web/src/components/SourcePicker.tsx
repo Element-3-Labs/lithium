@@ -54,7 +54,7 @@ export default function SourcePicker({ sources, onPick, onClose }: { sources: So
                 <button
                   type="button"
                   autoFocus={i === 0}
-                  className="flex w-full items-center gap-4 rounded-lg bg-surface px-5 py-4 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
+                  className="flex w-full items-center gap-4 rounded-lg bg-surface px-5 py-4 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)]"
                   onClick={() => onPick(source)}
                 >
                   <Play className="size-5 flex-none fill-current" />

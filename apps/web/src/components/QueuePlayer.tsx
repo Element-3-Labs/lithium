@@ -36,7 +36,7 @@ export function QueueButtons() {
       <Button variant="ghost" size="icon" aria-label={REPEAT_LABEL[state.repeat]} aria-pressed={state.repeat !== 'off'} className={cn(state.repeat !== 'off' && 'text-primary')} onClick={() => setRepeat(REPEAT_NEXT[state.repeat])}>
         <RepeatIcon className="size-5" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label="Queue (Q)" aria-haspopup="dialog" onClick={() => queuePanel.set(true)}>
+      <Button variant="ghost" size="icon" aria-label="Queue (Q)" aria-haspopup="dialog" data-queue-button onClick={() => queuePanel.set(true)}>
         <ListMusic className="size-5" />
       </Button>
     </>

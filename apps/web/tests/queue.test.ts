@@ -23,6 +23,7 @@ import {
   stop,
   toEntries,
   unshuffle,
+  fromHere,
   without,
 } from '../src/lib/queue'
 
@@ -37,6 +38,14 @@ afterEach(() => {
 })
 
 describe('queue steps', () => {
+  it('plays from an entry, dropping the ones before it', () => {
+    const list = entries(1, 2, 3, 4)
+    const state = { ...at(list, 1), original: [...list].reverse() }
+    const after = fromHere(state, 2)
+    expect(after.items.map((e) => e.item.id)).toEqual([3, 4])
+    expect(after).toMatchObject({ index: 0, paused: false })
+    expect(after.original?.map((e) => e.item.id)).toEqual([4, 3])
+  })
   it('plays next right after the current entry, adds at the end', () => {
     const state = at(entries(1, 2, 3), 0)
     expect(ids(insertNext(state, entries(9)))).toEqual([1, 9, 2, 3])

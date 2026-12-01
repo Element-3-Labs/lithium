@@ -110,6 +110,13 @@ export function without(state: Queue, keys: string[]): Queue | null {
   return { ...state, items, index: after ? items.indexOf(after) : items.length - 1, paused: !after || state.paused }
 }
 
+/** Plays the entry at `index` and drops everything before it (the unshuffle order keeps the rest). */
+export function fromHere(state: Queue, index: number): Queue {
+  const items = state.items.slice(index)
+  const kept = new Set(items.map((e) => e.key))
+  return { ...state, items, index: 0, paused: false, closed: false, original: state.original?.filter((e) => kept.has(e.key)) }
+}
+
 /** Moves the entry `key` to `to` (clamped); the current entry stays current. */
 export function moved(state: Queue, key: string, to: number): Queue {
   const from = state.items.findIndex((e) => e.key === key)
@@ -196,6 +203,7 @@ export const clearUpcoming = () => queue.set((state) => state && { ...state, ite
 export const shuffleQueue = () => queue.set((state) => state && shuffleUpcoming(state))
 export const unshuffleQueue = () => queue.set((state) => state && unshuffle(state))
 export const setRepeat = (repeat: Repeat) => queue.set((state) => state && { ...state, repeat })
+export const playFrom = (index: number) => queue.set((state) => (state && index >= 0 && index < state.items.length ? fromHere(state, index) : state))
 export const jump = (index: number) => queue.set((state) => state && index >= 0 && index < state.items.length ? { ...state, index, paused: false, closed: false } : state)
 /** Next or previous; false at either end (Repeat all wraps). */
 export function step(delta: 1 | -1): boolean {
