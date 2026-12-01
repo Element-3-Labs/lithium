@@ -44,6 +44,12 @@ export default function LibraryStatus({ library }: { library: Library }) {
       return { tone: 'text-info', text: `Found ${plural(c.found, 'file')} · added ${c.processed.toLocaleString('en-US')} so far` }
     }
     if (left !== undefined) return { tone: 'text-info', text: `Organizing · ${plural(left, 'file')} left` }
+    if (library.source === 'indexers') {
+      if (library.last_scan_error) return { tone: 'text-danger', text: `Titles not refreshed: ${library.last_scan_error}. Its titles are kept.` }
+      if (library.stats.item_count === 0)
+        return { tone: 'text-muted-foreground', text: library.last_scan_at ? 'No title with a release yet: they show up as your indexers have them.' : 'Gathering titles…' }
+      return { tone: 'text-success', text: library.last_scan_at ? `Up to date · titles refreshed ${timeAgo(library.last_scan_at)}` : 'Up to date' }
+    }
     // e.g. "Offline: can't reach /Volumes/Walter/Movies"; the server retries on its own.
     if (library.last_scan_error) return { tone: 'text-danger', text: `${library.last_scan_error}. Its items are kept.` }
     if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }

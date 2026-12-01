@@ -83,7 +83,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
    - **Alternative rejected:** `NOT EXISTS (availability …)` in `item_visible`. It joins on every query and couples every listing to streaming.
 
 5. **The availability checker** (`acquire/availability.rs`, in the monitor queue).
-   - **Queueing:** `Job::Availability` is queued every 5 minutes and after each catalog run. It takes due titles (`next_check_at <= now`), oldest first, 20 per run.
+   - **Queueing:** its own runner (`availability::Checker`, not the monitor's queue: searches take time) runs every 5 minutes, when a title is added, and when the metadata agent finishes a batch (`metadata.updated`), since a title is searched by the ids matching gives it. It takes due, matched titles (`next_check_at <= now`), oldest first, 20 per run.
    - **Searching:** for each title it calls `search_all` with ids (movie: imdb or tmdb plus runtime; show: tvdb plus season of the latest aired episode when known), judges the results with the library's profile (the `WANTED_COLUMNS` coalesce logic, applied to the library's own profile) and keeps the best accepted torrent release with seeders at or above the profile minimum (1 when unset).
    - **Schedule:** new titles 1 h; available 7 d; unavailable 1 d → 7 d → 30 d (by `misses`).
    - **Search budget:** an in-memory token bucket per indexer, `searches_per_hour` (column, default 60), with backoff state on the engine (`Indexers::admit(id, Origin::Background)`).
@@ -119,7 +119,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 
 9. **Web.**
    - **`LibraryFields`:** a *Where* choice (`Choice`), shown for movies and shows when the server has an enabled indexer (from `GET /indexers`, admins only).
-     - Indexers hides the folder picker and shows the catalog switches. The notice is a checkbox stored as the server setting `streaming_notice_accepted_at`.
+     - Indexers hides the folder picker and shows the catalog switches. The notice is a checkbox confirmed each time a streaming library is created (no server setting: creating one is rare, and repeating the notice errs on the side of caution).
      - `LibraryDialog`'s download and template sections are hidden for streaming libraries.
    - **`LibraryCard` / `LibraryStatus`:** source-aware text ("Streaming · 1,240 titles"). There is no scan status.
    - **Title page:**

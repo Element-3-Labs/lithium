@@ -1,6 +1,6 @@
 // Props: `kind`/`onKindChange`, `name`/`onNameChange`, `folders`/`onFoldersChange` (Vue `v-model:x`), `kindLocked?`.
 import type { Schemas } from '@lithium/api-client'
-import { Clapperboard, Film, Music, Tv, X } from 'lucide-react'
+import { Clapperboard, Film, FolderOpen, Music, Radio, Tv, X } from 'lucide-react'
 import { useState } from 'react'
 import FolderPicker from '@/components/FolderPicker'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 
 type Kind = Schemas['LibraryKind']
+type Source = Schemas['LibrarySource']
 
 const kinds = [
   { value: 'movies', label: 'Movies', icon: Film },
@@ -40,8 +41,16 @@ export default function LibraryFields(props: {
   folders: string[]
   onFoldersChange: (folders: string[]) => void
   kindLocked?: boolean
+  /** Folders (default), or the server's indexers (a streaming library: movies and shows only). */
+  source?: Source
+  onSourceChange?: (source: Source) => void
+  /** An indexer is enabled, so a streaming library can be made. */
+  canStream?: boolean
 }) {
   const { kind, name, folders, kindLocked } = props
+  const source = props.source ?? 'folders'
+  const streamable = kind === 'movies' || kind === 'shows'
+  const streaming = source === 'indexers'
   const [picking, setPicking] = useState(folders.length === 0)
   const [advanced] = useAdvanced()
   const serverKey = useServerKey()
@@ -49,6 +58,8 @@ export default function LibraryFields(props: {
   function chooseKind(value: Kind) {
     if (!name || Object.values(defaultNames).includes(name)) props.onNameChange(defaultNames[value])
     props.onKindChange(value)
+    // Music and other videos come from folders only.
+    if (value !== 'movies' && value !== 'shows') props.onSourceChange?.('folders')
   }
   function addFolder(path: string) {
     if (!folders.includes(path)) props.onFoldersChange([...folders, path])
@@ -81,11 +92,43 @@ export default function LibraryFields(props: {
         </fieldset>
       )}
 
+      {!kindLocked && streamable && props.canStream && (
+        <fieldset className="flex flex-col gap-3">
+          <legend className="mb-3 text-sm font-medium">Where do the titles come from?</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(
+              [
+                { value: 'folders', label: 'Folders', help: 'Files you have, on this server or a network share.', icon: FolderOpen },
+                { value: 'indexers', label: 'Your indexers (streaming)', help: 'Titles found on your indexers, streamed when played.', icon: Radio },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={cn(
+                  'flex items-start gap-3 rounded-lg border px-4 py-3 text-left text-sm transition-colors hover:bg-foreground/10',
+                  source === option.value ? 'border-primary bg-surface-raised text-foreground' : 'text-muted-foreground',
+                )}
+                aria-pressed={source === option.value}
+                onClick={() => props.onSourceChange?.(option.value)}
+              >
+                <option.icon className={cn('mt-0.5 size-5 flex-none', source === option.value && 'text-primary')} />
+                <span>
+                  <span className="block font-medium text-foreground">{option.label}</span>
+                  <span className="block text-muted-foreground">{option.help}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
       <div className="flex flex-col gap-2">
         <Label htmlFor="library-name">Name</Label>
         <Input id="library-name" value={name} onChange={(e) => props.onNameChange(e.target.value)} required maxLength={100} className="h-11" />
       </div>
 
+      {!streaming && (
       <div className="flex flex-col gap-3">
         <Label>Folders</Label>
         {folders.length > 0 && (
@@ -119,6 +162,7 @@ export default function LibraryFields(props: {
           </Button>
         )}
       </div>
+      )}
     </div>
   )
 }

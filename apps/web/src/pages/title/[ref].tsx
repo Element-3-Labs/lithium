@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Check, HardDriveDownload, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -13,6 +13,7 @@ import { ItemMenuButton, type MenuAction, queueActions } from '@/components/Item
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
+import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -34,7 +35,9 @@ import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, pl
 import { Link, useNav } from '@/lib/nav'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
+import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
+import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
 type ItemDetail = Schemas['ItemDetail']
@@ -138,7 +141,8 @@ export default function Page() {
   const [sources, setSources] = useState<Source[]>([])
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [children, setChildren] = useState<MergedChild[]>([])
-  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId: number; server: string; series?: Series | null } | null>(null)
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null } | null>(null)
+  const [keeping, setKeeping] = useState(false)
   /** Several copies to choose from before playing. */
   const [choosing, setChoosing] = useState<{ sources: Source[]; fromStart: boolean } | null>(null)
   const [notFound, setNotFound] = useState(false)
@@ -218,6 +222,7 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
+        ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
       ]
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
   function primaryPlay() {
@@ -287,8 +292,9 @@ export default function Page() {
     setChoosing(null)
     const detail = await unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
     const file = detail.files[0]
-    if (!file) return void toast.error('This item has no file to play.')
-    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file.id, server: from })
+    // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
+    if (!file && !detail.stream) return void toast.error('This item has no file to play.')
+    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from })
     if (detail.kind !== 'episode') return
     const series = await seriesOf(from, detail).catch(() => null)
     setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
@@ -441,6 +447,12 @@ export default function Page() {
         }
       >
         <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+        {item.stream && (
+          <p className={cn('flex items-center gap-2 text-sm font-medium', item.stream.state === 'available' ? 'text-success' : 'text-muted-foreground')}>
+            <Radio className="size-4" aria-hidden="true" />
+            {streamLine(item.stream)}
+          </p>
+        )}
         <ScoreChips scores={item.scores} />
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
         {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
@@ -588,6 +600,7 @@ export default function Page() {
       {isAdmin && matchable && (
         <FixMatchDialog server={server} item={item} open={matchOpen} onOpenChange={setMatchOpen} onMatched={(detail) => setItem(detail)} />
       )}
+      {isAdmin && item.stream && <KeepCopyDialog item={item} server={server} open={keeping} onOpenChange={setKeeping} />}
 
       <Dialog open={ratingOpen} onOpenChange={setRatingOpen}>
         <DialogContent className="p-8 sm:max-w-md">
@@ -655,6 +668,7 @@ export default function Page() {
           key={`${playing.server}-${playing.item.id}`}
           item={playing.item}
           fileId={playing.fileId}
+          streams={playing.streams}
           server={playing.server}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
           onClose={() => {

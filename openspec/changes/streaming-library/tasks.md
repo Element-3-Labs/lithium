@@ -56,18 +56,18 @@
 - [x] 5.4 Keep a copy: `POST /items/{id}/keep` (admins; item or season) turns the stream into a download for the chosen folder library, and `import::pending` covers library-targeted downloads. Verify with a test: a kept movie completes from the local seeder and is imported into the folder library with its usual name.
 
 ## 6. Web
-- [ ] 6.1 Library dialog:
+- [x] 6.1 Library dialog:
   - the *Where* choice for movies and shows, shown only when an enabled indexer exists, with catalog switches and the profile;
   - the one-time notice (server setting), with Save disabled until it's confirmed.
 
   Cards and status show "Streaming · N titles", and admins get the "Not available" filter. Verify with `pnpm typecheck`, and e2e `streaming.mjs` steps for create and notice.
-- [ ] 6.2 Title page and player:
+- [x] 6.2 Title page and player:
   - the "Streams · quality · seeders" / "Checking sources…" badge;
   - Play through `/items/{id}/playback`, with the `item.stream` states in the player's loading overlay and the failure reason;
   - Keep a copy in the item menu for admins.
 
   Verify with e2e: play a streamed movie from the test seeder and see the states.
-- [ ] 6.3 "Add to <streaming library>" in the DiscoverTile, CalendarEntry and NotHere menus and title page, when a visible streaming library of that kind exists. Verify with e2e: add a movie from Discover, it gets checked, and Play streams it.
+- [x] 6.3 "Add to <streaming library>" in the DiscoverTile, CalendarEntry and NotHere menus and title page, when a visible streaming library of that kind exists. Verify with e2e: add a movie from Discover, it gets checked, and Play streams it.
 
 ## 7. Integration checks
 - [ ] 7.1 e2e `apps/web/tests/e2e/streaming.mjs` end to end in Chrome, with a fake Torznab feed and the local seeder (create, catalog, browse, search, play, Keep a copy, D-pad on the new controls), plus `home.mjs`, `discover.mjs` and `calendar.mjs`. Verify that all pass.

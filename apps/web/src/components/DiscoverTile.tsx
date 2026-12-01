@@ -1,11 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { providerImage } from '@lithium/core'
 import type { Found } from '@/lib/discover/cache'
-import { Disc3, ExternalLink, Film, Inbox, MicVocal, Tv } from 'lucide-react'
+import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react'
+import { toast } from 'sonner'
 import { ItemContextMenu, ItemMenuButton, type MenuAction, tileMenuClass } from '@/components/ItemMenu'
 import { Link, useNav } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
+import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
 
 const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Record<string, typeof Film>
@@ -18,9 +20,17 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
+  const streamTargets = useStreamTargets(title.kind)
   const actions: MenuAction[] = [
     { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
     ...(!badge && askable && title.kind !== 'artist' ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+    ...(!here
+      ? streamTargets.map((library) => ({
+          label: `Add to ${library.name}`,
+          icon: Radio,
+          onSelect: () => void addToStreaming(library, title.ref).then(navigate, (e: Error) => toast.error(e.message)),
+        }))
+      : []),
   ]
   return (
     <div className="group/tile relative">

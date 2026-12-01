@@ -84,7 +84,7 @@ export default function LibraryCard({
               </Link>
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {count} · {formatBytes(library.stats.total_size)}
+              {count} · {library.source === 'indexers' ? 'Streaming' : formatBytes(library.stats.total_size)}
             </p>
             {advanced && <p className="mt-1 truncate text-xs text-muted-foreground">{library.folders.join(' · ')}</p>}
           </div>
@@ -95,10 +95,10 @@ export default function LibraryCard({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-56">
-              <DropdownMenuItem onSelect={onEdit}>Edit name and folders</DropdownMenuItem>
+              <DropdownMenuItem onSelect={onEdit}>{library.source === 'indexers' ? 'Edit' : 'Edit name and folders'}</DropdownMenuItem>
               <DropdownMenuItem onSelect={onAccess}>Who can see it</DropdownMenuItem>
-              <DropdownMenuItem onSelect={onRescan}>Look for new files</DropdownMenuItem>
-              {(library.kind === 'movies' || library.kind === 'shows') && <DropdownMenuItem onSelect={onOrganize}>Organize files…</DropdownMenuItem>}
+              {library.source !== 'indexers' && <DropdownMenuItem onSelect={onRescan}>Look for new files</DropdownMenuItem>}
+              {(library.kind === 'movies' || library.kind === 'shows') && library.source !== 'indexers' && <DropdownMenuItem onSelect={onOrganize}>Organize files…</DropdownMenuItem>}
               <DropdownMenuSeparator />
               <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Refresh info</DropdownMenuLabel>
               <DropdownMenuItem onSelect={() => onRefresh?.('missing')}>Fill in missing info</DropdownMenuItem>

@@ -86,15 +86,15 @@ Admins SHALL be able to keep a streamed movie, an episode, or a season from its 
 - **THEN** the movie downloads in full, is imported into "Movies" with its usual name, and appears there after import
 
 ### Requirement: Streaming library in the web UI
-- The library dialog SHALL offer, for movies and shows, *Where the titles come from*: "Folders" or "Your indexers (streaming)". The second is shown only when an indexer is enabled; choosing it SHALL hide the folder fields, show the quality profile and the catalog sources (provider lists, RSS feeds), and, the first time on this server, a notice that streams come from the indexers the admin added, that Lithium ships none, and that they are responsible for what those indexers offer, confirmed before saving.
+- The library dialog SHALL offer, for movies and shows, *Where the titles come from*: "Folders" or "Your indexers (streaming)". The second is shown only when an indexer is enabled; choosing it SHALL hide the folder fields, show the catalog sources (provider lists, RSS feeds) — and, when editing, the quality profile — and, each time a streaming library is created, a notice that streams come from the indexers the admin added, that Lithium ships none, and that they are responsible for what those indexers offer, confirmed before saving.
 - Library cards and the library page SHALL say "Streaming" instead of folders and file statistics; admins get the "Not available" filter.
 - A streamed title's page SHALL show "Streams" with the kept release's quality and seeders (or "Checking sources…" while its first check runs), Play, and for admins Keep a copy.
 - Discover, Search and Calendar SHALL offer "Add to <streaming library>" (in the item menu and on the title page) for a title that isn't in any library the person can see, when a streaming library of its kind is visible to them.
 - The player SHALL show the `item.stream` states while starting, and the reason when it fails.
 - Everything SHALL work with a D-pad, and no success toasts.
 
-#### Scenario: Notice on first creation
-- **WHEN** an admin first picks "Your indexers (streaming)" in the library dialog
+#### Scenario: Notice on creation
+- **WHEN** an admin picks "Your indexers (streaming)" while adding a library
 - **THEN** the dialog shows the notice, and Save stays disabled until it is confirmed
 
 #### Scenario: Stream from Discover

@@ -71,7 +71,7 @@ export default function QueuePlayer() {
     unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
       .then((found) => {
         if (!live) return
-        if (found.files[0]) return setDetail(found)
+        if (found.files[0] || found.stream) return setDetail(found)
         toast.error(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
       })
@@ -105,7 +105,8 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
     <MediaPlayer
       key={`${entry.key}-${state.round ?? 0}`}
       item={detail}
-      fileId={detail.files[0]!.id}
+      fileId={detail.files[0]?.id}
+      streams={!detail.files[0] && !!detail.stream}
       server={entry.server}
       meta={{ title: detail.title, subtitle: entryLine(entry), poster: entryPoster(entry) }}
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
