@@ -9,7 +9,7 @@ import { streamLine } from '@/lib/stream'
 import type { Source } from '@/lib/titles'
 
 /** The version of one source: resolution, HDR and size of its first file. */
-async function version({ server, item }: Source): Promise<string> {
+export async function version({ server, item }: Source): Promise<string> {
   const detail = await unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id: item.id } } }))
   const file = detail.files[0]
   // A streaming library's copy: its release (quality, seeders) or its check.

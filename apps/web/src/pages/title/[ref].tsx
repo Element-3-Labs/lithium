@@ -21,6 +21,7 @@ import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/comma
 import { useLibraries } from '@/lib/libraries'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import NotHere from '@/components/NotHere'
+import StreamButton from '@/components/StreamButton'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
 import { UpcomingOf } from '@/components/NextAiring'
@@ -249,10 +250,7 @@ export default function Page() {
           : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
       ]
-  /**
-   * Play (the person's own copies) and one "Stream from …" per streaming copy; a stream is the main
-   * button only when there's no copy of their own. A stream not found (yet) can't be pressed.
-   */
+  /** Play (the person's own copies), and "Stream from…" for the streaming ones (the main button only without an own copy). */
   function playButtons(copies: Source[], label: string) {
     const own = copies.filter((c) => !isStream(c))
     const streams = copies.filter(isStream)
@@ -263,16 +261,7 @@ export default function Page() {
             <Play className="fill-current" /> {label}
           </Button>
         )}
-        {streams.map((copy) => {
-          // An episode's state is its show's (the page's item, when it's the show).
-          const state = copy.item.stream_state ?? item?.stream?.state ?? 'available'
-          const library = allLibraries.find((l) => l.server === copy.server && l.id === copy.item.library_id)
-          return (
-            <Button key={`${copy.server} ${copy.item.id}`} size="lg" variant={own.length ? 'secondary' : 'default'} disabled={state !== 'available'} onClick={() => resumeOrPlay([copy])}>
-              <Radio /> {state === 'pending' ? 'Checking sources…' : state === 'available' ? `Stream from ${library?.name ?? 'a stream'}` : 'No release right now'}
-            </Button>
-          )
-        })}
+        <StreamButton copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />
       </>
     )
   }
