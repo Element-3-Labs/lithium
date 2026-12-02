@@ -2,7 +2,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router'
 import { router } from './router'
-import { isDesktop } from './lib/desktop'
+import { externalLink, isDesktop } from './lib/desktop'
 import { installTv } from './lib/tv'
 import { installBleedDim } from './lib/bleedDim'
 import { installSmoothScroll } from './lib/smoothScroll'
@@ -25,6 +25,14 @@ addEventListener('contextmenu', (event) => {
 // app's web view doesn't. macOS's WebKit never hands those buttons to the page (the app catches
 // them natively); Linux's does; Windows' WebView2 follows them itself.
 if (isDesktop) {
+  // The web view opens no new windows: links to other sites go to the default browser.
+  addEventListener('click', (event) => {
+    const link = (event.target as Element | null)?.closest?.('a[href]') as HTMLAnchorElement | null
+    const url = link && !event.defaultPrevented ? externalLink(link.href, location.origin) : null
+    if (!url) return
+    event.preventDefault()
+    void import('@tauri-apps/api/core').then(({ invoke }) => invoke('open_download', { url })).catch((e: unknown) => console.error('cannot open the link', e))
+  })
   const mac = navigator.userAgent.includes('Mac')
   if (navigator.userAgent.includes('Linux')) {
     addEventListener('mouseup', (event) => {
