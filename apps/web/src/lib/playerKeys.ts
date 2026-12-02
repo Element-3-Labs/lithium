@@ -1,3 +1,18 @@
+/** Controls that Space presses or types into: Space stays theirs. */
+const SPACE_OWNERS =
+  'input, textarea, select, button, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="checkbox"], [role="switch"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="slider"], [role="combobox"]'
+
+/**
+ * Whether Space on the page should play or pause what plays: not while typing, on a control
+ * Space presses, held down, or with a dialog open (the full-screen player, `data-player`, handles
+ * its own keys and still counts as the page).
+ */
+export function pageSpaceToggles(event: KeyboardEvent): boolean {
+  if (event.key !== ' ' || event.defaultPrevented || event.repeat || event.metaKey || event.ctrlKey || event.altKey) return false
+  if (event.target instanceof Element && event.target.closest(SPACE_OWNERS)) return false
+  return !document.querySelector('[role="dialog"]:not([data-player]), [role="alertdialog"]')
+}
+
 export type PlayerAction =
   | 'toggle'
   | 'back10'

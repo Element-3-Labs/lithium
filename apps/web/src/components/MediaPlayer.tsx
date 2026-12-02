@@ -723,6 +723,7 @@ export default function MediaPlayer(props: Props) {
       className={cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && 'cursor-none')}
       role="dialog"
       aria-modal="true"
+      data-player
       aria-label={`Playing ${title}`}
       tabIndex={-1}
       onKeyDownCapture={onKey}
