@@ -16,7 +16,7 @@ const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Re
 export default function DiscoverTile({ title, here, request }: { title: Found; here: boolean; request?: Schemas['RequestState'] }) {
   const square = title.kind === 'album' || title.kind === 'artist'
   const Fallback = FALLBACK[title.kind] ?? Film
-  const badge = here ? 'In your library' : request && request !== 'refused' ? 'Requested' : null
+  const badge = here ? 'Available' : request && request !== 'refused' ? 'Requested' : null
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
@@ -57,7 +57,8 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
           />
         )}
         {badge && (
-          <span className={cn('absolute bottom-2 left-2 rounded-full bg-black/75 px-2 py-0.5 text-xs font-medium backdrop-blur-sm', here ? 'text-success' : 'text-info')}>
+          <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10 backdrop-blur-md">
+            <span className={cn('size-1.5 rounded-full', here ? 'bg-success' : 'bg-info')} aria-hidden />
             {badge}
           </span>
         )}

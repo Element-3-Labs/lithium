@@ -72,7 +72,16 @@ export function installSpatialNav(root: Document = document) {
     true,
   )
   // Sliders: pressed or clicked, they're being adjusted; left, they're not.
-  root.addEventListener('pointerdown', (event) => isRange(event.target) && event.target.setAttribute('data-adjusting', ''), true)
+  // A pointer adjusts only while it's pressed: WebKit doesn't focus a clicked slider, so it would
+  // never lose focus and the handle would keep its adjusting look.
+  let pressed: HTMLInputElement | null = null
+  root.addEventListener('pointerdown', (event) => isRange(event.target) && (pressed = event.target).setAttribute('data-adjusting', ''), true)
+  const release = () => {
+    if (pressed) stopAdjusting(pressed, true)
+    pressed = null
+  }
+  root.addEventListener('pointerup', release, true)
+  root.addEventListener('pointercancel', release, true)
   root.addEventListener('focusout', (event) => isRange(event.target) && stopAdjusting(event.target, true), true)
   // Before every other handler, so Back/Escape while adjusting neither closes a player nor goes back.
   root.addEventListener(

@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { mediaKeys, setMediaKeys } from '@/lib/mediaSession'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
@@ -200,6 +201,20 @@ export default function Page() {
         </label>
       </section>
 
+      <section aria-labelledby="media-keys-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <label className="flex cursor-pointer items-start justify-between gap-6">
+          <span>
+            <span id="media-keys-heading" className="block font-semibold">
+              Control playback with media keys
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">
+              Play, pause, next and previous keys, headphones and your system’s media controls. Turn off to leave them to other apps. Applies to this device.
+            </span>
+          </span>
+          <MediaKeysSwitch />
+        </label>
+      </section>
+
       {user?.advanced && (
         <section aria-labelledby="later-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -348,4 +363,10 @@ export default function Page() {
       </section>
     </SettingsLayout>
   )
+}
+
+/** This device's media keys switch (kept on the device, not the account). */
+function MediaKeysSwitch() {
+  const on = mediaKeys.use()
+  return <Switch checked={on} onCheckedChange={setMediaKeys} aria-labelledby="media-keys-heading" />
 }

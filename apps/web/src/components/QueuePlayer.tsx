@@ -1,10 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { formatDuration } from '@lithium/core'
-import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
+import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import MediaPlayer from '@/components/MediaPlayer'
+import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
 import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
@@ -13,6 +13,7 @@ import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
+import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
@@ -77,14 +78,17 @@ export default function QueuePlayer() {
   }, [])
 
   useEffect(() => {
-    setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return
+    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return setDetail(null)
+    // Loaded ahead (the next entry is fetched while this one plays), so the bar doesn't blink.
+    setDetail(loadedDetail(entry) ?? null)
     let live = true
-    unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+    loadDetail(entry)
       .then((found) => {
         if (!live) return
+        const following = state && state.items[nextIndex(state) ?? -1]
+        if (following && !following.preview && following.item.kind === 'track') void loadDetail(following).catch(() => {})
         if (found.files[0] || found.stream) return setDetail(found)
         toast.error(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
@@ -156,7 +160,8 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
-  if (!detail) return null
+  // Still loading this track: the bar stays, with its title and cover, rather than vanishing.
+  if (!detail) return entry.item.kind === 'track' ? <LoadingBar entry={entry} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} /> : null
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (
@@ -200,6 +205,23 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
   }
   // Set on every render, as MediaPlayer does: the queue clears it when the entry changes.
   playerToggle.current = toggle
+  useMediaSession(
+    failed
+      ? null
+      : {
+          title: entry.item.title,
+          subtitle: entryLine(entry),
+          poster,
+          paused,
+          position,
+          duration,
+          toggle,
+          seek: (to) => audio.current && (audio.current.currentTime = to),
+          next: canNext ? () => step(1) : undefined,
+          previous: canPrevious ? () => step(-1) : undefined,
+          stop,
+        },
+  )
   useEffect(() => {
     if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
@@ -264,6 +286,77 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
 /** Marks a 30-second store preview, in the bar, the panel and track lists. */
 export function PreviewTag() {
   return <span className="flex-none rounded-sm border border-current px-1 text-[0.7rem] leading-4 font-medium text-muted-foreground uppercase">Preview</span>
+}
+
+/** Item details by server and id, kept for the session: a track loaded once (or ahead) opens at once. */
+const details = new Map<string, Promise<Schemas['ItemDetail']>>()
+const loaded = new Map<string, Schemas['ItemDetail']>()
+const detailKey = (entry: Entry) => `${entry.server} ${entry.item.id}`
+const loadedDetail = (entry: Entry) => (entry.item.kind === 'track' ? loaded.get(detailKey(entry)) : undefined)
+function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
+  // Only songs are kept: a video's details carry where it was left, which must be fresh.
+  if (entry.item.kind !== 'track') return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+  const key = detailKey(entry)
+  let found = details.get(key)
+  if (!found) {
+    found = unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+    details.set(key, found)
+    found.then((d) => loaded.set(key, d)).catch(() => details.delete(key))
+    // shortcut: kept for the session with a simple cap; a real LRU if queues get huge.
+    if (details.size > 200) {
+      const oldest = details.keys().next().value!
+      details.delete(oldest)
+      loaded.delete(oldest)
+    }
+  }
+  return found
+}
+
+/** A song whose details are loading: drawn like the music bar (same places, its length, the volume), with a spinner for play, so nothing jumps or blinks. */
+function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious: boolean; canNext: boolean }) {
+  const poster = entryImage(entry, 160)
+  const volume = remembered('lithium-muted', false, isBoolean) ? 0 : remembered('lithium-volume', 1, isVolume)
+  return (
+    <div role="region" aria-label={`Loading: ${entry.item.title}`} aria-busy className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+      <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+          <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
+            {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
+          </span>
+          <span className="min-w-0">
+            <span className="block truncate font-medium">{entry.item.title}</span>
+            {entryLine(entry) && <span className="block truncate text-sm text-muted-foreground">{entryLine(entry)}</span>}
+          </span>
+        </div>
+        <div className="flex flex-none items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!canPrevious} onClick={() => step(-1)}>
+            <SkipBack className="size-5 fill-current" />
+          </Button>
+          <Button size="icon" className="size-11 rounded-full" aria-label={`Loading ${entry.item.title}`} disabled>
+            <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next track" disabled={!canNext} onClick={() => step(1)}>
+            <SkipForward className="size-5 fill-current" />
+          </Button>
+        </div>
+        <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex" aria-hidden>
+          <span>{formatDuration(0)}</span>
+          <span className="h-1 flex-1 rounded-full bg-white/20" />
+          <span>{formatDuration(entry.item.length ?? 0)}</span>
+        </div>
+        <div className="ml-auto flex flex-none items-center gap-1">
+          <QueueButtons />
+          <span className="hidden size-10 place-items-center text-muted-foreground md:grid" aria-hidden>
+            {volume ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}
+          </span>
+          <span className="hidden h-1 w-24 rounded-full lg:block" style={{ background: `linear-gradient(to right, var(--primary) ${volume * 100}%, rgb(255 255 255 / 0.2) ${volume * 100}%)` }} aria-hidden />
+          <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={stop}>
+            <X className="size-5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
 }
 
 /** The queue, put away (a closed video, or restored after a restart): what's current, ready to go on. */

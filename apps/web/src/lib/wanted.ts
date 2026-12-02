@@ -11,6 +11,6 @@ export const LIBRARY_KIND: Record<WantedKind, string> = { movie: 'movies', show:
 export const WANTED_STATUS: Record<Status, { label: string; tone: string }> = {
   missing: { label: 'Missing', tone: 'text-warning' },
   downloading: { label: 'Downloading', tone: 'text-info' },
-  available: { label: 'In your library', tone: 'text-success' },
+  available: { label: 'Available', tone: 'text-success' },
   upgradable: { label: 'Looking for better quality', tone: 'text-muted-foreground' },
 }

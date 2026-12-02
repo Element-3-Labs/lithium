@@ -48,7 +48,7 @@ async function run(name) {
    */
   async function requestFrom(row, label, refused) {
     // Tiles (not the "Show all" link) that aren't here or asked for.
-    const tile = row.getByRole('link').filter({ has: rita.locator('p') }).filter({ hasNotText: /In your library|Requested/ }).first()
+    const tile = row.getByRole('link').filter({ has: rita.locator('p') }).filter({ hasNotText: /Available|Requested/ }).first()
     const title = (await tile.locator('p').first().textContent()).trim()
     await tile.focus()
     await rita.keyboard.press('Enter')

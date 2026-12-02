@@ -75,7 +75,22 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
   const [scrubbing, setScrubbing] = useState<number | null>(null)
   const [hover, setHover] = useState<number | null>(null)
   const [focused, setFocused] = useState(false)
-  const value = scrubbing ?? position
+  // After a seek the handle stays on its target until playback gets there (the old position
+  // would show for a moment, so it jumped back first); 5 s at most.
+  const [landing, setLanding] = useState<number | null>(null)
+  const value = scrubbing ?? landing ?? position
+  const seekTo = (to: number) => {
+    setLanding(to)
+    onSeek(to)
+  }
+  useEffect(() => {
+    if (landing != null && Math.abs(position - landing) < 2) setLanding(null)
+  }, [landing, position])
+  useEffect(() => {
+    if (landing == null) return
+    const giveUp = setTimeout(() => setLanding(null), 5000)
+    return () => clearTimeout(giveUp)
+  }, [landing])
   // Arrows move the handle freely; the seek happens once they settle, on OK, or when leaving it.
   const input = useRef<HTMLInputElement | null>(null)
   const target = useRef<number | null>(null)
@@ -84,7 +99,9 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
     clearTimeout(settle.current)
     const to = target.current
     target.current = null
-    if (to != null && keep) onSeek(to)
+    // Nothing set with the arrows (a mouse drag): the browser's own change event seeks.
+    if (to == null) return
+    if (keep) seekTo(to)
     setScrubbing(null)
   }
   const finishRef = useRef(finish)
@@ -156,7 +173,7 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
           input.current = element
           if (!element) return
           element.onchange = () => {
-            onSeek(Number(element.value))
+            seekTo(Number(element.value))
             // After React's own handler: WebKit sends a click as `change` alone, which React
             // also reports as an edit and would set the scrubbing value again, freezing the bar.
             setTimeout(() => setScrubbing(null))

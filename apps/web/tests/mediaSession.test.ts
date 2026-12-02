@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from 'vitest'
+import { actionHandlers, applyMediaSession, type NowPlaying, positionState } from '@/lib/mediaSession'
+
+const playing = (over: Partial<NowPlaying> = {}): NowPlaying => ({ title: 'One More Time', paused: false, position: 40, duration: 300, toggle: vi.fn(), seek: vi.fn(), ...over })
+
+/** A stand-in for `navigator.mediaSession` that records what's set. */
+function fakeSession() {
+  const handlers = new Map<string, unknown>()
+  const session = {
+    playbackState: 'none' as MediaSessionPlaybackState,
+    position: undefined as MediaPositionState | undefined,
+    setActionHandler: (action: string, handler: unknown) => handlers.set(action, handler),
+    setPositionState: (state?: MediaPositionState) => void (session.position = state),
+  }
+  return { session: session as unknown as MediaSession, raw: session, handlers }
+}
+
+describe('media keys', () => {
+  it('plays only when paused and pauses only when playing', () => {
+    const now = playing()
+    actionHandlers(now).play!({ action: 'play' })
+    expect(now.toggle).not.toHaveBeenCalled()
+    actionHandlers(now).pause!({ action: 'pause' })
+    expect(now.toggle).toHaveBeenCalledOnce()
+    const paused = playing({ paused: true })
+    actionHandlers(paused).play!({ action: 'play' })
+    expect(paused.toggle).toHaveBeenCalledOnce()
+  })
+
+  it('greys next and previous at the queue’s ends', () => {
+    expect(actionHandlers(playing()).nexttrack).toBeNull()
+    expect(actionHandlers(playing()).previoustrack).toBeNull()
+    const next = vi.fn()
+    actionHandlers(playing({ next })).nexttrack!({ action: 'nexttrack' })
+    expect(next).toHaveBeenCalledOnce()
+  })
+
+  it('seeks to a time, and back and forward by 10 s unless told otherwise', () => {
+    const now = playing({ position: 5 })
+    const h = actionHandlers(now)
+    h.seekto!({ action: 'seekto', seekTime: 120 })
+    h.seekbackward!({ action: 'seekbackward' })
+    h.seekforward!({ action: 'seekforward', seekOffset: 30 })
+    expect(now.seek).toHaveBeenNthCalledWith(1, 120)
+    expect(now.seek).toHaveBeenNthCalledWith(2, 0)
+    expect(now.seek).toHaveBeenNthCalledWith(3, 35)
+  })
+
+  it('clamps the time bar, and leaves it out while the length is unknown', () => {
+    expect(positionState(400, 300)).toEqual({ duration: 300, position: 300, playbackRate: 1 })
+    expect(positionState(-2, 300)?.position).toBe(0)
+    expect(positionState(10, 0)).toBeNull()
+    expect(positionState(10, Infinity)).toBeNull()
+  })
+
+  it('claims the keys while playing and gives them all back when cleared (the setting off)', () => {
+    const { session, raw, handlers } = fakeSession()
+    applyMediaSession(session, playing({ next: () => {} }))
+    expect(raw.playbackState).toBe('playing')
+    expect(raw.position).toEqual({ duration: 300, position: 40, playbackRate: 1 })
+    expect(handlers.get('play')).toBeTypeOf('function')
+    expect(handlers.get('nexttrack')).toBeTypeOf('function')
+    expect(handlers.get('previoustrack')).toBeNull()
+    applyMediaSession(session, null)
+    expect(raw.playbackState).toBe('none')
+    expect([...handlers.values()].every((h) => h === null)).toBe(true)
+  })
+})

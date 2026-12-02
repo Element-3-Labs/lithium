@@ -229,7 +229,7 @@ export default function Page() {
 
 /** One search result: open it to ask, or see that it's here, coming or asked for already. */
 function Candidate({ candidate: r, kind, server, onChoose }: { candidate: Candidate; kind: RequestKind; server: string; onChoose: () => void }) {
-  const status = r.item_id ? 'In your library' : r.request_id ? 'Requested' : r.wanted ? 'Coming soon' : null
+  const status = r.item_id ? 'Available' : r.request_id ? 'Requested' : r.wanted ? 'Coming soon' : null
   const body = (
     <>
       <RequestCover url={r.poster_url} kind={kind} className="w-14" />

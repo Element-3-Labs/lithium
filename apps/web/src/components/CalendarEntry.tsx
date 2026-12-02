@@ -18,7 +18,7 @@ export default function CalendarEntry({ title, here, request }: { title: Found; 
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
-  const badge = here ? 'In your library' : request && request !== 'refused' ? 'Requested' : null
+  const badge = here ? 'Available' : request && request !== 'refused' ? 'Requested' : null
   const streamTargets = useStreamTargets(title.kind)
   const actions: MenuAction[] = [
     { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
