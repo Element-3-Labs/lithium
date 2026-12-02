@@ -63,6 +63,20 @@ async function run(name) {
   await bar.waitFor({ timeout: 15000 })
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 
+  step('Next plays the next song’s own file, not the one before it under the new title')
+  const asked = []
+  const onRequest = (r) => {
+    const file = /\/files\/(\d+)\/playback/.exec(r.url())
+    if (file) asked.push(file[1])
+  }
+  page.on('request', onRequest)
+  await bar.getByRole('button', { name: 'Next track' }).click()
+  await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
+  page.off('request', onRequest)
+  const shownTitle = (await bar.getAttribute('aria-label')).replace(/^Now playing: /, '')
+  const fileOf = sql(`SELECT f.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.kind = 'track' AND i.title = '${shownTitle.replaceAll("'", "''")}' LIMIT 1`)
+  if (asked.length !== 1 || asked[0] !== fileOf) throw new Error(`Next asked for files ${asked} for “${shownTitle}” (file ${fileOf})`)
+
   step('Space on the page pauses and plays the bar; on a button, it presses the button')
   const audioPaused = () => page.evaluate(() => document.querySelector('audio')?.paused)
   await page.evaluate(() => document.activeElement?.blur?.())

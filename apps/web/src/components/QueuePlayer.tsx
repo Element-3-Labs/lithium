@@ -109,8 +109,11 @@ export default function QueuePlayer() {
   // The bar slides up when it appears and down when the queue ends: while it slides out, the
   // last bar stays drawn (same element, so the player isn't started again).
   const present = !!(state && entry)
+  // Only this entry's details: right after a change, the state still holds the previous one's,
+  // and a player given them would play the previous song under the new title.
+  const entryDetail = entry && (detail?.id === entry.item.id ? detail : (loadedDetail(entry) ?? null))
   const shown = useRef<{ state: Queue; entry: Entry; detail: Schemas['ItemDetail'] | null } | null>(null)
-  if (state && entry) shown.current = { state, entry, detail }
+  if (state && entry) shown.current = { state, entry, detail: entryDetail ?? null }
   const [leaving, setLeaving] = useState(false)
   useEffect(() => {
     if (present) return setLeaving(false)
@@ -120,7 +123,7 @@ export default function QueuePlayer() {
     const done = setTimeout(() => ((shown.current = null), setLeaving(false)), docked(last) ? BAR_OUT_MS : 0)
     return () => clearTimeout(done)
   }, [present])
-  const view = present ? { state: state!, entry: entry!, detail } : shown.current
+  const view = present ? { state: state!, entry: entry!, detail: entryDetail ?? null } : shown.current
   if (!view) return null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
   // remounts it (it would close and open again).
