@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { StatTile } from '@/components/overview/charts'
+import { Gauge, StatTile } from '@/components/overview/charts'
 import { api } from '@/lib/connection'
 import { formatLong } from '@/lib/overview'
 
@@ -15,7 +15,7 @@ const percent = (value: number) => `${Math.round(value)}%`
 const count = (n: number) => n.toLocaleString('en-US')
 
 /** The server's machine (CPU, memory, network, torrents, what plays) and what it holds, live. */
-export default function ServerHealth() {
+export default function ServerHealth({ disks = [] }: { disks?: Schemas['Disk'][] }) {
   const [system, setSystem] = useState<System | null>(null)
   useEffect(() => {
     let live = true
@@ -32,14 +32,47 @@ export default function ServerHealth() {
   }, [])
   if (!system) return null
   const { cpu, memory, network, torrents, playing, counts } = system
+  /** The library disk with the least room left. */
+  const fullest = [...disks].sort((a, b) => a.available / Math.max(1, a.total) - b.available / Math.max(1, b.total))[0]
   return (
     <section aria-labelledby="server-health" className="flex flex-col gap-4">
       <h2 id="server-health" className="sr-only">
         Server
       </h2>
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6" aria-live="off">
-        <StatTile label="CPU" value={percent(cpu.machine_percent)} detail={`Lithium ${percent(cpu.server_percent)} · ${plural(cpu.cores, 'core')}`} />
-        <StatTile label="Memory" value={formatBytes(memory.used)} detail={`of ${formatBytes(memory.total)} · Lithium ${formatBytes(memory.server)}`} />
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Gauge
+          label="CPU"
+          value={percent(cpu.machine_percent)}
+          detail={plural(cpu.cores, 'core')}
+          max={100}
+          parts={[
+            { name: 'Lithium', value: cpu.server_percent, text: percent(cpu.server_percent) },
+            { name: 'Other apps', value: Math.max(0, cpu.machine_percent - cpu.server_percent), text: percent(Math.max(0, cpu.machine_percent - cpu.server_percent)) },
+          ]}
+        />
+        <Gauge
+          label="Memory"
+          value={percent((memory.used / Math.max(1, memory.total)) * 100)}
+          detail={`${formatBytes(memory.used)} of ${formatBytes(memory.total)}`}
+          max={memory.total}
+          parts={[
+            { name: 'Lithium', value: memory.server, text: formatBytes(memory.server) },
+            { name: 'Other apps', value: Math.max(0, memory.used - memory.server), text: formatBytes(Math.max(0, memory.used - memory.server)) },
+          ]}
+        />
+        {fullest ? (
+          <Gauge
+            label={disks.length > 1 ? 'Fullest disk' : 'Disk'}
+            value={percent(((fullest.total - fullest.available) / Math.max(1, fullest.total)) * 100)}
+            detail={`${formatBytes(fullest.available)} free of ${formatBytes(fullest.total)}`}
+            max={fullest.total}
+            parts={[{ name: 'Used', value: fullest.total - fullest.available, text: formatBytes(fullest.total - fullest.available) }]}
+          />
+        ) : (
+          <StatTile label="Disk" value="—" detail="The library folders can’t be reached" />
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4" aria-live="off">
         <StatTile label="Network in" value={rate(network.received_per_second)} detail={`Out ${rate(network.sent_per_second)}`} />
         <StatTile
           label="Torrents in"

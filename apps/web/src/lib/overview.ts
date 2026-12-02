@@ -27,3 +27,14 @@ export function share(part: number, total: number): number {
 export function episodeCode(season: number | null | undefined, episode: number | null | undefined): string {
   return season != null && episode != null ? `S${String(season).padStart(2, '0')}E${String(episode).padStart(2, '0')}` : ''
 }
+
+/** A gauge's parts as fractions of its half circle, in order, capped at the whole. */
+export function gaugeParts(values: number[], max: number): { from: number; to: number }[] {
+  let at = 0
+  return values.map((value) => {
+    const size = max > 0 ? Math.max(0, value) / max : 0
+    const from = at
+    at = Math.min(1, at + size)
+    return { from, to: at }
+  })
+}

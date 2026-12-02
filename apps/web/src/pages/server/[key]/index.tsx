@@ -82,7 +82,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-8">
-      <ServerHealth />
+      <ServerHealth disks={stats.disks} />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map((k) => (
           <StatTile key={k.kind} label={k.label} value={count(k.kind).toLocaleString('en-US')} />
