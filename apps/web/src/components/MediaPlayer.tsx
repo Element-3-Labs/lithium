@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
@@ -725,7 +726,8 @@ export default function MediaPlayer(props: Props) {
     )
   }
 
-  return (
+  // Into the body: a page wrapper with its own stacking context would leave bars (z-40) above it.
+  return createPortal(
     <div
       ref={root}
       className={cn('fixed inset-0 z-50 flex flex-col bg-black', !controlsVisible && 'cursor-none')}
@@ -859,6 +861,7 @@ export default function MediaPlayer(props: Props) {
       />
       {episodes && <EpisodeList open={panel === 'episodes'} onOpenChange={(open) => setPanel(open ? 'episodes' : null)} episodes={episodes} onCloseAutoFocus={restoreFocus} />}
       {canFind && fileId != null && <SubtitleSearch server={server ?? undefined} open={finding} onOpenChange={setFinding} fileId={fileId} onAdded={(language) => void subtitleAdded(language)} />}
-    </div>
+    </div>,
+    document.body,
   )
 }

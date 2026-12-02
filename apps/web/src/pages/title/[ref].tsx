@@ -42,7 +42,7 @@ import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playl
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
-import { childRef, latest, type MergedChild, mergeChildren, parseRef, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
+import { childRef, latest, type MergedChild, mergeChildren, parseRef, playChoice, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
 import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
@@ -180,6 +180,9 @@ export default function Page() {
   }, [item?.id, server])
 
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
+  const { libraries: allLibraries } = useLibraries()
+  /** A copy in a streaming library. */
+  const isStream = (s: Source) => allLibraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
   const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind)
   const facts = item
@@ -244,6 +247,8 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
+        // Play picks the person's own copy: here they can choose another, a stream included.
+        ...(sources.length > 1 && playable ? [{ label: 'Play from…', icon: Play, onSelect: () => setChoosing({ sources: [...sources].sort((a, b) => Number(isStream(a)) - Number(isStream(b))), fromStart: false }), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
       ]
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
@@ -277,7 +282,6 @@ export default function Page() {
   const resumeLabel = resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play'
 
   // The command palette's "what's open": this title's commands, named after it.
-  const { libraries: allLibraries } = useLibraries()
   const paletteItems: PaletteItem[] = []
   if (item) {
     const t = item.title
@@ -359,10 +363,11 @@ export default function Page() {
     else play(child.sources)
   }
 
-  /** One copy plays at once; several ask which. */
+  /** The person's own copy plays at once; several of their own ask which; a stream plays only without one. */
   function play(copies: Source[], fromStart = false) {
-    if (copies.length > 1) setChoosing({ sources: copies, fromStart })
-    else if (copies[0]) void playSource(copies[0], fromStart)
+    const choice = playChoice(copies, isStream)
+    if (choice.choose) setChoosing({ sources: choice.choose, fromStart })
+    else if (choice.play) void playSource(choice.play, fromStart)
   }
 
   /** Resumes the copy last played, else plays (asking which copy when there are several). */

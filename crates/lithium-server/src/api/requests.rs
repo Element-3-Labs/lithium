@@ -560,7 +560,12 @@ pub async fn available(
     current: &CurrentUser,
     limit: i64,
 ) -> Result<Vec<(i64, i64)>, ApiError> {
-    let item = item_of(&item_visible("i", current));
+    // Home's Now available: what arrived in a folder library.
+    let item = item_of(&format!(
+        "{} AND {}",
+        item_visible("i", current),
+        crate::library::own_media("i")
+    ));
     Ok(sqlx::query_as(&format!(
         "SELECT id, item FROM (SELECT r.id, {item} AS item, r.decided_at FROM requests r
            WHERE r.user_id = ? AND r.status = 'accepted' AND r.seen_at IS NULL)

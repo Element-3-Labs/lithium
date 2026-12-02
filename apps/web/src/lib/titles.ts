@@ -94,6 +94,18 @@ export function mergeChildren<T extends Item>(lists: { server: string; items: T[
   return merged.sort((a, b) => (a.index ?? Number.MAX_SAFE_INTEGER) - (b.index ?? Number.MAX_SAFE_INTEGER))
 }
 
+/**
+ * What Play does with a title's copies, the person's own first: their one copy plays, several of
+ * their own ask which (all copies listed, own first), and only without one does a stream play.
+ */
+export function playChoice<T extends Item>(copies: Source<T>[], isStream: (s: Source<T>) => boolean): { play?: Source<T>; choose?: Source<T>[] } {
+  const own = copies.filter((c) => !isStream(c))
+  const candidates = own.length ? own : copies
+  if (candidates.length === 1) return { play: candidates[0] }
+  if (!candidates.length) return {}
+  return { choose: [...own, ...copies.filter(isStream)] }
+}
+
 /** The source last played and not finished: where "Resume" picks up. */
 export function latest<T extends Item>(sources: Source<T>[]): Source<T> | undefined {
   return sources

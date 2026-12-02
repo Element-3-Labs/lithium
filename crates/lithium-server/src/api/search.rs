@@ -185,6 +185,71 @@ pub async fn present(
     Ok(Json(out))
 }
 
+/// How the user has a title.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Presence {
+    /// Not in any library they can see.
+    None,
+    /// In a streaming library, its first check still running.
+    Checking,
+    /// In a streaming library, with a playable release.
+    Stream,
+    /// In a folder library: their own copy (it wins over a stream).
+    Here,
+}
+
+/// How the user has each title, in the order asked: their own copy, a stream, or nothing. Same
+/// rules as `POST /items/present`, which only says yes or no.
+#[utoipa::path(
+    post,
+    path = "/items/presence",
+    operation_id = "items_presence",
+    tag = "items",
+    request_body = PresentRequest,
+    responses((status = 200, body = Vec<Presence>), (status = 400, body = crate::error::Problem))
+)]
+pub async fn presence(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<PresentRequest>,
+) -> Result<Json<Vec<Presence>>, ApiError> {
+    if body.titles.len() > MAX_PRESENT {
+        return Err(ApiError::BadRequest(format!(
+            "at most {MAX_PRESENT} titles at once"
+        )));
+    }
+    let visible = item_visible("i", &current);
+    let mut out = Vec::with_capacity(body.titles.len());
+    for title in &body.titles {
+        let ids = provider_ids(title);
+        if ids.is_empty() {
+            out.push(Presence::None);
+            continue;
+        }
+        let sql = format!(
+            // Visible streaming titles have a release, or their first check is running.
+            "SELECT coalesce(max(CASE WHEN l.source = 'folders' THEN 3 WHEN a.state = 'pending' THEN 1
+                ELSE 2 END), 0)
+             FROM items i JOIN libraries l ON l.id = i.library_id
+             LEFT JOIN availability a ON a.item_id = i.id
+             WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible}",
+            any_id(&ids, 2)
+        );
+        let mut statement = sqlx::query_scalar::<_, i64>(&sql).bind(&title.kind);
+        for (_, id) in &ids {
+            statement = statement.bind(*id);
+        }
+        out.push(match statement.fetch_one(&state.db).await? {
+            3 => Presence::Here,
+            2 => Presence::Stream,
+            1 => Presence::Checking,
+            _ => Presence::None,
+        });
+    }
+    Ok(Json(out))
+}
+
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct EverythingQuery {

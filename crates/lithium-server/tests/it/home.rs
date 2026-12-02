@@ -327,6 +327,14 @@ async fn recent_next_and_rediscover() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    // A streaming library's titles stay out of the rows of your own media.
+    sqlx::query("UPDATE libraries SET source = 'indexers' WHERE id = (SELECT library_id FROM items WHERE title = 'Cartoon')")
+        .execute(db)
+        .await
+        .unwrap();
+    let recent = titles(&home(&s.app, &s.owner).await["recent"], "item");
+    assert!(!recent.contains(&"Cartoon".to_owned()), "{recent:?}");
 }
 
 fn titles_of(row: &Value) -> Vec<String> {

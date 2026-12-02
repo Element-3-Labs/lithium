@@ -14,16 +14,16 @@ import { cn } from '@/lib/utils'
 const thumb = (poster: string) => providerImage(poster, 92)!.replace('/original_untouched/', '/medium_portrait/')
 
 /** One line of the calendar: the title, what comes out, and whether it's here or asked for. Opens its page; right-click or long press to request it or add it to a streaming library. */
-export default function CalendarEntry({ title, here, request }: { title: Found; here: boolean; request?: Schemas['RequestState'] }) {
+export default function CalendarEntry({ title, here, request, stream }: { title: Found; here: boolean; request?: Schemas['RequestState']; stream?: 'stream' | 'checking' }) {
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
-  const badge = here ? 'Available' : request && request !== 'refused' ? 'Requested' : null
+  const badge = here ? 'Available' : stream ? (stream === 'stream' ? 'Stream' : 'Checking…') : request && request !== 'refused' ? 'Requested' : null
   const streamTargets = useStreamTargets(title.kind)
   const actions: MenuAction[] = [
     { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
-    ...(!badge && askable ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
-    ...(!here
+    ...(!here && !(request && request !== 'refused') && askable ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+    ...(!here && !stream
       ? streamTargets.map((library) => ({
           label: `Add to ${library.name}`,
           icon: Radio,
@@ -45,11 +45,14 @@ export default function CalendarEntry({ title, here, request }: { title: Found; 
           <span className="block truncate text-sm font-medium">{title.title}</span>
           {title.subtitle && <span className="block truncate text-xs text-muted-foreground">{title.subtitle}</span>}
         </span>
-        {badge && (
-          <span className={cn('size-2 shrink-0 rounded-full', here ? 'bg-success' : 'bg-info')} title={badge}>
-            <span className="sr-only">{badge}</span>
-          </span>
-        )}
+        {badge &&
+          (stream && !here ? (
+            <Radio className={cn('size-3.5 shrink-0', stream === 'stream' ? 'text-primary' : 'text-muted-foreground')} aria-label={badge} />
+          ) : (
+            <span className={cn('size-2 shrink-0 rounded-full', here ? 'bg-success' : 'bg-info')} title={badge}>
+              <span className="sr-only">{badge}</span>
+            </span>
+          ))}
       </Link>
     </ItemContextMenu>
   )

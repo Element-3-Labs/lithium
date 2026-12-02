@@ -199,13 +199,14 @@ export default function NotHere({ reference }: { reference: string }) {
                 </Link>
               </>
             ) : (
-              found.kind !== 'artist' && <p className="text-muted-foreground">Not on your servers.</p>
+              found.kind !== 'artist' && !streamTargets.length && <p className="text-muted-foreground">Not on your servers.</p>
             )}
-            {streamTargets.map((library) => (
-              <Button key={`${library.server}:${library.id}`} size="lg" variant={canAsk ? 'secondary' : 'default'} onClick={() => stream(library)}>
-                <Radio /> Add to {library.name}
+            {/* Streams now from the first streaming library; the menu adds it to another. */}
+            {streamTargets[0] && (
+              <Button size="lg" variant={canAsk ? 'secondary' : 'default'} onClick={() => stream(streamTargets[0]!)}>
+                <Radio /> Stream now
               </Button>
-            ))}
+            )}
             {entries.length > 0 && (
               <Button size="lg" variant="secondary" onClick={() => playNow(entries)}>
                 <Play className="fill-current" /> Play previews

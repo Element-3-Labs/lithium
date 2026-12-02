@@ -1,3 +1,4 @@
+import { betterPresence } from '../src/lib/discover/servers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/lib/discover/listenbrainz'
 import { parseSongs, pickAlbum, plain } from '../src/lib/discover/itunes'
@@ -484,5 +485,15 @@ describe('Row pages', () => {
     expect(asked[0]).toContain('page=2')
     expect((await rowPage('movie', 'trending', 3, { maxAge: null, seeds: noSeeds, today }))?.more).toBe(false)
     expect(await rowPage('movie', 'nope', 1, { maxAge: null, seeds: noSeeds, today })).toBeNull()
+  })
+})
+
+describe('betterPresence', () => {
+  it('keeps the best way a title is had across servers: own copy, then stream, then checking', () => {
+    expect(betterPresence(undefined, 'none')).toBeUndefined()
+    expect(betterPresence(undefined, 'checking')).toBe('checking')
+    expect(betterPresence('checking', 'stream')).toBe('stream')
+    expect(betterPresence('here', 'stream')).toBe('here')
+    expect(betterPresence('stream', 'none')).toBe('stream')
   })
 })

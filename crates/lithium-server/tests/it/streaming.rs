@@ -333,7 +333,11 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     .await;
     let library_id = library["id"].as_i64().unwrap();
     let mut ids = Vec::new();
-    for (title, tmdb, unavailable) in [("Found Film", "1", 0), ("Lost Film", "2", 1)] {
+    for (title, tmdb, unavailable) in [
+        ("Found Film", "1", 0),
+        ("Lost Film", "2", 1),
+        ("Waiting Film", "3", 1),
+    ] {
         let id: i64 = sqlx::query_scalar(
             "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids, unavailable)
              VALUES (?, 'movie', ?, lower(?), ?, '2026-01-01T00:00:00Z', json_object('tmdb', ?), ?) RETURNING id",
@@ -349,6 +353,17 @@ async fn titles_without_a_release_are_hidden_everywhere() {
         .unwrap();
         ids.push(id);
     }
+    // The waiting film's first check hasn't run: once matched, it is shown, marked as checking.
+    sqlx::query("UPDATE items SET metadata_status = 'matched' WHERE id = ?")
+        .bind(ids[2])
+        .execute(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO availability (item_id, state, next_check_at) VALUES (?, 'pending', '2026-01-01T00:00:00Z')")
+        .bind(ids[2])
+        .execute(&state.db)
+        .await
+        .unwrap();
     let (user_id, user) = create_user(&app, &owner, "sam", "user").await;
     call(
         &app,
@@ -371,15 +386,18 @@ async fn titles_without_a_release_are_hidden_everywhere() {
         async move { call(&app, Method::GET, &uri, Some(&token), None).await }
     };
 
-    // Listing, its jump bar, search, lookup and the batch check see only the found film.
+    // Listing, its jump bar, search, lookup and the batch check see the found and waiting films.
     let items = format!("/api/v1/libraries/{library_id}/items");
     let page = json(get(items.clone(), user.clone()).await).await;
-    assert_eq!(titles(&page, Some("items")), ["Found Film"]);
-    assert_eq!(page["total"], 1);
+    assert_eq!(titles(&page, Some("items")), ["Found Film", "Waiting Film"]);
+    assert_eq!(page["total"], 2);
     let index = json(get(format!("{items}/index"), user.clone()).await).await;
-    assert_eq!(index.as_array().unwrap().len(), 1, "{index}");
+    assert_eq!(index.as_array().unwrap().len(), 2, "{index}");
     let found = json(get("/api/v1/search?q=film".into(), user.clone()).await).await;
-    assert_eq!(titles(&found, None), ["Found Film"]);
+    assert_eq!(titles(&found, None), ["Found Film", "Waiting Film"]);
+    assert_eq!(found[1]["stream_state"], "pending");
+    let card = json(get(format!("/api/v1/libraries/{library_id}"), user.clone()).await).await;
+    assert_eq!(card["stats"]["item_count"], 2, "{card}");
     let lookup = json(get("/api/v1/items/lookup?tmdb=2".into(), user.clone()).await).await;
     assert_eq!(lookup, json!([]));
     let present = call(
@@ -391,6 +409,41 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     )
     .await;
     assert_eq!(json(present).await, json!([true, false]));
+
+    // Presence says how: a stream, a stream being checked, nothing, or their own copy.
+    let folder = tempfile::tempdir().unwrap();
+    let (_, own) = create(
+        &app,
+        &owner,
+        json!({ "name": "Own", "kind": "movies", "folders": [folder.path()] }),
+    )
+    .await;
+    // After the new library's first scan, which would drop an item without a file.
+    state.scanner.wait_idle(own["id"].as_i64().unwrap()).await;
+    sqlx::query(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'Own Film', 'own film', 'tmdb:4', '2026-01-01T00:00:00Z', json_object('tmdb', '4'))",
+    )
+    .bind(own["id"].as_i64().unwrap())
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let titles_asked: Vec<Value> = (1..=4)
+        .map(|n| json!({ "kind": "movie", "tmdb": n.to_string() }))
+        .collect();
+    let asked = json!({ "titles": titles_asked });
+    let presence = call(
+        &app,
+        Method::POST,
+        "/api/v1/items/presence",
+        Some(&owner),
+        Some(asked),
+    )
+    .await;
+    assert_eq!(
+        json(presence).await,
+        json!(["stream", "none", "checking", "here"])
+    );
     let hidden = get(format!("/api/v1/items/{}", ids[1]), user.clone()).await;
     assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
 
@@ -398,7 +451,10 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     let only_hidden = json(get(format!("{items}?unavailable=true"), owner.clone()).await).await;
     assert_eq!(titles(&only_hidden, Some("items")), ["Lost Film"]);
     let for_user = json(get(format!("{items}?unavailable=true"), user.clone()).await).await;
-    assert_eq!(titles(&for_user, Some("items")), ["Found Film"]);
+    assert_eq!(
+        titles(&for_user, Some("items")),
+        ["Found Film", "Waiting Film"]
+    );
     let opened = get(format!("/api/v1/items/{}", ids[1]), owner.clone()).await;
     assert_eq!(opened.status(), StatusCode::OK);
 }
@@ -454,7 +510,8 @@ async fn titles_are_added_by_id_with_their_episodes() {
         }
     };
 
-    // A movie by its TMDB id, once; its page opens while it's checked, but it isn't listed.
+    // A movie by its TMDB id, once; while it's checked its page opens, and once its metadata is
+    // in, it is listed.
     let (status, movie) = add(&movies, &sam, json!({ "provider": "tmdb", "id": "603" })).await;
     assert_eq!(status, StatusCode::CREATED, "{movie}");
     let (status, again) = add(&movies, &robin, json!({ "provider": "tmdb", "id": "603" })).await;
@@ -471,6 +528,7 @@ async fn titles_are_added_by_id_with_their_episodes() {
     };
     assert_eq!(status(&sam).await, StatusCode::OK);
     assert_eq!(status(&robin).await, StatusCode::OK);
+    state.metadata.wait_idle().await;
     let listed = json(
         call(
             &app,
@@ -482,8 +540,7 @@ async fn titles_are_added_by_id_with_their_episodes() {
         .await,
     )
     .await;
-    assert_eq!(listed["total"], 0);
-    state.metadata.wait_idle().await;
+    assert_eq!(listed["total"], 1);
     let read = json(call(&app, Method::GET, &uri, Some(&sam), None).await).await;
     assert_eq!(read["title"], "The Matrix");
     assert_eq!(read["metadata_status"], "matched");
@@ -638,8 +695,20 @@ async fn a_new_streaming_library_fills_from_the_provider_lists() {
     )
     .await;
     assert!(refreshed["last_scan_at"].is_string(), "{refreshed}");
-    // Titles are new until checked: hidden from listings.
-    assert_eq!(refreshed["stats"]["item_count"], 0);
+    state.metadata.wait_idle().await;
+    let refreshed = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}", more_movies["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    // Titles waiting for their first check are listed (marked as checking).
+    assert_eq!(refreshed["stats"]["item_count"], 2);
 
     // The TMDB show's TVmaze id is remembered for the next refresh.
     let mapped: String = sqlx::query_scalar(
@@ -659,6 +728,63 @@ async fn a_new_streaming_library_fills_from_the_provider_lists() {
     .await;
     state.catalog.wait_idle().await;
     assert!(refs(&state, &quiet).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_title_asked_for_is_checked_at_once_even_over_the_budget() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let feed = torznab(&["The.Matrix.1999.1080p.BluRay.x264-GRP"]).await;
+    // One background search an hour, spent by the first title.
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&owner),
+        Some(json!({ "name": "Feed", "kind": "torznab", "url": feed, "searches_per_hour": 1 })),
+    )
+    .await;
+    let quiet = |name: &str, kind: &str| json!({ "name": name, "kind": kind, "source": "indexers", "catalog_lists": false, "catalog_rss": false });
+    let (_, movies) = create(&app, &owner, quiet("Movies", "movies")).await;
+    let (_, shows) = create(&app, &owner, quiet("Shows", "shows")).await;
+    let add = |library: &Value, body: Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let uri = format!("/api/v1/libraries/{}/titles", library["id"]);
+        async move { json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await }
+    };
+    add(&shows, json!({ "provider": "tvmaze", "id": "169" })).await;
+    state.metadata.wait_idle().await;
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+
+    // The budget is spent, yet the movie asked for is searched right away.
+    let movie = add(&movies, json!({ "provider": "tmdb", "id": "603" })).await;
+    let id = movie["id"].as_i64().unwrap();
+    let mut checked = String::new();
+    for _ in 0..100 {
+        checked = sqlx::query_scalar("SELECT state FROM availability WHERE item_id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        if checked != "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(checked, "available");
 }
 
 /// A Torznab indexer whose feed (any search) lists `titles`.

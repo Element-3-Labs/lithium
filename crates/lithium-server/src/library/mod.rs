@@ -155,6 +155,7 @@ async fn with_folders(
     max_age: Option<i64>,
 ) -> Result<Library, ApiError> {
     let age = age_filter("items", max_age);
+    let shown_item = shown("items");
     let folders =
         sqlx::query_scalar("SELECT path FROM library_folders WHERE library_id = ? ORDER BY path")
             .bind(row.id)
@@ -162,7 +163,7 @@ async fn with_folders(
             .await?;
     let mut stats: LibraryStats = sqlx::query_as(&format!(
         "SELECT
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND unavailable = 0
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND parent_id IS NULL AND {shown_item}
                 AND {age}) AS item_count,
             (SELECT count(*) FROM media_files WHERE library_id = ?1) AS file_count,
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
@@ -176,9 +177,10 @@ async fn with_folders(
     .await?;
     stats.samples = sqlx::query_as(&format!(
         "SELECT i.id, i.title, {} AS poster_url
-         FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND i.unavailable = 0 AND {}
+         FROM items i WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          ORDER BY poster_url IS NULL, i.metadata_updated_at DESC, i.sort_title LIMIT 8",
         crate::api::items::poster_url("i"),
+        shown("i"),
         age_filter("i", max_age),
     ))
     .bind(row.id)
@@ -254,11 +256,30 @@ pub fn library_access(library: &str, user: &CurrentUser) -> String {
     }
 }
 
+/// SQL condition: item alias `item` is shown, not a streaming library's title found without a
+/// playable release. A title waiting for its first check is shown (marked "Checking…") once
+/// its metadata is in.
+pub fn shown(item: &str) -> String {
+    format!(
+        "({item}.unavailable = 0 OR ({item}.metadata_status = 'matched' AND EXISTS (SELECT 1
+            FROM availability sa WHERE sa.item_id = {item}.id AND sa.state = 'pending')))"
+    )
+}
+
+/// SQL condition: item alias `item` is in a folder library, not a streaming one (Home's rows of
+/// the person's own media).
+pub fn own_media(item: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM libraries ol WHERE ol.id = {item}.library_id AND ol.source = 'folders')"
+    )
+}
+
 /// SQL condition: item alias `item` is in a library `user` may see, within their age limit, and
-/// not a streaming library's title without a playable release.
+/// [`shown`].
 pub fn item_visible(item: &str, user: &CurrentUser) -> String {
     format!(
-        "{item}.unavailable = 0 AND {} AND {}",
+        "{} AND {} AND {}",
+        shown(item),
         library_access(&format!("{item}.library_id"), user),
         age_filter(item, user.user.max_age)
     )

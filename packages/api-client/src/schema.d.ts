@@ -838,6 +838,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * How the user has each title, in the order asked: their own copy, a stream, or nothing. Same
+         *     rules as `POST /items/present`, which only says yes or no.
+         */
+        post: operations["items_presence"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/present": {
         parameters: {
             query?: never;
@@ -3660,6 +3680,11 @@ export interface components {
             sample_rate?: number | null;
             /** @description Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic). */
             scores: components["schemas"]["Score"][];
+            /**
+             * @description A streaming library's movie or show: `pending` while its first check runs, then
+             *     `available` or `unavailable`. Null for everything else.
+             */
+            stream_state?: string | null;
             /** @description Studios (movies) or networks (shows). */
             studios: string[];
             tagline?: string | null;
@@ -4290,6 +4315,11 @@ export interface components {
             score: number;
             term: string;
         };
+        /**
+         * @description How the user has a title.
+         * @enum {string}
+         */
+        Presence: "none" | "checking" | "stream" | "here";
         PresentRequest: {
             /** @description Up to 1000 titles, each with a kind and provider ids. */
             titles: components["schemas"]["LookupQuery"][];
@@ -7280,6 +7310,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    items_presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PresentRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Presence"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

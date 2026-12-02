@@ -88,6 +88,10 @@ pub struct Item {
     /// Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic).
     #[schema(value_type = Vec<crate::metadata::details::Score>)]
     pub scores: DbJson<Vec<crate::metadata::details::Score>>,
+    /// A streaming library's movie or show: `pending` while its first check runs, then
+    /// `available` or `unavailable`. Null for everything else.
+    #[sqlx(default)]
+    pub stream_state: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -287,12 +291,15 @@ pub fn group_label(sort: ItemSort) -> String {
 /// library, `?3` lower-case search, `?4` genre, `?5` unwatched only.
 fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
     // Hidden titles (no playable release) are listed only for admins asking for them.
-    let unavailable = query.unavailable == Some(true) && library::is_admin(current);
+    let shown = if query.unavailable == Some(true) && library::is_admin(current) {
+        format!("NOT {}", library::shown("i"))
+    } else {
+        library::shown("i")
+    };
     format!(
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND i.unavailable = {} AND {}",
-        i32::from(unavailable),
+         AND (NOT ?5 OR {UNWATCHED}) AND {shown} AND {}",
         library::age_filter("i", current.user.max_age)
     )
 }
@@ -388,6 +395,7 @@ fn item_columns() -> String {
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
+    (SELECT a.state FROM availability a WHERE a.item_id = i.id) AS stream_state,
     {} AS poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
@@ -557,8 +565,9 @@ pub async fn genres(
     library::visible_library(&state, &current, id).await?;
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT g.value, count(*) FROM items i, json_each(i.genres) g
-         WHERE i.library_id = ? AND i.parent_id IS NULL AND i.unavailable = 0 AND {}
+         WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
+        library::shown("i"),
         library::age_filter("i", current.user.max_age)
     ))
     .bind(id)
