@@ -257,7 +257,7 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
                     .next();
                 // Nothing found and every indexer failed or resting: that says nothing about the
                 // title, which stays due (as in `check_due`).
-                if found.is_none() && !any_indexer_free(state).await? {
+                if found.is_none() && !any_indexer_free(state, title.only()).await? {
                     return Ok(());
                 }
                 record(state, &title, found.as_ref()).await?;
