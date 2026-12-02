@@ -700,6 +700,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/indexers/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The sites the definitions source offers (admins). */
+        get: operations["list_indexer_catalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/catalog/refresh": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refreshes the catalog from the definitions source now, in the background (admins). */
+        post: operations["refresh_indexer_catalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/indexers/catalog/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One catalog site, with its settings (admins). */
+        get: operations["get_indexer_catalog_site"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers/{id}": {
         parameters: {
             query?: never;
@@ -2943,6 +2994,24 @@ export interface components {
              */
             volume: number;
         };
+        /** @description A site the catalog offers. */
+        CatalogEntry: {
+            /** @description Already added as an indexer. */
+            added: boolean;
+            description: string;
+            id: string;
+            language: string;
+            name: string;
+            /** @description `public`, `semi-private` or `private`. */
+            type: string;
+            /** @description Why it can't be added; none: it can. */
+            unsupported?: string | null;
+        };
+        /** @description One site of the catalog, with the settings adding it asks for. */
+        CatalogSite: components["schemas"]["CatalogEntry"] & {
+            links: string[];
+            settings: components["schemas"]["Setting"][];
+        };
         ChangePassword: {
             current_password: string;
             new_password: string;
@@ -3361,12 +3430,16 @@ export interface components {
             caps: components["schemas"]["Caps"];
             categories: number[];
             cookie_set: boolean;
+            /** @description Sites: the definition they run (see `GET /indexers/catalog`). */
+            definition_id?: string | null;
             enabled: boolean;
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["IndexerKind"];
             last_checked_at?: string | null;
             last_error?: string | null;
+            /** @description Sites: the links the site answers on (the first is used unless `sitelink` is set). */
+            links: string[];
             name: string;
             password_set: boolean;
             /** Format: int64 */
@@ -3378,6 +3451,8 @@ export interface components {
              * @description Searches the server may make on its own per rolling hour (streaming libraries' checks).
              */
             searches_per_hour: number;
+            /** @description Sites: the secret settings that hold a value. */
+            secrets_set: string[];
             /**
              * Format: int64
              * @description Minimum seeding time in minutes; none uses the global setting.
@@ -3388,6 +3463,12 @@ export interface components {
              * @description Minimum share ratio for downloads from this indexer; none uses the global setting.
              */
             seed_ratio?: number | null;
+            /** @description Sites: the settings their definition asks for. */
+            setting_fields: components["schemas"]["Setting"][];
+            /** @description Sites: their settings' values; secret ones are left out (see `secrets_set`). */
+            settings: {
+                [key: string]: unknown;
+            };
             url: string;
             /** @description HTTP Basic auth user; the password is never returned. */
             username?: string | null;
@@ -3398,6 +3479,8 @@ export interface components {
             categories?: number[] | null;
             /** @description A `Cookie` header value sent to the indexer's host. Write-only; an empty string removes it. */
             cookie?: string | null;
+            /** @description Sites: the catalog definition to add (with `kind: "cardigann"`). */
+            definition_id?: string | null;
             enabled?: boolean | null;
             kind?: null | components["schemas"]["IndexerKind"];
             name?: string | null;
@@ -3420,15 +3503,39 @@ export interface components {
              * @description Minimum share ratio (0 to 100); null uses the global setting.
              */
             seed_ratio?: number | null;
+            /**
+             * @description Sites: values for the definition's settings, by name (`sitelink`: another of its links).
+             *     Secret settings are write-only: an empty string removes one, a missing one is kept.
+             */
+            settings?: {
+                [key: string]: unknown;
+            } | null;
             /** @description Torznab/Newznab URL, e.g. a Prowlarr or Jackett feed. */
             url?: string | null;
             /** @description HTTP Basic auth; an empty username removes both. */
             username?: string | null;
         };
         /** @enum {string} */
-        IndexerKind: "torznab" | "newznab";
+        IndexerKind: "torznab" | "newznab" | "cardigann";
         /** @description Settings shared by all indexers. */
         IndexerSettings: {
+            /**
+             * Format: int64
+             * @description How many definitions the catalog holds (read-only).
+             */
+            definitions_count?: number;
+            /** @description Why the last refresh failed (read-only). */
+            definitions_error?: string | null;
+            /** @description When the definitions were last refreshed (read-only). */
+            definitions_refreshed_at?: string | null;
+            /** @description Whether a refresh is running (read-only). */
+            definitions_refreshing?: boolean;
+            /**
+             * @description Where site definitions come from: a link to a folder of them (a GitHub folder, or a
+             *     listing in GitHub's format), one definition's link, or a folder on the server. None by
+             *     default. Left out of an update: unchanged; empty: removed.
+             */
+            definitions_source?: string | null;
             /** @description A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off. */
             solver_url?: string | null;
         };
@@ -4496,6 +4603,21 @@ export interface components {
              * @description Minimum age (0 to 21); derived from the rating when omitted.
              */
             min_age?: number | null;
+        };
+        /** @description A setting the definition asks the admin for. */
+        Setting: {
+            default?: string | null;
+            label?: string | null;
+            name: string;
+            /** @description For `select`: value → label, in the definition's order. */
+            options?: components["schemas"]["SettingOption"][];
+            /** @description `text`, `password`, `checkbox`, `select`, or `info…` (text to show). */
+            type: string;
+        };
+        /** @description One choice of a `select` setting. */
+        SettingOption: {
+            label: string;
+            value: string;
         };
         SetupRequest: {
             device_name?: string | null;
@@ -6786,6 +6908,105 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_indexer_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogEntry"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    refresh_indexer_catalog: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Refreshing */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_indexer_catalog_site: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Definition id */
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogSite"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

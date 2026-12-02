@@ -20,6 +20,8 @@ pub const TIMEOUT: Duration = Duration::from_secs(20);
 pub enum IndexerKind {
     Torznab,
     Newznab,
+    /// A site run from a definition (see [`super::cardigann`]).
+    Cardigann,
 }
 
 /// Which parameters each search type supports, from `t=caps`.
@@ -344,7 +346,7 @@ fn to_release(
         indexer_id,
         indexer: indexer.to_owned(),
         protocol: match kind {
-            IndexerKind::Torznab => "torrent",
+            IndexerKind::Torznab | IndexerKind::Cardigann => "torrent",
             IndexerKind::Newznab => "usenet",
         }
         .into(),

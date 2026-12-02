@@ -1,0 +1,48 @@
+# A synthetic site for tests: a JSON API, magnets built from info hashes.
+id: examplejson
+name: Example JSON
+description: A synthetic JSON site for tests
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://json.example/
+caps:
+  categorymappings:
+    - {id: 201, cat: Movies, desc: "Movies"}
+    - {id: 205, cat: TV, desc: "TV"}
+    - {id: 207, cat: Movies/HD, desc: "HD movies"}
+  modes:
+    search: [q]
+    tv-search: [q, season, ep]
+    movie-search: [q]
+settings:
+  - name: uploader
+    type: text
+    label: Only from this uploader
+search:
+  paths:
+    - path: "{{ if .Keywords }}q.php?q={{ .Keywords }}&cat={{ join .Categories \",\" }}{{ else }}top.json{{ end }}"
+      response:
+        type: json
+  rows:
+    selector: "${{ if .Config.uploader }}:has(username:contains({{ .Config.uploader }})){{ else }}{{ end }}"
+  fields:
+    _id:
+      selector: id
+    category:
+      selector: category
+    title:
+      selector: name
+    details:
+      text: "{{ .Config.sitelink }}description.php?id={{ .Result._id }}"
+    infohash:
+      selector: info_hash
+    date:
+      selector: added
+    size:
+      selector: size
+    seeders:
+      selector: seeders
+    leechers:
+      selector: leechers

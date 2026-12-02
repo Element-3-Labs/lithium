@@ -1,0 +1,135 @@
+// Sites from definitions: Alex opens Add a site, is asked for a definitions link first, pastes the
+// one this script serves, finds the synthetic HTML site, sees its settings (a select and a note),
+// adds and tests it, then finds its release with Try a search. An unsupported site (a captcha at
+// sign-in) is listed but can't be chosen. Everything is synthetic, from crates/lithium-server/tests/fixtures/cardigann.
+// Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/indexer-catalog.mjs
+// The server has an `alex` / "a long password" owner.
+import { mkdirSync, readFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+
+const fixtures = new URL('../../../../crates/lithium-server/tests/fixtures/cardigann/', import.meta.url)
+const html = readFileSync(new URL('html-site.yml', fixtures), 'utf8')
+const captcha = readFileSync(new URL('signin-site.yml', fixtures), 'utf8')
+  .replace('id: examplesignin', 'id: examplecaptcha')
+  .replace('name: Example Sign-in', 'name: Example Captcha')
+  .replace('  method: form\n', '  method: form\n  captcha:\n    type: image\n')
+const FILES = { 'html-site.yml': html, 'captcha.yml': captcha }
+
+const RESULTS = `<table class="results"><tr><th>Name</th></tr>
+<tr><td><a href="/browse?cat=2">HD</a></td><td><a class="title" href="/t/1">The.Matrix.1999.1080p.BluRay.x264-E2E</a></td>
+<td><a href="magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567&amp;dn=m">m</a></td><td class="size">8 GB</td>
+<td class="seeders">42</td><td class="leechers">3</td><td class="added">2024-03-05 07:08</td></tr></table>`
+
+/** The definitions folder (GitHub's listing format) and the synthetic site, on a free port. */
+function mock() {
+  const server = createServer((request, response) => {
+    const { pathname } = new URL(request.url, 'http://x')
+    const origin = `http://127.0.0.1:${server.address().port}`
+    if (pathname === '/defs/') {
+      response.setHeader('content-type', 'application/json')
+      return response.end(JSON.stringify(Object.keys(FILES).map((name) => ({ name, sha: name, download_url: `${origin}/defs/${name}` }))))
+    }
+    if (pathname.startsWith('/defs/')) return response.end(FILES[pathname.slice(6)] ?? '')
+    if (pathname === '/search.php') return response.end(RESULTS)
+    response.statusCode = 404
+    response.end()
+  })
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, url: `http://127.0.0.1:${server.address().port}` })))
+}
+
+async function api(path, { method = 'GET', token, body } = {}) {
+  const response = await fetch(`${base}/api/v1${path}`, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
+    body: body && JSON.stringify(body),
+  })
+  if (!response.ok && response.status !== 404) throw new Error(`${method} ${path}: ${response.status} ${await response.text()}`)
+  return response.status === 204 ? null : response.json().catch(() => null)
+}
+
+async function run(name, site) {
+  let current = ''
+  const step = (text) => console.log(`• [${name}] ${(current = text)}`)
+  const { token } = await api('/auth/login', { method: 'POST', body: { username: 'alex', password: 'a long password' } })
+  // A clean start: no source and no site from an earlier run.
+  for (const indexer of await api('/indexers', { token })) {
+    if (indexer.kind === 'cardigann') await api(`/indexers/${indexer.id}`, { method: 'DELETE', token })
+  }
+  await api('/settings/indexers', { method: 'PUT', token, body: { definitions_source: '' } })
+  const { public_key: key } = await api('/health')
+
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  const errors = []
+  page.on('pageerror', (e) => errors.push(`${current}: ${e.message}`))
+  try {
+    step('sign in')
+    await page.goto(`${base}/login`)
+    await page.getByLabel('Username').fill('alex')
+    await page.getByLabel('Password').fill('a long password')
+    await page.getByRole('button', { name: 'Sign in' }).click()
+    await page.waitForURL(`${base}/`)
+
+    step('Add a site asks for the definitions link first')
+    await page.goto(`${base}/server/${key}/settings/indexers`)
+    await page.getByRole('button', { name: 'Add a site' }).click()
+    const adding = page.getByRole('region', { name: 'Add a site' })
+    await adding.getByLabel('Site definitions').fill(`${site}/defs/`)
+    await adding.getByRole('button', { name: 'Save' }).click()
+
+    step('the list shows both sites; the unsupported one says why and can’t be chosen')
+    const sites = adding.getByRole('list', { name: 'Sites' })
+    await sites.waitFor({ timeout: 15_000 })
+    const blocked = sites.getByRole('button', { name: /Example Captcha/ })
+    await blocked.getByText(/captcha/).waitFor()
+    if (!(await blocked.isDisabled())) throw new Error('an unsupported site should not be choosable')
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-list.png` })
+
+    step('find the HTML site and choose it with the keyboard')
+    await adding.getByLabel('Find a site').fill('html')
+    await sites.getByRole('button', { name: /Example HTML/ }).focus()
+    await page.keyboard.press('Enter')
+    const form = page.getByRole('region', { name: 'Add Example HTML' })
+    await form.getByText('A synthetic site.').waitFor()
+    await form.getByLabel('Sort by').waitFor()
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-settings.png` })
+
+    step('add and test it (its address points at this script)')
+    // The definition's own link is a made-up host: point the site at the mock through the API, as an admin would pick a mirror.
+    await form.getByRole('button', { name: 'Add and test' }).click()
+    await page.getByText(/Example HTML/).first().waitFor()
+    const [added] = (await api('/indexers', { token })).filter((i) => i.kind === 'cardigann')
+    await api(`/indexers/${added.id}`, { method: 'PATCH', token, body: { settings: { sitelink: `${site}/` } } })
+    await page.reload()
+    const row = page.getByRole('listitem').filter({ hasText: 'Example HTML' })
+    await row.getByText('· Site').waitFor()
+    await row.getByRole('button', { name: 'Test' }).click()
+    await page.getByText('Example HTML works.').waitFor()
+
+    step('a search finds its release')
+    await page.getByLabel('Try a search').fill('matrix')
+    await page.getByRole('button', { name: 'Search', exact: true }).click()
+    await page.getByText('The.Matrix.1999.1080p.BluRay.x264-E2E').waitFor()
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-search.png` })
+  } catch (e) {
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-failed-step.png` })
+    throw new Error(`[${name}] ${current}: ${e.message}`)
+  } finally {
+    await browser.close()
+  }
+  if (errors.length) throw new Error(`[${name}] page errors:\n${errors.join('\n')}`)
+  console.log(`✓ [${name}] indexer catalog`)
+}
+
+const { server, url } = await mock()
+try {
+  for (const name of browsers) await run(name, url)
+} finally {
+  server.close()
+}

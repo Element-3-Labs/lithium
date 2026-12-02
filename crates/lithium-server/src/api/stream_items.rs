@@ -13,8 +13,8 @@ use tracing::{info, warn};
 use crate::AppState;
 use crate::acquire::availability::{self, Kept};
 use crate::acquire::budget::Origin;
-use crate::acquire::torrents::{AddError, NewDownload, StreamError, TorrentFile, resolve_link};
-use crate::acquire::{access, release};
+use crate::acquire::release;
+use crate::acquire::torrents::{AddError, NewDownload, StreamError, TorrentFile};
 use crate::api::stream::{PlaybackSession, session_response, starting};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
@@ -148,11 +148,10 @@ async fn download_for(state: &AppState, target: &Target, kept: &Kept) -> anyhow:
         .download
         .clone()
         .ok_or_else(|| anyhow::anyhow!("the release has no link"))?;
-    let auth = access::Auth::load(&state.db, kept.release.indexer_id).await?;
-    let solver = access::solver(&state.db).await?;
-    let (source, torrent) = resolve_link(&link, auth.as_ref(), solver.as_deref())
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (source, torrent) =
+        crate::acquire::cardigann::grab_link(&state.db, Some(kept.release.indexer_id), &link)
+            .await
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
     let added = state
         .torrents
         .add(NewDownload {

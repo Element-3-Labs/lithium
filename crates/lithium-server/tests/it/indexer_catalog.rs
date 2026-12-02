@@ -1,0 +1,584 @@
+//! Sites added from definitions: the definitions source and its catalog, adding a site with its
+//! settings, searching (HTML and JSON), sign-in and its expiry, and download pages. Everything is
+//! served by a local mock: synthetic definitions (tests/fixtures/cardigann) and synthetic sites.
+
+use crate::common;
+
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+use axum::Router;
+use axum::extract::{Form, Query, State};
+use axum::http::{HeaderMap, Method, StatusCode, header};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::get;
+use common::{call, create_user, json, setup_owner};
+use lithium_server::build_router;
+use serde_json::{Value, json};
+
+const HTML_SITE: &str = include_str!("../fixtures/cardigann/html-site.yml");
+const JSON_SITE: &str = include_str!("../fixtures/cardigann/json-site.yml");
+const SIGNIN_SITE: &str = include_str!("../fixtures/cardigann/signin-site.yml");
+
+#[derive(Default)]
+struct Mock {
+    /// Definition files served: name → (sha, text).
+    files: Mutex<HashMap<String, (String, String)>>,
+    /// How many definition files were downloaded.
+    downloads: AtomicUsize,
+    /// The valid session id; bumping it signs everyone out.
+    session: AtomicUsize,
+    logins: AtomicUsize,
+    searches: Mutex<Vec<HashMap<String, String>>>,
+}
+
+type Shared = Arc<Mock>;
+
+fn signed_in(mock: &Mock, headers: &HeaderMap) -> bool {
+    let want = format!("sid={}", mock.session.load(Ordering::SeqCst));
+    headers
+        .get(header::COOKIE)
+        .and_then(|c| c.to_str().ok())
+        .is_some_and(|c| c.split(';').any(|p| p.trim() == want))
+}
+
+const LOGIN_PAGE: &str = r#"<html><form id="login" action="login.php" method="post">
+  <input type="hidden" name="token" value="t1"><input name="user"><input type="password" name="pass">
+  <input type="submit" value="Sign in"></form></html>"#;
+
+async fn serve(mock: Shared) -> String {
+    async fn listing(State((mock, base)): State<(Shared, String)>) -> Response {
+        let files = mock.files.lock().unwrap();
+        let list: Vec<Value> = files
+            .iter()
+            .map(|(name, (sha, _))| json!({ "name": name, "sha": sha, "download_url": format!("{base}/defs/{name}") }))
+            .chain([json!({ "name": "README.md", "sha": "r", "download_url": format!("{base}/defs/README.md") })])
+            .collect();
+        axum::Json(list).into_response()
+    }
+    async fn file(
+        State((mock, _)): State<(Shared, String)>,
+        axum::extract::Path(name): axum::extract::Path<String>,
+    ) -> Response {
+        mock.downloads.fetch_add(1, Ordering::SeqCst);
+        match mock.files.lock().unwrap().get(&name) {
+            Some((_, text)) => text.clone().into_response(),
+            None => StatusCode::NOT_FOUND.into_response(),
+        }
+    }
+    async fn html_search(
+        State((mock, _)): State<(Shared, String)>,
+        Query(q): Query<HashMap<String, String>>,
+    ) -> Html<&'static str> {
+        mock.searches.lock().unwrap().push(q);
+        Html(
+            r#"<table class="results"><tr><th>Name</th></tr>
+            <tr><td><a href="/browse?cat=2">HD</a></td><td><a class="title" href="/t/1">The.Matrix.1999.1080p.BluRay.x264-GRP</a></td>
+              <td><a href="magnet:?xt=urn:btih:AAA111&amp;dn=m">m</a></td><td class="size">8 GB</td>
+              <td class="seeders">40</td><td class="leechers">2</td><td class="added">2024-03-05 07:08</td></tr></table>"#,
+        )
+    }
+    async fn json_search(Query(_q): Query<HashMap<String, String>>) -> axum::Json<Value> {
+        axum::Json(json!([
+            {"id": "7", "name": "The.Matrix.1999.1080p.BluRay.x264-GRP", "info_hash": "AAA111", "category": "207", "added": "1700000000", "size": "8000", "seeders": "90", "leechers": "1", "username": "up"},
+            {"id": "8", "name": "The.Matrix.1999.2160p.WEB-DL.HEVC-GRP", "info_hash": "BBB222", "category": "207", "added": "1700000000", "size": "9000", "seeders": "12", "leechers": "1", "username": "other"},
+        ]))
+    }
+    async fn login_page() -> Html<&'static str> {
+        Html(LOGIN_PAGE)
+    }
+    async fn login(
+        State((mock, _)): State<(Shared, String)>,
+        Form(f): Form<HashMap<String, String>>,
+    ) -> Response {
+        mock.logins.fetch_add(1, Ordering::SeqCst);
+        let ok = f.get("user").map(String::as_str) == Some("alex")
+            && f.get("pass").map(String::as_str) == Some("pw")
+            && f.get("token").map(String::as_str) == Some("t1");
+        if !ok {
+            return Html(format!(
+                r#"<div class="error">Wrong password</div>{LOGIN_PAGE}"#
+            ))
+            .into_response();
+        }
+        let sid = mock.session.load(Ordering::SeqCst);
+        (
+            [(header::SET_COOKIE, format!("sid={sid}; Path=/; HttpOnly"))],
+            Redirect::to("/index.php"),
+        )
+            .into_response()
+    }
+    async fn index(
+        State((mock, _)): State<(Shared, String)>,
+        headers: HeaderMap,
+    ) -> Html<&'static str> {
+        Html(if signed_in(&mock, &headers) {
+            r#"<a href="logout.php">Sign out</a>"#
+        } else {
+            r#"<a href="login.php">Sign in</a>"#
+        })
+    }
+    async fn browse(
+        State((mock, _)): State<(Shared, String)>,
+        headers: HeaderMap,
+    ) -> Html<&'static str> {
+        if !signed_in(&mock, &headers) {
+            return Html(LOGIN_PAGE);
+        }
+        Html(
+            r#"<div class="torrent"><h3><a class="details" href="/torrent.php?id=1">Private.Film.2020.1080p.WEB-DL-GRP</a></h3>
+            <span class="size">2 GB</span><span class="seed">7</span></div>"#,
+        )
+    }
+    async fn torrent(
+        State((mock, _)): State<(Shared, String)>,
+        headers: HeaderMap,
+    ) -> Html<&'static str> {
+        if !signed_in(&mock, &headers) {
+            return Html(LOGIN_PAGE);
+        }
+        Html(r#"<a href="magnet:?xt=urn:btih:ccc333&amp;dn=private">Magnet</a>"#)
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let state = (mock, base.clone());
+    let app = Router::new()
+        .route("/defs/", get(listing))
+        .route("/defs/{name}", get(file))
+        .route("/search.php", get(html_search))
+        .route("/q.php", get(json_search))
+        .route("/top.json", get(json_search))
+        .route("/login.php", get(login_page).post(login))
+        .route("/index.php", get(index))
+        .route("/browse.php", get(browse))
+        .route("/torrent.php", get(torrent))
+        .with_state(state);
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+fn put_files(mock: &Mock, files: &[(&str, &str, &str)]) {
+    let mut served = mock.files.lock().unwrap();
+    served.clear();
+    for (name, sha, text) in files {
+        served.insert((*name).to_owned(), ((*sha).to_owned(), (*text).to_owned()));
+    }
+}
+
+fn captcha_site() -> String {
+    SIGNIN_SITE.replace("id: examplesignin", "id: examplecaptcha").replace("name: Example Sign-in", "name: Example Captcha").replacen(
+        "  method: form\n",
+        "  method: form\n  captcha:\n    type: image\n    selector: img.captcha\n    input: captcha\n",
+        1,
+    )
+}
+
+async fn settings(app: &Router, owner: &str) -> Value {
+    json(
+        call(
+            app,
+            Method::GET,
+            "/api/v1/settings/indexers",
+            Some(owner),
+            None,
+        )
+        .await,
+    )
+    .await
+}
+
+/// Sets the source and waits for its refresh.
+async fn set_source(app: &Router, owner: &str, source: &str) -> Value {
+    let r = call(
+        app,
+        Method::PUT,
+        "/api/v1/settings/indexers",
+        Some(owner),
+        Some(json!({ "definitions_source": source })),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    refreshed(app, owner).await
+}
+
+async fn refreshed(app: &Router, owner: &str) -> Value {
+    for _ in 0..100 {
+        let s = settings(app, owner).await;
+        if s["definitions_refreshing"] == false && s["definitions_refreshed_at"].is_string() {
+            return s;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    panic!("the catalog never refreshed");
+}
+
+async fn add_site(app: &Router, owner: &str, id: &str, settings: Value) -> (StatusCode, Value) {
+    let r = call(
+        app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(owner),
+        Some(json!({ "kind": "cardigann", "definition_id": id, "settings": settings })),
+    )
+    .await;
+    let status = r.status();
+    (status, json(r).await)
+}
+
+#[tokio::test]
+async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let mock = Shared::default();
+    let base = serve(Arc::clone(&mock)).await;
+    let captcha = captcha_site();
+    put_files(
+        &mock,
+        &[
+            ("html-site.yml", "h1", HTML_SITE),
+            ("json-site.yml", "j1", JSON_SITE),
+            ("captcha.yml", "c1", &captcha),
+        ],
+    );
+
+    let s = settings(&app, &owner).await;
+    assert_eq!(s["definitions_source"], Value::Null, "no source by default");
+    let r = call(
+        &app,
+        Method::GET,
+        "/api/v1/indexers/catalog",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(json(r).await, json!([]));
+
+    let s = set_source(&app, &owner, &format!("{base}/defs/")).await;
+    assert_eq!(s["definitions_error"], Value::Null, "{s}");
+    assert_eq!(s["definitions_count"], 3);
+    let catalog = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/indexers/catalog",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let names: Vec<_> = catalog
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Example Captcha", "Example HTML", "Example JSON"]);
+    assert_eq!(catalog[1]["type"], "public");
+    assert!(
+        catalog[0]["unsupported"]
+            .as_str()
+            .unwrap()
+            .contains("captcha"),
+        "{catalog}"
+    );
+    assert_eq!(catalog[1]["unsupported"], Value::Null);
+
+    let site = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/indexers/catalog/examplehtml",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(site["settings"][0]["name"], "sort");
+    assert_eq!(
+        site["settings"][0]["options"],
+        json!([{ "value": "added", "label": "Date added" }, { "value": "seeders", "label": "Seeders" }])
+    );
+    assert_eq!(site["links"], json!(["https://html.example/"]));
+
+    let (status, body) = add_site(&app, &owner, "examplecaptcha", json!({})).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+    let (status, _) = add_site(&app, &owner, "examplehtml", json!({ "sort": "random" })).await;
+    assert_eq!(
+        status,
+        StatusCode::BAD_REQUEST,
+        "a select value outside its choices"
+    );
+    let (status, _) = add_site(&app, &owner, "examplehtml", json!({ "nope": "x" })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "an unknown setting");
+    let (status, added) = add_site(
+        &app,
+        &owner,
+        "examplehtml",
+        json!({ "sitelink": format!("{base}/") }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{added}");
+    assert_eq!(added["last_error"], Value::Null, "{added}");
+
+    let (_, user) = create_user(&app, &owner, "sam", "user").await;
+    let r = call(
+        &app,
+        Method::GET,
+        "/api/v1/indexers/catalog",
+        Some(&user),
+        None,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::FORBIDDEN);
+
+    // Unchanged files aren't downloaded again; a changed one is, and reaches the added site.
+    let before = mock.downloads.load(Ordering::SeqCst);
+    let r = call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers/catalog/refresh",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::ACCEPTED);
+    refreshed(&app, &owner).await;
+    assert_eq!(
+        mock.downloads.load(Ordering::SeqCst),
+        before,
+        "nothing changed, nothing fetched"
+    );
+    let fixed = HTML_SITE.replace("name: Example HTML", "name: Example HTML v2");
+    put_files(
+        &mock,
+        &[
+            ("html-site.yml", "h2", &fixed),
+            ("json-site.yml", "j1", JSON_SITE),
+        ],
+    );
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers/catalog/refresh",
+        Some(&owner),
+        None,
+    )
+    .await;
+    let s = refreshed(&app, &owner).await;
+    assert_eq!(mock.downloads.load(Ordering::SeqCst), before + 1);
+    assert_eq!(
+        s["definitions_count"], 2,
+        "the removed definition left the catalog"
+    );
+    let catalog = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/indexers/catalog",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(catalog[0]["name"], "Example HTML v2");
+    assert_eq!(catalog[0]["added"], true);
+
+    // An unreachable source keeps the list and says why.
+    put_files(&mock, &[]);
+    let s = set_source(&app, &owner, "http://127.0.0.1:9/defs/").await;
+    assert!(
+        s["definitions_error"].as_str().unwrap().contains("reach"),
+        "{s}"
+    );
+    let indexers =
+        json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
+    assert_eq!(
+        indexers[0]["definition_id"], "examplehtml",
+        "sites stay when the source goes"
+    );
+}
+
+#[tokio::test]
+async fn sites_search_alongside_each_other_and_keep_secrets() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let mock = Shared::default();
+    let base = serve(Arc::clone(&mock)).await;
+    put_files(
+        &mock,
+        &[
+            ("html-site.yml", "h1", HTML_SITE),
+            ("json-site.yml", "j1", JSON_SITE),
+            ("signin-site.yml", "s1", SIGNIN_SITE),
+        ],
+    );
+    set_source(&app, &owner, &format!("{base}/defs/")).await;
+
+    let (_, html) = add_site(
+        &app,
+        &owner,
+        "examplehtml",
+        json!({ "sitelink": format!("{base}/"), "sort": "seeders" }),
+    )
+    .await;
+    let r = call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/indexers/{}", html["id"]),
+        Some(&owner),
+        Some(json!({ "priority": 5 })),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let (status, json_site) = add_site(
+        &app,
+        &owner,
+        "examplejson",
+        json!({ "sitelink": format!("{base}/") }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(
+        json_site["caps"]["tv"],
+        json!(["q", "season", "ep"]),
+        "{json_site}"
+    );
+    assert_eq!(
+        json_site["last_error"],
+        Value::Null,
+        "the test reads the latest releases: {json_site}"
+    );
+
+    let r = call(
+        &app,
+        Method::GET,
+        "/api/v1/releases/search?kind=movie&q=The%20Matrix%201999",
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::OK);
+    let releases = json(r).await;
+    let found: Vec<(&str, &str)> = releases
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| {
+            (
+                r["info_hash"].as_str().unwrap(),
+                r["indexer"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        found,
+        [("aaa111", "Example HTML"), ("bbb222", "Example JSON")],
+        "one release per hash, the higher priority's"
+    );
+    let q = mock.searches.lock().unwrap().last().cloned().unwrap();
+    assert_eq!(q.get("q").map(String::as_str), Some("The Matrix 1999"));
+    assert_eq!(
+        q.get("sort").map(String::as_str),
+        Some("seeders"),
+        "the site's settings reach its inputs"
+    );
+
+    // A sign-in site: the password stays write-only; a wrong one is reported.
+    let (status, signin) = add_site(
+        &app,
+        &owner,
+        "examplesignin",
+        json!({ "sitelink": format!("{base}/"), "username": "alex", "password": "wrong" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert!(
+        signin["last_error"]
+            .as_str()
+            .unwrap()
+            .contains("Wrong password"),
+        "{signin}"
+    );
+    assert_eq!(signin["secrets_set"], json!(["password"]));
+    assert_eq!(signin["settings"].get("password"), None);
+    let id = signin["id"].as_i64().unwrap();
+    let r = call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/indexers/{id}"),
+        Some(&owner),
+        Some(json!({ "settings": { "password": "pw" } })),
+    )
+    .await;
+    let signin = json(r).await;
+    assert_eq!(signin["last_error"], Value::Null, "{signin}");
+    assert_eq!(
+        signin["settings"]["username"], "alex",
+        "other settings kept"
+    );
+}
+
+#[tokio::test]
+async fn a_signed_in_site_signs_in_again_and_resolves_its_download_pages() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let mock = Shared::default();
+    let base = serve(Arc::clone(&mock)).await;
+    put_files(&mock, &[("signin-site.yml", "s1", SIGNIN_SITE)]);
+    set_source(&app, &owner, &format!("{base}/defs/")).await;
+    let (_, site) = add_site(
+        &app,
+        &owner,
+        "examplesignin",
+        json!({ "sitelink": format!("{base}/"), "username": "alex", "password": "pw" }),
+    )
+    .await;
+    assert_eq!(site["last_error"], Value::Null, "{site}");
+    let logins = mock.logins.load(Ordering::SeqCst);
+
+    // The session ends: the search signs in again and goes on.
+    mock.session.fetch_add(1, Ordering::SeqCst);
+    let r = call(
+        &app,
+        Method::GET,
+        "/api/v1/releases/search?q=Private%20Film",
+        Some(&owner),
+        None,
+    )
+    .await;
+    let releases = json(r).await;
+    let indexers =
+        json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
+    assert_eq!(
+        releases[0]["title"], "Private.Film.2020.1080p.WEB-DL-GRP",
+        "{releases} {}",
+        indexers[0]["last_error"]
+    );
+    assert_eq!(mock.logins.load(Ordering::SeqCst), logins + 1);
+    let link = releases[0]["download"].as_str().unwrap().to_owned();
+    assert_eq!(link, format!("{base}/torrent.php?id=1"));
+
+    // Grabbing opens the details page, with the session, for its magnet.
+    let id = site["id"].as_i64();
+    let (source, torrent) = lithium_server::acquire::cardigann::grab_link(&state.db, id, &link)
+        .await
+        .unwrap();
+    assert_eq!(source, "magnet:?xt=urn:btih:ccc333&dn=private");
+    assert!(torrent.is_none());
+    let missing =
+        lithium_server::acquire::cardigann::grab_link(&state.db, id, &format!("{base}/index.php"))
+            .await;
+    assert!(
+        missing
+            .unwrap_err()
+            .to_string()
+            .contains("no torrent or magnet")
+    );
+}

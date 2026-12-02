@@ -3,6 +3,7 @@
 pub mod access;
 pub mod availability;
 pub mod budget;
+pub mod cardigann;
 pub mod catalog;
 pub mod decide;
 pub mod import;

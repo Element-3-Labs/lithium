@@ -49,7 +49,7 @@ A self-hosted media setup today usually takes five or more separate products. Pl
 | G1 | Clean, modern and fast UI | 60 fps navigation on a mid-range Android TV device. Web UI LCP < 1.5 s on LAN. Passes the `/impeccable audit`. |
 | G2 | Everything in one platform | Zero external services needed for the core flow: add → download → organize → stream. |
 | G3 | Simple, with an "Advanced" mode | Every settings screen works with default values. Advanced fields are hidden until the per-user Advanced toggle is on. |
-| G4 | Public and private trackers | Through the Torznab/Cardigann addon (§6), with private-tracker rules respected: no DHT/PEX, seeding ratio/time limits. |
+| G4 | Public and private trackers | Through the built-in Torznab and Cardigann connectors (§6.2), with private-tracker rules respected: no DHT/PEX, seeding ratio/time limits. |
 | G5 | Torrent streaming | Playback starts < 10 s after "Play" on a healthy swarm (≥ 10 seeders, 1080p). |
 | G6 | Local media libraries | A 10,000-item library is scanned and matched in < 10 min on an SSD. |
 | G7 | Minimal configuration | First run to first playback in < 5 min. No manual port forwarding, ever. |
@@ -244,10 +244,10 @@ The core stays **content-neutral**. Everything that points at specific content s
 
 ### 6.2 Built-in generic connectors (protocols only, content-neutral)
 - **Torznab / Newznab** clients: the user enters their own indexer URL and key (e.g. their own Prowlarr/Jackett, or a private tracker's API).
-- These are protocols, like the *arr apps support them. No indexer definitions or URLs ship with the core.
+- **Cardigann** engine: runs the YAML site definitions Jackett and Prowlarr use, so sites are added from a list in Settings → Indexers with no indexer proxy to install. The admin sets the definitions source (a link to a folder of definitions); there is no default, and none is suggested.
+- These are protocols, like the *arr apps support them. No indexer definitions, definitions sources or URLs ship with the core.
 
 ### 6.3 Expected first-party-optional and community addons
-- Cardigann-definition indexer addon (public and private trackers, Prowlarr definitions).
 - Debrid addons (Real-Debrid, AllDebrid, …), maintained **outside** the core repository.
 
 ### 6.4 Later

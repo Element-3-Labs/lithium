@@ -231,6 +231,7 @@ pub async fn run_until(
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
     acquire::catalog::spawn(state.clone());
+    acquire::cardigann::source::spawn(state.clone());
     acquire::availability::spawn(state.clone());
     acquire::stream_cache::spawn(state.clone());
     api::shares::check_all(state.clone());
