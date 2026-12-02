@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { ApiError, unwrap } from '@lithium/core'
+import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
@@ -294,13 +295,22 @@ const details = new Map<string, Promise<Schemas['ItemDetail']>>()
 const loaded = new Map<string, Schemas['ItemDetail']>()
 const detailKey = (entry: Entry) => `${entry.server} ${entry.item.id}`
 const loadedDetail = (entry: Entry) => (entry.item.kind === 'track' ? loaded.get(detailKey(entry)) : undefined)
+/** An item's details from its server; without one (offline), from the copy this device keeps. */
+function fetchDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
+  return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } })).catch((e: unknown) => {
+    const kept = e instanceof ApiError ? null : snapshotDetail(entry.server, entry.item.id)
+    if (kept) return kept
+    throw e
+  })
+}
+
 function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
   // Only songs are kept: a video's details carry where it was left, which must be fresh.
-  if (entry.item.kind !== 'track') return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+  if (entry.item.kind !== 'track') return fetchDetail(entry)
   const key = detailKey(entry)
   let found = details.get(key)
   if (!found) {
-    found = unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+    found = fetchDetail(entry)
     details.set(key, found)
     found.then((d) => loaded.set(key, d)).catch(() => details.delete(key))
     // shortcut: kept for the session with a simple cap; a real LRU if queues get huge.

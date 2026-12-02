@@ -3,6 +3,7 @@ import { unwrap } from '@lithium/core'
 import { browserCapabilities } from '@/lib/capabilities'
 import { absolute, api } from '@/lib/servers'
 import { catalog, dropLeaf, type Leaf, leafKey, loadCatalog, type Root, saveLeaf, saveRoot } from './catalog'
+import { flushProgress } from './progress'
 import { fileName, offlineStore } from './store'
 
 type Manifest = Schemas['OfflineManifest']
@@ -70,6 +71,8 @@ export function syncOffline(): Promise<void> {
 }
 
 async function runOnce() {
+  // Progress made offline first: the manifests' unwatched episodes depend on it.
+  await flushProgress()
   const store = offlineStore()
   if (!store) return
   await loadCatalog()

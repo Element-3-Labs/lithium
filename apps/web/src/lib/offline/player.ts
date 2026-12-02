@@ -1,0 +1,22 @@
+import type { Schemas } from '@lithium/api-client'
+import { readyLeaf } from './catalog'
+import { offlineStore } from './store'
+import { fileOf } from './sync'
+
+/** The session id of a copy played from this device (no session on the server). */
+export const LOCAL_SESSION = 'local'
+
+/** A playback session for item `itemId` of `server` from its copy on this device, or null when it has none. */
+export async function localSession(server: string, itemId: number): Promise<Schemas['PlaybackSession'] | null> {
+  const leaf = readyLeaf(server, itemId)
+  const url = leaf ? await offlineStore()?.url(fileOf(leaf)) : null
+  if (!url) return null
+  return { session_id: LOCAL_SESSION, method: 'direct', url, start: 0, duration: null, audio_stream: null, audio_tracks: [], subtitle_tracks: [], reasons: ['Played from this device.'] }
+}
+
+/** An item's details from the snapshot this device keeps, for the player when the server can't be reached. */
+export function snapshotDetail(server: string, itemId: number): Schemas['ItemDetail'] | null {
+  const leaf = readyLeaf(server, itemId)
+  if (!leaf) return null
+  return { ...leaf.item, files: [], credits: [], local_files: { poster: null, backdrop: null }, match_notes: [], match_checked: false }
+}

@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
+import { ApiError, type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -26,6 +26,8 @@ import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { formatDuration } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
+import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
+import { queueProgress } from '@/lib/offline/progress'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
@@ -196,7 +198,8 @@ export default function MediaPlayer(props: Props) {
   const offset = () => (sessionRef.current?.method === 'direct' ? 0 : (sessionRef.current?.start ?? 0))
 
   function stop(id: string | undefined) {
-    if (!id || id === stopped.current) return
+    // A copy played from this device has no session on the server.
+    if (!id || id === stopped.current || id === LOCAL_SESSION) return
     stopped.current = id
     void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: id } }, keepalive: true })
   }
@@ -220,7 +223,9 @@ export default function MediaPlayer(props: Props) {
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
-      current = await unwrap(
+      // A title kept on this device plays from its copy, online or not.
+      const local = !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
+      current = local ?? await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
           : dl
@@ -255,7 +260,7 @@ export default function MediaPlayer(props: Props) {
     }
     const element = media.current
     if (!element) return current
-    const url = absolute(current.url, server)
+    const url = current.session_id === LOCAL_SESSION ? current.url : absolute(current.url, server)
     if (current.method === 'direct') {
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
@@ -341,7 +346,8 @@ export default function MediaPlayer(props: Props) {
 
   async function report(force = false, stopped = false) {
     const { item: current, onProgress, cast } = latestProps.current
-    const total = sessionRef.current?.duration ?? 0
+    // A copy played from this device: its length comes from the element.
+    const total = sessionRef.current?.duration || media.current?.duration || 0
     if (cast) {
       // The server saves it as the caster's progress and tells the caster's remote.
       if (!sessionRef.current || !reportDue(lastReport.current, Date.now(), force)) return
@@ -366,8 +372,14 @@ export default function MediaPlayer(props: Props) {
     if (!current || !total || (!force && Date.now() - lastReport.current < 10_000)) return
     lastReport.current = Date.now()
     const body = { position: positionRef.current, duration: total }
-    const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/progress', { params: { path: { id: current.id } }, body, keepalive: true }))
-    onProgress?.(updated)
+    try {
+      const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/progress', { params: { path: { id: current.id } }, body, keepalive: true }))
+      onProgress?.(updated)
+    } catch (e) {
+      // The server can't be reached (offline): kept on the device, sent when it's back.
+      if (e instanceof ApiError) throw e
+      void queueProgress(server ?? activeKey() ?? '', current.id, body.position, body.duration)
+    }
   }
 
   function onTime() {

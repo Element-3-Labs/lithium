@@ -1,0 +1,41 @@
+import { ApiError, unwrap } from '@lithium/core'
+import { api } from '@/lib/servers'
+import * as db from './db'
+
+/** Progress made without the server, one record per item: the last position, and the time played. */
+export type Pending = { key: string; server: string; itemId: number; position: number; duration: number; playedAt: string; seconds: number; lastPosition: number; lastAt: number }
+
+const keyOf = (server: string, itemId: number) => `progress ${server} ${itemId}`
+
+/** Adds a report the server didn't get: the position, and the seconds played since the last one (at most the time that passed). */
+export async function queueProgress(server: string, itemId: number, position: number, duration: number, now = Date.now()) {
+  const key = keyOf(server, itemId)
+  const [had] = (await db.all<Pending>(key)).filter((p) => p.key === key)
+  await db.put(key, nextPending(had, server, itemId, position, duration, now))
+}
+
+/** The queued record after one more report: the seconds played grow by how far the position moved forward, at most the time that passed (seeking ahead isn't watching). */
+export function nextPending(had: Pending | undefined, server: string, itemId: number, position: number, duration: number, now: number): Pending {
+  const elapsed = had ? (now - had.lastAt) / 1000 : 0
+  const played = had ? Math.min(Math.max(position - had.lastPosition, 0), elapsed + 5) : 0
+  return { key: keyOf(server, itemId), server, itemId, position, duration, playedAt: new Date(now).toISOString(), seconds: (had?.seconds ?? 0) + played, lastPosition: position, lastAt: now }
+}
+
+/** Sends queued progress to its servers (with when it happened); what a server refuses is dropped, what can't reach it stays. */
+export async function flushProgress() {
+  const pending = await db.all<Pending>('progress ').catch((): Pending[] => [])
+  for (const p of pending) {
+    try {
+      await unwrap(
+        api(p.server).PUT('/api/v1/items/{id}/progress', {
+          params: { path: { id: p.itemId } },
+          body: { position: p.position, duration: p.duration, played_at: p.playedAt, played_seconds: p.seconds },
+        }),
+      )
+    } catch (e) {
+      // Still offline: try again later. Refused (gone, not allowed): nothing more to do with it.
+      if (!(e instanceof ApiError)) continue
+    }
+    await db.remove(p.key)
+  }
+}

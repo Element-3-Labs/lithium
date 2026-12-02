@@ -8,7 +8,7 @@
 ## 2. Web core (browser)
 - [x] 2.1 Catalog (IndexedDB) and the OPFS store
 - [x] 2.2 Sync engine (pure diff + runner), unit tests
-- [ ] 2.3 Player plays local copies; offline progress queue and replay
+- [x] 2.3 Player plays local copies; offline progress queue and replay
 - [ ] 2.4 Offline toggle (title pages, playlists, menus), Offline page, tile badge, settings
 - [ ] 2.5 e2e offline.mjs (mark, wait, stop the server, play from local, progress syncs)
 
