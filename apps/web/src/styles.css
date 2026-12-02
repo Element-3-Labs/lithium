@@ -176,3 +176,7 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 /* The music bar slides up from the bottom and back down (QueuePlayer); 8rem clears it, TV scale included. */
 @keyframes bar-in { from { transform: translateY(8rem); } }
 @keyframes bar-out { to { transform: translateY(8rem); } }
+/* A focus moved by the arrows or a remote stops clear of the window's top (and of the music bar
+   at the bottom while it's shown), not flush against it. */
+html { scroll-padding-top: 10rem; scroll-padding-bottom: 4rem; }
+html:has([role='region'][aria-label^='Now playing']) { scroll-padding-bottom: 10rem; }
