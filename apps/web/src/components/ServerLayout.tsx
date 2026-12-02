@@ -19,7 +19,7 @@ export const SECTIONS = [
   { path: '/settings/server', label: 'Server' },
   { path: '/settings/metadata', label: 'Posters and info' },
   { path: '/settings/indexers', label: 'Indexers' },
-  { path: '/settings/quality', label: 'Quality' },
+  { path: '/settings/quality', label: 'Release rules' },
   { path: '/settings/downloads', label: 'Download settings' },
   { path: '/settings/subtitles', label: 'Subtitles' },
   { path: '/settings/shares', label: 'Network shares' },

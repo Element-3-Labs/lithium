@@ -263,7 +263,7 @@ export default function LibraryDialog({
               </fieldset>
               {library && qualityProfiles.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="library-quality">Quality profile</Label>
+                  <Label htmlFor="library-quality">Release rules</Label>
                   <Choice
                     id="library-quality"
                     value={String(form.qualityProfile ?? '')}
@@ -303,7 +303,7 @@ export default function LibraryDialog({
               </h3>
               {qualityProfiles.length > 0 && (
                 <div className="flex flex-col gap-2">
-                  <Label htmlFor="library-quality">Quality profile for new downloads</Label>
+                  <Label htmlFor="library-quality">Release rules for new downloads</Label>
                   <Choice
                     id="library-quality"
                     value={String(form.qualityProfile ?? '')}

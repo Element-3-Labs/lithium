@@ -28,8 +28,20 @@ const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languag
 const toggled = (list: string[], value: string, on: boolean) => (on ? [...list, value] : list.filter((v) => v !== value))
 const numberOrNull = (v: string) => (v === '' ? null : Number(v))
 
+/** A group of a profile's rules, under its heading. */
+function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-4 border-t pt-5">
+      <h4 id={id} className="font-semibold">
+        {title}
+      </h4>
+      {children}
+    </section>
+  )
+}
+
 export default function Page() {
-  useTitle('Quality profiles · Lithium')
+  useTitle('Release rules · Lithium')
   const [profiles, setProfiles] = useState<Profile[]>([])
   const [ladder, setLadder] = useState<Schemas['QualityLevel'][]>([])
   const [editing, setEditing] = useState<Profile | 'new' | null>(null)
@@ -115,7 +127,7 @@ export default function Page() {
   const allowedInOrder = ladder.filter((q) => form.qualities.includes(q.id))
 
   return (
-    <ServerSettingsLayout title="Quality profiles" description="What Lithium grabs: which qualities, which languages, how big, and when a file is good enough to stop upgrading.">
+    <ServerSettingsLayout title="Release rules" description="Each library follows one set of rules for what Lithium grabs: which qualities and audio languages, how big, and when a file is good enough to stop upgrading.">
       <ul className="flex flex-col gap-2">
         {profiles.map((profile) => (
           <li key={profile.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
@@ -157,6 +169,7 @@ export default function Page() {
             <Label htmlFor="profile-name">Name</Label>
             <Input id="profile-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={60} className="h-11" />
           </div>
+          <Section id="rules-quality" title="Quality">
           <fieldset className="flex flex-col gap-1">
             <legend className="mb-2 text-sm font-medium">
               Allowed qualities <span className="font-normal text-muted-foreground">(lowest first)</span>
@@ -181,10 +194,14 @@ export default function Page() {
               </div>
             ))}
           </fieldset>
+          </Section>
+          <Section id="rules-upgrades" title="Upgrades">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-cutoff">Stop upgrading at</Label>
             <Choice id="profile-cutoff" value={form.cutoff} onChange={(cutoff) => set({ cutoff })} options={allowedInOrder.map((q) => ({ value: q.id, label: q.label }))} />
           </div>
+          </Section>
+          <Section id="rules-languages" title="Languages">
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm font-medium">
               Audio languages <span className="font-normal text-muted-foreground">(none checked accepts any; MULTi releases always count)</span>
@@ -204,6 +221,8 @@ export default function Page() {
               ))}
             </div>
           </fieldset>
+          </Section>
+          <Section id="rules-size" title="Size and seeders">
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-2">
               <Label htmlFor="profile-min">Smallest (MB per hour)</Label>
@@ -232,6 +251,8 @@ export default function Page() {
               <Input id="profile-seeders" value={form.min_seeders} onChange={(e) => set({ min_seeders: Number(e.target.value) })} type="number" min="0" className="h-11 w-32" />
             </div>
           </div>
+          </Section>
+          <Section id="rules-words" title="Words">
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-preferred">
               Preferred words <span className="font-normal text-muted-foreground">(one per line, “word = points”)</span>
@@ -251,6 +272,7 @@ export default function Page() {
             </Label>
             <Input id="profile-rejected" value={form.rejected} onChange={(e) => set({ rejected: e.target.value })} placeholder="HC, Hardcoded" className="h-11" />
           </div>
+          </Section>
           {error && (
             <p className="text-sm text-danger" role="alert">
               {error}
