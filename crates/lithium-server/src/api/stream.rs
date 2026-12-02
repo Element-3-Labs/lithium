@@ -247,6 +247,31 @@ pub(crate) fn session_response(
 }
 
 /// The torrent and file of a loopback stream URL (`http://127.0.0.1:…/{secret}/{hash}/{file}`).
+/// A file as it is, with byte ranges: on disk, on a network share, or a torrent being streamed.
+pub(crate) async fn serve_original(
+    state: &AppState,
+    input: &Path,
+    request: Request,
+) -> Result<Response, ApiError> {
+    // A torrent being streamed: read it through the engine (see acquire::streaming).
+    if let Some((hash, file)) = torrent_input(input) {
+        let stream = state
+            .torrents
+            .open_stream(&hash, file)
+            .await
+            .map_err(|_| ApiError::NotFound)?;
+        return Ok(crate::acquire::streaming::respond(stream, request.headers()).await);
+    }
+    let path = input.to_string_lossy();
+    if crate::share::is_share(&path) {
+        return Ok(crate::share::loopback::respond(&state.shares, &path, request.headers()).await);
+    }
+    match ServeFile::new(input).oneshot(request).await {
+        Ok(response) => Ok(response.into_response()),
+        Err(never) => match never {},
+    }
+}
+
 fn torrent_input(input: &std::path::Path) -> Option<(String, usize)> {
     let url = input.to_str()?.strip_prefix("http://127.0.0.1:")?;
     let mut parts = url.rsplit('/');
@@ -337,25 +362,7 @@ pub async fn session_file(
         return Ok(progressive_stream(&state, session, &request));
     }
     if name == "file" {
-        // A torrent being streamed: read it through the engine (see acquire::streaming).
-        if let Some((hash, file)) = torrent_input(&session.input) {
-            let stream = state
-                .torrents
-                .open_stream(&hash, file)
-                .await
-                .map_err(|_| ApiError::NotFound)?;
-            return Ok(crate::acquire::streaming::respond(stream, request.headers()).await);
-        }
-        let input = session.input.to_string_lossy();
-        if crate::share::is_share(&input) {
-            return Ok(
-                crate::share::loopback::respond(&state.shares, &input, request.headers()).await,
-            );
-        }
-        return match ServeFile::new(&session.input).oneshot(request).await {
-            Ok(response) => Ok(response.into_response()),
-            Err(never) => match never {},
-        };
+        return serve_original(&state, &session.input, request).await;
     }
     let dir = session.dir.clone().ok_or(ApiError::NotFound)?;
     if !valid_name(&name) {

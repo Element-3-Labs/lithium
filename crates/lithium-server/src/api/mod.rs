@@ -18,6 +18,7 @@ mod libraries;
 mod links;
 mod matches;
 pub(crate) mod me;
+pub mod media_downloads;
 mod organize;
 mod people;
 mod playback;
@@ -120,6 +121,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stream::session_file))
         .routes(routes!(stream::subtitles))
         .routes(routes!(stream::stop))
+        // Download links: the token is the authorization.
+        .routes(routes!(media_downloads::download))
         // The webhook token is the authorization (throttled).
         .routes(routes!(hooks::scan));
     let private = OpenApiRouter::new()
@@ -232,6 +235,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
         .routes(routes!(cast::receivers))
+        .routes(routes!(media_downloads::link))
         .routes(routes!(cast::lan))
         .routes(routes!(cast::play))
         .routes(routes!(cast::grant_playback))
