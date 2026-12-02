@@ -12,7 +12,7 @@
 - [ ] 1.4 Validation: a definition is supported, or unsupported with a reason. The checks cover templates, filters, regexes, the response type, captcha sign-ins and unknown fields. Verify with tests on the fixtures, plus one unsupported case per reason.
 
 ## 2. Searching a site
-- [ ] 2.1 Migration `0045_indexer_catalog.sql`:
+- [ ] 2.1 Migration `0046_indexer_catalog.sql`:
   - `indexers.definition_id`, `definition` and `settings`;
   - the `cardigann` kind;
   - the `indexer_definitions` table;
