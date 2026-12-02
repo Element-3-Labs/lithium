@@ -50,7 +50,12 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
-  const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]
+  const bottomLinks = [
+    ...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []),
+    // Once something is kept on this device: its titles, playable without a network.
+    ...(offlineRoots ? [{ to: '/offline', label: 'Offline', icon: ArrowDownToLine }] : []),
+    { to: '/settings', label: 'Settings', icon: Settings },
+  ]
   const renderLink = (link: (typeof bottomLinks)[number]) => (
     <div key={link.to} className="flex flex-col gap-1">
       <Link to={link.to} className={cn(item, active(link.to) && current)} aria-current={pathname === link.to ? 'page' : undefined} onClick={onNavigate}>
@@ -118,8 +123,6 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         </>
       )}
       <PlaylistNav onNavigate={onNavigate} />
-      {/* Once something is kept on this device: its titles, playable without a network. */}
-      {offlineRoots && renderLink({ to: '/offline', label: 'Offline', icon: ArrowDownToLine })}
       </div>
 
       <div className="flex flex-col gap-1 pt-6">
