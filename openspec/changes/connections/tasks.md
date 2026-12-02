@@ -14,7 +14,7 @@
 - [x] 3.4 Playlists and collections; tests
 
 ## 4. Web
-- [ ] 4.1 Server settings → Connections page (cards, Plex sign-in, people mapping, options, results)
+- [x] 4.1 Server settings → Connections page (cards, Plex sign-in, people mapping, options, results)
 - [ ] 4.2 e2e against stub servers
 
 ## 5. Checks

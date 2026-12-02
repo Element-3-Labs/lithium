@@ -811,10 +811,10 @@ export interface paths {
             cookie?: never;
         };
         /** The connections, for admins. */
-        get: operations["list_connections"];
+        get: operations["list_integrations"];
         put?: never;
         /** Adds a connection; it syncs within the hour, or now when asked. */
-        post: operations["create_connection"];
+        post: operations["create_integration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -869,11 +869,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Removes a connection. What it brought stays. */
-        delete: operations["delete_connection"];
+        delete: operations["delete_integration"];
         options?: never;
         head?: never;
         /** Changes a connection. */
-        patch: operations["update_connection"];
+        patch: operations["update_integration"];
         trace?: never;
     };
     "/api/v1/integrations/{id}/people": {
@@ -884,9 +884,9 @@ export interface paths {
             cookie?: never;
         };
         /** A Plex connection's people and the Lithium accounts they map to (read from Plex again). */
-        get: operations["connection_people"];
+        get: operations["integration_people"];
         /** Maps a connection's person to a Lithium account (or to none). */
-        put: operations["map_connection_person"];
+        put: operations["map_integration_person"];
         post?: never;
         delete?: never;
         options?: never;
@@ -904,7 +904,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Syncs a connection now (in the background); its card follows. */
-        post: operations["sync_connection"];
+        post: operations["sync_integration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -921,7 +921,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Checks the app answers with the saved key. */
-        post: operations["test_connection"];
+        post: operations["test_integration"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7651,7 +7651,7 @@ export interface operations {
             };
         };
     };
-    list_connections: {
+    list_integrations: {
         parameters: {
             query?: never;
             header?: never;
@@ -7678,7 +7678,7 @@ export interface operations {
             };
         };
     };
-    create_connection: {
+    create_integration: {
         parameters: {
             query?: never;
             header?: never;
@@ -7776,7 +7776,7 @@ export interface operations {
             };
         };
     };
-    delete_connection: {
+    delete_integration: {
         parameters: {
             query?: never;
             header?: never;
@@ -7804,7 +7804,7 @@ export interface operations {
             };
         };
     };
-    update_connection: {
+    update_integration: {
         parameters: {
             query?: never;
             header?: never;
@@ -7846,7 +7846,7 @@ export interface operations {
             };
         };
     };
-    connection_people: {
+    integration_people: {
         parameters: {
             query?: never;
             header?: never;
@@ -7876,7 +7876,7 @@ export interface operations {
             };
         };
     };
-    map_connection_person: {
+    map_integration_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -7916,7 +7916,7 @@ export interface operations {
             };
         };
     };
-    sync_connection: {
+    sync_integration: {
         parameters: {
             query?: never;
             header?: never;
@@ -7946,7 +7946,7 @@ export interface operations {
             };
         };
     };
-    test_connection: {
+    test_integration: {
         parameters: {
             query?: never;
             header?: never;

@@ -100,7 +100,7 @@ fn seal(state: &AppState, secret: &str) -> Result<Option<String>, ApiError> {
 }
 
 /// The connections, for admins.
-#[utoipa::path(get, path = "/integrations", operation_id = "list_connections", tag = "connections",
+#[utoipa::path(get, path = "/integrations", operation_id = "list_integrations", tag = "connections",
     responses((status = 200, body = Vec<AppConnection>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
     State(state): State<AppState>,
@@ -130,7 +130,7 @@ pub struct NewConnection {
 }
 
 /// Adds a connection; it syncs within the hour, or now when asked.
-#[utoipa::path(post, path = "/integrations", operation_id = "create_connection", tag = "connections",
+#[utoipa::path(post, path = "/integrations", operation_id = "create_integration", tag = "connections",
     request_body = NewConnection,
     responses((status = 201, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn create(
@@ -176,7 +176,7 @@ pub struct UpdateConnection {
 }
 
 /// Changes a connection.
-#[utoipa::path(patch, path = "/integrations/{id}", operation_id = "update_connection", tag = "connections",
+#[utoipa::path(patch, path = "/integrations/{id}", operation_id = "update_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     request_body = UpdateConnection,
     responses((status = 200, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
@@ -225,7 +225,7 @@ pub async fn update(
 }
 
 /// Removes a connection. What it brought stays.
-#[utoipa::path(delete, path = "/integrations/{id}", operation_id = "delete_connection", tag = "connections",
+#[utoipa::path(delete, path = "/integrations/{id}", operation_id = "delete_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 204), (status = 404, body = crate::error::Problem)))]
 pub async fn delete(
@@ -254,7 +254,7 @@ pub struct ConnectionTest {
 }
 
 /// Checks the app answers with the saved key.
-#[utoipa::path(post, path = "/integrations/{id}/test", operation_id = "test_connection", tag = "connections",
+#[utoipa::path(post, path = "/integrations/{id}/test", operation_id = "test_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 200, body = ConnectionTest), (status = 404, body = crate::error::Problem)))]
 pub async fn test(
@@ -279,7 +279,7 @@ pub async fn test(
 }
 
 /// Syncs a connection now (in the background); its card follows.
-#[utoipa::path(post, path = "/integrations/{id}/sync", operation_id = "sync_connection", tag = "connections",
+#[utoipa::path(post, path = "/integrations/{id}/sync", operation_id = "sync_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 202, body = AppConnection), (status = 404, body = crate::error::Problem)))]
 pub async fn sync(
@@ -384,7 +384,7 @@ pub struct ConnectionPerson {
 }
 
 /// A Plex connection's people and the Lithium accounts they map to (read from Plex again).
-#[utoipa::path(get, path = "/integrations/{id}/people", operation_id = "connection_people", tag = "connections",
+#[utoipa::path(get, path = "/integrations/{id}/people", operation_id = "integration_people", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 200, body = Vec<ConnectionPerson>), (status = 404, body = crate::error::Problem)))]
 pub async fn people(
@@ -417,7 +417,7 @@ pub struct PersonMapping {
 }
 
 /// Maps a connection's person to a Lithium account (or to none).
-#[utoipa::path(put, path = "/integrations/{id}/people", operation_id = "map_connection_person", tag = "connections",
+#[utoipa::path(put, path = "/integrations/{id}/people", operation_id = "map_integration_person", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     request_body = PersonMapping,
     responses((status = 204), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
