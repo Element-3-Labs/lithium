@@ -1,9 +1,9 @@
 // Calendar: Rita opens Calendar from the nav (Only my libraries is on), switches it off to see
 // everything coming out (a strip of day columns that slides sideways, each day scrolling on its own), goes to next week, opens a title no server has and finds Request to add,
-// comes back with Back to the same week, and the toggle stays off after a reload.
+// comes back with Back to the same week, switches to Music and opens an album, and the toggle stays off after a reload.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/calendar.mjs
 // The server has a `rita` user who sees the TV shows library. TVmaze (and TMDB, when the web build
-// has a key) are live, so the titles listed change from week to week.
+// has a key) and ListenBrainz are live, so the titles listed change from week to week.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
@@ -158,6 +158,31 @@ async function run(name) {
     await page.getByRole('heading', { name: 'Calendar', level: 1 }).waitFor()
     const back = new URL(page.url()).searchParams
     if (back.get('week') !== week || back.get('mine') !== '0') throw new Error(`Back landed on ${page.url()}`)
+
+    step('Music: albums and EPs coming out, square covers, opening their album page')
+    await page.getByRole('navigation', { name: 'Kind' }).getByRole('link', { name: 'Music' }).click()
+    await page.waitForURL(/kind=music/)
+    await main.locator('[aria-busy="true"]').waitFor({ state: 'detached', timeout: 60000 })
+    const album = main.locator('li a[href*="/title/mb-"]').first()
+    await album.waitFor({ timeout: 60000 })
+    // The week of every kind fades out first.
+    await page
+      .waitForFunction(() => [...document.querySelectorAll('main li a')].every((a) => a.getAttribute('href').includes('/title/mb-')), null, { timeout: 10000 })
+      .catch(() => {
+        throw new Error('Music lists something other than albums')
+      })
+    const square = await album.locator('span').first().evaluate((s) => Math.abs(s.offsetWidth - s.offsetHeight) <= 1)
+    if (!square) throw new Error('an album cover is not square')
+    if ((await main.getByRole('combobox', { name: 'Network' }).count()) > 0) throw new Error('Music offers networks')
+    await page.waitForTimeout(800)
+    await page.screenshot({ path: `${out}/calendar-${name}-music.png` })
+    const albumName = (await album.locator('span.font-medium').textContent()).trim()
+    await album.focus()
+    await page.keyboard.press('Enter')
+    await page.waitForURL(/\/title\/mb-/)
+    await page.getByRole('heading', { name: albumName, level: 1 }).waitFor({ timeout: 60000 })
+    await page.goBack()
+    await page.getByRole('heading', { name: 'Calendar', level: 1 }).waitFor()
 
     step('the choice is remembered on this device')
     await page.goto(`${base}/calendar`)

@@ -132,6 +132,7 @@ async fn fixture() -> Fixture {
         tvdb_api: offline.clone(),
         omdb_api: offline,
         opensubtitles_api: base,
+        listenbrainz_api: "http://127.0.0.1:9".into(),
     };
     let data = tempfile::tempdir().unwrap();
     let state = AppState::open_with(data.path(), urls).await.unwrap();

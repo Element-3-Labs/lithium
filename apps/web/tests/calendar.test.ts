@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { filterReleases, parseMovieReleases, parseScheduleDay, PER_DAY, type Release } from '../src/lib/calendar'
+import { filterReleases, parseMovieReleases, parseMusicReleases, parseScheduleDay, PER_DAY, type Release, releaseIsMine } from '../src/lib/calendar'
 
 const show = (id: number, weight = 0, genres: string[] = []) => ({ id, name: `S${id}`, weight, genres, network: { name: 'HBO' } })
 
@@ -70,5 +70,37 @@ describe('filterReleases', () => {
     const many = Array.from({ length: PER_DAY + 5 }, (_, n) => release(`t${n}`, '2026-12-01', 'show', n))
     expect(filterReleases(many, none)).toHaveLength(PER_DAY)
     expect(filterReleases(many, { ...none, mine: true, here: () => true })).toHaveLength(PER_DAY + 5)
+  })
+})
+
+describe('parseMusicReleases', () => {
+  const fresh = (id: string, date: string, type: string | null, extra = {}) => ({ release_group_mbid: id, release_name: `A${id}`, artist_credit_name: 'Sia', release_date: date, release_group_primary_type: type, artist_mbids: ['sia'], ...extra })
+  it('keeps albums and EPs of the range once, with their artist, cover and artists', () => {
+    const found = parseMusicReleases(
+      [
+        fresh('1', '2026-12-03', 'Album', { caa_release_mbid: 'rel-1', listen_count: 7 }),
+        fresh('1', '2026-12-03', 'Album'),
+        fresh('2', '2026-12-04', 'EP'),
+        fresh('3', '2026-12-04', 'Single'),
+        fresh('4', '2026-12-20', 'Album'),
+      ],
+      '2026-12-01',
+      '2026-12-07',
+    )
+    expect(found.map((r) => [r.title.ref, r.title.kind, r.title.subtitle, r.date, r.popularity, r.artists])).toEqual([
+      ['mb-1', 'album', 'Sia', '2026-12-03', 7, ['sia']],
+      ['mb-2', 'album', 'Sia', '2026-12-04', 0, ['sia']],
+    ])
+    expect(found[0]!.title.poster).toBe('https://coverartarchive.org/release/rel-1/front-250')
+    expect(found[1]!.title.poster).toBe('https://coverartarchive.org/release-group/2/front-250')
+  })
+})
+
+describe('releaseIsMine', () => {
+  const album = parseMusicReleases([{ release_group_mbid: '9', release_name: 'New', release_date: '2026-12-03', release_group_primary_type: 'Album', artist_mbids: ['a', 'b'] }], '2026-12-01', '2026-12-07')[0]!
+  it('keeps an album by an artist in the libraries, or a title that is here', () => {
+    expect(releaseIsMine(album, () => false, new Set(['b']))).toBe(true)
+    expect(releaseIsMine(album, () => false, new Set(['c']))).toBe(false)
+    expect(releaseIsMine(album, () => true, new Set())).toBe(true)
   })
 })

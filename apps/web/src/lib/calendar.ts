@@ -1,12 +1,75 @@
-import { addDays, episodeCode } from '@lithium/core'
-import type { Found } from './discover/cache'
+import type { Schemas } from '@lithium/api-client'
+import { addDays, episodeCode, isoDay, unwrap } from '@lithium/core'
+import { cached, type Found } from './discover/cache'
+import { type FreshRelease, freshReleasesAround } from './discover/listenbrainz'
 import { genres as tmdbGenres, image, tmdb, tmdbKey } from './discover/tmdb'
 import { parseSchedule, type ScheduleEpisode, scheduleEpisodes } from './discover/tvmaze'
+import { api } from './servers'
 
-export type CalendarKind = 'movie' | 'show' | 'both'
+export type CalendarKind = 'movie' | 'show' | 'music' | 'both'
 
-/** A title coming out on a day. Its tile subtitle says what: "S02E01 · Pilot", "In cinemas". */
-export type Release = { date: string; title: Found; genres: string[]; network: string | null; popularity: number }
+/**
+ * A title coming out on a day. Its tile subtitle says what: "S02E01 · Pilot", "In cinemas", an
+ * album's artist. Albums also carry their artists' MusicBrainz ids, which "my libraries" goes by.
+ */
+export type Release = { date: string; title: Found; genres: string[]; network: string | null; popularity: number; artists?: string[] }
+
+const COVERS = 'https://coverartarchive.org'
+
+/** Albums and EPs of ListenBrainz's fresh releases from `from` to `to` (included), each once. */
+export function parseMusicReleases(releases: FreshRelease[], from: string, to: string): Release[] {
+  const out: Release[] = []
+  for (const r of releases) {
+    const id = r.release_group_mbid
+    const title = r.release_name ?? r.release_group_name
+    const date = r.release_date
+    if (!id || !title || !date || date < from || date > to || out.some((o) => o.title.providerId === id)) continue
+    if (r.release_group_primary_type !== 'Album' && r.release_group_primary_type !== 'EP') continue
+    out.push({
+      date,
+      title: { kind: 'album', ref: `mb-${id}`, providerId: id, title, subtitle: r.artist_credit_name ?? r.artist_name ?? null, poster: r.caa_release_mbid ? `${COVERS}/release/${r.caa_release_mbid}/front-250` : `${COVERS}/release-group/${id}/front-250`, rating: null },
+      genres: [],
+      network: null,
+      popularity: r.listen_count ?? 0,
+      artists: r.artist_mbids ?? [],
+    })
+  }
+  return out
+}
+
+const dayNumber = (day: string) => Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) / 86_400_000
+
+/** Albums and EPs out from `from` to `to`: fresh releases take a window around today, as wide as the week reaches. */
+async function weekMusic(from: string, to: string): Promise<Release[]> {
+  const today = dayNumber(isoDay(new Date()))
+  const [before, after] = [today - dayNumber(from), dayNumber(to) - today]
+  const found = await freshReleasesAround(Math.max(before, after, 0) + 1, before > 0, after >= 0).catch(() => [])
+  return parseMusicReleases(found, from, to)
+}
+
+/**
+ * The MusicBrainz ids of the artists in the person's music libraries, on every server: what
+ * "only my libraries" keeps albums by. Read once a session per set of servers.
+ * shortcut: pages through each music library (500 at a time); a huge one costs a few requests once.
+ */
+export function libraryArtists(libraries: { server: string; id: number; kind: string }[]): Promise<Set<string>> {
+  const music = libraries.filter((l) => l.kind === 'music')
+  return cached(`artists ${music.map((l) => `${l.server}:${l.id}`).join(' ')}`, async () => {
+    const ids = new Set<string>()
+    for (const library of music) {
+      for (let offset = 0; ; offset += 500) {
+        const page = await unwrap(api(library.server).GET('/api/v1/libraries/{id}/items', { params: { path: { id: library.id }, query: { limit: 500, offset } } })).catch(() => null)
+        const items: Schemas['Item'][] = page?.items ?? []
+        for (const item of items) if (item.kind === 'artist' && item.external_ids.musicbrainz) ids.add(item.external_ids.musicbrainz)
+        if (items.length < 500) break
+      }
+    }
+    return ids
+  })
+}
+
+/** Whether a release is "mine": its title is here, or (an album) one of its artists is. */
+export const releaseIsMine = (r: Release, here: (title: Found) => boolean, artists: Set<string>) => here(r.title) || !!r.artists?.some((a) => artists.has(a))
 
 /** Titles a day lists when everything is shown. */
 export const PER_DAY = 40
@@ -76,14 +139,15 @@ async function weekMovies(from: string, to: string, region: string): Promise<Rel
  */
 export async function weekReleases(start: string, kind: CalendarKind, region: string): Promise<{ releases: Release[]; needsKey: boolean }> {
   const end = addDays(start, 6)
-  const needsKey = kind !== 'show' && !tmdbKey()
+  const needsKey = (kind === 'movie' || kind === 'both') && !tmdbKey()
   // shortcut: TVmaze's schedule for the person's region only; a show airing only elsewhere is
   // missed. `/schedule/full` covers every country but weighs several MB.
-  const [shows, movies] = await Promise.all([
-    kind === 'movie' ? [] : Promise.all(Array.from({ length: 7 }, (_, n) => addDays(start, n)).map(async (day) => parseScheduleDay(day, await scheduleEpisodes(day, region).catch(() => [])))),
-    needsKey || kind === 'show' ? [] : weekMovies(start, end, region),
+  const [shows, movies, music] = await Promise.all([
+    kind === 'show' || kind === 'both' ? Promise.all(Array.from({ length: 7 }, (_, n) => addDays(start, n)).map(async (day) => parseScheduleDay(day, await scheduleEpisodes(day, region).catch(() => [])))) : [],
+    needsKey || (kind !== 'movie' && kind !== 'both') ? [] : weekMovies(start, end, region),
+    kind === 'music' || kind === 'both' ? weekMusic(start, end) : [],
   ])
-  return { releases: [...movies, ...shows.flat()], needsKey }
+  return { releases: [...movies, ...shows.flat(), ...music], needsKey }
 }
 
 export type CalendarFilter = { here: (r: Release) => boolean; mine: boolean; genre: string; network: string }
@@ -97,9 +161,9 @@ export function filterReleases(releases: Release[], { here, mine, genre, network
   const days = [...new Set(kept.map((r) => r.date))].sort()
   return days.flatMap((day) => {
     const ranked = (kind: string) => kept.filter((r) => r.date === day && r.title.kind === kind).sort((a, b) => b.popularity - a.popularity)
-    // Movies and shows take turns: their popularity scores (TMDB, TVmaze) don't compare.
-    const [movies, shows] = [ranked('movie'), ranked('show')]
-    const list = Array.from({ length: Math.max(movies.length, shows.length) }, (_, i) => [movies[i], shows[i]]).flat().filter((r): r is Release => !!r)
+    // Movies, shows and albums take turns: their popularity scores (TMDB, TVmaze, ListenBrainz) don't compare.
+    const kinds = [ranked('movie'), ranked('show'), ranked('album')]
+    const list = Array.from({ length: Math.max(...kinds.map((k) => k.length)) }, (_, i) => kinds.map((k) => k[i])).flat().filter((r): r is Release => !!r)
     return mine ? list : list.slice(0, PER_DAY)
   })
 }

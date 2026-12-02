@@ -8,10 +8,11 @@ import { useMaxAge } from '@/components/DiscoverGrid'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { type CalendarKind, filterReleases, type Release, weekReleases } from '@/lib/calendar'
+import { type CalendarKind, filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
+import { useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { queue } from '@/lib/queue'
 import { cn } from '@/lib/utils'
@@ -20,6 +21,7 @@ const KINDS: { value: CalendarKind; label: string }[] = [
   { value: 'both', label: 'All' },
   { value: 'show', label: 'Shows' },
   { value: 'movie', label: 'Movies' },
+  { value: 'music', label: 'Music' },
 ]
 const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground'
 const pillOn = 'bg-surface-raised font-medium text-foreground'
@@ -71,6 +73,21 @@ export default function Page() {
   const loaded = fetched?.key === `${start} ${kind}` ? fetched : undefined
   const titles = loaded?.releases.map((r) => r.title) ?? []
   const { status, checked } = useTileStatus(titles)
+  /** Albums are "mine" by artist: a new album is never in a library yet. */
+  const { libraries } = useLibraries()
+  const [artists, setArtists] = useState<{ key: string; ids: Set<string> }>()
+  const artistsKey = libraries.map((l) => `${l.server}:${l.id}:${l.kind}`).join(' ')
+  const needArtists = mine && kind !== 'movie' && kind !== 'show'
+  useEffect(() => {
+    if (!needArtists) return
+    let live = true
+    void libraryArtists(libraries).then((ids) => live && setArtists({ key: artistsKey, ids }))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the libraries
+  }, [needArtists, artistsKey])
+  const myArtists = artists?.key === artistsKey ? artists.ids : undefined
 
   useEffect(() => {
     let live = true
@@ -101,9 +118,9 @@ export default function Page() {
   const releases = loaded?.releases ?? []
   const genres = [...new Set(releases.flatMap((r) => r.genres))].sort()
   const networks = [...new Set(releases.flatMap((r) => r.network ?? []))].sort()
-  const shown = filterReleases(releases, { here: (r) => status(r.title).here, mine, genre, network })
+  const shown = filterReleases(releases, { here: (r) => releaseIsMine(r, (t) => status(t).here, myArtists ?? new Set()), mine, genre, network })
   const days = Array.from({ length: 7 }, (_, n) => addDays(start, n))
-  const waiting = !loaded || (mine && !checked)
+  const waiting = !loaded || (mine && (!checked || (needArtists && !myArtists)))
   /** The days, side by side: they slide left and right, starting on today. */
   const strip = useRef<HTMLDivElement>(null)
   /** Where focus goes once a week reached with the arrow keys has loaded: its first or last day. */
@@ -186,7 +203,7 @@ export default function Page() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Calendar</h1>
-          <p className="mt-2 text-muted-foreground">{mine ? 'New episodes and movies from your libraries.' : 'Everything coming out, most popular first.'}</p>
+          <p className="mt-2 text-muted-foreground">{mine ? 'New episodes, movies and albums from your libraries.' : 'Everything coming out, most popular first.'}</p>
         </div>
         <nav aria-label="Week" className="flex items-center gap-1">
           <Button asChild variant="ghost" size="icon" aria-label="Previous week">
@@ -221,7 +238,7 @@ export default function Page() {
         {genres.length > 0 && (
           <Choice value={genre} onChange={(g) => setParams(to({ genre: g }).search)} aria-label="Genre" options={[{ value: '', label: 'All genres' }, ...genres.map((g) => ({ value: g, label: g }))]} />
         )}
-        {kind !== 'movie' && networks.length > 0 && (
+        {kind !== 'movie' && kind !== 'music' && networks.length > 0 && (
           <Choice value={network} onChange={(n) => setParams(to({ network: n }).search)} aria-label="Network" options={[{ value: '', label: 'All networks' }, ...networks.map((n) => ({ value: n, label: n }))]} />
         )}
         {maxAge === null && (

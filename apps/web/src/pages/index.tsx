@@ -13,7 +13,7 @@ import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
-import { filterReleases, type Release, weekReleases } from '@/lib/calendar'
+import { filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
@@ -66,6 +66,8 @@ export default function Page() {
   /** The next 7 days of the Calendar, before keeping what's here. */
   const [coming, setComing] = useState<Release[]>([])
   const comingStatus = useTileStatus(coming.map((r) => r.title))
+  /** The artists in the music libraries: albums coming out are "here" by artist. */
+  const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
@@ -90,6 +92,16 @@ export default function Page() {
       live = false
     }
   }, [sections.coming])
+  const libraryKey = libraries.map((l) => `${l.server}:${l.id}:${l.kind}`).join(' ')
+  useEffect(() => {
+    if (!sections.coming) return
+    let live = true
+    void libraryArtists(libraries).then((ids) => live && setComingArtists(ids))
+    return () => {
+      live = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the key stands for the libraries
+  }, [sections.coming, libraryKey])
 
   useEffect(() => {
     if (!enabled) return setHomes([])
@@ -185,7 +197,7 @@ export default function Page() {
     setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
     for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
   }
-  const comingHere = filterReleases(coming, { here: (r) => comingStatus.status(r.title).here, mine: true, genre: '', network: '' })
+  const comingHere = filterReleases(coming, { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
