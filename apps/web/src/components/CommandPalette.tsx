@@ -116,7 +116,7 @@ export default function CommandPalette() {
 }
 
 const kindName: Record<string, string> = { movie: 'Movie', show: 'Show', artist: 'Artist', album: 'Album', video: 'Video', track: 'Track', episode: 'Episode', season: 'Season' }
-const verbLabel: Record<Verb, string> = { 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', download: 'Download', request: 'Request', open: 'Open' }
+const verbLabel: Record<Verb, string> = { 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', request: 'Request', open: 'Open' }
 
 /** The action of a title's menu a verb stands for; none when the title can't take it. */
 function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {

@@ -31,7 +31,7 @@ Commands that have a keyboard shortcut SHALL show it.
 On a title row, → (or Tab) SHALL list that title's actions, the same as its "⋯" menu:
 - play or resume, shuffle, play next, add to queue;
 - Favorites, Later, add to playlist;
-- mark watched, go to its parent, and download.
+- mark watched, and go to its parent.
 
 A header "‹ <title>" SHALL head them, and ← or Esc SHALL go back to the results. Enter SHALL run an action. Rows that have actions SHALL show it.
 
@@ -40,7 +40,7 @@ A header "‹ <title>" SHALL head them, and ← or Esc SHALL go back to the resu
 - **THEN** its tracks are added to the queue, without leaving the page
 
 ### Requirement: Verb commands
-When the text starts with `play next`, `play`, `shuffle`, `queue`, `resume`, `watch`, `download`, `request` or `open`, followed by a space and a title, the palette SHALL list as first rows that action applied to the matching titles ("Play Muse", "Shuffle Origin of Symmetry"), and Enter SHALL run it. Titles that can't take the action SHALL be left out: shuffle is for collections, request is for titles not in a library.
+When the text starts with `play next`, `play`, `shuffle`, `queue`, `resume`, `watch`, `request` or `open`, followed by a space and a title, the palette SHALL list as first rows that action applied to the matching titles ("Play Muse", "Shuffle Origin of Symmetry"), and Enter SHALL run it. Titles that can't take the action SHALL be left out: shuffle is for collections, request is for titles not in a library.
 
 #### Scenario: From anywhere
 - **WHEN** someone on Home types "play muse" and presses Enter

@@ -8,12 +8,12 @@ The command palette (`command-palette`) jumps to titles and pages, but it can't 
   - **On a title page:**
     - play, shuffle, resume, from the beginning, or the next episode;
     - play next, add to queue, Favorites, Later, add to playlist;
-    - mark watched, play on another screen, download;
+    - mark watched, play on another screen;
     - for admins: fix match, fill in or replace info, change rating, scan the library.
   - **While music plays:** next and previous track, repeat, shuffle, clear and show the queue, and go to what's playing.
   - **In the video player:** audio tracks, subtitles, quality, skip intro or credits, next episode, play on another screen, full screen, stream info. The palette now opens over the player.
 - **Actions on a result:** → or Tab on a result lists what can be done with it (the same actions as its "⋯" menu). ← goes back.
-- **Verbs:** typing "play …", "shuffle …", "queue …", "play next …", "resume …", "watch …", "download …", "request …" or "open …" turns the matching titles into ready commands ("Play Muse").
+- **Verbs:** typing "play …", "shuffle …", "queue …", "play next …", "resume …", "watch …", "request …" or "open …" turns the matching titles into ready commands ("Play Muse").
 - **More results:** albums, tracks, seasons and episodes (with their artist or show) and people, through a new server search.
 - **Extras:**
   - **Library views:** "Unwatched Movies", "Recently added Music", "Shows by rating".
@@ -33,6 +33,7 @@ None.
 - Custom commands or shortcuts.
 - TV and remote use.
 - Running several commands in a row (macros).
+- Download commands: they come with the downloads feature (`media-downloads`), which isn't merged yet.
 
 ## Impact
 - **Web:**

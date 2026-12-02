@@ -10,7 +10,7 @@ See proposal.md for why. What exists (`apps/web/src`):
   - `queueActions(load, { shuffle })` and `playlistActions(item, server)`;
   - `useItemActions(item, server, ref)`, a hook built on `useNav`, the `builtins` store and `useServers`;
   - all return `MenuAction { label, icon, onSelect, group }`.
-- **The title page** (`pages/title/[ref].tsx`): `resumeOrPlay`, `play(copies, fromStart)`, `playAll` and `shuffleAll`, `nextUp`, `setWatched`, `refreshMetadata`, `setMatchOpen`, `setRatingOpen`, `CastButton`, `DownloadButton` and `download()`.
+- **The title page** (`pages/title/[ref].tsx`): `resumeOrPlay`, `play(copies, fromStart)`, `playAll` and `shuffleAll`, `nextUp`, `setWatched`, `refreshMetadata`, `setMatchOpen`, `setRatingOpen`, `CastButton`.
 - **Music** (`lib/queue.ts`): `step`, `setRepeat`, `shuffleQueue`/`unshuffleQueue`, `clearUpcoming`, `queuePanel`, `playerToggle`, `current`.
 - **Video player** (`components/MediaPlayer.tsx`): `chooseAudio`, `chooseSubtitle`, `chooseQuality` (`qualities`), `skip`, `next`, `fullscreen`, `openPanel('info')`. Its key handling skips events outside its root.
 - **Elsewhere:** `lib/librarySort.ts` `viewParams`. `GET /discover/search` and `RequestDialog`. `setActive`. `GET /profiles` and `pages/profiles.tsx`.
@@ -22,10 +22,9 @@ See proposal.md for why. What exists (`apps/web/src`):
    - `usePaletteCommands(key, title, items)` sets `paletteCommands[key]` on every render (cheap: a shallow store set only when the labels change) and deletes it on unmount.
    - `PaletteItem` gains `run?: () => void | Promise<void>` and `shortcut?: string`, and the group type gains a free-form context group.
    - The palette shows the registered groups first, in registration order (title page, then music, then player).
-2. **The title page** builds its items from the functions it already has, with the title's name in the labels. Cast: `CastButton` listens to a `castPickerOpen` store (set by the command) and opens its dialog if it is mounted. Download uses `download()`.
+2. **The title page** builds its items from the functions it already has, with the title's name in the labels. Cast: `CastButton` listens to a `castPickerOpen` store (set by the command) and opens its dialog if it is mounted. Download waits for `media-downloads`.
 3. **Actions on results.**
-   - `itemActions(item, server, ref, { navigate, admin, canDownload })`: the body of `useItemActions` as a plain function. `useItemActions` becomes a thin wrapper.
-   - Download is added there, so tiles get it too.
+   - `itemActions(item, server, ref, { navigate, admin })`: the body of `useItemActions` as a plain function. `useItemActions` becomes a thin wrapper.
    - In the palette, a `subject` state (a result) replaces the list with its actions; → and Tab enter it, and ← and Esc leave it.
 4. **Verbs.**
    - `parseVerb(text)` returns `{ verb, rest } | null`, longest verb first, `rest` non-empty.
