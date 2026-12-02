@@ -22,7 +22,7 @@
 
 ## 3. Web
 - [x] 3.1 `DownloadButton` on title pages (size; "Download all · N files" for containers), a "Download" item in the track and episode row menus, hidden without `can_download` and in TV mode. Verify with a unit test for the label and size text, and `pnpm typecheck`.
-- [ ] 3.2 The "Allow people to download media" switch on the server settings page, and "Can download media" in `UserDialog` (local and friend accounts, the default shown, the server-off note). Verify with `pnpm typecheck` and e2e `apps/web/tests/e2e/downloads.mjs` (Chrome):
+- [x] 3.2 The "Allow people to download media" switch on the server settings page, and "Can download media" in `UserDialog` (local and friend accounts, the default shown, the server-off note). Verify with `pnpm typecheck` and e2e `apps/web/tests/e2e/downloads.mjs` (Chrome):
   - turning the switch on shows Download to a local user;
   - the movie downloads (Playwright `download` event, with name and size);
   - the album downloads as a ZIP;
