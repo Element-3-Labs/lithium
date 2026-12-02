@@ -8,7 +8,7 @@
   - switching Robin off turns his `can_download` false.
 
 ## 2. Download links and files (server)
-- [ ] 2.1 `src/zip.rs`: a streamed, store-only ZIP64 writer (local headers with data descriptors, CRC-32 while streaming, central directory, ZIP64 end records) and safe entry names. Verify with unit tests:
+- [x] 2.1 `src/zip.rs`: a streamed, store-only ZIP64 writer (local headers with data descriptors, CRC-32 while streaming, central directory, ZIP64 end records) and safe entry names. Verify with unit tests:
   - a small archive passes `unzip -t` (when installed) and an in-test parser (names, sizes, CRCs);
   - an entry over 4 GB from a fake reader gets ZIP64 sizes;
   - names lose `..`, separators and reserved characters, and duplicates are numbered.

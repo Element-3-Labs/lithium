@@ -20,6 +20,7 @@ pub mod remote;
 pub mod share;
 pub mod subtitles;
 mod ui;
+pub mod zip;
 
 use std::future::Future;
 use std::path::Path;
