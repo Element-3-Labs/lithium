@@ -25,7 +25,7 @@ The older names (`{title}`, `{show}`, `{season}`, `{episode}`, `{episodes}`, `{e
 
 ### Requirement: Optional renaming
 A new library SHALL have "Rename downloaded files" on; an existing library keeps its own choice, and the option can be turned off. With it on, the movie, episode and track templates name imported files. Files already in the library SHALL never be renamed. The default templates SHALL be:
-- **movies:** `{movie.title} ({movie.year}) - {release.quality}`, in the movie's folder;
+- **movies:** `{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}`;
 - **episodes:** `{show.title}/{season.number}/E{episode.number} {episode.title}`;
 - **tracks:** `{artist.name}/{album.title} ({album.year})/{track.number} {track.title}`.
 

@@ -29,8 +29,9 @@ pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
 pub const SETTING_STREAM_CACHE_DAYS: &str = "stream_cache_days";
 pub const SETTING_STREAM_CACHE_GB: &str = "stream_cache_gb";
 pub const SETTING_TRACK_TEMPLATE: &str = "import_track_template";
-/// No folder: a movie goes in its existing folder, else "Title (Year)/" (see `naming::library_parts`).
-pub const DEFAULT_MOVIE_TEMPLATE: &str = "{movie.title} ({movie.year}) - {release.quality}";
+/// The movie's folder is part of the template: "Title (Year)/Title (Year) - Quality".
+pub const DEFAULT_MOVIE_TEMPLATE: &str =
+    "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}";
 pub const DEFAULT_EPISODE_TEMPLATE: &str =
     "{show.title}/{season.number}/E{episode.number} {episode.title}";
 pub const DEFAULT_TRACK_TEMPLATE: &str =
