@@ -6,8 +6,15 @@ import { isTv } from './tv'
 
 export type DownloadLink = Schemas['DownloadLink']
 
-/** Whether the person signed in to `server` may download from it here (never on a TV); an item's own `can_download` also counts its library. */
-export const canDownload = (server: string) => !!entry(server)?.user?.can_download && !isTv()
+/** TVs, consoles and streaming sticks, from their browser's user agent: nowhere to keep a file. */
+const TV_BROWSER = /SmartTV|SMART-TV|Tizen|Web0S|webOS|NetCast|HbbTV|BRAVIA|AppleTV|\bAFT[A-Z]|CrKey|Android TV|GoogleTV|Xbox|PlayStation|Nintendo|Roku/i
+export const tvBrowser = (userAgent: string) => TV_BROWSER.test(userAgent)
+
+/**
+ * Whether the person signed in to `server` may download from it here: never on a TV (TV mode, or
+ * a TV's or console's own browser). An item's own `can_download` also counts its library and files.
+ */
+export const canDownload = (server: string) => !!entry(server)?.user?.can_download && !isTv() && !tvBrowser(navigator.userAgent)
 
 /** The button's words: the size, and how many files a collection holds. */
 export function downloadLabel(link: Pick<DownloadLink, 'size' | 'files'> | null): string {
