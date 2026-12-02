@@ -3112,6 +3112,11 @@ export interface components {
             /** @description Plays HLS with fMP4 segments (natively or via MSE). */
             hls?: boolean;
             /**
+             * @description FLAC inside HLS plays silent here (Apple's player), though FLAC files play: conversions
+             *     then use AAC, while FLAC files still play as they are.
+             */
+            hls_flac_silent?: boolean;
+            /**
              * Format: int64
              * @description Most audio channels it outputs, e.g. 2, 6, 8.
              */

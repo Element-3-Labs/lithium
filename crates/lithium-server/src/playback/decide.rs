@@ -27,6 +27,10 @@ pub struct Capabilities {
     pub max_height: Option<i64>,
     /// Most audio channels it outputs, e.g. 2, 6, 8.
     pub max_audio_channels: Option<i64>,
+    /// FLAC inside HLS plays silent here (Apple's player), though FLAC files play: conversions
+    /// then use AAC, while FLAC files still play as they are.
+    #[serde(default)]
+    pub hls_flac_silent: bool,
 }
 
 #[derive(Debug, Clone, Default, Deserialize, ToSchema)]
@@ -264,6 +268,25 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
             reasons: vec!["Plays as is: nothing is converted.".into()],
         });
     }
+    // Converting from here: FLAC only where the device plays it inside HLS.
+    let without_flac;
+    let caps = if !caps.hls_flac_silent {
+        caps
+    } else {
+        without_flac = Capabilities {
+            audio_codecs: caps
+                .audio_codecs
+                .iter()
+                .filter(|c| !c.eq_ignore_ascii_case("flac"))
+                .cloned()
+                .collect(),
+            ..caps.clone()
+        };
+        &without_flac
+    };
+    let audio_fits = audio.is_none_or(|a| {
+        has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
+    });
     if !caps.hls && !request.progressive {
         return Err(
             "This device can only play files as they are, and this one needs converting.".into(),
@@ -478,6 +501,46 @@ mod tests {
     }
 
     /// Chrome on a Mac: HEVC and HDR, no Dolby, HLS through MSE, stereo output.
+    #[test]
+    fn apples_player_gets_flac_files_as_they_are_and_conversions_in_aac() {
+        let apple = Capabilities {
+            containers: vec!["mp4".into(), "flac".into(), "mp3".into()],
+            video_codecs: vec!["h264".into()],
+            audio_codecs: vec!["aac".into(), "flac".into(), "mp3".into()],
+            hls: true,
+            max_audio_channels: Some(2),
+            hls_flac_silent: true,
+            ..Capabilities::default()
+        };
+        let request = PlaybackRequest {
+            capabilities: apple,
+            ..PlaybackRequest::default()
+        };
+        // A FLAC song: the original file, nothing converted.
+        let song = decide(
+            &info("flac", None, vec![audio(0, "flac", 2, true)]),
+            &request,
+        )
+        .unwrap();
+        assert_eq!(song.method, Method::Direct);
+        // A video repackaged into HLS: its FLAC sound becomes AAC (FLAC would play silent there).
+        let film = decide(
+            &info(
+                "matroska",
+                Some(video("h264", 1080, false)),
+                vec![audio(1, "flac", 2, true)],
+            ),
+            &request,
+        )
+        .unwrap();
+        assert_eq!(film.method, Method::Remux);
+        assert!(
+            matches!(film.audio, Some((1, AudioPlan::Aac { .. }))),
+            "{:?}",
+            film.audio
+        );
+    }
+
     fn chrome() -> Capabilities {
         Capabilities {
             containers: vec!["mp4".into(), "webm".into(), "mp3".into(), "flac".into()],
@@ -487,6 +550,7 @@ mod tests {
             hdr: true,
             max_height: Some(2160),
             max_audio_channels: Some(6),
+            hls_flac_silent: false,
         }
     }
 
@@ -506,6 +570,7 @@ mod tests {
             hdr: false,
             max_height: Some(1080),
             max_audio_channels: Some(6),
+            hls_flac_silent: false,
         }
     }
 
@@ -519,6 +584,7 @@ mod tests {
             hdr: false,
             max_height: Some(1080),
             max_audio_channels: Some(6),
+            hls_flac_silent: false,
         };
         let mut file = info(
             "mkv",

@@ -20,7 +20,8 @@ export function browserCapabilities(): Capabilities {
       mse: 'MediaSource' in window,
     },
   )
-  // Apple's HLS player (Safari, the desktop app) reports FLAC but plays it silently: ask for AAC.
-  if (navigator.vendor.includes('Apple')) found.audio_codecs = found.audio_codecs.filter((codec) => codec !== 'flac')
+  // Apple's player (Safari, the desktop app) plays FLAC files, but FLAC inside HLS plays silent:
+  // FLAC songs come as their original files, conversions in AAC.
+  if (navigator.vendor.includes('Apple')) found.hls_flac_silent = true
   return found
 }

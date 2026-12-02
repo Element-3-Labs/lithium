@@ -44,6 +44,7 @@ pub fn capabilities(renderer: &Renderer) -> Capabilities {
             1080
         }),
         max_audio_channels: Some(6),
+        hls_flac_silent: false,
     }
 }
 

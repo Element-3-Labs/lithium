@@ -190,6 +190,8 @@ export default function MediaPlayer(props: Props) {
   const lastReport = useRef(0)
   const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const capabilities = useRef<Capabilities | null>(null)
+  /** The original file failed to decode once: conversions from then on. */
+  const convertInstead = useRef(false)
   /** Last session told to stop, so closing and unmounting stop it only once. */
   const stopped = useRef<string | null>(null)
   /** Bumped by every open and by unmounting: an open that finishes after a newer one stops its session. */
@@ -320,6 +322,15 @@ export default function MediaPlayer(props: Props) {
   function onMediaError() {
     const element = media.current
     if (!element?.error || !sessionRef.current) return
+    // The original file didn't decode here (a format this browser says it plays, but can't):
+    // once, ask for it converted instead, from where it stopped.
+    const { method, session_id } = sessionRef.current
+    if (method === 'direct' && session_id !== LOCAL_SESSION && !convertInstead.current && capabilities.current) {
+      convertInstead.current = true
+      capabilities.current = { ...capabilities.current, containers: [] }
+      void open(positionRef.current)
+      return
+    }
     setLoading(false)
     setError(sessionRef.current.method === 'direct' ? 'This browser couldn’t read the file.' : 'The converted stream couldn’t be read by this browser.')
   }

@@ -7,6 +7,8 @@ export type Capabilities = {
   hdr: boolean
   max_height: number
   max_audio_channels: number
+  /** FLAC inside HLS plays silent (Apple's player), though FLAC files play: conversions use AAC. */
+  hls_flac_silent?: boolean
 }
 
 /** Probes for a codec: `canPlayType` for files, MediaSource for HLS (what hls.js uses). */
