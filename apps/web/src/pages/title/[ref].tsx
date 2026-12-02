@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Cast, Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, Heart, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -14,9 +14,11 @@ import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
+import DownloadButton from '@/components/DownloadButton'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
 import { useLibraries } from '@/lib/libraries'
+import { canDownload, download } from '@/lib/mediaDownloads'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
@@ -128,6 +130,9 @@ async function seriesOf(from: string, episode: ItemDetail): Promise<Series | nul
   return { show: show.title, season: season.index_number ?? null, episodes, next, nextSeason }
 }
 
+/** What can be downloaded: titles (their file) and collections (a ZIP). */
+const downloadable = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
+
 export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
@@ -211,12 +216,15 @@ export default function Page() {
   const loadPlayable = (shuffle: boolean) => playableOf(server, { item: id }, shuffle)
   // The header's Play and Shuffle: same loading as the menu, so an empty result or an error says so.
   const [playAll, shuffleAll] = queueActions(loadPlayable, { shuffle: true })
+  /** Saves a title's file (or a collection's ZIP) through the browser. */
+  const startDownload = (on: string, itemId: number) => download(on, itemId).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`))
   const trackActions = (entry: Entry, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
     ...playlistActions(entry.item, entry.server),
+    ...(canDownload(entry.server) ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
   ]
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
@@ -471,6 +479,7 @@ export default function Page() {
                 <Play className="fill-current" /> {nextUpLabel}
               </Button>
             ) : null}
+            {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} />}
             {playable && item.kind !== 'track' && (
               <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
@@ -566,6 +575,11 @@ export default function Page() {
                       trailing: (
                         <>
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
+                          {canDownload(on) && (
+                            <Button variant="ghost" size="icon" aria-label={`Download ${child.title}`} onClick={() => void startDownload(on, copy.id)}>
+                              <Download />
+                            </Button>
+                          )}
                           <Button variant="ghost" size="icon" aria-label={`Play ${child.title}`} onClick={() => resumeOrPlay(child.sources)}>
                             <Play className="fill-current" />
                           </Button>

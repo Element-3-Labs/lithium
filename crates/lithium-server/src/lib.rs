@@ -20,6 +20,7 @@ pub mod remote;
 pub mod share;
 pub mod subtitles;
 mod ui;
+pub mod zip;
 
 use std::future::Future;
 use std::path::Path;
@@ -73,6 +74,8 @@ pub struct AppState {
     pub receivers: Arc<api::cast::Receivers>,
     /// DLNA renderers on the network (found when discovery is on).
     pub dlna: Arc<dlna::Dlna>,
+    /// Media download links given recently (see `api::media_downloads`).
+    pub media_downloads: Arc<api::media_downloads::Links>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -134,6 +137,7 @@ impl AppState {
             shares,
             receivers: Arc::default(),
             dlna: Arc::default(),
+            media_downloads: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }

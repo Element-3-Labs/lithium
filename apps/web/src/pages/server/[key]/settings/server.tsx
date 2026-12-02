@@ -75,6 +75,8 @@ export default function Page() {
     setError('')
     try {
       apply(await unwrap(api().PUT('/api/v1/settings/server', { body })))
+      // The admin's own Download buttons follow the switch at once.
+      if (body.downloads !== undefined) session.user.set(await unwrap(api().GET('/api/v1/me')))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -167,6 +169,28 @@ export default function Page() {
             {settings.public_name_checked_at && <span className="text-sm text-muted-foreground">Checked {timeAgo(settings.public_name_checked_at)}</span>}
           </div>
         </div>
+      )}
+
+      {settings && (
+        <section aria-labelledby="downloads-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <h3 id="downloads-heading" className="font-semibold">
+            Downloads
+          </h3>
+          <label className="flex cursor-pointer items-start gap-3">
+            <Switch
+              checked={settings.downloads}
+              className="mt-0.5"
+              disabled={busy}
+              onCheckedChange={(on) => void save({ downloads: on }, on ? 'People can download media.' : 'Downloads are off.')}
+            />
+            <span>
+              <span className="font-medium">Allow people to download media</span>
+              <span className="block text-sm text-muted-foreground">
+                People at home can save movies, episodes and music to their devices; friends only once you allow them. Turn it off for someone in Users.
+              </span>
+            </span>
+          </label>
+        </section>
       )}
 
       {remote && (

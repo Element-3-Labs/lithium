@@ -272,6 +272,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/download/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opens a download link: the original file (with byte ranges), or a streamed ZIP. */
+        get: operations["download"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads": {
         parameters: {
             query?: never;
@@ -812,6 +829,26 @@ export interface paths {
         get: operations["list_item_children"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gives a link to download item `id` (one file, or a ZIP of a show, season, artist or album:
+         *     the titles the caller can see).
+         */
+        post: operations["link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3071,6 +3108,23 @@ export interface components {
             wanted_id?: number | null;
             wanted_title?: string | null;
         };
+        /** @description A download, ready to open. */
+        DownloadLink: {
+            /**
+             * Format: int64
+             * @description How many files.
+             */
+            files: number;
+            /** @description The file's name, or the collection's with `.zip`. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Total bytes.
+             */
+            size: number;
+            /** @description Opens the download, without other sign-in, for 10 minutes. */
+            url: string;
+        };
         DownloadPlayback: components["schemas"]["PlaybackRequest"] & {
             /** @description Index from `GET /downloads/{id}/files`; the largest video when absent. */
             file?: number | null;
@@ -4268,6 +4322,8 @@ export interface components {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
             dns_record_value: string;
+            /** @description Whether people may download media from this server (each person can still be switched off). */
+            downloads: boolean;
             /** @description Display name shown to apps and in invites. */
             name: string;
             /** @description The server's public key (z-base-32). */
@@ -4753,6 +4809,8 @@ export interface components {
             relay?: string | null;
         };
         UpdateServerSettings: {
+            /** @description Allow people to download media. */
+            downloads?: boolean | null;
             name?: string | null;
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
@@ -4767,6 +4825,8 @@ export interface components {
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
             display_name?: string | null;
+            /** @description Whether they may download media (when the server allows downloads). */
+            downloads?: boolean | null;
             /**
              * Format: int64
              * @description Kids profile: highest minimum age shown (0 to 21), or null for no limit.
@@ -4807,9 +4867,13 @@ export interface components {
              *     it serves the email's Gravatar (404 when there is none). Null with neither.
              */
             avatar_url?: string | null;
+            /** @description Whether they can download now: their permission, and the server allows downloads. */
+            can_download: boolean;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
+            /** @description Whether this person may download media (by default: local accounts yes, friends no). */
+            downloads: boolean;
             /** @description Optional contact email (not used to send mail yet). */
             email?: string | null;
             /** @description Whether a PIN is set for switching to this profile on shared devices. */
@@ -5497,6 +5561,43 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the download link (authorizes the request) */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, or a ZIP of the files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of a file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown or expired link */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -6870,6 +6971,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadLink"];
+                };
+            };
+            /** @description Downloads are off for this person or server */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             404: {

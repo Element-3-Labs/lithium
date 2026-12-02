@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { libraries as libraryStore, refreshLibraries, useLibraries } from '@/lib/libraries'
 import { useServerKey } from '@/lib/serverPaths'
@@ -39,6 +40,8 @@ function initial(u: User | undefined) {
     library_ids: u ? [] : libraryStore.list.get().map((l) => l.id),
     max_age: (u?.max_age ?? null) as number | null,
     requests: (u?.requests ?? 'allowed') as User['requests'],
+    // New accounts are local: allowed by default.
+    downloads: u?.downloads ?? true,
   }
 }
 
@@ -67,6 +70,15 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
       setAvatarUrl(user?.avatar_url ?? null)
     }
   }
+  // Whether the server allows downloads at all, for the note under the switch.
+  const [serverDownloads, setServerDownloads] = useState<boolean | null>(null)
+  useEffect(() => {
+    if (!open) return
+    void unwrap(api().GET('/api/v1/settings/server')).then(
+      (s) => setServerDownloads(s.downloads),
+      () => setServerDownloads(null),
+    )
+  }, [open])
   const userId = user?.id
   const userRole = user?.role
   useEffect(() => {
@@ -110,17 +122,18 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
               pin: form.pin || undefined,
               max_age: kids,
               requests: watches ? form.requests : undefined,
+              downloads: isOwner ? undefined : form.downloads,
             },
           }),
         )
       } else {
         const body = { display_name: form.display_name, username: form.username, password: form.password, role: form.role }
         id = (await unwrap(client.POST('/api/v1/users', { body }))).id
-        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed')) {
+        if (form.email || form.pin || kids != null || (watches && form.requests !== 'allowed') || !form.downloads) {
           await unwrap(
             client.PATCH('/api/v1/users/{id}', {
               params: { path: { id } },
-              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined },
+              body: { email: form.email || undefined, pin: form.pin || undefined, max_age: kids, requests: watches ? form.requests : undefined, downloads: form.downloads ? undefined : false },
             }),
           )
         }
@@ -270,6 +283,21 @@ export default function UserDialog({ user, open, onOpenChange, onSaved }: { user
                 }
               </p>
             </fieldset>
+          )}
+          {!isOwner && (
+            <div className="flex flex-col gap-2">
+              <label className="flex cursor-pointer items-start gap-3">
+                <Switch checked={form.downloads} onCheckedChange={(downloads) => set({ downloads })} className="mt-0.5" aria-describedby="user-downloads-note" />
+                <span className="text-sm font-medium">Can download media</span>
+              </label>
+              <p id="user-downloads-note" className="text-sm text-muted-foreground">
+                {serverDownloads === false
+                  ? 'Downloads are off on this server. Turn them on in Server settings.'
+                  : isRemote
+                    ? 'They can save titles from this server to their devices. Friends can’t unless you allow it.'
+                    : 'They can save movies, episodes and music to their devices.'}
+              </p>
+            </div>
           )}
           {!isRemote && (
             <div className="flex flex-col gap-2">
