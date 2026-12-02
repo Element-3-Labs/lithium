@@ -39,7 +39,7 @@ export default function Page() {
   useTitle('Search · Lithium')
   const [params, setParams] = useSearchParams()
   const signedIn = useServers()
-  const { featured, featuredServer, feature } = useFocusArtwork()
+  const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
   const [query, setQuery] = useState(params.get('q') ?? '')
   const [searched, setSearched] = useState(query.trim())
   const [sources, setSources] = useState<Source[] | null>(null)
@@ -99,7 +99,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-10">
-      <FocusBackdrop item={featured} server={featuredServer} />
+      <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <header className="flex flex-col gap-6">
         <h1 className="text-3xl font-semibold tracking-tight">Search</h1>
         <form
@@ -155,7 +155,7 @@ export default function Page() {
               <div className={grid}>
                 {sections.more.map((tile) =>
                   'title' in tile ? (
-                    <DiscoverTile key={tile.title.ref} title={tile.title} here={false} stream={tile.stream} />
+                    <DiscoverTile key={tile.title.ref} title={tile.title} here={false} stream={tile.stream} onFeature={featureTitle} />
                   ) : (
                     <PosterTile key={titleRef(tile.group[0]!.item, tile.group[0]!.server)} item={tile.group[0]!.item} server={tile.group[0]!.server} onFeature={feature} />
                   ),

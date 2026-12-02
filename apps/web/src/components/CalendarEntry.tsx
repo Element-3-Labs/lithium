@@ -14,7 +14,19 @@ import { cn } from '@/lib/utils'
 const thumb = (poster: string) => providerImage(poster, 92)!.replace('/original_untouched/', '/medium_portrait/')
 
 /** One line of the calendar: the title, what comes out, and whether it's here or asked for. Opens its page; right-click or long press to request it or add it to a streaming library. */
-export default function CalendarEntry({ title, here, request, stream }: { title: Found; here: boolean; request?: Schemas['RequestState']; stream?: 'stream' | 'checking' }) {
+export default function CalendarEntry({
+  title,
+  here,
+  request,
+  stream,
+  onFeature,
+}: {
+  title: Found
+  here: boolean
+  request?: Schemas['RequestState']
+  stream?: 'stream' | 'checking'
+  onFeature?: (title: Found | null) => void
+}) {
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
@@ -34,7 +46,14 @@ export default function CalendarEntry({ title, here, request, stream }: { title:
   const Fallback = title.kind === 'movie' ? Film : title.kind === 'album' ? Disc3 : Tv
   return (
     <ItemContextMenu actions={actions}>
-      <Link to={page} title={[title.title, title.subtitle].filter(Boolean).join(' — ')} className="flex items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-3px] transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10">
+      <Link
+        to={page}
+        onFocus={() => onFeature?.(title)}
+        onMouseEnter={() => onFeature?.(title)}
+        onBlur={() => onFeature?.(null)}
+        onMouseLeave={() => onFeature?.(null)}
+        title={[title.title, title.subtitle].filter(Boolean).join(' — ')}
+        className="flex items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-3px] transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10">
         <span className={cn('relative grid w-9 shrink-0 place-items-center overflow-hidden rounded bg-surface-raised text-muted-foreground', title.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')}>
           <Fallback className="size-3.5 opacity-60" aria-hidden="true" />
           {title.poster && (

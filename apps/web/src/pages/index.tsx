@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { isoDay, plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import DiscoverTile from '@/components/DiscoverTile'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
@@ -15,8 +15,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
-import { libraryCopy, useTileStatus } from '@/lib/discover/servers'
-import type { Found } from '@/lib/discover/cache'
+import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
@@ -54,14 +53,8 @@ export default function Page() {
   const { libraries, loaded } = useLibraries()
   const signedIn = useServers()
   const sections = homeSections.use()
-  const { featured, featuredServer, feature } = useFocusArtwork()
-  // Coming this week's tiles are provider titles: their library copy tints the page, once found.
-  const hovered = useRef<string | null>(null)
-  const featureTitle = (title: Found | null) => {
-    hovered.current = title?.ref ?? null
-    if (!title) return feature(null, '')
-    void libraryCopy(signedIn.map((s) => s.key), title).then((copy) => copy && hovered.current === title.ref && feature(copy.item, copy.server))
-  }
+  const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
+
   const [continueItems, setContinueItems] = useState<Source[]>([])
   const [homes, setHomes] = useState<ServerHome[]>([])
   /** What `homes` was loaded for: until it matches, rows show skeletons, not "nothing". */
@@ -239,7 +232,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-12">
-      <FocusBackdrop item={featured} server={featuredServer} />
+      <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <div className="-mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
         <p className="text-sm text-muted-foreground">
           {homeStats(libraries).map((stat, i) => {

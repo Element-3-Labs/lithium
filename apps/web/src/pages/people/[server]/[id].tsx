@@ -1,4 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import FocusBackdrop from '@/components/FocusBackdrop'
 import { type ApiError, initial, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router'
@@ -17,6 +19,7 @@ export default function Page() {
   const server = decodeURIComponent(params.server ?? '')
   const [person, setPerson] = useState<Schemas['Person'] | null>(null)
   const [notFound, setNotFound] = useState(false)
+  const { featured, featuredServer, feature } = useFocusArtwork()
   useTitle(`${person?.name ?? 'Person'} · Lithium`)
 
   const credits = person?.credits ?? []
@@ -51,6 +54,7 @@ export default function Page() {
 
   return (
     <article className="flex flex-col gap-12">
+      <FocusBackdrop item={featured} server={featuredServer} />
       <header className="flex flex-wrap items-center gap-8">
         <span className="relative grid size-40 flex-none place-items-center overflow-hidden rounded-full bg-surface-raised text-5xl font-semibold text-muted-foreground shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]">
           {initial(person.name)}
@@ -70,7 +74,7 @@ export default function Page() {
           <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
             {group.credits.map((credit) => (
               <div key={credit.item.id} className="flex flex-col gap-1">
-                <PosterTile item={credit.item} server={server} />
+                <PosterTile item={credit.item} server={server} onFeature={feature} />
                 <p className="truncate text-sm text-muted-foreground">{credit.roles.map(roleLabel).join(' · ')}</p>
               </div>
             ))}

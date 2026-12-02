@@ -14,12 +14,12 @@ export function useMaxAge() {
 }
 
 /** A grid of tiles, for search results and row pages. */
-export function TileGrid({ titles, status }: { titles: Found[]; status: ReturnType<typeof useTileStatus>['status'] }) {
+export function TileGrid({ titles, status, onFeature }: { titles: Found[]; status: ReturnType<typeof useTileStatus>['status']; onFeature?: (title: Found | null) => void }) {
   return (
     <ul className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-8">
       {titles.map((t) => (
         <li key={t.ref}>
-          <DiscoverTile title={t} {...status(t)} />
+          <DiscoverTile title={t} {...status(t)} onFeature={onFeature} />
         </li>
       ))}
     </ul>

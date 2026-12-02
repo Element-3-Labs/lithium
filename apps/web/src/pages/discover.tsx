@@ -1,4 +1,6 @@
 import { Search, X } from 'lucide-react'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import FocusBackdrop from '@/components/FocusBackdrop'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
@@ -34,6 +36,7 @@ const PLACEHOLDER: Record<Kind, string> = { movie: 'Search movies', show: 'Searc
 export default function Page() {
   useTitle('Discover · Lithium')
   const servers = useServers()
+  const { featured, featuredServer, featuredImage, featureTitle } = useFocusArtwork()
   const keys = servers.map((s) => s.key).join(' ')
   const [params, setParams] = useSearchParams()
   const kind = (KINDS.find((k) => k.value === params.get('kind'))?.value ?? 'movie') as Kind
@@ -138,6 +141,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-10">
+      <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <header className="flex flex-col gap-5">
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold tracking-tight">Discover</h1>
@@ -199,7 +203,7 @@ export default function Page() {
             <Tiles />
           ) : found.length ? (
             <>
-              <TileGrid titles={found} status={status} />
+              <TileGrid titles={found} status={status} onFeature={featureTitle} />
               <LoadMore more={more} loading={loadingMore} failed={moreFailed} onMore={() => void searchMore()} />
             </>
           ) : (
@@ -233,7 +237,7 @@ export default function Page() {
                   id={`row-${row.id}`}
                   title={row.title}
                   tiles={row.items.map((t) => (
-                    <DiscoverTile key={t.ref} title={t} {...status(t)} />
+                    <DiscoverTile key={t.ref} title={t} {...status(t)} onFeature={featureTitle} />
                   ))}
                   more={
                     <Link to={rowLink(row.id)} className={link} aria-label={`Show all: ${row.title}`}>

@@ -1,4 +1,6 @@
 import { addDays, isoDay, weekStart } from '@lithium/core'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import FocusBackdrop from '@/components/FocusBackdrop'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -57,6 +59,7 @@ const shortDay = (day: string) => localDate(day).toLocaleDateString(undefined, {
 
 /** Movies and episodes coming out, a week at a time: from the person's libraries, or everything. */
 export default function Page() {
+  const { featured, featuredServer, featuredImage, featureTitle } = useFocusArtwork()
   useTitle('Calendar · Lithium')
   const [params, setParams] = useSearchParams()
   const maxAge = useMaxAge()
@@ -200,6 +203,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-8">
+      <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Calendar</h1>
@@ -310,7 +314,7 @@ export default function Page() {
                     <ul className="flex min-h-0 flex-col gap-1 overflow-y-auto p-1">
                       {list.map((r) => (
                         <li key={r.title.ref}>
-                          <CalendarEntry title={r.title} {...status(r.title)} />
+                          <CalendarEntry title={r.title} {...status(r.title)} onFeature={featureTitle} />
                         </li>
                       ))}
                     </ul>

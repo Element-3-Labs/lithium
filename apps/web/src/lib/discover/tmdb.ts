@@ -31,6 +31,7 @@ type Entry = {
   release_date?: string
   first_air_date?: string
   poster_path?: string | null
+  backdrop_path?: string | null
   vote_average?: number
   vote_count?: number
 }
@@ -39,14 +40,14 @@ type Entry = {
 export type Page = { results?: Entry[]; total_pages?: number }
 
 /** One TMDB list entry; `kind` is TMDB's (`movie` or `tv`). */
-export type Listed = { id: number; title: string; year: number | null; poster: string | null; rating: number | null }
+export type Listed = { id: number; title: string; year: number | null; poster: string | null; backdrop?: string | null; rating: number | null }
 
 /** The entries of a TMDB list page (trending, popular, discover, recommendations…). */
 export function parseList(page: Page | null): Listed[] {
   return (page?.results ?? []).flatMap((e) => {
     const title = (e.title ?? e.name ?? '').trim()
     if (!title) return []
-    return [{ id: e.id, title, year: yearOf(e.release_date || e.first_air_date), poster: image(e.poster_path), rating: e.vote_count ? (e.vote_average ?? null) : null }]
+    return [{ id: e.id, title, year: yearOf(e.release_date || e.first_air_date), poster: image(e.poster_path), backdrop: image(e.backdrop_path), rating: e.vote_count ? (e.vote_average ?? null) : null }]
   })
 }
 
@@ -130,7 +131,7 @@ export async function toFound(kind: 'movie' | 'tv', listed: Listed, maxAge: numb
     const age = await titleAge(kind, listed.id).catch(() => null)
     if (age === null || age > maxAge) return null
   }
-  const base = { title: listed.title, subtitle: listed.year ? String(listed.year) : null, poster: listed.poster, rating: listed.rating }
+  const base = { title: listed.title, subtitle: listed.year ? String(listed.year) : null, poster: listed.poster, backdrop: listed.backdrop ?? null, rating: listed.rating }
   if (kind === 'movie') return { kind: 'movie', ref: `tmdb-${listed.id}`, providerId: String(listed.id), ...base }
   const tvdb = await tvdbOf(listed.id).catch(() => null)
   return tvdb ? { kind: 'show', ref: `thetvdb-${tvdb}`, providerId: tvdb, ...base } : null

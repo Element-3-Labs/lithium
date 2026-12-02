@@ -9,9 +9,9 @@ type Shown = { url: string; server?: string }
  * Full-page artwork behind content, faded into the background colour; `server` is the item's
  * server. Without artwork, the Lithium background takes its place.
  */
-export default function FocusBackdrop({ item, server }: { item: Schemas['Item'] | null; server?: string }) {
+export default function FocusBackdrop({ item, server, image }: { item: Schemas['Item'] | null; server?: string; /** A provider's artwork (a full URL) instead of the item's. */ image?: string | null }) {
   const source = item?.backdrop_url ?? item?.poster_url
-  const url = source ? `${source}&width=1280` : null
+  const url = image ?? (source ? `${source}&width=1280` : null)
   // Two servers can use the same path for different images.
   const id = url ? `${server ?? ''} ${url}` : null
   // The image being replaced fades out for 200 ms while the new one fades in.

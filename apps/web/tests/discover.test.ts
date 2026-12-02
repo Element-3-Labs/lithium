@@ -44,8 +44,8 @@ describe('TMDB', () => {
   it('reads list entries of movies and shows', () => {
     const list = parseList({ results: [movie(603, 'The Matrix'), { id: 1396, name: 'Breaking Bad', first_air_date: '2008-01-20', vote_count: 0, vote_average: 9 }, { id: 1, title: ' ' }] })
     expect(list).toEqual([
-      { id: 603, title: 'The Matrix', year: 1999, poster: 'https://image.tmdb.org/t/p/original/603.jpg', rating: 8.1 },
-      { id: 1396, title: 'Breaking Bad', year: 2008, poster: null, rating: null },
+      { id: 603, title: 'The Matrix', year: 1999, poster: 'https://image.tmdb.org/t/p/original/603.jpg', backdrop: null, rating: 8.1 },
+      { id: 1396, title: 'Breaking Bad', year: 2008, poster: null, backdrop: null, rating: null },
     ])
     expect(parseList(null)).toEqual([])
   })

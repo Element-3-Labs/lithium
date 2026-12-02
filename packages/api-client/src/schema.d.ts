@@ -4,6 +4,23 @@
  */
 
 export interface paths {
+    "/api/v1/artwork/palette": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The palette (background, accent, text) of a provider's image. */
+        get: operations["artwork_palette"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -5317,6 +5334,36 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    artwork_palette: {
+        parameters: {
+            query: {
+                /** @description An https image URL from TMDB, TVmaze or Cover Art Archive. */
+                url: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Palette"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     login: {
         parameters: {
             query?: never;

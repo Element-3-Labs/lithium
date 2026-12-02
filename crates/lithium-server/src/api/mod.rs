@@ -1,5 +1,6 @@
 //! The versioned HTTP API under `/api/v1`.
 
+mod artwork;
 mod avatars;
 mod calendar;
 pub mod cast;
@@ -184,6 +185,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(search::lookup))
         .routes(routes!(search::present))
         .routes(routes!(search::presence))
+        .routes(routes!(artwork::palette))
         .routes(routes!(playlists::list, playlists::create))
         .routes(routes!(
             playlists::get,

@@ -33,6 +33,8 @@ export type Found = {
   /** The year, the artist or the network. */
   subtitle: string | null
   poster: string | null
+  /** A wide image (TMDB lists), shown behind the page while the tile is hovered. */
+  backdrop?: string | null
   /** Out of 10. */
   rating: number | null
   /** Other provider ids, to find it on servers that matched it elsewhere (TVmaze shows). */

@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import FocusBackdrop from '@/components/FocusBackdrop'
 import { useParams, useSearchParams } from 'react-router'
 import { TileGrid, Tiles, useMaxAge } from '@/components/DiscoverGrid'
 import LoadMore from '@/components/LoadMore'
@@ -56,6 +58,7 @@ export default function Page() {
   }, [keys, kind, row, genre, maxAge, page, attempt])
 
   const { status, missing, checked } = useTileStatus(titles ?? [])
+  const { featured, featuredServer, featuredImage, featureTitle } = useFocusArtwork()
   // "For you" leaves out what's here, as on Discover, and waits for the servers' answer.
   const shown = forYou ? titles?.filter(missing) : titles
   const waiting = shown === undefined || (forYou && !checked && !shown?.length)
@@ -69,9 +72,10 @@ export default function Page() {
     )
   return (
     <div className="flex flex-col gap-8">
+      <FocusBackdrop item={featured} server={featuredServer} image={featuredImage} />
       <h1 className="text-3xl font-semibold tracking-tight">{title || ' '}</h1>
       <div aria-live="polite" aria-busy={loading} className="flex flex-col gap-8">
-        {waiting ? <Tiles /> : <TileGrid titles={shown ?? []} status={status} />}
+        {waiting ? <Tiles /> : <TileGrid titles={shown ?? []} status={status} onFeature={featureTitle} />}
         {!waiting && <LoadMore more={more} loading={loading} failed={failed} onMore={() => (failed ? setAttempt((a) => a + 1) : setPage((p) => p + 1))} />}
       </div>
     </div>
