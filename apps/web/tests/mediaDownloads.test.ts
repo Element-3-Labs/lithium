@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { downloadLabel, tvBrowser } from '../src/lib/mediaDownloads'
+import { downloadLabel } from '../src/lib/mediaDownloads'
+import { tvBrowser } from '../src/lib/tv'
 
 describe('downloads', () => {
   it('says the size, and how many files a collection holds', () => {
