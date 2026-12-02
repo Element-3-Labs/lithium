@@ -78,14 +78,17 @@ export default function QueuePlayer() {
   }, [])
 
   useEffect(() => {
-    setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return
+    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return setDetail(null)
+    // Loaded ahead (the next entry is fetched while this one plays), so the bar doesn't blink.
+    setDetail(loadedDetail(entry) ?? null)
     let live = true
-    unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+    loadDetail(entry)
       .then((found) => {
         if (!live) return
+        const following = state && state.items[nextIndex(state) ?? -1]
+        if (following && !following.preview && following.item.kind === 'track') void loadDetail(following).catch(() => {})
         if (found.files[0] || found.stream) return setDetail(found)
         toast.error(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
@@ -157,7 +160,8 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
   if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
-  if (!detail) return null
+  // Still loading this track: the bar stays, with its title and cover, rather than vanishing.
+  if (!detail) return entry.item.kind === 'track' ? <PutAway entry={entry} canNext={nextIndex(state) != null} loading /> : null
   const next = nextIndex(state)
   const following = next == null ? undefined : state.items[next]
   return (
@@ -284,8 +288,32 @@ export function PreviewTag() {
   return <span className="flex-none rounded-sm border border-current px-1 text-[0.7rem] leading-4 font-medium text-muted-foreground uppercase">Preview</span>
 }
 
+/** Item details by server and id, kept for the session: a track loaded once (or ahead) opens at once. */
+const details = new Map<string, Promise<Schemas['ItemDetail']>>()
+const loaded = new Map<string, Schemas['ItemDetail']>()
+const detailKey = (entry: Entry) => `${entry.server} ${entry.item.id}`
+const loadedDetail = (entry: Entry) => (entry.item.kind === 'track' ? loaded.get(detailKey(entry)) : undefined)
+function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
+  // Only songs are kept: a video's details carry where it was left, which must be fresh.
+  if (entry.item.kind !== 'track') return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+  const key = detailKey(entry)
+  let found = details.get(key)
+  if (!found) {
+    found = unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
+    details.set(key, found)
+    found.then((d) => loaded.set(key, d)).catch(() => details.delete(key))
+    // shortcut: kept for the session with a simple cap; a real LRU if queues get huge.
+    if (details.size > 200) {
+      const oldest = details.keys().next().value!
+      details.delete(oldest)
+      loaded.delete(oldest)
+    }
+  }
+  return found
+}
+
 /** The queue, put away (a closed video, or restored after a restart): what's current, ready to go on. */
-function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
+function PutAway({ entry, canNext, loading = false }: { entry: Entry; canNext: boolean; loading?: boolean }) {
   const poster = entryImage(entry, 160)
   return (
     <div role="region" aria-label={`Queue: ${entry.item.title}`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
@@ -297,8 +325,8 @@ function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
           <span className="block truncate font-medium">{entry.item.title}</span>
           {entryLine(entry) && <span className="block truncate text-sm text-muted-foreground">{entryLine(entry)}</span>}
         </span>
-        <Button size="icon" className="size-11 rounded-full" aria-label={`Play ${entry.item.title}`} onClick={resume}>
-          <Play className="size-5 fill-current" />
+        <Button size="icon" className="size-11 rounded-full" aria-label={loading ? `Loading ${entry.item.title}` : `Play ${entry.item.title}`} aria-busy={loading} disabled={loading} onClick={resume}>
+          {loading ? <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden /> : <Play className="size-5 fill-current" />}
         </Button>
         <Button variant="ghost" size="icon" aria-label="Next" disabled={!canNext} onClick={() => step(1)}>
           <SkipForward className="size-5 fill-current" />
