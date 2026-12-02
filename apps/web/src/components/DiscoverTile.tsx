@@ -52,6 +52,7 @@ export default function DiscoverTile({
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${title.ref}`}
+      data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       onFocus={() => onFeature?.(title)}
       onMouseEnter={() => onFeature?.(title)}

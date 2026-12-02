@@ -2,12 +2,16 @@ import type { Schemas } from '@lithium/api-client'
 import { formatBytes, unwrap } from '@lithium/core'
 import { isDesktop } from './desktop'
 import { absolute, api, entry } from './servers'
-import { isTv } from './tv'
+import { onTv } from './tv'
 
 export type DownloadLink = Schemas['DownloadLink']
 
-/** Whether the person signed in to `server` may download from it here (never on a TV); an item's own `can_download` also counts its library. */
-export const canDownload = (server: string) => !!entry(server)?.user?.can_download && !isTv()
+
+/**
+ * Whether the person signed in to `server` may download from it here: never on a TV (TV mode, or
+ * a TV's or console's own browser). An item's own `can_download` also counts its library and files.
+ */
+export const canDownload = (server: string) => !!entry(server)?.user?.can_download && !onTv()
 
 /** The button's words: the size, and how many files a collection holds. */
 export function downloadLabel(link: Pick<DownloadLink, 'size' | 'files'> | null): string {

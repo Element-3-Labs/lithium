@@ -47,6 +47,7 @@ export default function CalendarEntry({
   return (
     <ItemContextMenu actions={actions}>
       <Link
+        data-media
         to={page}
         onFocus={() => onFeature?.(title)}
         onMouseEnter={() => onFeature?.(title)}

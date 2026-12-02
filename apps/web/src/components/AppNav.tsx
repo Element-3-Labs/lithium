@@ -13,7 +13,7 @@ import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
-import { isTv } from '@/lib/tv'
+import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
 const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
@@ -78,7 +78,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         <img src={logo} alt="" className="size-8" />
         Lithium
       </Link>
-      {!isTv() && (
+      {!onTv() && (
         <button
           type="button"
           aria-label="Search or jump to"

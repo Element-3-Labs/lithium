@@ -30,7 +30,7 @@ import { canRequest, type RequestKind } from '@/lib/requests'
 import { api, isAdminOf, type ServerEntry, servers, setActive, useServers } from '@/lib/servers'
 import { signOut, useAdvanced, useSession } from '@/lib/session'
 import { mergeTitles, titleRef } from '@/lib/titles'
-import { isTv } from '@/lib/tv'
+import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
@@ -74,7 +74,7 @@ function useShortcut() {
       if (event.key.toLowerCase() !== 'p' || event.shiftKey || event.altKey) return
       const mac = isMac()
       if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
-      if (isTv()) return
+      if (onTv()) return
       // Before the browser's print dialog, even from a text field.
       event.preventDefault()
       event.stopPropagation()
