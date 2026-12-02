@@ -6,6 +6,7 @@ import { isDesktop } from './lib/desktop'
 import { installTv } from './lib/tv'
 import { installBleedDim } from './lib/bleedDim'
 import { installSmoothScroll } from './lib/smoothScroll'
+import { installFloatingUi } from './lib/floatingUi'
 import '@fontsource/space-grotesk/500.css'
 import './styles.css'
 
@@ -14,6 +15,7 @@ installTv(() => history.back())
 if (isDesktop && navigator.userAgent.includes('Mac')) document.documentElement.classList.add('mac-app')
 installBleedDim()
 installSmoothScroll()
+installFloatingUi()
 // No browser right-click menu: the app's own menus (items) replace it. Text fields and selected
 // text keep it, for copy and paste. Our menus open from their own handlers before this runs.
 addEventListener('contextmenu', (event) => {

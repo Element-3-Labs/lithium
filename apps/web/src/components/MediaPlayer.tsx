@@ -31,6 +31,7 @@ import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
+import { dockedBar } from '@/lib/floatingUi'
 
 type PlaybackSession = Schemas['PlaybackSession']
 type Props = {
@@ -653,7 +654,7 @@ export default function MediaPlayer(props: Props) {
     // Music plays in a bar along the bottom (not a dialog): pages stay usable above it, and arrows
     // move focus between its buttons like anywhere else.
     return (
-      <div ref={root} role="region" aria-label={`Now playing: ${title}`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+      <div ref={root} role="region" aria-label={`Now playing: ${title}`} className={dockedBar}>
         <audio {...mediaProps} />
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">

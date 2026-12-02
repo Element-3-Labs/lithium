@@ -32,7 +32,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block">
+      {/* Floating UI: an inset panel; in the Mac app it starts below the window buttons. */}
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
         {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
         <div data-tauri-drag-region className="absolute inset-x-0 top-0 hidden h-10 mac-app:block" />
         <AppNav />
@@ -58,7 +59,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
       {/* Mac app: the strip above the page moves the window, like a title bar. */}
       <div data-tauri-drag-region className="fixed top-0 right-0 left-[14.5rem] z-30 hidden h-8 lg:mac-app:block" />
-      <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32')}>
+      <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32 floating:pb-32 lg:floating:pb-36')}>
         <BackButton />
         {children}
       </main>

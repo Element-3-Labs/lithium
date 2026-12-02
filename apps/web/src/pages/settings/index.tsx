@@ -13,6 +13,8 @@ import { mediaKeys, setMediaKeys } from '@/lib/mediaSession'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
+import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
 
 const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
@@ -215,6 +217,20 @@ export default function Page() {
         </label>
       </section>
 
+      {!isTv() && (
+        <section aria-labelledby="floating-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <label className="flex cursor-pointer items-start justify-between gap-6">
+            <span>
+              <span id="floating-heading" className="block font-semibold">
+                Floating UI
+              </span>
+              <span className="mt-1 block text-sm text-muted-foreground">The sidebar and the player float, with space around them and rounded corners. Applies to this device.</span>
+            </span>
+            <FloatingSwitch />
+          </label>
+        </section>
+      )}
+
       {user?.advanced && (
         <section aria-labelledby="later-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -363,6 +379,12 @@ export default function Page() {
       </section>
     </SettingsLayout>
   )
+}
+
+/** This device's Floating UI switch (kept on the device, not the account). */
+function FloatingSwitch() {
+  const on = floatingUi.use()
+  return <Switch checked={on} onCheckedChange={setFloatingUi} aria-labelledby="floating-heading" />
 }
 
 /** This device's media keys switch (kept on the device, not the account). */
