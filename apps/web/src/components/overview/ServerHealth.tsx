@@ -116,9 +116,11 @@ export default function ServerHealth({ disks = [], collection }: { disks?: Schem
       <div className="grid gap-4 lg:grid-cols-2">
         {collectionPanel}
         <Panel title="Server">
-          <div className="grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-3">
-            <Figure label="Users" value={count(counts.users)} detail={counts.friends ? plural(counts.friends, 'friend') : undefined} to={to('/users')} />
-            <Figure label="Libraries" value={count(counts.libraries)} detail={counts.streaming_libraries ? `${counts.streaming_libraries} streaming` : undefined} to={to('/libraries')} />
+          <div className="grid grid-cols-2 gap-x-6">
+            <Figure lead label="Users" value={count(counts.users)} detail={counts.friends ? plural(counts.friends, 'friend') : undefined} to={to('/users')} />
+            <Figure lead label="Libraries" value={count(counts.libraries)} detail={counts.streaming_libraries ? `${counts.streaming_libraries} streaming` : undefined} to={to('/libraries')} />
+          </div>
+          <div className="grid grid-cols-3 gap-x-6 gap-y-4 border-t border-border/60 pt-5 sm:grid-cols-4">
             <Figure label="Indexers" value={count(counts.indexers)} detail={counts.indexers ? `${counts.indexers_enabled} on` : undefined} to={to('/settings/indexers')} />
             <Figure label="Downloading" value={count(counts.downloads_active)} to={to('/downloads')} />
             <Figure label="Wanted" value={count(counts.wanted)} to={to('/wanted')} />

@@ -907,3 +907,25 @@ async fn a_share_nobody_answers_for_is_offline_with_why() {
     .await;
     assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn the_overview_measures_disks_behind_shares() {
+    let Some(samba) = Samba::start() else { return };
+    samba.put(
+        "Movies/Big Buck (2008)/Big Buck (2008).mkv",
+        &vec![1u8; 1000],
+    );
+    let f = fixture().await;
+    f.add_share(&samba).await;
+    f.library("movies", &[samba.url("Movies")]).await;
+    let (status, stats) = f.send(Method::GET, "/api/v1/stats", None).await;
+    assert_eq!(status, StatusCode::OK);
+    let disks = stats["disks"].as_array().unwrap();
+    assert_eq!(disks.len(), 1, "the share's disk: {stats}");
+    assert_eq!(disks[0]["folders"], json!([samba.url("Movies")]));
+    let (total, available) = (
+        disks[0]["total"].as_u64().unwrap(),
+        disks[0]["available"].as_u64().unwrap(),
+    );
+    assert!(total > 0 && available <= total, "{total} {available}");
+}
