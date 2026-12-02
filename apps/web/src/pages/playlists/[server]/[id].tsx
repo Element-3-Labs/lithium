@@ -24,7 +24,8 @@ import TileBadge from '@/components/TileBadge'
 import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
 import { addToQueue, playNext, playNow, toEntries } from '@/lib/queue'
-import { api, useServers } from '@/lib/servers'
+import { api, entry, useServers } from '@/lib/servers'
+import OfflineToggle from '@/components/OfflineToggle'
 import { cn } from '@/lib/utils'
 
 type Playlist = Schemas['Playlist']
@@ -215,6 +216,9 @@ export default function Page() {
             <Button size="lg" variant="secondary" disabled={!playable.length} onClick={() => void shuffle()}>
               <Shuffle /> Shuffle
             </Button>
+            {entry(server)?.user?.can_download && playable.length > 0 && (
+              <OfflineToggle server={server} kind="playlist" id={playlist.id} title={playlist.name} video={playable.some((p) => p.kind !== 'track')} />
+            )}
             <ItemMenuButton actions={headerActions} label="More actions" size="lg" />
           </div>
         </div>

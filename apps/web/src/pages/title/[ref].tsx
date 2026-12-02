@@ -16,6 +16,7 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import DownloadButton from '@/components/DownloadButton'
+import OfflineToggle from '@/components/OfflineToggle'
 import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
 import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
@@ -529,6 +530,9 @@ export default function Page() {
               playButtons(nextUp.sources, nextUpLabel)
             ) : null}
             {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
+            {downloadable.includes(item.kind) && item.can_download && (
+              <OfflineToggle server={server} kind="item" id={item.id} title={item.title} video={!isMusic(item.kind)} />
+            )}
             {/* A stream has no file to send to another screen (yet). */}
             {playable && item.kind !== 'track' && item.files.length > 0 && (
               <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />

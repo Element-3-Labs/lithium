@@ -1,6 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
+import { ArrowDownToLine, Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Trash2, Tv, Wrench } from 'lucide-react'
+import { keepOffline, offlinePrefs, offlineSupported, removeOffline } from '@/lib/offline/actions'
+import { catalog, rootKey } from '@/lib/offline/catalog'
 import { Fragment, type ReactElement, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -123,9 +125,20 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   return itemActions(item, server, ref, { navigate, admin })
 }
 
+const OFFLINE_KINDS = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
+
 /** `useItemActions` outside React (the command palette's actions on a result). */
 export function itemActions(item: Item, server: string, ref: string, { navigate, admin }: { navigate: (to: string) => unknown; admin: boolean }): MenuAction[] {
   const save: MenuAction[] = canDownload(server) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void download(server, item.id).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`)), group: true }] : []
+  // Kept on this device to play without a network (videos in the device's chosen quality).
+  if (item.can_download && offlineSupported() && OFFLINE_KINDS.includes(item.kind)) {
+    const key = rootKey(server, 'item', item.id)
+    save.push(
+      catalog.get().roots.some((r) => r.key === key)
+        ? { label: 'Remove from this device', icon: Trash2, onSelect: () => void removeOffline(key), group: !save.length }
+        : { label: 'Keep offline', icon: ArrowDownToLine, onSelect: () => void keepOffline(server, 'item', item.id, item.title, offlinePrefs.get().quality ?? 'original'), group: !save.length },
+    )
+  }
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   if (isQueueable(item.kind)) {
     const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null

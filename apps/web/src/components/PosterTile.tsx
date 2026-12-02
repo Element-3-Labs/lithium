@@ -6,6 +6,8 @@ import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
 import TileBadge, { streamState } from '@/components/TileBadge'
+import { keptOffline } from '@/lib/offline/actions'
+import { catalog } from '@/lib/offline/catalog'
 import { useStreamOnly } from '@/lib/libraries'
 import { isMusic } from '@/lib/queue'
 import { Link } from '@/lib/nav'
@@ -54,6 +56,9 @@ export default function PosterTile({
   const streamOnly = useStreamOnly()
   // A streaming library's title (its seasons and episodes too): from torrents only.
   const stream = streamState(item) ?? (streamOnly(server, item) ? 'stream' : null)
+  // On this device, ready to play without a network.
+  catalog.use()
+  const offline = keptOffline(server, item.id)
 
   return (
     <div className="group/tile relative">
@@ -94,8 +99,9 @@ export default function PosterTile({
             {item.unwatched_count}
           </span>
         ) : null}
-        {(badges || stream) && (
+        {(badges || stream || offline) && (
           <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
+            {offline && <TileBadge state="offline" inline />}
             {stream && <TileBadge state={stream} inline />}
             {badges}
           </div>

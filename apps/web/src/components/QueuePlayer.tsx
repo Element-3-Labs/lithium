@@ -1,5 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
-import { ApiError, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
+import { readyLeaf } from '@/lib/offline/catalog'
+import { unreachable } from '@/lib/offline/progress'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -91,7 +93,8 @@ export default function QueuePlayer() {
         if (!live) return
         const following = state && state.items[nextIndex(state) ?? -1]
         if (following && !following.preview && following.item.kind === 'track') void loadDetail(following).catch(() => {})
-        if (found.files[0] || found.stream) return setDetail(found)
+        // A copy kept on this device plays too (offline, its details have no files).
+        if (found.files[0] || found.stream || readyLeaf(entry.server, found.id)) return setDetail(found)
         toast.error(`${found.title} has no file to play.`)
         if (!step(1)) closePlayer()
       })
@@ -298,7 +301,7 @@ const loadedDetail = (entry: Entry) => (entry.item.kind === 'track' ? loaded.get
 /** An item's details from its server; without one (offline), from the copy this device keeps. */
 function fetchDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
   return unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } })).catch((e: unknown) => {
-    const kept = e instanceof ApiError ? null : snapshotDetail(entry.server, entry.item.id)
+    const kept = unreachable(e) ? snapshotDetail(entry.server, entry.item.id) : null
     if (kept) return kept
     throw e
   })

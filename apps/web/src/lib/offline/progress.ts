@@ -1,4 +1,7 @@
 import { ApiError, unwrap } from '@lithium/core'
+
+/** The request never reached the server (offline, server down): as opposed to the server refusing it. */
+export const unreachable = (e: unknown) => !(e instanceof ApiError) || e.status === 0
 import { api } from '@/lib/servers'
 import * as db from './db'
 
@@ -34,7 +37,7 @@ export async function flushProgress() {
       )
     } catch (e) {
       // Still offline: try again later. Refused (gone, not allowed): nothing more to do with it.
-      if (!(e instanceof ApiError)) continue
+      if (unreachable(e)) continue
     }
     await db.remove(p.key)
   }

@@ -1,4 +1,6 @@
 import { Menu } from 'lucide-react'
+import { offlineSupported } from '@/lib/offline/actions'
+import { syncOffline } from '@/lib/offline/sync'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -44,6 +46,18 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     void refreshLibraries().catch(() => {})
   }, [])
   useEffect(persistQueue, [])
+  // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
+  useEffect(() => {
+    if (!offlineSupported()) return
+    const sync = () => void syncOffline()
+    sync()
+    const every = setInterval(sync, 15 * 60_000)
+    addEventListener('online', sync)
+    return () => {
+      clearInterval(every)
+      removeEventListener('online', sync)
+    }
+  }, [])
   useFollowLibraries()
 
   return (

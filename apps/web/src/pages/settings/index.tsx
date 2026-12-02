@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { offlinePrefs, offlineSupported, setOfflinePrefs } from '@/lib/offline/actions'
 import { type ApiError, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -217,6 +218,18 @@ export default function Page() {
         </label>
       </section>
 
+      {offlineSupported() && (
+        <section aria-labelledby="offline-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <div>
+            <h2 id="offline-heading" className="font-semibold">
+              Offline on this device
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">How titles you keep offline download here. Changes apply to what you keep next, and to shows as they get new episodes.</p>
+          </div>
+          <OfflineSettings />
+        </section>
+      )}
+
       {!isTv() && (
         <section aria-labelledby="floating-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -378,6 +391,42 @@ export default function Page() {
         <SignOutButton />
       </section>
     </SettingsLayout>
+  )
+}
+
+/** This device's offline choices: the videos' quality and the episodes a show keeps. */
+function OfflineSettings() {
+  const prefs = offlinePrefs.use()
+  return (
+    <div className="grid max-w-md gap-4 sm:grid-cols-2">
+      <label className="flex flex-col gap-2 text-sm">
+        <span className="font-medium">Video quality</span>
+        <Choice
+          value={prefs.quality ?? 'original'}
+          onChange={(quality) => setOfflinePrefs({ quality: quality as 'original' | '1080p' | '720p' })}
+          options={[
+            { value: 'original', label: 'Original quality' },
+            { value: '1080p', label: '1080p' },
+            { value: '720p', label: '720p' },
+          ]}
+          aria-label="Video quality"
+        />
+      </label>
+      <label className="flex flex-col gap-2 text-sm">
+        <span className="font-medium">Episodes kept per show</span>
+        <Choice
+          value={prefs.keep == null ? 'all' : String(prefs.keep)}
+          onChange={(keep) => setOfflinePrefs({ keep: keep === 'all' ? null : Number(keep) })}
+          options={[
+            { value: '3', label: 'Next 3 unwatched' },
+            { value: '5', label: 'Next 5 unwatched' },
+            { value: '10', label: 'Next 10 unwatched' },
+            { value: 'all', label: 'All episodes' },
+          ]}
+          aria-label="Episodes kept per show"
+        />
+      </label>
+    </div>
   )
 }
 

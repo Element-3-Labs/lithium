@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { ApiError, type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
+import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -27,7 +27,7 @@ import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { formatDuration } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
-import { queueProgress } from '@/lib/offline/progress'
+import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
@@ -377,7 +377,7 @@ export default function MediaPlayer(props: Props) {
       onProgress?.(updated)
     } catch (e) {
       // The server can't be reached (offline): kept on the device, sent when it's back.
-      if (e instanceof ApiError) throw e
+      if (!unreachable(e)) throw e
       void queueProgress(server ?? activeKey() ?? '', current.id, body.position, body.duration)
     }
   }

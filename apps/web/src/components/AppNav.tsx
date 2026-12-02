@@ -1,6 +1,7 @@
-import { CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
+import { catalog } from '@/lib/offline/catalog'
 import logo from '@/assets/logo.png'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
 import { paletteShortcut } from '@/components/CommandPalette'
@@ -41,11 +42,14 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       .then(({ data }) => setCanSwitch(!!data?.length))
   }, [activeUser?.kind])
 
+  const offlineRoots = catalog.use().roots.length > 0
   const links = [
     { to: '/', label: 'Home', icon: Home },
     { to: '/search', label: 'Search', icon: Search },
     { to: '/discover', label: 'Discover', icon: Compass },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
+    // Once something is kept on this device: its titles, playable without a network.
+    ...(offlineRoots ? [{ to: '/offline', label: 'Offline', icon: ArrowDownToLine }] : []),
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
   const bottomLinks = [...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []), { to: '/settings', label: 'Settings', icon: Settings }]
