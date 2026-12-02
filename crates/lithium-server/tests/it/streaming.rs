@@ -785,6 +785,29 @@ async fn a_title_asked_for_is_checked_at_once_even_over_the_budget() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     assert_eq!(checked, "available");
+
+    // Found without a release two hours ago, asked for again: checked again, at once.
+    sqlx::query(
+        "UPDATE availability SET state = 'unavailable', checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 hours'),
+            next_check_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 day') WHERE item_id = ?",
+    )
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    add(&movies, json!({ "provider": "tmdb", "id": "603" })).await;
+    for _ in 0..100 {
+        checked = sqlx::query_scalar("SELECT state FROM availability WHERE item_id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        if checked == "available" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(checked, "available");
 }
 
 /// A Torznab indexer whose feed (any search) lists `titles`.

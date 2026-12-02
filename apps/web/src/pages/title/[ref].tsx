@@ -469,7 +469,7 @@ export default function Page() {
     const copy = await unwrap(api(waiting.server).GET('/api/v1/items/{id}', { params: { path: { id: waiting.item } } })).catch(() => null)
     if (copy && copy.stream?.state !== 'unavailable') return void load()
     setWaitingIn(null)
-    toast.error('No release of this title right now. It will be checked again tomorrow.')
+    toast.error('No release of this title right now. Lithium looks again later.')
   }
 
   useEffect(() => {
@@ -486,8 +486,10 @@ export default function Page() {
         reference={ref}
         checking={!!waitingIn}
         onAdded={(library, added) => {
-          setWaitingIn({ key: `${library.server} ${library.id}`, server: library.server, item: added })
-          void load()
+          const waiting = { key: `${library.server} ${library.id}`, server: library.server, item: added }
+          setWaitingIn(waiting)
+          // Already in the library: it may be shown (being checked) or known to have no release.
+          void stillWaiting(waiting)
         }}
       />
     )

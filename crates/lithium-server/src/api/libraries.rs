@@ -699,7 +699,9 @@ pub async fn add_title(
     };
     let (item, added) =
         crate::acquire::catalog::add_title(&state, id, library.kind, &title).await?;
-    // Asked for by someone: checked at once, not behind the queue.
+    // Asked for by someone: checked at once, not behind the queue (again, when none was found
+    // over an hour ago).
+    crate::acquire::availability::ask_again(&state, item).await?;
     let checking = state.clone();
     tokio::spawn(async move {
         if let Err(e) = crate::acquire::availability::check_now(&checking, item).await {

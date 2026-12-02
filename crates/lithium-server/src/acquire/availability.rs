@@ -227,20 +227,34 @@ async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
         .next())
 }
 
-/// Checks title `item_id` now, outside the search budget, when its first check hasn't run: a
-/// title someone asked for doesn't wait behind the queue. Waits up to a minute for its metadata
-/// (the ids it is searched by), then tells the library's pages (`metadata.updated`).
+/// Someone asked for title `item_id` again: found without a release more than an hour ago, it is
+/// checked again (back to `pending`, shown as being checked). Returns whether it was.
+pub async fn ask_again(state: &AppState, item_id: i64) -> Result<bool> {
+    let reopened = sqlx::query(
+        "UPDATE availability SET state = 'pending', next_check_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')
+         WHERE item_id = ? AND state = 'unavailable'
+           AND (checked_at IS NULL OR checked_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour'))",
+    )
+    .bind(item_id)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    Ok(reopened > 0)
+}
+
+/// Checks title `item_id` now, outside the search budget, while it waits for a check: a title
+/// someone asked for doesn't wait behind the queue. Waits up to a minute for its metadata (the
+/// ids it is searched by), then tells the library's pages (`metadata.updated`).
 pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
     for _ in 0..120 {
         let Some(title) = title(state, item_id).await? else {
             return Ok(());
         };
-        let first: bool = sqlx::query_scalar(
-            "SELECT state = 'pending' AND checked_at IS NULL FROM availability WHERE item_id = ?",
-        )
-        .bind(item_id)
-        .fetch_one(&state.db)
-        .await?;
+        let first: bool =
+            sqlx::query_scalar("SELECT state = 'pending' FROM availability WHERE item_id = ?")
+                .bind(item_id)
+                .fetch_one(&state.db)
+                .await?;
         if !first {
             return Ok(());
         }
