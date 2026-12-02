@@ -19,7 +19,10 @@ import { cn } from '@/lib/utils'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const playing = !!queue.use() || !!casting.use()
+  // Both hooks run on every render (a short-circuit would skip one and break React's hook order).
+  const music = queue.use()
+  const cast = casting.use()
+  const playing = !!music || !!cast
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
