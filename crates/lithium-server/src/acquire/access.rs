@@ -95,7 +95,20 @@ pub struct Fetched {
     pub location: Option<String>,
     /// `Retry-After`, in seconds, when given as a number.
     pub retry_after: Option<u64>,
+    /// `Set-Cookie` values (a site's sign-in).
+    pub set_cookies: Vec<String>,
     pub body: axum::body::Bytes,
+}
+
+/// A request beyond a plain GET: a site's sign-in form, or its session cookies.
+#[derive(Debug, Clone)]
+pub struct Outgoing {
+    pub method: reqwest::Method,
+    pub url: Url,
+    /// Sent as `application/x-www-form-urlencoded`.
+    pub form: Option<Vec<(String, String)>>,
+    /// Extra cookies (a site's session), sent along with any credentials and clearance.
+    pub cookie: Option<String>,
 }
 
 /// Whether a response is an anti-bot challenge page rather than the content.
@@ -128,9 +141,32 @@ pub async fn get(
     url: Url,
     timeout: Duration,
 ) -> Result<Fetched> {
+    let outgoing = Outgoing {
+        method: reqwest::Method::GET,
+        url,
+        form: None,
+        cookie: None,
+    };
+    send(client, auth, solver, outgoing, timeout).await
+}
+
+/// Sends `outgoing` as [`get`] does.
+pub async fn send(
+    client: &reqwest::Client,
+    auth: Option<&Auth>,
+    solver: Option<&str>,
+    outgoing: Outgoing,
+    timeout: Duration,
+) -> Result<Fetched> {
+    let url = outgoing.url;
     for attempt in 0..2 {
-        let mut request = client.get(url.clone()).timeout(timeout);
-        let mut cookies: Vec<String> = Vec::new();
+        let mut request = client
+            .request(outgoing.method.clone(), url.clone())
+            .timeout(timeout);
+        if let Some(form) = &outgoing.form {
+            request = request.form(form);
+        }
+        let mut cookies: Vec<String> = outgoing.cookie.iter().cloned().collect();
         if let Some(auth) = auth.filter(|a| a.same_host(&url)) {
             if let Some(user) = auth.username.as_deref() {
                 request = request.basic_auth(user, auth.password.as_deref());
@@ -159,6 +195,12 @@ pub async fn get(
                     .get(RETRY_AFTER)
                     .and_then(|v| v.to_str().ok())
                     .and_then(|v| v.trim().parse().ok()),
+                set_cookies: headers
+                    .get_all(reqwest::header::SET_COOKIE)
+                    .iter()
+                    .filter_map(|v| v.to_str().ok())
+                    .map(str::to_owned)
+                    .collect(),
                 body,
             });
         }

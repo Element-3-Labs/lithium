@@ -1,15 +1,15 @@
 # Tasks
 
 ## 1. Definitions and validation
-- [ ] 1.1 Add the `serde_yaml_ng` and `scraper` dependencies. Write `acquire/cardigann/definition.rs`, the serde model of a definition: id, name, description, language, type, links, caps with category mappings and modes, settings, login, search with paths, inputs, keyword filters, rows and fields, and download. Verify with unit tests that parse fixture definitions written for the tests (synthetic sites only, under `tests/fixtures/cardigann/`): one HTML site, one JSON site, one with a form sign-in.
-- [ ] 1.2 `template.rs`, the template subset:
+- [x] 1.1 Add the `serde_yaml_ng` and `scraper` dependencies. Write `acquire/cardigann/definition.rs`, the serde model of a definition: id, name, description, language, type, links, caps with category mappings and modes, settings, login, search with paths, inputs, keyword filters, rows and fields, and download. Verify with unit tests that parse fixture definitions written for the tests (synthetic sites only, under `tests/fixtures/cardigann/`): one HTML site, one JSON site, one with a form sign-in.
+- [x] 1.2 `template.rs`, the template subset:
   - variables, if/else/end with and/or/not/eq/ne, range, and the listed functions;
   - parse-time errors for anything else;
   - a 64 KB output cap.
 
   Verify with unit tests for each construct, an unknown function, and the cap.
-- [ ] 1.3 `filters.rs`, the filter table (regex via `regex` with a size limit, dates and "ago" times, sizes). Verify with unit tests per filter, including Go date layouts and a rejected lookahead pattern.
-- [ ] 1.4 Validation: a definition is supported, or unsupported with a reason. The checks cover templates, filters, regexes, the response type, captcha sign-ins and unknown fields. Verify with tests on the fixtures, plus one unsupported case per reason.
+- [x] 1.3 `filters.rs`, the filter table (regex via `regex` with a size limit, dates and "ago" times, sizes). Verify with unit tests per filter, including Go date layouts and a rejected lookahead pattern.
+- [x] 1.4 Validation: a definition is supported, or unsupported with a reason. The checks cover templates, filters, regexes, the response type, captcha sign-ins and unknown fields. Verify with tests on the fixtures, plus one unsupported case per reason.
 
 ## 2. Searching a site
 - [ ] 2.1 Migration `0046_indexer_catalog.sql`:
