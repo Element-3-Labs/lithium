@@ -213,6 +213,11 @@ function Palette() {
           aria-activedescendant={items.length ? optionId(selected) : undefined}
           aria-label="Search or jump to"
           placeholder="Search titles, pages and actions"
+          // No autocorrect bubble or spelling marks: it's a search box, not prose.
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={onKey}
