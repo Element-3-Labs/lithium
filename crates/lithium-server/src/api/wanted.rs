@@ -754,21 +754,25 @@ pub async fn releases(
                 .max(1) as i64
         }
     };
-    let mut found: Vec<FoundRelease> =
-        search_all(&state, &search, crate::acquire::budget::Origin::Direct)
-            .await?
-            .into_iter()
-            .map(|release| FoundRelease {
-                decision: rules.as_ref().map(|r| {
-                    let existing = existing.as_deref().map(|quality| Existing {
-                        quality,
-                        proper: false,
-                    });
-                    decide::evaluate(&release, r, runtime, existing)
-                }),
-                release,
-            })
-            .collect();
+    let mut found: Vec<FoundRelease> = search_all(
+        &state,
+        &search,
+        crate::acquire::budget::Origin::Direct,
+        None,
+    )
+    .await?
+    .into_iter()
+    .map(|release| FoundRelease {
+        decision: rules.as_ref().map(|r| {
+            let existing = existing.as_deref().map(|quality| Existing {
+                quality,
+                proper: false,
+            });
+            decide::evaluate(&release, r, runtime, existing)
+        }),
+        release,
+    })
+    .collect();
     found.sort_by_key(|f| {
         f.decision
             .as_ref()

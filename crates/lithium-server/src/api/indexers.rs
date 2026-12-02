@@ -591,13 +591,23 @@ pub async fn delete(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
+    let mut tx = crate::db::begin_write(&state.db).await?;
     let deleted = sqlx::query("DELETE FROM indexers WHERE id = ?")
         .bind(id)
-        .execute(&state.db)
+        .execute(&mut *tx)
         .await?;
     if deleted.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    // It leaves every streaming library's list.
+    sqlx::query(
+        "UPDATE libraries SET indexer_ids = (SELECT json_group_array(value) FROM json_each(libraries.indexer_ids) WHERE value != ?1)
+         WHERE indexer_ids IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(libraries.indexer_ids) WHERE value = ?1)",
+    )
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
     state.budgets.forget(id);
     Ok(StatusCode::NO_CONTENT)
 }
@@ -622,6 +632,7 @@ pub async fn search_all(
     state: &AppState,
     query: &SearchQuery,
     origin: Origin,
+    only: Option<&[i64]>,
 ) -> Result<Vec<Release>, ApiError> {
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -644,8 +655,10 @@ pub async fn search_all(
     )
     .fetch_all(&state.db)
     .await?;
+    // Only these indexers (a streaming library's), before any budget is spent.
     let rows = rows
         .into_iter()
+        .filter(|row| only.is_none_or(|ids| ids.contains(&row.id)))
         .filter(|row| state.budgets.admit(row.id, row.searches_per_hour, origin));
     let solver = access::solver(&state.db).await?;
     let mut tasks = tokio::task::JoinSet::new();
@@ -770,7 +783,7 @@ pub async fn search(
         } else {
             110
         });
-    let releases = search_all(&state, &query, Origin::Direct).await?;
+    let releases = search_all(&state, &query, Origin::Direct, None).await?;
     Ok(Json(judge(releases, rules.as_ref(), runtime)))
 }
 

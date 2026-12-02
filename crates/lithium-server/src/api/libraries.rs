@@ -25,6 +25,30 @@ pub struct CreateLibrary {
     pub catalog_lists: Option<bool>,
     /// Streaming libraries: add titles found on the indexers' RSS feeds (default on).
     pub catalog_rss: Option<bool>,
+    /// Streaming libraries: the indexers searched for their titles; none: every enabled one.
+    pub indexer_ids: Option<Vec<i64>>,
+}
+
+/// Every id is an existing indexer.
+async fn check_indexer_ids(state: &AppState, ids: &[i64]) -> Result<(), ApiError> {
+    for id in ids {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM indexers WHERE id = ?)")
+                .bind(id)
+                .fetch_one(&state.db)
+                .await?;
+        if !exists {
+            return Err(ApiError::BadRequest(format!("there is no indexer {id}")));
+        }
+    }
+    Ok(())
+}
+
+/// Tells `"indexer_ids": null` (every indexer) from a missing field (unchanged).
+fn present_ids<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<Vec<i64>>>, D::Error> {
+    Option::<Vec<i64>>::deserialize(d).map(Some)
 }
 
 /// A streaming library holds movies or shows, has no folders, and needs an enabled indexer.
@@ -38,6 +62,9 @@ async fn check_streaming(state: &AppState, body: &CreateLibrary) -> Result<(), A
         return Err(ApiError::BadRequest(
             "a streaming library has no folders".into(),
         ));
+    }
+    if let Some(ids) = &body.indexer_ids {
+        check_indexer_ids(state, ids).await?;
     }
     let indexers: i64 = sqlx::query_scalar("SELECT count(*) FROM indexers WHERE enabled")
         .fetch_one(&state.db)
@@ -59,6 +86,10 @@ pub struct UpdateLibrary {
     pub catalog_lists: Option<bool>,
     /// Streaming libraries: add titles found on the indexers' RSS feeds.
     pub catalog_rss: Option<bool>,
+    /// Streaming libraries: the indexers searched for their titles; null: every enabled one.
+    #[serde(default, deserialize_with = "present_ids")]
+    #[schema(value_type = Option<Vec<i64>>)]
+    pub indexer_ids: Option<Option<Vec<i64>>>,
     /// Where downloaded artwork is kept; `media` writes files into the library folders.
     pub artwork_storage: Option<library::artwork::ArtworkStorage>,
     /// JPEG quality of stored artwork, 40 to 100; null keeps originals.
@@ -156,6 +187,11 @@ pub async fn create(
     current.require_admin()?;
     let name = library::validate_name(&body.name)?;
     let streaming = body.source == LibrarySource::Indexers;
+    if !streaming && body.indexer_ids.is_some() {
+        return Err(ApiError::BadRequest(
+            "only streaming libraries choose indexers".into(),
+        ));
+    }
     let folders = if streaming {
         check_streaming(&state, &body).await?;
         Vec::new()
@@ -165,8 +201,8 @@ pub async fn create(
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, created_at, rename_imports, replace_upgrades, quality_profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, {NOW}, 1, 1, coalesce(
+        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, rename_imports, replace_upgrades, quality_profile_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW}, 1, 1, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
@@ -175,6 +211,7 @@ pub async fn create(
     .bind(body.source)
     .bind(body.catalog_lists.unwrap_or(true))
     .bind(body.catalog_rss.unwrap_or(true))
+    .bind(body.indexer_ids.as_ref().map(sqlx::types::Json))
     .fetch_one(&mut *tx)
     .await?;
     for folder in &folders {
@@ -238,6 +275,16 @@ pub async fn update(
 ) -> Result<Json<Library>, ApiError> {
     current.require_admin()?;
     let existing = library::visible_library(&state, &current, id).await?;
+    if let Some(ids) = &body.indexer_ids {
+        if existing.source != LibrarySource::Indexers {
+            return Err(ApiError::BadRequest(
+                "only streaming libraries choose indexers".into(),
+            ));
+        }
+        if let Some(ids) = ids {
+            check_indexer_ids(&state, ids).await?;
+        }
+    }
     let name = body
         .name
         .as_deref()
@@ -356,11 +403,14 @@ pub async fn update(
     .await?;
     sqlx::query(
         "UPDATE libraries SET catalog_lists = coalesce(?1, catalog_lists),
-            catalog_rss = coalesce(?2, catalog_rss) WHERE id = ?3",
+            catalog_rss = coalesce(?2, catalog_rss),
+            indexer_ids = CASE WHEN ?4 THEN ?5 ELSE indexer_ids END WHERE id = ?3",
     )
     .bind(body.catalog_lists)
     .bind(body.catalog_rss)
     .bind(id)
+    .bind(body.indexer_ids.is_some())
+    .bind(body.indexer_ids.clone().flatten().map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?;
     if let Some(name) = name {

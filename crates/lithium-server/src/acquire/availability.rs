@@ -100,6 +100,14 @@ pub struct Due {
     metadata_status: String,
     misses: i64,
     profile_id: Option<i64>,
+    /// The library's indexers; none: every enabled one.
+    indexer_ids: Option<sqlx::types::Json<Vec<i64>>>,
+}
+
+impl Due {
+    fn only(&self) -> Option<&[i64]> {
+        self.indexer_ids.as_ref().map(|ids| ids.0.as_slice())
+    }
 }
 
 /// Checks up to [`PER_RUN`] titles that are due, oldest first; returns how many were checked.
@@ -107,7 +115,7 @@ pub struct Due {
 pub async fn check_due(state: &AppState) -> Result<usize> {
     let due: Vec<Due> = sqlx::query_as(
         "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
-                l.quality_profile_id AS profile_id
+                l.quality_profile_id AS profile_id, l.indexer_ids
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AND i.metadata_status != 'pending'
          ORDER BY a.next_check_at, a.item_id LIMIT ?",
@@ -117,8 +125,10 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
     .await?;
     let mut checked = 0;
     for title in due {
-        if !any_indexer_free(state).await? {
-            break;
+        // Nothing to search for this title's library now (spent, resting, or none chosen): it
+        // waits, without a miss; other libraries' titles go on.
+        if !any_indexer_free(state, title.only()).await? {
+            continue;
         }
         let found = match title.metadata_status.as_str() {
             // Without metadata there are no ids to search by: not playable until it matches.
@@ -126,8 +136,8 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
                 let found = best_release(state, &title).await?;
                 // Nothing found and no indexer left free: they failed or were spent, so this
                 // says nothing about the title. It stays due.
-                if found.is_none() && !any_indexer_free(state).await? {
-                    break;
+                if found.is_none() && !any_indexer_free(state, title.only()).await? {
+                    continue;
                 }
                 found
             }
@@ -139,14 +149,15 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
     Ok(checked)
 }
 
-/// Whether a background search would reach at least one enabled indexer now.
-async fn any_indexer_free(state: &AppState) -> Result<bool> {
+/// Whether a background search would reach at least one enabled indexer (of `only`) now.
+async fn any_indexer_free(state: &AppState, only: Option<&[i64]>) -> Result<bool> {
     let indexers: Vec<(i64, i64)> =
         sqlx::query_as("SELECT id, searches_per_hour FROM indexers WHERE enabled")
             .fetch_all(&state.db)
             .await?;
     Ok(indexers
         .into_iter()
+        .filter(|(id, _)| only.is_none_or(|ids| ids.contains(id)))
         .any(|(id, per_hour)| state.budgets.resumes_in(id, per_hour).is_none()))
 }
 
@@ -246,7 +257,7 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
                     .next();
                 // Nothing found and every indexer failed or resting: that says nothing about the
                 // title, which stays due (as in `check_due`).
-                if found.is_none() && !any_indexer_free(state).await? {
+                if found.is_none() && !any_indexer_free(state, title.only()).await? {
                     return Ok(());
                 }
                 record(state, &title, found.as_ref()).await?;
@@ -271,7 +282,7 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
 pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
     Ok(sqlx::query_as(
         "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
-                l.quality_profile_id AS profile_id
+                l.quality_profile_id AS profile_id, l.indexer_ids
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.item_id = ?",
     )
@@ -293,7 +304,7 @@ pub async fn accepted(
     if let Some((season, _)) = episode {
         query.season = Some(season);
     }
-    let releases = crate::api::indexers::search_all(state, &query, origin)
+    let releases = crate::api::indexers::search_all(state, &query, origin, title.only())
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let rules = match title.profile_id {

@@ -64,6 +64,8 @@ pub struct Library {
     /// Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds.
     pub catalog_lists: bool,
     pub catalog_rss: bool,
+    /// Streaming libraries: the indexers searched for their titles; null: every enabled one.
+    pub indexer_ids: Option<Vec<i64>>,
     pub created_at: String,
     /// True while a scan is running.
     pub scanning: bool,
@@ -127,6 +129,7 @@ struct LibraryRow {
     source: LibrarySource,
     catalog_lists: bool,
     catalog_rss: bool,
+    indexer_ids: Option<sqlx::types::Json<Vec<i64>>>,
     created_at: String,
     last_scan_at: Option<String>,
     last_scan_error: Option<String>,
@@ -142,7 +145,7 @@ struct LibraryRow {
     check_every_minutes: Option<i64>,
 }
 
-const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, created_at, last_scan_at, last_scan_error,
+const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
     allow_downloads, movie_template, episode_template, check_every_minutes";
 
@@ -193,6 +196,7 @@ async fn with_folders(
         folders,
         catalog_lists: row.catalog_lists,
         catalog_rss: row.catalog_rss,
+        indexer_ids: row.indexer_ids.map(|ids| ids.0),
         created_at: row.created_at,
         last_scan_at: row.last_scan_at,
         last_scan_error: row.last_scan_error,
