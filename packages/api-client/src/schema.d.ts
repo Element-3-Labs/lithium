@@ -3064,6 +3064,8 @@ export interface components {
             catalog_rss?: boolean | null;
             /** @description Absolute paths of existing folders on the server (none for a streaming library). */
             folders?: string[];
+            /** @description Streaming libraries: the indexers searched for their titles; none: every enabled one. */
+            indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
             name: string;
             /** @description `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders. */
@@ -3774,6 +3776,8 @@ export interface components {
             folders: string[];
             /** Format: int64 */
             id: number;
+            /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
+            indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
             /** @description End of the last completed scan (ISO 8601, UTC). */
             last_scan_at?: string | null;
@@ -5048,6 +5052,8 @@ export interface components {
             episode_template?: string | null;
             /** @description Replaces the folder list (folder libraries only). */
             folders?: string[] | null;
+            /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
+            indexer_ids?: number[] | null;
             /** @description This library's naming; null (or empty) goes back to the server's. */
             movie_template?: string | null;
             name?: string | null;

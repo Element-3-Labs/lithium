@@ -1226,3 +1226,144 @@ async fn idle_streams_leave_the_cache() {
         .unwrap();
     assert_eq!(left, ["D2", "D3", "D4"]);
 }
+
+#[tokio::test]
+async fn a_streaming_library_searches_only_its_indexers() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    // Feed A has nothing for The Matrix; feed B lists it.
+    let feed_a = torznab(&["Breaking.Bad.S02E03.1080p.WEB-DL.x264-GRP"]).await;
+    // (The helper numbers info hashes by position: B's Matrix gets its own.)
+    let feed_b = torznab(&[
+        "Unrelated.Release.2001-X",
+        "The.Matrix.1999.1080p.BluRay.x264-GRP",
+    ])
+    .await;
+    let mut ids = Vec::new();
+    for (name, url) in [("A", feed_a), ("B", feed_b)] {
+        let added = json(
+            call(
+                &app,
+                Method::POST,
+                "/api/v1/indexers",
+                Some(&owner),
+                Some(json!({ "name": name, "kind": "torznab", "url": url })),
+            )
+            .await,
+        )
+        .await;
+        ids.push(added["id"].as_i64().unwrap());
+    }
+    let (a, b) = (ids[0], ids[1]);
+
+    // The choice: all by default, a list, an unknown id refused, folder libraries refused.
+    let movies = |name: &str, only: Value| json!({ "name": name, "kind": "movies", "source": "indexers", "catalog_lists": false, "indexer_ids": only });
+    let (status, everywhere) = create(&app, &owner, movies("Everywhere", Value::Null)).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(everywhere["indexer_ids"], Value::Null);
+    let (_, only_a) = create(&app, &owner, movies("Only A", json!([a]))).await;
+    assert_eq!(only_a["indexer_ids"], json!([a]));
+    let (status, _) = create(&app, &owner, movies("Nowhere", json!([999]))).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let folder = tempfile::tempdir().unwrap();
+    let (status, _) = create(&app, &owner, json!({ "name": "Files", "kind": "movies", "folders": [folder.path()], "indexer_ids": [a] })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let uri = format!("/api/v1/libraries/{}", everywhere["id"]);
+    let r = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "indexer_ids": [999] })),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::BAD_REQUEST);
+
+    // RSS: B's release adds The Matrix to the library on every indexer, not to the one on A.
+    lithium_server::acquire::monitor::rss(&state).await.unwrap();
+    assert_eq!(refs(&state, &everywhere).await, ["tmdb:603"]);
+    assert!(refs(&state, &only_a).await.is_empty());
+
+    // Availability: the same title, searched on A only, isn't found there.
+    let add = json!({ "provider": "tmdb", "id": "603" });
+    let on_a = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/libraries/{}/titles", only_a["id"]),
+            Some(&owner),
+            Some(add),
+        )
+        .await,
+    )
+    .await;
+    state.metadata.wait_idle().await;
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+    let state_of = |id: i64| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_as::<_, (String, i64)>(
+                "SELECT state, misses FROM availability WHERE item_id = ?",
+            )
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let on_everywhere: i64 =
+        sqlx::query_scalar("SELECT id FROM items WHERE library_id = ? AND parent_id IS NULL")
+            .bind(everywhere["id"].as_i64().unwrap())
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(state_of(on_everywhere).await.0, "available");
+    let id = on_a["id"].as_i64().unwrap();
+    let (found, misses) = state_of(id).await;
+    assert_eq!((found.as_str(), misses), ("unavailable", 1));
+
+    // A removed indexer leaves the list; with nothing to search, the title waits without a miss.
+    let r = call(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/indexers/{a}"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    let library = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}", only_a["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(library["indexer_ids"], json!([]));
+    sqlx::query("UPDATE availability SET next_check_at = '2000-01-01T00:00:00Z' WHERE item_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+    assert_eq!(state_of(id).await.1, 1, "no indexer to search: not a miss");
+    let _ = b;
+}

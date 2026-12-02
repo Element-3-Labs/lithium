@@ -485,15 +485,19 @@ const NAME_DAYS: f64 = 7.0;
 
 /// Adds the titles named by recent releases (an indexer's RSS feed) to the streaming libraries
 /// that take titles from RSS. Each name is looked up once a week at most; returns how many titles
+/// A streaming library taking titles from RSS: its id, kind, and indexers (none: all).
+type RssLibrary = (i64, LibraryKind, Option<sqlx::types::Json<Vec<i64>>>);
+
 /// were added.
 pub async fn from_releases(
     state: &AppState,
     releases: &[super::indexer::Release],
 ) -> Result<usize> {
-    let libraries: Vec<(i64, LibraryKind)> =
-        sqlx::query_as("SELECT id, kind FROM libraries WHERE source = 'indexers' AND catalog_rss")
-            .fetch_all(&state.db)
-            .await?;
+    let libraries: Vec<RssLibrary> = sqlx::query_as(
+        "SELECT id, kind, indexer_ids FROM libraries WHERE source = 'indexers' AND catalog_rss",
+    )
+    .fetch_all(&state.db)
+    .await?;
     if libraries.is_empty() {
         return Ok(0);
     }
@@ -514,10 +518,20 @@ pub async fn from_releases(
         } else {
             0
         };
-        if name.is_empty()
-            || !libraries.iter().any(|(_, k)| *k == kind)
-            || !seen.insert((kind == LibraryKind::Movies, name.clone(), year))
-        {
+        // The libraries that take this release: its kind, and its indexer among theirs. Each
+        // library looks a name up once.
+        let takers: Vec<i64> = libraries
+            .iter()
+            .filter(|(_, k, ids)| {
+                *k == kind
+                    && ids
+                        .as_ref()
+                        .is_none_or(|ids| ids.0.contains(&release.indexer_id))
+            })
+            .map(|(id, ..)| *id)
+            .filter(|id| seen.insert((*id, name.clone(), year)))
+            .collect();
+        if name.is_empty() || takers.is_empty() {
             continue;
         }
         let found = match named(state, kind, &name, year, key.as_deref()).await {
@@ -532,8 +546,8 @@ pub async fn from_releases(
             }
         };
         let Some(title) = found else { continue };
-        for (library_id, _) in libraries.iter().filter(|(_, k)| *k == kind) {
-            match add_title(state, *library_id, kind, &title).await {
+        for library_id in takers {
+            match add_title(state, library_id, kind, &title).await {
                 Ok((_, true)) => added += 1,
                 Ok(_) => {}
                 Err(e) => warn!(?title, error = %e, "cannot add a title from RSS"),
