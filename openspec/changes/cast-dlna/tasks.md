@@ -1,8 +1,8 @@
 # Tasks
 
 ## 1. Progressive MPEG-TS output
-- [ ] 1.1 `PlaybackRequest.progressive` and the FFmpeg `mpegts` pipe output (video copied when allowed, AAC/AC-3 audio, subtitles burned in, `-ss` before input). Verify with unit tests on the arguments in `playback/command.rs`.
-- [ ] 1.2 `GET /playback/{session}/stream.ts`: streamed from FFmpeg's stdout, DLNA headers, the session kept alive while read, a second reader restarting the stream. Verify with an integration test in `tests/it/transcode.rs`: the probed stream is H.264 and AAC in MPEG-TS starting at the asked position, and the idle timer doesn't stop a stream being read.
+- [x] 1.1 `PlaybackRequest.progressive` and the FFmpeg `mpegts` pipe output (video copied when allowed, AAC/AC-3 audio, subtitles burned in, `-ss` before input). Verify with unit tests on the arguments in `playback/command.rs`.
+- [x] 1.2 `GET /playback/{session}/stream.ts`: streamed from FFmpeg's stdout, DLNA headers, the session kept alive while read, a second reader restarting the stream. Verify with an integration test in `tests/it/transcode.rs`: the probed stream is H.264 and AAC in MPEG-TS starting at the asked position, and the idle timer doesn't stop a stream being read.
 
 ## 2. Discovery
 - [ ] 2.1 `cast/dlna.rs`: parsing SSDP responses and `NOTIFY`, and device descriptions (name, UDN, AVTransport and RenderingControl control URLs, `URLBase`), ignoring non-private `LOCATION`s. Verify with unit tests on captured Samsung, LG and Kodi samples.

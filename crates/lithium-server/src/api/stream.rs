@@ -186,6 +186,8 @@ pub(crate) fn session_response(
     let base = format!("/api/v1/playback/{}", session.id);
     let url = if decision.method == Method::Direct {
         format!("{base}/file")
+    } else if session.progressive() {
+        format!("{base}/stream.ts")
     } else {
         // The media playlist: Apple's player rejects HEVC copied from MKV through the master playlist.
         format!("{base}/index.m3u8")
@@ -325,10 +327,14 @@ pub async fn session_file(
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::NotFound)?;
-        let (bytes, content_type) = crate::api::items::image_file(&state, item, "poster", Some(640))
-            .await?
-            .ok_or(ApiError::NotFound)?;
+        let (bytes, content_type) =
+            crate::api::items::image_file(&state, item, "poster", Some(640))
+                .await?
+                .ok_or(ApiError::NotFound)?;
         return Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response());
+    }
+    if name == "stream.ts" && session.progressive() {
+        return Ok(progressive_stream(&state, session, &request));
     }
     if name == "file" {
         // A torrent being streamed: read it through the engine (see acquire::streaming).
@@ -619,6 +625,41 @@ pub async fn status(
         encoders: state.transcoder.encoders().await.clone(),
         sessions: state.transcoder.active(),
     }))
+}
+
+/// DLNA's description of the TS stream: streamed, no seeking by bytes or time.
+const TS_FEATURES: &str =
+    "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+
+/// A progressive session's one MPEG-TS stream, straight from FFmpeg, for as long as the device
+/// reads it (which keeps the session alive). A device that reconnects restarts it.
+fn progressive_stream(state: &AppState, session: Arc<Session>, request: &Request) -> Response {
+    use futures_util::StreamExt;
+    let headers = [
+        (header::CONTENT_TYPE, "video/mp2t"),
+        (header::ACCEPT_RANGES, "none"),
+        (
+            header::HeaderName::from_static("transfermode.dlna.org"),
+            "Streaming",
+        ),
+        (
+            header::HeaderName::from_static("contentfeatures.dlna.org"),
+            TS_FEATURES,
+        ),
+    ];
+    // TVs often ask HEAD first: no conversion for that.
+    if request.method() == axum::http::Method::HEAD {
+        return headers.into_response();
+    }
+    let stdout = match session.open_stream(&state.transcoder.ffmpeg) {
+        Ok(stdout) => stdout,
+        Err(e) => return starting(e).into_response(),
+    };
+    let body = tokio_util::io::ReaderStream::new(stdout).map(move |chunk| {
+        session.touch();
+        chunk
+    });
+    (headers, axum::body::Body::from_stream(body)).into_response()
 }
 
 #[cfg(test)]

@@ -1607,7 +1607,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment. */
+        /**
+         * A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4`, a
+         *     segment, or `poster.jpg` (its title's poster, for casting devices).
+         */
         get: operations["session_file"];
         put?: never;
         post?: never;
@@ -3042,6 +3045,8 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+            /** @description Whether FFmpeg can draw text subtitles into the picture (the `subtitles` filter, libass). */
+            text_subtitles: boolean;
             /**
              * @description FFmpeg filter chain that tone-maps HDR (PQ) to SDR; `null` when this FFmpeg has none,
              *     and HDR then plays on SDR screens with washed-out colours.
@@ -3773,6 +3778,11 @@ export interface components {
              * @description Bitrate cap in bits per second (quality on request); original quality when absent.
              */
             max_bitrate?: number | null;
+            /**
+             * @description For a device that can't play HLS (a DLNA TV): conversions are one continuous MPEG-TS
+             *     stream (`…/stream.ts`), and chosen subtitles are drawn into the picture.
+             */
+            progressive?: boolean;
             /**
              * Format: double
              * @description Start position in seconds.

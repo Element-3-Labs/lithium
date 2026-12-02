@@ -17,6 +17,8 @@ pub struct Encoders {
     /// FFmpeg filter chain that tone-maps HDR (PQ) to SDR; `null` when this FFmpeg has none,
     /// and HDR then plays on SDR screens with washed-out colours.
     pub tonemap: Option<String>,
+    /// Whether FFmpeg can draw text subtitles into the picture (the `subtitles` filter, libass).
+    pub text_subtitles: bool,
 }
 
 /// Best quality; needs FFmpeg built with zimg (`ffmpeg-full` on Homebrew, most Linux builds).
@@ -36,7 +38,22 @@ pub async fn detect(ffmpeg: &Path, mode: HardwareAcceleration) -> Encoders {
             .unwrap_or_else(|| "libx264".into()),
         hevc: first_working(ffmpeg, &HEVC, mode).await,
         tonemap: first_tonemap(ffmpeg).await,
+        text_subtitles: has_filter(ffmpeg, "subtitles").await,
     }
+}
+
+/// Whether this FFmpeg lists filter `name` (`ffmpeg -filters`: flags, name, pads, description).
+async fn has_filter(ffmpeg: &Path, name: &str) -> bool {
+    let Ok(out) = tokio::process::Command::new(ffmpeg)
+        .args(["-hide_banner", "-filters"])
+        .output()
+        .await
+    else {
+        return false;
+    };
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(name))
 }
 
 /// Runs a PQ-tagged test pattern through each tone-mapping chain and keeps the first that works.
@@ -115,6 +132,7 @@ mod tests {
                 h264: "libx264".into(),
                 hevc: None,
                 tonemap: None,
+                text_subtitles: false,
             }
         );
     }

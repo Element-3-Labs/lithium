@@ -12,6 +12,26 @@ fn s(value: impl ToString) -> String {
     value.to_string()
 }
 
+/// FFmpeg's arguments for a progressive session: one MPEG-TS stream on stdout.
+pub fn ts_args(input: &Path, start: f64, decision: &Decision, encoders: &Encoders) -> Vec<String> {
+    let mut args = stream_args(input, start, decision, encoders, true);
+    args.extend(
+        [
+            "-sn",
+            "-dn",
+            "-max_muxing_queue_size",
+            "4096",
+            "-f",
+            "mpegts",
+            "-muxdelay",
+            "0",
+            "pipe:1",
+        ]
+        .map(s),
+    );
+    args
+}
+
 /// Arguments that write an HLS (fMP4) rendition of `input` from `start` into `out_dir`.
 pub fn hls_args(
     input: &Path,
@@ -19,6 +39,61 @@ pub fn hls_args(
     decision: &Decision,
     encoders: &Encoders,
     out_dir: &Path,
+) -> Vec<String> {
+    let mut args = stream_args(input, start, decision, encoders, false);
+    let dir = out_dir.to_string_lossy();
+    args.extend(["-sn", "-dn", "-max_muxing_queue_size", "4096", "-f", "hls"].map(s));
+    args.extend([s("-hls_time"), s(SEGMENT_SECONDS)]);
+    args.extend(
+        [
+            "-hls_playlist_type",
+            "event",
+            "-hls_segment_type",
+            "fmp4",
+            "-hls_fmp4_init_filename",
+            "init.mp4",
+        ]
+        .map(s),
+    );
+    args.extend([s("-hls_segment_filename"), format!("{dir}/seg%05d.m4s")]);
+    args.extend(
+        [
+            "-hls_flags",
+            "independent_segments+temp_file",
+            "-master_pl_name",
+            "master.m3u8",
+        ]
+        .map(s),
+    );
+    args.push(format!("{dir}/index.m3u8"));
+    args
+}
+
+/// A value inside a filter graph: escaped for the filter option, then for the graph.
+fn filter_value(value: &str) -> String {
+    let option: String = value
+        .chars()
+        .flat_map(|c| match c {
+            '\\' | ':' | '\'' => vec!['\\', c],
+            _ => vec![c],
+        })
+        .collect();
+    option
+        .chars()
+        .flat_map(|c| match c {
+            '\\' | '\'' | '[' | ']' | ',' | ';' => vec!['\\', c],
+            _ => vec![c],
+        })
+        .collect()
+}
+
+/// Input, video and audio arguments, shared by both outputs. `ts`: MP4-only flags are left out.
+fn stream_args(
+    input: &Path,
+    start: f64,
+    decision: &Decision,
+    encoders: &Encoders,
+    ts: bool,
 ) -> Vec<String> {
     let mut args: Vec<String> = ["-hide_banner", "-loglevel", "error", "-nostdin", "-y"]
         .map(s)
@@ -38,7 +113,7 @@ pub fn hls_args(
         match plan {
             VideoPlan::Copy { hevc } => {
                 args.extend([s("-map"), format!("0:{index}"), s("-c:v"), s("copy")]);
-                if *hevc {
+                if *hevc && !ts {
                     args.extend([s("-tag:v"), s("hvc1")]);
                 }
             }
@@ -65,6 +140,18 @@ pub fn hls_args(
                     }
                     VideoCodec::Hevc10Hdr => "format=yuv420p10le".into(),
                 });
+                // shortcut: without libass the stream goes without the subtitles; a full fix offers them as a DLNA caption file.
+                if let Some(ordinal) = decision.burn_text.filter(|_| encoders.text_subtitles) {
+                    // The subtitles filter reads the file's own times: shift to them and back
+                    // around it, as the input starts at `start`.
+                    chain.insert(
+                        0,
+                        format!(
+                            "setpts=PTS+{start:.3}/TB,subtitles=filename={}:si={ordinal},setpts=PTS-STARTPTS",
+                            filter_value(&input.to_string_lossy())
+                        ),
+                    );
+                }
                 match decision.burn_subtitle {
                     Some(subtitle) => args.extend([
                         s("-filter_complex"),
@@ -119,11 +206,12 @@ pub fn hls_args(
                             "smpte2084",
                             "-colorspace",
                             "bt2020nc",
-                            "-tag:v",
-                            "hvc1",
                         ]
                         .map(s),
                     );
+                    if !ts {
+                        args.extend([s("-tag:v"), s("hvc1")]);
+                    }
                 }
                 args.extend([
                     s("-force_key_frames"),
@@ -165,32 +253,6 @@ pub fn hls_args(
             }
         }
     }
-
-    let dir = out_dir.to_string_lossy();
-    args.extend(["-sn", "-dn", "-max_muxing_queue_size", "4096", "-f", "hls"].map(s));
-    args.extend([s("-hls_time"), s(SEGMENT_SECONDS)]);
-    args.extend(
-        [
-            "-hls_playlist_type",
-            "event",
-            "-hls_segment_type",
-            "fmp4",
-            "-hls_fmp4_init_filename",
-            "init.mp4",
-        ]
-        .map(s),
-    );
-    args.extend([s("-hls_segment_filename"), format!("{dir}/seg%05d.m4s")]);
-    args.extend(
-        [
-            "-hls_flags",
-            "independent_segments+temp_file",
-            "-master_pl_name",
-            "master.m3u8",
-        ]
-        .map(s),
-    );
-    args.push(format!("{dir}/index.m3u8"));
     args
 }
 
@@ -283,6 +345,7 @@ mod tests {
             h264: "h264_videotoolbox".into(),
             hevc: Some("hevc_videotoolbox".into()),
             tonemap: Some(ZSCALE_TONEMAP.into()),
+            text_subtitles: true,
         }
     }
 
@@ -298,12 +361,73 @@ mod tests {
     }
 
     #[test]
+    fn progressive_streams_mpeg_ts_to_stdout_and_draws_text_subtitles_in() {
+        let decision = Decision {
+            method: Method::Transcode,
+            video: Some((
+                0,
+                VideoPlan::Encode {
+                    codec: VideoCodec::H264,
+                    height: Some(1080),
+                    bitrate: 8_000_000,
+                    tonemap: false,
+                },
+            )),
+            audio: Some((
+                1,
+                AudioPlan::Aac {
+                    channels: 2,
+                    bitrate: 192_000,
+                },
+            )),
+            burn_subtitle: None,
+            burn_text: Some(1),
+            progressive: true,
+            reasons: vec![],
+        };
+        let args = ts_args(
+            Path::new("/m/It's: a [cut].mkv"),
+            600.0,
+            &decision,
+            &encoders(),
+        )
+        .join(" ");
+        assert!(
+            args.contains("-ss 600.000 -i /m/It's: a [cut].mkv"),
+            "{args}"
+        );
+        assert!(
+            args.contains(r"-vf setpts=PTS+600.000/TB,subtitles=filename=/m/It\\\'s\\: a \[cut\].mkv:si=1,setpts=PTS-STARTPTS,scale=-2:1080"),
+            "{args}"
+        );
+        assert!(args.ends_with("-f mpegts -muxdelay 0 pipe:1"), "{args}");
+        assert!(!args.contains("hls"), "{args}");
+
+        let copy = Decision {
+            method: Method::Remux,
+            video: Some((0, VideoPlan::Copy { hevc: true })),
+            audio: Some((1, AudioPlan::Copy)),
+            burn_subtitle: None,
+            burn_text: None,
+            progressive: true,
+            reasons: vec![],
+        };
+        let args = ts_args(Path::new("/m/movie.mkv"), 0.0, &copy, &encoders()).join(" ");
+        assert!(
+            args.contains("-map 0:0 -c:v copy -map"),
+            "MPEG-TS takes no hvc1 tag: {args}"
+        );
+    }
+
+    #[test]
     fn remux_copies_video_and_converts_audio_to_flac() {
         let decision = Decision {
             method: Method::Remux,
             video: Some((0, VideoPlan::Copy { hevc: true })),
             audio: Some((1, AudioPlan::Flac { channels: 6 })),
             burn_subtitle: None,
+            burn_text: None,
+            progressive: false,
             reasons: vec![],
         };
         let args = joined(&decision, 600.0);
@@ -332,6 +456,8 @@ mod tests {
                 },
             )),
             burn_subtitle: None,
+            burn_text: None,
+            progressive: false,
             reasons: vec![],
         };
         let args = joined(&decision, 1440.0);
@@ -367,6 +493,8 @@ mod tests {
                 },
             )),
             burn_subtitle: None,
+            burn_text: None,
+            progressive: false,
             reasons: vec![],
         };
         let args = joined(&decision, 0.0);
@@ -397,6 +525,8 @@ mod tests {
             )),
             audio: None,
             burn_subtitle: None,
+            burn_text: None,
+            progressive: false,
             reasons: vec![],
         };
         let encoders = Encoders {
@@ -444,6 +574,8 @@ mod tests {
             )),
             audio: None,
             burn_subtitle: Some(4),
+            burn_text: None,
+            progressive: false,
             reasons: vec![],
         };
         let args = joined(&decision, 0.0);

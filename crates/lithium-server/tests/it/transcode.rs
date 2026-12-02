@@ -400,3 +400,79 @@ async fn subtitle_files_next_to_the_video_are_tracks() {
         StatusCode::NOT_FOUND
     );
 }
+
+/// A DLNA TV: no HLS, MPEG-TS or MP4, H.264, AAC.
+fn tv() -> Value {
+    json!({
+        "containers": ["mp4", "mpegts"], "video_codecs": ["h264"], "audio_codecs": ["aac", "mp3"],
+        "hls": false, "hdr": false, "max_height": 1080, "max_audio_channels": 2
+    })
+}
+
+#[tokio::test]
+async fn a_progressive_session_streams_one_mpeg_ts_while_it_is_read() {
+    use futures_util::StreamExt;
+    use tower::ServiceExt;
+
+    let Some(f) = fixture(Some((2, Duration::from_millis(400)))).await else {
+        return;
+    };
+    // From 2 s, with the SRT subtitles (stream 2) drawn in.
+    let (status, session) = f
+        .play(json!({ "capabilities": tv(), "progressive": true, "start": 2.0, "subtitle_stream": 2 }))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{session}");
+    assert_eq!(session["method"], "transcode", "{session}");
+    let url = session["url"].as_str().unwrap().to_owned();
+    assert!(url.ends_with("/stream.ts"), "{url}");
+    let id = session["session_id"].as_str().unwrap().to_owned();
+
+    let request = axum::http::Request::get(&url)
+        .body(axum::body::Body::empty())
+        .unwrap();
+    let response = f.app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()["content-type"], "video/mp2t");
+    assert_eq!(response.headers()["transfermode.dlna.org"], "Streaming");
+    // Read slowly, past the idle timeout: reading keeps the session alive.
+    let mut body = response.into_body().into_data_stream();
+    let mut bytes = Vec::new();
+    while let Some(chunk) = body.next().await {
+        bytes.extend(chunk.unwrap());
+        tokio::time::sleep(Duration::from_millis(30)).await;
+        f.state.transcoder.reap();
+        assert!(
+            f.state.transcoder.get(&id).is_some(),
+            "reaped while streaming"
+        );
+    }
+
+    let file = tempfile::NamedTempFile::new().unwrap();
+    std::fs::write(file.path(), &bytes).unwrap();
+    let out = Command::new("ffprobe")
+        .args([
+            "-v",
+            "error",
+            "-print_format",
+            "json",
+            "-show_streams",
+            "-show_format",
+        ])
+        .arg(file.path())
+        .output()
+        .unwrap();
+    let probe: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(probe["format"]["format_name"], "mpegts", "{probe}");
+    assert_eq!(codec(&probe, "video"), "h264", "{probe}");
+    assert_eq!(codec(&probe, "audio"), "aac", "{probe}");
+    let duration: f64 = probe["format"]["duration"]
+        .as_str()
+        .unwrap()
+        .parse()
+        .unwrap();
+    let whole = session["duration"].as_f64().unwrap();
+    assert!(
+        (duration - (whole - 2.0)).abs() < 0.6,
+        "from 2 s of {whole}: {duration}"
+    );
+}
