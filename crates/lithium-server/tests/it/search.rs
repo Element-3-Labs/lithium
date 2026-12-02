@@ -233,3 +233,118 @@ async fn present_answers_each_title_in_order() {
     let response = present(&owner, json!({ "titles": many })).await;
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn everything_finds_tracks_episodes_and_people_the_caller_may_see() {
+    let music = tempfile::tempdir().unwrap();
+    let shows = tempfile::tempdir().unwrap();
+    let album = music.path().join("Muse/Origin of Symmetry (2001)");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::write(album.join("03 - Plug In Baby.mp3"), b"").unwrap();
+    let season = shows.path().join("Breaking Bad/Season 5");
+    std::fs::create_dir_all(&season).unwrap();
+    std::fs::write(season.join("Breaking Bad - S05E14.mkv"), b"").unwrap();
+
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let mut libraries = Vec::new();
+    for (kind, dir) in [("music", &music), ("shows", &shows)] {
+        let id = common::create_library(&app, &owner, kind, dir.path()).await["id"]
+            .as_i64()
+            .unwrap();
+        state.scanner.wait_idle(id).await;
+        libraries.push(id);
+    }
+    sqlx::query(
+        "UPDATE items SET title = 'Ozymandias', sort_title = 'ozymandias' WHERE kind = 'episode'",
+    )
+    .execute(&state.db)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE items SET min_age = 16 WHERE kind = 'show'")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let show: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'show'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let person: i64 = sqlx::query_scalar("INSERT INTO people (name, sort_name, updated_at) VALUES ('Bryan Cranston', 'cranston bryan', '2026-01-01T00:00:00Z') RETURNING id")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO item_credits (item_id, person_id, role, character, position) VALUES (?, ?, 'actor', 'Walter White', 0)")
+        .bind(show)
+        .bind(person)
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+    let search = |token: String, q: &str| {
+        let (app, uri) = (
+            app.clone(),
+            format!("/api/v1/search/everything?q={}", q.replace(' ', "%20")),
+        );
+        async move { json(call(&app, Method::GET, &uri, Some(&token), None).await).await }
+    };
+    let found = search(owner.clone(), "plug in").await;
+    assert_eq!(found["items"][0]["item"]["kind"], "track", "{found}");
+    assert_eq!(found["items"][0]["context"], "Muse · Origin of Symmetry");
+    let found = search(owner.clone(), "ozymandias").await;
+    assert_eq!(
+        found["items"][0]["context"], "Breaking Bad · S05E14",
+        "{found}"
+    );
+    let found = search(owner.clone(), "cranston").await;
+    assert_eq!(found["people"][0]["name"], "Bryan Cranston");
+    // Top-level titles come before what they hold.
+    let found = search(owner.clone(), "o").await;
+    let kinds: Vec<&str> = found["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["item"]["kind"].as_str().unwrap())
+        .collect();
+    let first_child = kinds
+        .iter()
+        .position(|k| ["track", "album", "season", "episode"].contains(k))
+        .unwrap();
+    assert!(
+        kinds[..first_child]
+            .iter()
+            .all(|k| ["show", "artist"].contains(k)),
+        "{kinds:?}"
+    );
+
+    // A kid limited to 12: not the show rated 16, nor its episode, nor who's only in it.
+    let (kid_id, kid) = create_user(&app, &owner, "kid", "user").await;
+    call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/users/{kid_id}"),
+        Some(&owner),
+        Some(json!({ "max_age": 12 })),
+    )
+    .await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/users/{kid_id}/libraries"),
+        Some(&owner),
+        Some(json!({ "library_ids": libraries })),
+    )
+    .await;
+    assert_eq!(search(kid.clone(), "ozymandias").await["items"], json!([]));
+    assert_eq!(search(kid.clone(), "cranston").await["people"], json!([]));
+    assert_eq!(
+        search(kid.clone(), "plug in").await["items"][0]["item"]["kind"],
+        "track",
+        "music has no age limit"
+    );
+
+    // A friend sees only the libraries shared with them: none here.
+    let (_, friend) = crate::users::remote_user(&state, "adam").await;
+    let found = search(friend, "plug in").await;
+    assert_eq!(found["items"], json!([]));
+}

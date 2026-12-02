@@ -175,6 +175,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(people::get))
         .routes(routes!(people::photo))
         .routes(routes!(search::search))
+        .routes(routes!(search::everything))
         .routes(routes!(search::lookup))
         .routes(routes!(search::present))
         .routes(routes!(playlists::list, playlists::create))

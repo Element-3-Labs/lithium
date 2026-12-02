@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { actions, filterItems, fuzzyScore, type PaletteContext, places, recentTitles, rememberTitle, withRecent } from '../src/lib/commandPalette'
+import { actions, filterItems, fuzzyScore, libraryViews, type PaletteContext, parseVerb, places, recentTitles, rememberTitle, withRecent } from '../src/lib/commandPalette'
 
 const user = (role: 'owner' | 'admin' | 'user', requests = 'allowed') => ({ role, requests }) as never
 const context = (role: 'owner' | 'user', requests = 'allowed'): PaletteContext => ({
@@ -70,5 +70,38 @@ describe('recent titles', () => {
       throw new Error('denied')
     })
     expect(recentTitles()).toEqual([])
+  })
+})
+
+describe('verbs', () => {
+  it('reads a leading verb and the title after it, the longest verb first', () => {
+    expect(parseVerb('play muse')).toEqual({ verb: 'play', rest: 'muse' })
+    expect(parseVerb('Play next Origin of Symmetry')).toEqual({ verb: 'play next', rest: 'Origin of Symmetry' })
+    expect(parseVerb('shuffle  origin')).toEqual({ verb: 'shuffle', rest: 'origin' })
+    expect(parseVerb('playlist')).toBeNull()
+    expect(parseVerb('play ')).toBeNull()
+    expect(parseVerb('muse')).toBeNull()
+  })
+})
+
+describe('library views and switching', () => {
+  it('offers unwatched (not for music), recently added and by rating, as library addresses', () => {
+    const views = libraryViews({
+      servers: [{ key: 'den', name: 'Den', url: '', token: null, user: null }],
+      libraries: [
+        { server: 'den', id: 1, name: 'Movies', kind: 'movies' },
+        { server: 'den', id: 2, name: 'Music', kind: 'music' },
+      ],
+    })
+    expect(views.map((v) => v.label)).toEqual(['Unwatched Movies', 'Recently added Movies', 'Movies by rating', 'Recently added Music', 'Music by rating'])
+    expect(views[0]!.to).toBe('/libraries/den/1?unwatched=1')
+    expect(views[1]!.to).toBe('/libraries/den/1?sort=added')
+  })
+
+  it('offers switching servers only when there are several', () => {
+    const one = context('user')
+    expect(actions(one).some((a) => a.action === 'switch-server')).toBe(false)
+    const two = { ...one, servers: [...one.servers, { key: 'mum', name: 'Mum', url: 'http://mum', token: 't', user: one.servers[0]!.user }] }
+    expect(actions(two).filter((a) => a.action === 'switch-server').map((a) => a.label)).toEqual(['Switch to Den', 'Switch to Mum'])
   })
 })

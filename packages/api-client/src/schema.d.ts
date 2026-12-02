@@ -2124,6 +2124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/everything": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything whose title or name contains `q`: items of every kind the user can see (top-level
+         *     titles first), with what places them, and the people seen in them.
+         */
+        get: operations["search_everything"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -3122,6 +3142,10 @@ export interface components {
             monitored: boolean;
             /** Format: int64 */
             season: number;
+        };
+        Everything: {
+            items: components["schemas"]["SearchHit"][];
+            people: components["schemas"]["SearchPerson"][];
         };
         /** @description An item to fix. */
         Example: {
@@ -4223,6 +4247,22 @@ export interface components {
             value: number;
             /** Format: int64 */
             votes?: number | null;
+        };
+        /**
+         * @description An item of any kind, with what places it: the artist and album of a track, the show and code
+         *     of an episode.
+         */
+        SearchHit: {
+            /** @description e.g. `Muse · Origin of Symmetry`, `Breaking Bad · S05E14`; null for top-level titles. */
+            context?: string | null;
+            item: components["schemas"]["Item"];
+        };
+        /** @description A person seen in at least one title the caller can see. */
+        SearchPerson: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            photo_url?: string | null;
         };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
@@ -10428,6 +10468,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    search_everything: {
+        parameters: {
+            query: {
+                /** @description Case-insensitive title or name search. */
+                q: string;
+                /** @description At most this many items, and as many people (default 20, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Everything"];
                 };
             };
         };

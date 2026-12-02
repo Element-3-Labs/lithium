@@ -120,6 +120,11 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   // Favorites and Later labels follow what's in them.
   builtins.use()
   const admin = isAdminOf(useServers().find((s) => s.key === server))
+  return itemActions(item, server, ref, { navigate, admin })
+}
+
+/** `useItemActions` outside React (the command palette's actions on a result). */
+export function itemActions(item: Item, server: string, ref: string, { navigate, admin }: { navigate: (to: string) => unknown; admin: boolean }): MenuAction[] {
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   if (isQueueable(item.kind)) {
     const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null

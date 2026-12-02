@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -13,9 +13,10 @@ import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
-import CastButton from '@/components/CastButton'
+import CastButton, { castPickerOpen } from '@/components/CastButton'
 import MediaPlayer from '@/components/MediaPlayer'
-import { rememberTitle } from '@/lib/commandPalette'
+import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
+import { useLibraries } from '@/lib/libraries'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
@@ -263,6 +264,36 @@ export default function Page() {
   })()
   const resumeLabel = resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play'
 
+  // The command palette's "what's open": this title's commands, named after it.
+  const { libraries: allLibraries } = useLibraries()
+  const paletteItems: PaletteItem[] = []
+  if (item) {
+    const t = item.title
+    const cmd = (key: string, label: string, icon: PaletteItem['icon'], run: () => unknown): PaletteItem => ({ id: `page:${key}`, group: t, label, icon, run })
+    if (item.kind === 'artist' || (item.kind === 'album' && queue.length)) {
+      paletteItems.push(cmd('play', `Play ${t}`, Play, primaryPlay))
+      if (shuffleAll) paletteItems.push(cmd('shuffle', `Shuffle ${t}`, Shuffle, shuffleAll.onSelect))
+    } else if (playable) {
+      paletteItems.push(cmd('play', resumable ? `Resume ${t} from ${formatDuration(resumable.item.position)}` : `Play ${t}`, Play, () => resumeOrPlay(sources)))
+      if (resumable) paletteItems.push(cmd('start', `Play ${t} from the beginning`, RotateCcw, () => play(sources, true)))
+    } else if (nextUp) {
+      paletteItems.push(cmd('next-up', nextUpLabel, Play, () => resumeOrPlay(nextUp.sources)))
+    }
+    // The header's menu: queueing, Favorites and Later, playlists, and the admin's info tools.
+    paletteItems.push(...headerActions.map((a) => cmd(a.label, a.label, a.icon, a.onSelect)))
+    if (!isMusic(item.kind)) paletteItems.push(cmd('watched', watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched', Check, () => void setWatched(!watched)))
+    if (playable && item.kind !== 'track') paletteItems.push(cmd('cast', 'Play on…', Cast, () => castPickerOpen.set('page')))
+    const library = allLibraries.find((l) => l.server === server && l.id === item.library_id)
+    if (isAdmin && library) {
+      paletteItems.push(
+        cmd('scan', `Scan ${library.name}`, RefreshCw, () =>
+          unwrap(api(server).POST('/api/v1/libraries/{id}/scan', { params: { path: { id: library.id } } })).then(() => toast(`Scanning ${library.name}.`)),
+        ),
+      )
+    }
+  }
+  usePaletteCommands('title', item?.title ?? '', paletteItems)
+
   async function findNextUp(kind: Item['kind'], kids: MergedChild[]) {
     setNextUp(null)
     setSeasonOf(null)
@@ -441,7 +472,7 @@ export default function Page() {
               </Button>
             ) : null}
             {playable && item.kind !== 'track' && (
-              <CastButton server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
+              <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
             {playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>

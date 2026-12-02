@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { formatDuration } from '@lithium/core'
-import { ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
+import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -9,8 +9,10 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
+import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
+import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
@@ -81,6 +83,8 @@ export default function QueuePlayer() {
     }
   }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
+  usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
+
   if (!state || !entry) return null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
   // remounts it (it would close and open again).
@@ -90,6 +94,26 @@ export default function QueuePlayer() {
       <QueuePanel />
     </>
   )
+}
+
+const REPEAT_WORD: Record<RepeatMode, string> = { off: 'off', all: 'the whole queue', one: 'this one' }
+
+/** The command palette's music commands while something is queued. */
+function useMusicCommands(state: Queue | null, entry: Entry | undefined): PaletteItem[] {
+  const navigate = useNav()
+  if (!state || !entry) return []
+  const cmd = (key: string, label: string, icon: PaletteItem['icon'], run: () => unknown, shortcut?: string): PaletteItem => ({ id: `music:${key}`, group: '', label, icon, run, shortcut })
+  const next = REPEAT_NEXT[state.repeat]
+  const goTo = entry.albumId != null ? { id: entry.albumId, title: entry.album ?? 'the album' } : { id: entry.item.id, title: entry.item.title }
+  return [
+    ...(nextIndex(state) != null ? [cmd('next', 'Next track', SkipForward, () => step(1))] : []),
+    ...(previousIndex(state) != null ? [cmd('previous', 'Previous track', SkipBack, () => step(-1))] : []),
+    cmd('repeat', `Repeat ${REPEAT_WORD[next]}`, next === 'one' ? Repeat1 : Repeat, () => setRepeat(next)),
+    cmd('shuffle', state.original ? 'Shuffle off' : 'Shuffle on', Shuffle, () => (state.original ? unshuffleQueue() : shuffleQueue())),
+    cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
+    ...(state.items.length > state.index + 1 ? [cmd('clear', 'Clear the rest of the queue', ListX, clearUpcoming)] : []),
+    cmd('go', `Go to ${goTo.title}`, Disc3, () => navigate(`/title/s-${entry.server}-${goTo.id}`)),
+  ]
 }
 
 /** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */

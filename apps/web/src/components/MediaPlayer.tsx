@@ -1,14 +1,14 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import CastButton from '@/components/CastButton'
+import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
 import Scrubber from '@/components/player/Scrubber'
-import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes } from '@/components/player/SettingsPanel'
+import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes, trackLabel } from '@/components/player/SettingsPanel'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { browserCapabilities } from '@/lib/capabilities'
 import { type CastControl, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
+import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
@@ -458,6 +459,36 @@ export default function MediaPlayer(props: Props) {
     if (document.activeElement !== back) root.current?.focus()
   }
 
+  // The command palette's commands while this video plays (the music bar has its own).
+  const paletteItems: PaletteItem[] = []
+  if (!audioOnly && session) {
+    const cmd = (key: string, label: string, icon: PaletteItem['icon'], go: () => unknown, shortcut?: string, hint?: string): PaletteItem => ({ id: `player:${key}`, group: '', label, icon, run: go, shortcut, hint })
+    const playing = (on: boolean) => (on ? 'Current' : undefined)
+    paletteItems.push(
+      cmd('toggle', paused ? 'Play' : 'Pause', paused ? Play : Pause, toggle, 'K'),
+      cmd('back', 'Back 10 seconds', RotateCcw, () => seek(positionRef.current - 10), 'J'),
+      cmd('forward', 'Forward 30 seconds', RotateCw, () => seek(positionRef.current + 30), 'L'),
+      ...(skip ? [cmd('skip', skip.label, FastForward, skip.onSkip)] : []),
+      ...(next ? [cmd('next', `Next episode: ${next.title}`, SkipForward, () => next.play(), 'N')] : []),
+      ...(session.audio_tracks.length > 1
+        ? session.audio_tracks.map((t) => cmd(`audio:${t.index}`, `Audio: ${trackLabel(t, t.name)}`, AudioLines, () => chooseAudio(t.index), undefined, playing(t.index === audioStream)))
+        : []),
+      ...(session.subtitle_tracks.length
+        ? [
+            cmd('subtitles:off', 'Subtitles: Off', Captions, () => chooseSubtitle(null), undefined, playing(subtitle === null)),
+            ...session.subtitle_tracks.map((t) => cmd(`subtitles:${t.index}`, `Subtitles: ${trackLabel(t, `Track ${t.index}`)}`, Captions, () => chooseSubtitle(t.index), undefined, playing(t.index === subtitle))),
+          ]
+        : []),
+      ...(props.cast ? [] : qualities.map((q) => cmd(`quality:${q.value ?? 'original'}`, `Quality: ${q.label}`, Gauge, () => chooseQuality(q.value), undefined, playing(q.value === quality)))),
+      ...(item && !props.cast ? [cmd('cast', 'Play on…', Cast, () => castPickerOpen.set('player'))] : []),
+      cmd('mute', muted ? 'Unmute' : 'Mute', muted ? Volume2 : VolumeX, toggleMute, 'M'),
+      cmd('fullscreen', isFullscreen ? 'Exit full screen' : 'Full screen', Maximize, fullscreen, 'F'),
+      cmd('info', 'Stream info', Info, () => openPanel('info'), 'I'),
+      cmd('close', 'Close the player', X, close, 'Esc'),
+    )
+  }
+  usePaletteCommands('player', `Now playing · ${title}`, paletteItems)
+
   function run(action: PlayerAction) {
     const actions: Record<PlayerAction, () => void> = {
       toggle,
@@ -759,7 +790,7 @@ export default function MediaPlayer(props: Props) {
               {props.actions}
               {server && item && !props.cast && (
                 // Hands over where this player is, with its tracks; this player then closes.
-                <CastButton compact server={server} item={item} fileId={download ? undefined : fileId} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
+                <CastButton compact pickerKey="player" server={server} item={item} fileId={download ? undefined : fileId} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
               )}
             </>
           }

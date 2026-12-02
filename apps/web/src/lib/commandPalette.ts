@@ -1,5 +1,7 @@
-import { CalendarDays, Clapperboard, Compass, Film, Home, Inbox, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Tv } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Clapperboard, Compass, EyeOff, Film, Home, Inbox, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star, Tv } from 'lucide-react'
+import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
+import { type LibraryView, viewParams, DEFAULT_VIEW } from './librarySort'
 import { canRequest } from './requests'
 import { serverPath } from './serverPaths'
 import { isAdminOf, type ServerEntry } from './servers'
@@ -23,10 +25,11 @@ export function restorePaletteFocus() {
   returnFocus = null
 }
 
-export type PaletteGroup = 'Recent' | 'Titles' | 'Go to' | 'Actions' | 'Search'
-export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all'
+/** A group's heading: Recent, Titles, Go to, Actions…, or what's open ("Muse", "Now playing · Heat"). */
+export type PaletteGroup = string
+export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server'
 
-/** A row: a page to open (`to`) or an action to run. */
+/** A row: a page to open (`to`), a named action, or code to run (commands of what's open). */
 export type PaletteItem = {
   id: string
   group: PaletteGroup
@@ -38,6 +41,48 @@ export type PaletteItem = {
   server?: string
   to?: string
   action?: PaletteAction
+  run?: () => unknown
+  /** Its keyboard shortcut, when it has one (e.g. "K", "Space"). */
+  shortcut?: string
+}
+
+/** Commands of what's open (a title page, the music, the player), by who registered them. */
+export const paletteCommands = createStore<Record<string, { title: string; items: PaletteItem[] }>>({})
+
+/** Offers `items` in the palette under `title` while the calling component is mounted. */
+export function usePaletteCommands(key: string, title: string, items: PaletteItem[]) {
+  // Each command runs the latest version of its action; the store changes only with what's offered.
+  const latest = useRef(items)
+  latest.current = items
+  const signature = `${title}|${items.map((i) => `${i.id}:${i.label}:${i.hint ?? ''}`).join('|')}`
+  useEffect(() => {
+    const offered = latest.current.map((i) => ({ ...i, group: title, run: i.run && (() => latest.current.find((x) => x.id === i.id)?.run?.()) }))
+    paletteCommands.set((all) => ({ ...all, [key]: { title, items: offered } }))
+  }, [key, signature])
+  useEffect(
+    () => () =>
+      paletteCommands.set((all) => {
+        const { [key]: _gone, ...rest } = all
+        return rest
+      }),
+    [key],
+  )
+}
+
+/** Verbs that turn titles into commands ("play muse"), longest first. */
+export const VERBS = ['play next', 'play', 'shuffle', 'queue', 'resume', 'watch', 'request', 'open'] as const
+export type Verb = (typeof VERBS)[number]
+
+/** `{ verb, rest }` when the text starts with a verb and a title, else null. */
+export function parseVerb(text: string): { verb: Verb; rest: string } | null {
+  const lower = text.trimStart().toLowerCase()
+  for (const verb of VERBS) {
+    if (lower.startsWith(`${verb} `)) {
+      const rest = text.trimStart().slice(verb.length).trim()
+      if (rest) return { verb, rest }
+    }
+  }
+  return null
 }
 
 /** What the palette offers depends on: who is signed in where, and what's going on. */
@@ -71,8 +116,32 @@ export function places(c: PaletteContext): PaletteItem[] {
     ),
     go('/settings', 'Settings', Settings),
     ...(c.canSwitch ? [go('/profiles', 'Switch profile', Repeat)] : []),
+    ...libraryViews(c),
     ...c.servers.filter(isAdminOf).flatMap((s) => SECTIONS.map((section) => go(serverPath(s.key, section.path), section.label, Server, `Admin · ${s.name}`))),
   ]
+}
+
+/** Each library's handy views: unwatched (not music), recently added, by rating. */
+export function libraryViews(c: Pick<PaletteContext, 'libraries' | 'servers'>): PaletteItem[] {
+  const several = c.servers.length > 1
+  const name = (key: string) => c.servers.find((s) => s.key === key)?.name ?? ''
+  return c.libraries.flatMap((l) => {
+    const base = `/libraries/${l.server}/${l.id}`
+    const hint = several ? `View · ${name(l.server)}` : 'View'
+    const view = (id: string, label: string, icon: LucideIcon, change: Partial<LibraryView>): PaletteItem => ({
+      id: `view:${l.server}:${l.id}:${id}`,
+      group: 'Go to',
+      label,
+      icon,
+      hint,
+      to: `${base}?${new URLSearchParams(viewParams({ ...DEFAULT_VIEW, ...change }))}`,
+    })
+    return [
+      ...(l.kind === 'music' ? [] : [view('unwatched', `Unwatched ${l.name}`, EyeOff, { unwatched: true })]),
+      view('added', `Recently added ${l.name}`, Sparkles, { sort: 'added', order: 'desc' }),
+      view('rating', `${l.name} by rating`, Star, { sort: 'rating', order: 'desc' }),
+    ]
+  })
 }
 
 /** Things to do from anywhere. */
@@ -82,6 +151,8 @@ export function actions(c: PaletteContext): PaletteItem[] {
     ...(c.music ? [act('toggle-music', c.music.paused ? 'Play music' : 'Pause music', c.music.paused ? Play : Pause)] : []),
     c.advanced ? act('advanced-off', 'Turn advanced settings off', SlidersHorizontal) : act('advanced-on', 'Turn advanced settings on', SlidersHorizontal),
     ...(c.servers.some(isAdminOf) ? [act('scan-all', 'Scan all libraries', RefreshCw)] : []),
+    // Several servers: make another one the active one (its settings, its Home).
+    ...(c.servers.length > 1 ? c.servers.map((s): PaletteItem => ({ id: `switch:${s.key}`, group: 'Actions', label: `Switch to ${s.name || 'this server'}`, icon: ArrowLeftRight, action: 'switch-server', server: s.key })) : []),
     act('sign-out', 'Sign out', LogOut),
   ]
 }
