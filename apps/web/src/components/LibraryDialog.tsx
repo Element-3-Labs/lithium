@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
+import { useAdvanced } from '@/lib/session'
 import Choice from '@/components/Choice'
 
 type Library = Schemas['Library']
@@ -27,6 +28,8 @@ function initial(library: Library | undefined) {
     qualityProfile: library?.quality_profile_id ?? null,
     renameImports: library?.rename_imports ?? false,
     replaceUpgrades: library?.replace_upgrades ?? false,
+    /** Advanced: minutes between optional change checks; '' for none (the default). */
+    checkEvery: library?.check_every_minutes ? String(library.check_every_minutes) : '',
     /** This library's own naming, instead of the server's (Settings → Downloads). */
     ownNaming: !!own,
     template: own ?? '',
@@ -47,6 +50,7 @@ export default function LibraryDialog({
 }) {
   const serverKey = useServerKey()
   const [form, setForm] = useState(() => initial(library))
+  const [advanced] = useAdvanced()
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
   const [serverTemplate, setServerTemplate] = useState('')
   const [qualityProfiles, setQualityProfiles] = useState<Schemas['QualityProfile'][]>([])
@@ -120,6 +124,7 @@ export default function LibraryDialog({
                 quality_profile_id: form.qualityProfile ?? undefined,
                 rename_imports: form.renameImports,
                 replace_upgrades: form.replaceUpgrades,
+                ...(advanced ? { check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null } : {}),
                 ...(downloads ? (templateKind === 'movie' ? { movie_template: naming } : { episode_template: naming }) : {}),
               },
             }),
@@ -208,6 +213,26 @@ export default function LibraryDialog({
                 </span>
               </label>
             </fieldset>
+          )}
+          {library && advanced && (
+            <div className="mt-6 flex flex-col gap-2">
+              <Label htmlFor="library-check-every">Also check for changes</Label>
+              <Choice
+                id="library-check-every"
+                value={form.checkEvery}
+                onChange={(checkEvery) => set({ checkEvery })}
+                options={[
+                  { value: '', label: 'Only when something changes (recommended)' },
+                  { value: '15', label: 'Every 15 minutes' },
+                  { value: '60', label: 'Every hour' },
+                  { value: '360', label: 'Every 6 hours' },
+                  { value: '1440', label: 'Every day' },
+                ]}
+              />
+              <p className="text-sm text-muted-foreground">
+                Lithium updates this library when files change, a download finishes, you press Scan now, or another app calls its webhook. Choose a check only for a network share whose NAS doesn’t report changes made on it.
+              </p>
+            </div>
           )}
           {library && (
             <ArtworkFields

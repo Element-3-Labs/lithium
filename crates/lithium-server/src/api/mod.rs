@@ -10,6 +10,7 @@ mod files;
 mod filesystem;
 mod health;
 mod home;
+mod hooks;
 pub(crate) mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -118,7 +119,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
         .routes(routes!(stream::subtitles))
-        .routes(routes!(stream::stop));
+        .routes(routes!(stream::stop))
+        // The webhook token is the authorization (throttled).
+        .routes(routes!(hooks::scan));
     let private = OpenApiRouter::new()
         .routes(routes!(crate::events::events))
         .routes(routes!(session::logout))
@@ -207,6 +210,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(matches::check))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
+        .routes(routes!(
+            hooks::get_hook,
+            hooks::create_hook,
+            hooks::delete_hook
+        ))
         .routes(routes!(
             server_settings::get_server,
             server_settings::update_server

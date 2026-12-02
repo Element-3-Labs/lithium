@@ -778,3 +778,45 @@ async fn changes_made_through_smb_arrive_by_notification() {
         f.files(library).await
     );
 }
+
+#[tokio::test]
+async fn an_unchanged_share_is_checked_in_a_few_round_trips() {
+    let Some(samba) = Samba::start() else { return };
+    for n in 0..1000 {
+        samba.put(
+            &format!("Movies/Movie {n} (2000)/Movie {n} (2000).mkv"),
+            &vec![0u8; 4096],
+        );
+    }
+    let f = fixture().await;
+    f.add_share(&samba).await;
+    let library = f.library("movies", &[samba.url("Movies")]).await;
+    assert_eq!(f.files(library).await.len(), 1000);
+
+    // The old way: a stat per folder.
+    let started = std::time::Instant::now();
+    for n in 0..1000 {
+        f.state
+            .shares
+            .stat(&samba.url(&format!("Movies/Movie {n} (2000)")))
+            .await
+            .unwrap();
+    }
+    let stats = started.elapsed();
+
+    // A quick check: the root's date, one listing for its folders' dates, nothing changed.
+    let started = std::time::Instant::now();
+    let report = f
+        .state
+        .scanner
+        .scan_with(library, lithium_server::library::scan::Mode::Quick)
+        .await
+        .unwrap();
+    let quick = started.elapsed();
+    eprintln!("1,000 unchanged folders on a share: a stat each {stats:?}, quick check {quick:?}");
+    assert_eq!(report, lithium_server::library::scan::ScanReport::default());
+    assert!(
+        quick * 5 < stats,
+        "quick check {quick:?} should be far below a stat per folder ({stats:?})"
+    );
+}

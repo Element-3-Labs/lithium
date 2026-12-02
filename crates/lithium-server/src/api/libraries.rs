@@ -45,7 +45,14 @@ pub struct UpdateLibrary {
     #[serde(default, deserialize_with = "present_text")]
     #[schema(value_type = Option<String>)]
     pub episode_template: Option<Option<String>>,
+    /// Advanced: also check for changes every 15, 60, 360 or 1440 minutes; null turns it off.
+    #[serde(default, deserialize_with = "present")]
+    #[schema(value_type = Option<i64>)]
+    pub check_every_minutes: Option<Option<i64>>,
 }
+
+/// The intervals offered for the optional periodic check, in minutes.
+const CHECK_EVERY: [i64; 4] = [15, 60, 360, 1440];
 
 fn present_text<'de, D: serde::Deserializer<'de>>(
     d: D,
@@ -260,6 +267,18 @@ pub async fn update(
         .bind(id)
         .execute(&mut *tx)
         .await?;
+    }
+    if let Some(every) = body.check_every_minutes {
+        if every.is_some_and(|m| !CHECK_EVERY.contains(&m)) {
+            return Err(ApiError::BadRequest(
+                "check_every_minutes must be 15, 60, 360 or 1440, or null".into(),
+            ));
+        }
+        sqlx::query("UPDATE libraries SET check_every_minutes = ? WHERE id = ?")
+            .bind(every)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
     sqlx::query(
         "UPDATE libraries SET rename_imports = coalesce(?1, rename_imports),

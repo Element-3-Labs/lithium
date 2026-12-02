@@ -642,6 +642,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hooks/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks Lithium to look at a library again: a folder or file (`path`), one library (`library`), or
+         *     every library. Authorized by the webhook token, not a session.
+         */
+        post: operations["scan_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers": {
         parameters: {
             query?: never;
@@ -2180,6 +2200,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/scan-hook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the webhook URL is on. */
+        get: operations["get_scan_hook"];
+        put?: never;
+        /** Makes the webhook token, replacing (revoking) any earlier one. The token is shown only here. */
+        post: operations["create_scan_hook"];
+        /** Turns the webhook off: the token stops working. */
+        delete: operations["delete_scan_hook"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/server": {
         parameters: {
             query?: never;
@@ -3402,6 +3441,12 @@ export interface components {
             artwork_quality?: number | null;
             /** @description Where downloaded artwork is kept. */
             artwork_storage: components["schemas"]["ArtworkStorage"];
+            /**
+             * Format: int64
+             * @description Advanced: also check for changes every so many minutes (15, 60, 360 or 1440), for shares
+             *     whose NAS doesn't report changes made on it. Null: only on a change (the default).
+             */
+            check_every_minutes?: number | null;
             created_at: string;
             episode_template?: string | null;
             /** @description Absolute folder paths on the server. */
@@ -3647,6 +3692,13 @@ export interface components {
             message?: string | null;
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
             provider_id: string;
+        };
+        NewScanHook: {
+            /**
+             * @description The token, shown once: `POST /api/v1/hooks/scan` with `Authorization: Bearer <token>` or
+             *     `?token=<token>`.
+             */
+            token: string;
         };
         NextEpisode: {
             episode: components["schemas"]["Item"];
@@ -4136,6 +4188,10 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "user";
+        ScanHook: {
+            /** @description Whether a webhook URL exists. */
+            enabled: boolean;
+        };
         /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
         Score: {
             /**
@@ -4578,6 +4634,11 @@ export interface components {
              */
             artwork_quality?: number | null;
             artwork_storage?: null | components["schemas"]["ArtworkStorage"];
+            /**
+             * Format: int64
+             * @description Advanced: also check for changes every 15, 60, 360 or 1440 minutes; null turns it off.
+             */
+            check_every_minutes?: number | null;
             episode_template?: string | null;
             /** @description Replaces the folder list. */
             folders?: string[] | null;
@@ -6286,6 +6347,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Home"];
+                };
+            };
+        };
+    };
+    scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The token, when it isn't sent as `Authorization: Bearer`. */
+                token: string | null;
+                /** @description A folder or file inside a library (local, or `smb://…`): only that folder is looked at. */
+                path: string | null;
+                /** @description A library to check; with neither, every library is. */
+                library: number | null;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scan queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -10519,6 +10629,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanHook"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewScanHook"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
