@@ -1,4 +1,5 @@
 import { formatDuration } from '@lithium/core'
+import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
 import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
@@ -24,6 +25,8 @@ export default function QueuePanel() {
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
   const items = state?.items ?? []
+  // A long queue builds its rows as they scroll near, from the top to past the playing one.
+  const { shown, sentinel } = useProgressive(items.length, { minimum: (state?.index ?? 0) + 50, root: list })
   const { drag, dragged, startDrag, gapAt } = useDragReorder(
     list,
     (key, to) => {
@@ -150,7 +153,7 @@ export default function QueuePanel() {
           {said}
         </p>
         <ol ref={list} className="relative flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
-          {items.map((entry, index) => {
+          {items.slice(0, shown).map((entry, index) => {
             const now = index === state?.index
             const poster = entryImage(entry, 160)
             const length = entry.item.length ?? 0
@@ -169,6 +172,7 @@ export default function QueuePanel() {
                   // Hovered, a row looks like the playing one: the whole row lights, not just its middle.
                   'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 transition-colors select-none hover:bg-surface-raised',
                   now && 'bg-surface-raised',
+                  !floating && LIGHT_ROW,
                   floating && 'absolute inset-x-3 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   index < (state?.index ?? 0) && 'opacity-60',
                 )}
@@ -233,6 +237,7 @@ export default function QueuePanel() {
               </Fragment>
             )
           })}
+          {shown < items.length && <li ref={sentinel} aria-hidden className="h-px flex-none" />}
         </ol>
       </SheetContent>
     </Sheet>

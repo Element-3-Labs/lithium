@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { catalog } from '@/lib/offline/catalog'
+import { offlineReady } from '@/lib/offline/catalog'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
@@ -187,7 +187,7 @@ export default function Page() {
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
   const { libraries: allLibraries } = useLibraries()
   // Offline pills follow what this device keeps.
-  catalog.use()
+  offlineReady.use()
   /** A copy in a streaming library. */
   const isStream = (s: Source) => allLibraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const ratable = !!item && ['movie', 'show'].includes(item.kind)

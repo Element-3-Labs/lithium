@@ -7,7 +7,7 @@ import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
 import TileBadge, { streamState } from '@/components/TileBadge'
 import { keptOffline } from '@/lib/offline/actions'
-import { catalog } from '@/lib/offline/catalog'
+import { offlineReady } from '@/lib/offline/catalog'
 import { useStreamOnly } from '@/lib/libraries'
 import { isMusic } from '@/lib/queue'
 import { Link } from '@/lib/nav'
@@ -57,7 +57,7 @@ export default function PosterTile({
   // A streaming library's title (its seasons and episodes too): from torrents only.
   const stream = streamState(item) ?? (streamOnly(server, item) ? 'stream' : null)
   // On this device, ready to play without a network.
-  catalog.use()
+  offlineReady.use()
   const offline = keptOffline(server, item.id)
 
   return (

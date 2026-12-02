@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
-import { catalog } from '@/lib/offline/catalog'
+import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
+import { offlineReady } from '@/lib/offline/catalog'
 import { keptOffline } from '@/lib/offline/actions'
 import { formatDuration, timeAgo, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
@@ -42,8 +43,10 @@ export default function Page() {
   const navigate = useNav()
   const [playlist, setPlaylist] = useState<Playlist | null | undefined>(undefined)
   const [playable, setPlayable] = useState<Playable[]>([])
+  // Each entry's song (album, artist) without a search per row: thousands of tracks.
+  const songs = useMemo(() => new Map(playable.map((p) => [p.id, p])), [playable])
   // Offline pills follow what this device keeps.
-  catalog.use()
+  offlineReady.use()
   const [dialog, setDialog] = useState<'share' | 'edit' | 'rules' | 'leave' | 'delete' | null>(null)
   const { libraries } = useLibraries()
   const [said, setSaid] = useState('')
@@ -76,6 +79,7 @@ export default function Page() {
   })
 
   const entries = playlist?.entries ?? []
+  const { shown, sentinel } = useProgressive(entries.length)
   const editable = !!playlist && playlist.kind !== 'smart' && can(playlist.role, 'edit')
   const { drag, dragged, startDrag, gapAt } = useDragReorder(list, (key, to) => void reorder(key, to), editable)
   const queueEntries = () => toEntries(server, playable)
@@ -233,12 +237,12 @@ export default function Page() {
       </p>
       {entries.length ? (
         <ol ref={list} className="relative flex max-w-4xl flex-col gap-1" aria-label="Playlist">
-          {entries.map((entry, index) => {
+          {entries.slice(0, shown).map((entry, index) => {
             const key = String(entry.entry_id)
             const floating = drag?.key === key
             const at = gapAt(key, index, entries.length)
             const gap = drag && <li aria-hidden className={GAP_CLASS} style={{ height: drag.height }} />
-            const song = playable.find((p) => p.id === entry.id)
+            const song = songs.get(entry.id)
             const line = [song?.artist, song?.album].filter(Boolean).join(' · ') || entry.year || null
             const by = entry.added_by !== me?.id && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null
             const length = entry.length ?? 0
@@ -251,6 +255,7 @@ export default function Page() {
                   style={floating ? { top: drag.top, height: drag.height } : undefined}
                   className={cn(
                     'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 transition-colors select-none hover:bg-surface-raised',
+                    !floating && LIGHT_ROW,
                     floating && 'absolute inset-x-0 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   )}
                 >
@@ -297,6 +302,7 @@ export default function Page() {
               </Fragment>
             )
           })}
+          {shown < entries.length && <li ref={sentinel} aria-hidden className="h-px" />}
         </ol>
       ) : (
         <p className="text-muted-foreground">{smart ? 'Nothing matches its rules right now.' : can(playlist.role, 'add') ? 'Nothing here yet. Use “Add to playlist…” in any title’s menu.' : 'Nothing here yet.'}</p>

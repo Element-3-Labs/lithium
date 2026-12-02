@@ -44,11 +44,32 @@ export const leafKey = (server: string, itemId: number) => `leaf ${server} ${ite
 /** The catalog in memory (loaded once), for the UI and the player; every change is written to IndexedDB. */
 export const catalog = createStore<{ loaded: boolean; roots: Root[]; leaves: Leaf[] }>({ loaded: false, roots: [], leaves: [] })
 
+/**
+ * What's ready on this device, as `server itemId` keys: ready leaves, and titles whose whole root
+ * is ready. It changes only when a title becomes ready or goes (not on each downloaded chunk), so
+ * long lists that show Offline badges listen to it, not to the catalog.
+ */
+export const offlineReady = createStore<Set<string>>(new Set())
+
+function refreshReady() {
+  const { roots, leaves } = catalog.get()
+  const ready = new Set(leaves.filter((l) => l.state === 'ready').map((l) => `${l.server} ${l.item.id}`))
+  for (const root of roots) {
+    const held = leaves.filter((l) => l.roots.includes(root.key))
+    if (root.kind === 'item' && held.length && held.every((l) => l.state === 'ready')) ready.add(`${root.server} ${root.id}`)
+  }
+  const was = offlineReady.get()
+  if (ready.size !== was.size || [...ready].some((k) => !was.has(k))) offlineReady.set(ready)
+}
+
 let loading: Promise<void> | null = null
 /** Loads the catalog (once); without IndexedDB it stays empty. */
 export function loadCatalog(): Promise<void> {
   loading ??= Promise.all([db.all<Root>('root '), db.all<Leaf>('leaf ')]).then(
-    ([roots, leaves]) => catalog.set({ loaded: true, roots, leaves }),
+    ([roots, leaves]) => {
+      catalog.set({ loaded: true, roots, leaves })
+      refreshReady()
+    },
     () => catalog.set((c) => ({ ...c, loaded: true })),
   )
   return loading
@@ -56,21 +77,25 @@ export function loadCatalog(): Promise<void> {
 
 export async function saveRoot(root: Root) {
   catalog.set((c) => ({ ...c, roots: [...c.roots.filter((r) => r.key !== root.key), root] }))
+  refreshReady()
   await db.put(root.key, root)
 }
 
 export async function dropRoot(key: string) {
   catalog.set((c) => ({ ...c, roots: c.roots.filter((r) => r.key !== key) }))
+  refreshReady()
   await db.remove(key)
 }
 
 export async function saveLeaf(leaf: Leaf) {
   catalog.set((c) => ({ ...c, leaves: [...c.leaves.filter((l) => l.key !== leaf.key), leaf] }))
+  refreshReady()
   await db.put(leaf.key, leaf)
 }
 
 export async function dropLeaf(key: string) {
   catalog.set((c) => ({ ...c, leaves: c.leaves.filter((l) => l.key !== key) }))
+  refreshReady()
   await db.remove(key)
 }
 

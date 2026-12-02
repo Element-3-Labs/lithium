@@ -1,5 +1,5 @@
 import { createStore } from '@/lib/store'
-import { catalog, dropLeaf, dropRoot, type Quality, type Root, rootKey, saveLeaf, saveRoot } from './catalog'
+import { catalog, dropLeaf, dropRoot, offlineReady, type Quality, type Root, rootKey, saveLeaf, saveRoot } from './catalog'
 import { offlineStore } from './store'
 import { fileOf, plan, syncOffline } from './sync'
 
@@ -67,10 +67,5 @@ export function rootProgress(key: string) {
 
 /** Whether item `itemId` of `server` is on this device, ready to play (itself, or everything its root holds). */
 export function keptOffline(server: string, itemId: number): boolean {
-  const { roots, leaves } = catalog.get()
-  if (leaves.some((l) => l.server === server && l.item.id === itemId && l.state === 'ready')) return true
-  const root = roots.find((r) => r.key === rootKey(server, 'item', itemId))
-  if (!root) return false
-  const { ready, total } = rootProgress(root.key)
-  return total > 0 && ready === total
+  return offlineReady.get().has(`${server} ${itemId}`)
 }
