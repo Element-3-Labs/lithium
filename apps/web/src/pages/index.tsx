@@ -18,13 +18,14 @@ import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
-import { homeSections, PER_ROW } from '@/lib/homeSections'
+import { type ComingKind, homeSections, PER_ROW, setHomeSections } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { episodeCode } from '@/lib/overview'
 import { api, useServers } from '@/lib/servers'
 import { continueRows } from '@/lib/sources'
 import { childRef, type Source, titleRef } from '@/lib/titles'
+import { cn } from '@/lib/utils'
 import PlaylistRows from '@/components/playlists/PlaylistRows'
 
 type Item = Schemas['Item']
@@ -43,6 +44,12 @@ const weekday = (day: string) => {
   const [y, m, d] = day.split('-').map(Number)
   return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: 'short' })
 }
+
+const COMING_TOGGLES: { kind: ComingKind; label: string }[] = [
+  { kind: 'movie', label: 'Movies' },
+  { kind: 'show', label: 'TV Shows' },
+  { kind: 'album', label: 'Music' },
+]
 
 export default function Page() {
   useTitle('Home · Lithium')
@@ -198,6 +205,7 @@ export default function Page() {
     for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
   }
   const comingHere = filterReleases(coming, { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
+  const comingShown = comingHere.filter((r) => (sections.comingKinds as string[]).includes(r.title.kind))
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
@@ -282,17 +290,42 @@ export default function Page() {
           id="coming"
           title="Coming this week"
           more={
-            <Link to="/calendar" className={link}>
-              Show all
-            </Link>
+            <span className="flex items-center gap-5">
+              <span role="group" aria-label="Show" className="flex gap-1">
+                {COMING_TOGGLES.map(({ kind, label }) => {
+                  const on = sections.comingKinds.includes(kind)
+                  // The last kind on stays on: with none, the row would be empty.
+                  const last = on && sections.comingKinds.length === 1
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      aria-pressed={on}
+                      aria-disabled={last || undefined}
+                      onClick={() => !last && setHomeSections({ comingKinds: on ? sections.comingKinds.filter((k) => k !== kind) : [...sections.comingKinds, kind] })}
+                      className={cn('rounded-full px-3 py-1 text-sm transition-colors', on ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', last && 'cursor-default')}
+                    >
+                      {label}
+                    </button>
+                  )
+                })}
+              </span>
+              <Link to="/calendar" className={link}>
+                Show all
+              </Link>
+            </span>
           }
-          tiles={comingHere.slice(0, sections.perRow).map((r) => (
-            <DiscoverTile
-              key={`${r.date}:${r.title.ref}`}
-              title={{ ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }}
-              {...comingStatus.status(r.title)}
-            />
-          ))}
+          tiles={
+            comingShown.length === 0
+              ? [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these this week.</p>]
+              : comingShown.slice(0, sections.perRow).map((r) => (
+                  <DiscoverTile
+                    key={`${r.date}:${r.title.ref}`}
+                    title={{ ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }}
+                    {...comingStatus.status(r.title)}
+                  />
+                ))
+          }
         />
       )}
 

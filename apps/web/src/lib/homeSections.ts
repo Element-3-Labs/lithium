@@ -1,13 +1,17 @@
 import { createStore } from './store'
 
-/** Which Home rows this device shows, and how many titles each row holds. */
-export type HomeSections = { available: boolean; top: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; hiddenLibraries: string[]; perRow: number }
+/** What "Coming this week" can show. */
+export const COMING_KINDS = ['movie', 'show', 'album'] as const
+export type ComingKind = (typeof COMING_KINDS)[number]
+
+/** Which Home rows this device shows, how many titles each row holds, and the kinds "Coming this week" keeps. */
+export type HomeSections = { available: boolean; top: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; hiddenLibraries: string[]; perRow: number; comingKinds: ComingKind[] }
 
 /** The choices offered for titles per row. */
 export const PER_ROW = [10, 20, 30, 50] as const
 
 const KEY = 'lithium-home'
-const DEFAULTS: HomeSections = { available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20 }
+const DEFAULTS: HomeSections = { available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20, comingKinds: ['movie', 'show'] }
 
 /** Saved choices over the defaults; anything unreadable falls back to them. */
 export function parseSections(raw: string | null): HomeSections {
@@ -23,6 +27,8 @@ export function parseSections(raw: string | null): HomeSections {
       rediscover: flag('rediscover'),
       hiddenLibraries: Array.isArray(saved.hiddenLibraries) ? saved.hiddenLibraries.filter((r) => typeof r === 'string') : [],
       perRow: (PER_ROW as readonly number[]).includes(saved.perRow as number) ? (saved.perRow as number) : DEFAULTS.perRow,
+      // At least one kind: with none, the row would be empty.
+      comingKinds: Array.isArray(saved.comingKinds) && COMING_KINDS.some((k) => saved.comingKinds!.includes(k)) ? COMING_KINDS.filter((k) => saved.comingKinds!.includes(k)) : DEFAULTS.comingKinds,
     }
   } catch {
     return DEFAULTS
