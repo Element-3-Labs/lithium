@@ -173,3 +173,6 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
   [role='menuitem'], [role='menuitemcheckbox'], [role='option'], [role='tab'], [role='switch'],
   input[type='checkbox'], input[type='radio'] { cursor: pointer; }
 }
+/* The music bar slides up from the bottom and back down (QueuePlayer); 8rem clears it, TV scale included. */
+@keyframes bar-in { from { transform: translateY(8rem); } }
+@keyframes bar-out { to { transform: translateY(8rem); } }

@@ -85,16 +85,38 @@ export default function QueuePlayer() {
 
   usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
 
-  if (!state || !entry) return null
+  // The bar slides up when it appears and down when the queue ends: while it slides out, the
+  // last bar stays drawn (same element, so the player isn't started again).
+  const present = !!(state && entry)
+  const shown = useRef<{ state: Queue; entry: Entry; detail: Schemas['ItemDetail'] | null } | null>(null)
+  if (state && entry) shown.current = { state, entry, detail }
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => {
+    if (present) return setLeaving(false)
+    const last = shown.current
+    if (!last) return
+    setLeaving(true)
+    const done = setTimeout(() => ((shown.current = null), setLeaving(false)), docked(last) ? BAR_OUT_MS : 0)
+    return () => clearTimeout(done)
+  }, [present])
+  const view = present ? { state: state!, entry: entry!, detail } : shown.current
+  if (!view) return null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
   // remounts it (it would close and open again).
   return (
     <>
-      {playerFor(state, entry, detail)}
+      <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
+        {playerFor(view.state, view.entry, view.detail)}
+      </div>
       <QueuePanel />
     </>
   )
 }
+
+/** How long the bar takes to slide out. */
+const BAR_OUT_MS = 220
+/** Shown as the bar at the bottom (music, a preview, a put-away queue), not full screen. */
+const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || !!entry.preview || !!state.closed
 
 const REPEAT_WORD: Record<RepeatMode, string> = { off: 'off', all: 'the whole queue', one: 'this one' }
 
