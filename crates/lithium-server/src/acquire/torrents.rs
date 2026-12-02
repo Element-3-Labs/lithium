@@ -573,8 +573,11 @@ impl Engine {
         if purpose == "stream" {
             self.select_files(id, &[chosen.index]).await?;
         }
-        // `queued`: the engine has it (its files are known) but hasn't recorded so yet.
-        if matches!(state.as_str(), "paused" | "completed" | "queued") {
+        // A queued stream: the engine has it, added paused, but hasn't recorded so yet. Other
+        // queued downloads already run there (resuming those fails: "already live").
+        if matches!(state.as_str(), "paused" | "completed")
+            || (purpose == "stream" && state == "queued")
+        {
             self.resume_download(id).await?;
         }
         let engine = Arc::clone(self);

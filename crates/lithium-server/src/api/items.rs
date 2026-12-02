@@ -64,6 +64,9 @@ pub struct Item {
     pub sample_rate: Option<i64>,
     /// Channels of the newest file's first audio stream (2 for stereo), as probed; null when unknown.
     pub audio_channels: Option<i64>,
+    /// Whether the signed-in user may download this item: the server, their own permission and
+    /// the item's library all allow it.
+    pub can_download: bool,
     /// Whether the signed-in user watched (or listened to) this item.
     pub watched: bool,
     pub play_count: i64,
@@ -372,6 +375,13 @@ const FILE_SAMPLE_RATE: &str =
 const FILE_AUDIO_CHANNELS: &str =
     newest_probe!("CAST(json_extract(f.probe, '$.audio[0].channels') AS INTEGER)");
 
+/// [`Item::can_download`] of the row `i` for the user bound as `?1`: the rule of `CurrentUser`'s
+/// `can_download`, plus the item's library switch.
+const CAN_DOWNLOAD: &str =
+    "(coalesce((SELECT l.allow_downloads FROM libraries l WHERE l.id = i.library_id), 0)
+     AND coalesce((SELECT coalesce(u.downloads, u.kind = 'local') FROM users u WHERE u.id = ?1), 0)
+     AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true'))";
+
 fn item_columns() -> String {
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
@@ -387,6 +397,7 @@ fn item_columns() -> String {
         ELSE i.colors END AS colors,
     coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
     {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
+    {CAN_DOWNLOAD} AS can_download,
     coalesce(s.watched, 0) AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",

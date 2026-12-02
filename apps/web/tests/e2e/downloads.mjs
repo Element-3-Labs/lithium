@@ -2,6 +2,7 @@
 // Usage: BASE_URL=http://localhost:18870 MOVIE=1 ALBUM=3 FRIEND_TOKEN=… OUT_DIR=… node tests/e2e/downloads.mjs
 // The server has a movie (MOVIE), an album of two tracks (ALBUM), the owner `alex` and a local
 // account `sam` ("a long password"), both with access to them; FRIEND_TOKEN signs in a friend.
+// MOVIE_LIBRARY names the movie's library (default Movies).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, statSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -76,6 +77,31 @@ try {
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
   }
+
+  step('the owner turns downloads off for the movie’s library: no Download, and the server refuses')
+  const movieLibrary = process.env.MOVIE_LIBRARY ?? 'Movies'
+  await alex.goto(`${base}/server/${key}/libraries`)
+  await alex.getByRole('button', { name: `Options for ${movieLibrary}` }).click()
+  await alex.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+  const libraryDialog = alex.getByRole('dialog')
+  const allowLibrary = libraryDialog.getByRole('checkbox', { name: /Allow people to download media/ })
+  if (!(await allowLibrary.isChecked())) throw new Error('downloads should be on for a library by default')
+  await allowLibrary.uncheck()
+  await alex.screenshot({ path: `${out}/downloads-library-switch.png` })
+  await libraryDialog.getByRole('button', { name: 'Save' }).click()
+  await libraryDialog.waitFor({ state: 'detached' })
+  await sam.goto(`${base}/items/${movie}`)
+  await sam.getByRole('heading', { name: 'Heat' }).waitFor()
+  await sam.waitForTimeout(500)
+  if (await sam.getByRole('button', { name: /^Download/ }).count()) throw new Error('Download shown while the library is off')
+  const refused = await sam.request.post(`${base}/api/v1/items/${movie}/download`)
+  if (refused.status() !== 403) throw new Error(`the server answered ${refused.status()} for a library with downloads off`)
+  await alex.goto(`${base}/server/${key}/libraries`)
+  await alex.getByRole('button', { name: `Options for ${movieLibrary}` }).click()
+  await alex.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+  await alex.getByRole('dialog').getByRole('checkbox', { name: /Allow people to download media/ }).check()
+  await alex.getByRole('dialog').getByRole('button', { name: 'Save' }).click()
+  await alex.getByRole('dialog').waitFor({ state: 'detached' })
 
   step('the owner switches Sam off: no more Download for Sam')
   await alex.goto(`${base}/server/${key}/users`)

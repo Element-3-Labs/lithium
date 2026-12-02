@@ -6,7 +6,7 @@ import { isTv } from './tv'
 
 export type DownloadLink = Schemas['DownloadLink']
 
-/** Whether the person signed in to `server` may download from it here (never on a TV). */
+/** Whether the person signed in to `server` may download from it here (never on a TV); an item's own `can_download` also counts its library. */
 export const canDownload = (server: string) => !!entry(server)?.user?.can_download && !isTv()
 
 /** The button's words: the size, and how many files a collection holds. */

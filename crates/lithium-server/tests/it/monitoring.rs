@@ -401,6 +401,25 @@ async fn fixture(tmdb_key: bool) -> Fixture {
                 .unwrap()
         }
     };
+    // New libraries rename and replace upgrades; these tests keep release names unless they ask.
+    let keep_names = |id: i64| {
+        let (app, token) = (app.clone(), token.clone());
+        async move {
+            let body = json!({ "rename_imports": false, "replace_upgrades": false });
+            let uri = format!("/api/v1/libraries/{id}");
+            assert_eq!(
+                call(&app, Method::PATCH, &uri, Some(&token), Some(body))
+                    .await
+                    .status(),
+                StatusCode::OK
+            );
+            id
+        }
+    };
+    let library = |kind: &'static str| {
+        let made = library(kind);
+        async move { keep_names(made.await).await }
+    };
     let movies = library("movies").await;
     let shows = library("shows").await;
     let music = library("music").await;
@@ -1044,6 +1063,13 @@ async fn downloads_go_to_the_library_and_title_chosen() {
         )
         .await;
     let kids_id = library["id"].as_i64().unwrap();
+    // Like the fixture's libraries: release names kept.
+    f.send(
+        Method::PATCH,
+        &format!("/api/v1/libraries/{kids_id}"),
+        Some(json!({ "rename_imports": false, "replace_upgrades": false })),
+    )
+    .await;
     f.state.scanner.wait_idle(kids_id).await;
     let (_, show) = f
         .add(

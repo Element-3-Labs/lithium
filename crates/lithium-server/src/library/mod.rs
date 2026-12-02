@@ -83,6 +83,8 @@ pub struct Library {
     pub rename_imports: bool,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: bool,
+    /// People may download this library's media (when the server and their own permission allow it).
+    pub allow_downloads: bool,
     /// This library's naming templates; none uses the server's.
     pub movie_template: Option<String>,
     pub episode_template: Option<String>,
@@ -134,6 +136,7 @@ struct LibraryRow {
     quality_profile_id: Option<i64>,
     rename_imports: bool,
     replace_upgrades: bool,
+    allow_downloads: bool,
     movie_template: Option<String>,
     episode_template: Option<String>,
     check_every_minutes: Option<i64>,
@@ -141,7 +144,7 @@ struct LibraryRow {
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
-    movie_template, episode_template, check_every_minutes";
+    allow_downloads, movie_template, episode_template, check_every_minutes";
 
 async fn with_folders(
     state: &AppState,
@@ -197,6 +200,7 @@ async fn with_folders(
         quality_profile_id: row.quality_profile_id,
         rename_imports: row.rename_imports,
         replace_upgrades: row.replace_upgrades,
+        allow_downloads: row.allow_downloads,
         movie_template: row.movie_template,
         episode_template: row.episode_template,
         check_every_minutes: row.check_every_minutes,

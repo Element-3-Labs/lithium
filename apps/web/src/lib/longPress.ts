@@ -42,6 +42,23 @@ function openMenu(element: HTMLElement, at?: { x: number; y: number }) {
   element.dispatchEvent(new globalThis.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: point.x, clientY: point.y }))
 }
 
+/**
+ * After a menu opened by holding a key, that key's auto-repeat and release reach nothing: the
+ * menu's first item would take them as its own press. The next press picks.
+ */
+function swallowHeldKey(key: string) {
+  const swallow = (event: globalThis.KeyboardEvent) => {
+    if (event.key !== key) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.type !== 'keyup') return
+    removeEventListener('keydown', swallow, true)
+    removeEventListener('keyup', swallow, true)
+  }
+  addEventListener('keydown', swallow, true)
+  addEventListener('keyup', swallow, true)
+}
+
 const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable]')
 /** Space presses buttons; on links and tiles it keeps scrolling the page. */
 const pressable = (element: HTMLElement) => element.tagName === 'BUTTON' || element.getAttribute('role') === 'button'
@@ -56,17 +73,25 @@ export function longPressHandlers() {
   let target: HTMLElement | null = null
   let swallowClick = false
   let keyboardMenu = 0
+  /** The key being held (Enter or Space), when the press is a key's. */
+  let heldKey = ''
   const press = createLongPress(() => {
     if (!target) return
     // A finger lifted after a long press clicks; a key released doesn't (its press was prevented).
     swallowClick = !!at
     openMenu(target, at)
+    if (!at && heldKey) {
+      swallowHeldKey(heldKey)
+      // Its release won't reach the item, so the press ends here.
+      press.end()
+    }
   })
   return {
     onPointerDown(event: PointerEvent<HTMLElement>) {
       if (event.pointerType === 'mouse') return
       target = event.currentTarget
       at = { x: event.clientX, y: event.clientY }
+      heldKey = ''
       press.start()
     },
     onPointerMove(event: PointerEvent<HTMLElement>) {
@@ -101,6 +126,7 @@ export function longPressHandlers() {
       if (event.repeat) return
       target = element
       at = undefined
+      heldKey = event.key
       press.start()
     },
     onKeyUp(event: KeyboardEvent<HTMLElement>) {

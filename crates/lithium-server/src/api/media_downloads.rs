@@ -134,7 +134,7 @@ fn season_folder(index: Option<i64>, title: &str) -> String {
     params(("id" = i64, Path, description = "Item id")),
     responses(
         (status = 200, body = DownloadLink),
-        (status = 403, description = "Downloads are off for this person or server", body = crate::error::Problem),
+        (status = 403, description = "Downloads are off for this person, library or server", body = crate::error::Problem),
         (status = 404, body = crate::error::Problem),
     )
 )]
@@ -150,6 +150,18 @@ pub async fn link(
         ));
     }
     let item = visible_item(&state, &current, id).await?;
+    let library_allows: bool =
+        sqlx::query_scalar("SELECT allow_downloads FROM libraries WHERE id = ?")
+            .bind(item.library_id)
+            .fetch_optional(&state.db)
+            .await?
+            .unwrap_or(false);
+    if !library_allows {
+        return Err(ApiError::Rejected(
+            StatusCode::FORBIDDEN,
+            "Downloads are off for this library.".into(),
+        ));
+    }
     let age = age_filter("i", current.user.max_age);
     let rows: Vec<Row> = if collection(item.kind) {
         sqlx::query_as(&format!(
