@@ -217,8 +217,8 @@ export function Gauge({
   const high = percent >= 90
   const [hover, setHover] = useState<number | null>(null)
   return (
-    <div className="flex flex-col items-center gap-3 rounded-xl bg-surface px-5 py-4">
-      <span className="self-start text-sm text-muted-foreground">{label}</span>
+    <section className="flex flex-col items-center gap-3 rounded-xl bg-surface p-6" aria-label={label}>
+      <h3 className="self-start text-lg font-semibold">{label}</h3>
       <div
         className="relative w-full max-w-56"
         role="meter"
@@ -268,6 +268,40 @@ export function Gauge({
           ))}
         </ul>
       )}
+    </section>
+  )
+}
+
+/** A small figure in a group: the value over its label; a link when it leads somewhere; highlighted when it needs someone. */
+export function Figure({ label, value, detail, to, attention, lead }: { label: string; value: string; detail?: string; to?: string; attention?: boolean; /** The group's headline figure: larger. */ lead?: boolean }) {
+  const body = (
+    <>
+      <span className={cn('font-semibold tracking-tight tabular-nums', lead ? 'text-4xl' : 'text-2xl', attention && 'text-primary')}>{value}</span>
+      <span className="text-sm text-muted-foreground">
+        {label}
+        {detail && <span className="text-muted-foreground/80"> · {detail}</span>}
+      </span>
+    </>
+  )
+  return to ? (
+    <Link to={to} className="-m-2 flex flex-col gap-0.5 rounded-lg p-2 outline-none transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised">
+      {body}
+    </Link>
+  ) : (
+    <div className="flex flex-col gap-0.5">{body}</div>
+  )
+}
+
+/** One live number in a list: the label, then the value and a quieter second figure, on one line. */
+export function LiveRow({ label, value, detail }: { label: string; value: string; detail?: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3 border-b border-border/60 py-2.5 last:border-0">
+      <dt className="flex-none text-sm text-muted-foreground">{label}</dt>
+      {/* Narrow: the second figure goes under the first rather than cutting the label. */}
+      <dd className="flex min-w-0 flex-wrap items-baseline justify-end gap-x-2 text-right tabular-nums">
+        <span className="font-semibold whitespace-nowrap">{value}</span>
+        {detail && <span className="text-sm whitespace-nowrap text-muted-foreground">{detail}</span>}
+      </dd>
     </div>
   )
 }
