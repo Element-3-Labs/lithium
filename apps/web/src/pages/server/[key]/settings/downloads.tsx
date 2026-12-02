@@ -13,7 +13,7 @@ import { useAdvanced } from '@/lib/session'
 export default function Page() {
   useTitle('Download settings · Lithium')
   const [advanced] = useAdvanced()
-  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, movie_template: '', episode_template: '' })
+  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(false)
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
@@ -89,6 +89,7 @@ export default function Page() {
               <legend className="mb-2 text-sm font-medium">Naming, in libraries that rename downloads</legend>
               <TemplateField id="movie-template" value={form.movie_template} onChange={(v) => set({ movie_template: v })} label="Movies" kind="movie" />
               <TemplateField id="episode-template" value={form.episode_template} onChange={(v) => set({ episode_template: v })} label="Episodes" kind="show" />
+              <TemplateField id="track-template" value={form.track_template} onChange={(v) => set({ track_template: v })} label="Tracks" kind="album" />
             </fieldset>
             <div className="flex flex-col gap-2">
               <Label htmlFor="downloads-interface">Only download through this network interface</Label>

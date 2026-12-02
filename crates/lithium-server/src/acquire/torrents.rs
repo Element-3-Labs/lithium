@@ -28,8 +28,13 @@ pub const SETTING_MOVIE_TEMPLATE: &str = "import_movie_template";
 pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
 pub const SETTING_STREAM_CACHE_DAYS: &str = "stream_cache_days";
 pub const SETTING_STREAM_CACHE_GB: &str = "stream_cache_gb";
-pub const DEFAULT_MOVIE_TEMPLATE: &str = "{title} ({year}) - {quality}";
-pub const DEFAULT_EPISODE_TEMPLATE: &str = "{show}/{season}/E{episode} {episode_title}";
+pub const SETTING_TRACK_TEMPLATE: &str = "import_track_template";
+/// No folder: a movie goes in its existing folder, else "Title (Year)/" (see `naming::library_parts`).
+pub const DEFAULT_MOVIE_TEMPLATE: &str = "{movie.title} ({movie.year}) - {release.quality}";
+pub const DEFAULT_EPISODE_TEMPLATE: &str =
+    "{show.title}/{season.number}/E{episode.number} {episode.title}";
+pub const DEFAULT_TRACK_TEMPLATE: &str =
+    "{artist.name}/{album.title} ({album.year})/{track.number} {track.title}";
 
 /// Network behaviour; tests turn everything off and point at a local peer.
 #[derive(Debug, Clone)]
@@ -62,10 +67,12 @@ pub struct DownloadSettings {
     pub seed_ratio: f64,
     /// Stop seeding after this many minutes; 0 has no time limit.
     pub seed_minutes: i64,
-    /// File name for imported movies in libraries that rename: {title} {year} {quality}.
+    /// Where imported movies go in libraries that rename (see `acquire::naming`).
     pub movie_template: String,
-    /// File name for imported episodes: {show} {season} {episode} {episode_title} {quality}.
+    /// Where imported episodes go.
     pub episode_template: String,
+    /// Where imported album tracks go.
+    pub track_template: String,
     /// Streams unplayed this many days are removed (once their seeding rules are met).
     pub stream_cache_days: i64,
     /// Streams beyond this many GB are removed, least recently played first.
@@ -97,6 +104,9 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
         episode_template: get(SETTING_EPISODE_TEMPLATE)
             .await?
             .unwrap_or_else(|| DEFAULT_EPISODE_TEMPLATE.into()),
+        track_template: get(SETTING_TRACK_TEMPLATE)
+            .await?
+            .unwrap_or_else(|| DEFAULT_TRACK_TEMPLATE.into()),
         stream_cache_days: get(SETTING_STREAM_CACHE_DAYS)
             .await?
             .and_then(|d| d.parse().ok())

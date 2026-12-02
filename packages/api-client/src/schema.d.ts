@@ -3528,12 +3528,12 @@ export interface components {
         };
         /** @description Download settings with their defaults. */
         DownloadSettings: {
-            /** @description File name for imported episodes: {show} {season} {episode} {episode_title} {quality}. */
+            /** @description Where imported episodes go. */
             episode_template: string;
             folder: string;
             /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
             interface?: string | null;
-            /** @description File name for imported movies in libraries that rename: {title} {year} {quality}. */
+            /** @description Where imported movies go in libraries that rename (see `acquire::naming`). */
             movie_template: string;
             /** Format: int32 */
             port: number;
@@ -3557,6 +3557,8 @@ export interface components {
              * @description Streams beyond this many GB are removed, least recently played first.
              */
             stream_cache_gb: number;
+            /** @description Where imported album tracks go. */
+            track_template: string;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -5330,10 +5332,13 @@ export interface components {
             movie?: string | null;
             /** @description False when Lithium wouldn't recognize the movie at that path. */
             movie_recognized?: boolean | null;
+            /** @description The path for a sample album track (`.flac`). */
+            track?: string | null;
         };
         TemplatePreviewInput: {
             episode_template?: string | null;
             movie_template?: string | null;
+            track_template?: string | null;
         };
         TestResult: {
             caps: components["schemas"]["Caps"];
@@ -5497,6 +5502,8 @@ export interface components {
              * @description GB, 1 to 100000.
              */
             stream_cache_gb?: number | null;
+            /** @description Where imported album tracks go; empty: the default. */
+            track_template?: string | null;
         };
         UpdateLibrary: {
             /** @description People may download this library's media (with the server switch and their own permission). */

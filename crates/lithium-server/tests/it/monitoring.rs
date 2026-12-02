@@ -1069,6 +1069,84 @@ async fn templates_with_folders_lay_out_imports() {
         )
         .await;
     assert_eq!(status, StatusCode::BAD_REQUEST, "{problem}");
+
+    // Tracks: the default, a preview, and tokens of another kind refused.
+    assert_eq!(
+        settings["track_template"],
+        "{artist.name}/{album.title} ({album.year})/{track.number} {track.title}"
+    );
+    let (status, shown) = f
+        .send(
+            Method::POST,
+            "/api/v1/settings/downloads/preview",
+            Some(json!({ "track_template": "{artist.name}/{album.title} ({album.year})/[{disc.number}-]{track.number} {track.title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{shown}");
+    assert_eq!(
+        shown["track"],
+        "Muse/Origin of Symmetry (2001)/1-01 New Born.flac"
+    );
+    let (status, problem) = f
+        .send(
+            Method::PUT,
+            "/api/v1/settings/downloads",
+            Some(json!({ "track_template": "{movie.title}" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(
+        problem["detail"]
+            .as_str()
+            .unwrap()
+            .contains("is for movies"),
+        "{problem}"
+    );
+}
+
+#[tokio::test]
+async fn saved_templates_move_to_the_dotted_names() {
+    let (state, _dir) = common::state().await;
+    let old = [
+        (
+            "import_movie_template",
+            "{title} ({year}) - {quality} {{tmdb-{tmdb}}}",
+        ),
+        (
+            "import_episode_template",
+            "{show}/Season {season:1}/{show} - S{season}E{episodes} - {episode_title} [{year}]",
+        ),
+    ];
+    for (key, value) in old {
+        sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+            .bind(key)
+            .bind(value)
+            .execute(&state.db)
+            .await
+            .unwrap();
+    }
+    sqlx::raw_sql(include_str!("../../migrations/0049_naming_tokens.sql"))
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let read = |key: &'static str| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT value FROM settings WHERE key = ?")
+                .bind(key)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(
+        read("import_movie_template").await,
+        "{movie.title} ({movie.year}) - {release.quality} {{tmdb-{ids.tmdb}}}"
+    );
+    assert_eq!(
+        read("import_episode_template").await,
+        "{show.title}/Season {season.number:1}/{show.title} - S{season.number}E{episode.range} - {episode.title} [{show.year}]"
+    );
 }
 
 #[tokio::test]
@@ -1651,6 +1729,9 @@ async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
         .folder("music")
         .join("Sia")
         .join("1000 Forms of Fear (2014)");
+    // Renamed by the Tracks template (numbers and titles from the file names: no tags here);
+    // the cover keeps its name.
+    // Renaming off for this library: the tracks keep their names.
     assert_eq!(
         std::fs::read_to_string(folder.join("01 - Chandelier.flac")).unwrap(),
         "track one"
@@ -1658,7 +1739,41 @@ async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
     assert!(folder.join("02 - Big Girls Cry.flac").exists());
     assert!(folder.join("cover.jpg").exists());
     assert!(!folder.join("rip.log").exists());
-    let entry = f.wanted(&entry["id"]).await;
-    assert_eq!(entry["status"], "available", "{entry}");
-    assert_eq!(entry["quality"], "flac");
+    let entry_after = f.wanted(&entry["id"]).await;
+    assert_eq!(entry_after["status"], "available", "{entry_after}");
+    assert_eq!(entry_after["quality"], "flac");
+
+    // Renaming on: the Tracks template names them, numbers and titles from the file names (no
+    // tags in these files); the cover keeps its name.
+    sqlx::query("UPDATE libraries SET rename_imports = 1 WHERE id = ?")
+        .bind(f.music)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let again = f
+        .finished(
+            &entry,
+            "Sia - 1000 Forms of Fear (2014) [FLAC] (another copy)",
+            None,
+            &[
+                ("1-01 - Chandelier.flac", "renamed one"),
+                ("02. Big Girls Cry.flac", "renamed two"),
+                ("folder.jpg", "cover"),
+            ],
+        )
+        .await;
+    let download = f.import(again).await;
+    assert!(download["import_error"].is_null(), "{download}");
+    assert_eq!(
+        std::fs::read_to_string(folder.join("01 Chandelier.flac")).unwrap(),
+        "renamed one"
+    );
+    assert_eq!(
+        std::fs::read_to_string(folder.join("02 Big Girls Cry.flac")).unwrap(),
+        "renamed two"
+    );
+    assert!(
+        folder.join("folder.jpg").exists(),
+        "the cover keeps its name"
+    );
 }

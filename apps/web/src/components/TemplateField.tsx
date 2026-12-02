@@ -10,7 +10,8 @@ const tooltip =
 
 /**
  * A naming template: the text field, buttons that insert tokens where the cursor is, and a live
- * preview of where a sample movie or episode would go, warning when Lithium wouldn't recognize it.
+ * preview of where a sample movie, episode or album track would go, warning when Lithium wouldn't
+ * recognize it. Tokens are named by whose value they are (see the server's `acquire::naming`).
  */
 export default function TemplateField({
   id,
@@ -22,7 +23,7 @@ export default function TemplateField({
 }: {
   id: string
   label: string
-  kind: 'movie' | 'show'
+  kind: 'movie' | 'show' | 'album'
   placeholder?: string
   value: string
   onChange: (value: string) => void
@@ -30,27 +31,36 @@ export default function TemplateField({
   const input = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState({ path: '', recognized: true, error: '' })
 
-  const tokens =
-    kind === 'movie'
-      ? ['title', 'year', 'edition', 'quality', 'resolution', 'source', 'tmdb', 'imdb']
-      : ['show', 'season', 'episode', 'episode_title', 'year', 'quality', 'resolution', 'episodes', 'tvdb', 'imdb']
+  const tokens = {
+    movie: ['movie.title', 'movie.year', 'release.edition', 'release.quality', 'release.resolution', 'release.source', 'ids.tmdb', 'ids.imdb'],
+    show: ['show.title', 'season.number', 'episode.number', 'episode.title', 'show.year', 'release.quality', 'release.resolution', 'episode.range', 'ids.tvdb', 'ids.imdb'],
+    album: ['artist.name', 'album.title', 'album.year', 'disc.number', 'track.number', 'track.title', 'release.quality', 'ids.musicbrainz'],
+  }[kind]
 
-  /** What each token gives, for the sample movie (Dune) or episode (Breaking Bad S01E02). */
+  /** What each token gives, for the sample movie (Dune), episode (Breaking Bad S01E02) or track (Muse, New Born). */
   const examples: Record<string, string> = {
-    title: 'Dune',
-    show: 'Breaking Bad',
-    year: kind === 'movie' ? '2021' : '2008',
-    edition: 'Extended, Director’s Cut… (empty if none)',
-    quality: kind === 'movie' ? 'Blu-ray 2160p' : 'HDTV 720p',
-    resolution: kind === 'movie' ? '2160p' : '720p',
-    source: 'Blu-ray, WEB-DL, HDTV…',
-    season: '01 · {season:1} gives 1',
-    episode: '02 · {episode:1} gives 2',
-    episodes: '02, or 02-03 for a double episode',
-    episode_title: 'Cat’s in the Bag',
-    tmdb: '438631',
-    imdb: kind === 'movie' ? 'tt1160419' : 'tt0903747',
-    tvdb: '81189',
+    'movie.title': 'Dune',
+    'movie.year': '2021',
+    'show.title': 'Breaking Bad',
+    'show.year': '2008',
+    'season.number': '01 · {season.number:1} gives 1',
+    'episode.number': '02 · {episode.number:1} gives 2',
+    'episode.range': '02, or 02-03 for a double episode',
+    'episode.title': 'Cat’s in the Bag',
+    'artist.name': 'Muse',
+    'album.title': 'Origin of Symmetry',
+    'album.year': '2001',
+    'disc.number': '1 · [{disc.number}-] only when there is one',
+    'track.number': '01 · {track.number:3} gives 001',
+    'track.title': 'New Born',
+    'release.edition': 'Extended, Director’s Cut… (empty if none)',
+    'release.quality': kind === 'movie' ? 'Blu-ray 2160p' : kind === 'show' ? 'HDTV 720p' : 'FLAC',
+    'release.resolution': kind === 'movie' ? '2160p' : '720p',
+    'release.source': 'Blu-ray, WEB-DL, HDTV…',
+    'ids.tmdb': '438631',
+    'ids.imdb': kind === 'movie' ? 'tt1160419' : 'tt0903747',
+    'ids.tvdb': '81189',
+    'ids.musicbrainz': 'a5efd1b3-…',
   }
 
   function insert(text: string) {
@@ -69,12 +79,12 @@ export default function TemplateField({
     const timer = setTimeout(async () => {
       const text = value.trim() || placeholder || ''
       if (!text) return setPreview({ path: '', recognized: true, error: '' })
-      const body = kind === 'movie' ? { movie_template: text } : { episode_template: text }
+      const body = kind === 'movie' ? { movie_template: text } : kind === 'show' ? { episode_template: text } : { track_template: text }
       try {
         const shown = await unwrap(api().POST('/api/v1/settings/downloads/preview', { body }))
         setPreview({
-          path: (kind === 'movie' ? shown.movie : shown.episode) ?? '',
-          recognized: (kind === 'movie' ? shown.movie_recognized : shown.episode_recognized) ?? true,
+          path: (kind === 'movie' ? shown.movie : kind === 'show' ? shown.episode : shown.track) ?? '',
+          recognized: (kind === 'movie' ? shown.movie_recognized : kind === 'show' ? shown.episode_recognized : true) ?? true,
           error: '',
         })
       } catch (e) {
@@ -114,7 +124,8 @@ export default function TemplateField({
             / folder
           </button>
           <span id={`${id}-folder-example`} role="tooltip" className={tooltip}>
-            Starts a folder: {kind === 'movie' ? '{title}/{title} → Dune/Dune' : '{show}/{season} → Breaking Bad/01'}
+            Starts a folder:{' '}
+            {kind === 'movie' ? '{movie.title}/{movie.title} → Dune/Dune' : kind === 'show' ? '{show.title}/{season.number} → Breaking Bad/01' : '{artist.name}/{album.title} → Muse/Origin of Symmetry'}
           </span>
         </span>
       </div>
