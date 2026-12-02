@@ -7,6 +7,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod discovery;
+pub mod dlna;
 pub mod error;
 pub mod events;
 pub mod identity;
@@ -19,6 +20,7 @@ pub mod remote;
 pub mod share;
 pub mod subtitles;
 mod ui;
+pub mod zip;
 
 use std::future::Future;
 use std::path::Path;
@@ -74,6 +76,12 @@ pub struct AppState {
     pub catalog: Arc<acquire::catalog::Catalog>,
     /// Checks streaming libraries' titles for a playable release.
     pub availability: Arc<acquire::availability::Checker>,
+    /// Screens that accept casting now (see `api::cast`).
+    pub receivers: Arc<api::cast::Receivers>,
+    /// DLNA renderers on the network (found when discovery is on).
+    pub dlna: Arc<dlna::Dlna>,
+    /// Media download links given recently (see `api::media_downloads`).
+    pub media_downloads: Arc<api::media_downloads::Links>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -90,7 +98,7 @@ impl AppState {
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db, data_dir).await?);
         let events = events::EventBus::default();
-        let shares = share::Shares::new(db.clone(), data_dir);
+        let shares = share::Shares::new(db.clone(), data_dir, events.clone());
         share::loopback::start(Arc::clone(&shares))
             .await
             .context("cannot listen on the loopback address for network shares")?;
@@ -136,6 +144,9 @@ impl AppState {
             budgets: Arc::default(),
             catalog: Arc::default(),
             availability: Arc::default(),
+            receivers: Arc::default(),
+            dlna: Arc::default(),
+            media_downloads: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -222,6 +233,7 @@ pub async fn run_until(
     acquire::catalog::spawn(state.clone());
     acquire::availability::spawn(state.clone());
     acquire::stream_cache::spawn(state.clone());
+    api::shares::check_all(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
@@ -271,6 +283,10 @@ pub async fn run_until(
         "lithium-server listening"
     );
 
+    if config.discovery {
+        // TVs and other DLNA renderers, for "Play on…".
+        state.dlna.spawn();
+    }
     let advertisement = if config.discovery {
         let port = listener.local_addr()?.port();
         match discovery::advertise(&state.identity, port) {

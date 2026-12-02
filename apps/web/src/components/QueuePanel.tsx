@@ -1,25 +1,17 @@
 import { formatDuration } from '@lithium/core'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, MicVocal, Play, Trash2, X } from 'lucide-react'
-import { Fragment, type KeyboardEvent, type PointerEvent, useLayoutEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
+import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
+import { askPlaylist } from '@/lib/playlists'
 import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
-
-/**
- * A drag in progress: the entry and where it was; `over`, the place it would take among the
- * others (its new index); `top` and `height`, where it's drawn in the list while it floats.
- */
-type Drag = { key: string; from: number; over: number; top: number; height: number }
-/** Pixels a press must move before it becomes a drag (a shorter move is still a click). */
-const DRAG_START = 6
-/** Near the list's top or bottom edge, a drag scrolls it. */
-const EDGE = 48
 
 /** The queue in a panel on the right: play any of it, reorder (drag, buttons, Alt+↑/↓), remove, clear. */
 export default function QueuePanel() {
@@ -27,30 +19,19 @@ export default function QueuePanel() {
   const state = queue.use()
   const navigate = useNav()
   const [selected, setSelected] = useState<Set<string> | null>(null)
-  const [drag, setDrag] = useState<Drag | null>(null)
   const list = useRef<HTMLOListElement>(null)
-  // The click that ends a drag would play the row.
-  const dragged = useRef(false)
-  // Rows glide to their new place (a gap opening, a drop, a move or a removal) instead of jumping:
-  // each render, a row that moved is animated from where it was.
-  const tops = useRef(new Map<string, number>())
-  useLayoutEffect(() => {
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const next = new Map<string, number>()
-    list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]').forEach((row) => {
-      const key = row.dataset.row!
-      // offsetTop: within the list, so scrolling it isn't a move.
-      next.set(key, row.offsetTop)
-      const was = tops.current.get(key)
-      if (still || was == null || Math.abs(was - row.offsetTop) < 1 || key === drag?.key) return
-      row.animate([{ transform: `translateY(${was - row.offsetTop}px)` }, { transform: 'none' }], { duration: 160, easing: 'cubic-bezier(0.2, 0, 0, 1)' })
-    })
-    tops.current = next
-  })
   const [said, setSaid] = useState('')
   // What had focus when the panel opened, to give it back on close (Escape or Back).
   const opener = useRef<Element | null>(null)
   const items = state?.items ?? []
+  const { drag, dragged, startDrag, gapAt } = useDragReorder(
+    list,
+    (key, to) => {
+      move(key, to)
+      setSaid(`${items.find((e) => e.key === key)?.item.title} moved to ${to + 1} of ${items.length}.`)
+    },
+    !selected,
+  )
   // Up/down buttons are for remotes; a mouse drags, a keyboard has Alt+↑/↓, and the menu has both.
   const tv = isTv()
 
@@ -82,56 +63,6 @@ export default function QueuePanel() {
     playFrom(index)
     setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
   }
-  /** The place among the other rows (not `moving`) a pointer at `y` drops into: before the first whose middle is below it. */
-  const slotAt = (y: number, moving: string) => {
-    const rows = [...(list.current?.querySelectorAll<HTMLElement>(':scope > li[data-row]') ?? [])].filter((row) => row.dataset.row !== moving)
-    const at = rows.findIndex((row) => {
-      const box = row.getBoundingClientRect()
-      return y < box.top + box.height / 2
-    })
-    return at < 0 ? rows.length : at
-  }
-  /** Press and move a row (mouse anywhere on it, touch on its grip) to drag it: it floats under the pointer and a gap opens where it lands. */
-  const startDrag = (entry: Entry, index: number) => (event: PointerEvent<HTMLElement>) => {
-    const target = event.target as HTMLElement
-    const onGrip = !!target.closest('[data-grip]')
-    if (selected || (event.pointerType === 'mouse' ? event.button !== 0 || (!onGrip && target.closest('[data-act]:not([data-act="play"])')) : !onGrip)) return
-    const startY = event.clientY
-    const startScroll = list.current?.scrollTop ?? 0
-    const row = event.currentTarget
-    const origin = { top: row.offsetTop, height: row.offsetHeight }
-    const pointer = event.pointerId
-    let current: Drag | null = null
-    const onMove = (e: globalThis.PointerEvent) => {
-      if (e.pointerId !== pointer || (!current && Math.abs(e.clientY - startY) < DRAG_START)) return
-      e.preventDefault()
-      const box = list.current?.getBoundingClientRect()
-      if (box && e.clientY < box.top + EDGE) list.current?.scrollBy(0, -12)
-      else if (box && e.clientY > box.bottom - EDGE) list.current?.scrollBy(0, 12)
-      // The row follows the pointer, also while the list scrolls under it.
-      const top = origin.top + e.clientY - startY + (list.current?.scrollTop ?? 0) - startScroll
-      current = { key: entry.key, from: index, over: slotAt(e.clientY, entry.key), top, height: origin.height }
-      setDrag(current)
-    }
-    const onEnd = (e: globalThis.PointerEvent) => {
-      if (e.pointerId !== pointer) return
-      removeEventListener('pointermove', onMove)
-      removeEventListener('pointerup', onEnd)
-      removeEventListener('pointercancel', onEnd)
-      setDrag(null)
-      if (!current) return
-      dragged.current = true
-      setTimeout(() => (dragged.current = false))
-      const to = current.over
-      if (e.type === 'pointerup' && to !== current.from) {
-        move(current.key, to)
-        setSaid(`${entry.item.title} moved to ${to + 1} of ${items.length}.`)
-      }
-    }
-    addEventListener('pointermove', onMove)
-    addEventListener('pointerup', onEnd)
-    addEventListener('pointercancel', onEnd)
-  }
   const go = (id: number | null | undefined, server: string) => () => {
     queuePanel.set(false)
     navigate(`/title/s-${server}-${id}`)
@@ -156,6 +87,19 @@ export default function QueuePanel() {
     shift(entry, index, event.key === 'ArrowUp' ? -1 : 1)
   }
   const upcoming = state ? items.length - state.index - 1 : 0
+  /** The queue into a playlist: one server's media per playlist, the playing one's (previews can't go). */
+  function save() {
+    const server = items[state?.index ?? 0]?.server
+    const kept = items.filter((e) => !e.preview && e.server === server)
+    const left = items.length - kept.length
+    if (!server || !kept.length) return
+    queuePanel.set(false)
+    askPlaylist({
+      server,
+      items: kept.map((e) => ({ id: e.item.id, kind: e.item.kind, title: e.item.title })),
+      note: left ? `${left} ${left === 1 ? 'item stays' : 'items stay'} out: a playlist holds one server’s media, and previews can’t go in.` : undefined,
+    })
+  }
 
   return (
     <Sheet open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
@@ -189,6 +133,9 @@ export default function QueuePanel() {
               </>
             ) : (
               <>
+                <Button variant="ghost" size="sm" onClick={save}>
+                  <ListMusic /> Save
+                </Button>
                 <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
                   <ListChecks /> Select
                 </Button>
@@ -209,14 +156,14 @@ export default function QueuePanel() {
             const length = entry.item.length ?? 0
             const floating = drag?.key === entry.key
             // Where the dragged row would land: a gap of its height, before this row or after the last.
-            const others = drag ? index - (drag.from < index ? 1 : 0) : -1
-            const gap = drag && <li aria-hidden className="flex-none rounded-lg bg-foreground/[0.06] ring-1 ring-foreground/10 ring-inset" style={{ height: drag.height }} />
+            const at = gapAt(entry.key, index, items.length)
+            const gap = drag && <li aria-hidden className={GAP_CLASS} style={{ height: drag.height }} />
             return (
               <Fragment key={entry.key}>
-              {drag && !floating && others === drag.over && gap}
+              {at.before && gap}
               <li
                 data-row={entry.key}
-                onPointerDown={startDrag(entry, index)}
+                onPointerDown={startDrag(entry.key, index)}
                 style={floating ? { top: drag.top, height: drag.height } : undefined}
                 className={cn(
                   // Hovered, a row looks like the playing one: the whole row lights, not just its middle.
@@ -282,7 +229,7 @@ export default function QueuePanel() {
                   <X className="size-4" />
                 </Button>
               </li>
-              {drag && index === items.length - 1 && drag.over === items.length - 1 && gap}
+              {at.after && gap}
               </Fragment>
             )
           })}

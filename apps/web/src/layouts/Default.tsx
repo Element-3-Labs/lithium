@@ -3,19 +3,27 @@ import { type ReactNode, useEffect, useState } from 'react'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
+import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
 import BackButton from '@/components/BackButton'
+import CastBar from '@/components/CastBar'
+import CastReceiver from '@/components/CastReceiver'
+import CommandPalette from '@/components/CommandPalette'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
+import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  const playing = !!queue.use()
+  // Both hooks run on every render (a short-circuit would skip one and break React's hook order).
+  const music = queue.use()
+  const cast = casting.use()
+  const playing = !!music || !!cast
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
@@ -24,11 +32,13 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] lg:block">
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block">
+        {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
+        <div data-tauri-drag-region className="absolute inset-x-0 top-0 hidden h-10 mac-app:block" />
         <AppNav />
       </aside>
 
-      <header className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+      <header data-tauri-drag-region className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 lg:hidden">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open menu">
@@ -46,11 +56,17 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
+      {/* Mac app: the strip above the page moves the window, like a title bar. */}
+      <div data-tauri-drag-region className="fixed top-0 right-0 left-[14.5rem] z-30 hidden h-8 lg:mac-app:block" />
       <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32')}>
         <BackButton />
         {children}
       </main>
       <QueuePlayer />
+      <CastReceiver />
+      <CastBar />
+      <CommandPalette />
+      <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
     </div>

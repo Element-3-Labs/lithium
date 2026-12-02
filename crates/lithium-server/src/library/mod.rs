@@ -86,6 +86,9 @@ pub struct Library {
     /// This library's naming templates; none uses the server's.
     pub movie_template: Option<String>,
     pub episode_template: Option<String>,
+    /// Advanced: also check for changes every so many minutes (15, 60, 360 or 1440), for shares
+    /// whose NAS doesn't report changes made on it. Null: only on a change (the default).
+    pub check_every_minutes: Option<i64>,
     pub stats: LibraryStats,
 }
 
@@ -133,11 +136,12 @@ struct LibraryRow {
     replace_upgrades: bool,
     movie_template: Option<String>,
     episode_template: Option<String>,
+    check_every_minutes: Option<i64>,
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
-    movie_template, episode_template";
+    movie_template, episode_template, check_every_minutes";
 
 async fn with_folders(
     state: &AppState,
@@ -176,7 +180,7 @@ async fn with_folders(
     .await?;
     Ok(Library {
         stats,
-        scanning: state.scanner.is_scanning(row.id),
+        scanning: state.scanner.is_showing(row.id),
         id: row.id,
         name: row.name,
         kind: row.kind,
@@ -195,6 +199,7 @@ async fn with_folders(
         replace_upgrades: row.replace_upgrades,
         movie_template: row.movie_template,
         episode_template: row.episode_template,
+        check_every_minutes: row.check_every_minutes,
     })
 }
 
@@ -427,7 +432,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::migrate!().run(&db).await.unwrap();
-        let shares = crate::share::Shares::new(db, dir.path());
+        let shares = crate::share::Shares::new(db, dir.path(), crate::events::EventBus::default());
         let path = dir.path().to_str().unwrap().to_owned();
         let with_slash = format!("{path}/");
         assert_eq!(

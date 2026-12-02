@@ -28,7 +28,13 @@ export default function Profiles() {
   const display = useRef<HTMLParagraphElement>(null)
 
   useEffect(() => {
-    void unwrap(api().GET('/api/v1/profiles')).then(setProfiles)
+    void unwrap(api().GET('/api/v1/profiles')).then((found) => {
+      setProfiles(found)
+      // `?pick=<id>` (the command palette's "Switch to …"): that profile, straight to its PIN.
+      const pick = Number(new URLSearchParams(location.search).get('pick'))
+      const picked = found.find((p) => p.id === pick)
+      if (picked) void choose(picked)
+    })
   }, [])
 
   // The keypad's first key takes focus when it appears.

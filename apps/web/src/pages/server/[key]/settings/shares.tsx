@@ -7,9 +7,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
+import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { useAdvanced } from '@/lib/session'
-import { shareTestMessage } from '@/lib/shares'
+import { useServerKey } from '@/lib/serverPaths'
+import { shareStatusText, shareTestMessage } from '@/lib/shares'
+import { cn } from '@/lib/utils'
 
 type Share = Schemas['NetworkShare']
 type Fields = { url: string; username: string; password: string; domain: string; name: string }
@@ -22,11 +25,33 @@ export default function Page() {
   const [shares, setShares] = useState<Share[] | null>(null)
   const [editing, setEditing] = useState<number | 'new' | null>(null)
   const [error, setError] = useState('')
+  const [checking, setChecking] = useState<number | null>(null)
+  // Library names by folder, to say which libraries use a share.
+  const [libraryOf, setLibraryOf] = useState<Map<string, string>>(new Map())
+  const key = useServerKey()
 
   const load = async () => setShares(await unwrap(api().GET('/api/v1/network-shares')))
   useEffect(() => {
     void load().catch((e: Error) => setError(e.message))
+    void unwrap(api().GET('/api/v1/libraries'))
+      .then((libraries) => setLibraryOf(new Map(libraries.flatMap((l) => l.folders.map((f) => [f, l.name] as const)))))
+      .catch(() => {})
   }, [])
+  // A share's status changes as the server uses it or checks it.
+  useEvents((event) => event.server === key && event.type === 'share.status' && void load().catch(() => {}))
+
+  async function check(share: Share) {
+    setChecking(share.id)
+    setError('')
+    try {
+      const checked = await unwrap(api().POST('/api/v1/network-shares/{id}/check', { params: { path: { id: share.id } } }))
+      setShares((list) => list?.map((s) => (s.id === checked.id ? checked : s)) ?? null)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setChecking(null)
+    }
+  }
 
   async function remove(share: Share) {
     setError('')
@@ -51,28 +76,40 @@ export default function Page() {
                 <ShareForm share={share} onDone={() => void load().then(() => setEditing(null))} onCancel={() => setEditing(null)} />
               </li>
             ) : (
-              <li key={share.id} className="flex flex-wrap items-center gap-4 rounded-lg bg-background px-5 py-4">
-                <HardDrive className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <li key={share.id} className="flex items-start gap-4 rounded-lg bg-background px-5 py-4">
+                <HardDrive className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{share.name}</p>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p className="mt-0.5 truncate text-sm text-muted-foreground" title={share.url}>
                     {share.url}
                     {share.username && ` · ${share.username}`}
-                    {share.folders.length > 0 && ` · used by ${share.folders.length} library ${share.folders.length === 1 ? 'folder' : 'folders'}`}
                   </p>
+                  <div className="mt-2">
+                    <ShareStatusLine status={checking === share.id ? { state: 'checking' } : share.status} />
+                  </div>
+                  {share.folders.length > 0 && (
+                    <p className="mt-1 text-sm">
+                      <span className="text-muted-foreground">Used by </span>
+                      {[...new Set(share.folders.map((f) => libraryOf.get(f) ?? f))].join(', ')}
+                    </p>
+                  )}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button variant="secondary" size="sm" disabled={checking === share.id} onClick={() => void check(share)}>
+                      {checking === share.id ? 'Checking…' : 'Check now'}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setEditing(share.id)}>
+                      Edit
+                    </Button>
+                    {share.folders.length > 0 ? (
+                      // In use: say why it can't be removed, rather than a dead button.
+                      <span className="text-sm text-muted-foreground">Remove its libraries’ folders to remove it.</span>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => void remove(share)}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <Button variant="secondary" onClick={() => setEditing(share.id)}>
-                  Edit
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="text-danger hover:text-danger"
-                  disabled={share.folders.length > 0}
-                  title={share.folders.length > 0 ? 'Libraries use it: change or remove their folders first' : undefined}
-                  onClick={() => void remove(share)}
-                >
-                  Remove
-                </Button>
               </li>
             ),
           )}
@@ -90,6 +127,18 @@ export default function Page() {
         </p>
       )}
     </ServerSettingsLayout>
+  )
+}
+
+/** The share's connection: a dot and words (the words carry it; the dot only echoes them). */
+function ShareStatusLine({ status }: { status: Share['status'] }) {
+  const { tone, text } = shareStatusText(status)
+  return (
+    <p className="flex items-start gap-2 text-sm" aria-live="polite">
+      <span aria-hidden className={cn('mt-1.5 size-2 flex-none rounded-full', tone === 'success' ? 'bg-success' : tone === 'danger' ? 'bg-danger' : 'bg-muted-foreground/50')} />
+      {/* Wraps rather than cut: the reason is the useful part. */}
+      <span className={cn('min-w-0 break-words', tone === 'danger' ? 'text-danger' : 'text-muted-foreground')}>{text}</span>
+    </p>
   )
 }
 

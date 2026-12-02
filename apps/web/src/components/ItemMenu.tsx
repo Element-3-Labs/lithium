@@ -1,13 +1,15 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check, Disc3, Ellipsis, ListEnd, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
+import { Check, Clock, Disc3, Download, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv, Wrench } from 'lucide-react'
 import { Fragment, type ReactElement, useRef } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { useLongPress } from '@/lib/longPress'
+import { canDownload, download } from '@/lib/mediaDownloads'
 import { useNav } from '@/lib/nav'
+import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -94,19 +96,45 @@ export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shu
   ]
 }
 
+/** Favorites, Later and "Add to playlist…" for an item that plays or holds media; none for others. */
+export function playlistActions(item: Pick<Item, 'id' | 'kind' | 'title'>, server: string, { builtin = true } = {}): MenuAction[] {
+  if (!mediaKind(item.kind)) return []
+  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(server, kind, item.id).catch((e: Error) => toast.error(e.message))
+  const leaf = builtin && builtinKinds.includes(item.kind)
+  return [
+    ...(leaf
+      ? [
+          { label: builtinEntry(server, 'favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
+          { label: builtinEntry(server, 'later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
+        ]
+      : []),
+    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => askPlaylist({ server, items: [item] }), group: !leaf },
+  ]
+}
+
 /**
  * What can be done with a library item from a tile: queue music and videos; play, resume, mark
  * watched, go up, fix the match for films and shows (on its title page, through `?do=`).
  */
 export function useItemActions(item: Item, server: string, ref: string): MenuAction[] {
   const navigate = useNav()
+  // Favorites and Later labels follow what's in them.
+  builtins.use()
   const admin = isAdminOf(useServers().find((s) => s.key === server))
+  return itemActions(item, server, ref, { navigate, admin })
+}
+
+/** `useItemActions` outside React (the command palette's actions on a result). */
+export function itemActions(item: Item, server: string, ref: string, { navigate, admin }: { navigate: (to: string) => unknown; admin: boolean }): MenuAction[] {
+  const save: MenuAction[] = canDownload(server) ? [{ label: 'Download', icon: Download, onSelect: () => void download(server, item.id).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`)), group: true }] : []
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   if (isQueueable(item.kind)) {
     const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
     return [
       ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
       ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
+      ...playlistActions(item, server),
+      ...save,
     ]
   }
   if (isMusic(item.kind)) return []
@@ -127,6 +155,8 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
   const parent = open(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  actions.push(...playlistActions(item, server))
+  actions.push(...save)
   if (admin && (item.kind === 'movie' || item.kind === 'show')) actions.push({ label: 'Fix match…', icon: Wrench, onSelect: go('fix'), group: true })
   return actions
 }

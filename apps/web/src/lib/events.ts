@@ -21,7 +21,10 @@ function connect(key: string) {
   const token = entry(key)?.token
   const socket = new WebSocket(eventsUrl(key), token ? ['lithium', `bearer.${token}`] : undefined)
   sockets.set(key, socket)
-  socket.onopen = () => retries.set(key, 0)
+  socket.onopen = () => {
+    retries.set(key, 0)
+    if (announcement) socket.send(announcement)
+  }
   socket.onmessage = (message) => {
     try {
       const event = { ...(JSON.parse(message.data) as Omit<ServerEvent, 'server'>), server: key }
@@ -44,6 +47,17 @@ function sync() {
   const wanted = new Set(listeners.size ? servers.get().filter((s) => s.user).map((s) => s.key) : [])
   for (const [key, socket] of sockets) if (!wanted.has(key)) socket.close()
   for (const key of wanted) if (!sockets.has(key)) connect(key)
+}
+
+/** This device's casting announcement, sent on every socket (see `announce`). */
+let announcement: string | null = null
+
+/** Offers this device for casting on every server's socket (`null` withdraws it); reconnects repeat it. */
+export function announce(data: { name: string; kind: 'tv' | 'desktop' | 'browser' } | null) {
+  const message = JSON.stringify({ type: 'receiver', data })
+  if (!data && !announcement) return
+  announcement = data ? message : null
+  for (const socket of sockets.values()) if (socket.readyState === WebSocket.OPEN) socket.send(message)
 }
 
 let watching = false

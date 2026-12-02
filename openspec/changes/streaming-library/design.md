@@ -144,7 +144,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 - **`item_visible` change:** it touches every listing. Covered by tests that a folder library's listings are unchanged and that unavailable items are hidden from each endpoint (items, search, home, calendar, present).
 
 ## Migration Plan
-- Migration `0039_streaming_library.sql` (foreign keys off, as in `db::open`):
+- Migration `0043_streaming_library.sql` (foreign keys off, as in `db::open`):
   - `ALTER TABLE libraries ADD source`, plus the catalog switches `catalog_lists`, `catalog_rss`;
   - `ALTER TABLE items ADD unavailable`;
   - `CREATE TABLE availability` and `CREATE TABLE catalog_names`;

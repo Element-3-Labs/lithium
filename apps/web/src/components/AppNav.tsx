@@ -2,7 +2,10 @@ import { CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, 
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
+import PlaylistNav from '@/components/playlists/PlaylistNav'
+import { paletteShortcut } from '@/components/CommandPalette'
 import UserAvatar from '@/components/UserAvatar'
+import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
@@ -10,6 +13,7 @@ import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
+import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
 const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
@@ -69,11 +73,29 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
 
   return (
-    <nav className="flex h-full flex-col gap-1 px-4 py-6" aria-label="Main">
-      <Link to="/" className="mb-6 flex items-center gap-2.5 px-3 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
+    <nav className="flex h-full flex-col px-4 py-6" aria-label="Main">
+      <Link to="/" className="mb-6 flex items-center gap-1.5 px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
         Lithium
       </Link>
+      {!isTv() && (
+        <button
+          type="button"
+          aria-label="Search or jump to"
+          aria-keyshortcuts={paletteShortcut() === '⌘P' ? 'Meta+P' : 'Control+P'}
+          className={cn(item, 'mb-3 w-full border border-border bg-background/40 text-left')}
+          onClick={() => {
+            onNavigate?.()
+            setPaletteOpen(true)
+          }}
+        >
+          <Search className="size-5" />
+          <span className="flex-1 truncate">Jump to…</span>
+          <kbd className="rounded border border-border px-1.5 font-sans text-xs text-muted-foreground">{paletteShortcut()}</kbd>
+        </button>
+      )}
+      {/* The logo and the bottom block stay put; when the pages, libraries and playlists don't fit, they scroll. */}
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-1">
       {links.map(renderLink)}
 
       {libraries.length > 0 && (
@@ -88,14 +110,15 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   {library.name}
                   {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
                 </span>
-                <span className="text-sm">{library.stats.item_count.toLocaleString('en-US')}</span>
               </Link>
             )
           })}
         </>
       )}
+      <PlaylistNav onNavigate={onNavigate} />
+      </div>
 
-      <div className="mt-auto flex flex-col gap-1 pt-8">
+      <div className="flex flex-col gap-1 pt-6">
         {bottomLinks.map(renderLink)}
         {user && (
           <Link to="/settings" className={item} onClick={onNavigate}>

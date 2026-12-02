@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
-import { Check, HardDriveDownload, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
+import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -9,12 +9,17 @@ import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
 import TitleHeader, { Facts } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
-import { ItemMenuButton, type MenuAction, queueActions } from '@/components/ItemMenu'
+import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
+import CastButton, { castPickerOpen } from '@/components/CastButton'
+import DownloadButton from '@/components/DownloadButton'
 import KeepCopyDialog from '@/components/KeepCopyDialog'
 import MediaPlayer from '@/components/MediaPlayer'
+import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/commandPalette'
+import { useLibraries } from '@/lib/libraries'
+import { canDownload, download } from '@/lib/mediaDownloads'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
@@ -33,6 +38,7 @@ import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
+import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
@@ -126,10 +132,15 @@ async function seriesOf(from: string, episode: ItemDetail): Promise<Series | nul
   return { show: show.title, season: season.index_number ?? null, episodes, next, nextSeason }
 }
 
+/** What can be downloaded: titles (their file) and collections (a ZIP). */
+const downloadable = ['movie', 'episode', 'video', 'track', 'show', 'season', 'artist', 'album']
+
 export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
   const navigate = useNav()
+  // The ♥ and Later buttons, and the menus' labels, follow what's in Favorites and Later.
+  builtins.use()
   const playingMusic = playQueue.use()
   const [params, setParams] = useSearchParams()
   const [advanced] = useAdvanced()
@@ -161,6 +172,12 @@ export default function Page() {
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
   useArtworkTheme(item?.colors)
+  // The palette's Recent.
+  useEffect(() => {
+    if (!item || !server) return
+    const kind = item.kind.charAt(0).toUpperCase() + item.kind.slice(1)
+    rememberTitle({ ref, title: item.title, hint: [kind, item.year].filter(Boolean).join(' · '), poster: item.poster_url, server, id: item.id, kind: item.kind })
+  }, [item?.id, server])
 
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
@@ -202,11 +219,15 @@ export default function Page() {
   const loadPlayable = (shuffle: boolean) => playableOf(server, { item: id }, shuffle)
   // The header's Play and Shuffle: same loading as the menu, so an empty result or an error says so.
   const [playAll, shuffleAll] = queueActions(loadPlayable, { shuffle: true })
+  /** Saves a title's file (or a collection's ZIP) through the browser. */
+  const startDownload = (on: string, itemId: number) => download(on, itemId).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`))
   const trackActions = (entry: Entry, index: number): MenuAction[] => [
     { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
     { label: 'Play next', icon: ListPlus, onSelect: () => playNext([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
+    ...playlistActions(entry.item, entry.server),
+    ...(canDownload(entry.server) ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
   ]
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
@@ -214,6 +235,7 @@ export default function Page() {
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
+        ...playlistActions(item, server, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
           ? [
               { label: 'Fill in missing info', icon: RefreshCw, onSelect: () => void refreshMetadata('missing'), group: true },
@@ -253,6 +275,36 @@ export default function Page() {
     return resume ? `Resume ${code} from ${formatDuration(resume.item.position)}` : `Play ${code}`
   })()
   const resumeLabel = resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play'
+
+  // The command palette's "what's open": this title's commands, named after it.
+  const { libraries: allLibraries } = useLibraries()
+  const paletteItems: PaletteItem[] = []
+  if (item) {
+    const t = item.title
+    const cmd = (key: string, label: string, icon: PaletteItem['icon'], run: () => unknown): PaletteItem => ({ id: `page:${key}`, group: t, label, icon, run })
+    if (item.kind === 'artist' || (item.kind === 'album' && queue.length)) {
+      paletteItems.push(cmd('play', `Play ${t}`, Play, primaryPlay))
+      if (shuffleAll) paletteItems.push(cmd('shuffle', `Shuffle ${t}`, Shuffle, shuffleAll.onSelect))
+    } else if (playable) {
+      paletteItems.push(cmd('play', resumable ? `Resume ${t} from ${formatDuration(resumable.item.position)}` : `Play ${t}`, Play, () => resumeOrPlay(sources)))
+      if (resumable) paletteItems.push(cmd('start', `Play ${t} from the beginning`, RotateCcw, () => play(sources, true)))
+    } else if (nextUp) {
+      paletteItems.push(cmd('next-up', nextUpLabel, Play, () => resumeOrPlay(nextUp.sources)))
+    }
+    // The header's menu: queueing, Favorites and Later, playlists, and the admin's info tools.
+    paletteItems.push(...headerActions.map((a) => cmd(a.label, a.label, a.icon, a.onSelect)))
+    if (!isMusic(item.kind)) paletteItems.push(cmd('watched', watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched', Check, () => void setWatched(!watched)))
+    if (playable && item.kind !== 'track') paletteItems.push(cmd('cast', 'Play on…', Cast, () => castPickerOpen.set('page')))
+    const library = allLibraries.find((l) => l.server === server && l.id === item.library_id)
+    if (isAdmin && library) {
+      paletteItems.push(
+        cmd('scan', `Scan ${library.name}`, RefreshCw, () =>
+          unwrap(api(server).POST('/api/v1/libraries/{id}/scan', { params: { path: { id: library.id } } })).then(() => toast(`Scanning ${library.name}.`)),
+        ),
+      )
+    }
+  }
+  usePaletteCommands('title', item?.title ?? '', paletteItems)
 
   async function findNextUp(kind: Item['kind'], kids: MergedChild[]) {
     setNextUp(null)
@@ -432,6 +484,10 @@ export default function Page() {
                 <Play className="fill-current" /> {nextUpLabel}
               </Button>
             ) : null}
+            {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} />}
+            {playable && item.kind !== 'track' && (
+              <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
+            )}
             {playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
                 <RotateCcw /> From the start
@@ -441,6 +497,12 @@ export default function Page() {
               <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
                 <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
               </Button>
+            )}
+            {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
+              <>
+                <BuiltinToggle server={server} item={item.id} kind="favorites" />
+                <BuiltinToggle server={server} item={item.id} kind="later" />
+              </>
             )}
             <ItemMenuButton size="lg" label="More actions" actions={headerActions} />
           </>
@@ -524,6 +586,11 @@ export default function Page() {
                       trailing: (
                         <>
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
+                          {canDownload(on) && (
+                            <Button variant="ghost" size="icon" aria-label={`Download ${child.title}`} onClick={() => void startDownload(on, copy.id)}>
+                              <Download />
+                            </Button>
+                          )}
                           <Button variant="ghost" size="icon" aria-label={`Play ${child.title}`} onClick={() => resumeOrPlay(child.sources)}>
                             <Play className="fill-current" />
                           </Button>
@@ -722,4 +789,21 @@ function playerContext(item: ItemDetail, server: string, series: Series | null |
         }
       : undefined,
   }
+}
+
+/** ♥ (Favorites) or Later for a title: pressed when it's in it. */
+function BuiltinToggle({ server, item, kind }: { server: string; item: number; kind: 'favorites' | 'later' }) {
+  const on = !!builtinEntry(server, kind, item)
+  const [label, Icon] = kind === 'favorites' ? ['Favorite', Heart] : ['Later', Clock]
+  return (
+    <Button
+      size="lg"
+      variant="secondary"
+      aria-pressed={on}
+      aria-label={kind === 'favorites' ? (on ? 'In your Favorites' : 'Add to Favorites') : on ? 'In your Later' : 'Save for later'}
+      onClick={() => void toggleBuiltin(server, kind, item).catch((e: Error) => toast.error(e.message))}
+    >
+      <Icon className={cn(on && kind === 'favorites' && 'fill-current text-primary', on && kind === 'later' && 'text-primary')} /> {label}
+    </Button>
+  )
 }

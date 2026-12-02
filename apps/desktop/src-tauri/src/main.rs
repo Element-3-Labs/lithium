@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
+mod download;
 mod nearby;
 
 /// How long the server gets to start listening.
@@ -204,7 +205,8 @@ fn main() {
             start_server,
             nearby_state,
             nearby_set_offer,
-            nearby_answer
+            nearby_answer,
+            download::open_download
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

@@ -2,12 +2,15 @@
 
 mod avatars;
 mod calendar;
+pub mod cast;
+pub mod cast_dlna;
 mod downloads;
 mod federation;
 mod files;
 mod filesystem;
 mod health;
 mod home;
+mod hooks;
 pub mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -15,9 +18,11 @@ mod libraries;
 mod links;
 mod matches;
 pub(crate) mod me;
+pub mod media_downloads;
 mod organize;
 mod people;
 mod playback;
+pub(crate) mod playlists;
 mod profiles;
 pub(crate) mod quality_profiles;
 pub(crate) mod requests;
@@ -25,7 +30,7 @@ mod search;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
-mod shares;
+pub(crate) mod shares;
 mod stats;
 mod stream;
 mod stream_items;
@@ -62,6 +67,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "me", description = "The signed-in user"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
+        (name = "playlists", description = "People's playlists, shared with others by role"),
         (name = "libraries", description = "Libraries, folders, access and scans"),
         (name = "items", description = "Browsing library contents, images and metadata"),
         (name = "playback", description = "Streaming, media info and per-user playback state"),
@@ -115,7 +121,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
         .routes(routes!(stream::subtitles))
-        .routes(routes!(stream::stop));
+        .routes(routes!(stream::stop))
+        // Download links: the token is the authorization.
+        .routes(routes!(media_downloads::download))
+        // The webhook token is the authorization (throttled).
+        .routes(routes!(hooks::scan));
     let private = OpenApiRouter::new()
         .routes(routes!(crate::events::events))
         .routes(routes!(session::logout))
@@ -165,12 +175,29 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(shares::list, shares::create))
         .routes(routes!(shares::update, shares::delete))
         .routes(routes!(shares::test))
+        .routes(routes!(shares::check))
         .routes(routes!(shares::folders))
         .routes(routes!(people::get))
         .routes(routes!(people::photo))
         .routes(routes!(search::search))
+        .routes(routes!(search::everything))
         .routes(routes!(search::lookup))
         .routes(routes!(search::present))
+        .routes(routes!(playlists::list, playlists::create))
+        .routes(routes!(
+            playlists::get,
+            playlists::update,
+            playlists::delete
+        ))
+        .routes(routes!(playlists::update_me))
+        .routes(routes!(playlists::builtin_playlist))
+        .routes(routes!(playlists::preview))
+        .routes(routes!(playlists::add_items, playlists::remove_items))
+        .routes(routes!(playlists::reorder))
+        .routes(routes!(playlists::playable))
+        .routes(routes!(playlists::candidates))
+        .routes(routes!(playlists::set_member))
+        .routes(routes!(playlists::remove_member))
         .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
@@ -191,6 +218,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
+            hooks::get_hook,
+            hooks::create_hook,
+            hooks::delete_hook
+        ))
+        .routes(routes!(
             server_settings::get_server,
             server_settings::update_server
         ))
@@ -207,6 +239,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stream::start))
         .routes(routes!(stream_items::play))
         .routes(routes!(stream_items::keep))
+        .routes(routes!(cast::receivers))
+        .routes(routes!(media_downloads::link))
+        .routes(routes!(cast::lan))
+        .routes(routes!(cast::play))
+        .routes(routes!(cast::grant_playback))
+        .routes(routes!(cast::report_state))
+        .routes(routes!(cast::control))
         .routes(routes!(stream::status))
         .routes(routes!(filesystem::list))
         .routes(routes!(indexers::list, indexers::create))

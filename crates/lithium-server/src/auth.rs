@@ -91,6 +91,8 @@ pub struct User {
     pub setup_dismissed: bool,
     /// Others see this person's avatar on what they watched (Home → Top watched).
     pub share_activity: bool,
+    /// Finished titles stay in their Later playlist (by default they leave it).
+    pub keep_finished_in_later: bool,
     /// Optional contact email (not used to send mail yet).
     pub email: Option<String>,
     /// Preferred audio language (ISO 639-2, e.g. `fre`); null plays the file's default.
@@ -107,6 +109,10 @@ pub struct User {
     pub max_age: Option<i64>,
     /// Whether this person may ask for titles.
     pub requests: RequestPermission,
+    /// Whether this person may download media (by default: local accounts yes, friends no).
+    pub downloads: bool,
+    /// Whether they can download now: their permission, and the server allows downloads.
+    pub can_download: bool,
 }
 
 /// Columns of [`User`], qualified and aliased so they work in `RETURNING` and in joins.
@@ -114,10 +120,14 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.home_name AS home_name, users.username AS username, users.display_name AS display_name,
     users.role AS role, users.created_at AS created_at, users.advanced AS advanced,
     users.setup_dismissed AS setup_dismissed, users.share_activity AS share_activity,
+    users.keep_finished_in_later AS keep_finished_in_later,
     users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
     users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
     users.max_age AS max_age, users.requests AS requests,
+    COALESCE(users.downloads, users.kind = 'local') AS downloads,
+    (COALESCE(users.downloads, users.kind = 'local')
+     AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true')) AS can_download,
     COALESCE((SELECT '/api/v1/users/' || a.user_id || '/avatar?v=' || a.version
      FROM user_avatars a WHERE a.user_id = users.id),
      CASE WHEN users.email IS NOT NULL THEN '/api/v1/users/' || users.id || '/avatar?v=gravatar' END) AS avatar_url";

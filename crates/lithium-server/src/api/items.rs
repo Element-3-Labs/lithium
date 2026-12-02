@@ -231,7 +231,7 @@ pub enum SortOrder {
 }
 
 /// Best score of item `i` as a share of its scale (0–1); null without scores.
-const RATING: &str =
+pub(crate) const RATING: &str =
     "(SELECT max(json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max'))
      FROM json_each(i.scores) sc WHERE json_extract(sc.value, '$.max') > 0)";
 
@@ -361,7 +361,8 @@ macro_rules! newest_probe {
 
 /// Item columns for the user bound as `?1` (needs the `s` join from [`item_select`]).
 /// [`Item::length`] of the row `i`: its newest file's probed duration.
-const FILE_LENGTH: &str = newest_probe!("CAST(json_extract(f.probe, '$.duration') AS REAL)");
+pub(crate) const FILE_LENGTH: &str =
+    newest_probe!("CAST(json_extract(f.probe, '$.duration') AS REAL)");
 /// [`Item::audio_codec`] and [`Item::bitrate`] of the row `i`, from the same file.
 const FILE_AUDIO_CODEC: &str = newest_probe!("json_extract(f.probe, '$.audio[0].codec')");
 const FILE_BITRATE: &str = newest_probe!("CAST(json_extract(f.probe, '$.bitrate') AS INTEGER)");
@@ -830,7 +831,7 @@ pub async fn image(
 
 /// The file to serve for an item's `kind` image: the owner's own artwork first (read-only;
 /// resized copies and extracted album art go to the server cache), then the stored copy.
-async fn image_file(
+pub(crate) async fn image_file(
     state: &AppState,
     id: i64,
     kind: &str,

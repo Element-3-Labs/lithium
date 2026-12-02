@@ -7,6 +7,7 @@ import AccessDialog from '@/components/AccessDialog'
 import LibraryCard from '@/components/LibraryCard'
 import LibraryDialog from '@/components/LibraryDialog'
 import OrganizeDialog from '@/components/OrganizeDialog'
+import ScanHook from '@/components/ScanHook'
 import SetupBanner from '@/components/SetupBanner'
 import {
   AlertDialog,
@@ -135,6 +136,8 @@ export default function Page() {
           </Button>
         </div>
       )}
+
+      {libraries.length > 0 && <ScanHook />}
 
       <LibraryDialog open={adding} onOpenChange={setAdding} onSaved={refresh} />
       {editing && <LibraryDialog open onOpenChange={(v) => !v && setEditing(null)} library={editing} onSaved={refresh} />}

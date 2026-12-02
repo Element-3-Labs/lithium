@@ -778,3 +778,132 @@ async fn changes_made_through_smb_arrive_by_notification() {
         f.files(library).await
     );
 }
+
+#[tokio::test]
+async fn an_unchanged_share_is_checked_in_a_few_round_trips() {
+    let Some(samba) = Samba::start() else { return };
+    for n in 0..1000 {
+        samba.put(
+            &format!("Movies/Movie {n} (2000)/Movie {n} (2000).mkv"),
+            &vec![0u8; 4096],
+        );
+    }
+    let f = fixture().await;
+    f.add_share(&samba).await;
+    let library = f.library("movies", &[samba.url("Movies")]).await;
+    assert_eq!(f.files(library).await.len(), 1000);
+
+    // The old way: a stat per folder.
+    let started = std::time::Instant::now();
+    for n in 0..1000 {
+        f.state
+            .shares
+            .stat(&samba.url(&format!("Movies/Movie {n} (2000)")))
+            .await
+            .unwrap();
+    }
+    let stats = started.elapsed();
+
+    // A quick check: the root's date, one listing for its folders' dates, nothing changed.
+    let started = std::time::Instant::now();
+    let report = f
+        .state
+        .scanner
+        .scan_with(library, lithium_server::library::scan::Mode::Quick)
+        .await
+        .unwrap();
+    let quick = started.elapsed();
+    eprintln!("1,000 unchanged folders on a share: a stat each {stats:?}, quick check {quick:?}");
+    assert_eq!(report, lithium_server::library::scan::ScanReport::default());
+    assert!(
+        quick * 5 < stats,
+        "quick check {quick:?} should be far below a stat per folder ({stats:?})"
+    );
+}
+
+#[tokio::test]
+async fn a_shares_status_follows_checks() {
+    let Some(samba) = Samba::start() else {
+        return;
+    };
+    let f = fixture().await;
+    let share = f.add_share(&samba).await;
+    let status = |list: &Value| list[0]["status"].clone();
+    let (_, list) = f.send(Method::GET, "/api/v1/network-shares", None).await;
+    // Adding it signed in to it.
+    assert_eq!(status(&list)["state"], "online", "{list}");
+
+    let (code, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{checked}");
+    assert_eq!(checked["status"]["state"], "online", "{checked}");
+    assert!(checked["status"]["checked_at"].as_i64().unwrap() > 0);
+
+    samba.pause();
+    let (_, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    samba.unpause();
+    assert_eq!(checked["status"]["state"], "offline", "{checked}");
+    assert!(
+        checked["status"]["error"]
+            .as_str()
+            .is_some_and(|e| !e.is_empty()),
+        "{checked}"
+    );
+}
+
+#[tokio::test]
+async fn a_share_nobody_answers_for_is_offline_with_why() {
+    let f = fixture().await;
+    // A port nothing listens on.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let share: i64 = sqlx::query_scalar(
+        "INSERT INTO network_shares (name, host, port, share, username, domain, secret, created_at)
+         VALUES ('gone', '127.0.0.1', ?, 'media', '', '', NULL, '2026-01-01') RETURNING id",
+    )
+    .bind(port)
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    let (code, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{checked}");
+    assert_eq!(checked["status"]["state"], "offline", "{checked}");
+    assert!(
+        checked["status"]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("refused")
+                || e.contains("reached")
+                || e.contains("answer")),
+        "{checked}"
+    );
+    // Not without signing in.
+    let anonymous = common::call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/network-shares/{share}/check"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+}

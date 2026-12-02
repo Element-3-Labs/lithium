@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
-use crate::share::{Addr, Credentials, Shares, TEST_TIMEOUT, reason};
+use crate::share::{Addr, Credentials, Health, Shares, TEST_TIMEOUT, reason};
 
 /// A network share; its password is never returned.
 #[derive(Debug, Serialize, ToSchema)]
@@ -24,6 +24,35 @@ pub struct NetworkShare {
     pub password_set: bool,
     /// Library folders on this share.
     pub folders: Vec<String>,
+    pub status: ShareStatus,
+}
+
+/// A share's connection as the server last saw it (since it started): from real use and checks.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ShareStatus {
+    /// `online`, `offline`, `unknown` (not used since the server started) or `checking`.
+    pub state: String,
+    /// When it last answered (online) or failed (offline), in seconds since 1970.
+    pub checked_at: Option<i64>,
+    /// Why it can't be reached, when offline.
+    pub error: Option<String>,
+}
+
+fn status_of(health: &Health) -> ShareStatus {
+    let seconds = |t: &std::time::SystemTime| {
+        t.duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs() as i64)
+    };
+    let state = health.state();
+    let (checked_at, error) = match (state, &health.failed) {
+        ("offline", Some((at, why))) => (Some(seconds(at)), Some(why.clone())),
+        _ => (health.answered_at.as_ref().map(seconds), None),
+    };
+    ShareStatus {
+        state: state.into(),
+        checked_at,
+        error,
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -126,7 +155,45 @@ async fn view(state: &AppState, row: Row) -> Result<NetworkShare, ApiError> {
         username: row.5,
         domain: row.6,
         password_set: row.7,
+        status: status_of(&state.shares.health(row.0)),
     })
+}
+
+/// Signs in to share `id` and lists its root, recording the outcome as its status.
+pub async fn check_share(state: &AppState, id: i64) -> Result<(), ApiError> {
+    let row = find(state, id).await?;
+    let credentials = Credentials {
+        username: row.5.clone(),
+        password: stored_password(state, id).await?,
+        domain: row.6.clone(),
+    };
+    state.shares.mark(id, |h| h.checking = true);
+    let outcome = try_share(&addr_of(&row), &credentials).await;
+    state.shares.mark(id, |h| {
+        h.checking = false;
+        match outcome {
+            Ok(_) => h.answered_at = Some(std::time::SystemTime::now()),
+            Err(why) => h.failed = Some((std::time::SystemTime::now(), why)),
+        }
+    });
+    Ok(())
+}
+
+/// Checks every share once, in the background (at start).
+pub fn check_all(state: AppState) {
+    tokio::spawn(async move {
+        let Ok(ids) = sqlx::query_scalar::<_, i64>("SELECT id FROM network_shares")
+            .fetch_all(&state.db)
+            .await
+        else {
+            return;
+        };
+        for id in ids {
+            if let Err(e) = check_share(&state, id).await {
+                tracing::warn!(share = id, error = ?e, "share not checked");
+            }
+        }
+    });
 }
 
 async fn find(state: &AppState, id: i64) -> Result<Row, ApiError> {
@@ -195,6 +262,20 @@ async fn stored_password(state: &AppState, id: i64) -> Result<String, ApiError> 
             .map_err(|e| ApiError::BadRequest(e.to_string())),
         None => Ok(String::new()),
     }
+}
+
+/// Checks a share now (signs in and lists its root) and returns it with its new status.
+#[utoipa::path(operation_id = "check_network_share", post, path = "/network-shares/{id}/check", tag = "libraries",
+    params(("id" = i64, Path, description = "Share id")),
+    responses((status = 200, body = NetworkShare), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn check(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<NetworkShare>, ApiError> {
+    current.require_admin()?;
+    check_share(&state, id).await?;
+    Ok(Json(view(&state, find(&state, id).await?).await?))
 }
 
 /// All network shares.
@@ -275,6 +356,10 @@ pub async fn create(
     .fetch_optional(&state.db)
     .await?
     .ok_or_else(|| ApiError::Conflict(format!("{addr} is already in the list")))?;
+    // It was just signed in to.
+    state
+        .shares
+        .mark(id, |h| h.answered_at = Some(std::time::SystemTime::now()));
     Ok((
         StatusCode::CREATED,
         Json(view(&state, find(&state, id).await?).await?),

@@ -12,10 +12,10 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream, connect_async};
 
-type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) type Client = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
 /// Serves the app on a real port and returns its address and an owner token.
-async fn serve(state: AppState) -> (SocketAddr, String) {
+pub(crate) async fn serve(state: AppState) -> (SocketAddr, String) {
     let app = build_router(state, None);
     let token = common::setup_owner(&app).await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -24,7 +24,7 @@ async fn serve(state: AppState) -> (SocketAddr, String) {
     (addr, token)
 }
 
-async fn connect((addr, token): &(SocketAddr, String)) -> Client {
+pub(crate) async fn connect((addr, token): &(SocketAddr, String)) -> Client {
     let mut request = format!("ws://{addr}/api/v1/events")
         .into_client_request()
         .unwrap();
@@ -34,7 +34,7 @@ async fn connect((addr, token): &(SocketAddr, String)) -> Client {
     connect_async(request).await.unwrap().0
 }
 
-async fn next_json(client: &mut Client) -> Value {
+pub(crate) async fn next_json(client: &mut Client) -> Value {
     let message = timeout(Duration::from_secs(5), client.next())
         .await
         .expect("event within 5 s")

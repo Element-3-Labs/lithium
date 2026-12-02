@@ -25,7 +25,8 @@ const BADGES: i64 = 5;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HomeQuery {
-    /// Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover` (default all).
+    /// Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,
+    /// `playlists` (default all).
     pub sections: Option<String>,
     /// Titles per row, 1–100 (default 20).
     pub limit: Option<i64>,
@@ -91,6 +92,8 @@ pub struct Home {
     pub recent: Vec<RecentTitle>,
     pub next: Vec<NextEpisode>,
     pub rediscover: Vec<Item>,
+    /// The caller's playlists they show on Home, each with its first titles.
+    pub playlists: Vec<crate::api::playlists::HomePlaylist>,
 }
 
 /// The caller's view of the items `ids`, in that order.
@@ -152,6 +155,9 @@ pub async fn home(
     }
     if wanted("rediscover") {
         home.rediscover = rediscover(&state, &current, limit, offset).await?;
+    }
+    if wanted("playlists") {
+        home.playlists = crate::api::playlists::home_rows(&state, &current, limit, offset).await?;
     }
     Ok(Json(home))
 }

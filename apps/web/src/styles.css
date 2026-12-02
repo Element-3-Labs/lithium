@@ -5,6 +5,8 @@
  * (`html[data-keys]`, set by spatialNav). Engines disagree on whether focus moved by a script
  * (arrow navigation) is "visible"; this makes every focus style show the same everywhere.
  */
+/* The Mac desktop app, whose window buttons sit over the top-left corner (main.tsx). */
+@custom-variant mac-app (:root.mac-app &);
 @custom-variant focus-visible (&:focus-visible, :root[data-keys] &:focus);
 
 /*
@@ -111,6 +113,9 @@
     padding-inline: var(--pad);
     scroll-padding-inline: var(--pad);
   }
+  /* A tile scrolled into the side margins (beside the sidebar, at the window edge) is dimmed (lib/bleedDim.ts). */
+  .bleed > * { transition: opacity 200ms ease-out; }
+  .bleed > [data-outside] { opacity: 0.35; }
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
   /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
   @media (min-width: 64rem) { .bleed { --pad: calc(3.5rem + max(0px, (100vw - 14.5rem - 1600px) / 2)); } }
@@ -168,3 +173,6 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
   [role='menuitem'], [role='menuitemcheckbox'], [role='option'], [role='tab'], [role='switch'],
   input[type='checkbox'], input[type='radio'] { cursor: pointer; }
 }
+/* The music bar slides up from the bottom and back down (QueuePlayer); 8rem clears it, TV scale included. */
+@keyframes bar-in { from { transform: translateY(8rem); } }
+@keyframes bar-out { to { transform: translateY(8rem); } }

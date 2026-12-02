@@ -29,6 +29,8 @@ pub struct Session {
     pub input: PathBuf,
     /// HLS output folder (remux and transcode).
     pub dir: Option<PathBuf>,
+    /// Progressive output: FFmpeg's arguments, run when the device opens `stream.ts`.
+    ts_args: Option<Vec<String>>,
     child: Mutex<Option<Child>>,
     last_access: Mutex<Instant>,
     /// Last error line FFmpeg printed, if it failed.
@@ -36,7 +38,7 @@ pub struct Session {
 }
 
 impl Session {
-    fn touch(&self) {
+    pub fn touch(&self) {
         *self.last_access.lock().expect("session lock") = Instant::now();
     }
 
@@ -54,6 +56,38 @@ impl Session {
             ),
             _ => None,
         }
+    }
+
+    /// Whether this session streams one MPEG-TS (`stream.ts`) instead of HLS.
+    pub fn progressive(&self) -> bool {
+        self.ts_args.is_some()
+    }
+
+    /// Starts (or restarts, for a device that reconnects) the progressive stream; FFmpeg's output.
+    pub fn open_stream(&self, ffmpeg: &Path) -> Result<tokio::process::ChildStdout, StartError> {
+        let args = self
+            .ts_args
+            .as_ref()
+            .ok_or(StartError::Spawn("not a progressive session".into()))?;
+        let mut slot = self.child.lock().expect("session lock");
+        if let Some(mut previous) = slot.take() {
+            let _ = previous.start_kill();
+        }
+        let mut child = tokio::process::Command::new(ffmpeg)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()
+            .map_err(|e| StartError::Spawn(e.to_string()))?;
+        log_failures(&mut child, &self.id, &self.failure);
+        let stdout = child
+            .stdout
+            .take()
+            .ok_or(StartError::Spawn("no output".into()))?;
+        *slot = Some(child);
+        Ok(stdout)
     }
 
     fn running(&self) -> bool {
@@ -75,6 +109,21 @@ impl Session {
                 let _ = tokio::fs::remove_dir_all(dir).await;
             });
         }
+    }
+}
+
+/// Logs FFmpeg's error lines, and keeps the last one for the client.
+fn log_failures(child: &mut Child, id: &str, failure: &Arc<Mutex<Option<String>>>) {
+    if let Some(stderr) = child.stderr.take() {
+        let failure = Arc::clone(failure);
+        let session_id = id.to_owned();
+        tokio::spawn(async move {
+            let mut lines = BufReader::new(stderr).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                warn!(session = session_id, "ffmpeg: {line}");
+                *failure.lock().expect("failure lock") = Some(line);
+            }
+        });
     }
 }
 
@@ -145,7 +194,9 @@ impl Transcoder {
             .await
     }
 
-    /// Starts a session, replacing this user's previous session on the same file.
+    /// Starts a session. It never stops another: the player closes the one it replaces
+    /// (`DELETE`), and unused sessions stop when idle. Two quick starts of one file (a double
+    /// mount, quick seeks) can finish in any order, and only the player knows which it keeps.
     pub async fn start(
         &self,
         user_id: i64,
@@ -156,17 +207,6 @@ impl Transcoder {
         decision: &Decision,
         start: f64,
     ) -> Result<Arc<Session>, StartError> {
-        let previous: Vec<Arc<Session>> = {
-            let mut sessions = self.sessions.lock().expect("sessions lock");
-            let ids: Vec<String> = sessions
-                .values()
-                .filter(|s| s.user_id == user_id && s.file_id == file_id)
-                .map(|s| s.id.clone())
-                .collect();
-            ids.iter().filter_map(|id| sessions.remove(id)).collect()
-        };
-        previous.iter().for_each(|s| s.stop());
-
         let id = uuid::Uuid::new_v4().simple().to_string();
         let mut session = Session {
             id: id.clone(),
@@ -176,6 +216,7 @@ impl Transcoder {
             method: decision.method,
             input: input.to_path_buf(),
             dir: None,
+            ts_args: None,
             child: Mutex::new(None),
             last_access: Mutex::new(Instant::now()),
             failure: Arc::default(),
@@ -192,9 +233,25 @@ impl Transcoder {
             if running >= self.max {
                 return Err(StartError::Busy(running));
             }
+            let encoders = self.encoders().await.clone();
+            if decision.progressive {
+                // FFmpeg runs when the device opens the stream (see `open_stream`).
+                session.ts_args = Some(command::ts_args(
+                    Path::new(tool_input),
+                    start,
+                    decision,
+                    &encoders,
+                ));
+                info!(session = id, method = ?decision.method, start, "progressive playback session ready");
+                let session = Arc::new(session);
+                self.sessions
+                    .lock()
+                    .expect("sessions lock")
+                    .insert(id, Arc::clone(&session));
+                return Ok(session);
+            }
             let dir = self.root.join(&id);
             tokio::fs::create_dir_all(&dir).await?;
-            let encoders = self.encoders().await.clone();
             let args = command::hls_args(Path::new(tool_input), start, decision, &encoders, &dir);
             let mut child = tokio::process::Command::new(&self.ffmpeg)
                 .args(&args)
@@ -204,17 +261,7 @@ impl Transcoder {
                 .kill_on_drop(true)
                 .spawn()
                 .map_err(|e| StartError::Spawn(e.to_string()))?;
-            if let Some(stderr) = child.stderr.take() {
-                let failure = Arc::clone(&session.failure);
-                let session_id = id.clone();
-                tokio::spawn(async move {
-                    let mut lines = BufReader::new(stderr).lines();
-                    while let Ok(Some(line)) = lines.next_line().await {
-                        warn!(session = session_id, "ffmpeg: {line}");
-                        *failure.lock().expect("failure lock") = Some(line);
-                    }
-                });
-            }
+            log_failures(&mut child, &id, &session.failure);
             info!(session = id, method = ?decision.method, start, "playback session started");
             session.child = Mutex::new(Some(child));
             session.dir = Some(dir);

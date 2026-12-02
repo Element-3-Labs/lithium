@@ -14,11 +14,14 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use serde_json::json;
 use smb2::{SmbClient, Tree};
 use sqlx::SqlitePool;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
 use secrets::Secrets;
+
+use crate::events::EventBus;
 
 /// Connecting to a server.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -164,8 +167,46 @@ impl fmt::Debug for Credentials {
     }
 }
 
+/// What the server last saw of a share, in memory since start: when it last answered, its last
+/// failure, and whether a check is running.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Health {
+    pub answered_at: Option<SystemTime>,
+    pub failed: Option<(SystemTime, String)>,
+    pub checking: bool,
+}
+
+impl Health {
+    /// `checking`, `offline` (its last outcome failed), `online`, or `unknown` (unused since start).
+    pub fn state(&self) -> &'static str {
+        if self.checking {
+            return "checking";
+        }
+        match (&self.answered_at, &self.failed) {
+            (answered, Some((failed, _))) if answered.is_none_or(|a| *failed >= a) => "offline",
+            (Some(_), _) => "online",
+            _ => "unknown",
+        }
+    }
+}
+
+/// Errors that say the share itself is out of reach (not, say, a missing file on it).
+fn unreachable(e: &io::Error) -> bool {
+    matches!(
+        e.kind(),
+        ErrorKind::TimedOut
+            | ErrorKind::ConnectionAborted
+            | ErrorKind::ConnectionRefused
+            | ErrorKind::ConnectionReset
+            | ErrorKind::NotConnected
+            | ErrorKind::BrokenPipe
+            | ErrorKind::UnexpectedEof
+    )
+}
+
 /// One signed-in session on a share.
 struct Conn {
+    id: i64,
     client: tokio::sync::Mutex<SmbClient>,
     tree: Tree,
     readers: Arc<Semaphore>,
@@ -180,6 +221,8 @@ pub struct Shares {
     conns: tokio::sync::Mutex<HashMap<i64, Arc<Conn>>>,
     /// The loopback address media tools read share files through, once listening.
     loopback: Mutex<Option<std::net::SocketAddr>>,
+    health: Mutex<HashMap<i64, Health>>,
+    events: EventBus,
 }
 
 /// A share file open for reading, holding one of its share's reader slots.
@@ -251,17 +294,54 @@ pub fn reason(e: &io::Error) -> String {
 }
 
 impl Shares {
-    pub fn new(db: SqlitePool, data_dir: &Path) -> Arc<Self> {
+    pub fn new(db: SqlitePool, data_dir: &Path, events: EventBus) -> Arc<Self> {
         let shares = Arc::new(Self {
             db,
             secrets: Secrets::new(data_dir),
             conns: tokio::sync::Mutex::default(),
             loopback: Mutex::new(None),
+            health: Mutex::default(),
+            events,
         });
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(close_idle(Arc::downgrade(&shares)));
         }
         shares
+    }
+
+    /// What the server last saw of share `id`.
+    pub fn health(&self, id: i64) -> Health {
+        self.health
+            .lock()
+            .expect("health lock")
+            .get(&id)
+            .cloned()
+            .unwrap_or_default()
+    }
+
+    /// Changes share `id`'s health; a new state is published as `share.status` (the id only).
+    pub fn mark(&self, id: i64, change: impl FnOnce(&mut Health)) {
+        let changed = {
+            let mut all = self.health.lock().expect("health lock");
+            let health = all.entry(id).or_default();
+            let before = health.state();
+            change(health);
+            health.state() != before
+        };
+        if changed {
+            self.events.publish("share.status", json!({ "id": id }));
+        }
+    }
+
+    /// Records how a call on share `id` went: an answer (even "no such file"), or the share
+    /// being out of reach with why.
+    pub fn note<T>(&self, id: i64, outcome: &io::Result<T>) {
+        match outcome {
+            Err(e) if unreachable(e) => {
+                self.mark(id, |h| h.failed = Some((SystemTime::now(), reason(e))))
+            }
+            _ => self.mark(id, |h| h.answered_at = Some(SystemTime::now())),
+        }
     }
 
     /// Opens a session to `addr`'s share with `credentials`, within the connect deadline.
@@ -356,8 +436,14 @@ impl Shares {
             *conn.used.lock().expect("used lock") = Instant::now();
             return Ok(Arc::clone(conn));
         }
-        let (client, tree) = Self::connect(addr, &credentials).await?;
+        let connected = Self::connect(addr, &credentials).await;
+        if let Err(e) = &connected {
+            // Can't sign in or connect at all: out of reach, whatever the error.
+            self.mark(id, |h| h.failed = Some((SystemTime::now(), reason(e))));
+        }
+        let (client, tree) = connected?;
         let conn = Arc::new(Conn {
+            id,
             client: tokio::sync::Mutex::new(client),
             tree,
             readers: Arc::new(Semaphore::new(READERS)),
@@ -379,20 +465,21 @@ impl Shares {
         Fut: std::future::Future<Output = Result<T, smb2::Error>>,
     {
         let conn = self.conn(addr).await?;
-        match op(Arc::clone(&conn)).await {
+        let outcome = match op(Arc::clone(&conn)).await {
             Err(e)
                 if matches!(
                     e.kind(),
                     smb2::ErrorKind::ConnectionLost | smb2::ErrorKind::SessionExpired
                 ) =>
             {
-                if let Ok((id, _)) = self.lookup(addr).await {
-                    self.forget(id).await;
-                }
+                self.forget(conn.id).await;
                 op(self.conn(addr).await?).await.map_err(io_error)
             }
             other => other.map_err(io_error),
-        }
+        };
+        // Every share call passes here: real traffic keeps the share's status current.
+        self.note(conn.id, &outcome);
+        outcome
     }
 
     pub async fn stat(&self, path: &str) -> io::Result<Meta> {
@@ -873,7 +960,7 @@ impl Blocking {
             .connect("sqlite::memory:")
             .await
             .expect("memory db");
-        Self::new(&Shares::new(db, &std::env::temp_dir()))
+        Self::new(&Shares::new(db, &std::env::temp_dir(), EventBus::default()))
     }
 
     pub fn stat(&self, path: &Path) -> io::Result<Meta> {
@@ -1045,7 +1132,7 @@ mod tests {
             .connect("sqlite::memory:")
             .await
             .unwrap();
-        let shares = Shares::new(db, &dir);
+        let shares = Shares::new(db, &dir, EventBus::default());
         let file = dir.join("sub/poster.jpg").to_string_lossy().into_owned();
         shares.write(&file, b"one").await.unwrap();
         shares.write(&file, b"two").await.unwrap();
@@ -1059,5 +1146,50 @@ mod tests {
         assert!(source.exists());
         assert_eq!(std::fs::read(&dest).unwrap().len(), 3000);
         std::fs::remove_dir_all(dir).ok();
+    }
+}
+
+#[cfg(test)]
+mod health_tests {
+    use super::Health;
+    use std::time::{Duration, SystemTime};
+
+    #[test]
+    fn a_shares_state_follows_its_last_outcome() {
+        let t = SystemTime::now();
+        let later = t + Duration::from_secs(5);
+        assert_eq!(Health::default().state(), "unknown");
+        let online = Health {
+            answered_at: Some(t),
+            ..Health::default()
+        };
+        assert_eq!(online.state(), "online");
+        let failed = Health {
+            answered_at: Some(t),
+            failed: Some((later, "gone".into())),
+            ..Health::default()
+        };
+        assert_eq!(failed.state(), "offline");
+        let back = Health {
+            answered_at: Some(later + Duration::from_secs(1)),
+            ..failed.clone()
+        };
+        assert_eq!(back.state(), "online");
+        assert_eq!(
+            Health {
+                checking: true,
+                ..failed
+            }
+            .state(),
+            "checking"
+        );
+        assert_eq!(
+            Health {
+                failed: Some((t, "never answered".into())),
+                ..Health::default()
+            }
+            .state(),
+            "offline"
+        );
     }
 }

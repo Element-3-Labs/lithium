@@ -89,6 +89,120 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cast/grants/{grant}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Starts the playback a receiver was sent, with the receiver's capabilities. The session runs
+         *     as the caster: their access, age limit and audio language apply.
+         */
+        post: operations["start_cast_playback"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/lan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's address on the local network, for AirPlay and Chromecast (local accounts only). */
+        get: operations["lan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/receivers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The household's screens that can be cast to: for a local account, every receiver signed in
+         *     to a local account of this server; nothing for a friend's (remote) account.
+         */
+        get: operations["receivers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * A receiver reports its state: saved as the caster's progress, and sent to the caster's
+         *     device as a targeted `cast.state` event.
+         */
+        put: operations["report_state"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/{receiver}/control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Controls what the caller cast to a receiver; sent to it as a targeted `cast.control` event. */
+        post: operations["control"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cast/{receiver}/play": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plays an item on a receiver of the household, for the caller: the receiver gets a targeted
+         *     `cast.play` event with a grant to start it as the caller.
+         */
+        post: operations["play"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/connections": {
         parameters: {
             query?: never;
@@ -150,6 +264,23 @@ export interface paths {
         };
         /** Searches TMDB (movies), TVmaze (shows) or MusicBrainz (albums) for titles to add. */
         get: operations["discover_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/download/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Opens a download link: the original file (with byte ranges), or a streamed ZIP. */
+        get: operations["download"];
         put?: never;
         post?: never;
         delete?: never;
@@ -528,6 +659,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/hooks/scan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks Lithium to look at a library again: a folder or file (`path`), one library (`library`), or
+         *     every library. Authorized by the webhook token, not a session.
+         */
+        post: operations["scan_hook"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/indexers": {
         parameters: {
             query?: never;
@@ -678,6 +829,26 @@ export interface paths {
         get: operations["list_item_children"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gives a link to download item `id` (one file, or a ZIP of a show, season, artist or album:
+         *     the titles the caller can see).
+         */
+        post: operations["link"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1395,6 +1566,23 @@ export interface paths {
         patch: operations["update_network_share"];
         trace?: never;
     };
+    "/api/v1/network-shares/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a share now (signs in and lists its root) and returns it with its new status. */
+        post: operations["check_network_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/network-shares/{id}/folders": {
         parameters: {
             query?: never;
@@ -1555,8 +1743,214 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment. */
+        /**
+         * A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4`, a
+         *     segment, or `poster.jpg` (its title's poster, for casting devices).
+         */
         get: operations["session_file"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's playlists and the ones shared with them: Favorites and Later first, then by name. */
+        get: operations["list_playlists"];
+        put?: never;
+        /** A new playlist, owned by the caller. */
+        post: operations["create_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/builtin/{kind}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's Favorites or Later (`favorites` or `later`), made the first time it's asked for:
+         *     always theirs, never shared, renamed or deleted, and it takes any kind.
+         */
+        get: operations["builtin_playlist"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/smart/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What rules would fill a smart playlist with, for the caller (the first 12, and how many). */
+        post: operations["preview_smart_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A playlist with its members and the entries the caller can see, in order. */
+        get: operations["get_playlist"];
+        put?: never;
+        post?: never;
+        /** Deletes a playlist (owner only; Favorites and Later can't be). */
+        delete: operations["delete_playlist"];
+        options?: never;
+        head?: never;
+        /** Renames or describes a playlist (manage); its allowed kinds are the owner's. */
+        patch: operations["update_playlist"];
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** People on this server the playlist can be shared with (manage): local accounts not in it yet. */
+        get: operations["playlist_share_candidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds items at the end (add). Albums, artists, shows and seasons add their tracks or
+         *     episodes; what's already there is skipped; a kind the playlist doesn't accept is refused (422).
+         */
+        post: operations["add_playlist_items"];
+        /** Removes entries (edit). */
+        delete: operations["remove_playlist_items"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** The caller's own settings for a playlist: in their sidebar, on their Home, seen. */
+        patch: operations["update_my_playlist_settings"];
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Shares the playlist with someone, or changes their role (manage). The owner's role stays. */
+        put: operations["set_playlist_member"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stops sharing with someone (manage), or leaves the playlist (anyone but the owner, for themselves). */
+        delete: operations["remove_playlist_member"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Puts the entries the caller can see in this order (edit). Entries hidden from them keep
+         *     their places: the listed ones are laid into the places they held.
+         */
+        put: operations["reorder_playlist"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/playlists/{id}/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The playlist's tracks, movies, episodes and videos the caller can see, to queue, in its order
+         *     or shuffled.
+         */
+        get: operations["playlist_playable"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1829,6 +2223,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/everything": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything whose title or name contains `q`: items of every kind the user can see (top-level
+         *     titles first), with what places them, and the people seen in them.
+         */
+        get: operations["search_everything"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -1917,6 +2331,25 @@ export interface paths {
         put: operations["update_remote"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/scan-hook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the webhook URL is on. */
+        get: operations["get_scan_hook"];
+        put?: never;
+        /** Makes the webhook token, replacing (revoking) any earlier one. The token is shown only here. */
+        post: operations["create_scan_hook"];
+        /** Turns the webhook off: the token stops working. */
+        delete: operations["delete_scan_hook"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2274,6 +2707,10 @@ export interface components {
              */
             wanted_id?: number | null;
         };
+        AddItems: {
+            /** @description Items to add; albums, artists, shows and seasons add their tracks or episodes. */
+            item_ids: number[];
+        };
         AddWanted: {
             /** @description `movie`, `show` or `album`. */
             kind: string;
@@ -2287,6 +2724,15 @@ export interface components {
             quality_profile_id?: number | null;
             /** @description Search the indexers right away (default true). */
             search?: boolean | null;
+        };
+        Added: {
+            /** Format: int64 */
+            added: number;
+            /**
+             * Format: int64
+             * @description Already in the playlist, so not added again.
+             */
+            already: number;
         };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
@@ -2331,6 +2777,17 @@ export interface components {
         Badge: {
             avatar_url?: string | null;
             name: string;
+        };
+        /** @description An item in Favorites or Later, and its entry (to remove it). */
+        BuiltinEntry: {
+            /** Format: int64 */
+            entry_id: number;
+            /** Format: int64 */
+            item_id: number;
+        };
+        /** @description The caller's Favorites or Later, and what's in it (by item, to show and toggle). */
+        BuiltinPlaylist: components["schemas"]["PlaylistSummary"] & {
+            entries: components["schemas"]["BuiltinEntry"][];
         };
         CalendarEntry: {
             date: string;
@@ -2380,6 +2837,106 @@ export interface components {
             movie?: string[];
             search?: string[];
             tv?: string[];
+        };
+        /** @description A command for a receiver's player. */
+        CastControl: {
+            /** @enum {string} */
+            action: "play";
+        } | {
+            /** @enum {string} */
+            action: "pause";
+        } | {
+            /** @enum {string} */
+            action: "seek";
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "audio";
+            /**
+             * Format: int64
+             * @description Audio stream index.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "subtitle";
+            /**
+             * Format: int64
+             * @description Subtitle stream index, or none.
+             */
+            value: number | null;
+        } | {
+            /** @enum {string} */
+            action: "volume";
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            value: number;
+        } | {
+            /** @enum {string} */
+            action: "stop";
+        };
+        /** @description Where casting devices fetch streams from. */
+        CastLan: {
+            /** @description `http://<LAN address>:<port>`; none when the server isn't on a local network. */
+            url?: string | null;
+        };
+        /** @description What to play on a receiver. */
+        CastPlay: {
+            /**
+             * Format: int64
+             * @description Audio stream index (from media info).
+             */
+            audio_stream?: number | null;
+            /**
+             * Format: int64
+             * @description A movie, episode, track or video the caller can see.
+             */
+            item_id: number;
+            /**
+             * Format: double
+             * @description Start position in seconds.
+             */
+            start?: number | null;
+            /**
+             * Format: int64
+             * @description Subtitle stream index.
+             */
+            subtitle_stream?: number | null;
+        };
+        /** @description A receiver's report on what it plays for its caster. */
+        CastState: {
+            /** Format: int64 */
+            audio_stream?: number | null;
+            audio_tracks?: components["schemas"]["AudioTrack"][];
+            /**
+             * Format: double
+             * @description Seconds; 0 while unknown.
+             */
+            duration: number;
+            /** @description The grant from `cast.play`. */
+            grant: string;
+            paused: boolean;
+            /**
+             * Format: double
+             * @description Seconds.
+             */
+            position: number;
+            /** @description The player closed: the cast ends. */
+            stopped?: boolean;
+            /** Format: int64 */
+            subtitle_stream?: number | null;
+            subtitle_tracks?: components["schemas"]["SubtitleTrack"][];
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            volume: number;
         };
         ChangePassword: {
             current_password: string;
@@ -2619,6 +3176,23 @@ export interface components {
             wanted_id?: number | null;
             wanted_title?: string | null;
         };
+        /** @description A download, ready to open. */
+        DownloadLink: {
+            /**
+             * Format: int64
+             * @description How many files.
+             */
+            files: number;
+            /** @description The file's name, or the collection's with `.zip`. */
+            name: string;
+            /**
+             * Format: int64
+             * @description Total bytes.
+             */
+            size: number;
+            /** @description Opens the download, without other sign-in, for 10 minutes. */
+            url: string;
+        };
         DownloadPlayback: components["schemas"]["PlaybackRequest"] & {
             /** @description Index from `GET /downloads/{id}/files`; the largest video when absent. */
             file?: number | null;
@@ -2679,11 +3253,16 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+            /** @description Whether FFmpeg can draw text subtitles into the picture (the `subtitles` filter, libass). */
+            text_subtitles: boolean;
             /**
              * @description FFmpeg filter chain that tone-maps HDR (PQ) to SDR; `null` when this FFmpeg has none,
              *     and HDR then plays on SDR screens with washed-out colours.
              */
             tonemap?: string | null;
+        };
+        Entries: {
+            entry_ids: number[];
         };
         /** @enum {string} */
         EntryKind: "video" | "sidecar" | "folder_file";
@@ -2695,6 +3274,10 @@ export interface components {
             monitored: boolean;
             /** Format: int64 */
             season: number;
+        };
+        Everything: {
+            items: components["schemas"]["SearchHit"][];
+            people: components["schemas"]["SearchPerson"][];
         };
         /** @description An item to fix. */
         Example: {
@@ -2739,9 +3322,19 @@ export interface components {
             /** @description The caller's requests that became available (until dismissed). */
             available: components["schemas"]["AvailableTitle"][];
             next: components["schemas"]["NextEpisode"][];
+            /** @description The caller's playlists they show on Home, each with its first titles. */
+            playlists: components["schemas"]["HomePlaylist"][];
             recent: components["schemas"]["RecentTitle"][];
             rediscover: components["schemas"]["Item"][];
             top: components["schemas"]["WatchedTitle"][];
+        };
+        /** @description A playlist shown on Home, with its first titles the caller can see. */
+        HomePlaylist: {
+            /** Format: int64 */
+            id: number;
+            items: components["schemas"]["Item"][];
+            kind: string;
+            name: string;
         };
         /** @description What a release name is, with the titles it may be. */
         Identified: {
@@ -3050,6 +3643,12 @@ export interface components {
             /** @description Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds. */
             catalog_lists: boolean;
             catalog_rss: boolean;
+            /**
+             * Format: int64
+             * @description Advanced: also check for changes every so many minutes (15, 60, 360 or 1440), for shares
+             *     whose NAS doesn't report changes made on it. Null: only on a change (the default).
+             */
+            check_every_minutes?: number | null;
             created_at: string;
             episode_template?: string | null;
             /** @description Absolute folder paths on the server (none for a streaming library). */
@@ -3244,6 +3843,12 @@ export interface components {
             subtitles: components["schemas"]["SubtitleStream"][];
             video: components["schemas"]["VideoStream"][];
         };
+        MemberInput: {
+            /** @description `view`, `add`, `edit` or `manage`. */
+            role: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         MetadataSettings: {
             /** @description Metadata language, e.g. `en-US` (used by TMDB). */
             language: string;
@@ -3258,6 +3863,12 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        MySettings: {
+            on_home?: boolean | null;
+            pinned?: boolean | null;
+            /** @description Marks everything added so far as seen. */
+            seen?: boolean;
+        };
         /** @description A network share; its password is never returned. */
         NetworkShare: {
             domain: string;
@@ -3267,6 +3878,7 @@ export interface components {
             id: number;
             name: string;
             password_set: boolean;
+            status: components["schemas"]["ShareStatus"];
             /** @description `smb://host[:port]/share` */
             url: string;
             username: string;
@@ -3275,6 +3887,13 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
+        NewPlaylist: {
+            /** @description Kinds it accepts; omitted or null accepts any. */
+            allowed_kinds?: string[] | null;
+            description?: string | null;
+            name: string;
+            rules?: null | components["schemas"]["SmartRules"];
+        };
         NewRequest: {
             /** @description `movie`, `show` or `album`. */
             kind: string;
@@ -3282,6 +3901,13 @@ export interface components {
             message?: string | null;
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release-group id (albums). */
             provider_id: string;
+        };
+        NewScanHook: {
+            /**
+             * @description The token, shown once: `POST /api/v1/hooks/scan` with `Authorization: Bearer <token>` or
+             *     `?token=<token>`.
+             */
+            token: string;
         };
         /** @description A title to add to a streaming library, by a provider's id. */
         NewTitle: {
@@ -3412,11 +4038,18 @@ export interface components {
              */
             audio_stream?: number | null;
             capabilities: components["schemas"]["Capabilities"];
+            /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
+            lan?: boolean;
             /**
              * Format: int64
              * @description Bitrate cap in bits per second (quality on request); original quality when absent.
              */
             max_bitrate?: number | null;
+            /**
+             * @description For a device that can't play HLS (a DLNA TV): conversions are one continuous MPEG-TS
+             *     stream (`…/stream.ts`), and chosen subtitles are drawn into the picture.
+             */
+            progressive?: boolean;
             /**
              * Format: double
              * @description Start position in seconds.
@@ -3449,6 +4082,85 @@ export interface components {
             subtitle_tracks: components["schemas"]["SubtitleTrack"][];
             /** @description `…/file` for direct play, `…/index.m3u8` (HLS media playlist) otherwise. Authorized by the session id. */
             url: string;
+        };
+        /** @description A cast title playing on a receiver. */
+        Playing: {
+            /** Format: double */
+            duration: number;
+            /** Format: int64 */
+            item_id: number;
+            paused: boolean;
+            /** Format: double */
+            position: number;
+            /**
+             * Format: int64
+             * @description The account that cast it.
+             */
+            user_id: number;
+        };
+        Playlist: components["schemas"]["PlaylistSummary"] & {
+            entries: components["schemas"]["PlaylistEntry"][];
+            members: components["schemas"]["PlaylistMember"][];
+        };
+        /** @description One entry of a playlist: the item, who added it and when. */
+        PlaylistEntry: components["schemas"]["Item"] & {
+            /** Format: int64 */
+            added_by?: number | null;
+            added_by_name?: string | null;
+            /** @description When it was added; null in a smart playlist. */
+            entry_added_at?: string | null;
+            /** Format: int64 */
+            entry_id: number;
+        };
+        /** @description Someone a playlist is shared with (or its owner). */
+        PlaylistMember: {
+            avatar_url?: string | null;
+            name: string;
+            role: string;
+            /** Format: int64 */
+            user_id: number;
+        };
+        /**
+         * @description A playlist as its member sees it: their role and settings, how many items they can see,
+         *     how many others added since they last opened it, and up to four posters for its cover.
+         */
+        PlaylistSummary: {
+            /** @description Kinds it accepts (`music`, `movie`, `episode`, `video`); null accepts any. */
+            allowed_kinds?: string[] | null;
+            covers: string[];
+            description?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            item_count: number;
+            /** @description `manual`, `smart`, `favorites` or `later`. */
+            kind: string;
+            name: string;
+            /** @description On the caller's Home. */
+            on_home: boolean;
+            /** Format: int64 */
+            owner_id: number;
+            owner_name: string;
+            /** @description In the caller's sidebar. */
+            pinned: boolean;
+            /** @description The caller's role: `owner`, `manage`, `edit`, `add` or `view`. */
+            role: string;
+            rules?: null | components["schemas"]["SmartRules"];
+            /**
+             * Format: int64
+             * @description Items others added since the caller last opened it.
+             */
+            unseen: number;
+            updated_at: string;
+        };
+        PlaylistUpdate: {
+            /** @description Owner only: the kinds it accepts (one or more). */
+            allowed_kinds?: string[] | null;
+            /** @description Owner only: accept any kind again. */
+            any_kind?: boolean;
+            description?: string | null;
+            name?: string | null;
+            rules?: null | components["schemas"]["SmartRules"];
         };
         PreferredTerm: {
             /** Format: int64 */
@@ -3550,6 +4262,24 @@ export interface components {
             /** Format: int64 */
             items: number;
         };
+        /** @description A screen in the household that can be cast to. */
+        Receiver: {
+            /**
+             * Format: int64
+             * @description Its device session.
+             */
+            id: number;
+            kind: components["schemas"]["ReceiverKind"];
+            name: string;
+            playing?: null | components["schemas"]["Playing"];
+            /** @description The caller's own device (the one asking). */
+            this_device: boolean;
+        };
+        /**
+         * @description What kind of screen a receiver is.
+         * @enum {string}
+         */
+        ReceiverKind: "tv" | "desktop" | "browser" | "dlna";
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;
@@ -3673,6 +4403,10 @@ export interface components {
         };
         /** @enum {string} */
         Role: "owner" | "admin" | "user";
+        ScanHook: {
+            /** @description Whether a webhook URL exists. */
+            enabled: boolean;
+        };
         /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
         Score: {
             /**
@@ -3687,10 +4421,28 @@ export interface components {
             /** Format: int64 */
             votes?: number | null;
         };
+        /**
+         * @description An item of any kind, with what places it: the artist and album of a track, the show and code
+         *     of an episode.
+         */
+        SearchHit: {
+            /** @description e.g. `Muse · Origin of Symmetry`, `Breaking Bad · S05E14`; null for top-level titles. */
+            context?: string | null;
+            item: components["schemas"]["Item"];
+        };
+        /** @description A person seen in at least one title the caller can see. */
+        SearchPerson: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            photo_url?: string | null;
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
             dns_record_value: string;
+            /** @description Whether people may download media from this server (each person can still be switched off). */
+            downloads: boolean;
             /** @description Display name shown to apps and in invites. */
             name: string;
             /** @description The server's public key (z-base-32). */
@@ -3743,6 +4495,13 @@ export interface components {
             /** @description True until the owner account exists. */
             needs_setup: boolean;
         };
+        /** @description Someone on this server a playlist can be shared with. */
+        ShareCandidate: {
+            avatar_url?: string | null;
+            name: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         ShareFolder: {
             name: string;
             /** @description `smb://host/share/path` */
@@ -3765,6 +4524,18 @@ export interface components {
             url?: string | null;
             username?: string | null;
         };
+        /** @description A share's connection as the server last saw it (since it started): from real use and checks. */
+        ShareStatus: {
+            /**
+             * Format: int64
+             * @description When it last answered (online) or failed (offline), in seconds since 1970.
+             */
+            checked_at?: number | null;
+            /** @description Why it can't be reached, when offline. */
+            error?: string | null;
+            /** @description `online`, `offline`, `unknown` (not used since the server started) or `checking`. */
+            state: string;
+        };
         ShareTest: {
             /** @description Entries at the folder's root. */
             entries?: number | null;
@@ -3785,6 +4556,49 @@ export interface components {
             /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
             url: string;
             username?: string | null;
+        };
+        /** @description How many titles rules give, and the first ones: the smart playlist editor's live answer. */
+        SmartPreview: {
+            /** Format: int64 */
+            count: number;
+            items: components["schemas"]["Item"][];
+        };
+        /** @description What fills a smart playlist. Lists left empty don't filter. */
+        SmartRules: {
+            /**
+             * Format: int64
+             * @description Added to the server in the last this many days.
+             */
+            added_within_days?: number | null;
+            /** @description Any of these genres (an episode's or track's are its show's or album's). */
+            genres?: string[];
+            /** @description One or more of `music`, `movie`, `episode`, `video`. */
+            kinds: string[];
+            /** @description Only these libraries. */
+            libraries?: number[];
+            /**
+             * Format: int64
+             * @description At most this many, 1 to 500.
+             */
+            limit?: number;
+            /**
+             * Format: int64
+             * @description At most this long.
+             */
+            max_length_minutes?: number | null;
+            /**
+             * Format: double
+             * @description At least this rating, out of 10.
+             */
+            min_rating?: number | null;
+            /** @description `added` (newest first), `title`, `year` (newest first), `rating` (best first) or `random`. */
+            sort?: string;
+            /** @description Only what the person hasn't watched or played. */
+            unwatched?: boolean;
+            /** Format: int64 */
+            year_from?: number | null;
+            /** Format: int64 */
+            year_to?: number | null;
         };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
@@ -4090,6 +4904,11 @@ export interface components {
             catalog_lists?: boolean | null;
             /** @description Streaming libraries: add titles found on the indexers' RSS feeds. */
             catalog_rss?: boolean | null;
+            /**
+             * Format: int64
+             * @description Advanced: also check for changes every 15, 60, 360 or 1440 minutes; null turns it off.
+             */
+            check_every_minutes?: number | null;
             episode_template?: string | null;
             /** @description Replaces the folder list (folder libraries only). */
             folders?: string[] | null;
@@ -4112,6 +4931,8 @@ export interface components {
             /** @description Show paths, ids and expert settings in the UI. */
             advanced?: boolean | null;
             display_name?: string | null;
+            /** @description Keep finished titles in Later (by default they leave it). */
+            keep_finished_in_later?: boolean | null;
             /** @description Hide the setup checklist. */
             setup_dismissed?: boolean | null;
             /** @description Show this person's avatar to others on what they watched. */
@@ -4132,6 +4953,8 @@ export interface components {
             relay?: string | null;
         };
         UpdateServerSettings: {
+            /** @description Allow people to download media. */
+            downloads?: boolean | null;
             name?: string | null;
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
@@ -4146,6 +4969,8 @@ export interface components {
         };
         UpdateUser: components["schemas"]["ProfileFields"] & {
             display_name?: string | null;
+            /** @description Whether they may download media (when the server allows downloads). */
+            downloads?: boolean | null;
             /**
              * Format: int64
              * @description Kids profile: highest minimum age shown (0 to 21), or null for no limit.
@@ -4186,9 +5011,13 @@ export interface components {
              *     it serves the email's Gravatar (404 when there is none). Null with neither.
              */
             avatar_url?: string | null;
+            /** @description Whether they can download now: their permission, and the server allows downloads. */
+            can_download: boolean;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
+            /** @description Whether this person may download media (by default: local accounts yes, friends no). */
+            downloads: boolean;
             /** @description Optional contact email (not used to send mail yet). */
             email?: string | null;
             /** @description Whether a PIN is set for switching to this profile on shared devices. */
@@ -4197,6 +5026,8 @@ export interface components {
             home_name?: string | null;
             /** Format: int64 */
             id: number;
+            /** @description Finished titles stay in their Later playlist (by default they leave it). */
+            keep_finished_in_later: boolean;
             kind: components["schemas"]["UserKind"];
             /**
              * Format: int64
@@ -4509,6 +5340,213 @@ export interface operations {
             };
         };
     };
+    start_cast_playback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The grant from `cast.play` */
+                grant: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            /** @description Unknown or expired grant, or not this receiver's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description This device cannot play the file */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Too many conversions running, or FFmpeg missing */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CastLan"];
+                };
+            };
+        };
+    };
+    receivers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Receiver"][];
+                };
+            };
+        };
+    };
+    report_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastState"];
+            };
+        };
+        responses: {
+            /** @description Recorded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The cast ended, or the grant isn't this receiver's */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    control: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receiver's id */
+                receiver: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastControl"];
+            };
+        };
+        responses: {
+            /** @description Sent to the receiver */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Someone else cast to it */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Nothing cast to this receiver */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    play: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The receiver's id */
+                receiver: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CastPlay"];
+            };
+        };
+        responses: {
+            /** @description Sent to the receiver */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No such receiver, or the item isn't visible */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_connections: {
         parameters: {
             query?: never;
@@ -4667,6 +5705,43 @@ export interface operations {
                 };
             };
             502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description From the download link (authorizes the request) */
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file, or a ZIP of the files */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Part of a file */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unknown or expired link */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -5565,7 +6640,10 @@ export interface operations {
     home: {
         parameters: {
             query?: {
-                /** @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover` (default all). */
+                /**
+                 * @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,
+                 *     `playlists` (default all).
+                 */
                 sections?: string;
                 /** @description Titles per row, 1–100 (default 20). */
                 limit?: number;
@@ -5584,6 +6662,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Home"];
+                };
+            };
+        };
+    };
+    scan_hook: {
+        parameters: {
+            query?: {
+                /** @description The token, when it isn't sent as `Authorization: Bearer`. */
+                token?: string;
+                /** @description A folder or file inside a library (local, or `smb://…`): only that folder is looked at. */
+                path?: string;
+                /** @description A library to check; with neither, every library is. */
+                library?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scan queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
@@ -5988,6 +7115,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadLink"];
+                };
+            };
+            /** @description Downloads are off for this person or server */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             404: {
@@ -8094,6 +9260,44 @@ export interface operations {
             };
         };
     };
+    check_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkShare"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     network_share_folders: {
         parameters: {
             query?: {
@@ -8428,6 +9632,594 @@ export interface operations {
             };
             /** @description Still preparing, or the conversion failed */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"][];
+                };
+            };
+        };
+    };
+    create_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewPlaylist"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    builtin_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description `favorites` or `later` */
+                kind: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuiltinPlaylist"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    preview_smart_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SmartRules"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SmartPreview"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playlist"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaylistUpdate"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_share_candidates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShareCandidate"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_playlist_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddItems"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Added"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_playlist_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Entries"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_playlist_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MySettings"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaylistSummary"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_playlist_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MemberInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    remove_playlist_member: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+                /** @description Member */
+                user_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    reorder_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Entries"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    playlist_playable: {
+        parameters: {
+            query?: {
+                /** @description Random order across everything (default: album order). */
+                shuffle?: boolean;
+            };
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9138,6 +10930,30 @@ export interface operations {
             };
         };
     };
+    search_everything: {
+        parameters: {
+            query: {
+                /** @description Case-insensitive title or name search. */
+                q: string;
+                /** @description At most this many items, and as many people (default 20, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Everything"];
+                };
+            };
+        };
+    };
     get_download_settings: {
         parameters: {
             query?: never;
@@ -9403,6 +11219,85 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Problem"];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScanHook"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewScanHook"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_scan_hook: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {

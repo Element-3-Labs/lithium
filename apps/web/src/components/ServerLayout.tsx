@@ -8,7 +8,7 @@ import { useEvents } from '@/lib/events'
 import { api, useAllServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
-const SECTIONS = [
+export const SECTIONS = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
   { path: '/matches', label: 'Matches' },

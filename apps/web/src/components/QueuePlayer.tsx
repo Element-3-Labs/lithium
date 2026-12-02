@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { formatDuration } from '@lithium/core'
-import { ListMusic, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
+import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -9,8 +9,10 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
+import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
+import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
@@ -66,7 +68,7 @@ export default function QueuePlayer() {
     setDetail(null)
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || (state?.closed && entry.item.kind === 'video')) return
+    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return
     let live = true
     unwrap(api(entry.server).GET('/api/v1/items/{id}', { params: { path: { id: entry.item.id } } }))
       .then((found) => {
@@ -79,23 +81,67 @@ export default function QueuePlayer() {
     return () => {
       live = false
     }
-  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind === 'video'])
+  }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
-  if (!state || !entry) return null
+  usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
+
+  // The bar slides up when it appears and down when the queue ends: while it slides out, the
+  // last bar stays drawn (same element, so the player isn't started again).
+  const present = !!(state && entry)
+  const shown = useRef<{ state: Queue; entry: Entry; detail: Schemas['ItemDetail'] | null } | null>(null)
+  if (state && entry) shown.current = { state, entry, detail }
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => {
+    if (present) return setLeaving(false)
+    const last = shown.current
+    if (!last) return
+    setLeaving(true)
+    const done = setTimeout(() => ((shown.current = null), setLeaving(false)), docked(last) ? BAR_OUT_MS : 0)
+    return () => clearTimeout(done)
+  }, [present])
+  const view = present ? { state: state!, entry: entry!, detail } : shown.current
+  if (!view) return null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
   // remounts it (it would close and open again).
   return (
     <>
-      {playerFor(state, entry, detail)}
+      <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
+        {playerFor(view.state, view.entry, view.detail)}
+      </div>
       <QueuePanel />
     </>
   )
 }
 
+/** How long the bar takes to slide out. */
+const BAR_OUT_MS = 220
+/** Shown as the bar at the bottom (music, a preview, a put-away queue), not full screen. */
+const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || !!entry.preview || !!state.closed
+
+const REPEAT_WORD: Record<RepeatMode, string> = { off: 'off', all: 'the whole queue', one: 'this one' }
+
+/** The command palette's music commands while something is queued. */
+function useMusicCommands(state: Queue | null, entry: Entry | undefined): PaletteItem[] {
+  const navigate = useNav()
+  if (!state || !entry) return []
+  const cmd = (key: string, label: string, icon: PaletteItem['icon'], run: () => unknown, shortcut?: string): PaletteItem => ({ id: `music:${key}`, group: '', label, icon, run, shortcut })
+  const next = REPEAT_NEXT[state.repeat]
+  const goTo = entry.albumId != null ? { id: entry.albumId, title: entry.album ?? 'the album' } : { id: entry.item.id, title: entry.item.title }
+  return [
+    ...(nextIndex(state) != null ? [cmd('next', 'Next track', SkipForward, () => step(1))] : []),
+    ...(previousIndex(state) != null ? [cmd('previous', 'Previous track', SkipBack, () => step(-1))] : []),
+    cmd('repeat', `Repeat ${REPEAT_WORD[next]}`, next === 'one' ? Repeat1 : Repeat, () => setRepeat(next)),
+    cmd('shuffle', state.original ? 'Shuffle off' : 'Shuffle on', Shuffle, () => (state.original ? unshuffleQueue() : shuffleQueue())),
+    cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
+    ...(state.items.length > state.index + 1 ? [cmd('clear', 'Clear the rest of the queue', ListX, clearUpcoming)] : []),
+    cmd('go', `Go to ${goTo.title}`, Disc3, () => navigate(`/title/s-${entry.server}-${goTo.id}`)),
+  ]
+}
+
 /** What plays the current entry: the music bar or full-screen video, a preview bar, or the put-away bar. */
 function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null) {
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
-  if (state.closed && entry.item.kind === 'video') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
+  if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   if (!detail) return null

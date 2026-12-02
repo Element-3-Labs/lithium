@@ -200,6 +200,29 @@ export default function Page() {
         </label>
       </section>
 
+      {user?.advanced && (
+        <section aria-labelledby="later-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <label className="flex cursor-pointer items-start justify-between gap-6">
+            <span>
+              <span id="later-heading" className="block font-semibold">
+                Keep finished titles in Later
+              </span>
+              <span className="mt-1 block text-sm text-muted-foreground">When off, what you watch or listen to the end leaves your Later playlist.</span>
+            </span>
+            <Switch
+              checked={user.keep_finished_in_later}
+              onCheckedChange={(keep_finished_in_later) =>
+                void unwrap(api().PATCH('/api/v1/me', { body: { keep_finished_in_later } })).then(
+                  (updated) => session.user.set(updated),
+                  (e: Error) => toast.error(e.message),
+                )
+              }
+              aria-labelledby="later-heading"
+            />
+          </label>
+        </section>
+      )}
+
       {isLocal && (
         <section aria-labelledby="pin-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <h3 id="pin-heading" className="font-semibold">

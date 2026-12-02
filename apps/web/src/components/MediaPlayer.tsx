@@ -1,13 +1,14 @@
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
 import Scrubber from '@/components/player/Scrubber'
-import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes } from '@/components/player/SettingsPanel'
+import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes, trackLabel } from '@/components/player/SettingsPanel'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -16,6 +17,8 @@ import SubtitleSearch from '@/components/SubtitleSearch'
 import { Button } from '@/components/ui/button'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { browserCapabilities } from '@/lib/capabilities'
+import { type CastControl, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
+import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
@@ -57,6 +60,10 @@ type Props = {
   onEnded?: () => void
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
   actions?: ReactNode
+  /** Cast to this screen: plays through the grant as the caster, and reports state instead of progress. */
+  cast?: Incoming
+  /** Cast mode: set to this player's handler of the caster's commands. */
+  controlRef?: { current: ((command: CastControl) => void) | null }
 }
 
 type Panel = 'settings' | 'info' | 'episodes'
@@ -149,6 +156,8 @@ export default function MediaPlayer(props: Props) {
   const [subtitle, setSubtitle, subtitleRef] = useLive<number | null>(null)
   const [quality, setQuality, qualityRef] = useLive<number | null>(null)
   const [finding, setFinding, findingRef] = useLive(false)
+  /** Cast mode: "Cast from …" shows for a few seconds. */
+  const [castFrom, setCastFrom] = useState(!!props.cast)
   const audioOnly = item?.kind === 'track'
   const title = meta?.title ?? item?.title ?? download?.title ?? ''
   /** Subtitle search works on library files. */
@@ -200,13 +209,15 @@ export default function MediaPlayer(props: Props) {
       capabilities.current ??= nativePlayer ? await nativePlayer.capabilities() : browserCapabilities()
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
-      const { download: dl, fileId: id, streams, item: streamed } = latestProps.current
+      const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
       current = await unwrap(
-        dl
-          ? api(server).POST('/api/v1/downloads/{id}/playback', { params: { path: { id: dl.id } }, body: { ...body, file: dl.file } })
-          : streams && streamed
-            ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body })
-            : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
+        cast
+          ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
+          : dl
+            ? api(server).POST('/api/v1/downloads/{id}/playback', { params: { path: { id: dl.id } }, body: { ...body, file: dl.file } })
+            : streams && streamed
+              ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body })
+              : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
       )
     } catch (e) {
       if (run !== generation.current) return null
@@ -222,8 +233,10 @@ export default function MediaPlayer(props: Props) {
     setAudioStream(current.audio_stream ?? null)
     if (!previous) {
       // First open: follow the user's subtitle preference (forced subtitles by default).
+      // The caster's choice when casting from a player; else the user's subtitle preference (forced by default).
       const language = current.audio_tracks.find((t) => t.index === current.audio_stream)?.language
-      setSubtitle(initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
+      const chosen = latestProps.current.cast?.subtitle_stream
+      setSubtitle(chosen ?? initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
     }
     setPosition(at)
     if (nativePlayer) {
@@ -249,7 +262,8 @@ export default function MediaPlayer(props: Props) {
       player.loadSource(url)
       player.attachMedia(element)
     }
-    if (!latestProps.current.startPaused) element.play().catch(() => {})
+    // A start the browser refuses (no click yet, after a restart) leaves a paused player, not a spinner.
+    if (!latestProps.current.startPaused) element.play().catch((e: DOMException) => e.name === 'NotAllowedError' && (setLoading(false), setPaused(true)))
     return current
   }
 
@@ -315,9 +329,30 @@ export default function MediaPlayer(props: Props) {
     reveal()
   }
 
-  async function report(force = false) {
-    const { item: current, onProgress } = latestProps.current
+  async function report(force = false, stopped = false) {
+    const { item: current, onProgress, cast } = latestProps.current
     const total = sessionRef.current?.duration ?? 0
+    if (cast) {
+      // The server saves it as the caster's progress and tells the caster's remote.
+      if (!sessionRef.current || !reportDue(lastReport.current, Date.now(), force)) return
+      lastReport.current = Date.now()
+      const element = media.current
+      const { audio_tracks, subtitle_tracks } = sessionRef.current
+      const body = {
+        grant: cast.grant,
+        position: positionRef.current,
+        duration: total,
+        paused: element?.paused ?? pausedRef.current,
+        stopped,
+        volume: element ? (element.muted ? 0 : element.volume) : 1,
+        audio_stream: audioRef.current,
+        subtitle_stream: subtitleRef.current,
+        audio_tracks,
+        subtitle_tracks,
+      }
+      await api(server).PUT('/api/v1/cast/state', { body, keepalive: true })
+      return
+    }
     if (!current || !total || (!force && Date.now() - lastReport.current < 10_000)) return
     lastReport.current = Date.now()
     const body = { position: positionRef.current, duration: total }
@@ -420,7 +455,7 @@ export default function MediaPlayer(props: Props) {
     )
   }
   function close() {
-    void report(true)
+    void report(true, true)
     teardown()
     if (document.fullscreenElement) void document.exitFullscreen()
     latestProps.current.onClose?.()
@@ -436,6 +471,36 @@ export default function MediaPlayer(props: Props) {
     // The opener may be hidden by now (controls auto-hide): keys must still reach the player.
     if (document.activeElement !== back) root.current?.focus()
   }
+
+  // The command palette's commands while this video plays (the music bar has its own).
+  const paletteItems: PaletteItem[] = []
+  if (!audioOnly && session) {
+    const cmd = (key: string, label: string, icon: PaletteItem['icon'], go: () => unknown, shortcut?: string, hint?: string): PaletteItem => ({ id: `player:${key}`, group: '', label, icon, run: go, shortcut, hint })
+    const playing = (on: boolean) => (on ? 'Current' : undefined)
+    paletteItems.push(
+      cmd('toggle', paused ? 'Play' : 'Pause', paused ? Play : Pause, toggle, 'K'),
+      cmd('back', 'Back 10 seconds', RotateCcw, () => seek(positionRef.current - 10), 'J'),
+      cmd('forward', 'Forward 30 seconds', RotateCw, () => seek(positionRef.current + 30), 'L'),
+      ...(skip ? [cmd('skip', skip.label, FastForward, skip.onSkip)] : []),
+      ...(next ? [cmd('next', `Next episode: ${next.title}`, SkipForward, () => next.play(), 'N')] : []),
+      ...(session.audio_tracks.length > 1
+        ? session.audio_tracks.map((t) => cmd(`audio:${t.index}`, `Audio: ${trackLabel(t, t.name)}`, AudioLines, () => chooseAudio(t.index), undefined, playing(t.index === audioStream)))
+        : []),
+      ...(session.subtitle_tracks.length
+        ? [
+            cmd('subtitles:off', 'Subtitles: Off', Captions, () => chooseSubtitle(null), undefined, playing(subtitle === null)),
+            ...session.subtitle_tracks.map((t) => cmd(`subtitles:${t.index}`, `Subtitles: ${trackLabel(t, `Track ${t.index}`)}`, Captions, () => chooseSubtitle(t.index), undefined, playing(t.index === subtitle))),
+          ]
+        : []),
+      ...(props.cast ? [] : qualities.map((q) => cmd(`quality:${q.value ?? 'original'}`, `Quality: ${q.label}`, Gauge, () => chooseQuality(q.value), undefined, playing(q.value === quality)))),
+      ...(item && !props.cast ? [cmd('cast', 'Play on…', Cast, () => castPickerOpen.set('player'))] : []),
+      cmd('mute', muted ? 'Unmute' : 'Mute', muted ? Volume2 : VolumeX, toggleMute, 'M'),
+      cmd('fullscreen', isFullscreen ? 'Exit full screen' : 'Full screen', Maximize, fullscreen, 'F'),
+      cmd('info', 'Stream info', Info, () => openPanel('info'), 'I'),
+      cmd('close', 'Close the player', X, close, 'Esc'),
+    )
+  }
+  usePaletteCommands('player', `Now playing · ${title}`, paletteItems)
 
   function run(action: PlayerAction) {
     const actions: Record<PlayerAction, () => void> = {
@@ -478,8 +543,10 @@ export default function MediaPlayer(props: Props) {
     teardown()
   }
   useEffect(() => {
-    // A song starts over; a film or an episode resumes.
-    const start = item && item.kind !== 'track' && item.position > 0 && !item.watched ? item.position : 0
+    // A song starts over; a film or an episode resumes; a cast starts where the caster said.
+    const { cast } = props
+    if (cast) setAudioStream(cast.audio_stream)
+    const start = cast ? cast.start : item && item.kind !== 'track' && item.position > 0 && !item.watched ? item.position : 0
     if (audioOnly) {
       // The bar sits under the page: focus stays where the person is (the track row).
       void open(start)
@@ -497,6 +564,21 @@ export default function MediaPlayer(props: Props) {
     media.current.volume = volume
     media.current.muted = muted
   }, [volume, muted, session])
+
+  // Cast mode: every change reaches the caster's remote at once.
+  useEffect(() => {
+    if (props.cast) void report(true)
+  }, [paused, audioStream, subtitle, volume, muted, session])
+  useEffect(() => {
+    if (!props.cast) return
+    const timer = setTimeout(() => setCastFrom(false), 5000)
+    // Paused, the media sends no time updates: keep the remote sure this screen is there.
+    const heartbeat = setInterval(() => void report(), REPORT_EVERY)
+    return () => {
+      clearTimeout(timer)
+      clearInterval(heartbeat)
+    }
+  }, [])
 
   useEffect(() => {
     const sync = () => setIsFullscreen(!!document.fullscreenElement)
@@ -516,6 +598,8 @@ export default function MediaPlayer(props: Props) {
     onTimeUpdate: onTime,
     onPlaying,
     onWaiting: () => setLoading(true),
+    // Loaded but not playing (started paused, or the start was refused): ready, so no spinner.
+    onCanPlay: () => media.current?.paused && setLoading(false),
     onPlay: () => {
       setPaused(false)
       latestProps.current.onPausedChange?.(false)
@@ -542,6 +626,18 @@ export default function MediaPlayer(props: Props) {
   }
 
   if (props.toggleRef) props.toggleRef.current = toggle
+  if (props.controlRef) {
+    props.controlRef.current = (command) => {
+      const element = media.current
+      if (command.action === 'play') element?.play().catch(() => {})
+      else if (command.action === 'pause') element?.pause()
+      else if (command.action === 'seek') seek(command.value)
+      else if (command.action === 'audio') chooseAudio(command.value)
+      else if (command.action === 'subtitle') chooseSubtitle(command.value ?? null)
+      else if (command.action === 'volume') changeVolume(command.value)
+      else close()
+    }
+  }
   if (audioOnly) {
     const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
     const poster = meta?.poster ?? item?.poster_url
@@ -660,6 +756,12 @@ export default function MediaPlayer(props: Props) {
         )}
       </div>
 
+      {castFrom && props.cast && (
+        <p role="status" className="pointer-events-none absolute inset-x-0 top-6 z-20 mx-auto w-fit rounded-full bg-black/70 px-5 py-2 text-white">
+          Cast from {props.cast.from.user} · {props.cast.from.device}
+        </p>
+      )}
+
       {paused && !controlsVisible && !loading && !error && session && (
         <PauseOverlay title={title} subtitle={meta?.subtitle} overview={meta?.overview ?? item?.overview} />
       )}
@@ -696,7 +798,15 @@ export default function MediaPlayer(props: Props) {
           onVolume={changeVolume}
           onMute={toggleMute}
           onFullscreen={fullscreen}
-          actions={props.actions}
+          actions={
+            <>
+              {props.actions}
+              {server && item && !props.cast && (
+                // Hands over where this player is, with its tracks; this player then closes.
+                <CastButton compact pickerKey="player" server={server} item={item} fileId={download ? undefined : fileId} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
+              )}
+            </>
+          }
         />
       )}
 

@@ -68,8 +68,10 @@ export default function Controls(props: Props) {
         <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
         <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
           <span>{formatDuration(position)}</span>
-          {duration > 0 && <span className="text-xs text-white/60">Ends at {endsAt(new Date(), position, duration)}</span>}
-          <span aria-label="Time left">−{formatDuration(remaining(position, duration))}</span>
+          <span>
+            {duration > 0 && <span className="mr-3 text-xs text-white/60">Ends at {endsAt(new Date(), position, duration)}</span>}
+            <span aria-label="Time left">−{formatDuration(remaining(position, duration))}</span>
+          </span>
         </div>
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
