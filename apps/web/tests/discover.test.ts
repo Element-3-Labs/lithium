@@ -141,9 +141,9 @@ describe('Discover rows', () => {
     })
     const { discoverRows } = await rows()
     const found = await discoverRows('movie', { maxAge: null, seeds: { ...noSeeds, movies: [{ tmdb: '603', title: 'The Matrix' }] }, today })
-    // Empty and failing rows are left out.
-    expect(found.rows.map((r) => r.title)).toEqual(['Because you watched The Matrix', 'Trending this week', 'Popular', 'Best rated'])
-    expect(found.rows[0]).toMatchObject({ forYou: true, items: [{ kind: 'movie', ref: 'tmdb-605', providerId: '605', subtitle: '1999' }] })
+    // Empty and failing rows are left out; "Because you watched…" comes last.
+    expect(found.rows.map((r) => r.title)).toEqual(['Trending this week', 'Popular', 'Best rated', 'Because you watched The Matrix'])
+    expect(found.rows[3]).toMatchObject({ forYou: true, items: [{ kind: 'movie', ref: 'tmdb-605', providerId: '605', subtitle: '1999' }] })
   })
 
   it('gives kids only titles certified for their age, and shows by their TheTVDB id', async () => {

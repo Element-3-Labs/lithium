@@ -135,7 +135,8 @@ export async function discoverRows(kind: DiscoverKind, options: Options): Promis
   const needsKey = kind !== 'music' && !tmdbKey()
   const settled = await Promise.allSettled(sources(kind, options).map(async (s) => ({ id: s.id, title: s.title, forYou: s.forYou, items: (await s.load(1)).items })))
   const rows = settled.flatMap((s) => (s.status === 'fulfilled' ? [s.value] : [])).filter((r) => r.items.length)
-  return { rows, needsKey }
+  // "Because you watched…" comes last, after what's trending, best rated and new.
+  return { rows: [...rows.filter((r) => !r.forYou), ...rows.filter((r) => r.forYou)], needsKey }
 }
 
 /** One page of a row, for its "Show all" page; `null` when the row doesn't exist. */
