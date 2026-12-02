@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::acquire::access::{self, Auth};
 use crate::acquire::budget::{self, Origin, Outcome};
+use crate::acquire::cardigann::{self, definition::Definition, definition::Setting, site, source};
 use crate::acquire::indexer::{self, Caps, IndexerKind, Release, SearchQuery};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
@@ -43,19 +44,59 @@ pub struct Indexer {
     /// When the server's own searches resume (after a rest or a spent budget); none: now.
     #[sqlx(skip)]
     pub resumes_at: Option<String>,
+    /// Sites: the definition they run (see `GET /indexers/catalog`).
+    pub definition_id: Option<String>,
+    /// Sites: their settings' values; secret ones are left out (see `secrets_set`).
+    #[schema(value_type = Object)]
+    pub settings: DbJson<serde_json::Map<String, serde_json::Value>>,
+    /// Sites: the secret settings that hold a value.
+    #[sqlx(skip)]
+    pub secrets_set: Vec<String>,
+    /// Sites: the settings their definition asks for.
+    #[sqlx(skip)]
+    pub setting_fields: Vec<Setting>,
+    /// Sites: the links the site answers on (the first is used unless `sitelink` is set).
+    #[sqlx(skip)]
+    pub links: Vec<String>,
+    #[serde(skip)]
+    #[schema(ignore)]
+    definition: Option<String>,
 }
 
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
     cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
-    last_checked_at, searches_per_hour";
+    last_checked_at, searches_per_hour, definition_id, settings, definition";
 
-/// Fills in when each indexer's background searches resume.
+/// Fills in when each indexer's background searches resume, and leaves sites' secrets out.
 async fn with_resume(
     state: &AppState,
     mut indexers: Vec<Indexer>,
 ) -> Result<Vec<Indexer>, ApiError> {
     for indexer in &mut indexers {
+        if let Some(definition) = indexer
+            .definition
+            .take()
+            .and_then(|d| Definition::parse(&d).ok())
+        {
+            let settings = std::mem::take(&mut indexer.settings.0);
+            for (name, value) in settings {
+                let kind = definition
+                    .settings
+                    .iter()
+                    .find(|s| s.name == name)
+                    .map_or("text", |s| s.kind.as_str());
+                if site::is_secret(kind, &name) {
+                    if value.as_str().is_some_and(|v| !v.is_empty()) {
+                        indexer.secrets_set.push(name);
+                    }
+                } else {
+                    indexer.settings.0.insert(name, value);
+                }
+            }
+            indexer.setting_fields = definition.settings;
+            indexer.links = definition.links;
+        }
         if let Some(seconds) = state
             .budgets
             .resumes_in(indexer.id, indexer.searches_per_hour)
@@ -98,6 +139,92 @@ pub struct IndexerInput {
     pub priority: Option<i64>,
     /// Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
     pub searches_per_hour: Option<i64>,
+    /// Sites: the catalog definition to add (with `kind: "cardigann"`).
+    pub definition_id: Option<String>,
+    /// Sites: values for the definition's settings, by name (`sitelink`: another of its links).
+    /// Secret settings are write-only: an empty string removes one, a missing one is kept.
+    #[schema(value_type = Option<Object>)]
+    pub settings: Option<serde_json::Map<String, serde_json::Value>>,
+}
+
+/// Checks `incoming` against the definition's settings and merges it into `existing`.
+fn site_settings(
+    definition: &Definition,
+    incoming: &serde_json::Map<String, serde_json::Value>,
+    existing: serde_json::Map<String, serde_json::Value>,
+) -> Result<serde_json::Map<String, serde_json::Value>, ApiError> {
+    let mut out = existing;
+    for (name, value) in incoming {
+        let bad = |why: &str| ApiError::BadRequest(format!("setting {name}: {why}"));
+        if name == "sitelink" {
+            match value.as_str().map(str::trim) {
+                Some("") | None => {
+                    out.remove(name);
+                }
+                Some(link) => {
+                    let ok = reqwest::Url::parse(link)
+                        .is_ok_and(|u| matches!(u.scheme(), "http" | "https"));
+                    if !ok {
+                        return Err(bad("must be a full http(s) link"));
+                    }
+                    out.insert(name.clone(), serde_json::Value::String(link.to_owned()));
+                }
+            }
+            continue;
+        }
+        let Some(setting) = definition
+            .settings
+            .iter()
+            .find(|s| s.name == *name && !s.kind.starts_with("info"))
+        else {
+            return Err(ApiError::BadRequest(format!(
+                "this site has no setting {name}"
+            )));
+        };
+        match setting.kind.as_str() {
+            "checkbox" => {
+                let Some(on) = value.as_bool() else {
+                    return Err(bad("must be true or false"));
+                };
+                out.insert(name.clone(), serde_json::Value::Bool(on));
+            }
+            kind => {
+                let Some(text) = value.as_str() else {
+                    return Err(bad("must be text"));
+                };
+                if text.len() > 4096 || text.contains(['\r', '\n']) {
+                    return Err(bad("must be one line of at most 4096 characters"));
+                }
+                if kind == "select" && !setting.options.iter().any(|(v, _)| v == text) {
+                    return Err(bad("isn't one of its choices"));
+                }
+                if text.is_empty() && site::is_secret(kind, name) {
+                    out.remove(name);
+                } else {
+                    out.insert(name.clone(), serde_json::Value::String(text.to_owned()));
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// The catalog's definition `id`, refused when the engine can't run it.
+async fn catalog_definition(state: &AppState, id: &str) -> Result<(String, Definition), ApiError> {
+    let (yaml, unsupported): (String, Option<String>) =
+        sqlx::query_as("SELECT yaml, unsupported FROM indexer_definitions WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or_else(|| ApiError::BadRequest("this site isn't in the catalog".into()))?;
+    if let Some(reason) = unsupported {
+        return Err(ApiError::BadRequest(format!(
+            "this site can't be added: {reason}"
+        )));
+    }
+    let definition =
+        Definition::parse(&yaml).map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok((yaml, definition))
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -185,21 +312,38 @@ async fn find(state: &AppState, id: i64) -> Result<Indexer, ApiError> {
     Ok(with_resume(state, vec![indexer]).await?.remove(0))
 }
 
-/// Fetches the indexer's capabilities and records the outcome.
+/// Fetches the indexer's capabilities and records the outcome. A site signs in (when it has a
+/// sign-in), then must answer a search with no keywords.
 async fn check(state: &AppState, id: i64) -> Result<TestResult, ApiError> {
-    let auth = Auth::load(&state.db, id).await?.ok_or(ApiError::NotFound)?;
     let solver = access::solver(&state.db).await?;
-    let params = [("t".to_owned(), "caps".to_owned())];
-    let outcome = match indexer::fetch(
-        &state.metadata.http.client,
-        &auth,
-        solver.as_deref(),
-        &params,
-    )
-    .await
-    {
-        Ok(body) => indexer::parse_caps(&body),
-        Err(e) => Err(e),
+    let outcome = match cardigann::load(&state.db, id).await? {
+        Some(site) => {
+            let latest = [
+                ("t".to_owned(), "search".to_owned()),
+                ("q".to_owned(), String::new()),
+            ];
+            async {
+                site.login(solver.as_deref()).await?;
+                site.search(solver.as_deref(), &latest).await?;
+                anyhow::Ok(site.caps())
+            }
+            .await
+        }
+        None => {
+            let auth = Auth::load(&state.db, id).await?.ok_or(ApiError::NotFound)?;
+            let params = [("t".to_owned(), "caps".to_owned())];
+            match indexer::fetch(
+                &state.metadata.http.client,
+                &auth,
+                solver.as_deref(),
+                &params,
+            )
+            .await
+            {
+                Ok(body) => indexer::parse_caps(&body),
+                Err(e) => Err(e),
+            }
+        }
     };
     let (caps, error) = match outcome {
         Ok(caps) => (caps, None),
@@ -247,6 +391,9 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Indexer>), ApiError> {
     current.require_admin()?;
     validate(&input)?;
+    if input.kind == Some(IndexerKind::Cardigann) {
+        return create_site(&state, &input).await;
+    }
     let (Some(name), Some(kind), Some(url)) = (&input.name, input.kind, &input.url) else {
         return Err(ApiError::BadRequest(
             "name, kind and url are required".into(),
@@ -287,6 +434,58 @@ pub async fn create(
     Ok((StatusCode::CREATED, Json(find(&state, id).await?)))
 }
 
+/// Adds a site from the catalog, then checks it.
+async fn create_site(
+    state: &AppState,
+    input: &IndexerInput,
+) -> Result<(StatusCode, Json<Indexer>), ApiError> {
+    let Some(definition_id) = input.definition_id.as_deref() else {
+        return Err(ApiError::BadRequest(
+            "definition_id is required for a site".into(),
+        ));
+    };
+    let (yaml, definition) = catalog_definition(state, definition_id).await?;
+    let settings = site_settings(
+        &definition,
+        input.settings.as_ref().unwrap_or(&serde_json::Map::new()),
+        serde_json::Map::new(),
+    )?;
+    let name = input
+        .name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&definition.name);
+    let url = settings
+        .get("sitelink")
+        .and_then(|l| l.as_str())
+        .or(definition.links.first().map(String::as_str))
+        .unwrap_or_default()
+        .to_owned();
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO indexers (name, kind, url, definition_id, definition, settings, seed_ratio, seed_minutes,
+            categories, enabled, priority, searches_per_hour, created_at)
+         VALUES (?, 'cardigann', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+    ))
+    .bind(name.chars().take(100).collect::<String>())
+    .bind(url)
+    .bind(&definition.id)
+    .bind(&yaml)
+    .bind(serde_json::Value::Object(settings).to_string())
+    .bind(input.seed_ratio.flatten())
+    .bind(input.seed_minutes.flatten())
+    .bind(serde_json::to_string(&input.categories.clone().unwrap_or_default()).map_err(anyhow::Error::from)?)
+    .bind(input.enabled.unwrap_or(true))
+    .bind(input.priority.unwrap_or(25))
+    .bind(input.searches_per_hour.unwrap_or(60))
+    .fetch_one(&state.db)
+    .await?;
+    state.budgets.forget(id);
+    site::Site::sign_out(id);
+    check(state, id).await?;
+    Ok((StatusCode::CREATED, Json(find(state, id).await?)))
+}
+
 /// Changes an indexer; a changed URL or key is checked again.
 #[utoipa::path(operation_id = "update_indexer", patch, path = "/indexers/{id}", tag = "acquisition",
     params(("id" = i64, Path, description = "Indexer id")), request_body = IndexerInput,
@@ -299,7 +498,45 @@ pub async fn update(
 ) -> Result<Json<Indexer>, ApiError> {
     current.require_admin()?;
     validate(&input)?;
-    find(&state, id).await?;
+    let existing = find(&state, id).await?;
+    let is_site = existing.kind == IndexerKind::Cardigann;
+    if input
+        .kind
+        .is_some_and(|k| (k == IndexerKind::Cardigann) != is_site)
+    {
+        return Err(ApiError::BadRequest(
+            "an indexer can't change between a feed and a site".into(),
+        ));
+    }
+    if let Some(incoming) = &input.settings {
+        if !is_site {
+            return Err(ApiError::BadRequest("only sites have settings".into()));
+        }
+        let (yaml, stored): (Option<String>, String) =
+            sqlx::query_as("SELECT definition, settings FROM indexers WHERE id = ?")
+                .bind(id)
+                .fetch_one(&state.db)
+                .await?;
+        let definition = Definition::parse(yaml.as_deref().unwrap_or_default())
+            .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+        let merged = site_settings(
+            &definition,
+            incoming,
+            serde_json::from_str(&stored).unwrap_or_default(),
+        )?;
+        let url = merged
+            .get("sitelink")
+            .and_then(|l| l.as_str())
+            .or(definition.links.first().map(String::as_str))
+            .unwrap_or_default()
+            .to_owned();
+        sqlx::query("UPDATE indexers SET settings = ?, url = ? WHERE id = ?")
+            .bind(serde_json::Value::Object(merged).to_string())
+            .bind(url)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    }
     let key = input.api_key.as_deref().map(str::trim);
     sqlx::query(
         "UPDATE indexers SET name = coalesce(?1, name), kind = coalesce(?2, kind), url = coalesce(?3, url),
@@ -331,9 +568,12 @@ pub async fn update(
     .bind(input.searches_per_hour)
     .execute(&state.db)
     .await?;
-    let credentials =
-        input.username.is_some() || input.password.is_some() || input.cookie.is_some();
+    let credentials = input.username.is_some()
+        || input.password.is_some()
+        || input.cookie.is_some()
+        || input.settings.is_some();
     if input.url.is_some() || key.is_some() || input.kind.is_some() || credentials {
+        site::Site::sign_out(id);
         // Another address or sign-in: the rest earned by the old one doesn't apply.
         state.budgets.forget(id);
         check(&state, id).await?;
@@ -394,10 +634,12 @@ pub async fn search_all(
         caps: DbJson<Caps>,
         priority: i64,
         searches_per_hour: i64,
+        definition: Option<String>,
+        settings: DbJson<serde_json::Map<String, serde_json::Value>>,
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority,
-                searches_per_hour
+                searches_per_hour, definition, settings
          FROM indexers WHERE enabled ORDER BY priority, id",
     )
     .fetch_all(&state.db)
@@ -413,6 +655,12 @@ pub async fn search_all(
         let solver = solver.clone();
         tasks.spawn(async move {
             let result = async {
+                if row.kind == IndexerKind::Cardigann {
+                    let definition =
+                        Definition::parse(row.definition.as_deref().unwrap_or_default())?;
+                    let site = site::Site::new(row.id, &row.name, definition, &row.settings.0)?;
+                    return site.search(solver.as_deref(), &params).await;
+                }
                 let body = indexer::fetch(&client, &row.auth, solver.as_deref(), &params).await?;
                 indexer::parse_feed(&body, row.id, &row.name, row.kind)
             }
@@ -531,6 +779,30 @@ pub async fn search(
 pub struct IndexerSettings {
     /// A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off.
     pub solver_url: Option<String>,
+    /// Where site definitions come from: a link to a folder of them (a GitHub folder, or a
+    /// listing in GitHub's format), one definition's link, or a folder on the server. None by
+    /// default. Left out of an update: unchanged; empty: removed.
+    #[serde(default, deserialize_with = "present_string")]
+    #[schema(value_type = Option<String>)]
+    pub definitions_source: Option<Option<String>>,
+    /// When the definitions were last refreshed (read-only).
+    #[serde(default, skip_deserializing)]
+    pub definitions_refreshed_at: Option<String>,
+    /// Why the last refresh failed (read-only).
+    #[serde(default, skip_deserializing)]
+    pub definitions_error: Option<String>,
+    /// Whether a refresh is running (read-only).
+    #[serde(default, skip_deserializing)]
+    pub definitions_refreshing: bool,
+    /// How many definitions the catalog holds (read-only).
+    #[serde(default, skip_deserializing)]
+    pub definitions_count: i64,
+}
+
+fn present_string<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<String>>, D::Error> {
+    Option::<String>::deserialize(d).map(Some)
 }
 
 /// Settings shared by all indexers (admins).
@@ -541,8 +813,16 @@ pub async fn get_settings(
     current: CurrentUser,
 ) -> Result<Json<IndexerSettings>, ApiError> {
     current.require_admin()?;
+    let setting = |key| crate::metadata::setting(&state.db, key);
     Ok(Json(IndexerSettings {
         solver_url: access::solver(&state.db).await?,
+        definitions_source: Some(setting(source::SETTING_SOURCE).await?),
+        definitions_refreshed_at: setting(source::SETTING_REFRESHED).await?,
+        definitions_error: setting(source::SETTING_ERROR).await?,
+        definitions_refreshing: source::refreshing(),
+        definitions_count: sqlx::query_scalar("SELECT count(*) FROM indexer_definitions")
+            .fetch_one(&state.db)
+            .await?,
     }))
 }
 
@@ -570,5 +850,119 @@ pub async fn update_settings(
         }
     }
     crate::metadata::set_setting(&state.db, access::SETTING_SOLVER, url).await?;
+    if let Some(definitions) = &body.definitions_source {
+        let definitions = definitions
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty());
+        if let Some(link) = definitions {
+            source::validate(link).map_err(ApiError::BadRequest)?;
+        }
+        let before = crate::metadata::setting(&state.db, source::SETTING_SOURCE).await?;
+        if before.as_deref() != definitions {
+            crate::metadata::set_setting(&state.db, source::SETTING_SOURCE, definitions).await?;
+            // A new source starts from an empty catalog.
+            sqlx::query("DELETE FROM indexer_definitions")
+                .execute(&state.db)
+                .await?;
+            crate::metadata::set_setting(&state.db, source::SETTING_ERROR, None).await?;
+            source::refresh_in_background(&state);
+        }
+    }
     get_settings(State(state), current).await
+}
+
+/// A site the catalog offers.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct CatalogEntry {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub language: String,
+    /// `public`, `semi-private` or `private`.
+    #[serde(rename = "type")]
+    #[sqlx(rename = "type")]
+    pub kind: String,
+    /// Already added as an indexer.
+    pub added: bool,
+    /// Why it can't be added; none: it can.
+    pub unsupported: Option<String>,
+}
+
+/// One site of the catalog, with the settings adding it asks for.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CatalogSite {
+    #[serde(flatten)]
+    pub entry: CatalogEntry,
+    pub links: Vec<String>,
+    pub settings: Vec<Setting>,
+}
+
+const CATALOG_COLUMNS: &str = "id, name, description, language, type, unsupported,
+    EXISTS (SELECT 1 FROM indexers i WHERE i.kind = 'cardigann' AND i.definition_id = indexer_definitions.id) AS added";
+
+/// The sites the definitions source offers (admins).
+#[utoipa::path(operation_id = "list_indexer_catalog", get, path = "/indexers/catalog", tag = "acquisition",
+    responses((status = 200, body = Vec<CatalogEntry>), (status = 403, body = crate::error::Problem)))]
+pub async fn catalog(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<CatalogEntry>>, ApiError> {
+    current.require_admin()?;
+    let entries = sqlx::query_as(&format!(
+        "SELECT {CATALOG_COLUMNS} FROM indexer_definitions ORDER BY name COLLATE NOCASE"
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(entries))
+}
+
+/// One catalog site, with its settings (admins).
+#[utoipa::path(operation_id = "get_indexer_catalog_site", get, path = "/indexers/catalog/{id}", tag = "acquisition",
+    params(("id" = String, Path, description = "Definition id")),
+    responses((status = 200, body = CatalogSite), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn catalog_site(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<String>,
+) -> Result<Json<CatalogSite>, ApiError> {
+    current.require_admin()?;
+    let entry: CatalogEntry = sqlx::query_as(&format!(
+        "SELECT {CATALOG_COLUMNS} FROM indexer_definitions WHERE id = ?"
+    ))
+    .bind(&id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let yaml: String = sqlx::query_scalar("SELECT yaml FROM indexer_definitions WHERE id = ?")
+        .bind(&id)
+        .fetch_one(&state.db)
+        .await?;
+    let definition =
+        Definition::parse(&yaml).map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(Json(CatalogSite {
+        entry,
+        links: definition.links,
+        settings: definition.settings,
+    }))
+}
+
+/// Refreshes the catalog from the definitions source now, in the background (admins).
+#[utoipa::path(operation_id = "refresh_indexer_catalog", post, path = "/indexers/catalog/refresh", tag = "acquisition",
+    responses((status = 202, description = "Refreshing"), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn refresh_catalog(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    if crate::metadata::setting(&state.db, source::SETTING_SOURCE)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::BadRequest(
+            "set a definitions source first".into(),
+        ));
+    }
+    source::refresh_in_background(&state);
+    Ok(StatusCode::ACCEPTED)
 }

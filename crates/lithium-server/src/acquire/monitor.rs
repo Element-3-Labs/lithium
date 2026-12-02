@@ -16,7 +16,7 @@ use super::decide::{self, Existing, ProfileRules};
 use super::indexer::{Release, SearchQuery};
 use super::quality;
 use super::release::{self, ReleaseInfo};
-use super::torrents::{AddError, NewDownload, Target, resolve_link};
+use super::torrents::{AddError, NewDownload, Target};
 use crate::AppState;
 use crate::auth::NOW;
 use crate::metadata::tvmaze;
@@ -362,15 +362,14 @@ async fn grab_best(
     judged.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
     for (_, release) in judged {
         let link = release.download.clone().expect("filtered");
-        let auth = super::access::Auth::load(&state.db, release.indexer_id).await?;
-        let solver = super::access::solver(&state.db).await?;
-        let (source, torrent) = match resolve_link(&link, auth.as_ref(), solver.as_deref()).await {
-            Ok(resolved) => resolved,
-            Err(e) => {
-                warn!(release = release.title, error = %e, "release not fetched");
-                continue;
-            }
-        };
+        let (source, torrent) =
+            match super::cardigann::grab_link(&state.db, Some(release.indexer_id), &link).await {
+                Ok(resolved) => resolved,
+                Err(e) => {
+                    warn!(release = release.title, error = %e, "release not fetched");
+                    continue;
+                }
+            };
         let new = NewDownload {
             source,
             torrent,

@@ -12,37 +12,37 @@
 - [x] 1.4 Validation: a definition is supported, or unsupported with a reason. The checks cover templates, filters, regexes, the response type, captcha sign-ins and unknown fields. Verify with tests on the fixtures, plus one unsupported case per reason.
 
 ## 2. Searching a site
-- [ ] 2.1 Migration `0046_indexer_catalog.sql`:
+- [x] 2.1 Migration `0046_indexer_catalog.sql`:
   - `indexers.definition_id`, `definition` and `settings`;
   - the `cardigann` kind;
   - the `indexer_definitions` table;
   - the source settings rows.
 
   Verify that `cargo nextest run` passes, and that existing indexers still list and search.
-- [ ] 2.2 `search.rs`:
+- [x] 2.2 `search.rs`:
   - Torznab-style params (from `indexer::params`) become the definition's paths, inputs and categories;
   - HTML rows go through `scraper`, JSON rows through dotted paths;
   - fields and filters become `Release`s (info hash from the field or the magnet);
   - an 8 MB body cap; a non-results page gives a short error.
 
   Verify with unit tests on fixture pages and JSON for each fixture definition.
-- [ ] 2.3 Dispatch in `search_all` and `check`, plus caps from the definition. A keyword-less search is the RSS, and Test runs one. Verify with tests in `tests/it/indexers.rs` against a local mock site serving the fixture pages:
+- [x] 2.3 Dispatch in `search_all` and `check`, plus caps from the definition. A keyword-less search is the RSS, and Test runs one. Verify with tests in `tests/it/indexers.rs` against a local mock site serving the fixture pages:
   - search, the RSS feeding the monitor, id search falling back to text;
   - de-duplication with a Torznab mock;
   - the budget spent;
   - a broken page recorded in `last_error`.
-- [ ] 2.4 `login.rs`: the form, POST and cookie methods, error selectors, the test path, session cookies kept in memory per indexer, and one sign-in and retry when a search lands on the sign-in page. Verify with tests on a mock site with a sign-in: wrong password reported; session expiry triggers a new sign-in; cookies never sent to another host.
-- [ ] 2.5 Download resolution: `resolve_download` opens the details page and applies the download selectors. It's used by grabs in `torrents.rs` and by streaming. Verify with a test: grabbing a release from a details-only mock site starts the download from the page's magnet, and a page without a link fails with its reason.
+- [x] 2.4 `login.rs`: the form, POST and cookie methods, error selectors, the test path, session cookies kept in memory per indexer, and one sign-in and retry when a search lands on the sign-in page. Verify with tests on a mock site with a sign-in: wrong password reported; session expiry triggers a new sign-in; cookies never sent to another host.
+- [x] 2.5 Download resolution: `resolve_download` opens the details page and applies the download selectors. It's used by grabs in `torrents.rs` and by streaming. Verify with a test: grabbing a release from a details-only mock site starts the download from the page's magnet, and a page without a link fails with its reason.
 
 ## 3. Catalog and API
-- [ ] 3.1 `catalog.rs`:
+- [x] 3.1 `catalog.rs`:
   - the source forms (a GitHub folder via one contents call and raw files, cached by SHA; a server folder; a single `.yml` link);
   - parsing and validating every file into `indexer_definitions`;
   - the daily refresh in the acquire loop, keeping the last good list;
   - added sites move to newer valid versions.
 
   Verify with tests against a mock "GitHub" serving a listing and files: an unchanged SHA isn't refetched; an unreachable source keeps the list and reports the error; an updated definition reaches its added site.
-- [ ] 3.2 Endpoints:
+- [x] 3.2 Endpoints:
   - `PUT /api/v1/indexers/settings` gets `definitions_source`;
   - `GET /api/v1/indexers/catalog` and `GET /api/v1/indexers/catalog/{id}` (admins only);
   - `POST` and `PATCH /api/v1/indexers` with `kind: "cardigann"`, `definition_id` and `settings` (validated against the definition; secret fields write-only with `<name>_set`; unsupported refused).

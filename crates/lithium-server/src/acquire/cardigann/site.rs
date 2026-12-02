@@ -561,9 +561,9 @@ impl Site {
         if let Some(message) = page_error(body, &self.def.search.error) {
             bail!("the site answered: {message}");
         }
-        let rows = doc
-            .try_select(&select::css(&rows_selector))
-            .ok_or_else(|| anyhow!("unsupported rows selector"))?;
+        let matcher = dom_query::Matcher::new(&select::css(&rows_selector))
+            .map_err(|_| anyhow!("unsupported rows selector `{rows_selector}`"))?;
+        let rows = doc.select_matcher(&matcher);
         if !rows.exists() && self.needs_login() && looks_signed_out(&doc) {
             return Err(SignedOut.into());
         }

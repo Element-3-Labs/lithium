@@ -11,6 +11,7 @@ mod downloads;
 mod events;
 mod federation;
 mod home;
+mod indexer_catalog;
 mod indexers;
 mod invites;
 mod libraries;

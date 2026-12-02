@@ -7,11 +7,8 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::AppState;
-use crate::acquire::access;
 use crate::acquire::naming::{self, Naming};
-use crate::acquire::torrents::{
-    self, AddError, Download, DownloadSettings, NewDownload, Target, resolve_link,
-};
+use crate::acquire::torrents::{self, AddError, Download, DownloadSettings, NewDownload, Target};
 use crate::auth::CurrentUser;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
 use crate::metadata::set_setting;
@@ -185,14 +182,10 @@ pub async fn add(
             "choose the library the files go to".into(),
         ));
     }
-    let auth = match body.indexer_id {
-        Some(id) => access::Auth::load(&state.db, id).await?,
-        None => None,
-    };
-    let solver = access::solver(&state.db).await?;
-    let (source, torrent) = resolve_link(&body.link, auth.as_ref(), solver.as_deref())
-        .await
-        .map_err(adding)?;
+    let (source, torrent) =
+        crate::acquire::cardigann::grab_link(&state.db, body.indexer_id, &body.link)
+            .await
+            .map_err(adding)?;
     // After the link resolves, so a bad link doesn't leave a new wanted entry behind.
     let destination = resolve_destination(
         &state,
