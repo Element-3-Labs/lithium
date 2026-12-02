@@ -228,7 +228,7 @@ export default function NotHere({
             )}
             {/* Under the buttons, on its own line (after the rest of them). */}
             {noRelease && (
-              <p role="status" className="order-last flex basis-full max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
+              <p role="status" className="order-last mt-3 flex basis-full max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
                 <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
                 <span>
                   <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
