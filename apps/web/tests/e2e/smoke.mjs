@@ -415,13 +415,6 @@ await page.getByRole('button', { name: 'Join' }).click()
 await page.getByText('this isn’t a friend link', { exact: false }).or(page.getByText("This isn't a friend link", { exact: false })).waitFor()
 await page.screenshot({ path: `${out}/settings-connections.png` })
 
-step('calendar')
-await page.goto(admin('/calendar'))
-await page.getByText('Nothing this week.', { exact: false }).waitFor()
-await page.getByRole('link', { name: 'Next week' }).click()
-await page.waitForURL(/week=/)
-await page.screenshot({ path: `${out}/calendar.png` })
-
 step('subtitle settings')
 await page.goto(admin('/settings/subtitles'))
 await page.getByLabel('OpenSubtitles API key').waitFor()

@@ -14,7 +14,6 @@ export const SECTIONS = [
   { path: '/matches', label: 'Matches' },
   { path: '/requests', label: 'Requests' },
   { path: '/wanted', label: 'Wanted' },
-  { path: '/calendar', label: 'Calendar' },
   { path: '/downloads', label: 'Downloads' },
   { path: '/users', label: 'Users' },
   { path: '/settings/server', label: 'Server' },
