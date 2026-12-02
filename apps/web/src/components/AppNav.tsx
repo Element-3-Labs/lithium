@@ -70,11 +70,13 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
 
   return (
-    <nav className="flex h-full flex-col gap-1 px-4 py-6" aria-label="Main">
+    <nav className="flex h-full flex-col px-4 py-6" aria-label="Main">
       <Link to="/" className="mb-6 flex items-center gap-1.5 px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
         Lithium
       </Link>
+      {/* The logo and the bottom block stay put; when the pages, libraries and playlists don't fit, they scroll. */}
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-1">
       {links.map(renderLink)}
 
       {libraries.length > 0 && (
@@ -95,8 +97,9 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         </>
       )}
       <PlaylistNav onNavigate={onNavigate} />
+      </div>
 
-      <div className="mt-auto flex flex-col gap-1 pt-8">
+      <div className="flex flex-col gap-1 pt-6">
         {bottomLinks.map(renderLink)}
         {user && (
           <Link to="/settings" className={item} onClick={onNavigate}>

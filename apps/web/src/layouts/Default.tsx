@@ -31,9 +31,9 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] lg:block">
-        {/* Mac app: room for the window buttons, and a handle to move the window by. */}
-        <div data-tauri-drag-region className="hidden h-10 mac-app:block" />
+      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block">
+        {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
+        <div data-tauri-drag-region className="absolute inset-x-0 top-0 hidden h-10 mac-app:block" />
         <AppNav />
       </aside>
 
