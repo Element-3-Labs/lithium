@@ -25,6 +25,17 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
    Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
 4. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
 
+## Housekeeping (servers, apps, builds)
+Several sessions share one Mac: what one leaves running slows everyone's servers and tests.
+
+- **Test servers**: start each on its own port, from a copy of its data folder, and stop it as soon as its check is done. Started as a background task, stop the task; never leave one running between tasks. Before starting another, list what runs: `pgrep -fl "lithium-server|lithium-desktop|vite"`.
+- **Shared servers** (a server someone uses, e.g. on 8730): one session owns it at a time, and says so to the others. Run a **release build** (`cargo build --release -p lithium-server`); a debug build is several times slower. Back up the database (`sqlite3 lithium.db ".backup …"`) before replacing the binary.
+- **Desktop app** (`pnpm dev:desktop`): one instance. It keeps a Vite dev server running; close the app when done, and check that `vite` is gone too.
+- **Builds**: don't run two heavy builds or full test runs at once; they compete for the CPU with the servers. Check `pgrep -fl "rustc|cargo-nextest"` first.
+- **Build cache**: when `target/` passes about 40 GB (`du -sh target`), and no build is running, trim it with `cargo sweep --maxsize 15GB` (oldest artifacts first). `pnpm clean:rust` only drops what is older than 7 days.
+- **Scratch data**: copies of data folders, test media and screenshots go in the session's scratchpad; delete the big ones (data copies, offline caches) once their task is done.
+- **At the end of a task**: stop what you started, and say what still runs and why.
+
 ## Code principles (ponytail)
 - Write the least code the task needs. No speculative abstractions, no unused options.
 - Never cut validation, error handling, security or accessibility to save lines.
