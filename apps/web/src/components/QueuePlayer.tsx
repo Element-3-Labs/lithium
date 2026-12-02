@@ -17,6 +17,7 @@ import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
+import { dockedBar } from '@/lib/floatingUi'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
@@ -226,7 +227,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
     if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
   return (
-    <div role="region" aria-label={`Now playing: ${entry.item.title} (preview)`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+    <div role="region" aria-label={`Now playing: ${entry.item.title} (preview)`} className={dockedBar}>
       <audio
         ref={audio}
         src={entry.preview!.url}
@@ -317,7 +318,7 @@ function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious
   const poster = entryImage(entry, 160)
   const volume = remembered('lithium-muted', false, isBoolean) ? 0 : remembered('lithium-volume', 1, isVolume)
   return (
-    <div role="region" aria-label={`Loading: ${entry.item.title}`} aria-busy className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+    <div role="region" aria-label={`Loading: ${entry.item.title}`} aria-busy className={dockedBar}>
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
@@ -363,7 +364,7 @@ function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious
 function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
   const poster = entryImage(entry, 160)
   return (
-    <div role="region" aria-label={`Queue: ${entry.item.title}`} className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]">
+    <div role="region" aria-label={`Queue: ${entry.item.title}`} className={dockedBar}>
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
           {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}

@@ -7,6 +7,7 @@
  */
 /* The Mac desktop app, whose window buttons sit over the top-left corner (main.tsx). */
 @custom-variant mac-app (:root.mac-app &);
+@custom-variant floating (:root.floating &);
 @custom-variant focus-visible (&:focus-visible, :root[data-keys] &:focus);
 
 /*

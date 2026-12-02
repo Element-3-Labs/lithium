@@ -9,6 +9,7 @@ import { type CastControl, casting, control, livePosition, SILENT_AFTER, stopCas
 import { ServerImg } from '@/lib/image'
 import { queue } from '@/lib/queue'
 import { cn } from '@/lib/utils'
+import { dockedBar } from '@/lib/floatingUi'
 
 const send = (command: CastControl) => void control(command).catch((e: Error) => toast.error(e.message))
 
@@ -34,7 +35,7 @@ export default function CastBar() {
   const status = silent ? `${receiver.name} isn’t answering.` : state ? `On ${receiver.name}` : `Starting on ${receiver.name}…`
 
   return (
-    <div role="region" aria-label={`Playing on ${receiver.name}: ${item.title}`} className={cn('fixed inset-x-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem]', music ? 'bottom-[4.5rem]' : 'bottom-0')}>
+    <div role="region" aria-label={`Playing on ${receiver.name}: ${item.title}`} className={cn(dockedBar, music && 'bottom-[4.5rem] floating:bottom-[6rem]')}>
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="h-12 w-9 flex-none overflow-hidden rounded-md bg-surface-raised">
