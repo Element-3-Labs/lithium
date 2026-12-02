@@ -7,7 +7,7 @@ The palette SHALL list first, under a group named after what's open, the command
   - "Resume <title> from <time>", "Play <title> from the beginning" or "Play <title>" for movies, episodes and videos;
   - "Play <next episode>" for shows;
   - "Play next", "Add to queue", "Add to Favorites"/"Remove from Favorites", "Save for later", "Add to playlist…" where the title allows them;
-  - "Mark watched"/"Mark unwatched", "Play on…" (when another screen is available), and "Download · <size>" (when the person can download);
+  - "Mark watched"/"Mark unwatched", and "Play on…" (when another screen is available);
   - for administrators: "Fix match…", "Fill in missing info", "Replace all info", "Change rating…" and "Scan <library>".
 - **While music is queued:** "Next track", "Previous track", "Repeat: <next mode>", "Shuffle on"/"off", "Clear queue", "Show queue", and "Go to <album or title>".
 - **In the full-screen video player:**

@@ -3144,8 +3144,8 @@ export interface components {
             season: number;
         };
         Everything: {
-            items: components["schemas"]["Found"][];
-            people: components["schemas"]["FoundPerson"][];
+            items: components["schemas"]["SearchHit"][];
+            people: components["schemas"]["SearchPerson"][];
         };
         /** @description An item to fix. */
         Example: {
@@ -3168,13 +3168,6 @@ export interface components {
             provider_file_id: string;
             /** @description The release it was made for. */
             release: string;
-        };
-        /** @description A person seen in at least one title the caller can see. */
-        FoundPerson: {
-            /** Format: int64 */
-            id: number;
-            name: string;
-            photo_url?: string | null;
         };
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
@@ -4254,6 +4247,22 @@ export interface components {
             value: number;
             /** Format: int64 */
             votes?: number | null;
+        };
+        /**
+         * @description An item of any kind, with what places it: the artist and album of a track, the show and code
+         *     of an episode.
+         */
+        SearchHit: {
+            /** @description e.g. `Muse · Origin of Symmetry`, `Breaking Bad · S05E14`; null for top-level titles. */
+            context?: string | null;
+            item: components["schemas"]["Item"];
+        };
+        /** @description A person seen in at least one title the caller can see. */
+        SearchPerson: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            photo_url?: string | null;
         };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */

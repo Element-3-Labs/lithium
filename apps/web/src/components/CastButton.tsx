@@ -4,6 +4,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { type CastItem, type CastOptions, castTo, type Receiver, receivers } from '@/lib/cast'
+import { createStore } from '@/lib/store'
 import {
   airPlaySupported,
   castToGoogle,
@@ -19,6 +20,9 @@ import {
   watchGoogleCast,
   watchNativeCast,
 } from '@/lib/castDevices'
+
+/** "Play on…" asked from the command palette: the title page's picker or the player's. */
+export const castPickerOpen = createStore<'page' | 'player' | null>(null)
 
 const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv }
 const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)' }
@@ -68,7 +72,7 @@ const DEVICE: Record<Device, { name: string; label: string; icon: ComponentType<
  * platform sees an AirPlay or Cast device. Picking one plays `item` there, from what `options()`
  * says (read when picked), and this device becomes the remote. Devices need the file (`fileId`).
  */
-export default function CastButton({ server, item, fileId, options, onCast, compact }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; onCast?: () => void; compact?: boolean }) {
+export default function CastButton({ server, item, fileId, options, onCast, compact, pickerKey }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; onCast?: () => void; compact?: boolean; pickerKey?: 'page' | 'player' }) {
   const [screens, setScreens] = useState<Receiver[]>([])
   const [open, setOpen] = useState(false)
   const [sending, setSending] = useState<string | null>(null)
@@ -85,6 +89,16 @@ export default function CastButton({ server, item, fileId, options, onCast, comp
   useEffect(() => {
     void refresh()
   }, [server])
+
+  // The command palette's "Play on…" for this button.
+  const wanted = castPickerOpen.use()
+  useEffect(() => {
+    if (!pickerKey || wanted !== pickerKey) return
+    castPickerOpen.set(null)
+    if (!screens.length && !devices.length) return void toast('No other screen to play on right now.')
+    void refresh()
+    setOpen(true)
+  }, [wanted])
 
   if (!screens.length && !devices.length) return null
 

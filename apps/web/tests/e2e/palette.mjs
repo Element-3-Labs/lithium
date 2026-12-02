@@ -1,11 +1,13 @@
 // The command palette: Cmd/Ctrl+P, titles, places, keyboard, Recent, the Search row, TV mode.
-// Usage: BASE_URL=http://localhost:18880 TITLE="Test Pattern" BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/palette.mjs
+// Usage: BASE_URL=http://localhost:18890 TITLE="Test Pattern" ALBUM="Origin of Symmetry" BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/palette.mjs
 // The server has a movie titled TITLE and the owner `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18880'
 const title = process.env.TITLE ?? 'Test Pattern'
+/** An album (optional): its page, its tracks and the music bar get tested too. */
+const album = process.env.ALBUM
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 const engine = process.env.BROWSER === 'webkit' ? 'webkit' : 'chrome'
 mkdirSync(out, { recursive: true })
@@ -74,6 +76,74 @@ try {
   await input.fill('zzz nothing')
   await palette.getByRole('option', { name: 'Search for “zzz nothing”' }).click()
   await page.waitForURL(/\/search\?q=zzz(\+|%20)nothing/)
+
+  if (album) {
+    const bar = page.getByRole('region', { name: /^Now playing: / })
+    const run = async (text, row) => {
+      await open()
+      await input.fill(text)
+      const option = palette.getByRole('option', { name: row })
+      await option.waitFor()
+      await option.click()
+    }
+
+    step('on the album, "Shuffle <album>" plays it')
+    const albumId = await page.evaluate(async (name) => {
+      const found = await (await fetch(`/api/v1/search/everything?q=${encodeURIComponent(name)}`)).json()
+      return found.items.find((f) => f.item.kind === 'album').item.id
+    }, album)
+    await page.goto(`${base}/items/${albumId}`)
+    await page.getByRole('heading', { name: album }).waitFor()
+    await open()
+    await palette.getByRole('group', { name: album }).getByRole('option', { name: `Shuffle ${album}` }).click()
+    await bar.waitFor()
+
+    step('"Next track" from the palette moves on')
+    const before = await bar.getAttribute('aria-label')
+    await run('next tr', 'Next track')
+    await page.waitForFunction((was) => document.querySelector('[role=region][aria-label^="Now playing: "]')?.getAttribute('aria-label') !== was, before)
+
+    step('"play <album>" from Home plays it; → on a result lists its actions')
+    await page.goto(`${base}/`)
+    await run(`play ${album.slice(0, 6)}`, `Play ${album}`)
+    await bar.waitFor()
+    await open()
+    await input.fill(album.slice(0, 6))
+    const result = palette.getByRole('option', { name: new RegExp(`^${album}`) }).first()
+    await result.waitFor()
+    await result.hover()
+    await input.press('End')
+    await input.press('ArrowRight')
+    await palette.getByRole('group', { name: `‹ ${album}` }).getByRole('option', { name: 'Add to queue' }).waitFor()
+    await page.screenshot({ path: `${out}/palette-${engine}-actions.png` })
+    await page.keyboard.press('ArrowLeft')
+    await palette.getByRole('group', { name: 'Albums & tracks' }).waitFor()
+    await page.keyboard.press('Escape')
+
+    step('"Unwatched Movies" opens the filtered library')
+    await run('unwatched mov', 'Unwatched Movies')
+    await page.waitForURL(/\/libraries\/.+\?unwatched=1$/)
+
+    step('in the video player: "Subtitles: Off", and focus back to the player')
+    await page.goto(`${base}/`)
+    await run(title.slice(0, 4).toLowerCase(), new RegExp(title))
+    await page.getByRole('heading', { name: title }).waitFor()
+    await page.getByRole('button', { name: /^(Resume|Play)/ }).first().click()
+    const player = page.getByRole('dialog', { name: /^Playing / })
+    await player.waitFor()
+    // Subtitles on from the palette first (the movie's aren't on by default)…
+    await open()
+    await palette.getByRole('option', { name: /^Subtitles: (?!Off)/ }).first().click()
+    await page.waitForFunction(() => [...(document.querySelector('video')?.textTracks ?? [])].some((t) => t.mode === 'showing'), null, { timeout: 15_000 })
+    // …then off.
+    await open()
+    await page.screenshot({ path: `${out}/palette-${engine}-player.png` })
+    await palette.getByRole('option', { name: 'Subtitles: Off' }).click()
+    await palette.waitFor({ state: 'detached' })
+    await page.waitForFunction(() => [...document.querySelector('video').textTracks].every((t) => t.mode !== 'showing'))
+    await page.waitForFunction(() => document.querySelector('[role=dialog][aria-label^="Playing "]')?.contains(document.activeElement))
+    await page.keyboard.press('Escape')
+  }
 
   step('no palette in TV mode')
   await page.evaluate(() => document.documentElement.classList.add('tv'))

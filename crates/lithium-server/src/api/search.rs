@@ -197,7 +197,7 @@ pub struct EverythingQuery {
 /// An item of any kind, with what places it: the artist and album of a track, the show and code
 /// of an episode.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct Found {
+pub struct SearchHit {
     pub item: Item,
     /// e.g. `Muse · Origin of Symmetry`, `Breaking Bad · S05E14`; null for top-level titles.
     pub context: Option<String>,
@@ -205,7 +205,7 @@ pub struct Found {
 
 /// A person seen in at least one title the caller can see.
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
-pub struct FoundPerson {
+pub struct SearchPerson {
     pub id: i64,
     pub name: String,
     pub photo_url: Option<String>,
@@ -213,8 +213,8 @@ pub struct FoundPerson {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Everything {
-    pub items: Vec<Found>,
-    pub people: Vec<FoundPerson>,
+    pub items: Vec<SearchHit>,
+    pub people: Vec<SearchPerson>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -294,7 +294,7 @@ pub async fn everything(
     .await?;
     let items = rows
         .into_iter()
-        .map(|r| Found {
+        .map(|r| SearchHit {
             context: context(
                 r.item.kind,
                 r.item.index_number,
