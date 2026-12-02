@@ -25,7 +25,7 @@ export default function CastBar() {
   if (!now) return null
 
   const { state, receiver, item, server } = now
-  const silent = clock - now.heard > SILENT_AFTER
+  const silent = now.driver.reports && clock - now.heard > SILENT_AFTER
   const position = state ? livePosition(state, now.heard, clock) : 0
   const duration = state?.duration ?? 0
   const paused = state?.paused ?? true

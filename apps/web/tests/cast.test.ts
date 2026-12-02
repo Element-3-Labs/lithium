@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest'
-import { allowedByDefault, livePosition, REPORT_EVERY, reportDue } from '../src/lib/cast'
+import { allowedByDefault, casting, control, deviceState, livePosition, progressSaver, REPORT_EVERY, reportDue, stopCasting } from '../src/lib/cast'
+
+describe('drivers', () => {
+  it('sends the remote’s commands to the active driver, and stop closes the cast', async () => {
+    const sent: unknown[] = []
+    const driver = { send: async (c: unknown) => void sent.push(c), stop: async () => void sent.push('stop'), reports: false }
+    casting.set({ kind: 'airplay', server: 's', receiver: { id: null, name: 'AirPlay' }, item: { id: 1, kind: 'movie', title: 'M' }, state: null, heard: 0, driver })
+    await control({ action: 'pause' })
+    deviceState(driver, { position: 5, duration: 60, paused: true, volume: 1 })
+    expect(casting.get()?.state?.position).toBe(5)
+    await stopCasting()
+    expect(sent).toEqual([{ action: 'pause' }, 'stop'])
+    expect(casting.get()).toBeNull()
+  })
+
+  it('saves progress every 10 seconds, on pause and play, and at the end', () => {
+    let now = 0
+    const saved: number[] = []
+    const save = progressSaver((position) => saved.push(position), () => now)
+    save({ position: 1, duration: 60, paused: false })
+    now = 5000
+    save({ position: 6, duration: 60, paused: false })
+    now = 10_000
+    save({ position: 11, duration: 60, paused: false })
+    now = 11_000
+    save({ position: 12, duration: 60, paused: true })
+    save({ position: 12, duration: 60, paused: true }, true)
+    save({ position: 0, duration: 0, paused: true }, true)
+    expect(saved).toEqual([1, 11, 12, 12])
+  })
+})
 
 describe('casting', () => {
   it('lets TV and desktop apps receive by default, browsers only when the person allows it', () => {
