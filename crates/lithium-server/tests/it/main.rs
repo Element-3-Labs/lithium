@@ -1,6 +1,7 @@
 //! Integration tests, one module per area, built as a single binary so they link once.
 
 mod common;
+mod connections;
 
 mod api;
 mod auth;

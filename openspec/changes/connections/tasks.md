@@ -1,11 +1,11 @@
 # Tasks
 
 ## 1. Server: connections
-- [ ] 1.1 Migration 0048 and connection CRUD (sealed secrets, admin only, test), with tests
-- [ ] 1.2 Scheduler (hourly, Sync now, last result), with a test
+- [x] 1.1 Migration 0048 and connection CRUD (sealed secrets, admin only, test), with tests
+- [x] 1.2 Scheduler (hourly, Sync now, last result), with a test
 
 ## 2. Server: *arr apps
-- [ ] 2.1 Radarr, Sonarr (seasons), Lidarr into wanted, profiles by name, search on add; stub-server tests
+- [x] 2.1 Radarr, Sonarr (seasons), Lidarr into wanted, profiles by name, search on add; stub-server tests
 
 ## 3. Server: Plex
 - [ ] 3.1 PIN sign-in, Home users and mapping

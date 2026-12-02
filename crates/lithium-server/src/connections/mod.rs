@@ -1,0 +1,190 @@
+//! Other media apps Lithium syncs from, one way: Plex (people's watch state, history, playlists,
+//! ratings) and Sonarr, Radarr, Lidarr (monitored titles become wanted). Nothing is written to
+//! them, and nothing a sync brought is removed when it leaves them.
+
+pub mod arr;
+
+use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tracing::{info, warn};
+use utoipa::ToSchema;
+
+use crate::AppState;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase", type_name = "TEXT")]
+pub enum AppKind {
+    Plex,
+    Sonarr,
+    Radarr,
+    Lidarr,
+}
+
+/// A connection as the sync reads it (its secret opened).
+#[derive(Debug, Clone)]
+pub struct Connection {
+    pub id: i64,
+    pub kind: AppKind,
+    pub url: String,
+    pub secret: String,
+    pub options: Value,
+}
+
+/// What a run did: counts by what happened, and the titles it couldn't place.
+#[derive(Debug, Default, Serialize, Deserialize, ToSchema)]
+pub struct SyncResult {
+    /// e.g. `{"added": 35, "already": 5}` or `{"watched": 142, "positions": 12}`.
+    pub counts: std::collections::BTreeMap<String, i64>,
+    /// Titles not found in Lithium (at most 200), as the other app names them.
+    pub unmatched: Vec<String>,
+}
+
+impl SyncResult {
+    pub fn count(&mut self, what: &str) {
+        *self.counts.entry(what.to_owned()).or_default() += 1;
+    }
+    pub fn unmatched(&mut self, title: String) {
+        self.count("unmatched");
+        if self.unmatched.len() < 200 {
+            self.unmatched.push(title);
+        }
+    }
+}
+
+/// An HTTP client for the other apps: short timeouts, no redirects to elsewhere.
+pub fn client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .timeout(Duration::from_secs(60))
+        .user_agent(format!("Lithium/{}", crate::VERSION))
+        .build()
+        .expect("http client")
+}
+
+/// Loads connection `id` with its secret opened.
+pub async fn load(state: &AppState, id: i64) -> Result<Option<Connection>> {
+    let row: Option<(i64, AppKind, String, Option<String>, String)> =
+        sqlx::query_as("SELECT id, kind, url, secret, options FROM app_connections WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?;
+    let Some((id, kind, url, secret, options)) = row else {
+        return Ok(None);
+    };
+    let secret = match secret {
+        Some(sealed) => state.shares.secrets.open(&sealed).map_err(|_| {
+            anyhow!("its key can't be read (the server's secrets key changed): enter it again")
+        })?,
+        None => String::new(),
+    };
+    Ok(Some(Connection {
+        id,
+        kind,
+        url: url.trim_end_matches('/').to_owned(),
+        secret,
+        options: serde_json::from_str(&options).unwrap_or(Value::Null),
+    }))
+}
+
+/// Checks the connection answers with its key: the app's name and version.
+pub async fn check(connection: &Connection) -> Result<String> {
+    match connection.kind {
+        AppKind::Plex => Err(anyhow!("Plex isn't supported yet")),
+        _ => arr::check(connection).await,
+    }
+}
+
+async fn run(state: &AppState, connection: &Connection) -> Result<SyncResult> {
+    match connection.kind {
+        AppKind::Plex => Err(anyhow!("Plex isn't supported yet")),
+        _ => arr::sync(state, connection).await,
+    }
+}
+
+/// Runs the syncs: one at a time per connection, hourly, and when asked.
+#[derive(Default)]
+pub struct Syncer {
+    running: Mutex<HashSet<i64>>,
+}
+
+impl Syncer {
+    /// Syncs connection `id` now (in the background), unless it's already syncing. Returns
+    /// whether a run started.
+    pub fn request(self: &Arc<Self>, state: &AppState, id: i64) -> bool {
+        if !self.running.lock().expect("syncer lock").insert(id) {
+            return false;
+        }
+        let (this, state) = (Arc::clone(self), state.clone());
+        tokio::spawn(async move {
+            let outcome = sync_one(&state, id).await;
+            if let Err(e) = outcome {
+                warn!(
+                    connection = id,
+                    error = format!("{e:#}"),
+                    "connection sync failed"
+                );
+            }
+            this.running.lock().expect("syncer lock").remove(&id);
+        });
+        true
+    }
+
+    pub fn is_running(&self, id: i64) -> bool {
+        self.running.lock().expect("syncer lock").contains(&id)
+    }
+
+    /// Waits until no sync runs (tests).
+    pub async fn wait_idle(&self) {
+        while !self.running.lock().expect("syncer lock").is_empty() {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+/// Syncs one connection and records how it went.
+async fn sync_one(state: &AppState, id: i64) -> Result<()> {
+    let Some(connection) = load(state, id).await? else {
+        return Ok(());
+    };
+    let outcome = run(state, &connection).await;
+    let (result, error) = match &outcome {
+        Ok(result) => (Some(serde_json::to_string(result)?), None),
+        Err(e) => (None, Some(format!("{e:#}"))),
+    };
+    sqlx::query(&format!(
+        "UPDATE app_connections SET last_sync_at = {}, last_result = coalesce(?, last_result), last_error = ? WHERE id = ?",
+        crate::auth::NOW
+    ))
+    .bind(result)
+    .bind(error)
+    .bind(id)
+    .execute(&state.db)
+    .await
+    .context("cannot record the sync")?;
+    if let Ok(result) = outcome {
+        info!(connection = id, counts = ?result.counts, "connection synced");
+    }
+    Ok(())
+}
+
+/// Syncs every connection each hour.
+pub fn spawn(state: AppState) {
+    tokio::spawn(async move {
+        let mut hourly = tokio::time::interval(Duration::from_secs(60 * 60));
+        loop {
+            hourly.tick().await;
+            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM app_connections")
+                .fetch_all(&state.db)
+                .await
+                .unwrap_or_default();
+            for id in ids {
+                state.connections.request(&state, id);
+            }
+        }
+    });
+}

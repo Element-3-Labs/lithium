@@ -17,7 +17,7 @@ static SHOW_SEARCHES: std::sync::atomic::AtomicUsize = std::sync::atomic::Atomic
 
 /// TMDB and TVmaze as far as these tests need: movie 603, and show 169 (TheTVDB 81189) with a
 /// season of two episodes and a special.
-async fn providers() -> ProviderUrls {
+pub(crate) async fn providers() -> ProviderUrls {
     async fn movie(Path(id): Path<String>) -> Response {
         match id.as_str() {
             "603" => axum::Json(json!({ "id": 603, "title": "The Matrix", "release_date": "1999-03-30",

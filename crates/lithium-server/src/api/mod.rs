@@ -5,6 +5,7 @@ mod avatars;
 mod calendar;
 pub mod cast;
 pub mod cast_dlna;
+mod connections;
 mod downloads;
 mod federation;
 mod files;
@@ -39,7 +40,7 @@ mod stream_items;
 pub(crate) mod subtitles;
 mod system;
 mod users;
-mod wanted;
+pub(crate) mod wanted;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -247,6 +248,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stream_items::keep))
         .routes(routes!(cast::receivers))
         .routes(routes!(media_downloads::link))
+        .routes(routes!(connections::list, connections::create))
+        .routes(routes!(connections::update, connections::delete))
+        .routes(routes!(connections::test))
+        .routes(routes!(connections::sync))
         .routes(routes!(offline::item))
         .routes(routes!(offline::playlist))
         .routes(routes!(cast::lan))
