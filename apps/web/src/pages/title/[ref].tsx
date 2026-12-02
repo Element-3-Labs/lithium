@@ -173,7 +173,7 @@ export default function Page() {
   useEffect(() => {
     if (!item || !server) return
     const kind = item.kind.charAt(0).toUpperCase() + item.kind.slice(1)
-    rememberTitle({ ref, title: item.title, hint: [kind, item.year].filter(Boolean).join(' · '), poster: item.poster_url, server })
+    rememberTitle({ ref, title: item.title, hint: [kind, item.year].filter(Boolean).join(' · '), poster: item.poster_url, server, id: item.id, kind: item.kind })
   }, [item?.id, server])
 
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
