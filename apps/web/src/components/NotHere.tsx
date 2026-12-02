@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatRuntime, isoDay, providerImage } from '@lithium/core'
-import { Inbox, ListEnd, ListPlus, Play, Radio, Shuffle } from 'lucide-react'
+import { Inbox, ListEnd, ListPlus, Play, Radio, RadioTower, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -49,8 +49,21 @@ const askingFor = (detail: Detail): Asking => ({
  * as the main action), an album's tracks playing their previews in the bar, an artist's albums as
  * tiles, a show's seasons, the cast.
  */
-/** `onAdded`: the title joined a streaming library as item `item` (the page waits for it there); `checking`: it did, and waits. */
-export default function NotHere({ reference, onAdded, checking = false }: { reference: string; onAdded?: (library: { server: string; id: number }, item: number) => void; checking?: boolean }) {
+/**
+ * `onAdded`: the title joined a streaming library as item `item` (the page waits for it there);
+ * `checking`: it did, and waits; `noRelease`: its check found nothing to stream.
+ */
+export default function NotHere({
+  reference,
+  onAdded,
+  checking = false,
+  noRelease = false,
+}: {
+  reference: string
+  onAdded?: (library: { server: string; id: number }, item: number) => void
+  checking?: boolean
+  noRelease?: boolean
+}) {
   const servers = useServers()
   // Requests go to a server that lets the person ask; they choose when there are several.
   const askable = servers.filter(canRequest)
@@ -229,6 +242,14 @@ export default function NotHere({ reference, onAdded, checking = false }: { refe
         after={found.next && <NextAiring next={found.next} />}
       >
         <Facts facts={facts} />
+        {noRelease && (
+          <p role="status" className="flex max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
+            <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
+            <span>
+              <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
+            </span>
+          </p>
+        )}
         <ScoreChips scores={found.scores} />
         {found.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{found.overview}</p>}
       </TitleHeader>

@@ -459,6 +459,8 @@ export default function Page() {
 
   /** The streaming copy this title was just given ("server library" key, its item): the page turns into it once matched. */
   const [waitingIn, setWaitingIn] = useState<{ key: string; server: string; item: number } | null>(null)
+  /** The last Stream now found no release: said under the title. */
+  const [noRelease, setNoRelease] = useState(false)
   useEvents((event) => {
     if (event.type !== 'metadata.updated') return
     if (sources.some((s) => s.server === event.server && s.item.library_id === event.data.library_id)) void load()
@@ -469,7 +471,7 @@ export default function Page() {
     const copy = await unwrap(api(waiting.server).GET('/api/v1/items/{id}', { params: { path: { id: waiting.item } } })).catch(() => null)
     if (copy && copy.stream?.state !== 'unavailable') return void load()
     setWaitingIn(null)
-    toast.error('No release of this title right now. Lithium looks again later.')
+    setNoRelease(true)
   }
 
   useEffect(() => {
@@ -485,7 +487,9 @@ export default function Page() {
       <NotHere
         reference={ref}
         checking={!!waitingIn}
+        noRelease={noRelease}
         onAdded={(library, added) => {
+          setNoRelease(false)
           const waiting = { key: `${library.server} ${library.id}`, server: library.server, item: added }
           setWaitingIn(waiting)
           // Already in the library: it may be shown (being checked) or known to have no release.
