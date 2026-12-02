@@ -226,6 +226,15 @@ export default function NotHere({
                 <Radio /> {checking ? 'Checking sources…' : 'Stream now'}
               </Button>
             )}
+            {/* Under the buttons, on its own line (after the rest of them). */}
+            {noRelease && (
+              <p role="status" className="order-last flex basis-full max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
+                <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
+                <span>
+                  <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
+                </span>
+              </p>
+            )}
             {entries.length > 0 && (
               <Button size="lg" variant="secondary" onClick={() => playNow(entries)}>
                 <Play className="fill-current" /> Play previews
@@ -242,14 +251,6 @@ export default function NotHere({
         after={found.next && <NextAiring next={found.next} />}
       >
         <Facts facts={facts} />
-        {noRelease && (
-          <p role="status" className="flex max-w-[68ch] items-start gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-warning">
-            <RadioTower className="mt-0.5 size-5 flex-none" aria-hidden />
-            <span>
-              <span className="font-medium">No release to stream right now.</span> Lithium looks again later.
-            </span>
-          </p>
-        )}
         <ScoreChips scores={found.scores} />
         {found.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{found.overview}</p>}
       </TitleHeader>
