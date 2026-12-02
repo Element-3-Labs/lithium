@@ -54,15 +54,16 @@ export default function QueuePlayer() {
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
 
   useEffect(() => {
-    // Q opens the queue, unless typing. Space plays or pauses what plays, here or cast.
+    // Q opens the queue, unless typing. Space never scrolls the page: it plays or pauses what
+    // plays, here or cast.
     const onKey = (event: KeyboardEvent) => {
       if (pageSpaceToggles(event)) {
+        event.preventDefault()
+        if (event.repeat) return
         const cast = casting.get()
         const playing = queue.get()
         if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => toast.error(e.message))
-        else if (playing && !playing.closed && playerToggle.current) playerToggle.current()
-        else return
-        event.preventDefault()
+        else if (playing && !playing.closed) playerToggle.current?.()
         return
       }
       const target = event.target as HTMLElement

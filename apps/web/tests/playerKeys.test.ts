@@ -67,8 +67,7 @@ describe('Space on the page', () => {
     expect(press(add('<div contenteditable="true"></div>'))).toBe(false)
   })
 
-  it('ignores held, modified and handled presses, and other keys', () => {
-    expect(press(document.body, { repeat: true })).toBe(false)
+  it('ignores modified and handled presses, and other keys', () => {
     expect(press(document.body, { metaKey: true })).toBe(false)
     expect(press(document.body, { key: 'k' })).toBe(false)
     const handled = add('<div></div>')
