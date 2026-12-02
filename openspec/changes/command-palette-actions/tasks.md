@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Server
-- [ ] 1.1 `GET /search/everything` (items of every kind with a `context` line, and people seen in visible titles). Verify with integration tests in `tests/it/search.rs`:
+- [x] 1.1 `GET /search/everything` (items of every kind with a `context` line, and people seen in visible titles). Verify with integration tests in `tests/it/search.rs`:
   - a track with its artist and album, and an episode with its show and code, are found;
   - a kid doesn't get a rated title, its children, or people seen only in it;
   - a friend sees only shared libraries.

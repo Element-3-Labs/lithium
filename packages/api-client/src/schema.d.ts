@@ -2124,6 +2124,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/search/everything": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Everything whose title or name contains `q`: items of every kind the user can see (top-level
+         *     titles first), with what places them, and the people seen in them.
+         */
+        get: operations["search_everything"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -3123,6 +3143,10 @@ export interface components {
             /** Format: int64 */
             season: number;
         };
+        Everything: {
+            items: components["schemas"]["Found"][];
+            people: components["schemas"]["FoundPerson"][];
+        };
         /** @description An item to fix. */
         Example: {
             /** Format: int64 */
@@ -3144,6 +3168,13 @@ export interface components {
             provider_file_id: string;
             /** @description The release it was made for. */
             release: string;
+        };
+        /** @description A person seen in at least one title the caller can see. */
+        FoundPerson: {
+            /** Format: int64 */
+            id: number;
+            name: string;
+            photo_url?: string | null;
         };
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
@@ -10428,6 +10459,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    search_everything: {
+        parameters: {
+            query: {
+                /** @description Case-insensitive title or name search. */
+                q: string;
+                /** @description At most this many items, and as many people (default 20, at most 100). */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Everything"];
                 };
             };
         };
