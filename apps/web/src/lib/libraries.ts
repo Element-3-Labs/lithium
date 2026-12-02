@@ -98,3 +98,12 @@ export function useStreamOnly() {
   const list = libraries.list.use()
   return (server: string, item: { library_id: number }) => inStreamingLibrary(list, server, item)
 }
+
+/** What a library is busy with, for its sidebar spinner; null when idle. */
+export function activity(library: Library): string | null {
+  if (library.scanning) return 'Scanning files'
+  if (library.stats.metadata_refreshing > 0) return 'Refreshing info'
+  if (library.stats.metadata_fetching > 0) return 'Fetching posters and info'
+  if (library.stats.artwork_moving > 0) return 'Moving artwork'
+  return null
+}
