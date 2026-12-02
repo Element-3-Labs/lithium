@@ -88,3 +88,13 @@ export function useFollowLibraries() {
 export function useLibraries() {
   return { libraries: libraries.list.use(), loaded: libraries.loaded.use(), progress: libraries.progress.use() }
 }
+
+/** Whether a title of `server` comes only from torrents: it lives in a streaming library. */
+export const inStreamingLibrary = (list: Library[], server: string, item: { library_id: number }) =>
+  list.some((l) => l.server === server && l.id === item.library_id && l.source === 'indexers')
+
+/** {@link inStreamingLibrary}, kept current with the libraries. */
+export function useStreamOnly() {
+  const list = libraries.list.use()
+  return (server: string, item: { library_id: number }) => inStreamingLibrary(list, server, item)
+}

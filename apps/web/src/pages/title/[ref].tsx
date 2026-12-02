@@ -7,6 +7,7 @@ import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import AlbumGrid from '@/components/title/AlbumGrid'
 import SeasonList from '@/components/title/SeasonList'
+import TileBadge from '@/components/TileBadge'
 import TitleHeader, { Facts } from '@/components/title/TitleHeader'
 import TrackList, { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ItemMenuButton, type MenuAction, playlistActions, queueActions } from '@/components/ItemMenu'
@@ -552,7 +553,10 @@ export default function Page() {
           </>
         }
       >
-        <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+        <div className="flex flex-wrap items-center gap-3">
+          {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
+          <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+        </div>
         {item.stream && (
           <p className={cn('flex items-center gap-2 text-sm font-medium', item.stream.state === 'available' ? 'text-success' : 'text-muted-foreground')}>
             <Radio className="size-4" aria-hidden="true" />
@@ -629,6 +633,7 @@ export default function Page() {
                       ),
                       trailing: (
                         <>
+                          {child.sources.every(isStream) && <TileBadge state="stream" inline />}
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
                           {canDownload(on) && copy.can_download && (
                             <Button variant="ghost" size="icon" aria-label={`Download ${child.title}`} onClick={() => void startDownload(on, copy.id)}>
