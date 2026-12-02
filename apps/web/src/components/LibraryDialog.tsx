@@ -3,7 +3,6 @@ import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import ArtworkFields from '@/components/ArtworkFields'
 import LibraryFields from '@/components/LibraryFields'
-import TemplateField from '@/components/TemplateField'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
@@ -17,7 +16,6 @@ type Library = Schemas['Library']
 
 function initial(library: Library | undefined) {
   const kind = library?.kind ?? 'movies'
-  const own = kind === 'movies' ? library?.movie_template : library?.episode_template
   return {
     kind,
     name: library?.name ?? 'Movies',
@@ -26,13 +24,11 @@ function initial(library: Library | undefined) {
     quality: library ? (library.artwork_quality ?? null) : (85 as number | null),
     writeNfo: library?.write_nfo ?? false,
     qualityProfile: library?.quality_profile_id ?? null,
-    renameImports: library?.rename_imports ?? false,
-    replaceUpgrades: library?.replace_upgrades ?? false,
+    // Both on for new libraries; an existing one keeps its choice.
+    renameImports: library?.rename_imports ?? true,
+    replaceUpgrades: library?.replace_upgrades ?? true,
     /** Advanced: minutes between optional change checks; '' for none (the default). */
     checkEvery: library?.check_every_minutes ? String(library.check_every_minutes) : '',
-    /** This library's own naming, instead of the server's (Settings → Downloads). */
-    ownNaming: !!own,
-    template: own ?? '',
   }
 }
 
@@ -80,7 +76,6 @@ export default function LibraryDialog({
     void unwrap(api().GET('/api/v1/settings/downloads')).then((s) => {
       const server = kind === 'movies' ? s.movie_template : s.episode_template
       setServerTemplate(server)
-      setForm((f) => (f.template ? f : { ...f, template: server }))
     })
   }, [open, editedId, editedKind])
 
@@ -91,7 +86,6 @@ export default function LibraryDialog({
   }, [confirming])
 
   const { kind, storage, writeNfo } = form
-  const templateKind = kind === 'movies' ? 'movie' : 'show'
   const addsFiles = !!library && ((storage === 'media' && library.artwork_storage !== 'media') || (writeNfo && !library.write_nfo))
   const removesFiles = !!library && form.replaceUpgrades && !library.replace_upgrades
   const downloads = kind === 'movies' || kind === 'shows'
@@ -110,7 +104,6 @@ export default function LibraryDialog({
     setSaving(true)
     setError('')
     try {
-      const naming = form.ownNaming ? form.template : null
       const saved = library
         ? await unwrap(
             api().PATCH('/api/v1/libraries/{id}', {
@@ -125,7 +118,8 @@ export default function LibraryDialog({
                 rename_imports: form.renameImports,
                 replace_upgrades: form.replaceUpgrades,
                 ...(advanced ? { check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null } : {}),
-                ...(downloads ? (templateKind === 'movie' ? { movie_template: naming } : { episode_template: naming }) : {}),
+                // Libraries use the server's naming: saving clears naming a library had of its own.
+                ...(downloads ? (kind === 'movies' ? { movie_template: null } : { episode_template: null }) : {}),
               },
             }),
           )
@@ -183,27 +177,18 @@ export default function LibraryDialog({
                 </span>
               </label>
               {form.renameImports && (
-                <div className="ml-7 flex flex-col gap-3">
-                  <label className="flex cursor-pointer items-center gap-3 text-sm">
-                    <input type="checkbox" checked={form.ownNaming} onChange={(e) => set({ ownNaming: e.target.checked })} className="size-4 accent-[var(--primary)]" /> Name this library its own way
-                  </label>
-                  {form.ownNaming ? (
-                    <TemplateField id="library-template" value={form.template} onChange={(template) => set({ template })} label={kind === 'movies' ? 'Movies' : 'Episodes'} kind={templateKind} />
-                  ) : (
-                    <p className="text-sm text-muted-foreground">
-                      Uses the server’s naming
-                      {serverTemplate && (
-                        <>
-                          : <span className="font-mono">{serverTemplate}</span>
-                        </>
-                      )}
-                      .{' '}
-                      <Link to={serverPath(serverKey, '/settings/downloads')} className="underline underline-offset-4">
-                        Change it
-                      </Link>
-                    </p>
+                <p className="ml-7 text-sm text-muted-foreground">
+                  Uses the server’s naming
+                  {serverTemplate && (
+                    <>
+                      : <span className="font-mono">{serverTemplate}</span>
+                    </>
                   )}
-                </div>
+                  .{' '}
+                  <Link to={serverPath(serverKey, '/settings/downloads')} className="underline underline-offset-4">
+                    Change it
+                  </Link>
+                </p>
               )}
               <label className="flex cursor-pointer items-start gap-3">
                 <input type="checkbox" checked={form.replaceUpgrades} onChange={(e) => set({ replaceUpgrades: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
