@@ -12,18 +12,20 @@ describe('Floating UI', () => {
     document.documentElement.className = ''
   })
 
-  it('is off by default and kept on this device', async () => {
+  it('is on by default, and turned off stays off on this device', async () => {
     let m = await load()
-    expect(m.floatingUi.get()).toBe(false)
-    m.setFloatingUi(true)
-    expect(localStorage.getItem('lithium-floating-ui')).toBe('on')
-    m = await load()
     expect(m.floatingUi.get()).toBe(true)
+    m.setFloatingUi(false)
+    expect(localStorage.getItem('lithium-floating-ui')).toBe('off')
+    m = await load()
+    expect(m.floatingUi.get()).toBe(false)
   })
 
   it('toggles html.floating with the choice', async () => {
     const m = await load()
     const stop = m.installFloatingUi()
+    expect(document.documentElement.classList.contains('floating')).toBe(true)
+    m.setFloatingUi(false)
     expect(document.documentElement.classList.contains('floating')).toBe(false)
     m.setFloatingUi(true)
     expect(document.documentElement.classList.contains('floating')).toBe(true)

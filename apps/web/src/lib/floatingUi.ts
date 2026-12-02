@@ -4,13 +4,14 @@ import { isTv } from './tv'
 const KEY = 'lithium-floating-ui'
 function read(): boolean {
   try {
-    return localStorage.getItem(KEY) === 'on'
+    // On unless this device turned it off.
+    return localStorage.getItem(KEY) !== 'off'
   } catch {
-    return false
+    return true
   }
 }
 
-/** This device's choice: the sidebar and the player bars float, inset with rounded corners (off by default). */
+/** This device's choice: the sidebar and the player bars float, inset with rounded corners (on by default). */
 export const floatingUi = createStore(read())
 export function setFloatingUi(on: boolean) {
   floatingUi.set(on)
