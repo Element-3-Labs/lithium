@@ -527,8 +527,8 @@ pub async fn create_entry(
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO wanted (library_id, kind, provider, provider_id, title, year, external_ids, poster_url,
-                             quality_profile_id, monitor, added_at, refreshed_at, artist)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}, ?) RETURNING id"
+                             quality_profile_id, monitor, added_at, refreshed_at, artist, release_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}, ?, ?) RETURNING id"
     ))
     .bind(library_id)
     .bind(kind)
@@ -541,6 +541,8 @@ pub async fn create_entry(
     .bind(quality_profile_id)
     .bind(monitor)
     .bind(&matched.artist)
+    // An album's first release date (MusicBrainz), for the calendar.
+    .bind(matched.air_date.as_ref().filter(|_| kind == "album"))
     .fetch_one(&mut *tx)
     .await
     .map_err(|e| {

@@ -2,6 +2,7 @@
 
 pub mod details;
 pub mod images;
+pub mod listenbrainz;
 pub mod musicbrainz;
 pub mod nfo;
 pub mod omdb;
@@ -69,6 +70,7 @@ pub struct ProviderUrls {
     pub tvdb_api: String,
     pub omdb_api: String,
     pub opensubtitles_api: String,
+    pub listenbrainz_api: String,
 }
 
 impl Default for ProviderUrls {
@@ -82,6 +84,7 @@ impl Default for ProviderUrls {
             tvdb_api: "https://api4.thetvdb.com/v4".into(),
             omdb_api: "https://www.omdbapi.com".into(),
             opensubtitles_api: "https://api.opensubtitles.com/api/v1".into(),
+            listenbrainz_api: "https://api.listenbrainz.org".into(),
         }
     }
 }

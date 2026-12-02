@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { addDays, episodeCode, isoDay, providerImage, unwrap, weekStart } from '@lithium/core'
-import { ChevronLeft, ChevronRight, Film, Plus, Tv } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Disc3, Film, Plus, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import WantedAddDialog from '@/components/WantedAddDialog'
@@ -36,7 +36,7 @@ export default function Calendar() {
   const [searchParams] = useSearchParams()
   const serverKey = useServerKey()
   const view = searchParams.get('view') === 'discover' ? 'discover' : 'mine'
-  const kind: 'movie' | 'show' = searchParams.get('kind') === 'movie' ? 'movie' : 'show'
+  const kind = (['movie', 'album'] as const).find((k) => k === searchParams.get('kind')) ?? 'show'
   const today = isoDay(new Date())
   const week = searchParams.get('week')
   const start = week && /^\d{4}-\d{2}-\d{2}$/.test(week) ? weekStart(week) : weekStart(today)
@@ -84,7 +84,7 @@ export default function Calendar() {
     return { search: `?${next}` }
   }
   function add(u: Schemas['Upcoming']) {
-    setAdding({ provider_id: u.provider_id, title: u.title, year: Number(u.date.slice(0, 4)), overview: u.overview, poster_url: u.poster_url, wanted_id: u.wanted_id })
+    setAdding({ provider_id: u.provider_id, title: u.title, year: Number(u.date.slice(0, 4)), overview: u.overview, poster_url: u.poster_url, wanted_id: u.wanted_id, artist: kind === 'album' ? u.subtitle : null })
   }
 
   return (
@@ -92,7 +92,7 @@ export default function Calendar() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Calendar</h2>
-          <p className="mt-2 text-muted-foreground">{view === 'mine' ? 'What’s coming for the movies and shows you want.' : 'New movies and episodes coming out, to add to your list.'}</p>
+          <p className="mt-2 text-muted-foreground">{view === 'mine' ? 'What’s coming for the movies, shows and albums you want.' : 'New movies, episodes and albums coming out, to add to your list.'}</p>
         </div>
         <nav aria-label="Week" className="flex items-center gap-1">
           <Button asChild variant="ghost" size="icon" aria-label="Previous week">
@@ -129,6 +129,7 @@ export default function Calendar() {
             {[
               { value: 'show', label: 'Shows', icon: Tv },
               { value: 'movie', label: 'Movies', icon: Film },
+              { value: 'album', label: 'Music', icon: Disc3 },
             ].map((k) => (
               <Link key={k.value} to={to({ kind: k.value })} className={cn('flex items-center gap-2', pill, kind === k.value && 'bg-surface-raised text-foreground')} aria-current={kind === k.value ? 'page' : undefined}>
                 <k.icon className="size-4" /> {k.label}
@@ -153,7 +154,7 @@ export default function Calendar() {
           {[1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-20 rounded-xl" />)}
         </div>
       ) : view === 'mine' && !mine?.length ? (
-        <p className="max-w-md text-muted-foreground">Nothing this week. Movies and shows you add to Wanted show up here when they air or come out.</p>
+        <p className="max-w-md text-muted-foreground">Nothing this week. Movies, shows and albums you add to Wanted show up here when they air or come out.</p>
       ) : (
         <div className="flex flex-col gap-8">
           {(view === 'mine' ? days.filter((d) => byDay(mine, d).length) : days).map((day) => (
@@ -167,10 +168,10 @@ export default function Calendar() {
                   {byDay(mine, day).map((e) => (
                     <li key={`${e.wanted_id}-${e.release}-${e.season}-${e.episode}`}>
                       <Link to={serverPath(serverKey, `/wanted/${e.wanted_id}`)} className="flex items-center gap-4 rounded-xl bg-surface p-3 pr-5 transition-colors hover:bg-foreground/10 focus-visible:bg-surface-raised">
-                        {e.poster_url && <img src={providerImage(e.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />}
+                        {e.poster_url && <img src={providerImage(e.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className={cn('w-10 shrink-0 rounded object-cover', e.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')} />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{e.title}</span>
-                          <span className="block truncate text-sm text-muted-foreground">{e.kind === 'episode' ? `${episodeCode(e.season, e.episode)}${e.episode_title ? ` · ${e.episode_title}` : ''}` : RELEASE[e.release]}</span>
+                          <span className="block truncate text-sm text-muted-foreground">{e.kind === 'episode' ? `${episodeCode(e.season, e.episode)}${e.episode_title ? ` · ${e.episode_title}` : ''}` : e.kind === 'album' ? e.artist : RELEASE[e.release]}</span>
                         </span>
                         <span className={cn('shrink-0 text-sm', STATUS[e.status].tone)}>{STATUS[e.status].label}</span>
                       </Link>
@@ -182,13 +183,14 @@ export default function Calendar() {
               ) : (
                 <ul className="grid gap-2 lg:grid-cols-2">
                   {byDay(shown, day).map((u) => {
-                    const Icon = u.kind === 'movie' ? Film : Tv
+                    const Icon = u.kind === 'movie' ? Film : u.kind === 'album' ? Disc3 : Tv
+                    const cover = u.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]'
                     return (
                       <li key={u.provider_id} className="flex items-center gap-4 rounded-xl bg-surface p-3 pr-4">
                         {u.poster_url ? (
-                          <img src={providerImage(u.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />
+                          <img src={providerImage(u.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className={cn('w-10 shrink-0 rounded object-cover', cover)} />
                         ) : (
-                          <span className="grid aspect-[2/3] w-10 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground">
+                          <span className={cn('grid w-10 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground', cover)}>
                             <Icon className="size-4" />
                           </span>
                         )}

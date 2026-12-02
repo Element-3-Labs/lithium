@@ -122,6 +122,39 @@ fn sia_album() -> Value {
             "artist-credit": [{ "name": "Sia", "joinphrase": "" }] })
 }
 
+/// `YYYY-MM-DD` of today plus `days` (UTC), without a date crate (Howard Hinnant's civil date).
+fn day_from_today(days: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let z = now / 86_400 + days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+/// ListenBrainz fresh releases: an album that's wanted, a new one, and a single (left out).
+async fn lb_fresh(Query(q): Q) -> Response {
+    assert_eq!(
+        q.get("future").map(String::as_str),
+        Some("true"),
+        "the window reaches the future"
+    );
+    axum::Json(json!({ "payload": { "releases": [
+        { "release_date": day_from_today(2), "release_group_mbid": "rg-sia", "release_name": "1000 Forms of Fear", "artist_credit_name": "Sia", "release_group_primary_type": "Album" },
+        { "release_date": day_from_today(3), "release_group_mbid": "rg-new", "release_name": "New Album", "artist_credit_name": "Air", "caa_release_mbid": "rel-1", "release_group_primary_type": "Album" },
+        { "release_date": day_from_today(1), "release_group_mbid": "rg-single", "release_name": "A Single", "artist_credit_name": "Air", "release_group_primary_type": "Single" }
+    ] } }))
+    .into_response()
+}
+
 async fn mb_release_group(Query(q): Q) -> Response {
     let query = q.get("query").cloned().unwrap_or_default();
     let groups = if query.contains("1000") && query.contains("primarytype:album") {
@@ -313,6 +346,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         .route("/tmdb/movie/{id}/release_dates", get(tmdb_release_dates))
         .route("/tmdb/discover/movie", get(tmdb_discover))
         .route("/tmdb/genre/movie/list", get(|| async { axum::Json(json!({ "genres": [{ "id": 28, "name": "Action" }, { "id": 18, "name": "Drama" }] })) }))
+        .route("/lb/1/explore/fresh-releases/", get(lb_fresh))
         .route("/tvmaze/schedule", get(tvmaze_schedule))
         .route("/tvmaze/schedule/web", get(tvmaze_schedule_web))
         .route("/tvmaze/search/shows", get(tvmaze_search))
@@ -339,6 +373,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
         tvdb_api: offline.clone(),
         omdb_api: offline,
         opensubtitles_api: format!("{base}/os"),
+        listenbrainz_api: format!("{base}/lb"),
     };
     let data = tempfile::tempdir().unwrap();
     let mut state = AppState::open_with(data.path(), urls).await.unwrap();
@@ -1421,6 +1456,63 @@ async fn the_calendar_lists_episodes_and_movie_releases_with_their_status() {
             .await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn the_calendars_list_albums() {
+    let f = fixture(false).await;
+    let (status, album) = f
+        .add(json!({ "kind": "album", "provider_id": "rg-sia", "library_id": f.music, "search": false }))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{album}");
+
+    // A wanted album on its release day (MusicBrainz first release), with its artist and status.
+    let (status, days) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar?from=2014-07-01&to=2014-07-10",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{days}");
+    let days = days.as_array().unwrap();
+    assert_eq!(days.len(), 1, "{days:?}");
+    assert_eq!(days[0]["date"], "2014-07-04");
+    assert_eq!(days[0]["kind"], "album");
+    assert_eq!(days[0]["artist"], "Sia");
+    assert_eq!(days[0]["status"], "missing");
+    assert_eq!(days[0]["wanted_id"], album["id"]);
+
+    // Discover: albums and EPs coming out (not singles), the wanted one marked.
+    let (from, to) = (day_from_today(0), day_from_today(6));
+    let (status, found) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/calendar/discover?kind=album&from={from}&to={to}"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{found}");
+    let found = found.as_array().unwrap();
+    let ids: Vec<&str> = found
+        .iter()
+        .map(|u| u["provider_id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["rg-sia", "rg-new"]);
+    assert_eq!(found[0]["wanted_id"], album["id"]);
+    assert!(found[1]["wanted_id"].is_null());
+    assert_eq!(found[1]["subtitle"], "Air");
+    assert_eq!(found[1]["kind"], "album");
+
+    // The ranges stay limited.
+    let (status, _) = f
+        .send(
+            Method::GET,
+            "/api/v1/calendar/discover?kind=album&from=2099-01-01&to=2099-02-01",
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
 }
 
 #[tokio::test]

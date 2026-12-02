@@ -37,9 +37,9 @@ pub enum CalendarStatus {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CalendarEntry {
     pub date: String,
-    /// `episode` or `movie`.
+    /// `episode`, `movie` or `album`.
     pub kind: String,
-    /// `air` for episodes; `cinema`, `digital` or `physical` for movies.
+    /// `air` for episodes; `cinema`, `digital` or `physical` for movies; `album` for albums.
     pub release: String,
     pub wanted_id: i64,
     pub title: String,
@@ -47,6 +47,8 @@ pub struct CalendarEntry {
     pub episode: Option<i64>,
     pub episode_title: Option<String>,
     pub poster_url: Option<String>,
+    /// Albums: the artist.
+    pub artist: Option<String>,
     pub status: CalendarStatus,
 }
 
@@ -81,7 +83,8 @@ fn status(target: Option<&TargetStatus>, date: &str, today: &str) -> CalendarSta
     }
 }
 
-/// Wanted episodes' air dates and wanted movies' releases between two days, with their status.
+/// Wanted episodes' air dates, wanted movies' releases and wanted albums' release dates between
+/// two days, with their status.
 #[utoipa::path(operation_id = "my_calendar", get, path = "/calendar", tag = "monitoring", params(Range),
     responses((status = 200, body = Vec<CalendarEntry>), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
 pub async fn mine(
@@ -97,7 +100,8 @@ pub async fn mine(
     let entries: Vec<Wanted> = sqlx::query_as(&format!(
         "SELECT {WANTED_COLUMNS} FROM {WANTED_FROM}
          WHERE EXISTS (SELECT 1 FROM wanted_episodes e WHERE e.wanted_id = w.id AND e.monitored AND e.air_date BETWEEN ?1 AND ?2)
-            OR w.cinema_date BETWEEN ?1 AND ?2 OR w.digital_date BETWEEN ?1 AND ?2 OR w.physical_date BETWEEN ?1 AND ?2"
+            OR w.cinema_date BETWEEN ?1 AND ?2 OR w.digital_date BETWEEN ?1 AND ?2 OR w.physical_date BETWEEN ?1 AND ?2
+            OR (w.kind = 'album' AND w.release_date BETWEEN ?1 AND ?2)"
     ))
     .bind(&range.from)
     .bind(&range.to)
@@ -108,10 +112,9 @@ pub async fn mine(
         let targets = monitor::targets(&state.db, &wanted).await?;
         let entry = |date: &str, release: &str, target: Option<&TargetStatus>| CalendarEntry {
             date: date.to_owned(),
-            kind: if wanted.kind == "movie" {
-                "movie"
-            } else {
-                "episode"
+            kind: match wanted.kind.as_str() {
+                "show" => "episode",
+                other => other,
             }
             .into(),
             release: release.into(),
@@ -123,9 +126,14 @@ pub async fn mine(
                 .filter(|_| wanted.kind == "show")
                 .and_then(|t| t.title.clone()),
             poster_url: wanted.poster_url.clone(),
+            artist: wanted.artist.clone(),
             status: status(target, date, &today),
         };
-        if wanted.kind == "movie" {
+        if wanted.kind == "album" {
+            if let Some(date) = wanted.release_date.as_deref() {
+                out.push(entry(date, "album", targets.first()));
+            }
+        } else if wanted.kind == "movie" {
             let dates = [
                 ("cinema", &wanted.cinema_date),
                 ("digital", &wanted.digital_date),
@@ -168,7 +176,7 @@ const CACHE_LIFETIME: std::time::Duration = std::time::Duration::from_secs(3600)
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct DiscoverQuery {
-    /// `movie` (TMDB, needs the key) or `show` (TVmaze).
+    /// `movie` (TMDB, needs the key), `show` (TVmaze) or `album` (ListenBrainz: albums and EPs).
     pub kind: String,
     pub from: String,
     pub to: String,
@@ -182,12 +190,12 @@ pub struct DiscoverQuery {
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct Upcoming {
     pub date: String,
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: String,
-    /// TMDB id (movies) or TVmaze id (shows), to add it to the wanted list.
+    /// TMDB id (movies), TVmaze id (shows) or MusicBrainz release group (albums), to add it to the wanted list.
     pub provider_id: String,
     pub title: String,
-    /// Shows: "S02E01 · Title", "+ 2 more".
+    /// Shows: "S02E01 · Title", "+ 2 more"; albums: the artist.
     pub subtitle: Option<String>,
     pub overview: Option<String>,
     pub poster_url: Option<String>,
@@ -265,7 +273,7 @@ fn shows_of_day(airings: Vec<crate::metadata::tvmaze::Airing>) -> Vec<Upcoming> 
     out
 }
 
-/// Upcoming movies (TMDB) or episodes airing (TVmaze) to discover, with filters.
+/// Upcoming movies (TMDB), episodes airing (TVmaze) or albums (ListenBrainz) to discover, with filters.
 #[utoipa::path(operation_id = "discover_calendar", get, path = "/calendar/discover", tag = "monitoring", params(DiscoverQuery),
     responses(
         (status = 200, body = Vec<Upcoming>),
@@ -361,7 +369,57 @@ pub async fn discover(
             }
             all
         }
-        _ => return Err(ApiError::BadRequest("kind must be movie or show".into())),
+        "album" => {
+            let cache_key = format!("album {} {}", range.from, range.to);
+            match cached(&cache_key) {
+                Some(hit) => hit,
+                None => {
+                    // Fresh releases take a window around today: as wide as the range reaches.
+                    let (before, after): (i64, i64) = sqlx::query_as(
+                        "SELECT CAST(julianday(date('now')) - julianday(?1) AS INTEGER),
+                                CAST(julianday(?2) - julianday(date('now')) AS INTEGER)",
+                    )
+                    .bind(&range.from)
+                    .bind(&range.to)
+                    .fetch_one(&state.db)
+                    .await?;
+                    let window = before.max(after).max(0) + 1;
+                    let releases = crate::metadata::listenbrainz::fresh_releases(
+                        http,
+                        window,
+                        before > 0,
+                        after >= 0,
+                        &range.from,
+                        &range.to,
+                    )
+                    .await
+                    .map_err(unreachable)?;
+                    let albums: Vec<Upcoming> = releases
+                        .into_iter()
+                        .map(|r| Upcoming {
+                            date: r.date,
+                            kind: "album".into(),
+                            provider_id: r.release_group,
+                            title: r.title,
+                            subtitle: Some(r.artist).filter(|a| !a.is_empty()),
+                            overview: None,
+                            poster_url: r.cover,
+                            genres: Vec::new(),
+                            network: None,
+                            premiere: false,
+                            wanted_id: None,
+                        })
+                        .collect();
+                    remember(cache_key, &albums);
+                    albums
+                }
+            }
+        }
+        _ => {
+            return Err(ApiError::BadRequest(
+                "kind must be movie, show or album".into(),
+            ));
+        }
     };
     let matches = |value: &str, wanted: &Option<String>| {
         wanted
@@ -375,10 +433,10 @@ pub async fn discover(
                     .as_deref()
                     .is_some_and(|n| matches(n, &query.network)))
     });
-    let provider = if query.kind == "movie" {
-        "tmdb"
-    } else {
-        "tvmaze"
+    let provider = match query.kind.as_str() {
+        "movie" => "tmdb",
+        "album" => "musicbrainz",
+        _ => "tvmaze",
     };
     for u in &mut found {
         u.wanted_id = sqlx::query_scalar(

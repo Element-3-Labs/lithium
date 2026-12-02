@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { providerImage } from '@lithium/core'
-import { ExternalLink, Film, Inbox, Radio, Tv } from 'lucide-react'
+import { Disc3, ExternalLink, Film, Inbox, Radio, Tv } from 'lucide-react'
 import { toast } from 'sonner'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import type { Found } from '@/lib/discover/cache'
@@ -31,11 +31,11 @@ export default function CalendarEntry({ title, here, request }: { title: Found; 
         }))
       : []),
   ]
-  const Fallback = title.kind === 'movie' ? Film : Tv
+  const Fallback = title.kind === 'movie' ? Film : title.kind === 'album' ? Disc3 : Tv
   return (
     <ItemContextMenu actions={actions}>
       <Link to={page} title={[title.title, title.subtitle].filter(Boolean).join(' — ')} className="flex items-center gap-3 rounded-lg px-2 py-2 outline-offset-[-3px] transition-colors hover:bg-foreground/10 focus-visible:bg-foreground/10">
-        <span className="relative grid aspect-[2/3] w-9 shrink-0 place-items-center overflow-hidden rounded bg-surface-raised text-muted-foreground">
+        <span className={cn('relative grid w-9 shrink-0 place-items-center overflow-hidden rounded bg-surface-raised text-muted-foreground', title.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')}>
           <Fallback className="size-3.5 opacity-60" aria-hidden="true" />
           {title.poster && (
             <img src={thumb(title.poster)} alt="" referrerPolicy="no-referrer" loading="lazy" onError={(e) => (e.currentTarget.style.display = 'none')} className="absolute inset-0 size-full object-cover" />

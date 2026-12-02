@@ -1,0 +1,45 @@
+## MODIFIED Requirements
+
+### Requirement: My calendar
+Admins SHALL list, for a date range of up to 62 days:
+- the air dates of wanted episodes;
+- the cinema, digital and physical release dates of wanted movies;
+- the release dates of wanted albums (MusicBrainz first release date, kept on the wanted entry and refreshed daily while the album isn't out).
+
+Each entry SHALL have a status: `upcoming` for future dates; otherwise `available`, `downloading` or `missing`. Album entries SHALL carry their artist.
+
+#### Scenario: Next week's episode
+- **WHEN** a wanted show has an episode airing in three days
+- **THEN** the calendar lists it on that day as upcoming
+
+#### Scenario: Missing aired episode
+- **WHEN** an episode aired yesterday and isn't in the library or downloading
+- **THEN** it's listed yesterday as missing
+
+#### Scenario: Wanted album
+- **WHEN** a wanted album comes out in five days
+- **THEN** the calendar lists it on that day as upcoming, with its artist
+
+### Requirement: Discover calendar
+Admins SHALL browse upcoming movie releases (TMDB), airing episodes (TVmaze) and album and EP releases (ListenBrainz) for up to 14 days, filtered by type, genre and network. Each entry SHALL carry what's needed to add it to the wanted list, and say when it's already wanted.
+
+#### Scenario: Add from discover
+- **WHEN** an admin adds a show premiering this week from the discover calendar
+- **THEN** it's on the wanted list, and the calendar marks it as wanted
+
+#### Scenario: Album already wanted
+- **WHEN** an album coming out this week is already on the wanted list
+- **THEN** the discover calendar's album entry says it's wanted
+
+## ADDED Requirements
+
+### Requirement: Music in the calendar for everyone
+The calendar for everyone SHALL list upcoming albums and EPs (ListenBrainz fresh releases) on their release day, with a **Music** kind next to Shows and Movies, and with All including them. With "Only my libraries", an album SHALL be listed when one of its artists is in the person's music libraries (by MusicBrainz artist id); otherwise the week's releases are listed. An album entry SHALL show its cover, title and artist, and open the album: the library's copy when it's here, else its details to request it. Home's "Coming this week" SHALL include albums by the person's artists.
+
+#### Scenario: A new album by an artist I have
+- **WHEN** an artist in the person's music library has an album coming out on Friday
+- **THEN** the calendar lists it on Friday with "Only my libraries" on
+
+#### Scenario: Music only
+- **WHEN** the person picks Music
+- **THEN** only albums and EPs are listed

@@ -62,7 +62,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Wanted episodes' air dates and wanted movies' releases between two days, with their status. */
+        /**
+         * Wanted episodes' air dates, wanted movies' releases and wanted albums' release dates between
+         *     two days, with their status.
+         */
         get: operations["my_calendar"];
         put?: never;
         post?: never;
@@ -79,7 +82,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Upcoming movies (TMDB) or episodes airing (TVmaze) to discover, with filters. */
+        /** Upcoming movies (TMDB), episodes airing (TVmaze) or albums (ListenBrainz) to discover, with filters. */
         get: operations["discover_calendar"];
         put?: never;
         post?: never;
@@ -2790,14 +2793,16 @@ export interface components {
             entries: components["schemas"]["BuiltinEntry"][];
         };
         CalendarEntry: {
+            /** @description Albums: the artist. */
+            artist?: string | null;
             date: string;
             /** Format: int64 */
             episode?: number | null;
             episode_title?: string | null;
-            /** @description `episode` or `movie`. */
+            /** @description `episode`, `movie` or `album`. */
             kind: string;
             poster_url?: string | null;
-            /** @description `air` for episodes; `cinema`, `digital` or `physical` for movies. */
+            /** @description `air` for episodes; `cinema`, `digital` or `physical` for movies; `album` for albums. */
             release: string;
             /** Format: int64 */
             season?: number | null;
@@ -4857,16 +4862,16 @@ export interface components {
         Upcoming: {
             date: string;
             genres: string[];
-            /** @description `movie` or `show`. */
+            /** @description `movie`, `show` or `album`. */
             kind: string;
             network?: string | null;
             overview?: string | null;
             poster_url?: string | null;
             /** @description A season's first episode. */
             premiere: boolean;
-            /** @description TMDB id (movies) or TVmaze id (shows), to add it to the wanted list. */
+            /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz release group (albums), to add it to the wanted list. */
             provider_id: string;
-            /** @description Shows: "S02E01 · Title", "+ 2 more". */
+            /** @description Shows: "S02E01 · Title", "+ 2 more"; albums: the artist. */
             subtitle?: string | null;
             title: string;
             /**
@@ -5307,7 +5312,7 @@ export interface operations {
     discover_calendar: {
         parameters: {
             query: {
-                /** @description `movie` (TMDB, needs the key) or `show` (TVmaze). */
+                /** @description `movie` (TMDB, needs the key), `show` (TVmaze) or `album` (ListenBrainz: albums and EPs). */
                 kind: string;
                 from: string;
                 to: string;

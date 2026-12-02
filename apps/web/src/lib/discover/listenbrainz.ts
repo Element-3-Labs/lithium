@@ -17,7 +17,15 @@ type Group = {
   release_date?: string
   release_group_primary_type?: string | null
   listen_count?: number
+  artist_mbids?: string[]
 }
+
+/** Fresh releases in a window of `days` around today, on the side(s) asked; raw, for the calendar. */
+export async function freshReleasesAround(days: number, past: boolean, future: boolean): Promise<FreshRelease[]> {
+  const found = await listenbrainz<{ payload: { releases?: FreshRelease[] } }>(`/1/explore/fresh-releases/?days=${Math.min(90, Math.max(1, days))}&sort=release_date&past=${past}&future=${future}`)
+  return found?.payload.releases ?? []
+}
+export type FreshRelease = Group
 
 /** Albums, each release group once, with the cover ListenBrainz checked exists (the release's). */
 export function parseAlbums(groups: Group[]): Found[] {

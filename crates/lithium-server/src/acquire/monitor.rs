@@ -67,6 +67,8 @@ pub struct Wanted {
     pub cinema_date: Option<String>,
     pub digital_date: Option<String>,
     pub physical_date: Option<String>,
+    /// Albums: the release date (MusicBrainz first release), for the calendar.
+    pub release_date: Option<String>,
     /// Albums: the artist.
     pub artist: Option<String>,
     /// The entry's profile, else the library's, else the first one.
@@ -75,7 +77,7 @@ pub struct Wanted {
 
 pub const WANTED_COLUMNS: &str = "w.id, w.library_id, w.kind, w.provider, w.provider_id, w.title, w.year,
     w.external_ids, w.poster_url, w.quality_profile_id, w.monitor, w.added_at, w.refreshed_at,
-    w.cinema_date, w.digital_date, w.physical_date, w.artist,
+    w.cinema_date, w.digital_date, w.physical_date, w.release_date, w.artist,
     coalesce(w.quality_profile_id, l.quality_profile_id, (SELECT min(id) FROM quality_profiles)) AS profile_id";
 pub const WANTED_FROM: &str = "wanted w JOIN libraries l ON l.id = w.library_id";
 
@@ -665,20 +667,21 @@ pub async fn rss(state: &AppState) -> Result<usize> {
     Ok(grabbed)
 }
 
-/// Fetches shows' episodes and movies' release dates again once a day.
+/// Fetches shows' episodes, movies' release dates and the dates of albums not out yet again once a day.
 async fn refresh_stale(state: &AppState) {
     let stale: Vec<(i64, String)> = sqlx::query_as(&format!(
         "SELECT id, kind FROM wanted
-         WHERE kind != 'album' AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at)  > {EPISODES_STALE_HOURS} / 24.0)"
+         WHERE (kind != 'album' OR release_date IS NULL OR release_date >= date('now'))
+           AND (refreshed_at IS NULL OR julianday({NOW}) - julianday(refreshed_at)  > {EPISODES_STALE_HOURS} / 24.0)"
     ))
     .fetch_all(&state.db)
     .await
     .unwrap_or_default();
     for (id, kind) in stale {
-        let refreshed = if kind == "show" {
-            refresh_episodes(state, id).await
-        } else {
-            refresh_movie(state, id).await
+        let refreshed = match kind.as_str() {
+            "show" => refresh_episodes(state, id).await,
+            "album" => refresh_album(state, id).await,
+            _ => refresh_movie(state, id).await,
         };
         if let Err(e) = refreshed {
             warn!(
@@ -688,6 +691,23 @@ async fn refresh_stale(state: &AppState) {
             );
         }
     }
+}
+
+/// Fetches an album's release date again (MusicBrainz first release; it can be announced or moved).
+pub async fn refresh_album(state: &AppState, wanted_id: i64) -> Result<()> {
+    let Some(wanted) = find(&state.db, wanted_id).await? else {
+        return Ok(());
+    };
+    let album =
+        crate::metadata::musicbrainz::album(&state.metadata.http, &wanted.provider_id).await?;
+    sqlx::query(&format!(
+        "UPDATE wanted SET release_date = coalesce(?, release_date), refreshed_at = {NOW} WHERE id = ?"
+    ))
+    .bind(album.and_then(|a| a.air_date))
+    .bind(wanted_id)
+    .execute(&state.db)
+    .await?;
+    Ok(())
 }
 
 /// Fetches a movie's title, poster and release dates again (needs the TMDB key).
@@ -918,6 +938,7 @@ mod tests {
             cinema_date: None,
             digital_date: None,
             physical_date: None,
+            release_date: None,
             artist: None,
             profile_id: None,
         }
