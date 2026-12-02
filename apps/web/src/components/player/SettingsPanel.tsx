@@ -71,7 +71,7 @@ export default function SettingsPanel(props: Props) {
   const { session, audio, subtitle, quality, size, onCloseAutoFocus } = props
   return (
     <Sheet open={props.open} onOpenChange={props.onOpenChange}>
-      <SheetContent side="right" className="w-full gap-0 overflow-y-auto sm:max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
+      <SheetContent side="right" closeButton={false} className="w-full gap-0 overflow-y-auto sm:max-w-sm" onCloseAutoFocus={onCloseAutoFocus}>
         <SheetHeader className="p-6 pb-2">
           <SheetTitle className="text-xl">Settings</SheetTitle>
           <SheetDescription className="sr-only">Audio, subtitles and quality</SheetDescription>
