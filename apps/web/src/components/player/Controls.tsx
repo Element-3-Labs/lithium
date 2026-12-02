@@ -64,7 +64,10 @@ export default function Controls(props: Props) {
         )}
       </div>
 
-      <div className={cn('absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-8 pt-24 pb-6 transition-opacity duration-200', shown)}>
+      <div
+        className={cn(
+          // The music bar's surface; with Floating UI, inset with rounded corners like it.
+          'absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-surface/95 px-8 pt-5 pb-6 backdrop-blur transition-opacity duration-200 floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg', shown)}>
         <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
         <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
           <span>{formatDuration(position)}</span>
