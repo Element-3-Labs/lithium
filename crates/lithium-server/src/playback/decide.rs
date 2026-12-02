@@ -40,6 +40,9 @@ pub struct PlaybackRequest {
     pub start: Option<f64>,
     /// Bitrate cap in bits per second (quality on request); original quality when absent.
     pub max_bitrate: Option<i64>,
+    /// For a casting device: the session's URLs are absolute, on the server's LAN address.
+    #[serde(default)]
+    pub lan: bool,
     /// The user's preferred audio language (ISO 639-2), set by the server from the account.
     #[serde(skip)]
     pub preferred_audio_language: Option<String>,

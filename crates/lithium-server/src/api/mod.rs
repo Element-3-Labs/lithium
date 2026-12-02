@@ -222,6 +222,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
         .routes(routes!(cast::receivers))
+        .routes(routes!(cast::lan))
         .routes(routes!(cast::play))
         .routes(routes!(cast::grant_playback))
         .routes(routes!(cast::report_state))

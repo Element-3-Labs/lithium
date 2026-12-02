@@ -508,3 +508,98 @@ pub async fn control(
         .publish_to(&[receiver], "cast.control", json!(body));
     Ok(StatusCode::NO_CONTENT)
 }
+
+/// The `Host` a request was sent to.
+pub fn host(headers: &axum::http::HeaderMap) -> Option<&str> {
+    headers
+        .get(axum::http::header::HOST)
+        .and_then(|h| h.to_str().ok())
+}
+
+/// Whether `ip` is on a local network: private IPv4 (RFC 1918) or link-local.
+pub fn is_lan(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => v4.is_private() || v4.is_link_local(),
+        std::net::IpAddr::V6(_) => false,
+    }
+}
+
+/// The address the system routes outward from (a UDP "connect" sends nothing).
+fn outbound_ip() -> Option<std::net::IpAddr> {
+    let socket = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    socket.connect("192.0.2.1:9").ok()?;
+    socket.local_addr().ok().map(|a| a.ip())
+}
+
+/// The base URL devices on the LAN reach the server at, from the `Host` the request came in on:
+/// that host when it's a LAN address, else the server's own LAN address on the same port.
+pub fn lan_base(host: Option<&str>) -> Option<String> {
+    lan_base_with(host, outbound_ip())
+}
+
+fn lan_base_with(host: Option<&str>, outbound: Option<std::net::IpAddr>) -> Option<String> {
+    let host = host.unwrap_or("");
+    if let Ok(addr) = host.parse::<std::net::SocketAddr>()
+        && is_lan(addr.ip())
+    {
+        return Some(format!("http://{host}"));
+    }
+    let port = host
+        .rsplit_once(':')
+        .and_then(|(_, p)| p.parse::<u16>().ok())
+        .unwrap_or(80);
+    outbound
+        .filter(|ip| is_lan(*ip))
+        .map(|ip| format!("http://{ip}:{port}"))
+}
+
+/// Where casting devices fetch streams from.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct CastLan {
+    /// `http://<LAN address>:<port>`; none when the server isn't on a local network.
+    pub url: Option<String>,
+}
+
+/// The server's address on the local network, for AirPlay and Chromecast (local accounts only).
+#[utoipa::path(get, path = "/cast/lan", tag = "playback", responses((status = 200, body = CastLan)))]
+pub async fn lan(current: CurrentUser, headers: axum::http::HeaderMap) -> Json<CastLan> {
+    let url = (current.user.kind == UserKind::Local)
+        .then(|| lan_base(host(&headers)))
+        .flatten();
+    Json(CastLan { url })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::IpAddr;
+
+    #[test]
+    fn lan_addresses_are_private_or_link_local() {
+        for ip in ["192.168.1.20", "10.0.0.2", "172.16.4.1", "169.254.3.3"] {
+            assert!(is_lan(ip.parse().unwrap()), "{ip}");
+        }
+        for ip in ["127.0.0.1", "8.8.8.8", "::1", "fe80::1"] {
+            assert!(!is_lan(ip.parse().unwrap()), "{ip}");
+        }
+    }
+
+    #[test]
+    fn the_lan_base_prefers_the_host_asked_then_the_outbound_address() {
+        let out: Option<IpAddr> = Some("192.168.1.20".parse().unwrap());
+        assert_eq!(
+            lan_base_with(Some("10.0.0.5:8096"), out).as_deref(),
+            Some("http://10.0.0.5:8096")
+        );
+        assert_eq!(
+            lan_base_with(Some("localhost:18850"), out).as_deref(),
+            Some("http://192.168.1.20:18850")
+        );
+        assert_eq!(
+            lan_base_with(Some("lithium.example.com"), out).as_deref(),
+            Some("http://192.168.1.20:80")
+        );
+        let public: Option<IpAddr> = Some("203.0.113.7".parse().unwrap());
+        assert_eq!(lan_base_with(Some("localhost:8096"), public), None);
+    }
+}

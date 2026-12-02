@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cast/lan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's address on the local network, for AirPlay and Chromecast (local accounts only). */
+        get: operations["lan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cast/receivers": {
         parameters: {
             query?: never;
@@ -2686,6 +2703,11 @@ export interface components {
             /** @enum {string} */
             action: "stop";
         };
+        /** @description Where casting devices fetch streams from. */
+        CastLan: {
+            /** @description `http://<LAN address>:<port>`; none when the server isn't on a local network. */
+            url?: string | null;
+        };
         /** @description What to play on a receiver. */
         CastPlay: {
             /**
@@ -3744,6 +3766,8 @@ export interface components {
              */
             audio_stream?: number | null;
             capabilities: components["schemas"]["Capabilities"];
+            /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
+            lan?: boolean;
             /**
              * Format: int64
              * @description Bitrate cap in bits per second (quality on request); original quality when absent.
@@ -5016,6 +5040,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CastLan"];
                 };
             };
         };

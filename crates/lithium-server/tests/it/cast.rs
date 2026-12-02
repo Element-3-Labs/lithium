@@ -309,3 +309,98 @@ async fn a_cast_movie_plays_reports_and_obeys_as_its_caster() {
     let response = post(&app, &play, &friend, json!({ "item_id": item })).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+/// `method uri` as `token`, sent to `host`.
+async fn call_on(
+    app: &axum::Router,
+    method: axum::http::Method,
+    uri: &str,
+    host: &str,
+    token: &str,
+    body: Option<serde_json::Value>,
+) -> serde_json::Value {
+    use tower::ServiceExt;
+    let request = axum::http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("host", host)
+        .header("authorization", format!("Bearer {token}"))
+        .header("content-type", "application/json")
+        .body(axum::body::Body::from(
+            body.map(|b| b.to_string()).unwrap_or_default(),
+        ))
+        .unwrap();
+    common::json(app.clone().oneshot(request).await.unwrap()).await
+}
+
+#[tokio::test]
+async fn devices_get_the_lan_address_and_absolute_session_urls() {
+    let media = tempfile::tempdir().unwrap();
+    if !crate::transcode::sample_mkv(&media.path().join("Test Pattern (2024).mkv")) {
+        return;
+    }
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = common::setup_owner(&app).await;
+    let get = axum::http::Method::GET;
+    let found = call_on(
+        &app,
+        get.clone(),
+        "/api/v1/cast/lan",
+        "10.0.0.5:8096",
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(found["url"], "http://10.0.0.5:8096");
+    let (_, friend) = crate::users::remote_user(&state, "adam").await;
+    let found = call_on(
+        &app,
+        get,
+        "/api/v1/cast/lan",
+        "10.0.0.5:8096",
+        &friend,
+        None,
+    )
+    .await;
+    assert!(found["url"].is_null());
+
+    let library = common::create_library(&app, &owner, "movies", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let file: i64 = sqlx::query_scalar("SELECT id FROM media_files LIMIT 1")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/files/{file}/playback");
+    let post = axum::http::Method::POST;
+    let request =
+        |lan: bool| Some(json!({ "capabilities": crate::transcode::chrome(), "lan": lan }));
+    let session = call_on(
+        &app,
+        post.clone(),
+        &uri,
+        "10.0.0.5:8096",
+        &owner,
+        request(true),
+    )
+    .await;
+    let url = session["url"].as_str().unwrap();
+    assert!(
+        url.starts_with("http://10.0.0.5:8096/api/v1/playback/"),
+        "{url}"
+    );
+    let subtitle = session["subtitle_tracks"][0]["url"].as_str().unwrap();
+    assert!(
+        subtitle.starts_with("http://10.0.0.5:8096/api/v1/playback/"),
+        "{subtitle}"
+    );
+    let session = call_on(&app, post, &uri, "10.0.0.5:8096", &owner, request(false)).await;
+    assert!(
+        session["url"]
+            .as_str()
+            .unwrap()
+            .starts_with("/api/v1/playback/")
+    );
+}

@@ -88,10 +88,33 @@ pub struct PlaybackSession {
 pub async fn start(
     State(state): State<AppState>,
     current: CurrentUser,
+    headers: axum::http::HeaderMap,
     ApiPath(id): ApiPath<i64>,
     ApiJson(request): ApiJson<PlaybackRequest>,
 ) -> Result<Json<PlaybackSession>, ApiError> {
-    Ok(Json(start_file(&state, &current, id, request).await?))
+    let lan = request.lan;
+    let mut session = start_file(&state, &current, id, request).await?;
+    if lan {
+        let base =
+            crate::api::cast::lan_base(crate::api::cast::host(&headers)).ok_or_else(|| {
+                ApiError::BadRequest("the server has no address on the local network".into())
+            })?;
+        session.on_lan(&base);
+    }
+    Ok(Json(session))
+}
+
+impl PlaybackSession {
+    /// Makes the stream and subtitle URLs absolute on `base` (`http://ip:port`), for a device
+    /// that fetches them itself.
+    pub fn on_lan(&mut self, base: &str) {
+        self.url = format!("{base}{}", self.url);
+        for track in &mut self.subtitle_tracks {
+            if let Some(url) = &mut track.url {
+                *url = format!("{base}{url}");
+            }
+        }
+    }
 }
 
 /// Starts a playback session of file `id` for `current` (its access, age limit, audio language),

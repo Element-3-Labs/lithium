@@ -1,8 +1,8 @@
 # Tasks
 
 ## 1. Server: the LAN address and LAN URLs
-- [ ] 1.1 `GET /cast/lan`: the request's `Host` when it is private, else the outbound private IPv4 and the listening port, else `null`; `null` for remote accounts. Verify with unit tests of the private-address check (RFC 1918, link-local, loopback, public) and an integration test in `tests/it/cast.rs`.
-- [ ] 1.2 `PlaybackRequest.lan`: session and subtitle URLs prefixed with the LAN base. Verify with an integration test: a session asked with `lan: true` has absolute URLs that play through the session, and one without it is unchanged. Then run `pnpm generate:api` and `pnpm typecheck`.
+- [x] 1.1 `GET /cast/lan`: the request's `Host` when it is private, else the outbound private IPv4 and the listening port, else `null`; `null` for remote accounts. Verify with unit tests of the private-address check (RFC 1918, link-local, loopback, public) and an integration test in `tests/it/cast.rs`.
+- [x] 1.2 `PlaybackRequest.lan`: session and subtitle URLs prefixed with the LAN base. Verify with an integration test: a session asked with `lan: true` has absolute URLs that play through the session, and one without it is unchanged. Then run `pnpm generate:api` and `pnpm typecheck`.
 
 ## 2. Web: drivers
 - [ ] 2.1 Refactor `lib/cast.ts` into target kinds and drivers, with today's Lithium-screen casting as the first driver. `CastBar` shows only the controls the driver has. Verify that the e2e `cast.mjs` still passes in Chrome, and with unit tests of the dispatch.
