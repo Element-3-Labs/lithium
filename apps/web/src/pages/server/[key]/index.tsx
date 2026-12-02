@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
-import { BarList, Meter, Panel, PlaysChart, StatTile } from '@/components/overview/charts'
+import { BarList, Meter, Panel, PlaysChart } from '@/components/overview/charts'
 import ServerHealth from '@/components/overview/ServerHealth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
@@ -82,14 +82,14 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-8">
-      <ServerHealth />
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        {tiles.map((k) => (
-          <StatTile key={k.kind} label={k.label} value={count(k.kind).toLocaleString('en-US')} />
-        ))}
-        <StatTile label="To watch it all" value={formatLong(stats.total_seconds)} />
-        <StatTile label="Total size" value={formatBytes(stats.total_size)} detail={`${stats.files.toLocaleString('en-US')} files`} />
-      </div>
+      <ServerHealth
+        disks={stats.disks}
+        collection={[
+          { label: 'Total size', value: formatBytes(stats.total_size), detail: plural(stats.files, 'file'), lead: true },
+          { label: 'To watch it all', value: formatLong(stats.total_seconds), lead: true },
+          ...tiles.map((k) => ({ label: k.label, value: count(k.kind).toLocaleString('en-US') })),
+        ]}
+      />
 
       {stats.recently_added.length > 0 && (
         <Panel title="Recently added">
