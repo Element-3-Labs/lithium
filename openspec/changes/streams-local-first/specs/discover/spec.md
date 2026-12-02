@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: Here or streamable
-`POST /api/v1/items/present` SHALL also say, per title, whether a visible streaming copy is available (`stream`), next to the existing answer. Discover tiles and Calendar entries SHALL show "Available" for a folder copy and the Stream flag for a streamable title.
+`POST /api/v1/items/presence` SHALL say, per title, how the person has it: `here` (a folder copy, which wins), `stream` (a visible streaming copy), `checking` (a streaming copy whose first check runs) or `none`. `POST /items/present` keeps its yes-or-no answer for older clients. Discover tiles and Calendar entries SHALL show "Available" for a folder copy and the Stream flag for a streamable title.
 
 #### Scenario: Streamable on Discover
 - **WHEN** a Discover row shows a movie that only a streaming library holds, available
