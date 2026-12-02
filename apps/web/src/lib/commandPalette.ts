@@ -8,6 +8,21 @@ import { createStore } from './store'
 /** Whether the command palette is open (Cmd/Ctrl+P, or the sidebar's entry). */
 export const paletteOpen = createStore(false)
 
+/** What had focus when the palette opened: it gets it back on close. */
+let returnFocus: Element | null = null
+
+/** Opens the palette (remembering where focus was), or closes it. */
+export function setPaletteOpen(open: boolean) {
+  if (open && !paletteOpen.get()) returnFocus = document.activeElement
+  paletteOpen.set(open)
+}
+
+/** Gives focus back to what had it before the palette, when it's still on the page. */
+export function restorePaletteFocus() {
+  if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus()
+  returnFocus = null
+}
+
 export type PaletteGroup = 'Recent' | 'Titles' | 'Go to' | 'Actions' | 'Search'
 export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all'
 
@@ -76,7 +91,8 @@ const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLo
 
 /**
  * How well `query` matches `text`: its letters in order (spaces match anywhere), more for word
- * starts and letters in a row, less for gaps; `null` when it doesn't match.
+ * starts and letters in a row, less for gaps; `null` when it doesn't match, or only by letters
+ * scattered through the text ("test" isn't "Turn advanced settings on").
  */
 export function fuzzyScore(query: string, text: string): number | null {
   const q = fold(query).replace(/\s+/g, '')
@@ -94,8 +110,11 @@ export function fuzzyScore(query: string, text: string): number | null {
     previous = at
     from = at + 1
   }
-  return score
+  return score >= MIN_SCORE_PER_LETTER * q.length ? score : null
 }
+
+/** A word start scores 10, a letter in a row 6, a stray letter 1: on average, mostly the first two. */
+const MIN_SCORE_PER_LETTER = 5
 
 /** The items matching `query`, best first, at most `max`. */
 export function filterItems(query: string, items: PaletteItem[], max = 5): PaletteItem[] {

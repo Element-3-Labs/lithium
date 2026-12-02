@@ -15,6 +15,7 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import HeroThumb, { type HeroThumbHandle } from '@/components/HeroThumb'
 import CastButton from '@/components/CastButton'
 import MediaPlayer from '@/components/MediaPlayer'
+import { rememberTitle } from '@/lib/commandPalette'
 import NotHere from '@/components/NotHere'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
@@ -162,6 +163,12 @@ export default function Page() {
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
   useArtworkTheme(item?.colors)
+  // The palette's Recent.
+  useEffect(() => {
+    if (!item || !server) return
+    const kind = item.kind.charAt(0).toUpperCase() + item.kind.slice(1)
+    rememberTitle({ ref, title: item.title, hint: [kind, item.year].filter(Boolean).join(' · '), poster: item.poster_url, server })
+  }, [item?.id, server])
 
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
   const ratable = !!item && ['movie', 'show'].includes(item.kind)

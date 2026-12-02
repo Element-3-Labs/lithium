@@ -4,7 +4,7 @@
 Getting to a title or a page takes several clicks: open Search, type, pick; or scroll the sidebar to a library or an admin page. People who use the keyboard want one box that goes anywhere, like the command palette of code editors, but plainer: no prefixes or syntax to learn. This serves the web UI goals (PRD W-x: navigation, search) on computers; TVs keep their D-pad navigation.
 
 ## What Changes
-- **Opening:** a **command palette** opens with **Cmd+P** (Mac) or **Ctrl+P** (Windows, Linux), and from a "Search or jump to…" entry at the top of the navigation. It replaces the browser's print shortcut inside Lithium.
+- **Opening:** a **command palette** opens with **Cmd+P** (Mac) or **Ctrl+P** (Windows, Linux), and from a "Jump to…" entry at the top of the navigation. It replaces the browser's print shortcut inside Lithium.
 - **Before typing,** it shows:
   - **Recent** titles (opened on this device);
   - **Go to:** Home, Search, Discover, Calendar, Requests, each library, playlists, Settings, Profiles, and for admins their servers' pages;

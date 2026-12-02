@@ -17,8 +17,11 @@ describe('fuzzy matching', () => {
     expect(fuzzyScore('xyz', 'Movies')).toBeNull()
     expect(fuzzyScore('dl set', 'Download settings')).not.toBeNull()
     expect(fuzzyScore('amelie', 'Amélie')).not.toBeNull()
-    // "Se" at word starts beats the same letters inside a word.
-    expect(fuzzyScore('se', 'Server')!).toBeGreaterThan(fuzzyScore('se', 'Base')!)
+    // Word starts and letters in a row, not letters scattered through the text.
+    expect(fuzzyScore('se', 'Settings')!).toBeGreaterThan(fuzzyScore('se', 'Search settings')! - 1)
+    expect(fuzzyScore('se', 'Base')).toBeNull()
+    expect(fuzzyScore('test', 'Turn advanced settings on')).toBeNull()
+    expect(fuzzyScore('libr', 'Libraries')).not.toBeNull()
   })
 
   it('keeps the best few matches', () => {

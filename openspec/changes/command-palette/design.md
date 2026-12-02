@@ -45,7 +45,7 @@ See proposal.md for why. What exists (`apps/web/src`):
    - A polite live region says "N results".
    - Closing gives focus back (Radix does by default).
    - The rows show: posters (`ServerImg`, 40 px), a lucide icon for places and actions, the label, and a muted hint on the right (kind and year, server name when several are signed in, or a section such as "Admin · Den").
-6. **The nav entry** (`AppNav.tsx`) is a button styled like the nav items, "Search or jump to…" with a `kbd` hint (`⌘P` on a Mac, `Ctrl P` elsewhere). It sits above Home and is hidden in TV mode.
+6. **The nav entry** (`AppNav.tsx`) is a button styled like the nav items, "Jump to…" with a `kbd` hint (`⌘P` on a Mac, `Ctrl P` elsewhere). It sits above Home and is hidden in TV mode.
 
 ## Risks / Trade-offs
 - **Taking over Cmd/Ctrl+P:** printing a Lithium page isn't useful, and the browser's menu still prints. Accepted.

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Opening the palette
-The web UI SHALL open the command palette on **Cmd+P** (macOS) or **Ctrl+P** (other systems) from any page, including while a text field has focus, instead of the browser's print dialog. The same shortcut SHALL close it, and Esc SHALL close it and give focus back to where it was. The navigation SHALL offer an entry "Search or jump to…", showing the shortcut, that opens it. The palette SHALL NOT open in TV mode or over the full-screen player.
+The web UI SHALL open the command palette on **Cmd+P** (macOS) or **Ctrl+P** (other systems) from any page, including while a text field has focus, instead of the browser's print dialog. The same shortcut SHALL close it, and Esc SHALL close it and give focus back to where it was. The navigation SHALL offer an entry "Jump to…", showing the shortcut, that opens it. The palette SHALL NOT open in TV mode or over the full-screen player.
 
 #### Scenario: From a text field
 - **WHEN** someone types in a filter field and presses Cmd+P
