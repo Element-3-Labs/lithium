@@ -4100,6 +4100,11 @@ export interface components {
             item_count: number;
             /**
              * Format: int64
+             * @description Items whose metadata is still pending (not failed): the matcher is still at work.
+             */
+            metadata_fetching: number;
+            /**
+             * Format: int64
              * @description Items whose metadata is still pending or failed.
              */
             metadata_pending: number;

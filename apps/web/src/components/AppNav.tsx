@@ -8,7 +8,7 @@ import { paletteShortcut } from '@/components/CommandPalette'
 import UserAvatar from '@/components/UserAvatar'
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
-import { libraryRef, useLibraries } from '@/lib/libraries'
+import { activity, libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
@@ -117,11 +117,10 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   {library.name}
                   {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
                 </span>
-                {/* Syncing: the library's scan runs (live, from its scan events). */}
-                {library.scanning && (
+                                {activity(library) && (
                   <>
-                    <LoaderCircle className="size-4 flex-none animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
-                    <span className="sr-only">Scanning</span>
+                    <LoaderCircle className="size-4 flex-none animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+                    <span className="sr-only">{activity(library)}</span>
                   </>
                 )}
               </Link>

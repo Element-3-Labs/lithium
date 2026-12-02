@@ -105,6 +105,8 @@ pub struct LibraryStats {
     pub total_size: i64,
     /// Items whose metadata is still pending or failed.
     pub metadata_pending: i64,
+    /// Items whose metadata is still pending (not failed): the matcher is still at work.
+    pub metadata_fetching: i64,
     /// Items still queued by a metadata refresh.
     pub metadata_refreshing: i64,
     /// Items whose artwork or NFO is still being moved after a settings change.
@@ -169,6 +171,7 @@ async fn with_folders(
             (SELECT coalesce(sum(size), 0) FROM media_files WHERE library_id = ?1) AS total_size,
             (SELECT count(*) FROM items WHERE library_id = ?1
                 AND metadata_status IN ('pending', 'failed')) AS metadata_pending,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND metadata_status = 'pending') AS metadata_fetching,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving"
     ))
