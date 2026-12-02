@@ -22,6 +22,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "hls.js": "^1.7.4",
+    "lenis": "1.3.27",
     "lucide-react": "^1.84.0",
     "radix-ui": "^1.8.1",
     "react": "^19.2.7",

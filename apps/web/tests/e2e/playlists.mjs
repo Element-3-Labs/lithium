@@ -52,7 +52,7 @@ async function run(name) {
     await page.getByRole('heading', { name: 'Tracks' }).waitFor()
   }
   await albumPage(alex)
-  await alex.getByRole('button', { name: `More for ${songs[0].title}` }).click()
+  await alex.getByRole('button', { name: new RegExp(`^(Play|Pause) ${songs[0].title}`) }).first().click({ button: 'right' })
   await alex.getByRole('menuitem', { name: 'Add to playlist…' }).click()
   await alex.getByLabel('New playlist name').fill('Road trip')
   await alex.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
@@ -94,7 +94,7 @@ async function run(name) {
   if (await page.getByRole('dialog').getByRole('button', { name: /Road trip/ }).count()) throw new Error('a music-only playlist was offered for a movie')
   await page.keyboard.press('Escape')
   await albumPage(page)
-  await page.getByRole('button', { name: `More for ${songs[1].title}` }).click()
+  await page.getByRole('button', { name: new RegExp(`^(Play|Pause) ${songs[1].title}`) }).first().click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Add to playlist…' }).click()
   await page.getByRole('dialog').getByRole('button', { name: /Road trip/ }).click()
   await page.getByRole('dialog').waitFor({ state: 'detached' })

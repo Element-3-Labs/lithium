@@ -4,7 +4,7 @@ import { plural } from '@lithium/core'
 import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
-import { ItemContextMenu, ItemMenuButton, tileMenuClass, useItemActions } from '@/components/ItemMenu'
+import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
 import { isMusic } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
@@ -101,8 +101,6 @@ export default function PosterTile({
       </div>
     </Link>
     </ItemContextMenu>
-    {/* Pointer users see it on hover; keyboards and remotes hold OK or use the menu key instead. */}
-    <ItemMenuButton actions={actions} label={`More for ${item.title}`} className={tileMenuClass} tabIndex={-1} />
     </div>
   )
 }

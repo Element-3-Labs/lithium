@@ -115,9 +115,9 @@ async function run(name) {
   const tracks = rita.getByRole('list').filter({ has: rita.locator('button[aria-pressed]') }).last()
   const play = tracks.locator('button[aria-pressed]:not([disabled])').first()
   await play.waitFor({ timeout: 30000 })
-  // The same row as a library album: one control, a length, one "⋯".
+  // The same row as a library album: one control and a length; its menu opens by right-click, no "⋯".
   const row = play.locator('xpath=ancestor::li[1]')
-  if ((await row.getByRole('button', { name: /^More for / }).count()) !== 1) throw new Error('a Discover track row should have one "⋯"')
+  if ((await row.getByRole('button', { name: /^More for / }).count()) !== 0) throw new Error('a Discover track row should have no "⋯"')
   const label = await play.getAttribute('aria-label')
   if (!/\(preview\)$/.test(label ?? '')) throw new Error(`row label: ${label}`)
   await play.click()

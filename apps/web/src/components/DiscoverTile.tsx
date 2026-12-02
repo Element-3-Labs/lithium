@@ -3,7 +3,7 @@ import { providerImage } from '@lithium/core'
 import type { Found } from '@/lib/discover/cache'
 import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react'
 import { toast } from 'sonner'
-import { ItemContextMenu, ItemMenuButton, type MenuAction, tileMenuClass } from '@/components/ItemMenu'
+import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { Link, useNav } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
@@ -68,7 +68,6 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
       </div>
     </Link>
     </ItemContextMenu>
-    <ItemMenuButton actions={actions} label={`More for ${title.title}`} className={tileMenuClass} tabIndex={-1} />
     </div>
   )
 }
