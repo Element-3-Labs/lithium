@@ -54,4 +54,42 @@ describe('focus on arrival', () => {
     await tick()
     expect(document.activeElement).toBe(document.body)
   })
+
+  it('waits for slow pages, and comes back when the page replaces its tiles', async () => {
+    const main = page('<p>Loading…</p>')
+    focusFirstMedia(main)
+    main.innerHTML = '<a href="/t/1" data-media>Cached</a>'
+    await tick()
+    expect(document.activeElement?.textContent).toBe('Cached')
+    // Fresh rows replace the cached ones: focus would fall off.
+    main.innerHTML = '<a href="/t/2" data-media>Fresh</a>'
+    await tick()
+    expect(document.activeElement?.textContent).toBe('Fresh')
+  })
+
+  it('stops once the person presses a key', async () => {
+    const main = page('<a href="/t/1" data-media>One</a>')
+    focusFirstMedia(main)
+    expect(document.activeElement?.textContent).toBe('One')
+    // isTrusted is false for synthetic events: stand in for a real key press.
+    const key = new KeyboardEvent('keydown', { key: 'ArrowRight' })
+    Object.defineProperty(key, 'isTrusted', { value: true })
+    dispatchEvent(key)
+    ;(document.activeElement as HTMLElement).blur()
+    main.innerHTML = '<a href="/t/2" data-media>Two</a>'
+    await tick()
+    expect(document.activeElement).toBe(document.body)
+  })
+
+  it('starts where the page says (the calendar: today)', () => {
+    const main = page('<section><a href="/t/1" data-media>Monday</a></section><section data-arrival><a href="/t/2" data-media>Today</a></section>')
+    focusFirstMedia(main)
+    expect(document.activeElement?.textContent).toBe('Today')
+  })
+
+  it('starts on an empty start point that takes focus itself', () => {
+    const main = page('<section><a href="/t/1" data-media>Monday</a></section><section data-arrival tabindex="0">Today, nothing</section>')
+    focusFirstMedia(main)
+    expect(document.activeElement?.textContent).toBe('Today, nothing')
+  })
 })

@@ -300,6 +300,8 @@ export default function Page() {
                 <section
                   key={day}
                   data-day={day}
+                  // A new page starts on today's first entry (see focusFirstMedia).
+                  data-arrival={day === today || undefined}
                   aria-labelledby={`day-${day}`}
                   // An empty day takes focus itself, so the arrow keys walk through the whole week.
                   tabIndex={list.length ? undefined : 0}
