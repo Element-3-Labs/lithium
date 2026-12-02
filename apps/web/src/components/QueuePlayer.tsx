@@ -11,6 +11,8 @@ import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
 import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
+import { casting, control } from '@/lib/cast'
+import { pageSpaceToggles } from '@/lib/playerKeys'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
@@ -52,8 +54,18 @@ export default function QueuePlayer() {
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
 
   useEffect(() => {
-    // Q opens the queue, unless typing.
+    // Q opens the queue, unless typing. Space never scrolls the page: it plays or pauses what
+    // plays, here or cast.
     const onKey = (event: KeyboardEvent) => {
+      if (pageSpaceToggles(event)) {
+        event.preventDefault()
+        if (event.repeat) return
+        const cast = casting.get()
+        const playing = queue.get()
+        if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => toast.error(e.message))
+        else if (playing && !playing.closed) playerToggle.current?.()
+        return
+      }
       const target = event.target as HTMLElement
       if (event.key.toLowerCase() !== 'q' || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
       if (!queue.get()) return
