@@ -353,7 +353,12 @@ async fn titles_without_a_release_are_hidden_everywhere() {
         .unwrap();
         ids.push(id);
     }
-    // The waiting film's first check hasn't run: it is shown, marked as checking.
+    // The waiting film's first check hasn't run: once matched, it is shown, marked as checking.
+    sqlx::query("UPDATE items SET metadata_status = 'matched' WHERE id = ?")
+        .bind(ids[2])
+        .execute(&state.db)
+        .await
+        .unwrap();
     sqlx::query("INSERT INTO availability (item_id, state, next_check_at) VALUES (?, 'pending', '2026-01-01T00:00:00Z')")
         .bind(ids[2])
         .execute(&state.db)
@@ -469,7 +474,8 @@ async fn titles_are_added_by_id_with_their_episodes() {
         }
     };
 
-    // A movie by its TMDB id, once; while it's checked, its page opens and it is listed.
+    // A movie by its TMDB id, once; while it's checked its page opens, and once its metadata is
+    // in, it is listed.
     let (status, movie) = add(&movies, &sam, json!({ "provider": "tmdb", "id": "603" })).await;
     assert_eq!(status, StatusCode::CREATED, "{movie}");
     let (status, again) = add(&movies, &robin, json!({ "provider": "tmdb", "id": "603" })).await;
@@ -486,6 +492,7 @@ async fn titles_are_added_by_id_with_their_episodes() {
     };
     assert_eq!(status(&sam).await, StatusCode::OK);
     assert_eq!(status(&robin).await, StatusCode::OK);
+    state.metadata.wait_idle().await;
     let listed = json(
         call(
             &app,
@@ -498,7 +505,6 @@ async fn titles_are_added_by_id_with_their_episodes() {
     )
     .await;
     assert_eq!(listed["total"], 1);
-    state.metadata.wait_idle().await;
     let read = json(call(&app, Method::GET, &uri, Some(&sam), None).await).await;
     assert_eq!(read["title"], "The Matrix");
     assert_eq!(read["metadata_status"], "matched");
@@ -653,6 +659,18 @@ async fn a_new_streaming_library_fills_from_the_provider_lists() {
     )
     .await;
     assert!(refreshed["last_scan_at"].is_string(), "{refreshed}");
+    state.metadata.wait_idle().await;
+    let refreshed = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/libraries/{}", more_movies["id"]),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
     // Titles waiting for their first check are listed (marked as checking).
     assert_eq!(refreshed["stats"]["item_count"], 2);
 

@@ -253,11 +253,12 @@ pub fn library_access(library: &str, user: &CurrentUser) -> String {
 }
 
 /// SQL condition: item alias `item` is shown, not a streaming library's title found without a
-/// playable release. A title waiting for its first check is shown (marked "Checking…").
+/// playable release. A title waiting for its first check is shown (marked "Checking…") once
+/// its metadata is in.
 pub fn shown(item: &str) -> String {
     format!(
-        "({item}.unavailable = 0 OR EXISTS (SELECT 1 FROM availability sa
-            WHERE sa.item_id = {item}.id AND sa.state = 'pending'))"
+        "({item}.unavailable = 0 OR ({item}.metadata_status = 'matched' AND EXISTS (SELECT 1
+            FROM availability sa WHERE sa.item_id = {item}.id AND sa.state = 'pending')))"
     )
 }
 
