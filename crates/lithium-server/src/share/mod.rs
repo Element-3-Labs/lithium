@@ -209,6 +209,9 @@ struct Conn {
     id: i64,
     client: tokio::sync::Mutex<SmbClient>,
     tree: Tree,
+    /// The client's connection, which pipelines requests: opens on it skip the client lock.
+    /// None on a DFS share.
+    direct: Option<smb2::client::connection::Connection>,
     readers: Arc<Semaphore>,
     used: Mutex<Instant>,
 }
@@ -442,8 +445,12 @@ impl Shares {
             self.mark(id, |h| h.failed = Some((SystemTime::now(), reason(e))));
         }
         let (client, tree) = connected?;
+        let direct = (!tree.is_dfs)
+            .then(|| client.connection_for(&tree).ok())
+            .flatten();
         let conn = Arc::new(Conn {
             id,
+            direct,
             client: tokio::sync::Mutex::new(client),
             tree,
             readers: Arc::new(Semaphore::new(READERS)),
@@ -612,11 +619,25 @@ impl Shares {
             .with(&addr, |conn| {
                 let path = addr.path.clone();
                 async move {
-                    conn.client
-                        .lock()
-                        .await
-                        .open_file_reader(&conn.tree, &path)
-                        .await
+                    // A song's open skips the client lock, so it doesn't queue behind a
+                    // library's scan; DFS shares keep the client's open, which follows links.
+                    match &conn.direct {
+                        Some(direct) => {
+                            smb2::client::stream::open_file_reader(
+                                Arc::new(conn.tree.clone()),
+                                direct.clone(),
+                                &path,
+                            )
+                            .await
+                        }
+                        None => {
+                            conn.client
+                                .lock()
+                                .await
+                                .open_file_reader(&conn.tree, &path)
+                                .await
+                        }
+                    }
                 }
             })
             .await?;
