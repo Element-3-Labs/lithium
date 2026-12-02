@@ -1516,3 +1516,100 @@ async fn a_streaming_library_searches_only_its_indexers() {
     assert_eq!(state_of(id).await.1, 1, "no indexer to search: not a miss");
     let _ = b;
 }
+
+#[tokio::test]
+async fn a_stream_with_its_own_copy_is_no_stream_to_its_viewer() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let feed = torznab(&["The.Matrix.1999.1080p.BluRay.x264-GRP"]).await;
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&owner),
+        Some(json!({ "name": "Feed", "kind": "torznab", "url": feed })),
+    )
+    .await;
+    let (_, stream) = create(&app, &owner, json!({ "name": "Stream", "kind": "movies", "source": "indexers", "catalog_lists": false, "catalog_rss": false })).await;
+    let added = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/libraries/{}/titles", stream["id"]),
+            Some(&owner),
+            Some(json!({ "provider": "tmdb", "id": "603" })),
+        )
+        .await,
+    )
+    .await;
+    state.metadata.wait_idle().await;
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+    let id = added["id"].as_i64().unwrap();
+    let stream_state = |token: String| {
+        let app = app.clone();
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::GET,
+                    &format!("/api/v1/items/{id}"),
+                    Some(&token),
+                    None,
+                )
+                .await,
+            )
+            .await["stream_state"]
+                .clone()
+        }
+    };
+    assert_eq!(stream_state(owner.clone()).await, "available");
+
+    // The owner's own copy, in a folder library: the stream isn't the only way any more.
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(folder.path().join("The Matrix (1999)")).unwrap();
+    std::fs::write(
+        folder
+            .path()
+            .join("The Matrix (1999)/The Matrix (1999).mkv"),
+        b"x",
+    )
+    .unwrap();
+    let local = common::create_library(&app, &owner, "movies", folder.path()).await;
+    let local_id = local["id"].as_i64().unwrap();
+    state.scanner.wait_idle(local_id).await;
+    sqlx::query("UPDATE items SET external_ids = '{\"tmdb\":\"603\"}' WHERE library_id = ? AND parent_id IS NULL")
+        .bind(local_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        stream_state(owner.clone()).await,
+        Value::Null,
+        "the owner has their own copy"
+    );
+
+    // Someone who can't see that library: still only the stream.
+    let (sam_id, sam) = common::create_user(&app, &owner, "sam", "user").await;
+    call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/libraries/{}/access", stream["id"]),
+        Some(&owner),
+        Some(json!({ "user_ids": [sam_id] })),
+    )
+    .await;
+    assert_eq!(stream_state(sam).await, "available");
+}

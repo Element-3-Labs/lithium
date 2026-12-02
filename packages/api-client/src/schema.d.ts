@@ -3922,7 +3922,8 @@ export interface components {
             scores: components["schemas"]["Score"][];
             /**
              * @description A streaming library's movie or show: `pending` while its first check runs, then
-             *     `available` or `unavailable`. Null for everything else.
+             *     `available` or `unavailable`. Null for everything else, and when the person has their own
+             *     copy of the title in a library they can see (the stream isn't the only way to play it).
              */
             stream_state?: string | null;
             /** @description Studios (movies) or networks (shows). */

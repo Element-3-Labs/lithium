@@ -54,8 +54,9 @@ export default function PosterTile({
   const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
   const actions = useItemActions(item, server, ref)
   const streamOnly = useStreamOnly()
-  // A streaming library's title (its seasons and episodes too): from torrents only.
-  const stream = streamState(item) ?? (streamOnly(server, item) ? 'stream' : null)
+  // A streaming library's title, unless the person has their own copy (the server says, by its
+  // stream_state); its seasons and episodes, which have no state of their own: from torrents only.
+  const stream = streamState(item) ?? (item.parent_id != null && streamOnly(server, item) ? 'stream' : null)
   // On this device, ready to play without a network.
   offlineReady.use()
   const offline = keptOffline(server, item.id)

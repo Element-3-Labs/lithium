@@ -89,7 +89,8 @@ pub struct Item {
     #[schema(value_type = Vec<crate::metadata::details::Score>)]
     pub scores: DbJson<Vec<crate::metadata::details::Score>>,
     /// A streaming library's movie or show: `pending` while its first check runs, then
-    /// `available` or `unavailable`. Null for everything else.
+    /// `available` or `unavailable`. Null for everything else, and when the person has their own
+    /// copy of the title in a library they can see (the stream isn't the only way to play it).
     #[sqlx(default)]
     pub stream_state: Option<String>,
 }
@@ -395,13 +396,25 @@ const CAN_DOWNLOAD: &str =
           OR EXISTS (SELECT 1 FROM items c JOIN items g ON g.parent_id = c.id JOIN media_files f ON f.item_id = g.id
                      WHERE c.parent_id = i.id)))";
 
+/// Whether the user bound as `?1` has their own copy of top-level item `i` (a stream's title): the
+/// same kind with a shared provider id, in a folder library they can see. A stream is then not the
+/// only way to play it.
+const OWN_COPY: &str = "EXISTS (SELECT 1 FROM items o JOIN libraries ol ON ol.id = o.library_id
+     WHERE ol.source = 'folders' AND o.parent_id IS NULL AND o.kind = i.kind
+       AND (json_extract(o.external_ids, '$.tmdb') = json_extract(i.external_ids, '$.tmdb')
+         OR json_extract(o.external_ids, '$.imdb') = json_extract(i.external_ids, '$.imdb')
+         OR json_extract(o.external_ids, '$.thetvdb') = json_extract(i.external_ids, '$.thetvdb')
+         OR json_extract(o.external_ids, '$.tvmaze') = json_extract(i.external_ids, '$.tvmaze'))
+       AND (EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND u.role IN ('owner', 'admin'))
+         OR EXISTS (SELECT 1 FROM library_access la WHERE la.library_id = o.library_id AND la.user_id = ?1)))";
+
 fn item_columns() -> String {
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
-    (SELECT a.state FROM availability a WHERE a.item_id = i.id) AS stream_state,
+    (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
