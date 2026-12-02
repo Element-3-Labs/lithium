@@ -476,3 +476,46 @@ async fn a_progressive_session_streams_one_mpeg_ts_while_it_is_read() {
         "from 2 s of {whole}: {duration}"
     );
 }
+
+#[tokio::test]
+async fn an_older_request_finishing_late_never_stops_the_newer_session() {
+    use lithium_server::playback::decide::{Decision, Method};
+    use std::time::Instant;
+
+    let (state, _dir) = common::state().await;
+    let direct = Decision {
+        method: Method::Direct,
+        video: None,
+        audio: None,
+        burn_subtitle: None,
+        burn_text: None,
+        progressive: false,
+        reasons: vec![],
+    };
+    let file = Path::new("/m/movie.mkv");
+    let start = |requested: Instant| {
+        let (transcoder, direct) = (state.transcoder.clone(), direct.clone());
+        async move {
+            transcoder
+                .start(1, 7, file, "/m/movie.mkv", &direct, 0.0, requested)
+                .await
+                .unwrap()
+                .id
+                .clone()
+        }
+    };
+    // Two quick requests: the second (newer) finishes first, then the first.
+    let older = Instant::now();
+    let newer = older + Duration::from_millis(50);
+    let kept = start(newer).await;
+    let late = start(older).await;
+    assert!(
+        state.transcoder.get(&kept).is_some(),
+        "the late, older request stopped the player's session"
+    );
+    assert!(state.transcoder.get(&late).is_some());
+    // A later request replaces both.
+    let next = start(newer + Duration::from_millis(50)).await;
+    assert!(state.transcoder.get(&kept).is_none() && state.transcoder.get(&late).is_none());
+    assert!(state.transcoder.get(&next).is_some());
+}

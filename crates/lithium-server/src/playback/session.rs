@@ -24,6 +24,8 @@ pub struct Session {
     pub file_id: i64,
     /// Position in the file where this session's timeline starts (seconds).
     pub start: f64,
+    /// When the client asked for it (see `Transcoder::start`).
+    requested: Instant,
     pub method: Method,
     /// The source file.
     pub input: PathBuf,
@@ -194,7 +196,11 @@ impl Transcoder {
             .await
     }
 
-    /// Starts a session, replacing this user's previous session on the same file.
+    /// Starts a session, replacing this user's sessions on the same file that were asked for
+    /// before it (`requested`: when the client's request arrived). Two quick requests can finish
+    /// out of order (reading a file's information takes a varying time): the older one must not
+    /// stop the newer one, which the player is using.
+    #[allow(clippy::too_many_arguments)]
     pub async fn start(
         &self,
         user_id: i64,
@@ -204,12 +210,13 @@ impl Transcoder {
         tool_input: &str,
         decision: &Decision,
         start: f64,
+        requested: Instant,
     ) -> Result<Arc<Session>, StartError> {
         let previous: Vec<Arc<Session>> = {
             let mut sessions = self.sessions.lock().expect("sessions lock");
             let ids: Vec<String> = sessions
                 .values()
-                .filter(|s| s.user_id == user_id && s.file_id == file_id)
+                .filter(|s| s.user_id == user_id && s.file_id == file_id && s.requested < requested)
                 .map(|s| s.id.clone())
                 .collect();
             ids.iter().filter_map(|id| sessions.remove(id)).collect()
@@ -222,6 +229,7 @@ impl Transcoder {
             user_id,
             file_id,
             start,
+            requested,
             method: decision.method,
             input: input.to_path_buf(),
             dir: None,

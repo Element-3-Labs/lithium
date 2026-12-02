@@ -375,6 +375,7 @@ pub async fn play(
     ApiPath(id): ApiPath<i64>,
     ApiJson(body): ApiJson<DownloadPlayback>,
 ) -> Result<Json<crate::api::stream::PlaybackSession>, ApiError> {
+    let requested = std::time::Instant::now();
     current.require_admin()?;
     let (url, file) = state
         .torrents
@@ -416,6 +417,7 @@ pub async fn play(
             &input.to_string_lossy(),
             &decision,
             start,
+            requested,
         )
         .await
         .map_err(crate::api::stream::starting)?;
