@@ -9,7 +9,7 @@
   Then `pnpm generate:api`.
 
 ## 2. Palette core
-- [ ] 2.1 `lib/commandPalette.ts`: `run` and `shortcut` on items, the `paletteCommands` store and `usePaletteCommands`, `parseVerb`, `libraryViews`, and switch-server items. In `ItemMenu`, split `itemActions` from `useItemActions` and add Download. Verify with unit tests for `parseVerb`, `libraryViews`, registration and removal.
+- [x] 2.1 `lib/commandPalette.ts`: `run` and `shortcut` on items, the `paletteCommands` store and `usePaletteCommands`, `parseVerb`, `libraryViews`, and switch-server items. In `ItemMenu`, split `itemActions` from `useItemActions` and add Download. Verify with unit tests for `parseVerb`, `libraryViews`, registration and removal.
 - [ ] 2.2 `CommandPalette`: registered groups first; the deeper result groups (from `/search/everything`); actions on a result (→, Tab, ←, Esc); verb rows; request rows with `RequestDialog`; switch profile; `kbd` hints; opening over the player. Verify with `pnpm typecheck` and the e2e in 4.1.
 
 ## 3. Commands where they live
