@@ -3678,6 +3678,11 @@ export interface components {
             sample_rate?: number | null;
             /** @description Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic). */
             scores: components["schemas"]["Score"][];
+            /**
+             * @description A streaming library's movie or show: `pending` while its first check runs, then
+             *     `available` or `unavailable`. Null for everything else.
+             */
+            stream_state?: string | null;
             /** @description Studios (movies) or networks (shows). */
             studios: string[];
             tagline?: string | null;

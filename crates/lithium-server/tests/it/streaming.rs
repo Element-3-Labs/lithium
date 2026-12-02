@@ -395,6 +395,7 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     assert_eq!(index.as_array().unwrap().len(), 2, "{index}");
     let found = json(get("/api/v1/search?q=film".into(), user.clone()).await).await;
     assert_eq!(titles(&found, None), ["Found Film", "Waiting Film"]);
+    assert_eq!(found[1]["stream_state"], "pending");
     let card = json(get(format!("/api/v1/libraries/{library_id}"), user.clone()).await).await;
     assert_eq!(card["stats"]["item_count"], 2, "{card}");
     let lookup = json(get("/api/v1/items/lookup?tmdb=2".into(), user.clone()).await).await;

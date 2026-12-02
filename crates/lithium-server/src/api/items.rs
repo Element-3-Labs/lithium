@@ -88,6 +88,10 @@ pub struct Item {
     /// Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic).
     #[schema(value_type = Vec<crate::metadata::details::Score>)]
     pub scores: DbJson<Vec<crate::metadata::details::Score>>,
+    /// A streaming library's movie or show: `pending` while its first check runs, then
+    /// `available` or `unavailable`. Null for everything else.
+    #[sqlx(default)]
+    pub stream_state: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -391,6 +395,7 @@ fn item_columns() -> String {
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
     i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
+    (SELECT a.state FROM availability a WHERE a.item_id = i.id) AS stream_state,
     {} AS poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
