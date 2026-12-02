@@ -5,6 +5,8 @@
  * (`html[data-keys]`, set by spatialNav). Engines disagree on whether focus moved by a script
  * (arrow navigation) is "visible"; this makes every focus style show the same everywhere.
  */
+/* The Mac desktop app, whose window buttons sit over the top-left corner (main.tsx). */
+@custom-variant mac-app (:root.mac-app &);
 @custom-variant focus-visible (&:focus-visible, :root[data-keys] &:focus);
 
 /*

@@ -32,10 +32,12 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
       <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] lg:block">
+        {/* Mac app: room for the window buttons, and a handle to move the window by. */}
+        <div data-tauri-drag-region className="hidden h-10 mac-app:block" />
         <AppNav />
       </aside>
 
-      <header className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
+      <header data-tauri-drag-region className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 lg:hidden">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open menu">
@@ -53,6 +55,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         </Link>
       </header>
 
+      {/* Mac app: the strip above the page moves the window, like a title bar. */}
+      <div data-tauri-drag-region className="fixed top-0 right-0 left-[14.5rem] z-30 hidden h-8 lg:mac-app:block" />
       <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32')}>
         <BackButton />
         {children}
