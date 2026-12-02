@@ -125,7 +125,6 @@ pub(crate) async fn start_file(
     id: i64,
     mut request: PlaybackRequest,
 ) -> Result<PlaybackSession, ApiError> {
-    let requested = std::time::Instant::now();
     request.preferred_audio_language = current.user.audio_language.clone();
     let file = visible_file(state, current, id).await?;
     let path = file.path.to_string_lossy().into_owned();
@@ -149,7 +148,6 @@ pub(crate) async fn start_file(
             &state.shares.input(&path),
             &decision,
             start,
-            requested,
         )
         .await
         .map_err(starting)?;

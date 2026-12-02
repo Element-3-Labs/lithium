@@ -478,9 +478,8 @@ async fn a_progressive_session_streams_one_mpeg_ts_while_it_is_read() {
 }
 
 #[tokio::test]
-async fn an_older_request_finishing_late_never_stops_the_newer_session() {
+async fn starting_a_session_never_stops_another() {
     use lithium_server::playback::decide::{Decision, Method};
-    use std::time::Instant;
 
     let (state, _dir) = common::state().await;
     let direct = Decision {
@@ -493,29 +492,21 @@ async fn an_older_request_finishing_late_never_stops_the_newer_session() {
         reasons: vec![],
     };
     let file = Path::new("/m/movie.mkv");
-    let start = |requested: Instant| {
-        let (transcoder, direct) = (state.transcoder.clone(), direct.clone());
-        async move {
-            transcoder
-                .start(1, 7, file, "/m/movie.mkv", &direct, 0.0, requested)
-                .await
-                .unwrap()
-                .id
-                .clone()
-        }
-    };
-    // Two quick requests: the second (newer) finishes first, then the first.
-    let older = Instant::now();
-    let newer = older + Duration::from_millis(50);
-    let kept = start(newer).await;
-    let late = start(older).await;
+    // Two quick starts of one file finish in any order; only the player knows which it keeps.
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let session = state
+            .transcoder
+            .start(1, 7, file, "/m/movie.mkv", &direct, 0.0)
+            .await
+            .unwrap();
+        ids.push(session.id.clone());
+    }
     assert!(
-        state.transcoder.get(&kept).is_some(),
-        "the late, older request stopped the player's session"
+        ids.iter().all(|id| state.transcoder.get(id).is_some()),
+        "a start stopped a session the player may use"
     );
-    assert!(state.transcoder.get(&late).is_some());
-    // A later request replaces both.
-    let next = start(newer + Duration::from_millis(50)).await;
-    assert!(state.transcoder.get(&kept).is_none() && state.transcoder.get(&late).is_none());
-    assert!(state.transcoder.get(&next).is_some());
+    // The player closes the one it doesn't keep.
+    assert!(state.transcoder.stop(&ids[0]));
+    assert!(state.transcoder.get(&ids[1]).is_some());
 }
