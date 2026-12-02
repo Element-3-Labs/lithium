@@ -10,8 +10,8 @@
 - [x] 2.2 POST /items/presence (here, stream, checking, none) next to present, with a test; API client regenerated
 
 ## 3. Web: flags and local first
-- [ ] 3.1 StreamFlag component; PosterTile shows it for streaming items
-- [ ] 3.2 hereOn/useTileStatus return stream; DiscoverTile and CalendarEntry show the flag
+- [x] 3.1 StreamFlag component; PosterTile shows it for streaming items
+- [x] 3.2 hereOn/useTileStatus return stream; DiscoverTile and CalendarEntry show the flag
 - [ ] 3.3 Play prefers folder copies; SourcePicker lists them first and describes streams
 - [ ] 3.4 NotHere: Stream now
 

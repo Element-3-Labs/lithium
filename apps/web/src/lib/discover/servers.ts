@@ -12,26 +12,44 @@ type Item = Schemas['Item']
 /** Titles `POST /items/present` checks at once. */
 const PRESENT_BATCH = 1000
 
-/** The references of the titles some server has, one batch check per server. */
-export async function hereOn(servers: string[], titles: Found[]): Promise<Set<string>> {
+/** How a title is on the person's servers: their own copy wins over a stream, a stream over one being checked. */
+export type Presence = 'here' | 'stream' | 'checking'
+const RANK: Record<Presence, number> = { checking: 1, stream: 2, here: 3 }
+
+/** What a title is across servers, given what one more server says. */
+export function betterPresence(was: Presence | undefined, answer: Presence | 'none'): Presence | undefined {
+  return answer !== 'none' && (!was || RANK[answer] > RANK[was]) ? answer : was
+}
+
+/** How the person has each title on their servers (by reference; absent: on none), one batch check per server. */
+export async function presenceOn(servers: string[], titles: Found[]): Promise<Map<string, Presence>> {
   const asked = [...new Map(titles.map((t) => [t.ref, t])).values()].flatMap((t) => {
     const ref = parseRef(t.ref)
     return ref?.by === 'provider' ? [{ ref: t.ref, query: { kind: t.kind, ...t.ids, [ref.provider]: ref.id } }] : []
   })
-  const here = new Set<string>()
+  const found = new Map<string, Presence>()
+  const old = (e: unknown) => e instanceof ApiError && (e.status === 404 || e.status === 405)
   await Promise.all(
     servers.map(async (server) => {
       for (let at = 0; at < asked.length; at += PRESENT_BATCH) {
         const batch = asked.slice(at, at + PRESENT_BATCH)
-        const found = await unwrap(api(server).POST('/api/v1/items/present', { body: { titles: batch.map((b) => b.query) } })).catch((e: unknown) =>
-          // A server from before the batch check: one lookup per title. Any other failure counts as not having them.
-          e instanceof ApiError && (e.status === 404 || e.status === 405) ? lookUpEach(server, batch.map((b) => b.query)) : [],
-        )
-        found.forEach((yes, i) => yes && here.add(batch[i]!.ref))
+        const body = { titles: batch.map((b) => b.query) }
+        const answers: (Presence | 'none')[] = await unwrap(api(server).POST('/api/v1/items/presence', { body })).catch((e: unknown) => {
+          if (!old(e)) return []
+          // Older servers say yes or no (by batch, or one lookup per title before that). Any other failure counts as not having them.
+          return unwrap(api(server).POST('/api/v1/items/present', { body }))
+            .catch((e2: unknown) => (old(e2) ? lookUpEach(server, body.titles) : []))
+            .then((yes) => yes.map((y): Presence | 'none' => (y ? 'here' : 'none')))
+        })
+        answers.forEach((answer, i) => {
+          const ref = batch[i]!.ref
+          const best = betterPresence(found.get(ref), answer)
+          if (best) found.set(ref, best)
+        })
       }
     }),
   )
-  return here
+  return found
 }
 
 /** Whether `server` has each title, by `GET /items/lookup`, 6 at a time: for servers without `POST /items/present`. */
@@ -116,7 +134,7 @@ export async function seedsFrom(servers: string[]): Promise<Seeds> {
  */
 export function useTileStatus(titles: Found[]) {
   const servers = useServers()
-  const [here, setHere] = useState<Set<string>>(new Set())
+  const [presence, setPresence] = useState<Map<string, Presence>>(new Map())
   const [requests, setRequests] = useState<Map<string, Schemas['TitleRequest']>>(new Map())
   // The titles `here` was checked for: the others may be here or not yet.
   const [known, setKnown] = useState<Set<string>>(new Set())
@@ -126,9 +144,9 @@ export function useTileStatus(titles: Found[]) {
   useEffect(() => {
     let live = true
     const split = (list: string) => list.split(' ').filter(Boolean)
-    void Promise.all([hereOn(split(keys), titles), Promise.all(split(askable).map(requestsOn))]).then(([inLibraries, asked]) => {
+    void Promise.all([presenceOn(split(keys), titles), Promise.all(split(askable).map(requestsOn))]).then(([found, asked]) => {
       if (!live) return
-      setHere(inLibraries)
+      setPresence(found)
       setKnown(new Set(titles.map((t) => t.ref)))
       setRequests(new Map(asked.flatMap((m) => [...m])))
     })
@@ -138,9 +156,11 @@ export function useTileStatus(titles: Found[]) {
   }, [keys, askable, refs])
   const status = (t: Found) => {
     const key = requestKey(t)
-    return { here: here.has(t.ref), request: key ? requests.get(key)?.state : undefined }
+    const has = presence.get(t.ref)
+    // `here`: the person's own copy; a streaming copy is `stream` (streams or is being checked).
+    return { here: has === 'here', request: key ? requests.get(key)?.state : undefined, stream: has === 'stream' || has === 'checking' ? has : undefined }
   }
-  /** Titles known not to be on any server: what "For you" may show. */
-  const missing = (t: Found) => known.has(t.ref) && !here.has(t.ref)
+  /** Titles known to have no copy of the person's own: what "For you" may show (streamable ones flagged). */
+  const missing = (t: Found) => known.has(t.ref) && presence.get(t.ref) !== 'here'
   return { status, missing, checked: titles.every((t) => known.has(t.ref)) }
 }
