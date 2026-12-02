@@ -123,6 +123,8 @@ pub struct UpdateDownloadSettings {
     pub movie_template: Option<String>,
     /// An empty string goes back to the default.
     pub episode_template: Option<String>,
+    /// Where imported album tracks go; empty: the default.
+    pub track_template: Option<String>,
     /// Days, 1 to 365.
     pub stream_cache_days: Option<i64>,
     /// GB, 1 to 100000.
@@ -512,13 +514,14 @@ pub async fn update_settings(
 ) -> Result<Json<DownloadSettings>, ApiError> {
     current.require_admin()?;
     // Everything is checked first: a rejected request changes nothing.
-    for template in [&body.movie_template, &body.episode_template]
-        .into_iter()
-        .flatten()
-        .map(|t| t.trim())
-        .filter(|t| !t.is_empty())
-    {
-        naming::check_template(template).map_err(ApiError::BadRequest)?;
+    for (template, kind) in [
+        (&body.movie_template, "movie"),
+        (&body.episode_template, "show"),
+        (&body.track_template, "album"),
+    ] {
+        if let Some(template) = template.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            naming::check_template(template, kind).map_err(ApiError::BadRequest)?;
+        }
     }
     let folder = body
         .folder
@@ -565,6 +568,7 @@ pub async fn update_settings(
     for (key, template) in [
         (torrents::SETTING_MOVIE_TEMPLATE, &body.movie_template),
         (torrents::SETTING_EPISODE_TEMPLATE, &body.episode_template),
+        (torrents::SETTING_TRACK_TEMPLATE, &body.track_template),
     ] {
         if let Some(template) = template {
             let template = template.trim();
@@ -633,6 +637,7 @@ pub async fn update_settings(
 pub struct TemplatePreviewInput {
     pub movie_template: Option<String>,
     pub episode_template: Option<String>,
+    pub track_template: Option<String>,
 }
 
 /// Paths the templates give for a sample movie and episode (inside the library).
@@ -644,13 +649,34 @@ pub struct TemplatePreview {
     pub movie_recognized: Option<bool>,
     /// False when Lithium wouldn't recognize the episode at that path.
     pub episode_recognized: Option<bool>,
+    /// The path for a sample album track (`.flac`).
+    pub track: Option<String>,
 }
 
 fn preview_path(template: &str, naming: &Naming, kind: &str) -> Result<(String, bool), ApiError> {
-    naming::check_template(template).map_err(ApiError::BadRequest)?;
+    naming::check_template(template, kind).map_err(ApiError::BadRequest)?;
     let path = naming::library_path(template, naming, kind);
     let recognized = naming::recognized(&path, naming, kind);
     Ok((path, recognized))
+}
+
+/// A sample album track for previews.
+pub fn sample_track() -> Naming {
+    Naming {
+        title: "Origin of Symmetry".into(),
+        year: Some(2001),
+        artist: Some("Muse".into()),
+        disc: Some(1),
+        track: Some(1),
+        track_title: Some("New Born".into()),
+        ids: [(
+            "musicbrainz".into(),
+            "a5efd1b3-1a11-3a3f-9ae5-2e8fb0ad9a3b".into(),
+        )]
+        .into(),
+        ..Naming::default()
+    }
+    .with_release("Muse - Origin of Symmetry (2001) [FLAC]")
 }
 
 /// Sample titles for previews.
@@ -707,7 +733,17 @@ pub async fn preview_templates(
     let episode = pick(&body.episode_template)
         .map(|t| preview_path(&t, &sample_episode(), "show"))
         .transpose()?;
+    let track = pick(&body.track_template)
+        .map(|t| {
+            naming::check_template(&t, "album").map_err(ApiError::BadRequest)?;
+            Ok::<_, ApiError>(format!(
+                "{}.flac",
+                naming::library_parts(&t, &sample_track(), "album").join("/")
+            ))
+        })
+        .transpose()?;
     Ok(Json(TemplatePreview {
+        track,
         movie_recognized: movie.as_ref().map(|m| m.1),
         episode_recognized: episode.as_ref().map(|e| e.1),
         movie: movie.map(|m| m.0),

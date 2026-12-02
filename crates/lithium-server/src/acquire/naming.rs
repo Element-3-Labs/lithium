@@ -1,11 +1,13 @@
 //! Naming templates: how imported (and organized) files are named and laid out in a library.
 //!
 //! A template is a path: `/` separates folders, the last part is the file name (no extension).
-//! - `{token}` is a value: title, show, year, season, episode, episodes, episode_title, quality,
-//!   resolution, source, edition, tmdb, imdb, tvdb, tvmaze.
-//! - `{season:1}` sets the digits of a number (season, episode, episodes; two by default).
-//! - `[ … ]` is kept only when every token inside it has a value: `{title}[ ({year})]`.
-//! - `{{`, `}}`, `[[` and `]]` are literal braces and brackets: `{{tmdb-{tmdb}}}`.
+//! - `{owner.value}` is a value, named by whose it is (see [`TOKENS`]): `{movie.title}`,
+//!   `{show.title}`, `{episode.number}`, `{track.title}`, `{release.quality}`, `{ids.tmdb}`…
+//!   Each kind of template takes its own (movie, show or album) plus `release.*` and `ids.*`.
+//!   The older names (`{title}`, `{season}`, `{quality}`…) still read, as their new ones.
+//! - `{season.number:1}` sets the digits of a number (two by default; one for a disc).
+//! - `[ … ]` is kept only when every token inside it has a value: `{movie.title}[ ({movie.year})]`.
+//! - `{{`, `}}`, `[[` and `]]` are literal braces and brackets: `{{tmdb-{ids.tmdb}}}`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -16,30 +18,87 @@ use crate::library::parse;
 /// File names are kept well under the usual 255-byte limit.
 pub const MAX_NAME_BYTES: usize = 180;
 
-const TOKENS: &[&str] = &[
-    "title",
-    "show",
-    "year",
-    "season",
-    "episode",
-    "episodes",
-    "episode_title",
-    "quality",
-    "resolution",
-    "source",
-    "edition",
-    "tmdb",
-    "imdb",
-    "tvdb",
-    "tvmaze",
+/// Every token, and the kinds of template it belongs to (`*`: every kind).
+pub const TOKENS: &[(&str, &str)] = &[
+    ("movie.title", "movie"),
+    ("movie.year", "movie"),
+    ("show.title", "show"),
+    ("show.year", "show"),
+    ("season.number", "show"),
+    ("episode.number", "show"),
+    ("episode.range", "show"),
+    ("episode.title", "show"),
+    ("artist.name", "album"),
+    ("album.title", "album"),
+    ("album.year", "album"),
+    ("disc.number", "album"),
+    ("track.number", "album"),
+    ("track.title", "album"),
+    ("release.quality", "*"),
+    ("release.resolution", "*"),
+    ("release.source", "*"),
+    ("release.edition", "*"),
+    ("ids.tmdb", "*"),
+    ("ids.imdb", "*"),
+    ("ids.tvdb", "*"),
+    ("ids.tvmaze", "*"),
+    ("ids.musicbrainz", "*"),
 ];
-const NUMBERS: &[&str] = &["season", "episode", "episodes"];
+/// The tokens that are numbers: their digits can be set.
+const NUMBERS: &[&str] = &[
+    "season.number",
+    "episode.number",
+    "episode.range",
+    "disc.number",
+    "track.number",
+];
+
+/// The older names, as their new ones (a movie's `{title}` is `{movie.title}`, a show's `{show.title}`).
+fn alias(name: &str, kind: Option<&str>) -> Option<&'static str> {
+    let show = kind == Some("show");
+    Some(match name {
+        "title" if show => "show.title",
+        "year" if show => "show.year",
+        "title" => "movie.title",
+        "year" => "movie.year",
+        "show" => "show.title",
+        "season" => "season.number",
+        "episode" => "episode.number",
+        "episodes" => "episode.range",
+        "episode_title" => "episode.title",
+        "quality" => "release.quality",
+        "resolution" => "release.resolution",
+        "source" => "release.source",
+        "edition" => "release.edition",
+        "tmdb" => "ids.tmdb",
+        "imdb" => "ids.imdb",
+        "tvdb" => "ids.tvdb",
+        "tvmaze" => "ids.tvmaze",
+        _ => return None,
+    })
+}
+
+/// What a kind of template is called, in errors.
+fn kind_label(kind: &str) -> &'static str {
+    match kind {
+        "movie" => "movies",
+        "show" => "episodes",
+        _ => "tracks",
+    }
+}
 
 /// What a template's tokens are filled with.
 #[derive(Debug, Clone, Default)]
 pub struct Naming {
+    /// The movie's, the show's or the album's title.
     pub title: String,
+    /// The movie's, the show's or the album's year.
     pub year: Option<i64>,
+    /// Albums: the artist, and the track (disc, number, title).
+    pub artist: Option<String>,
+    pub disc: Option<i64>,
+    pub track: Option<i64>,
+    pub track_title: Option<String>,
     pub season: Option<i64>,
     /// Every episode in the file; the first is `{episode}`.
     pub episodes: Vec<i64>,
@@ -77,28 +136,41 @@ impl Naming {
     fn value(&self, token: &str, width: Option<usize>) -> String {
         let number = |n: i64| format!("{n:0width$}", width = width.unwrap_or(2));
         match token {
-            "title" | "show" => self.title.clone(),
-            "year" => self.year.map(|y| y.to_string()).unwrap_or_default(),
-            "season" => self.season.map(number).unwrap_or_default(),
-            "episode" => self
+            "movie.title" | "show.title" | "album.title" => self.title.clone(),
+            "movie.year" | "show.year" | "album.year" => {
+                self.year.map(|y| y.to_string()).unwrap_or_default()
+            }
+            "artist.name" => self.artist.clone().unwrap_or_default(),
+            "disc.number" => self
+                .disc
+                .map(|d| format!("{d:0width$}", width = width.unwrap_or(1)))
+                .unwrap_or_default(),
+            "track.number" => self.track.map(number).unwrap_or_default(),
+            "track.title" => self.track_title.clone().unwrap_or_default(),
+            "season.number" => self.season.map(number).unwrap_or_default(),
+            "episode.number" => self
                 .episodes
                 .first()
                 .copied()
                 .map(number)
                 .unwrap_or_default(),
-            "episodes" => match (self.episodes.first(), self.episodes.last()) {
+            "episode.range" => match (self.episodes.first(), self.episodes.last()) {
                 (Some(&first), Some(&last)) if last != first => {
                     format!("{}-{}", number(first), number(last))
                 }
                 (Some(&first), _) => number(first),
                 _ => String::new(),
             },
-            "episode_title" => self.episode_title.clone().unwrap_or_default(),
-            "quality" => self.quality.clone(),
-            "resolution" => self.resolution.clone(),
-            "source" => self.source.clone(),
-            "edition" => self.edition.clone(),
-            id => self.ids.get(id).cloned().unwrap_or_default(),
+            "episode.title" => self.episode_title.clone().unwrap_or_default(),
+            "release.quality" => self.quality.clone(),
+            "release.resolution" => self.resolution.clone(),
+            "release.source" => self.source.clone(),
+            "release.edition" => self.edition.clone(),
+            id => id
+                .strip_prefix("ids.")
+                .and_then(|id| self.ids.get(id))
+                .cloned()
+                .unwrap_or_default(),
         }
     }
 }
@@ -127,8 +199,8 @@ enum Piece {
     Optional(Vec<Piece>),
 }
 
-/// Reads one path part of a template.
-fn pieces(part: &str) -> Result<Vec<Piece>, String> {
+/// Reads one path part of a template. With a `kind`, a token of another kind is refused.
+fn pieces(part: &str, kind: Option<&str>) -> Result<Vec<Piece>, String> {
     let chars: Vec<char> = part.chars().collect();
     let mut stack: Vec<Vec<Piece>> = vec![Vec::new()];
     let mut text = String::new();
@@ -160,8 +232,20 @@ fn pieces(part: &str) -> Result<Vec<Piece>, String> {
                     Some((name, width)) => (name.trim(), Some(width.trim())),
                     None => (inner.trim(), None),
                 };
-                if !TOKENS.contains(&name) {
-                    return Err(format!("unknown {{{name}}}"));
+                let name = match TOKENS.iter().find(|(t, _)| *t == name) {
+                    Some((t, _)) => *t,
+                    None => alias(name, kind).ok_or_else(|| format!("unknown {{{name}}}"))?,
+                };
+                if let Some(kind) = kind
+                    && let Some((_, owner)) = TOKENS.iter().find(|(t, _)| *t == name)
+                    && *owner != "*"
+                    && *owner != kind
+                {
+                    return Err(format!(
+                        "{{{name}}} is for {}, not {}",
+                        kind_label(owner),
+                        kind_label(kind)
+                    ));
                 }
                 let width = match width {
                     None => None,
@@ -240,8 +324,8 @@ fn tidy(filled: &str) -> String {
 }
 
 /// Checks a template before it's saved: a relative path of at most 5 parts, without `\`, `.` or
-/// `..` parts, and with known tokens.
-pub fn check_template(template: &str) -> Result<(), String> {
+/// `..` parts, and with known tokens of its `kind` (`movie`, `show` or `album`).
+pub fn check_template(template: &str, kind: &str) -> Result<(), String> {
     if template.len() > 200 {
         return Err("a template is at most 200 characters".into());
     }
@@ -259,7 +343,7 @@ pub fn check_template(template: &str) -> Result<(), String> {
         return Err("every folder in a template needs a name (no empty, . or .. parts)".into());
     }
     for part in parts {
-        pieces(part)?;
+        pieces(part, Some(kind))?;
     }
     Ok(())
 }
@@ -274,7 +358,7 @@ pub fn render(template: &str, naming: &Naming) -> Vec<String> {
         .iter()
         .enumerate()
         .filter_map(|(i, part)| {
-            let filled = match pieces(part) {
+            let filled = match pieces(part, None) {
                 Ok(pieces) => fill(&pieces, naming, false).unwrap_or_default(),
                 Err(_) => (*part).to_owned(),
             };
@@ -309,6 +393,19 @@ pub fn library_parts(template: &str, naming: &Naming, kind: &str) -> Vec<String>
     let mut parts = render(template, naming);
     if template.contains('/') {
         return parts;
+    }
+    if kind == "album" {
+        // Artist/Album (Year), like a download without a template.
+        let album = match naming.year {
+            Some(year) => format!("{} ({year})", naming.title),
+            None => naming.title.clone(),
+        };
+        let mut folders = vec![
+            sanitize(naming.artist.as_deref().unwrap_or("Unknown Artist")),
+            sanitize(&album),
+        ];
+        folders.append(&mut parts);
+        return folders;
     }
     let mut folders = vec![sanitize(&match (kind, naming.year) {
         ("movie", Some(year)) => format!("{} ({year})", naming.title),
@@ -451,7 +548,7 @@ mod tests {
             "a/b/c/d/e",
             "{title}[ ({year})] {{tmdb-{tmdb}}}",
         ] {
-            assert_eq!(check_template(ok), Ok(()), "{ok}");
+            assert_eq!(check_template(ok, "show"), Ok(()), "{ok}");
         }
         for bad in [
             "/{title}",
@@ -470,7 +567,7 @@ mod tests {
             "[{year}",
             "{year}]",
         ] {
-            assert!(check_template(bad).is_err(), "{bad}");
+            assert!(check_template(bad, "show").is_err(), "{bad}");
         }
     }
 
@@ -506,5 +603,74 @@ mod tests {
             &m,
             "movie"
         ));
+    }
+
+    #[test]
+    fn dotted_tokens_kinds_and_aliases() {
+        // The new names, and the old ones reading as them.
+        assert_eq!(
+            render(
+                "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}",
+                &movie()
+            ),
+            render("{title} ({year})/{title} ({year}) - {quality}", &movie())
+        );
+        assert_eq!(
+            render(
+                "{show.title}/{season.number}/E{episode.number} {episode.title}",
+                &episode()
+            ),
+            render("{show}/{season}/E{episode} {episode_title}", &episode())
+        );
+        // Each kind its own tokens, release and ids for all.
+        assert!(check_template("{movie.title} {ids.tmdb} {release.quality}", "movie").is_ok());
+        assert!(
+            check_template("{album.title}", "movie")
+                .unwrap_err()
+                .contains("is for tracks")
+        );
+        assert!(
+            check_template("{episode.title}", "album")
+                .unwrap_err()
+                .contains("is for episodes")
+        );
+        assert!(
+            check_template("{title} {year}", "show").is_ok(),
+            "aliases read as the show's"
+        );
+        assert!(
+            check_template("{movie.name}", "movie")
+                .unwrap_err()
+                .contains("unknown")
+        );
+        // Tracks: numbers with digits, an optional disc.
+        let track = Naming {
+            title: "Origin of Symmetry".into(),
+            year: Some(2001),
+            artist: Some("Muse".into()),
+            track: Some(1),
+            track_title: Some("New Born".into()),
+            ..Naming::default()
+        };
+        assert_eq!(
+            render(
+                "{artist.name}/{album.title} ({album.year})/[{disc.number}-]{track.number:3} {track.title}",
+                &track
+            ),
+            ["Muse", "Origin of Symmetry (2001)", "001 New Born"]
+        );
+        let second_disc = Naming {
+            disc: Some(2),
+            ..track.clone()
+        };
+        assert_eq!(
+            render("[{disc.number}-]{track.number} {track.title}", &second_disc),
+            ["2-01 New Born"]
+        );
+        // No folders in the template: Artist/Album (Year).
+        assert_eq!(
+            library_parts("{track.number} {track.title}", &track, "album"),
+            ["Muse", "Origin of Symmetry (2001)", "01 New Born"]
+        );
     }
 }

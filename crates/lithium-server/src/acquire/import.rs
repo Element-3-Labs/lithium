@@ -177,10 +177,11 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     .collect();
 
     let mut imported_videos = Vec::new();
-    for planned in &plan {
-        // shortcut: albums keep their file names; an album naming template would rename tracks.
-        let (dir, stem) = if library.rename_imports && wanted.kind != "album" {
-            let template = if wanted.kind == "movie" {
+    for (position, planned) in plan.iter().enumerate() {
+        let (dir, stem) = if library.rename_imports {
+            let template = if wanted.kind == "album" {
+                &settings.track_template
+            } else if wanted.kind == "movie" {
                 library
                     .movie_template
                     .as_deref()
@@ -205,11 +206,29 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
                 episode_title: planned.episode.and_then(|k| titles.get(&k)).cloned(),
                 ids: ids(&wanted),
                 ..Naming::default()
+            };
+            let naming = if wanted.kind == "album" {
+                let (disc, track, track_title) =
+                    track_info(&planned.video, position as i64 + 1).await;
+                Naming {
+                    artist: wanted.artist.clone(),
+                    disc,
+                    track: Some(track),
+                    track_title,
+                    ..naming
+                }
+            } else {
+                naming
             }
             .with_release(parse::stem(&planned.video));
-            let parts = naming::render(template, &naming);
+            // An album's template without folders still goes in Artist/Album (Year).
+            let parts = if wanted.kind == "album" && !template.contains('/') {
+                naming::library_parts(template, &naming, "album")
+            } else {
+                naming::render(template, &naming)
+            };
             let (file, folders) = parts.split_last().context("empty template")?;
-            let dir = if template.contains('/') {
+            let dir = if template.contains('/') || wanted.kind == "album" {
                 // The template lays out the folders below the library folder.
                 let mut dir = item_root(&state.db, &wanted, Path::new(first_folder)).await?;
                 for part in folders {
@@ -238,7 +257,9 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
         )
         .await?;
         for subtitle in &planned.subtitles {
-            let name = file_name(subtitle, stem.as_deref(), &planned.video);
+            // An album's covers keep their names (cover.jpg); subtitles follow their video's.
+            let stem = stem.as_deref().filter(|_| wanted.kind != "album");
+            let name = file_name(subtitle, stem, &planned.video);
             transfer(state, &wanted, download_id, planned, subtitle, &dir, &name).await?;
         }
         imported_videos.push((planned.episode, video));
@@ -580,6 +601,54 @@ async fn destination(
 }
 
 /// The imported name: the original, or `stem` plus what follows the video's stem (".en.srt", ".mkv").
+/// A track's disc, number and title: from its tags, else its file name, else `position`.
+async fn track_info(path: &Path, position: i64) -> (Option<i64>, i64, Option<String>) {
+    let file = path.to_path_buf();
+    let tags = tokio::task::spawn_blocking(move || {
+        use lofty::prelude::{Accessor, TaggedFileExt};
+        let file = lofty::read_from_path(&file).ok()?;
+        let tag = file.primary_tag().or_else(|| file.first_tag())?;
+        Some((
+            tag.disk().map(i64::from),
+            tag.track().map(i64::from),
+            tag.title().map(|t| t.to_string()),
+        ))
+    })
+    .await
+    .ok()
+    .flatten()
+    .unwrap_or_default();
+    let (disc, track, title) = track_from_name(parse::stem(path));
+    (
+        tags.0.or(disc),
+        tags.1.or(track).unwrap_or(position),
+        tags.2.filter(|t| !t.trim().is_empty()).or(title),
+    )
+}
+
+/// A track's disc, number and title from its file name: "01 Title", "01 - Title", "03. Title",
+/// "1-02 - Title", "Artist - 04 - Title".
+fn track_from_name(stem: &str) -> (Option<i64>, Option<i64>, Option<String>) {
+    static NAME: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
+        regex::Regex::new(r"^(?:.*? - )?(?:(\d{1,2})[-.])?(\d{1,3})(?:\s*[-.]\s*|\s+)(.+)$")
+            .expect("static")
+    });
+    match NAME.captures(stem.trim()) {
+        Some(c) => (
+            c.get(1).and_then(|d| d.as_str().parse().ok()),
+            c.get(2).and_then(|t| t.as_str().parse().ok()),
+            c.get(3)
+                .map(|t| t.as_str().trim().to_owned())
+                .filter(|t| !t.is_empty()),
+        ),
+        None => (
+            None,
+            None,
+            Some(stem.trim().to_owned()).filter(|t| !t.is_empty()),
+        ),
+    }
+}
+
 fn file_name(file: &Path, stem: Option<&str>, video: &Path) -> String {
     let original = file
         .file_name()
@@ -804,6 +873,34 @@ async fn match_item(state: &AppState, wanted: &Wanted, video: &Path) -> Result<(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn tracks_read_from_their_names() {
+        assert_eq!(
+            track_from_name("01 New Born"),
+            (None, Some(1), Some("New Born".into()))
+        );
+        assert_eq!(
+            track_from_name("02 - Bliss"),
+            (None, Some(2), Some("Bliss".into()))
+        );
+        assert_eq!(
+            track_from_name("03. Space Dementia"),
+            (None, Some(3), Some("Space Dementia".into()))
+        );
+        assert_eq!(
+            track_from_name("1-04 - Hyper Music"),
+            (Some(1), Some(4), Some("Hyper Music".into()))
+        );
+        assert_eq!(
+            track_from_name("Muse - 05 - Plug In Baby"),
+            (None, Some(5), Some("Plug In Baby".into()))
+        );
+        assert_eq!(
+            track_from_name("Citizen Erased"),
+            (None, None, Some("Citizen Erased".into()))
+        );
+    }
     use super::*;
 
     fn files(names: &[(&str, u64)]) -> Vec<(PathBuf, u64)> {

@@ -323,12 +323,13 @@ pub async fn update(
             .map_err(ApiError::BadRequest)?;
     }
 
-    for template in [&body.movie_template, &body.episode_template]
-        .into_iter()
-        .flatten()
-        .flatten()
-    {
-        crate::acquire::naming::check_template(template).map_err(ApiError::BadRequest)?;
+    for (template, kind) in [
+        (&body.movie_template, "movie"),
+        (&body.episode_template, "show"),
+    ] {
+        if let Some(Some(template)) = template {
+            crate::acquire::naming::check_template(template, kind).map_err(ApiError::BadRequest)?;
+        }
     }
 
     let mut tx = crate::db::begin_write(&state.db).await?;
