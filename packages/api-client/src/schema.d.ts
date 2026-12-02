@@ -6785,6 +6785,13 @@ export interface operations {
                 limit?: number;
                 /** @description Titles of each row to skip, for the next page: 0–900 (default 0). */
                 offset?: number;
+                /**
+                 * @description Comma-separated kinds Top watched keeps: `movie`, `show`, `music` (default all).
+                 *     Videos are always kept.
+                 */
+                top_kinds?: string;
+                /** @description The same, for Recently added. */
+                recent_kinds?: string;
             };
             header?: never;
             path?: never;

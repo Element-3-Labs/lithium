@@ -32,6 +32,30 @@ pub struct HomeQuery {
     pub limit: Option<i64>,
     /// Titles of each row to skip, for the next page: 0–900 (default 0).
     pub offset: Option<i64>,
+    /// Comma-separated kinds Top watched keeps: `movie`, `show`, `music` (default all).
+    /// Videos are always kept.
+    pub top_kinds: Option<String>,
+    /// The same, for Recently added.
+    pub recent_kinds: Option<String>,
+}
+
+/// The item kinds a `*_kinds` list keeps, quoted for SQL (fixed strings only).
+fn kept_kinds(kinds: Option<&str>) -> Result<String, ApiError> {
+    let mut kept = vec!["'video'"];
+    for part in kinds
+        .unwrap_or("movie,show,music")
+        .split(',')
+        .map(str::trim)
+    {
+        match part {
+            "movie" => kept.push("'movie'"),
+            "show" => kept.push("'show'"),
+            "music" => kept.extend(["'album'", "'track'", "'artist'"]),
+            "" => {}
+            other => return Err(ApiError::BadRequest(format!("unknown kind: {other}"))),
+        }
+    }
+    Ok(kept.join(", "))
 }
 
 /// Someone who watched a title and shares it.
@@ -135,6 +159,10 @@ pub async fn home(
             "offset is at most {MAX_OFFSET}"
         )));
     }
+    let (top_kinds, recent_kinds) = (
+        kept_kinds(query.top_kinds.as_deref())?,
+        kept_kinds(query.recent_kinds.as_deref())?,
+    );
     let mut home = Home::default();
     if wanted("available") {
         let found = crate::api::requests::available(&state, &current, limit + offset).await?;
@@ -145,10 +173,10 @@ pub async fn home(
         }
     }
     if wanted("top") {
-        home.top = top(&state, &current, limit, offset).await?;
+        home.top = top(&state, &current, &top_kinds, limit, offset).await?;
     }
     if wanted("recent") {
-        home.recent = recent(&state, &current, limit, offset).await?;
+        home.recent = recent(&state, &current, &recent_kinds, limit, offset).await?;
     }
     if wanted("next") {
         home.next = next(&state, &current, limit, offset).await?;
@@ -166,6 +194,7 @@ pub async fn home(
 async fn top(
     state: &AppState,
     current: &CurrentUser,
+    kinds: &str,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<WatchedTitle>, ApiError> {
@@ -178,7 +207,7 @@ async fn top(
            WHERE julianday(p.started_at) >= julianday('now', '-30 days'))
          SELECT t.id, count(*) AS plays, count(DISTINCT p.user_id) AS viewers
          FROM p JOIN items t ON t.id = p.title_id
-         WHERE {}
+         WHERE t.kind IN ({kinds}) AND {}
          GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1 OFFSET ?2",
         item_visible("t", current)
     ))
@@ -224,6 +253,7 @@ const AVATAR_URL: &str =
 async fn recent(
     state: &AppState,
     current: &CurrentUser,
+    kinds: &str,
     limit: i64,
     offset: i64,
 ) -> Result<Vec<RecentTitle>, ApiError> {
@@ -233,7 +263,7 @@ async fn recent(
             WHERE c.parent_id = i.id AND julianday(e.added_at) >= julianday('now', '-14 days')
               AND julianday(e.added_at) > julianday(i.added_at) + 1.0 / 24) AS new_episodes
          FROM items i
-         WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show', 'video') AND {}
+         WHERE (i.parent_id IS NULL OR i.kind = 'album') AND i.kind IN ({kinds}) AND i.kind NOT IN ('track', 'artist') AND {}
          ORDER BY newest DESC, i.id DESC LIMIT ?1 OFFSET ?2",
         item_visible("i", current)
     ))

@@ -296,6 +296,37 @@ async fn recent_next_and_rediscover() {
         let response = call(&s.app, Method::GET, &uri, Some(&s.owner), None).await;
         assert_eq!(response.status(), StatusCode::BAD_REQUEST, "offset={bad}");
     }
+
+    // `kinds` keeps only those kinds; an unknown one is refused.
+    let kinds_of = |kinds: &'static str| {
+        let app = s.app.clone();
+        let owner = s.owner.clone();
+        async move {
+            let uri = format!("/api/v1/home?sections=recent&recent_kinds={kinds}");
+            let row = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+            row["recent"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["item"]["kind"].as_str().unwrap().to_owned())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(kinds_of("show").await, ["show"]);
+    let movies = kinds_of("movie,music").await;
+    assert!(
+        !movies.is_empty() && movies.iter().all(|k| k == "movie"),
+        "{movies:?}"
+    );
+    let response = call(
+        &s.app,
+        Method::GET,
+        "/api/v1/home?top_kinds=games",
+        Some(&s.owner),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
 
 fn titles_of(row: &Value) -> Vec<String> {

@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { isoDay, plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import DiscoverTile from '@/components/DiscoverTile'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
+import KindToggles from '@/components/KindToggles'
 import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import Row from '@/components/Row'
@@ -18,7 +19,7 @@ import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
-import { type ComingKind, homeSections, PER_ROW, setHomeSections } from '@/lib/homeSections'
+import { homeSections, PER_ROW } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { episodeCode } from '@/lib/overview'
@@ -45,11 +46,7 @@ const weekday = (day: string) => {
   return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: 'short' })
 }
 
-const COMING_TOGGLES: { kind: ComingKind; label: string }[] = [
-  { kind: 'movie', label: 'Movies' },
-  { kind: 'show', label: 'TV Shows' },
-  { kind: 'album', label: 'Music' },
-]
+const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)
 
 export default function Page() {
   useTitle('Home · Lithium')
@@ -59,6 +56,8 @@ export default function Page() {
   const { featured, featuredServer, feature } = useFocusArtwork()
   const [continueItems, setContinueItems] = useState<Source[]>([])
   const [homes, setHomes] = useState<ServerHome[]>([])
+  /** What `homes` was loaded for: until it matches, rows show skeletons, not "nothing". */
+  const [homesFor, setHomesFor] = useState('')
   const [shelves, setShelves] = useState<Record<string, Item[]>>({})
   const [settingsOpen, setSettingsOpen] = useState(false)
   /** "Now available" titles dismissed or opened here (`server:request`). */
@@ -71,13 +70,16 @@ export default function Page() {
   const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
   const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
   /** The next 7 days of the Calendar, before keeping what's here. */
-  const [coming, setComing] = useState<Release[]>([])
-  const comingStatus = useTileStatus(coming.map((r) => r.title))
+  /** `null` while loading. */
+  const [coming, setComing] = useState<Release[] | null>(null)
+  const comingStatus = useTileStatus((coming ?? []).map((r) => r.title))
   /** The artists in the music libraries: albums coming out are "here" by artist. */
   const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
+  const kindsQuery = { top_kinds: sections.topKinds.join(','), recent_kinds: sections.recentKinds.join(',') }
+  const homesKey = `${keys}|${enabled}|${kindsQuery.top_kinds}|${kindsQuery.recent_kinds}`
 
   useEffect(() => {
     // Every server in parallel; one that fails is left out.
@@ -115,16 +117,20 @@ export default function Page() {
     let live = true
     void Promise.all(
       signedIn.map((server) =>
-        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: enabled, limit: ROW } } })).then(
+        unwrap(api(server.key).GET('/api/v1/home', { params: { query: { sections: enabled, limit: ROW, ...kindsQuery } } })).then(
           (home) => [{ server: server.key, home }],
           () => [],
         ),
       ),
-    ).then((lists) => live && setHomes(lists.flat()))
+    ).then((lists) => {
+      if (!live) return
+      setHomes(lists.flat())
+      setHomesFor(homesKey)
+    })
     return () => {
       live = false
     }
-  }, [keys, enabled])
+  }, [homesKey])
 
   useEffect(() => {
     const missing = libraries.filter((library) => !shelves[libraryRef(library)])
@@ -160,7 +166,7 @@ export default function Page() {
     const asked: [string, number][] = from ? Object.entries(from) : signedIn.map((s) => [s.key, 0])
     setLoadingFull((current) => ({ ...current, [row]: true }))
     setFullFailed((current) => ({ ...current, [row]: false }))
-    const pages = await Promise.all(asked.map(([server, offset]) => unwrap(api(server).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL, offset } } })).catch(() => null)))
+    const pages = await Promise.all(asked.map(([server, offset]) => unwrap(api(server).GET('/api/v1/home', { params: { query: { sections: row, limit: FULL, offset, ...kindsQuery } } })).catch(() => null)))
     setLoadingFull((current) => ({ ...current, [row]: false }))
     if (from && pages.some((p) => !p)) return setFullFailed((current) => ({ ...current, [row]: true }))
     setFull((current) => {
@@ -179,6 +185,18 @@ export default function Page() {
     )
     setFullNext((current) => ({ ...current, [row]: Object.fromEntries(left) }))
   }
+  // Other kinds: an expanded row's pages are reloaded, a closed row's dropped.
+  function refreshFull(row: 'top' | 'recent') {
+    setFull((current) => ({ ...current, [row]: undefined }))
+    if (expanded.has(row)) void loadFull(row, null)
+  }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
+  useEffect(() => refreshFull('top'), [kindsQuery.top_kinds])
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the kinds change
+  useEffect(() => refreshFull('recent'), [kindsQuery.recent_kinds])
+  /** A narrowed row's tiles: skeletons while loading, a line when none is left. */
+  const narrowed = (tiles: ReactNode[]) =>
+    tiles.length ? tiles : homesFor !== homesKey ? SKELETONS : [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these.</p>]
   /** What follows an expanded section: its next page as you scroll. */
   const fullEnd = (row: Section) =>
     expanded.has(row) && full[row] ? (
@@ -204,8 +222,10 @@ export default function Page() {
     setSeen((current) => new Set([...current, ...rows.map((r) => `${r.server}:${r.request_id}`)]))
     for (const r of rows) void api(r.server).POST('/api/v1/requests/{id}/seen', { params: { path: { id: r.request_id } } })
   }
-  const comingHere = filterReleases(coming, { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
-  const comingShown = comingHere.filter((r) => (sections.comingKinds as string[]).includes(r.title.kind))
+  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
+  // Until the week and what's here are known, skeletons: "nothing" would be wrong.
+  const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
+  const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
   const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
 
@@ -285,38 +305,22 @@ export default function Page() {
         />
       )}
 
-      {comingHere.length > 0 && (
+      {(comingLoading || comingHere.length > 0) && (
         <Row
           id="coming"
           title="Coming this week"
           more={
             <span className="flex items-center gap-5">
-              <span role="group" aria-label="Show" className="flex gap-1">
-                {COMING_TOGGLES.map(({ kind, label }) => {
-                  const on = sections.comingKinds.includes(kind)
-                  // The last kind on stays on: with none, the row would be empty.
-                  const last = on && sections.comingKinds.length === 1
-                  return (
-                    <button
-                      key={kind}
-                      type="button"
-                      aria-pressed={on}
-                      aria-disabled={last || undefined}
-                      onClick={() => !last && setHomeSections({ comingKinds: on ? sections.comingKinds.filter((k) => k !== kind) : [...sections.comingKinds, kind] })}
-                      className={cn('rounded-full px-3 py-1 text-sm transition-colors', on ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', last && 'cursor-default')}
-                    >
-                      {label}
-                    </button>
-                  )
-                })}
-              </span>
+              <KindToggles setting="comingKinds" />
               <Link to="/calendar" className={link}>
                 Show all
               </Link>
             </span>
           }
           tiles={
-            comingShown.length === 0
+            comingLoading
+              ? SKELETONS
+              : comingShown.length === 0
               ? [<p key="none" className="py-16 text-sm whitespace-nowrap text-muted-foreground">Nothing of these this week.</p>]
               : comingShown.slice(0, sections.perRow).map((r) => (
                   <DiscoverTile
@@ -329,36 +333,50 @@ export default function Page() {
         />
       )}
 
-      {top.length > 0 && (
+      {(top.length > 0 || sections.topKinds.length < 3) && (
         <Row
           id="top"
           title="Top watched"
           expanded={expanded.has('top')}
           end={fullEnd('top')}
-          more={more('top', top.length)}
-          tiles={top.map(({ server, item, badges, viewers }) => (
-            <PosterTile
-              key={titleRef(item, server)}
-              item={item}
-              server={server}
-              showProgress={false}
-              badges={<ViewerBadges badges={badges} viewers={viewers} />}
-              onFeature={feature}
-            />
-          ))}
+          more={
+            <span className="flex items-center gap-5">
+              <KindToggles setting="topKinds" />
+              {more('top', top.length)}
+            </span>
+          }
+          tiles={narrowed(
+            top.map(({ server, item, badges, viewers }) => (
+              <PosterTile
+                key={titleRef(item, server)}
+                item={item}
+                server={server}
+                showProgress={false}
+                badges={<ViewerBadges badges={badges} viewers={viewers} />}
+                onFeature={feature}
+              />
+            )),
+          )}
         />
       )}
 
-      {recent.length > 0 && (
+      {(recent.length > 0 || sections.recentKinds.length < 3) && (
         <Row
           id="recent"
           title="Recently added"
           expanded={expanded.has('recent')}
           end={fullEnd('recent')}
-          more={more('recent', recent.length)}
-          tiles={recent.map(({ server, item, new_episodes }) => (
-            <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
-          ))}
+          more={
+            <span className="flex items-center gap-5">
+              <KindToggles setting="recentKinds" />
+              {more('recent', recent.length)}
+            </span>
+          }
+          tiles={narrowed(
+            recent.map(({ server, item, new_episodes }) => (
+              <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={new_episodes ? plural(new_episodes, 'new episode') : undefined} onFeature={feature} />
+            )),
+          )}
         />
       )}
 

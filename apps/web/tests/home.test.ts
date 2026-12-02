@@ -53,14 +53,16 @@ describe('home rows across servers', () => {
 
 describe('home sections on this device', () => {
   it('starts with every row on and keeps valid saved choices only', () => {
-    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20, comingKinds: ['movie', 'show'] })
-    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30, comingKinds: ['movie', 'show'] })
+    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show', 'music'], recentKinds: ['movie', 'show', 'music'] })
+    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: ['a:1'], perRow: 30, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show', 'music'], recentKinds: ['movie', 'show', 'music'] })
     expect(parseSections('{"perRow":7}').perRow).toBe(20)
     expect(parseSections('not json').top).toBe(true)
     expect(parseSections('{"coming":false}').coming).toBe(false)
   })
-  it('keeps the saved Coming this week kinds, at least one, music off by default', () => {
-    expect(parseSections('{"comingKinds":["album","nope","movie"]}').comingKinds).toEqual(['movie', 'album'])
+  it('keeps the saved kinds of each row, at least one, music off by default in Coming this week', () => {
+    expect(parseSections('{"comingKinds":["music","nope","movie"]}').comingKinds).toEqual(['movie', 'music'])
+    expect(parseSections('{"topKinds":["show"]}').topKinds).toEqual(['show'])
+    expect(parseSections('{"recentKinds":[]}').recentKinds).toEqual(['movie', 'show', 'music'])
     expect(parseSections('{"comingKinds":[]}').comingKinds).toEqual(['movie', 'show'])
     expect(parseSections('{"comingKinds":"movie"}').comingKinds).toEqual(['movie', 'show'])
   })
