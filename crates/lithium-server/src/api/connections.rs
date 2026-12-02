@@ -292,3 +292,165 @@ pub async fn sync(
     state.connections.request(&state, id);
     Ok((StatusCode::ACCEPTED, Json(found(&state, id).await?)))
 }
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlexSignIn {
+    #[serde(flatten)]
+    pub pin: crate::connections::plex::PlexPin,
+    /// Send it back when asking how the sign-in went.
+    pub client_id: String,
+}
+
+/// Starts signing in with Plex: open `url` (or enter `code` at plex.tv/link), then poll.
+#[utoipa::path(post, path = "/integrations/plex/pin", operation_id = "plex_sign_in", tag = "connections",
+    responses((status = 200, body = PlexSignIn), (status = 403, body = crate::error::Problem)))]
+pub async fn plex_pin(current: CurrentUser) -> Result<Json<PlexSignIn>, ApiError> {
+    current.require_admin()?;
+    let client_id = format!("lithium-{}", crate::auth::random_secret(""));
+    let pin = crate::connections::plex::start_pin("https://plex.tv", &client_id)
+        .await
+        .map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    Ok(Json(PlexSignIn { pin, client_id }))
+}
+
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct PinQuery {
+    pub client_id: String,
+}
+
+/// How a Plex sign-in went: once approved, the Plex connection (made, or its token renewed) with
+/// the account's own server; null while waiting.
+#[utoipa::path(get, path = "/integrations/plex/pin/{id}", operation_id = "plex_sign_in_status", tag = "connections",
+    params(("id" = i64, Path, description = "Sign-in id"), PinQuery),
+    responses((status = 200, body = Option<AppConnection>), (status = 400, body = crate::error::Problem)))]
+pub async fn plex_pin_status(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    crate::error::ApiQuery(query): crate::error::ApiQuery<PinQuery>,
+) -> Result<Json<Option<AppConnection>>, ApiError> {
+    current.require_admin()?;
+    let plex = |e: anyhow::Error| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}"));
+    let Some(token) = crate::connections::plex::poll_pin("https://plex.tv", &query.client_id, id)
+        .await
+        .map_err(plex)?
+    else {
+        return Ok(Json(None));
+    };
+    let servers = crate::connections::plex::servers("https://plex.tv", &token, &query.client_id)
+        .await
+        .map_err(plex)?;
+    let (server_id, name, url) = servers
+        .into_iter()
+        .next()
+        .ok_or_else(|| ApiError::BadRequest("this Plex account has no server of its own".into()))?;
+    let options = serde_json::json!({ "client_id": query.client_id, "server_id": server_id });
+    let existing: Option<i64> =
+        sqlx::query_scalar("SELECT id FROM app_connections WHERE kind = 'plex' LIMIT 1")
+            .fetch_optional(&state.db)
+            .await?;
+    let id = match existing {
+        Some(id) => {
+            sqlx::query("UPDATE app_connections SET url = ?, secret = ?, options = json_patch(options, ?) WHERE id = ?")
+                .bind(&url)
+                .bind(seal(&state, &token)?)
+                .bind(options.to_string())
+                .bind(id)
+                .execute(&state.db)
+                .await?;
+            id
+        }
+        None => sqlx::query_scalar(&format!(
+            "INSERT INTO app_connections (kind, name, url, secret, options, created_at) VALUES ('plex', ?, ?, ?, ?, {NOW}) RETURNING id"
+        ))
+        .bind(name)
+        .bind(&url)
+        .bind(seal(&state, &token)?)
+        .bind(options.to_string())
+        .fetch_one(&state.db)
+        .await?,
+    };
+    Ok(Json(Some(found(&state, id).await?)))
+}
+
+#[derive(Debug, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
+pub struct ConnectionPerson {
+    /// The person's id in the other app.
+    pub external_id: String,
+    pub external_name: String,
+    /// The Lithium account their state goes to; null: not synced.
+    pub user_id: Option<i64>,
+}
+
+/// A Plex connection's people and the Lithium accounts they map to (read from Plex again).
+#[utoipa::path(get, path = "/integrations/{id}/people", operation_id = "connection_people", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    responses((status = 200, body = Vec<ConnectionPerson>), (status = 404, body = crate::error::Problem)))]
+pub async fn people(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Vec<ConnectionPerson>>, ApiError> {
+    current.require_admin()?;
+    let connection = connections::load(&state, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if connection.kind == AppKind::Plex {
+        crate::connections::plex::refresh_people(&state, &connection)
+            .await
+            .map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?;
+    }
+    Ok(Json(
+        sqlx::query_as("SELECT external_id, external_name, user_id FROM app_connection_users WHERE connection_id = ? ORDER BY external_name")
+            .bind(id)
+            .fetch_all(&state.db)
+            .await?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PersonMapping {
+    pub external_id: String,
+    /// A local Lithium account, or null to not sync this person.
+    pub user_id: Option<i64>,
+}
+
+/// Maps a connection's person to a Lithium account (or to none).
+#[utoipa::path(put, path = "/integrations/{id}/people", operation_id = "map_connection_person", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    request_body = PersonMapping,
+    responses((status = 204), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn map_person(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<PersonMapping>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    if let Some(user) = body.user_id {
+        let local: bool =
+            sqlx::query_scalar("SELECT count(*) > 0 FROM users WHERE id = ? AND kind = 'local'")
+                .bind(user)
+                .fetch_one(&state.db)
+                .await?;
+        if !local {
+            return Err(ApiError::BadRequest(
+                "map to an account of this server".into(),
+            ));
+        }
+    }
+    let changed = sqlx::query(
+        "UPDATE app_connection_users SET user_id = ? WHERE connection_id = ? AND external_id = ?",
+    )
+    .bind(body.user_id)
+    .bind(id)
+    .bind(&body.external_id)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    if changed == 0 {
+        return Err(ApiError::NotFound);
+    }
+    Ok(StatusCode::NO_CONTENT)
+}

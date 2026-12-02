@@ -803,6 +803,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The connections, for admins. */
+        get: operations["list_connections"];
+        put?: never;
+        /** Adds a connection; it syncs within the hour, or now when asked. */
+        post: operations["create_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/plex/pin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Starts signing in with Plex: open `url` (or enter `code` at plex.tv/link), then poll. */
+        post: operations["plex_sign_in"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/plex/pin/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * How a Plex sign-in went: once approved, the Plex connection (made, or its token renewed) with
+         *     the account's own server; null while waiting.
+         */
+        get: operations["plex_sign_in_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a connection. What it brought stays. */
+        delete: operations["delete_connection"];
+        options?: never;
+        head?: never;
+        /** Changes a connection. */
+        patch: operations["update_connection"];
+        trace?: never;
+    };
+    "/api/v1/integrations/{id}/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Plex connection's people and the Lithium accounts they map to (read from Plex again). */
+        get: operations["connection_people"];
+        /** Maps a connection's person to a Lithium account (or to none). */
+        put: operations["map_connection_person"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Syncs a connection now (in the background); its card follows. */
+        post: operations["sync_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the app answers with the saved key. */
+        post: operations["test_connection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/invites": {
         parameters: {
             query?: never;
@@ -2882,6 +3007,24 @@ export interface components {
              */
             already: number;
         };
+        AppConnection: {
+            /** Format: int64 */
+            id: number;
+            kind: components["schemas"]["AppKind"];
+            last_error?: string | null;
+            last_result?: null | components["schemas"]["SyncResult"];
+            last_sync_at?: string | null;
+            name: string;
+            /** @description What syncs and where: `library_id` and `search` for the *arr apps. */
+            options: Record<string, never>;
+            /** @description Whether its key or token is saved (it's never sent back). */
+            secret_set: boolean;
+            /** @description A sync is running now. */
+            syncing: boolean;
+            url: string;
+        };
+        /** @enum {string} */
+        AppKind: "plex" | "sonarr" | "radarr" | "lidarr";
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
         /** @description Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`. */
@@ -3132,6 +3275,22 @@ export interface components {
             status: string;
             /** @description Access token on that server (only ever shown to its owner). */
             token: string;
+        };
+        ConnectionPerson: {
+            /** @description The person's id in the other app. */
+            external_id: string;
+            external_name: string;
+            /**
+             * Format: int64
+             * @description The Lithium account their state goes to; null: not synced.
+             */
+            user_id?: number | null;
+        };
+        ConnectionTest: {
+            /** @description The app's name and version, when it answered with the key. */
+            app?: string | null;
+            /** @description Why it didn't. */
+            error?: string | null;
         };
         /** @description A label and how many have it. */
         Count: {
@@ -4105,6 +4264,15 @@ export interface components {
             url: string;
             username: string;
         };
+        NewConnection: {
+            kind: components["schemas"]["AppKind"];
+            /** @description Shown on its card (default: the app's name). */
+            name?: string | null;
+            options?: Record<string, never> | null;
+            /** @description The API key (the *arr apps) or token (Plex). */
+            secret?: string | null;
+            url: string;
+        };
         NewDevice: {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
@@ -4277,6 +4445,14 @@ export interface components {
             item: components["schemas"]["Item"];
             roles: components["schemas"]["PersonRole"][];
         };
+        PersonMapping: {
+            external_id: string;
+            /**
+             * Format: int64
+             * @description A local Lithium account, or null to not sync this person.
+             */
+            user_id?: number | null;
+        };
         PersonRole: {
             /** @description Character played (actors); empty otherwise. */
             character: string;
@@ -4421,6 +4597,18 @@ export interface components {
             description?: string | null;
             name?: string | null;
             rules?: null | components["schemas"]["SmartRules"];
+        };
+        /** @description A sign-in started at Plex: the code to approve at plex.tv/link (or the link with it). */
+        PlexPin: {
+            code: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Opens Plex's page that approves this sign-in. */
+            url: string;
+        };
+        PlexSignIn: components["schemas"]["PlexPin"] & {
+            /** @description Send it back when asking how the sign-in went. */
+            client_id: string;
         };
         PreferredTerm: {
             /** Format: int64 */
@@ -5006,6 +5194,15 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description What a run did: counts by what happened, and the titles it couldn't place. */
+        SyncResult: {
+            /** @description e.g. `{"added": 35, "already": 5}` or `{"watched": 142, "positions": 12}`. */
+            counts: {
+                [key: string]: number;
+            };
+            /** @description Titles not found in Lithium (at most 200), as the other app names them. */
+            unmatched: string[];
+        };
         SystemCounts: {
             /**
              * Format: int64
@@ -5268,6 +5465,13 @@ export interface components {
              * @description Set when it's already wanted.
              */
             wanted_id?: number | null;
+        };
+        UpdateConnection: {
+            name?: string | null;
+            options?: Record<string, never> | null;
+            /** @description A new key; empty removes it; absent keeps it. */
+            secret?: string | null;
+            url?: string | null;
         };
         UpdateDownloadSettings: {
             /** @description An empty string goes back to the default. */
@@ -7435,6 +7639,331 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_connections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewConnection"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    plex_sign_in: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexSignIn"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    plex_sign_in_status: {
+        parameters: {
+            query: {
+                client_id: string;
+            };
+            header?: never;
+            path: {
+                /** @description Sign-in id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": null | components["schemas"]["AppConnection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateConnection"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    connection_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionPerson"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    map_connection_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonMapping"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    sync_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_connection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConnectionTest"];
                 };
             };
             404: {

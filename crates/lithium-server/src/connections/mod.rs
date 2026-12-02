@@ -3,6 +3,7 @@
 //! them, and nothing a sync brought is removed when it leaves them.
 
 pub mod arr;
+pub mod plex;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
@@ -94,14 +95,14 @@ pub async fn load(state: &AppState, id: i64) -> Result<Option<Connection>> {
 /// Checks the connection answers with its key: the app's name and version.
 pub async fn check(connection: &Connection) -> Result<String> {
     match connection.kind {
-        AppKind::Plex => Err(anyhow!("Plex isn't supported yet")),
+        AppKind::Plex => plex::check(connection).await,
         _ => arr::check(connection).await,
     }
 }
 
 async fn run(state: &AppState, connection: &Connection) -> Result<SyncResult> {
     match connection.kind {
-        AppKind::Plex => Err(anyhow!("Plex isn't supported yet")),
+        AppKind::Plex => plex::sync(state, connection).await,
         _ => arr::sync(state, connection).await,
     }
 }
