@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { browserCapabilities } from '@/lib/capabilities'
 import { type CastControl, type Incoming, REPORT_EVERY, reportDue } from '@/lib/cast'
+import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
@@ -164,6 +165,12 @@ export default function MediaPlayer(props: Props) {
   const canFind = fileId != null && !download
 
   const duration = session?.duration ?? 0
+  // The keyboard's media keys, headphones and the system's Now Playing drive this player.
+  useMediaSession(
+    session && !error
+      ? { title, subtitle: meta?.subtitle, poster: meta?.poster ?? item?.poster_url, server: server ?? undefined, paused, position, duration, toggle, seek, next: next ? () => next.play() : undefined, previous: props.previous, stop: close }
+      : null,
+  )
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const intro = markers?.intro

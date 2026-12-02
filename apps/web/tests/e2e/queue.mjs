@@ -1,6 +1,6 @@
 // The play queue: Shuffle a library, Space plays and pauses from the page, Play next / Add to queue from track rows, the queue panel
 // (reorder, remove, clear), Repeat one, a restart restores it, videos play full screen and the queue
-// goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch.
+// goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch, and the media keys (with their setting).
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
 // The server has an `alex` owner account and a Music library with an album of 2+ tracks; CLIPS is a
 // folder of short videos, added as a "Clips" library when missing.
@@ -24,6 +24,17 @@ async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
   const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, hasTouch: name !== 'webkit' })
+  // Records the media keys' handlers, so the test can press them.
+  await context.addInitScript(() => {
+    const session = navigator.mediaSession
+    if (!session) return
+    window.__mediaHandlers = {}
+    const set = session.setActionHandler.bind(session)
+    session.setActionHandler = (action, handler) => {
+      window.__mediaHandlers[action] = handler
+      set(action, handler)
+    }
+  })
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -199,6 +210,26 @@ async function run(name) {
     await page.waitForTimeout(400)
     if (!page.url().endsWith(`/libraries/${key}/${clipsId}`)) throw new Error(`a long touch opened the tile: ${page.url()}`)
     await page.screenshot({ path: `${out}/queue-${name}-touch-menu.png` })
+  }
+
+  if (name !== 'webkit') {
+    step('media keys pause, play and skip the bar; turned off in Settings, Lithium lets them go')
+    await page.goto(`${base}/libraries/${key}/${musicId}`)
+    await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
+    await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
+    // Headless Chrome has no system controls to press: call the handlers Lithium registered.
+    const press = (action) => page.evaluate((a) => { const h = window.__mediaHandlers[a]; if (!h) return 'unset'; h({ action: a }) }, action)
+    if ((await press('pause')) === 'unset') throw new Error('no media keys registered while playing')
+    await page.waitForFunction(() => document.querySelector('audio')?.paused === true)
+    await press('play')
+    await page.waitForFunction(() => document.querySelector('audio')?.paused === false)
+    const playing = await page.getByRole('region', { name: /Now playing/ }).getAttribute('aria-label')
+    await press('nexttrack')
+    await page.waitForFunction((was) => document.querySelector('[role="region"][aria-label^="Now playing"]')?.getAttribute('aria-label') !== was, playing)
+    await page.waitForFunction(() => !!navigator.mediaSession.metadata?.title)
+    await page.goto(`${base}/settings`)
+    await page.getByRole('switch', { name: 'Control playback with media keys' }).click()
+    await page.waitForFunction(() => window.__mediaHandlers.play === null && navigator.mediaSession.metadata === null)
   }
 
   if (errors.length) throw new Error(errors.join('\n'))

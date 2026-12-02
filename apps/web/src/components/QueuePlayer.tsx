@@ -13,6 +13,7 @@ import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
+import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
@@ -200,6 +201,23 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
   }
   // Set on every render, as MediaPlayer does: the queue clears it when the entry changes.
   playerToggle.current = toggle
+  useMediaSession(
+    failed
+      ? null
+      : {
+          title: entry.item.title,
+          subtitle: entryLine(entry),
+          poster,
+          paused,
+          position,
+          duration,
+          toggle,
+          seek: (to) => audio.current && (audio.current.currentTime = to),
+          next: canNext ? () => step(1) : undefined,
+          previous: canPrevious ? () => step(-1) : undefined,
+          stop,
+        },
+  )
   useEffect(() => {
     if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
   }, [])
