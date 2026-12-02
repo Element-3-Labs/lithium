@@ -316,7 +316,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All downloads, with live progress. */
+        /** All downloads, with live progress (streams, a cache, are left out). */
         get: operations["list_downloads"];
         put?: never;
         /** Starts a download from a magnet link or a `.torrent` URL. */
@@ -2579,6 +2579,26 @@ export interface paths {
         };
         /** What people watch (administrators). */
         get: operations["server_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stats/system": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The server's live numbers (admins). CPU and network are measured since the previous call:
+         *     ask every few seconds.
+         */
+        get: operations["system_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4985,6 +5005,112 @@ export interface components {
             pin?: string | null;
             /** Format: int64 */
             user_id: number;
+        };
+        SystemCounts: {
+            /**
+             * Format: int64
+             * @description Downloads not finished yet (streams left out).
+             */
+            downloads_active: number;
+            /**
+             * Format: int64
+             * @description Of them, friends from other servers.
+             */
+            friends: number;
+            /** Format: int64 */
+            indexers: number;
+            /** Format: int64 */
+            indexers_enabled: number;
+            /** Format: int64 */
+            libraries: number;
+            /**
+             * Format: int64
+             * @description Requests waiting for an answer.
+             */
+            requests_pending: number;
+            /**
+             * Format: int64
+             * @description Of them, streaming libraries.
+             */
+            streaming_libraries: number;
+            /** Format: int64 */
+            users: number;
+            /**
+             * Format: int64
+             * @description Wanted titles still monitored.
+             */
+            wanted: number;
+        };
+        SystemCpu: {
+            cores: number;
+            /**
+             * Format: float
+             * @description The whole machine, 0 to 100.
+             */
+            machine_percent: number;
+            /**
+             * Format: float
+             * @description The server's share of the whole machine, 0 to 100.
+             */
+            server_percent: number;
+        };
+        SystemMemory: {
+            /**
+             * Format: int64
+             * @description What the server uses, in bytes.
+             */
+            server: number;
+            /** Format: int64 */
+            total: number;
+            /**
+             * Format: int64
+             * @description The machine's memory in use, and its total.
+             */
+            used: number;
+        };
+        /** @description The machine's network interfaces (loopback left out), in bytes per second. */
+        SystemNetwork: {
+            /** Format: double */
+            received_per_second: number;
+            /** Format: double */
+            sent_per_second: number;
+        };
+        SystemPlaying: {
+            /**
+             * Format: int64
+             * @description Playback sessions now.
+             */
+            sessions: number;
+            /**
+             * Format: int64
+             * @description Of them, the ones converting video.
+             */
+            transcoding: number;
+        };
+        SystemStats: {
+            counts: components["schemas"]["SystemCounts"];
+            cpu: components["schemas"]["SystemCpu"];
+            memory: components["schemas"]["SystemMemory"];
+            network: components["schemas"]["SystemNetwork"];
+            playing: components["schemas"]["SystemPlaying"];
+            torrents: components["schemas"]["SystemTorrents"];
+            /**
+             * Format: int64
+             * @description Seconds since the server started.
+             */
+            uptime_seconds: number;
+            version: string;
+        };
+        /** @description The torrent engine: speeds in bytes per second, streams included. */
+        SystemTorrents: {
+            /** Format: int64 */
+            download_per_second: number;
+            /** Format: int64 */
+            downloading: number;
+            /** Format: int64 */
+            seeding: number;
+            /** Format: int64 */
+            upload_per_second: number;
         };
         /** @description One movie, or one episode of a show. */
         TargetStatus: {
@@ -12104,6 +12230,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    system_stats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SystemStats"];
                 };
             };
             403: {

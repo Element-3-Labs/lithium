@@ -37,6 +37,7 @@ mod stats;
 mod stream;
 mod stream_items;
 pub(crate) mod subtitles;
+mod system;
 mod users;
 mod wanted;
 
@@ -205,6 +206,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(home::home))
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
+        .routes(routes!(system::system))
         .routes(routes!(items::list))
         .routes(routes!(items::genres))
         .routes(routes!(items::index))

@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { BarList, Meter, Panel, PlaysChart, StatTile } from '@/components/overview/charts'
+import ServerHealth from '@/components/overview/ServerHealth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -81,6 +82,7 @@ export default function Page() {
 
   return (
     <div className="flex flex-col gap-8">
+      <ServerHealth />
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
         {tiles.map((k) => (
           <StatTile key={k.kind} label={k.label} value={count(k.kind).toLocaleString('en-US')} />
