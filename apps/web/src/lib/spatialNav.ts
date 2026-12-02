@@ -116,7 +116,8 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const active = root.activeElement
   const scope = active?.closest('[role="dialog"]') ?? root.body
   const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => el !== active && el.offsetParent !== null && !el.closest('[inert]'),
+    // tabindex -1 is reachable by pointer only (a tile's "⋯": its menu opens with a long press).
+    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]'),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
     candidates[0]?.focus()
