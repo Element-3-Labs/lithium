@@ -1,0 +1,66 @@
+// Instant music: the queue's next song is ready before it's needed (Next sounds at once, with no new
+// start), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
+// Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
+// The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
+import { chromium } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const library = process.env.LIBRARY ?? 'Music'
+const step = (text) => console.log(`• [chrome] ${text}`)
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+await page.goto(`${base}/login`)
+await page.getByLabel('Username').fill('alex')
+await page.getByLabel('Password').fill('a long password')
+await page.getByRole('button', { name: 'Sign in' }).click()
+await page.waitForURL(`${base}/`)
+const starts = []
+page.on('request', (r) => /\/files\/\d+\/playback/.test(r.url()) && starts.push(r.url()))
+const playing = () => page.evaluate(() => [...document.querySelectorAll('audio')].filter((a) => !a.paused && a.currentTime > 0.02).length)
+const playAlbum = async () => {
+  await page.getByRole('link', { name: library, exact: true }).click()
+  await page.locator('main a[href^="/title/"]').first().click()
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+}
+
+step('Next, once the next song is ready: sound at once, without starting it again')
+await playAlbum()
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 4, null, { timeout: 20000 })
+const before = starts.length
+const at = Date.now()
+await page.getByRole('region', { name: /Now playing/ }).getByRole('button', { name: 'Next track' }).click()
+await page.waitForFunction(() => { const a = document.querySelector('audio'); return a && !a.paused && a.currentTime > 0.02 && a.currentTime < 2 }, null, { timeout: 20000, polling: 5 })
+const took = Date.now() - at
+if (took > 500) throw new Error(`Next took ${took} ms`)
+if (starts.length !== before) throw new Error(`Next started the song again: ${starts.slice(before)}`)
+
+step('a 3 s crossfade: both songs play together, then the first goes')
+await page.evaluate(() => localStorage.setItem('lithium-crossfade', JSON.stringify({ seconds: 3, albums: false })))
+await page.reload()
+await playAlbum()
+let most = 0
+for (const end = Date.now() + 20000; Date.now() < end && most < 2; ) {
+  most = Math.max(most, await playing())
+  await page.waitForTimeout(100)
+}
+if (most < 2) throw new Error('the songs never overlapped')
+await page.waitForTimeout(3500)
+if ((await page.evaluate(() => document.querySelectorAll('audio').length)) !== 1) throw new Error('the faded song stayed')
+
+step('within an album, with albums gapless: no overlap')
+await page.evaluate(() => localStorage.setItem('lithium-crossfade', JSON.stringify({ seconds: 3, albums: true })))
+await page.reload()
+await playAlbum()
+most = 0
+for (const end = Date.now() + 18000; Date.now() < end; ) {
+  most = Math.max(most, await playing())
+  await page.waitForTimeout(100)
+}
+if (most > 1) throw new Error('an album song overlapped the next')
+
+if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+console.log('✓ [chrome] instant music')
+await browser.close()

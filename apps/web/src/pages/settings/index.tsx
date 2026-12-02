@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { crossfade, setCrossfade } from '@/lib/crossfade'
 import { offlinePrefs, offlineSupported, setOfflinePrefs } from '@/lib/offline/actions'
 import { type ApiError, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
@@ -218,6 +219,16 @@ export default function Page() {
         </label>
       </section>
 
+      <section aria-labelledby="crossfade-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <div>
+          <h2 id="crossfade-heading" className="font-semibold">
+            Crossfade between songs
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">The end of a song blends into the next. Applies to this device.</p>
+        </div>
+        <CrossfadeSettings />
+      </section>
+
       {offlineSupported() && (
         <section aria-labelledby="offline-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <div>
@@ -391,6 +402,37 @@ export default function Page() {
         <SignOutButton />
       </section>
     </SettingsLayout>
+  )
+}
+
+/** This device's crossfade: how long songs overlap, and whether an album's songs stay gapless. */
+function CrossfadeSettings() {
+  const { seconds, albums } = crossfade.use()
+  return (
+    <div className="flex max-w-md flex-col gap-4">
+      <label className="flex items-center gap-4 text-sm">
+        <span className="w-28 flex-none font-medium">{seconds ? `${seconds} seconds` : 'Off'}</span>
+        <input
+          type="range"
+          min={0}
+          max={12}
+          step={1}
+          value={seconds}
+          onChange={(e) => setCrossfade({ seconds: Number(e.target.value) })}
+          aria-label="Crossfade between songs"
+          aria-valuetext={seconds ? `${seconds} seconds` : 'Off'}
+          className="player-range flex-1"
+          style={{ '--fill': `${(seconds / 12) * 100}%` } as React.CSSProperties}
+        />
+      </label>
+      <label className="flex cursor-pointer items-start justify-between gap-6 text-sm">
+        <span>
+          <span className="block font-medium">Not within an album</span>
+          <span className="mt-1 block text-muted-foreground">An album’s songs follow each other without a gap, as recorded.</span>
+        </span>
+        <Switch checked={albums} onCheckedChange={(on) => setCrossfade({ albums: on })} aria-label="Not within an album" />
+      </label>
+    </div>
   )
 }
 

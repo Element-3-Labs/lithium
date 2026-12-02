@@ -3,7 +3,7 @@ import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithi
 import type Hls from 'hls.js'
 import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
@@ -28,6 +28,8 @@ import { formatDuration } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
+import { fadeIn, fadeOut } from '@/lib/fader'
+import { claimNextUp, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
@@ -63,6 +65,14 @@ type Props = {
   toggleRef?: { current: (() => void) | null }
   /** The queue: what happens at the end (in place of "Up next"). */
   onEnded?: () => void
+  /** Music: the queue entry this plays, to take its song if it was prepared ahead (see `nextUp`). */
+  nextUpKey?: string
+  /** Music: seconds this song's end overlaps the next (a crossfade); none by default. */
+  crossfade?: number
+  /** Music: the queue moved on early, at the start of a crossfade of these seconds. */
+  onCrossfade?: (seconds: number) => void
+  /** Music: seconds this song rises from silence (the second half of a crossfade). */
+  fadeIn?: number
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
   actions?: ReactNode
   /** Cast to this screen: plays through the grant as the caster, and reports state instead of progress. */
@@ -143,6 +153,11 @@ export default function MediaPlayer(props: Props) {
   const [paused, setPaused, pausedRef] = useLive(true)
   const [volume, setVolume] = useState(() => remembered('lithium-volume', 1, isVolume))
   const [muted, setMuted] = useState(() => remembered('lithium-muted', false, isBoolean))
+  // What a fade-in rises to, read as it goes (the person may change it meanwhile).
+  const volumeRef = useRef(volume)
+  volumeRef.current = volume
+  const mutedRef = useRef(muted)
+  mutedRef.current = muted
   const [size, setSize] = useState(() => remembered<SubtitleSize>('lithium-subtitle-size', 'medium', isSize))
   /** Position in the file (seconds), whatever the session's start. */
   const [position, setPosition, positionRef] = useLive(0)
@@ -164,6 +179,15 @@ export default function MediaPlayer(props: Props) {
   /** Cast mode: "Cast from …" shows for a few seconds. */
   const [castFrom, setCastFrom] = useState(!!props.cast)
   const audioOnly = item?.kind === 'track'
+  // A song prepared ahead (its session started, its opening buffered): taken at the first open.
+  const [prepared] = useState(() => (audioOnly && props.nextUpKey ? peekNextUp(props.nextUpKey) : null))
+  // Music plays in an element this player owns: the prepared one, or a new one. At a crossfade it
+  // leaves with the fader and keeps playing after this player is gone.
+  const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? new Audio()) : null))
+  /** Handed to the fader: its session stops when the fade ends, not with this player. */
+  const handedOff = useRef(false)
+  /** Rising from silence: the volume follows the fade, not the volume control. */
+  const fadingIn = useRef(false)
   const title = meta?.title ?? item?.title ?? download?.title ?? ''
   /** Subtitle search works on library files. */
   const canFind = fileId != null && !download
@@ -225,9 +249,12 @@ export default function MediaPlayer(props: Props) {
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
+      // The song prepared ahead: its session, its element already buffering.
+      const ready = prepared && !previous && at === 0 ? prepared : null
+      if (ready) claimNextUp(ready.key)
       // A title kept on this device plays from its copy, online or not.
-      const local = !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
-      current = local ?? await unwrap(
+      const local = ready ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
+      current = ready ? ready.session : local ?? await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
           : dl
@@ -263,7 +290,9 @@ export default function MediaPlayer(props: Props) {
     const element = media.current
     if (!element) return current
     const url = current.session_id === LOCAL_SESSION ? current.url : absolute(current.url, server)
-    if (current.method === 'direct') {
+    if (current === prepared?.session) {
+      // Already set and buffering: it plays now.
+    } else if (current.method === 'direct') {
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
     } else if (preferNativeHls(element)) {
@@ -281,6 +310,13 @@ export default function MediaPlayer(props: Props) {
     }
     // A start the browser refuses (no click yet, after a restart) leaves a paused player, not a spinner.
     if (!latestProps.current.startPaused) element.play().catch((e: DOMException) => e.name === 'NotAllowedError' && (setLoading(false), setPaused(true)))
+    // The second half of a crossfade: rises from silence to the person's volume.
+    const rise = latestProps.current.fadeIn
+    if (rise && !previous && !fadingIn.current) {
+      fadingIn.current = true
+      fadeIn(element, rise, () => (mutedRef.current ? 0 : volumeRef.current))
+      setTimeout(() => (fadingIn.current = false), rise * 1000)
+    }
     return current
   }
 
@@ -394,7 +430,19 @@ export default function MediaPlayer(props: Props) {
   }
 
   function onTime() {
-    if (media.current) setPosition(offset() + media.current.currentTime)
+    const element = media.current
+    // A crossfade: the end of this song overlaps the next one, which the queue starts now.
+    const overlap = latestProps.current.crossfade ?? 0
+    if (element && overlap > 0 && !handedOff.current && !element.paused && element.duration > 0 && element.duration - element.currentTime <= overlap) {
+      handedOff.current = true
+      const session = sessionRef.current?.session_id
+      void report(true)
+      fadeOut(element, element.duration - element.currentTime, () => stop(session))
+      latestProps.current.onCrossfade?.(overlap)
+      latestProps.current.onEnded?.()
+      return
+    }
+    if (element) setPosition(offset() + element.currentTime)
     updateBuffered()
     void report()
   }
@@ -573,7 +621,9 @@ export default function MediaPlayer(props: Props) {
     generation.current++
     clearTimeout(hideTimer.current)
     void report(true)
-    teardown()
+    // Handed to the fader: it stops the session when the fade ends.
+    if (handedOff.current) hls.current?.destroy()
+    else teardown()
   }
   useEffect(() => {
     // A song starts over; a film or an episode resumes; a cast starts where the caster said.
@@ -594,8 +644,9 @@ export default function MediaPlayer(props: Props) {
 
   useEffect(() => {
     if (!media.current) return
-    media.current.volume = volume
     media.current.muted = muted
+    if (fadingIn.current) return
+    media.current.volume = volume
   }, [volume, muted, session])
 
   // Cast mode: every change reaches the caster's remote at once.
@@ -678,7 +729,7 @@ export default function MediaPlayer(props: Props) {
     // move focus between its buttons like anywhere else.
     return (
       <div ref={root} role="region" aria-label={`Now playing: ${title}`} className={dockedBar}>
-        <audio {...mediaProps} />
+        <AudioSlot element={audioElement!} media={mediaProps} />
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
             <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
@@ -888,4 +939,44 @@ export default function MediaPlayer(props: Props) {
     </div>,
     document.body,
   )
+}
+
+const SLOT_EVENTS = [
+  ['onClick', 'click'],
+  ['onTimeUpdate', 'timeupdate'],
+  ['onPlaying', 'playing'],
+  ['onWaiting', 'waiting'],
+  ['onCanPlay', 'canplay'],
+  ['onPlay', 'play'],
+  ['onPause', 'pause'],
+  ['onProgress', 'progress'],
+  ['onEnded', 'ended'],
+  ['onError', 'error'],
+] as const
+
+/**
+ * The music bar's audio element, owned rather than rendered: a song prepared ahead brings its own
+ * (already buffering), and one handed to the fader keeps playing after the bar changes song.
+ */
+function AudioSlot({ element, media }: { element: HTMLAudioElement; media: { ref: (element: HTMLMediaElement | null) => void; hidden: boolean } & Partial<Record<(typeof SLOT_EVENTS)[number][0], () => void>> }) {
+  const host = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    element.crossOrigin = 'anonymous'
+    host.current?.append(element)
+    media.ref(element)
+    return () => {
+      // Fading out: the fader moved it to the page; it plays on there.
+      if (!element.dataset.fading) element.remove()
+    }
+  }, [element])
+  useEffect(() => {
+    element.hidden = media.hidden
+    const bound = SLOT_EVENTS.flatMap(([prop, event]) => {
+      const handler = media[prop]
+      return handler ? [[event, handler] as const] : []
+    })
+    bound.forEach(([event, handler]) => element.addEventListener(event, handler))
+    return () => bound.forEach(([event, handler]) => element.removeEventListener(event, handler))
+  })
+  return <span ref={host} />
 }

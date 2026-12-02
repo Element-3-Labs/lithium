@@ -2,6 +2,9 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
+import { crossfade, crossfadeFor } from '@/lib/crossfade'
+import { clearNextUp, prepareNext } from '@/lib/nextUp'
+import { nativePlayer } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
 import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
@@ -104,6 +107,21 @@ export default function QueuePlayer() {
     }
   }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
+  // The next song gets ready while this one plays (its session, its opening buffered), so Next
+  // and the end of this song switch at once. A few seconds in: quick skips don't prepare each.
+  const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
+  useEffect(() => {
+    if (!state) return clearNextUp()
+    if (!entry || entry.item.kind !== 'track' || !nextEntry || nextEntry.preview || nextEntry.item.kind !== 'track' || nativePlayer) return
+    const following = nextEntry
+    const soon = setTimeout(() => {
+      void loadDetail(following)
+        .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id))
+        .catch(() => {})
+    }, 3000)
+    return () => clearTimeout(soon)
+  }, [entry?.key, nextEntry?.key, !!state])
+
   usePaletteCommands('music', entry ? `Now playing · ${entry.item.title}` : '', useMusicCommands(state, entry))
 
   // The bar slides up when it appears and down when the queue ends: while it slides out, the
@@ -183,6 +201,10 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
       previous={previousIndex(state) == null ? undefined : () => step(-1)}
       onEnded={ended}
+      nextUpKey={entry.key}
+      crossfade={entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
+      onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
+      fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}
       onPausedChange={setPaused}
       toggleRef={playerToggle}
       startPaused={state.paused}
@@ -196,6 +218,9 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
     />
   )
 }
+
+/** The song the queue moved to at the start of a crossfade, and how long it rises. */
+let fadingInto: { key: string; seconds: number } | null = null
 
 /** A Discover preview in the bar: 30 seconds straight from the store, no server session or progress. */
 function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry; startPaused: boolean; canPrevious: boolean; canNext: boolean }) {
