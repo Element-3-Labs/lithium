@@ -25,6 +25,8 @@ pub struct ServerSettings {
     /// The TXT record to publish: name (when a public name is set) and value.
     pub dns_record_name: Option<String>,
     pub dns_record_value: String,
+    /// Whether people may download media from this server (each person can still be switched off).
+    pub downloads: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -32,7 +34,12 @@ pub struct UpdateServerSettings {
     pub name: Option<String>,
     /// A domain you control; an empty string removes it.
     pub public_name: Option<String>,
+    /// Allow people to download media.
+    pub downloads: Option<bool>,
 }
+
+/// The `settings` key of the server-wide download switch (absent: off).
+const SETTING_DOWNLOADS: &str = "media_downloads";
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -61,6 +68,10 @@ async fn read(state: &AppState) -> Result<ServerSettings, ApiError> {
         public_name_status: status,
         public_name_checked_at: checked_at,
         dns_record_value: public_name::record_value(&state.identity.public_key),
+        downloads: crate::metadata::setting(&state.db, SETTING_DOWNLOADS)
+            .await?
+            .as_deref()
+            == Some("true"),
     })
 }
 
@@ -129,6 +140,9 @@ pub async fn update_server(
             .bind(name)
             .execute(&state.db)
             .await?;
+    }
+    if let Some(downloads) = body.downloads {
+        set_setting(&state.db, SETTING_DOWNLOADS, downloads.then_some("true")).await?;
     }
     if let Some(public_name) = public_name {
         set_setting(&state.db, SETTING_NAME, public_name.as_deref()).await?;

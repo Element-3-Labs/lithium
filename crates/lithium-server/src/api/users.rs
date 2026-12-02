@@ -37,6 +37,8 @@ pub struct UpdateUser {
     pub max_age: Option<Option<i64>>,
     /// Whether they may ask for titles: `none`, `allowed` (an admin accepts) or `auto`.
     pub requests: Option<RequestPermission>,
+    /// Whether they may download media (when the server allows downloads).
+    pub downloads: Option<bool>,
     #[serde(flatten)]
     pub profile: ProfileFields,
 }
@@ -225,7 +227,7 @@ pub async fn update(
     let user = sqlx::query_as(&format!(
         "UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role),
                           password_hash = coalesce(?, password_hash), max_age = ?,
-                          requests = coalesce(?, requests)
+                          requests = coalesce(?, requests), downloads = coalesce(?, downloads)
          WHERE id = ? RETURNING {USER_COLUMNS}"
     ))
     .bind(display_name)
@@ -233,6 +235,7 @@ pub async fn update(
     .bind(&hash)
     .bind(max_age)
     .bind(body.requests)
+    .bind(body.downloads)
     .bind(id)
     .fetch_one(&mut *tx)
     .await?;

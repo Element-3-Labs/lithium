@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Who can download (server)
-- [ ] 1.1 Migration `0042_downloads.sql` (`users.downloads`, nullable). Add `downloads` and `can_download` to `User` through `USER_COLUMNS`, `PUT /settings/server` `downloads` (admins), and `PATCH /users/{id}` `downloads` (local and remote accounts). Verify with integration tests:
+- [x] 1.1 Migration `0042_downloads.sql` (`users.downloads`, nullable). Add `downloads` and `can_download` to `User` through `USER_COLUMNS`, `PUT /settings/server` `downloads` (admins), and `PATCH /users/{id}` `downloads` (local and remote accounts). Verify with integration tests:
   - off by default;
   - after the switch is turned on, a local account's `can_download` is true and a friend's false;
   - an admin allows the friend;

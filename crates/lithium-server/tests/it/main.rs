@@ -16,6 +16,7 @@ mod invites;
 mod libraries;
 mod library_sort;
 mod links;
+mod media_downloads;
 mod metadata;
 mod monitoring;
 mod organize;
