@@ -1,5 +1,4 @@
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { moveFocus } from '@/lib/spatialNav'
 import { cn } from '@/lib/utils'
 
 export type ChoiceOption = { value: string; label: string; disabled?: boolean }
@@ -37,12 +36,6 @@ export default function Choice({
         id={id}
         aria-label={label}
         className={cn('data-[size=default]:h-11 w-full min-w-44 sm:w-auto', className)}
-        // Up and down move on to the next control, so a remote doesn't snag on every dropdown; OK opens it.
-        onKeyDown={(event) => {
-          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-          event.preventDefault()
-          moveFocus(event.key === 'ArrowDown' ? 'down' : 'up')
-        }}
       >
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>

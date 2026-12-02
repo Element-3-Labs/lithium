@@ -104,6 +104,13 @@ export function installSpatialNav(root: Document = document) {
   })
 }
 
+/** On a closed dropdown or menu button, Up and Down move focus on instead of opening it (OK opens it). */
+export function arrowsMoveOn(event: { key: string; preventDefault(): void }) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  moveFocus(event.key === 'ArrowDown' ? 'down' : 'up')
+}
+
 /** Moves focus to the nearest focusable element in `direction`; false when there is none. */
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
