@@ -1,0 +1,131 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { browserCapabilities } from '@/lib/capabilities'
+import { absolute, api } from '@/lib/servers'
+import { catalog, dropLeaf, type Leaf, leafKey, loadCatalog, type Root, saveLeaf, saveRoot } from './catalog'
+import { fileName, offlineStore } from './store'
+
+type Manifest = Schemas['OfflineManifest']
+type ManifestLeaf = Schemas['OfflineLeaf']
+
+/**
+ * What a root's fresh manifest changes on the device: its leaves as they should be (kept bytes and
+ * states when the file didn't change), and the leaves to forget (only this root kept them) or to
+ * let go of (other roots still keep them).
+ */
+export function plan(root: Root, manifest: Manifest, held: Leaf[]): { leaves: Leaf[]; forget: Leaf[]; release: Leaf[] } {
+  const wanted = new Set(manifest.leaves.map((l) => leafKey(root.server, l.id)))
+  const leaves = manifest.leaves.map((item): Leaf => {
+    const key = leafKey(root.server, item.id)
+    const had = held.find((l) => l.key === key)
+    const roots = [...new Set([...(had?.roots ?? []), root.key])]
+    const base = { key, server: root.server, roots, item, progress: null, error: null }
+    // The same file as before: keep what's there (ready, or bytes to resume from).
+    if (had && had.item.version === item.version && had.state !== 'failed' && item.url) return { ...had, roots, item, state: had.state === 'ready' ? 'ready' : 'queued' }
+    if (item.failed) return { ...base, state: 'failed', bytes: 0, error: item.failed }
+    if (!item.url) return { ...base, state: 'preparing', bytes: 0, progress: item.preparing ?? 0 }
+    return { ...base, state: 'queued', bytes: 0 }
+  })
+  const mine = held.filter((l) => l.roots.includes(root.key) && !wanted.has(l.key))
+  return {
+    leaves,
+    forget: mine.filter((l) => l.roots.length === 1),
+    release: mine.filter((l) => l.roots.length > 1).map((l) => ({ ...l, roots: l.roots.filter((r) => r !== root.key) })),
+  }
+}
+
+/** The device's file of a leaf. */
+export const fileOf = (leaf: Leaf) => fileName(leaf.server, leaf.item.id, leaf.item.version)
+
+async function manifestOf(root: Root): Promise<Manifest> {
+  const body = {
+    quality: root.quality,
+    keep: root.keep ?? undefined,
+    // Files this player can't play come as copies made for it.
+    capabilities: browserCapabilities(),
+  }
+  const client = api(root.server)
+  return root.kind === 'playlist'
+    ? unwrap(client.POST('/api/v1/offline/playlists/{id}', { params: { path: { id: root.id } }, body }))
+    : unwrap(client.POST('/api/v1/offline/items/{id}', { params: { path: { id: root.id } }, body }))
+}
+
+let running: Promise<void> | null = null
+let again = false
+let retry: ReturnType<typeof setTimeout> | undefined
+
+/** Brings every root kept on this device in line with its server, then downloads what's missing. One run at a time. */
+export function syncOffline(): Promise<void> {
+  if (running) {
+    again = true
+    return running
+  }
+  running = (async () => {
+    do {
+      again = false
+      await runOnce()
+    } while (again)
+  })().finally(() => (running = null))
+  return running
+}
+
+async function runOnce() {
+  const store = offlineStore()
+  if (!store) return
+  await loadCatalog()
+  for (const root of catalog.get().roots) {
+    let manifest: Manifest
+    try {
+      manifest = await manifestOf(root)
+    } catch (e) {
+      // Offline, or the server refuses: keep what's there, say why.
+      await saveRoot({ ...root, error: (e as Error).message })
+      continue
+    }
+    if (root.error) await saveRoot({ ...root, error: null })
+    const { leaves, forget, release } = plan(root, manifest, catalog.get().leaves)
+    for (const leaf of forget) {
+      await store.remove(fileOf(leaf))
+      await dropLeaf(leaf.key)
+    }
+    for (const leaf of release) await saveLeaf(leaf)
+    for (const leaf of leaves) {
+      const had = catalog.get().leaves.find((l) => l.key === leaf.key)
+      // A changed file: the old one goes.
+      if (had && had.item.version !== leaf.item.version) await store.remove(fileOf(had))
+      await saveLeaf(leaf)
+    }
+  }
+  // One download at a time: offline copies are big, and playback comes first.
+  for (const leaf of catalog.get().leaves.filter((l) => l.state === 'queued' || l.state === 'downloading')) await download(leaf)
+  // Copies still being made on the server: look again soon.
+  clearTimeout(retry)
+  if (catalog.get().leaves.some((l) => l.state === 'preparing')) retry = setTimeout(() => void syncOffline(), 15_000)
+}
+
+async function download(leaf: Leaf) {
+  const store = offlineStore()!
+  const url = leaf.item.url
+  if (!url) return
+  const { free } = await store.usage().catch(() => ({ free: null }))
+  const needed = leaf.item.size - leaf.bytes
+  if (free != null && needed > free) return void (await saveLeaf({ ...leaf, state: 'failed', error: 'Not enough space on this device.' }))
+  let current: Leaf = { ...leaf, state: 'downloading' }
+  await saveLeaf(current)
+  let saved = Date.now()
+  try {
+    await store.put(fileOf(leaf), absolute(url, leaf.server), leaf.item.size, (bytes) => {
+      current = { ...current, bytes }
+      // The page follows each chunk; IndexedDB every few seconds.
+      catalog.set((c) => ({ ...c, leaves: c.leaves.map((l) => (l.key === current.key ? current : l)) }))
+      if (Date.now() - saved > 3000) {
+        saved = Date.now()
+        void saveLeaf(current)
+      }
+    })
+    await saveLeaf({ ...current, bytes: leaf.item.size, state: 'ready' })
+  } catch (e) {
+    // Bytes stay: the next run resumes from them.
+    await saveLeaf({ ...current, state: 'queued', error: (e as Error).message })
+  }
+}
