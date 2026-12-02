@@ -18,6 +18,11 @@ function initial(library: Library | undefined) {
   const kind = library?.kind ?? 'movies'
   return {
     kind,
+    source: library?.source ?? ('folders' as Schemas['LibrarySource']),
+    catalogLists: library?.catalog_lists ?? true,
+    catalogRss: library?.catalog_rss ?? true,
+    /** The admin read the streaming notice (each new streaming library). */
+    noticeRead: false,
     name: library?.name ?? 'Movies',
     folders: [...(library?.folders ?? [])],
     storage: library?.artwork_storage ?? ('cache' as Schemas['ArtworkStorage']),
@@ -51,6 +56,8 @@ export default function LibraryDialog({
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
   const [serverTemplate, setServerTemplate] = useState('')
   const [qualityProfiles, setQualityProfiles] = useState<Schemas['QualityProfile'][]>([])
+  /** An indexer is enabled: a streaming library can be made. */
+  const [canStream, setCanStream] = useState(false)
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   /** Writing into the owner's folders needs a yes first. */
@@ -67,6 +74,14 @@ export default function LibraryDialog({
       setConfirming(false)
     }
   }
+
+  useEffect(() => {
+    if (!open || library) return
+    void unwrap(api().GET('/api/v1/indexers')).then(
+      (indexers) => setCanStream(indexers.some((i) => i.enabled)),
+      () => setCanStream(false),
+    )
+  }, [open, library])
 
   const editedId = library?.id
   const editedKind = library?.kind
@@ -89,11 +104,13 @@ export default function LibraryDialog({
   const { kind, storage, writeNfo } = form
   const addsFiles = !!library && ((storage === 'media' && library.artwork_storage !== 'media') || (writeNfo && !library.write_nfo))
   const removesFiles = !!library && form.replaceUpgrades && !library.replace_upgrades
-  const downloads = kind === 'movies' || kind === 'shows'
+  const streaming = form.source === 'indexers'
+  // Streaming libraries have no folders: no downloads into them, no files written next to media.
+  const downloads = (kind === 'movies' || kind === 'shows') && !streaming
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!form.folders.length) {
+    if (!streaming && !form.folders.length) {
       setError('Choose at least one folder.')
       return
     }
@@ -105,7 +122,15 @@ export default function LibraryDialog({
     setSaving(true)
     setError('')
     try {
-      const saved = library
+      const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss }
+      const saved = library && streaming
+        ? await unwrap(
+            api().PATCH('/api/v1/libraries/{id}', {
+              params: { path: { id: library.id } },
+              body: { name: form.name, quality_profile_id: form.qualityProfile ?? undefined, ...catalog },
+            }),
+          )
+        : library
         ? await unwrap(
             api().PATCH('/api/v1/libraries/{id}', {
               params: { path: { id: library.id } },
@@ -125,7 +150,13 @@ export default function LibraryDialog({
               },
             }),
           )
-        : await unwrap(api().POST('/api/v1/libraries', { body: { name: form.name, kind: form.kind, folders: form.folders } }))
+        : await unwrap(
+            api().POST('/api/v1/libraries', {
+              body: streaming
+                ? { name: form.name, kind: form.kind, source: 'indexers', ...catalog }
+                : { name: form.name, kind: form.kind, folders: form.folders },
+            }),
+          )
       onSaved?.(saved)
       onOpenChange(false)
     } catch (e) {
@@ -140,7 +171,7 @@ export default function LibraryDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{library ? `Edit ${library.name}` : 'Add a library'}</DialogTitle>
-          <DialogDescription>{library ? 'Change its name or the folders it reads.' : 'Pick what kind of media it holds and the folder it lives in.'}</DialogDescription>
+          <DialogDescription>{library ? 'Change its name or the folders it reads.' : 'Pick what kind of media it holds and where it comes from.'}</DialogDescription>
         </DialogHeader>
         <form id="library-form" className="py-2" onSubmit={(e) => void save(e)}>
           <LibraryFields
@@ -151,8 +182,59 @@ export default function LibraryDialog({
             folders={form.folders}
             onFoldersChange={(folders) => set({ folders })}
             kindLocked={!!library}
+            source={form.source}
+            onSourceChange={(source) => set({ source })}
+            canStream={canStream}
           />
-          {library && (
+          {streaming && (
+            <fieldset className="mt-6 flex flex-col gap-4 border-t pt-6">
+              <legend className="sr-only">Titles</legend>
+              <h3 className="font-semibold" aria-hidden="true">
+                Titles
+              </h3>
+              <p className="text-sm text-muted-foreground">
+                A title shows up once one of your indexers has a release your quality profile accepts. Nothing is downloaded until someone plays it.
+              </p>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={form.catalogLists} onChange={(e) => set({ catalogLists: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
+                <span>
+                  Popular, trending and upcoming titles
+                  <span className="block text-sm text-muted-foreground">Taken from the movie and TV databases every day.</span>
+                </span>
+              </label>
+              <label className="flex cursor-pointer items-start gap-3">
+                <input type="checkbox" checked={form.catalogRss} onChange={(e) => set({ catalogRss: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
+                <span>
+                  Titles new on your indexers
+                  <span className="block text-sm text-muted-foreground">Releases on their feeds add the movie or show they’re for.</span>
+                </span>
+              </label>
+              {library && qualityProfiles.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="library-quality">Quality profile</Label>
+                  <Choice
+                    id="library-quality"
+                    value={String(form.qualityProfile ?? '')}
+                    onChange={(v) => set({ qualityProfile: Number(v) })}
+                    options={qualityProfiles.map((p) => ({ value: String(p.id), label: p.name }))}
+                  />
+                </div>
+              )}
+              {!library && (
+                <div className="flex flex-col gap-3 rounded-lg border border-warning/60 bg-surface-raised p-5">
+                  <p className="font-medium">Streams come from the indexers you added</p>
+                  <p className="text-sm text-muted-foreground">
+                    Lithium ships no indexer or tracker and doesn’t know what yours offer. You’re responsible for what is streamed from them and for respecting the law where you live and your indexers’ rules.
+                  </p>
+                  <label className="flex cursor-pointer items-center gap-3 text-sm">
+                    <input type="checkbox" checked={form.noticeRead} onChange={(e) => set({ noticeRead: e.target.checked })} className="size-4 accent-[var(--primary)]" />
+                    I understand
+                  </label>
+                </div>
+              )}
+            </fieldset>
+          )}
+          {library && !streaming && (
             <label className="mt-6 flex cursor-pointer items-start gap-3 border-t pt-6">
               <input type="checkbox" checked={form.allowDownloads} onChange={(e) => set({ allowDownloads: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
               <span>
@@ -210,7 +292,7 @@ export default function LibraryDialog({
               </label>
             </fieldset>
           )}
-          {library && advanced && (
+          {library && advanced && !streaming && (
             <div className="mt-6 flex flex-col gap-2">
               <Label htmlFor="library-check-every">Also check for changes</Label>
               <Choice
@@ -230,7 +312,7 @@ export default function LibraryDialog({
               </p>
             </div>
           )}
-          {library && (
+          {library && !streaming && (
             <ArtworkFields
               storage={form.storage}
               onStorageChange={(storage) => set({ storage })}
@@ -269,7 +351,7 @@ export default function LibraryDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button type="submit" form="library-form" disabled={saving}>
+          <Button type="submit" form="library-form" disabled={saving || (streaming && !library && !form.noticeRead)}>
             {library ? 'Save' : 'Add library'}
           </Button>
         </DialogFooter>

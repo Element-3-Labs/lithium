@@ -9,6 +9,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::acquire::access::{self, Auth};
+use crate::acquire::budget::{self, Origin, Outcome};
 use crate::acquire::indexer::{self, Caps, IndexerKind, Release, SearchQuery};
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
@@ -37,12 +38,38 @@ pub struct Indexer {
     pub caps: DbJson<Caps>,
     pub last_error: Option<String>,
     pub last_checked_at: Option<String>,
+    /// Searches the server may make on its own per rolling hour (streaming libraries' checks).
+    pub searches_per_hour: i64,
+    /// When the server's own searches resume (after a rest or a spent budget); none: now.
+    #[sqlx(skip)]
+    pub resumes_at: Option<String>,
 }
 
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
     cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
-    last_checked_at";
+    last_checked_at, searches_per_hour";
+
+/// Fills in when each indexer's background searches resume.
+async fn with_resume(
+    state: &AppState,
+    mut indexers: Vec<Indexer>,
+) -> Result<Vec<Indexer>, ApiError> {
+    for indexer in &mut indexers {
+        if let Some(seconds) = state
+            .budgets
+            .resumes_in(indexer.id, indexer.searches_per_hour)
+        {
+            indexer.resumes_at = Some(
+                sqlx::query_scalar("SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)")
+                    .bind(format!("+{seconds} seconds"))
+                    .fetch_one(&state.db)
+                    .await?,
+            );
+        }
+    }
+    Ok(indexers)
+}
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct IndexerInput {
@@ -69,6 +96,8 @@ pub struct IndexerInput {
     pub categories: Option<Vec<i64>>,
     pub enabled: Option<bool>,
     pub priority: Option<i64>,
+    /// Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
+    pub searches_per_hour: Option<i64>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -132,6 +161,14 @@ fn validate(input: &IndexerInput) -> Result<(), ApiError> {
     if input.priority.is_some_and(|p| !(1..=50).contains(&p)) {
         return Err(ApiError::BadRequest("priority must be 1 to 50".into()));
     }
+    if input
+        .searches_per_hour
+        .is_some_and(|n| !(1..=1000).contains(&n))
+    {
+        return Err(ApiError::BadRequest(
+            "searches_per_hour must be 1 to 1000".into(),
+        ));
+    }
     Ok(())
 }
 
@@ -140,11 +177,12 @@ fn non_empty(value: &Option<String>) -> Option<&str> {
 }
 
 async fn find(state: &AppState, id: i64) -> Result<Indexer, ApiError> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM indexers WHERE id = ?"))
+    let indexer: Indexer = sqlx::query_as(&format!("SELECT {COLUMNS} FROM indexers WHERE id = ?"))
         .bind(id)
         .fetch_optional(&state.db)
         .await?
-        .ok_or(ApiError::NotFound)
+        .ok_or(ApiError::NotFound)?;
+    Ok(with_resume(state, vec![indexer]).await?.remove(0))
 }
 
 /// Fetches the indexer's capabilities and records the outcome.
@@ -191,13 +229,12 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<Vec<Indexer>>, ApiError> {
     current.require_admin()?;
-    Ok(Json(
-        sqlx::query_as(&format!(
-            "SELECT {COLUMNS} FROM indexers ORDER BY priority, name"
-        ))
-        .fetch_all(&state.db)
-        .await?,
+    let indexers = sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM indexers ORDER BY priority, name"
     ))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(with_resume(&state, indexers).await?))
 }
 
 /// Adds an indexer and checks it.
@@ -217,8 +254,8 @@ pub async fn create(
     };
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO indexers (name, kind, url, api_key, username, password, cookie, seed_ratio, seed_minutes,
-            categories, enabled, priority, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            categories, enabled, priority, searches_per_hour, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     ))
     .bind(name.trim())
     .bind(kind)
@@ -241,8 +278,11 @@ pub async fn create(
     )
     .bind(input.enabled.unwrap_or(true))
     .bind(input.priority.unwrap_or(25))
+    .bind(input.searches_per_hour.unwrap_or(60))
     .fetch_one(&state.db)
     .await?;
+    // Ids are reused: a new indexer doesn't inherit a removed one's rest.
+    state.budgets.forget(id);
     check(&state, id).await?;
     Ok((StatusCode::CREATED, Json(find(&state, id).await?)))
 }
@@ -269,7 +309,8 @@ pub async fn update(
             password = CASE WHEN ?9 = '' THEN NULL WHEN ?10 IS NULL THEN password WHEN ?10 = '' THEN NULL ELSE ?10 END,
             cookie = CASE WHEN ?11 IS NULL THEN cookie WHEN ?11 = '' THEN NULL ELSE ?11 END,
             seed_ratio = CASE WHEN ?12 THEN ?13 ELSE seed_ratio END,
-            seed_minutes = CASE WHEN ?14 THEN ?15 ELSE seed_minutes END
+            seed_minutes = CASE WHEN ?14 THEN ?15 ELSE seed_minutes END,
+            searches_per_hour = coalesce(?16, searches_per_hour)
          WHERE id = ?8",
     )
     .bind(input.name.as_deref().map(str::trim))
@@ -287,11 +328,14 @@ pub async fn update(
     .bind(input.seed_ratio.flatten())
     .bind(input.seed_minutes.is_some())
     .bind(input.seed_minutes.flatten())
+    .bind(input.searches_per_hour)
     .execute(&state.db)
     .await?;
     let credentials =
         input.username.is_some() || input.password.is_some() || input.cookie.is_some();
     if input.url.is_some() || key.is_some() || input.kind.is_some() || credentials {
+        // Another address or sign-in: the rest earned by the old one doesn't apply.
+        state.budgets.forget(id);
         check(&state, id).await?;
     }
     Ok(Json(find(&state, id).await?))
@@ -314,6 +358,7 @@ pub async fn delete(
     if deleted.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
+    state.budgets.forget(id);
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -331,8 +376,13 @@ pub async fn test(
     Ok(Json(check(&state, id).await?))
 }
 
-/// Searches every enabled indexer in parallel (admins).
-pub async fn search_all(state: &AppState, query: &SearchQuery) -> Result<Vec<Release>, ApiError> {
+/// Searches every enabled indexer in parallel. Background searches skip indexers that are resting
+/// or over their budget (see [`crate::acquire::budget`]); every search counts toward it.
+pub async fn search_all(
+    state: &AppState,
+    query: &SearchQuery,
+    origin: Origin,
+) -> Result<Vec<Release>, ApiError> {
     #[derive(sqlx::FromRow)]
     struct Row {
         id: i64,
@@ -343,13 +393,18 @@ pub async fn search_all(state: &AppState, query: &SearchQuery) -> Result<Vec<Rel
         categories: DbJson<Vec<i64>>,
         caps: DbJson<Caps>,
         priority: i64,
+        searches_per_hour: i64,
     }
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority
+        "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority,
+                searches_per_hour
          FROM indexers WHERE enabled ORDER BY priority, id",
     )
     .fetch_all(&state.db)
     .await?;
+    let rows = rows
+        .into_iter()
+        .filter(|row| state.budgets.admit(row.id, row.searches_per_hour, origin));
     let solver = access::solver(&state.db).await?;
     let mut tasks = tokio::task::JoinSet::new();
     for row in rows {
@@ -372,10 +427,14 @@ pub async fn search_all(state: &AppState, query: &SearchQuery) -> Result<Vec<Rel
         };
         let error = match result {
             Ok(found) => {
+                state.budgets.record(id, Outcome::Ok);
                 releases.extend(found.into_iter().map(|r| (priority, r)));
                 None
             }
-            Err(e) => Some(format!("{e:#}")),
+            Err(e) => {
+                state.budgets.record(id, budget::outcome_of(&e));
+                Some(format!("{e:#}"))
+            }
         };
         sqlx::query(&format!(
             "UPDATE indexers SET last_error = ?, last_checked_at = {NOW} WHERE id = ?"
@@ -463,7 +522,7 @@ pub async fn search(
         } else {
             110
         });
-    let releases = search_all(&state, &query).await?;
+    let releases = search_all(&state, &query, Origin::Direct).await?;
     Ok(Json(judge(releases, rules.as_ref(), runtime)))
 }
 

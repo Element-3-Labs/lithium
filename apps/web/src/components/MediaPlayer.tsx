@@ -25,6 +25,8 @@ import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { formatDuration } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
+import { useEvents } from '@/lib/events'
+import { STREAM_STEPS } from '@/lib/stream'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
@@ -32,6 +34,8 @@ type PlaybackSession = Schemas['PlaybackSession']
 type Props = {
   item?: Schemas['ItemDetail']
   fileId?: number
+  /** A streaming library's title: played by its item (`/items/{id}/playback`), not a file. */
+  streams?: boolean
   download?: { id: number; title: string; file?: number }
   onClose?: () => void
   onProgress?: (item: Schemas['Item']) => void
@@ -124,6 +128,13 @@ export default function MediaPlayer(props: Props) {
   const [session, setSession, sessionRef] = useLive<PlaybackSession | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
+  /** A stream starting: what it is doing ("Finding a source…"). */
+  const [streamStep, setStreamStep] = useState('')
+  useEvents((event) => {
+    if (!props.streams || event.type !== 'item.stream' || event.data?.item_id !== item?.id) return
+    if (event.server && server && event.server !== server) return
+    setStreamStep(STREAM_STEPS[event.data?.state as string] ?? '')
+  })
   const [paused, setPaused, pausedRef] = useLive(true)
   const [volume, setVolume] = useState(() => remembered('lithium-volume', 1, isVolume))
   const [muted, setMuted] = useState(() => remembered('lithium-muted', false, isBoolean))
@@ -198,13 +209,15 @@ export default function MediaPlayer(props: Props) {
       capabilities.current ??= nativePlayer ? await nativePlayer.capabilities() : browserCapabilities()
       const image = previous?.subtitle_tracks.find((t) => t.index === subtitleRef.current)?.image
       const body = { capabilities: capabilities.current, start: at, audio_stream: audioRef.current, subtitle_stream: image ? subtitleRef.current : null, max_bitrate: qualityRef.current }
-      const { download: dl, fileId: id, cast } = latestProps.current
+      const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
       current = await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
           : dl
             ? api(server).POST('/api/v1/downloads/{id}/playback', { params: { path: { id: dl.id } }, body: { ...body, file: dl.file } })
-            : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
+            : streams && streamed
+              ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body })
+              : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
       )
     } catch (e) {
       if (run !== generation.current) return null
@@ -736,9 +749,9 @@ export default function MediaPlayer(props: Props) {
         )}
         <video {...mediaProps} />
         {loading && !error && (
-          <div className="pointer-events-none absolute grid place-items-center" aria-live="polite">
+          <div className="pointer-events-none absolute grid place-items-center gap-4" aria-live="polite">
             <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-white" />
-            <span className="sr-only">Loading</span>
+            {streamStep ? <span className="rounded-full bg-black/70 px-4 py-1.5 text-sm">{streamStep}</span> : <span className="sr-only">Loading</span>}
           </div>
         )}
       </div>

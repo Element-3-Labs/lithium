@@ -872,6 +872,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Keeps a streamed movie, episode or season (admins): its release is fetched in full and
+         *     imported into a folder library when done, as a finished download is. The streaming library
+         *     keeps the title.
+         */
+        post: operations["keep_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/candidates": {
         parameters: {
             query?: never;
@@ -957,6 +978,27 @@ export interface paths {
         get: operations["item_playable"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/items/{id}/playback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Plays a streaming library's movie or episode: its kept release (or the best one found now)
+         *     through the torrent engine, the next release when one doesn't start. Publishes `item.stream`
+         *     events while it starts.
+         */
+        post: operations["play_item"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1209,6 +1251,26 @@ export interface paths {
         put?: never;
         /** Starts a scan of the library. */
         post: operations["scan_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/libraries/{id}/titles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Adds a title to a streaming library (anyone who can see it), or finds it there; it is checked
+         *     for a release at once. `201` with the item when added, `200` when it was there already.
+         */
+        post: operations["add_library_title"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2922,10 +2984,16 @@ export interface components {
             role?: null | components["schemas"]["Role"];
         };
         CreateLibrary: {
-            /** @description Absolute paths of existing folders on the server. */
-            folders: string[];
+            /** @description Streaming libraries: add titles from the providers' lists (default on). */
+            catalog_lists?: boolean | null;
+            /** @description Streaming libraries: add titles found on the indexers' RSS feeds (default on). */
+            catalog_rss?: boolean | null;
+            /** @description Absolute paths of existing folders on the server (none for a streaming library). */
+            folders?: string[];
             kind: components["schemas"]["LibraryKind"];
             name: string;
+            /** @description `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders. */
+            source?: components["schemas"]["LibrarySource"];
         };
         CreateUser: {
             display_name: string;
@@ -3150,6 +3218,16 @@ export interface components {
              * @description Stop seeding at this share ratio; 0 seeds without a ratio limit.
              */
             seed_ratio: number;
+            /**
+             * Format: int64
+             * @description Streams unplayed this many days are removed (once their seeding rules are met).
+             */
+            stream_cache_days: number;
+            /**
+             * Format: int64
+             * @description Streams beyond this many GB are removed, least recently played first.
+             */
+            stream_cache_gb: number;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -3288,6 +3366,13 @@ export interface components {
             password_set: boolean;
             /** Format: int64 */
             priority: number;
+            /** @description When the server's own searches resume (after a rest or a spent budget); none: now. */
+            resumes_at?: string | null;
+            /**
+             * Format: int64
+             * @description Searches the server may make on its own per rolling hour (streaming libraries' checks).
+             */
+            searches_per_hour: number;
             /**
              * Format: int64
              * @description Minimum seeding time in minutes; none uses the global setting.
@@ -3315,6 +3400,11 @@ export interface components {
             password?: string | null;
             /** Format: int64 */
             priority?: number | null;
+            /**
+             * Format: int64
+             * @description Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
+             */
+            searches_per_hour?: number | null;
             /**
              * Format: int64
              * @description Minimum seeding minutes; null uses the global setting.
@@ -3491,6 +3581,7 @@ export interface components {
              *     only this server keeps it.
              */
             match_saved_to?: string | null;
+            stream?: null | components["schemas"]["StreamInfo"];
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
@@ -3533,6 +3624,19 @@ export interface components {
              */
             offset: number;
         };
+        Keep: {
+            /**
+             * Format: int64
+             * @description The folder library (of the same kind) it is imported into.
+             */
+            library_id: number;
+            scope?: null | components["schemas"]["KeepScope"];
+        };
+        /**
+         * @description What to keep of a streamed title.
+         * @enum {string}
+         */
+        KeepScope: "item" | "season";
         Library: {
             /** @description People may download this library's media (when the server and their own permission allow it). */
             allow_downloads: boolean;
@@ -3543,6 +3647,9 @@ export interface components {
             artwork_quality?: number | null;
             /** @description Where downloaded artwork is kept. */
             artwork_storage: components["schemas"]["ArtworkStorage"];
+            /** @description Streaming libraries: titles come from the providers' lists, and from the indexers' RSS feeds. */
+            catalog_lists: boolean;
+            catalog_rss: boolean;
             /**
              * Format: int64
              * @description Advanced: also check for changes every so many minutes (15, 60, 360 or 1440), for shares
@@ -3551,7 +3658,7 @@ export interface components {
             check_every_minutes?: number | null;
             created_at: string;
             episode_template?: string | null;
-            /** @description Absolute folder paths on the server. */
+            /** @description Absolute folder paths on the server (none for a streaming library). */
             folders: string[];
             /** Format: int64 */
             id: number;
@@ -3574,6 +3681,7 @@ export interface components {
             replace_upgrades: boolean;
             /** @description True while a scan is running. */
             scanning: boolean;
+            source: components["schemas"]["LibrarySource"];
             stats: components["schemas"]["LibraryStats"];
             /** @description Whether Lithium writes .nfo files next to the media. */
             write_nfo: boolean;
@@ -3590,6 +3698,11 @@ export interface components {
             poster_url?: string | null;
             title: string;
         };
+        /**
+         * @description Where a library's titles come from.
+         * @enum {string}
+         */
+        LibrarySource: "folders" | "indexers";
         LibraryStats: {
             /**
              * Format: int64
@@ -3802,6 +3915,12 @@ export interface components {
              *     `?token=<token>`.
              */
             token: string;
+        };
+        /** @description A title to add to a streaming library, by a provider's id. */
+        NewTitle: {
+            id: string;
+            /** @description `tmdb` for a movie; `tvmaze`, `thetvdb`, `imdb` or `tmdb` for a show. */
+            provider: string;
         };
         NextEpisode: {
             episode: components["schemas"]["Item"];
@@ -4534,6 +4653,17 @@ export interface components {
         };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        /** @description What a streaming library's title streams from. */
+        StreamInfo: {
+            /** @description When it was last checked (ISO 8601, UTC); null before the first check. */
+            checked_at?: string | null;
+            /** @description Quality of the kept release, e.g. `webdl-1080p`. */
+            quality?: string | null;
+            /** Format: int64 */
+            seeders?: number | null;
+            /** @description `pending` (first check running), `available` or `unavailable`. */
+            state: string;
+        };
         /** @description A subtitle file outside the video. */
         SubtitleFile: {
             forced: boolean;
@@ -4759,6 +4889,16 @@ export interface components {
             seed_minutes?: number | null;
             /** Format: double */
             seed_ratio?: number | null;
+            /**
+             * Format: int64
+             * @description Days, 1 to 365.
+             */
+            stream_cache_days?: number | null;
+            /**
+             * Format: int64
+             * @description GB, 1 to 100000.
+             */
+            stream_cache_gb?: number | null;
         };
         UpdateLibrary: {
             /** @description People may download this library's media (with the server switch and their own permission). */
@@ -4769,13 +4909,17 @@ export interface components {
              */
             artwork_quality?: number | null;
             artwork_storage?: null | components["schemas"]["ArtworkStorage"];
+            /** @description Streaming libraries: add titles from the providers' lists. */
+            catalog_lists?: boolean | null;
+            /** @description Streaming libraries: add titles found on the indexers' RSS feeds. */
+            catalog_rss?: boolean | null;
             /**
              * Format: int64
              * @description Advanced: also check for changes every 15, 60, 360 or 1440 minutes; null turns it off.
              */
             check_every_minutes?: number | null;
             episode_template?: string | null;
-            /** @description Replaces the folder list. */
+            /** @description Replaces the folder list (folder libraries only). */
             folders?: string[] | null;
             /** @description This library's naming; null (or empty) goes back to the server's. */
             movie_template?: string | null;
@@ -7067,6 +7211,65 @@ export interface operations {
             };
         };
     };
+    keep_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie or episode id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Keep"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Download"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No release could be fetched */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     match_candidates: {
         parameters: {
             query?: {
@@ -7299,6 +7502,58 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    play_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Movie or episode id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaybackRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaybackSession"];
+                };
+            };
+            /** @description Not a streaming library's movie or episode */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description No release could be played */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7927,6 +8182,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
+                unavailable?: boolean;
             };
             header?: never;
             path: {
@@ -7977,6 +8234,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
+                unavailable?: boolean;
             };
             header?: never;
             path: {
@@ -8170,6 +8429,65 @@ export interface operations {
                 content?: never;
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A streaming library isn't scanned */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    add_library_title: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewTitle"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

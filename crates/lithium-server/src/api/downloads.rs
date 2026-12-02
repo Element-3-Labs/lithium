@@ -126,6 +126,10 @@ pub struct UpdateDownloadSettings {
     pub movie_template: Option<String>,
     /// An empty string goes back to the default.
     pub episode_template: Option<String>,
+    /// Days, 1 to 365.
+    pub stream_cache_days: Option<i64>,
+    /// GB, 1 to 100000.
+    pub stream_cache_gb: Option<i64>,
 }
 
 fn adding(e: AddError) -> ApiError {
@@ -212,6 +216,7 @@ pub async fn add(
         size: body.size,
         guid: body.guid,
         target,
+        stream_for: None,
     };
     let download = state.torrents.add(new).await.map_err(adding)?;
     Ok((StatusCode::CREATED, Json(download)))
@@ -529,6 +534,22 @@ pub async fn update_settings(
             "seed_minutes can't be negative".into(),
         ));
     }
+    if body
+        .stream_cache_days
+        .is_some_and(|d| !(1..=365).contains(&d))
+    {
+        return Err(ApiError::BadRequest(
+            "stream_cache_days must be 1 to 365".into(),
+        ));
+    }
+    if body
+        .stream_cache_gb
+        .is_some_and(|g| !(1..=100_000).contains(&g))
+    {
+        return Err(ApiError::BadRequest(
+            "stream_cache_gb must be 1 to 100000".into(),
+        ));
+    }
     if let Some(path) = folder {
         tokio::fs::create_dir_all(path)
             .await
@@ -584,6 +605,14 @@ pub async fn update_settings(
             Some(&minutes.to_string()),
         )
         .await?;
+    }
+    for (key, value) in [
+        (torrents::SETTING_STREAM_CACHE_DAYS, body.stream_cache_days),
+        (torrents::SETTING_STREAM_CACHE_GB, body.stream_cache_gb),
+    ] {
+        if let Some(value) = value {
+            set_setting(&state.db, key, Some(&value.to_string())).await?;
+        }
     }
     if engine_changed {
         state.torrents.restart().await;

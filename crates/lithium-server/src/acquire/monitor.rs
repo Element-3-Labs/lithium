@@ -382,6 +382,7 @@ async fn grab_best(
                 episodes: target.as_ref().map(|t| t.1.clone()).unwrap_or_default(),
                 library_id: None,
             }),
+            stream_for: None,
         };
         match state.torrents.add(new).await {
             Ok(_) => {
@@ -443,7 +444,7 @@ pub fn search_query(wanted: &Wanted) -> SearchQuery {
 }
 
 async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
-    crate::api::indexers::search_all(state, &query)
+    crate::api::indexers::search_all(state, &query, crate::acquire::budget::Origin::Direct)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))
 }
@@ -651,6 +652,15 @@ pub async fn rss(state: &AppState) -> Result<usize> {
                 grabbed += 1;
             }
         }
+    }
+    // The same feed adds the titles it names to streaming libraries.
+    match super::catalog::from_releases(state, &releases).await {
+        Ok(added) if added > 0 => info!(added, "titles added to streaming libraries from RSS"),
+        Ok(_) => {}
+        Err(e) => warn!(
+            error = format!("{e:#}"),
+            "streaming libraries: RSS titles not added"
+        ),
     }
     Ok(grabbed)
 }

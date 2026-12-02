@@ -328,7 +328,7 @@ impl Scanner {
         }
         let due: Vec<(i64, Option<f64>, i64)> = sqlx::query_as(
             "SELECT id, (julianday('now') - julianday(last_scan_at)) * 86400, check_every_minutes
-             FROM libraries WHERE check_every_minutes IS NOT NULL",
+             FROM libraries WHERE check_every_minutes IS NOT NULL AND source = 'folders'",
         )
         .fetch_all(&self.db)
         .await?;
@@ -509,8 +509,9 @@ impl Scanner {
 
     /// Scans one library now and records the result.
     pub async fn scan_with(&self, library_id: i64, mode: Mode) -> Result<ScanReport> {
+        // Streaming libraries are never scanned: their items have no files, and a scan removes those.
         let kind: Option<LibraryKind> =
-            sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ?")
+            sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ? AND source = 'folders'")
                 .bind(library_id)
                 .fetch_optional(&self.db)
                 .await?;

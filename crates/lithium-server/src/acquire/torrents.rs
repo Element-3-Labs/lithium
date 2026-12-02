@@ -26,6 +26,8 @@ pub const SETTING_SEED_RATIO: &str = "seed_ratio";
 pub const SETTING_SEED_MINUTES: &str = "seed_minutes";
 pub const SETTING_MOVIE_TEMPLATE: &str = "import_movie_template";
 pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
+pub const SETTING_STREAM_CACHE_DAYS: &str = "stream_cache_days";
+pub const SETTING_STREAM_CACHE_GB: &str = "stream_cache_gb";
 pub const DEFAULT_MOVIE_TEMPLATE: &str = "{title} ({year}) - {quality}";
 pub const DEFAULT_EPISODE_TEMPLATE: &str = "{show}/{season}/E{episode} {episode_title}";
 
@@ -64,6 +66,10 @@ pub struct DownloadSettings {
     pub movie_template: String,
     /// File name for imported episodes: {show} {season} {episode} {episode_title} {quality}.
     pub episode_template: String,
+    /// Streams unplayed this many days are removed (once their seeding rules are met).
+    pub stream_cache_days: i64,
+    /// Streams beyond this many GB are removed, least recently played first.
+    pub stream_cache_gb: i64,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -91,6 +97,14 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
         episode_template: get(SETTING_EPISODE_TEMPLATE)
             .await?
             .unwrap_or_else(|| DEFAULT_EPISODE_TEMPLATE.into()),
+        stream_cache_days: get(SETTING_STREAM_CACHE_DAYS)
+            .await?
+            .and_then(|d| d.parse().ok())
+            .unwrap_or(3),
+        stream_cache_gb: get(SETTING_STREAM_CACHE_GB)
+            .await?
+            .and_then(|g| g.parse().ok())
+            .unwrap_or(50),
     })
 }
 
@@ -172,6 +186,9 @@ pub struct NewDownload {
     /// The indexer's id for the release, remembered with the target.
     pub guid: Option<String>,
     pub target: Option<Target>,
+    /// Streams this streaming library's title: added paused, and only the files played are
+    /// fetched (see [`Engine::prepare_stream`]).
+    pub stream_for: Option<i64>,
 }
 
 /// The wanted movie, episodes or season a download is for.
@@ -371,7 +388,13 @@ impl Engine {
         for row in rows.into_iter().filter(|r| r.state == "queued") {
             let this = Arc::clone(self);
             tokio::spawn(async move {
-                this.hand_over(row.id, AddTorrent::from_url(row.source))
+                let stream: bool =
+                    sqlx::query_scalar("SELECT purpose = 'stream' FROM downloads WHERE id = ?")
+                        .bind(row.id)
+                        .fetch_one(&this.db)
+                        .await
+                        .unwrap_or(false);
+                this.hand_over(row.id, AddTorrent::from_url(row.source), stream)
                     .await
             });
         }
@@ -421,8 +444,8 @@ impl Engine {
             .unwrap_or_else(|| hash.clone());
         let id: i64 = sqlx::query_scalar(&format!(
             "INSERT INTO downloads (info_hash, name, source, release_title, indexer_id, size, wanted_id, season, episodes,
-                library_id, added_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+                library_id, purpose, item_id, added_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
         ))
         .bind(&hash)
         .bind(&name)
@@ -439,6 +462,8 @@ impl Engine {
                 .map(|t| sqlx::types::Json(t.episodes.clone())),
         )
         .bind(new.target.as_ref().and_then(|t| t.library_id))
+        .bind(if new.stream_for.is_some() { "stream" } else { "download" })
+        .bind(new.stream_for)
         .fetch_one(&self.db)
         .await
         .map_err(|e| if crate::api::session::is_unique_violation(&e) { AddError::Duplicate } else { AddError::Other(e.into()) })?;
@@ -459,17 +484,20 @@ impl Engine {
             AddTorrent::Url(url) => AddTorrent::Url(url.into_owned().into()),
             AddTorrent::TorrentFileBytes(bytes) => AddTorrent::TorrentFileBytes(bytes),
         };
-        tokio::spawn(async move { this.hand_over(id, add).await });
+        let stream = new.stream_for.is_some();
+        tokio::spawn(async move { this.hand_over(id, add, stream).await });
         Ok(self
             .get(id)
             .await?
             .ok_or_else(|| anyhow!("download vanished"))?)
     }
 
-    async fn hand_over(self: Arc<Self>, id: i64, add: AddTorrent<'static>) {
+    async fn hand_over(self: Arc<Self>, id: i64, add: AddTorrent<'static>, stream: bool) {
         let result = async {
             let session = self.session().await?;
             let options = AddTorrentOptions {
+                // A stream fetches nothing until a file is chosen to play.
+                paused: stream,
                 overwrite: true,
                 initial_peers: (!self.options.initial_peers.is_empty()).then(|| self.options.initial_peers.clone()),
                 ..Default::default()
@@ -477,9 +505,10 @@ impl Engine {
             match session.add_torrent(add, Some(options)).await? {
                 AddTorrentResponse::Added(_, handle) | AddTorrentResponse::AlreadyManaged(_, handle) => {
                     let size = handle.stats().total_bytes as i64;
-                    sqlx::query("UPDATE downloads SET name = coalesce(?, name), size = ?, state = 'downloading' WHERE id = ? AND state = 'queued'")
+                    sqlx::query("UPDATE downloads SET name = coalesce(?, name), size = ?, state = ? WHERE id = ? AND state = 'queued'")
                         .bind(handle.name())
                         .bind(size)
+                        .bind(if stream { "paused" } else { "downloading" })
                         .bind(id)
                         .execute(&self.db)
                         .await?;
@@ -527,20 +556,28 @@ impl Engine {
         id: i64,
         file: Option<usize>,
     ) -> Result<(String, TorrentFile), StreamError> {
-        let row: Option<(String, String)> =
-            sqlx::query_as("SELECT info_hash, state FROM downloads WHERE id = ?")
+        let row: Option<(String, String, String)> =
+            sqlx::query_as("SELECT info_hash, state, purpose FROM downloads WHERE id = ?")
                 .bind(id)
                 .fetch_optional(&self.db)
                 .await
                 .map_err(anyhow::Error::from)?;
-        let (hash, state) = row.ok_or(StreamError::NotFound)?;
+        let (hash, state, purpose) = row.ok_or(StreamError::NotFound)?;
         let files = self.torrent_files(id).await?;
         let chosen = match file {
             Some(index) => files.into_iter().find(|f| f.index == index && f.video),
             None => files.into_iter().filter(|f| f.video).max_by_key(|f| f.size),
         }
         .ok_or(StreamError::NoVideo)?;
-        if matches!(state.as_str(), "paused" | "completed") {
+        // A stream fetches only the files played.
+        if purpose == "stream" {
+            self.select_files(id, &[chosen.index]).await?;
+        }
+        // A queued stream: the engine has it, added paused, but hasn't recorded so yet. Other
+        // queued downloads already run there (resuming those fails: "already live").
+        if matches!(state.as_str(), "paused" | "completed")
+            || (purpose == "stream" && state == "queued")
+        {
             self.resume_download(id).await?;
         }
         let engine = Arc::clone(self);
@@ -725,6 +762,53 @@ impl Engine {
             .execute(&self.db)
             .await?;
         Ok(true)
+    }
+
+    /// Adds `files` to what download `id` fetches; the others stay skipped. Every file: `None`.
+    pub async fn select_files(self: &Arc<Self>, id: i64, files: &[usize]) -> Result<()> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(());
+        };
+        // The engine checks the data on disk first; a selection can't change meanwhile.
+        for _ in 0..300 {
+            if !handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Initializing(_))) {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        }
+        let mut selected: std::collections::HashSet<usize> = handle
+            .only_files()
+            .unwrap_or_default()
+            .into_iter()
+            .collect();
+        let before = selected.len();
+        selected.extend(files.iter().copied());
+        if selected.len() != before || handle.only_files().is_none() {
+            session.update_only_files(&handle, &selected).await?;
+        }
+        Ok(())
+    }
+
+    /// Fetches every file of download `id` (a stream kept as a whole).
+    pub async fn select_all_files(self: &Arc<Self>, id: i64) -> Result<()> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(());
+        };
+        let count = handle.with_metadata(|m| m.file_infos.len())?;
+        session
+            .update_only_files(&handle, &(0..count).collect())
+            .await?;
+        Ok(())
+    }
+
+    /// The download of the torrent with this info hash, if any.
+    pub async fn id_of(&self, info_hash: &str) -> Result<Option<i64>> {
+        Ok(
+            sqlx::query_scalar("SELECT id FROM downloads WHERE lower(info_hash) = lower(?)")
+                .bind(info_hash)
+                .fetch_optional(&self.db)
+                .await?,
+        )
     }
 
     pub async fn resume_download(self: &Arc<Self>, id: i64) -> Result<bool> {

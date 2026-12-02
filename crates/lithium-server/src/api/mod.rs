@@ -11,7 +11,7 @@ mod filesystem;
 mod health;
 mod home;
 mod hooks;
-pub(crate) mod indexers;
+pub mod indexers;
 mod invites;
 pub(crate) mod items;
 mod libraries;
@@ -33,6 +33,7 @@ mod settings;
 pub(crate) mod shares;
 mod stats;
 mod stream;
+mod stream_items;
 pub(crate) mod subtitles;
 mod users;
 mod wanted;
@@ -163,6 +164,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
             libraries::delete
         ))
         .routes(routes!(libraries::scan))
+        .routes(routes!(libraries::add_title))
         .routes(routes!(organize::preview, organize::list))
         .routes(routes!(organize::get))
         .routes(routes!(organize::apply))
@@ -235,6 +237,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
+        .routes(routes!(stream_items::play))
+        .routes(routes!(stream_items::keep))
         .routes(routes!(cast::receivers))
         .routes(routes!(media_downloads::link))
         .routes(routes!(cast::lan))

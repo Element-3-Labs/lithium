@@ -35,6 +35,7 @@ mod server_settings;
 mod smb;
 mod startup;
 mod stats;
+mod streaming;
 mod subtitles;
 mod thumbnails;
 mod transcode;

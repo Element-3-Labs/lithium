@@ -67,7 +67,8 @@ See proposal.md for why. What the code gives us today (server paths relative to 
      - New `tmdb::list(http, key, language, path, page)` for `/trending/{movie,tv}/week`, `/movie/popular`, `/movie/top_rated`, `/movie/now_playing`, `/movie/upcoming`, `/tv/popular`, `/tv/top_rated` and `/tv/on_the_air` (10 pages each).
      - TMDB shows map to TVDB ids through `external_ids`, then to TVmaze ids through `tvmaze::lookup`, so show items use the same provider as folder libraries.
      - Without a key, shows use `tvmaze::schedule` for 7 days and movies take no list titles.
-     - A daily `Job::Catalog(library_id)`.
+     - A daily refresh per library, run by its own background runner (`catalog::Catalog`: one run per library at a time, started at creation and checked hourly), **not** the monitor's queue: a run takes minutes of provider calls and would hold up RSS grabs and imports. The last refresh is stored in the library's `last_scan_at`, unused otherwise for streaming libraries.
+     - TMDB → TVmaze show mappings are remembered in `catalog_names` (`tmdb:<id>`), so later refreshes don't look them up again.
    - **RSS:** `rss()` keeps its one empty-query feed fetch. After matching `wanted`, each release that isn't wanted is parsed. For each streaming library of the matching kind it is looked up through metadata search (movie: `tmdb::search_movies` with title and year; show: `tvmaze::search_shows`), and only an exact normalised-title match (year ±1 for movies) adds a title.
      - Lookups are cached per normalised name for 7 days, in a `catalog_names` table, so a busy feed costs at most one lookup per new name.
      - shortcut: the cache only grows; the planned cleanup is to drop names older than 30 days.
@@ -75,14 +76,14 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 
 4. **Availability as data, visibility as one column.**
    - **Table:** `availability(item_id PK → items ON DELETE CASCADE, state 'pending'|'available'|'unavailable', release_title, download, info_hash, size, quality, seeders, indexer_id, checked_at, next_check_at, misses)`.
-   - **Column:** `items.unavailable INTEGER NOT NULL DEFAULT 0`, set on top-level items of streaming libraries while not available. `pending` counts as unavailable, except for the person who added the title on demand: their page shows "Checking sources…".
+   - **Column:** `items.unavailable INTEGER NOT NULL DEFAULT 0`, set on top-level items of streaming libraries while not available. `pending` counts as unavailable in listings, but a pending title's own page opens for anyone who can see the library ("Checking sources…"), so whoever added it — or added it again — can follow it.
    - `item_visible` gains `AND {item}.unavailable = 0`. Every list, search, count, Home, Calendar and `present` query already goes through it, so hiding is one line.
      - Only top-level items carry the flag; seasons and episodes keep `unavailable = 0`. Browsing reaches them through their show, which 404s while hidden. An episode already in someone's Continue watching stays there when its show becomes unavailable, which is fine: Play searches again. That avoids a parent join on every query.
      - The admin "Not available" filter is a listing parameter that drops the condition for admins.
    - **Alternative rejected:** `NOT EXISTS (availability …)` in `item_visible`. It joins on every query and couples every listing to streaming.
 
 5. **The availability checker** (`acquire/availability.rs`, in the monitor queue).
-   - **Queueing:** `Job::Availability` is queued every 5 minutes and after each catalog run. It takes due titles (`next_check_at <= now`), oldest first, 20 per run.
+   - **Queueing:** its own runner (`availability::Checker`, not the monitor's queue: searches take time) runs every 5 minutes, when a title is added, and when the metadata agent finishes a batch (`metadata.updated`), since a title is searched by the ids matching gives it. It takes due, matched titles (`next_check_at <= now`), oldest first, 20 per run.
    - **Searching:** for each title it calls `search_all` with ids (movie: imdb or tmdb plus runtime; show: tvdb plus season of the latest aired episode when known), judges the results with the library's profile (the `WANTED_COLUMNS` coalesce logic, applied to the library's own profile) and keeps the best accepted torrent release with seeders at or above the profile minimum (1 when unset).
    - **Schedule:** new titles 1 h; available 7 d; unavailable 1 d → 7 d → 30 d (by `misses`).
    - **Search budget:** an in-memory token bucket per indexer, `searches_per_hour` (column, default 60), with backoff state on the engine (`Indexers::admit(id, Origin::Background)`).
@@ -118,7 +119,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 
 9. **Web.**
    - **`LibraryFields`:** a *Where* choice (`Choice`), shown for movies and shows when the server has an enabled indexer (from `GET /indexers`, admins only).
-     - Indexers hides the folder picker and shows the catalog switches. The notice is a checkbox stored as the server setting `streaming_notice_accepted_at`.
+     - Indexers hides the folder picker and shows the catalog switches. The notice is a checkbox confirmed each time a streaming library is created (no server setting: creating one is rare, and repeating the notice errs on the side of caution).
      - `LibraryDialog`'s download and template sections are hidden for streaming libraries.
    - **`LibraryCard` / `LibraryStatus`:** source-aware text ("Streaming · 1,240 titles"). There is no scan status.
    - **Title page:**
@@ -143,7 +144,7 @@ See proposal.md for why. What the code gives us today (server paths relative to 
 - **`item_visible` change:** it touches every listing. Covered by tests that a folder library's listings are unchanged and that unavailable items are hidden from each endpoint (items, search, home, calendar, present).
 
 ## Migration Plan
-- Migration `0039_streaming_library.sql` (foreign keys off, as in `db::open`):
+- Migration `0044_streaming_library.sql` (foreign keys off, as in `db::open`):
   - `ALTER TABLE libraries ADD source`, plus the catalog switches `catalog_lists`, `catalog_rss`;
   - `ALTER TABLE items ADD unavailable`;
   - `CREATE TABLE availability` and `CREATE TABLE catalog_names`;

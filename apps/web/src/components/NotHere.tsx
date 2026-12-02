@@ -1,8 +1,9 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatRuntime, isoDay, providerImage } from '@lithium/core'
-import { Inbox, ListEnd, ListPlus, Play, Shuffle } from 'lucide-react'
+import { Inbox, ListEnd, ListPlus, Play, Radio, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { toast } from 'sonner'
 import CastRow from '@/components/CastRow'
 import DiscoverTile from '@/components/DiscoverTile'
 import { ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
@@ -21,10 +22,11 @@ import type { Detail } from '@/lib/discover/cache'
 import { titleDetail } from '@/lib/discover/detail'
 import { requestsOn, useTileStatus } from '@/lib/discover/servers'
 import { useTitle } from '@/lib/head'
-import { Link } from '@/lib/nav'
+import { Link, useNav } from '@/lib/nav'
 import { addToQueue, isCurrent, playNext, playNow, previewEntry, queue as playQueue, shuffled } from '@/lib/queue'
 import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
+import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
 
 type TitleRequest = Schemas['TitleRequest']
@@ -48,6 +50,7 @@ const askingFor = (detail: Detail): Asking => ({
  * tiles, a show's seasons, the cast.
  */
 export default function NotHere({ reference }: { reference: string }) {
+  const navigate = useNav()
   const servers = useServers()
   // Requests go to a server that lets the person ask; they choose when there are several.
   const askable = servers.filter(canRequest)
@@ -63,6 +66,8 @@ export default function NotHere({ reference }: { reference: string }) {
   const playing = playQueue.use()
   const found = typeof detail === 'object' && detail ? detail : null
   const { status } = useTileStatus(found?.albums ?? [])
+  // Streaming libraries this title could join (movies and shows).
+  const streamTargets = useStreamTargets(found?.kind ?? '')
   useTitle(`${found?.title || 'Not here yet'} · Lithium`)
   // A Discover tile's "Request to add" lands here with `?do=request`.
   const [params, setParams] = useSearchParams()
@@ -137,6 +142,7 @@ export default function NotHere({ reference }: { reference: string }) {
   }
   const entries = previews.filter((e) => e !== null)
   const ask: MenuAction[] = canAsk ? [{ label: 'Request to add', icon: Inbox, onSelect: () => setAsking(askingFor(found)), group: true }] : []
+  const stream = (library: (typeof streamTargets)[number]) => void addToStreaming(library, reference).then(navigate, (e: Error) => toast.error(e.message))
   const menu: MenuAction[] = [
     ...(entries.length
       ? [
@@ -148,6 +154,7 @@ export default function NotHere({ reference }: { reference: string }) {
       : []),
     ...(found.trailer ? [{ label: 'Play trailer', icon: Play, onSelect: () => setTrailer(true) }] : []),
     ...ask,
+    ...streamTargets.map((library) => ({ label: `Add to ${library.name}`, icon: Radio, onSelect: () => stream(library) })),
   ]
   /** Plays the album's previews from the track at `index` (the current one toggles pause). */
   const playFrom = (index: number) => {
@@ -194,6 +201,11 @@ export default function NotHere({ reference }: { reference: string }) {
             ) : (
               found.kind !== 'artist' && <p className="text-muted-foreground">Not on your servers.</p>
             )}
+            {streamTargets.map((library) => (
+              <Button key={`${library.server}:${library.id}`} size="lg" variant={canAsk ? 'secondary' : 'default'} onClick={() => stream(library)}>
+                <Radio /> Add to {library.name}
+              </Button>
+            ))}
             {entries.length > 0 && (
               <Button size="lg" variant="secondary" onClick={() => playNow(entries)}>
                 <Play className="fill-current" /> Play previews

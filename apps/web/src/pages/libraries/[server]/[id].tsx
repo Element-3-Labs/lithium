@@ -18,6 +18,7 @@ import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { playableOf, playNow } from '@/lib/queue'
 import { api } from '@/lib/servers'
+import { useAdministered } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 const PAGE = 120
@@ -41,7 +42,11 @@ export default function Page() {
   const music = library?.kind === 'music'
   const asked = parseView(searchParams, savedView(ref))
   const view = music ? { ...asked, unwatched: false } : asked
-  const viewKey = JSON.stringify(view)
+  // Admins of a streaming library can list its titles without a release (address only, not saved).
+  const admin = useAdministered().some((s) => s.key === server)
+  const streaming = library?.source === 'indexers'
+  const unavailable = admin && streaming && searchParams.get('unavailable') === '1'
+  const viewKey = JSON.stringify(view) + unavailable
   const filtered = view.unwatched || !!view.genre
 
   /** Changes the view: kept in the address (Back and links keep it) and remembered for this library. */
@@ -76,7 +81,7 @@ export default function Page() {
     try {
       const page = await unwrap(
         api(server).GET('/api/v1/libraries/{id}/items', {
-          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view) } },
+          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view), unavailable: unavailable || undefined } },
         }),
       )
       if (mine !== generation.current) return
@@ -98,7 +103,7 @@ export default function Page() {
     requested.current = new Set()
     setLoading(true)
     // The current titles stay on screen until the new first page replaces them.
-    void unwrap(api(server).GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view) } } })).then(
+    void unwrap(api(server).GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view), unavailable: unavailable || undefined } } })).then(
       (groups) => mine === generation.current && setIndex(groups),
       () => setIndex([]),
     )
@@ -267,6 +272,22 @@ export default function Page() {
               onClick={() => setView({ unwatched: !view.unwatched })}
             >
               Unwatched
+            </Button>
+          )}
+          {admin && streaming && (
+            <Button
+              variant="secondary"
+              size="lg"
+              aria-pressed={unavailable}
+              className={cn('h-11 text-sm', unavailable && 'bg-primary text-primary-foreground hover:bg-primary/90')}
+              onClick={() => {
+                const next = new URLSearchParams(searchParams)
+                if (unavailable) next.delete('unavailable')
+                else next.set('unavailable', '1')
+                setSearchParams(next, { replace: true })
+              }}
+            >
+              Not available
             </Button>
           )}
           {genres.length > 0 && (

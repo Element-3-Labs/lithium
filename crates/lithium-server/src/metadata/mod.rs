@@ -1444,7 +1444,13 @@ impl Agent {
                 }
             }
             ItemKind::Show => match tvmaze::show(&self.http, provider_id).await? {
-                Some(show) => self.apply_show(item_id, &show).await.map(|()| true),
+                Some(show) => {
+                    // A streaming library has no files to list its episodes: the provider does.
+                    if crate::acquire::catalog::is_streaming(&self.db, item_id).await? {
+                        crate::acquire::catalog::sync_episodes(&self.db, item_id, &show).await?;
+                    }
+                    self.apply_show(item_id, &show).await.map(|()| true)
+                }
                 None => Ok(false),
             },
             ItemKind::Artist | ItemKind::Album => {

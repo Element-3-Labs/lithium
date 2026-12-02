@@ -70,6 +70,12 @@ pub struct AppState {
     pub remote_network: remote::Network,
     /// Network shares and the file operations on any library path, local or on a share.
     pub shares: Arc<share::Shares>,
+    /// How often the server searches each indexer on its own.
+    pub budgets: Arc<acquire::budget::Budgets>,
+    /// Fills streaming libraries from the provider lists.
+    pub catalog: Arc<acquire::catalog::Catalog>,
+    /// Checks streaming libraries' titles for a playable release.
+    pub availability: Arc<acquire::availability::Checker>,
     /// Screens that accept casting now (see `api::cast`).
     pub receivers: Arc<api::cast::Receivers>,
     /// DLNA renderers on the network (found when discovery is on).
@@ -135,6 +141,9 @@ impl AppState {
             throttle: auth::LoginThrottle::default(),
             dns: Arc::new(public_name::SystemDns),
             shares,
+            budgets: Arc::default(),
+            catalog: Arc::default(),
+            availability: Arc::default(),
             receivers: Arc::default(),
             dlna: Arc::default(),
             media_downloads: Arc::default(),
@@ -221,6 +230,9 @@ pub async fn run_until(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
+    acquire::catalog::spawn(state.clone());
+    acquire::availability::spawn(state.clone());
+    acquire::stream_cache::spawn(state.clone());
     api::shares::check_all(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.

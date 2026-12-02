@@ -117,6 +117,21 @@ pub struct ItemDetail {
     /// File name of the NFO next to the media holding a fixed or confirmed match; null when
     /// only this server keeps it.
     pub match_saved_to: Option<String>,
+    /// A streaming library's title (seasons and episodes: their show's): whether a release was
+    /// found to stream it. Null outside streaming libraries.
+    pub stream: Option<StreamInfo>,
+}
+
+/// What a streaming library's title streams from.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct StreamInfo {
+    /// `pending` (first check running), `available` or `unavailable`.
+    pub state: String,
+    /// Quality of the kept release, e.g. `webdl-1080p`.
+    pub quality: Option<String>,
+    pub seeders: Option<i64>,
+    /// When it was last checked (ISO 8601, UTC); null before the first check.
+    pub checked_at: Option<String>,
 }
 
 /// A provider entry an item could be matched to.
@@ -197,6 +212,8 @@ pub struct ItemQuery {
     pub unwatched: Option<bool>,
     /// Only titles with this genre.
     pub genre: Option<String>,
+    /// Admins: only a streaming library's titles with no playable release, hidden otherwise.
+    pub unavailable: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, ToSchema)]
@@ -268,11 +285,14 @@ pub fn group_label(sort: ItemSort) -> String {
 
 /// `WHERE` of a library listing, for both the page and its index. Binds: `?1` user, `?2`
 /// library, `?3` lower-case search, `?4` genre, `?5` unwatched only.
-fn listing_filter(current: &CurrentUser) -> String {
+fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
+    // Hidden titles (no playable release) are listed only for admins asking for them.
+    let unavailable = query.unavailable == Some(true) && library::is_admin(current);
     format!(
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND {}",
+         AND (NOT ?5 OR {UNWATCHED}) AND i.unavailable = {} AND {}",
+        i32::from(unavailable),
         library::age_filter("i", current.user.max_age)
     )
 }
@@ -406,12 +426,22 @@ pub(crate) async fn visible_item(
     id: i64,
 ) -> Result<Item, ApiError> {
     let age = library::age_filter("i", user.user.max_age);
-    let item: Item = sqlx::query_as(&item_select(&format!("WHERE i.id = ?2 AND {age}")))
-        .bind(user.user.id)
-        .bind(id)
-        .fetch_optional(&state.db)
-        .await?
-        .ok_or(ApiError::NotFound)?;
+    // A hidden streaming title (no playable release) is for admins (from its library's filter);
+    // while its first check runs, its page opens for anyone who can see the library.
+    let shown = if library::is_admin(user) {
+        "1"
+    } else {
+        "(i.unavailable = 0 OR EXISTS (SELECT 1 FROM availability a WHERE a.item_id = i.id
+            AND a.state = 'pending'))"
+    };
+    let item: Item = sqlx::query_as(&item_select(&format!(
+        "WHERE i.id = ?2 AND {shown} AND {age}"
+    )))
+    .bind(user.user.id)
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
     library::visible_library(state, user, item.library_id).await?;
     Ok(item)
 }
@@ -435,7 +465,7 @@ pub async fn list(
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
     let (q, genre, unwatched) = listing_values(&query);
-    let filter = listing_filter(&current);
+    let filter = listing_filter(&current, &query);
 
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
         .bind(current.user.id)
@@ -498,7 +528,7 @@ pub async fn index(
          ) GROUP BY label ORDER BY offset",
         group_label(sort),
         order_by(sort, query.order),
-        listing_filter(&current)
+        listing_filter(&current, &query)
     ))
     .bind(current.user.id)
     .bind(id)
@@ -527,7 +557,7 @@ pub async fn genres(
     library::visible_library(&state, &current, id).await?;
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT g.value, count(*) FROM items i, json_each(i.genres) g
-         WHERE i.library_id = ? AND i.parent_id IS NULL AND {}
+         WHERE i.library_id = ? AND i.parent_id IS NULL AND i.unavailable = 0 AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
         library::age_filter("i", current.user.max_age)
     ))
@@ -598,6 +628,17 @@ pub async fn get(
     .fetch_one(&state.db)
     .await?;
     let (match_notes, match_alternative) = match_verdict(notes, alternative);
+    // The top-level item (a show, for a season or an episode) holds the availability.
+    let stream: Option<StreamInfo> = sqlx::query_as(
+        "SELECT a.state, a.quality, a.seeders, a.checked_at FROM availability a
+         WHERE a.item_id = coalesce(
+             (SELECT g.id FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = (SELECT parent_id FROM items WHERE id = ?1)),
+             (SELECT parent_id FROM items WHERE id = ?1),
+             ?1)",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?;
     let file_name = |path: Option<String>| {
         path.map(|p| match p.strip_prefix("embedded:") {
             Some(_) => "embedded in the first track".to_owned(),
@@ -620,6 +661,7 @@ pub async fn get(
         match_checked,
         match_alternative,
         match_saved_to: file_name(saved),
+        stream,
     }))
 }
 

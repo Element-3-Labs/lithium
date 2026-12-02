@@ -18,7 +18,7 @@ import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
-const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '' })
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60' })
 
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
@@ -75,6 +75,7 @@ export default function Page() {
       username: indexer.username ?? '',
       seed_ratio: indexer.seed_ratio == null ? '' : String(indexer.seed_ratio),
       seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
+      searches_per_hour: String(indexer.searches_per_hour),
     })
     setEditing(indexer)
     setError('')
@@ -87,6 +88,7 @@ export default function Page() {
     const seeding = {
       seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
       seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
+      ...(form.searches_per_hour !== '' && { searches_per_hour: Math.round(Number(form.searches_per_hour)) }),
     }
     try {
       const saved = editing
@@ -201,6 +203,11 @@ export default function Page() {
                   <p className={cn('truncate text-sm', indexer.last_error ? 'text-danger' : 'text-muted-foreground')}>
                     {indexer.last_error ?? (searchTypes(indexer) ? `Searches ${searchTypes(indexer)}` : 'Not checked yet')}
                   </p>
+                  {indexer.resumes_at && (
+                    <p className="text-sm text-muted-foreground">
+                      Resting: background searches resume at {new Date(indexer.resumes_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </p>
+                  )}
                 </div>
                 <Switch checked={indexer.enabled} aria-label={`Use ${indexer.name}`} onCheckedChange={(v) => void toggle(indexer, v)} />
                 <Button variant="secondary" size="sm" onClick={() => void test(indexer)}>
@@ -360,6 +367,24 @@ export default function Page() {
                 <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
               </div>
             </fieldset>
+          )}
+          {advanced && (
+            <div className="flex flex-col gap-2 px-1">
+              <label className="flex items-center gap-2 text-sm">
+                Lithium searches it on its own at most{' '}
+                <Input
+                  value={form.searches_per_hour}
+                  onChange={(e) => set({ searches_per_hour: e.target.value })}
+                  type="number"
+                  min="1"
+                  max="1000"
+                  className="h-10 w-24"
+                  aria-label="Searches per hour"
+                />{' '}
+                times an hour
+              </label>
+              <p className="text-sm text-muted-foreground">Checks for streaming libraries stay within this. Your own searches always go through.</p>
+            </div>
           )}
           {error && (
             <p className="text-sm text-danger" role="alert">

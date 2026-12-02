@@ -367,3 +367,114 @@ async fn quality_profiles_and_decisions_in_search() {
         StatusCode::NO_CONTENT
     );
 }
+
+/// A Torznab endpoint at `/api` answering caps, and `429` with `Retry-After: 7200` to searches.
+async fn busy(searches: Arc<Mutex<usize>>) -> String {
+    async fn api(
+        State(searches): State<Arc<Mutex<usize>>>,
+        Query(q): Query<HashMap<String, String>>,
+    ) -> axum::response::Response {
+        if q.get("t").map(String::as_str) == Some("caps") {
+            return CAPS.into_response();
+        }
+        *searches.lock().unwrap() += 1;
+        (
+            StatusCode::TOO_MANY_REQUESTS,
+            [(axum::http::header::RETRY_AFTER, "7200")],
+            "slow down",
+        )
+            .into_response()
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", listener.local_addr().unwrap());
+    let app = Router::new().route("/api", get(api).with_state(searches));
+    tokio::spawn(axum::serve(listener, app).into_future());
+    base
+}
+
+#[tokio::test]
+async fn background_searches_keep_to_each_indexers_budget_and_rest() {
+    use lithium_server::acquire::budget::Origin;
+    use lithium_server::acquire::indexer::SearchQuery;
+    use lithium_server::api::indexers::search_all;
+
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let log = Log::default();
+    let base = mock(Arc::clone(&log)).await;
+    let slow_searches = Arc::new(Mutex::new(0));
+    let slow_base = busy(Arc::clone(&slow_searches)).await;
+    let (_, a) = add(
+        &app,
+        &owner,
+        json!({ "name": "A", "kind": "torznab", "url": format!("{base}/a"), "api_key": "secret", "searches_per_hour": 2 }),
+    )
+    .await;
+    assert_eq!(a["searches_per_hour"], 2);
+    let (_, b) = add(
+        &app,
+        &owner,
+        json!({ "name": "B", "kind": "torznab", "url": format!("{base}/b"), "api_key": "secret" }),
+    )
+    .await;
+    assert_eq!(b["searches_per_hour"], 60);
+    let (_, slow) = add(
+        &app,
+        &owner,
+        json!({ "name": "Slow", "kind": "torznab", "url": slow_base }),
+    )
+    .await;
+    let uri = format!("/api/v1/indexers/{}", b["id"]);
+    let response = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "searches_per_hour": 0 })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    // Searches A and B answered for the text `q` (both log into one list).
+    let answered = |q: &str| {
+        log.lock()
+            .unwrap()
+            .iter()
+            .filter(|p| p.get("q").map(String::as_str) == Some(q))
+            .count()
+    };
+    let query = |q: &str| SearchQuery {
+        q: Some(q.to_owned()),
+        ..Default::default()
+    };
+
+    // A's budget of 2 is spent after two background searches; B goes on.
+    for _ in 0..3 {
+        search_all(&state, &query("x"), Origin::Background)
+            .await
+            .unwrap();
+    }
+    assert_eq!(answered("x"), 5, "A twice, B three times");
+    // The slow indexer answered 429 (Retry-After: 7200) once, then rested.
+    assert_eq!(*slow_searches.lock().unwrap(), 1);
+    let list = json(call(&app, Method::GET, "/api/v1/indexers", Some(&owner), None).await).await;
+    let resumes = |id: &serde_json::Value| {
+        list.as_array()
+            .unwrap()
+            .iter()
+            .find(|i| i["id"] == *id)
+            .unwrap()["resumes_at"]
+            .clone()
+    };
+    assert!(resumes(&a["id"]).is_string(), "A's budget is spent");
+    assert!(resumes(&slow["id"]).is_string(), "the slow indexer rests");
+    assert!(resumes(&b["id"]).is_null());
+
+    // A person's search reaches every indexer anyway.
+    search_all(&state, &query("y"), Origin::Direct)
+        .await
+        .unwrap();
+    assert_eq!(answered("y"), 2);
+    assert_eq!(*slow_searches.lock().unwrap(), 2);
+}

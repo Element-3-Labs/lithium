@@ -1,25 +1,35 @@
 import type { Schemas } from '@lithium/api-client'
 import { providerImage } from '@lithium/core'
-import { ExternalLink, Film, Inbox, Tv } from 'lucide-react'
+import { ExternalLink, Film, Inbox, Radio, Tv } from 'lucide-react'
+import { toast } from 'sonner'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import type { Found } from '@/lib/discover/cache'
 import { Link, useNav } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
+import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
 
-/** One line of the calendar: the title, what comes out, and whether it's here or asked for. Opens its page; right-click or long press to request it. */
 /** A small cover: TMDB's 92 px width, TVmaze's medium image instead of its original. */
 const thumb = (poster: string) => providerImage(poster, 92)!.replace('/original_untouched/', '/medium_portrait/')
 
+/** One line of the calendar: the title, what comes out, and whether it's here or asked for. Opens its page; right-click or long press to request it or add it to a streaming library. */
 export default function CalendarEntry({ title, here, request }: { title: Found; here: boolean; request?: Schemas['RequestState'] }) {
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
   const badge = here ? 'In your library' : request && request !== 'refused' ? 'Requested' : null
+  const streamTargets = useStreamTargets(title.kind)
   const actions: MenuAction[] = [
     { label: 'Open', icon: ExternalLink, onSelect: () => navigate(page) },
     ...(!badge && askable ? [{ label: 'Request to add', icon: Inbox, onSelect: () => navigate(`${page}?do=request`) }] : []),
+    ...(!here
+      ? streamTargets.map((library) => ({
+          label: `Add to ${library.name}`,
+          icon: Radio,
+          onSelect: () => void addToStreaming(library, title.ref).then(navigate, (e: Error) => toast.error(e.message)),
+        }))
+      : []),
   ]
   const Fallback = title.kind === 'movie' ? Film : Tv
   return (
