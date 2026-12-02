@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { childRef, latest, mergeChildren, mergeTitles, parseRef, providerRef, titleRef } from '../src/lib/titles'
+import { childRef, latest, mergeChildren, playChoice, mergeTitles, parseRef, providerRef, titleRef } from '../src/lib/titles'
 
 type Item = Schemas['Item']
 const item = (over: Partial<Item>): Item => ({ id: 1, kind: 'movie', title: 'T', external_ids: {}, position: 0, watched: false, last_played_at: null, index_number: null, ...over }) as Item
@@ -55,5 +55,22 @@ describe('merging', () => {
     const done = { server: 'c', item: item({ position: 90, watched: true, last_played_at: '2026-11-30T10:00:00Z' }) }
     expect(latest([older, newer, done])?.server).toBe('b')
     expect(latest([{ server: 'a', item: item({}) }])).toBeUndefined()
+  })
+})
+
+describe('playChoice', () => {
+  const own = { server: 'a', item: item({ id: 1 }) }
+  const own2 = { server: 'b', item: item({ id: 2 }) }
+  const stream = { server: 'a', item: item({ id: 3 }) }
+  const isStream = (s: { item: Item }) => s.item.id === 3
+  it("plays the person's own copy over a stream, without asking", () => {
+    expect(playChoice([stream, own], isStream)).toEqual({ play: own })
+  })
+  it('asks between several own copies, listing them first', () => {
+    expect(playChoice([stream, own, own2], isStream)).toEqual({ choose: [own, own2, stream] })
+  })
+  it('plays the stream when it is the only copy', () => {
+    expect(playChoice([stream], isStream)).toEqual({ play: stream })
+    expect(playChoice([], isStream)).toEqual({})
   })
 })

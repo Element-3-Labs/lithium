@@ -12,7 +12,7 @@
 ## 3. Web: flags and local first
 - [x] 3.1 StreamFlag component; PosterTile shows it for streaming items
 - [x] 3.2 hereOn/useTileStatus return stream; DiscoverTile and CalendarEntry show the flag
-- [ ] 3.3 Play prefers folder copies; SourcePicker lists them first and describes streams
+- [x] 3.3 Play prefers folder copies; SourcePicker lists them first and describes streams
 - [ ] 3.4 NotHere: Stream now
 
 ## 4. Web: Search local first
