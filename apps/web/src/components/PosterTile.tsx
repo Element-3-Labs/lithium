@@ -57,6 +57,7 @@ export default function PosterTile({
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${ref}`}
+      data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       onFocus={() => onFeature?.(item, server)}
       onMouseEnter={() => onFeature?.(item, server)}

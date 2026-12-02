@@ -1,5 +1,6 @@
 import { Menu } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
 import logo from '@/assets/logo.png'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
@@ -17,9 +18,24 @@ import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
+import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
+import { isTv } from '@/lib/tv'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  // A new page (not back or forward, which restore their own focus) starts on its first media,
+  // for keyboard and TV users; so does a TV app's first page.
+  const main = useRef<HTMLElement>(null)
+  const location = useLocation()
+  const navigation = useNavigationType()
+  const first = useRef(true)
+  useEffect(() => {
+    const launch = first.current
+    first.current = false
+    if (!main.current || (navigation === 'POP' && !(launch && isTv())) || !keyboardOrTv()) return
+    return focusFirstMedia(main.current)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, as it arrives
+  }, [location.key])
   // Both hooks run on every render (a short-circuit would skip one and break React's hook order).
   const music = queue.use()
   const cast = casting.use()
@@ -59,7 +75,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
       {/* Mac app: the strip above the page moves the window, like a title bar. */}
       <div data-tauri-drag-region className="fixed top-0 right-0 left-[14.5rem] z-30 hidden h-8 lg:mac-app:block" />
-      <main className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32 floating:pb-32 lg:floating:pb-36')}>
+      <main ref={main} className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32 floating:pb-32 lg:floating:pb-36')}>
         <BackButton />
         {children}
       </main>
