@@ -2,18 +2,31 @@ import { plural, unwrap } from '@lithium/core'
 import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import DiscoverTile from '@/components/DiscoverTile'
+import { useMaxAge } from '@/components/DiscoverGrid'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
+import type { Found } from '@/lib/discover/cache'
+import { searchTitles } from '@/lib/discover/search'
 import { useTitle } from '@/lib/head'
+import { useLibraries } from '@/lib/libraries'
+import { searchSections } from '@/lib/searchSections'
 import { api, useServers } from '@/lib/servers'
 import { mergeTitles, type Source, titleRef } from '@/lib/titles'
 
 /** Results asked of each server at a time. */
 const PAGE = 40
+const grid = 'grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10'
+
+/** Movies and shows from the providers, taking turns (each list in its own order); none when they don't answer. */
+async function providerTitles(query: string, maxAge: number | null): Promise<Found[]> {
+  const [movies, shows] = await Promise.all((['movie', 'show'] as const).map((kind) => searchTitles(kind, query, maxAge).then((p) => p.items, () => [])))
+  return Array.from({ length: Math.max(movies!.length, shows!.length) }, (_, i) => [movies![i], shows![i]]).flat().filter((t): t is Found => !!t)
+}
 
 /** A server's results for `q` from `offset`, or null when it didn't answer. */
 const pageOf = (server: string, q: string, offset: number) =>
@@ -37,7 +50,13 @@ export default function Page() {
   const [next, setNext] = useState<Record<string, number>>({})
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
+  const { libraries } = useLibraries()
+  const maxAge = useMaxAge()
+  /** The providers' titles for the last search; null while they load. */
+  const [found, setFound] = useState<Found[] | null>(null)
   const results = sources && mergeTitles(sources)
+  const isStream = (s: Source) => libraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
+  const sections = results && searchSections(results, isStream, found ?? [])
 
   useEffect(() => {
     const timer = setTimeout(() => setSearched(query.trim()), 300)
@@ -49,8 +68,10 @@ export default function Page() {
     const current = ++run.current
     setNext({})
     setMoreFailed(false)
+    setFound(null)
     if (!searched) return setSources(null)
     setSources(null)
+    void providerTitles(searched, maxAge).then((titles) => current === run.current && setFound(titles))
     // Every server in parallel; one that fails is left out and named below.
     void Promise.all(signedIn.map((server) => pageOf(server.key, searched, 0))).then((lists) => {
       if (current !== run.current) return
@@ -104,24 +125,47 @@ export default function Page() {
         <>
           {failed.length > 0 && <p className="text-sm text-muted-foreground">Not searched: {failed.join(', ')} didn’t answer.</p>}
           {searched && !results && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10" aria-busy="true">
+            <div className={grid} aria-busy="true">
               {Array.from({ length: 12 }, (_, n) => (
                 <Skeleton key={n} className="aspect-[2/3] rounded-lg" />
               ))}
             </div>
           )}
-          {results && results.length > 0 && (
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
-              {results.map((group) => {
-                const { server, item } = group[0]!
-                const caption = [item.year, group.length > 1 ? plural(group.length, 'source') : null].filter(Boolean).join(' · ')
-                return <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={caption || undefined} onFeature={feature} />
-              })}
-            </div>
+          {sections && sections.own.length > 0 && (
+            <section aria-labelledby="own" className="flex flex-col gap-5">
+              <h2 id="own" className="text-xl font-semibold tracking-tight">
+                In your libraries
+              </h2>
+              <div className={grid}>
+                {sections.own.map((group) => {
+                  // The person's own copy stands for the title; a stream is one more source.
+                  const { server, item } = group.find((s) => !isStream(s)) ?? group[0]!
+                  const caption = [item.year, group.length > 1 ? plural(group.length, 'source') : null].filter(Boolean).join(' · ')
+                  return <PosterTile key={titleRef(item, server)} item={item} server={server} subtitle={caption || undefined} onFeature={feature} />
+                })}
+              </div>
+              <LoadMore more={Object.keys(next).length > 0} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />
+            </section>
           )}
-          {results && results.length > 0 && <LoadMore more={Object.keys(next).length > 0} loading={loadingMore} failed={moreFailed} onMore={() => void more()} />}
-          {results && !results.length && <p className="text-muted-foreground">Nothing matches “{searched}”.</p>}
-          {!searched && <p className="text-muted-foreground">Search the libraries of {signedIn.length > 1 ? 'all your servers' : 'your server'}.</p>}
+          {sections && sections.more.length > 0 && (
+            <section aria-labelledby="more" className="flex flex-col gap-5">
+              <h2 id="more" className="text-xl font-semibold tracking-tight">
+                More titles
+              </h2>
+              <div className={grid}>
+                {sections.more.map((tile) =>
+                  'title' in tile ? (
+                    <DiscoverTile key={tile.title.ref} title={tile.title} here={false} stream={tile.stream} />
+                  ) : (
+                    <PosterTile key={titleRef(tile.group[0]!.item, tile.group[0]!.server)} item={tile.group[0]!.item} server={tile.group[0]!.server} onFeature={feature} />
+                  ),
+                )}
+              </div>
+            </section>
+          )}
+          {sections && found === null && !sections.own.length && !sections.more.length && <p className="text-muted-foreground">Looking further…</p>}
+          {sections && found !== null && !sections.own.length && !sections.more.length && <p className="text-muted-foreground">Nothing matches “{searched}”.</p>}
+          {!searched && <p className="text-muted-foreground">Search {signedIn.length > 1 ? 'all your servers' : 'your server'}, then titles you could add or stream.</p>}
         </>
       )}
     </div>

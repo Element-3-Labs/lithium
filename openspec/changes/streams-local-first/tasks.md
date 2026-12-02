@@ -16,7 +16,7 @@
 - [x] 3.4 NotHere: Stream now
 
 ## 4. Web: Search local first
-- [ ] 4.1 searchSections (split and flag) with unit tests; the Search page shows both sections
+- [x] 4.1 searchSections (split and flag) with unit tests; the Search page shows both sections
 
 ## 5. Checks and deploy
 - [ ] 5.1 Full checks, e2e (streaming, home, discover, library), Claudy redeploy
