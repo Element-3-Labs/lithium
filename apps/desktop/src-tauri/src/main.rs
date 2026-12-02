@@ -149,18 +149,51 @@ fn nearby_answer(
 /// macOS's web view doesn't dispatch them to it.
 #[cfg(target_os = "macos")]
 fn follow_mouse_history(app: &AppHandle) {
-    use objc2_app_kit::{NSEvent, NSEventMask};
+    use objc2_app_kit::{NSEvent, NSEventMask, NSEventType};
     use std::ptr::NonNull;
 
     let app = app.clone();
     let handler = block2::RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit passes the monitor a live event for the length of the call.
-        let script = match unsafe { event.as_ref() }.buttonNumber() {
-            3 => "history.back()",
-            4 => "history.forward()",
-            _ => return event.as_ptr(),
+        let e = unsafe { event.as_ref() };
+        // Temporary: shows what the mouse's side buttons send. Key events have no button.
+        if e.r#type() == NSEventType::KeyDown {
+            eprintln!(
+                "[mouse-history] key code={} flags={:?}",
+                e.keyCode(),
+                e.modifierFlags()
+            );
+            return event.as_ptr();
+        }
+        eprintln!(
+            "[mouse-history] type={:?} button={} dx={}",
+            e.r#type(),
+            e.buttonNumber(),
+            e.deltaX()
+        );
+        if e.r#type() == NSEventType::OtherMouseDown {
+            return event.as_ptr();
+        }
+        // Logi Options+ sends its back/forward as a swipe; a bare mouse sends buttons 3 and 4.
+        let script = if e.r#type() == NSEventType::Swipe {
+            match e.deltaX() {
+                dx if dx > 0.0 => "history.back()",
+                dx if dx < 0.0 => "history.forward()",
+                _ => return event.as_ptr(),
+            }
+        } else {
+            match e.buttonNumber() {
+                3 => "history.back()",
+                4 => "history.forward()",
+                _ => return event.as_ptr(),
+            }
         };
         for window in app.webview_windows().values() {
+            eprintln!(
+                "[mouse-history] {} focused={:?}",
+                window.label(),
+                window.is_focused()
+            );
             if window.is_focused().unwrap_or(false) {
                 let _ = window.eval(script);
             }
@@ -169,8 +202,15 @@ fn follow_mouse_history(app: &AppHandle) {
     });
     // SAFETY: called on the main thread during setup.
     let monitor = unsafe {
-        NSEvent::addLocalMonitorForEventsMatchingMask_handler(NSEventMask::OtherMouseUp, &handler)
+        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
+            NSEventMask::OtherMouseUp
+                | NSEventMask::OtherMouseDown
+                | NSEventMask::Swipe
+                | NSEventMask::KeyDown,
+            &handler,
+        )
     };
+    eprintln!("[mouse-history] monitor installed: {}", monitor.is_some());
     // The monitor lasts as long as the app.
     std::mem::forget(monitor);
 }
