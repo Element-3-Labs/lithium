@@ -290,3 +290,88 @@ fn unzip_names(archive: &[u8]) -> Option<Vec<String>> {
             .collect(),
     )
 }
+
+#[tokio::test]
+async fn a_library_can_turn_downloads_off() {
+    let movies = tempfile::tempdir().unwrap();
+    std::fs::write(movies.path().join("Heat (1995).mkv"), b"heat").unwrap();
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let library = common::create_library(&app, &owner, "movies", movies.path()).await;
+    let library_id = library["id"].as_i64().unwrap();
+    assert_eq!(library["allow_downloads"], true, "on for a new library");
+    let access = format!("/api/v1/libraries/{library_id}/access");
+    call(
+        &app,
+        Method::PUT,
+        &access,
+        Some(&owner),
+        Some(json!({ "user_ids": [sam_id] })),
+    )
+    .await;
+    state.scanner.wait_idle(library_id).await;
+    let heat = item_id(&state, "movie", "Heat").await;
+    allow_downloads(&app, &owner, true).await;
+
+    let can = |token: String| {
+        let app = app.clone();
+        async move {
+            let item = json(
+                call(
+                    &app,
+                    Method::GET,
+                    &format!("/api/v1/items/{heat}"),
+                    Some(&token),
+                    None,
+                )
+                .await,
+            )
+            .await;
+            let link = call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/items/{heat}/download"),
+                Some(&token),
+                None,
+            )
+            .await;
+            (item["can_download"].clone(), link.status())
+        }
+    };
+    assert_eq!(can(sam.clone()).await, (json!(true), StatusCode::OK));
+
+    // Off for the library: refused for everyone, admins included (as the server switch).
+    let uri = format!("/api/v1/libraries/{library_id}");
+    let response = call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "allow_downloads": false })),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["allow_downloads"], false);
+    assert_eq!(
+        can(sam.clone()).await,
+        (json!(false), StatusCode::FORBIDDEN)
+    );
+    assert_eq!(
+        can(owner.clone()).await,
+        (json!(false), StatusCode::FORBIDDEN)
+    );
+
+    // Back on, but the server switch off: the item says so too.
+    call(
+        &app,
+        Method::PATCH,
+        &uri,
+        Some(&owner),
+        Some(json!({ "allow_downloads": true })),
+    )
+    .await;
+    allow_downloads(&app, &owner, false).await;
+    assert_eq!(can(sam).await, (json!(false), StatusCode::FORBIDDEN));
+}

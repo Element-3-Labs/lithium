@@ -5,8 +5,9 @@ import { Button } from '@/components/ui/button'
 import { canDownload, download, type DownloadLink, downloadLabel, downloadLink } from '@/lib/mediaDownloads'
 
 /** "Download" on a title page, with the size; nothing for people who can't download. */
-export default function DownloadButton({ server, itemId }: { server: string; itemId: number }) {
-  const allowed = canDownload(server)
+/** `can`: the item's own `can_download` (its library may turn downloads off). */
+export default function DownloadButton({ server, itemId, can }: { server: string; itemId: number; can: boolean }) {
+  const allowed = canDownload(server) && can
   const [link, setLink] = useState<DownloadLink | null>(null)
   const [busy, setBusy] = useState(false)
   useEffect(() => {

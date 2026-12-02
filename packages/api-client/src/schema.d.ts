@@ -3384,6 +3384,11 @@ export interface components {
              */
             bitrate?: number | null;
             /**
+             * @description Whether the signed-in user may download this item: the server, their own permission and
+             *     the item's library all allow it.
+             */
+            can_download: boolean;
+            /**
              * Format: int64
              * @description Number of direct children (seasons, episodes, albums, tracks).
              */
@@ -3529,6 +3534,8 @@ export interface components {
             offset: number;
         };
         Library: {
+            /** @description People may download this library's media (when the server and their own permission allow it). */
+            allow_downloads: boolean;
             /**
              * Format: int64
              * @description JPEG quality of stored artwork (40 to 100); null keeps originals.
@@ -4754,6 +4761,8 @@ export interface components {
             seed_ratio?: number | null;
         };
         UpdateLibrary: {
+            /** @description People may download this library's media (with the server switch and their own permission). */
+            allow_downloads?: boolean | null;
             /**
              * Format: int64
              * @description JPEG quality of stored artwork, 40 to 100; null keeps originals.
@@ -7003,7 +7012,7 @@ export interface operations {
                     "application/json": components["schemas"]["DownloadLink"];
                 };
             };
-            /** @description Downloads are off for this person or server */
+            /** @description Downloads are off for this person, library or server */
             403: {
                 headers: {
                     [name: string]: unknown;

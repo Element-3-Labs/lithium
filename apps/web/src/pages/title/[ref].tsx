@@ -224,7 +224,7 @@ export default function Page() {
     { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue([{ ...entry, key: `${entry.key}+${Date.now()}` }]) },
     ...(item?.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`), group: true }] : []),
     ...playlistActions(entry.item, entry.server),
-    ...(canDownload(entry.server) ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
+    ...(canDownload(entry.server) && entry.item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(entry.server, entry.item.id), group: true }] : []),
   ]
   /** The header's one "⋯": queueing for music and videos, then the admin's info tools. */
   const headerActions: MenuAction[] = !item
@@ -479,7 +479,7 @@ export default function Page() {
                 <Play className="fill-current" /> {nextUpLabel}
               </Button>
             ) : null}
-            {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} />}
+            {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
             {playable && item.kind !== 'track' && (
               <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
@@ -575,7 +575,7 @@ export default function Page() {
                       trailing: (
                         <>
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
-                          {canDownload(on) && (
+                          {canDownload(on) && copy.can_download && (
                             <Button variant="ghost" size="icon" aria-label={`Download ${child.title}`} onClick={() => void startDownload(on, copy.id)}>
                               <Download />
                             </Button>

@@ -38,6 +38,8 @@ pub struct UpdateLibrary {
     pub rename_imports: Option<bool>,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: Option<bool>,
+    /// People may download this library's media (with the server switch and their own permission).
+    pub allow_downloads: Option<bool>,
     /// This library's naming; null (or empty) goes back to the server's.
     #[serde(default, deserialize_with = "present_text")]
     #[schema(value_type = Option<String>)]
@@ -284,7 +286,8 @@ pub async fn update(
         "UPDATE libraries SET rename_imports = coalesce(?1, rename_imports),
             replace_upgrades = coalesce(?2, replace_upgrades),
             movie_template = CASE WHEN ?3 THEN ?4 ELSE movie_template END,
-            episode_template = CASE WHEN ?5 THEN ?6 ELSE episode_template END
+            episode_template = CASE WHEN ?5 THEN ?6 ELSE episode_template END,
+            allow_downloads = coalesce(?8, allow_downloads)
          WHERE id = ?7",
     )
     .bind(body.rename_imports)
@@ -294,6 +297,7 @@ pub async fn update(
     .bind(body.episode_template.is_some())
     .bind(body.episode_template.clone().flatten())
     .bind(id)
+    .bind(body.allow_downloads)
     .execute(&mut *tx)
     .await?;
     if let Some(name) = name {

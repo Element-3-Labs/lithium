@@ -27,6 +27,7 @@ function initial(library: Library | undefined) {
     // Both on for new libraries; an existing one keeps its choice.
     renameImports: library?.rename_imports ?? true,
     replaceUpgrades: library?.replace_upgrades ?? true,
+    allowDownloads: library?.allow_downloads ?? true,
     /** Advanced: minutes between optional change checks; '' for none (the default). */
     checkEvery: library?.check_every_minutes ? String(library.check_every_minutes) : '',
   }
@@ -117,6 +118,7 @@ export default function LibraryDialog({
                 quality_profile_id: form.qualityProfile ?? undefined,
                 rename_imports: form.renameImports,
                 replace_upgrades: form.replaceUpgrades,
+                allow_downloads: form.allowDownloads,
                 ...(advanced ? { check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null } : {}),
                 // Libraries use the server's naming: saving clears naming a library had of its own.
                 ...(downloads ? (kind === 'movies' ? { movie_template: null } : { episode_template: null }) : {}),
@@ -150,6 +152,15 @@ export default function LibraryDialog({
             onFoldersChange={(folders) => set({ folders })}
             kindLocked={!!library}
           />
+          {library && (
+            <label className="mt-6 flex cursor-pointer items-start gap-3 border-t pt-6">
+              <input type="checkbox" checked={form.allowDownloads} onChange={(e) => set({ allowDownloads: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
+              <span>
+                Allow people to download media
+                <span className="block text-sm text-muted-foreground">People who can see this library may save its files to their device, when downloads are on for the server and for them.</span>
+              </span>
+            </label>
+          )}
           {library && downloads && (
             <fieldset className="mt-6 flex flex-col gap-4 border-t pt-6">
               <legend className="sr-only">Downloads</legend>

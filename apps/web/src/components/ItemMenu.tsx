@@ -126,7 +126,7 @@ export function useItemActions(item: Item, server: string, ref: string): MenuAct
 
 /** `useItemActions` outside React (the command palette's actions on a result). */
 export function itemActions(item: Item, server: string, ref: string, { navigate, admin }: { navigate: (to: string) => unknown; admin: boolean }): MenuAction[] {
-  const save: MenuAction[] = canDownload(server) ? [{ label: 'Download', icon: Download, onSelect: () => void download(server, item.id).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`)), group: true }] : []
+  const save: MenuAction[] = canDownload(server) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void download(server, item.id).catch((e: Error) => toast.error(`Couldn’t download: ${e.message}`)), group: true }] : []
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
   if (isQueueable(item.kind)) {
     const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
