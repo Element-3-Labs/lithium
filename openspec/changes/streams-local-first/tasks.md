@@ -1,0 +1,22 @@
+# Tasks
+
+## 1. Server: more titles visible
+- [ ] 1.1 Pending titles visible (item_visible, counts), with tests
+- [ ] 1.2 Check order by list position at catalog insert, with a test
+- [ ] 1.3 add_title matches and checks at once (direct), with a test
+
+## 2. Server: Home and present
+- [ ] 2.1 Home rows leave out streaming libraries (available, top, recent, rediscover), with a test
+- [ ] 2.2 POST /items/present returns `stream`, with a test; regenerate the API client
+
+## 3. Web: flags and local first
+- [ ] 3.1 StreamFlag component; PosterTile shows it for streaming items
+- [ ] 3.2 hereOn/useTileStatus return stream; DiscoverTile and CalendarEntry show the flag
+- [ ] 3.3 Play prefers folder copies; SourcePicker lists them first and describes streams
+- [ ] 3.4 NotHere: Stream now
+
+## 4. Web: Search local first
+- [ ] 4.1 searchSections (split and flag) with unit tests; the Search page shows both sections
+
+## 5. Checks and deploy
+- [ ] 5.1 Full checks, e2e (streaming, home, discover, library), Claudy redeploy
