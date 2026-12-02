@@ -128,7 +128,9 @@ pub(crate) async fn start_file(
     request.preferred_audio_language = current.user.audio_language.clone();
     let file = visible_file(state, current, id).await?;
     let path = file.path.to_string_lossy().into_owned();
-    if !state.shares.exists(&path).await {
+    // A known file (its media info cached) isn't checked on its share first: a round trip to a
+    // NAS on every start. If it's gone, reading it says so and its library is scanned again.
+    if !file.known() && !state.shares.exists(&path).await {
         state.scanner.request(file.library_id);
         return Err(ApiError::NotFound);
     }
@@ -151,13 +153,18 @@ pub(crate) async fn start_file(
         )
         .await
         .map_err(starting)?;
-    let external = crate::subtitles::external(
-        &state.db,
-        &crate::share::Blocking::new(&state.shares),
-        id,
-        &file.path,
-    )
-    .await?;
+    // A song has no subtitles: its folder (on a share, slow to list) isn't looked through.
+    let external = if info.video.is_empty() {
+        Vec::new()
+    } else {
+        crate::subtitles::external(
+            &state.db,
+            &crate::share::Blocking::new(&state.shares),
+            id,
+            &file.path,
+        )
+        .await?
+    };
     Ok(session_response(
         &session, decision, &info, start, &external,
     ))
@@ -362,7 +369,18 @@ pub async fn session_file(
         return Ok(progressive_stream(&state, session, &request));
     }
     if name == "file" {
-        return serve_original(&state, &session.input, request).await;
+        let response = serve_original(&state, &session.input, request).await?;
+        // Gone since it was known (playback starts without checking): its library looks again.
+        if response.status() == StatusCode::NOT_FOUND
+            && let Some(library) =
+                sqlx::query_scalar::<_, i64>("SELECT library_id FROM media_files WHERE id = ?")
+                    .bind(session.file_id)
+                    .fetch_optional(&state.db)
+                    .await?
+        {
+            state.scanner.request(library);
+        }
+        return Ok(response);
     }
     let dir = session.dir.clone().ok_or(ApiError::NotFound)?;
     if !valid_name(&name) {

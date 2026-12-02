@@ -510,3 +510,80 @@ async fn starting_a_session_never_stops_another() {
     assert!(state.transcoder.stop(&ids[0]));
     assert!(state.transcoder.get(&ids[1]).is_some());
 }
+
+#[tokio::test]
+async fn a_song_starts_without_looking_through_its_folder_or_checking_its_share() {
+    let media = tempfile::tempdir().unwrap();
+    let album = media.path().join("Artist/Album (2020)");
+    std::fs::create_dir_all(&album).unwrap();
+    let song = album.join("01 - Song.mp3");
+    let made = Command::new("ffmpeg")
+        .args([
+            "-v",
+            "error",
+            "-y",
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:duration=3",
+        ])
+        .args([
+            "-metadata",
+            "artist=Artist",
+            "-metadata",
+            "album=Album",
+            "-metadata",
+            "title=Song",
+            "-metadata",
+            "track=1",
+        ])
+        .arg(&song)
+        .status()
+        .is_ok_and(|s| s.success());
+    if !made {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    // A subtitle file beside it: a song never shows it.
+    std::fs::write(
+        album.join("01 - Song.srt"),
+        "1\n00:00:00,000 --> 00:00:01,000\nHi\n",
+    )
+    .unwrap();
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let library = common::create_library(&app, &token, "music", media.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let file: i64 = sqlx::query_scalar("SELECT id FROM media_files WHERE path LIKE '%.mp3'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/files/{file}/playback");
+    let body =
+        json!({ "capabilities": { "containers": ["mp3"], "audio_codecs": ["mp3"], "hls": true } });
+    let started =
+        json(call(&app, Method::POST, &uri, Some(&token), Some(body.clone())).await).await;
+    assert_eq!(started["method"], "direct");
+    assert_eq!(started["subtitle_tracks"], json!([]), "{started}");
+
+    // Gone since (known, so not checked first): it starts, reading it says it's missing.
+    std::fs::remove_file(&song).unwrap();
+    let response = call(&app, Method::POST, &uri, Some(&token), Some(body)).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let session = json(response).await;
+    let missing = call(
+        &app,
+        Method::GET,
+        &format!(
+            "/api/v1/playback/{}/file",
+            session["session_id"].as_str().unwrap()
+        ),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}

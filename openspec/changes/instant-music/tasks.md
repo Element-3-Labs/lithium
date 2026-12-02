@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Server
-- [ ] 1.1 Songs skip the subtitle lookup and the share check when known; a missing file asks for a scan; tests
+- [x] 1.1 Songs skip the subtitle lookup and the share check when known; a missing file asks for a scan; tests
 - [ ] 1.2 Measure GET /items and PUT /progress on a copy of Claudy's data; fix what's slow
 
 ## 2. Web

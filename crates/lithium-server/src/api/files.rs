@@ -25,6 +25,13 @@ pub(crate) struct File {
     probe: Option<String>,
 }
 
+impl File {
+    /// Its media info is cached: the file was there and read.
+    pub(crate) fn known(&self) -> bool {
+        self.probe.is_some()
+    }
+}
+
 /// A file the user may see; `404` otherwise.
 pub(crate) async fn visible_file(
     state: &AppState,
