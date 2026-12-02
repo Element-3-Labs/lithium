@@ -33,4 +33,4 @@
 - [ ] 4.1 An `open_download(url)` Tauri command (http/https only; the system opener) used by `DownloadButton` in the desktop app. Commit only its lines in `main.rs`, which has unrelated local changes. Verify with `cargo build` in `apps/desktop/src-tauri`, `pnpm typecheck`, and by hand: Download in the desktop app opens the browser and saves the file.
 
 ## 5. Checks
-- [ ] 5.1 Full pre-commit checks (`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, `pnpm typecheck && pnpm test`), e2e `downloads.mjs`, and `/impeccable audit` on the button and the two switches. Verify that all pass.
+- [x] 5.1 Full pre-commit checks (`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, `pnpm typecheck && pnpm test`), e2e `downloads.mjs`, and `/impeccable audit` on the button and the two switches. Verify that all pass.
