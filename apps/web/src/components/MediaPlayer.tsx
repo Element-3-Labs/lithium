@@ -70,7 +70,7 @@ type Props = {
 type Panel = 'settings' | 'info' | 'episodes'
 
 /** A value remembered on this device; the fallback when storage is unavailable or holds something else. */
-function remembered<T>(key: string, fallback: T, valid: (value: unknown) => value is T): T {
+export function remembered<T>(key: string, fallback: T, valid: (value: unknown) => value is T): T {
   try {
     const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null')
     return valid(value) ? value : fallback
@@ -85,8 +85,8 @@ function remember(key: string, value: unknown) {
     // Private mode or storage off: the choice lasts until the page closes.
   }
 }
-const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1
-const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
+export const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1
+export const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
 const isSize = (v: unknown): v is SubtitleSize => typeof v === 'string' && v in subtitleSizes
 
 /** State that async handlers read through `ref.current`, without waiting for a render. */
@@ -164,7 +164,8 @@ export default function MediaPlayer(props: Props) {
   /** Subtitle search works on library files. */
   const canFind = fileId != null && !download
 
-  const duration = session?.duration ?? 0
+  // Before the stream says, the file's known length (no 0:00 flash when a song starts).
+  const duration = session?.duration ?? item?.length ?? 0
   // The keyboard's media keys, headphones and the system's Now Playing drive this player.
   useMediaSession(
     session && !error
