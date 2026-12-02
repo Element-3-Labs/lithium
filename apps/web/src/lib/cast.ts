@@ -25,9 +25,56 @@ export const incoming = createStore<Incoming | null>(null)
 /** Set by the player of `incoming`: applies a `cast.control` command. */
 export const castControl: { current: ((command: CastControl) => void) | null } = { current: null }
 
-/** What this device cast to another screen, and that screen's last report. */
-export type Outgoing = { server: string; receiver: { id: number; name: string }; item: CastItem; state: CastState | null; heard: number }
+/** Lithium screens, and the devices each platform casts to natively. */
+export type CastKind = 'lithium' | 'airplay' | 'googlecast' | 'remote'
+
+/** What the remote bar shows: a Lithium screen's report, or a device's own state. */
+export type RemoteState = {
+  position: number
+  duration: number
+  paused: boolean
+  volume: number
+  audio_stream?: number | null
+  subtitle_stream?: number | null
+  audio_tracks?: CastState['audio_tracks']
+  subtitle_tracks?: CastState['subtitle_tracks']
+}
+
+/** Drives what this device cast: the remote bar's commands go through it. */
+export type CastDriver = {
+  send: (command: CastControl) => Promise<void>
+  stop: () => Promise<void>
+  /** It reports on its own while alive (a Lithium screen); silence then means it's gone. */
+  reports: boolean
+}
+
+/** What this device cast elsewhere, and its last state. */
+export type Outgoing = { kind: CastKind; server: string; receiver: { id: number | null; name: string }; item: CastItem; state: RemoteState | null; heard: number; driver: CastDriver }
 export const casting = createStore<Outgoing | null>(null)
+
+/** A device's new state, for the bar (ignored once another cast replaced `driver`'s). */
+export function deviceState(driver: CastDriver, state: RemoteState) {
+  casting.set((now) => (now?.driver === driver ? { ...now, state, heard: Date.now() } : now))
+}
+
+/** The device's cast ended on its own (stopped from its remote, or it failed). */
+export function deviceEnded(driver: CastDriver) {
+  casting.set((now) => (now?.driver === driver ? null : now))
+}
+
+/** Saves progress every 10 seconds, on pause or play, and at the end; for casts the sender drives. */
+export function progressSaver(save: (position: number, duration: number) => void, clock = Date.now) {
+  let last = -Infinity
+  let wasPaused: boolean | null = null
+  return (state: { position: number; duration: number; paused: boolean }, ended = false) => {
+    if (!state.duration) return
+    const changed = ended || (wasPaused !== null && wasPaused !== state.paused)
+    wasPaused = state.paused
+    if (!changed && clock() - last < 10_000) return
+    last = clock()
+    save(Math.min(state.position, state.duration), state.duration)
+  }
+}
 
 const ALLOW_KEY = 'lithium-cast-receiver'
 const NAME_KEY = 'lithium-cast-name'
@@ -90,8 +137,9 @@ export function useCasting() {
     else if (event.type === 'cast.control') castControl.current?.(event.data as CastControl)
     else if (event.type === 'cast.state') {
       const data = event.data as { receiver: number; state: CastState }
-      casting.set((now) => (now && now.server === event.server && now.receiver.id === data.receiver ? { ...now, state: data.state, heard: Date.now() } : now))
-      if (data.state.stopped) casting.set((now) => (now?.receiver.id === data.receiver ? null : now))
+      const ours = (now: Outgoing | null) => now?.kind === 'lithium' && now.server === event.server && now.receiver.id === data.receiver
+      casting.set((now) => (now && ours(now) ? { ...now, state: data.state, heard: Date.now() } : now))
+      if (data.state.stopped) casting.set((now) => (ours(now) ? null : now))
     }
   })
 }
@@ -99,22 +147,24 @@ export function useCasting() {
 /** The household's screens on `server`. */
 export const receivers = (server: string) => unwrap(api(server).GET('/api/v1/cast/receivers'))
 
-/** Plays `item` on `receiver`; this device becomes the remote. */
-export async function castTo(server: string, receiver: Receiver, item: CastItem, options: { start?: number; audio_stream?: number | null; subtitle_stream?: number | null } = {}) {
+export type CastOptions = { start?: number; audio_stream?: number | null; subtitle_stream?: number | null }
+
+/** Plays `item` on Lithium screen `receiver`; this device becomes the remote. */
+export async function castTo(server: string, receiver: Receiver, item: CastItem, options: CastOptions = {}) {
   await unwrap(api(server).POST('/api/v1/cast/{receiver}/play', { params: { path: { receiver: receiver.id } }, body: { item_id: item.id, ...options } }))
-  casting.set({ server, receiver: { id: receiver.id, name: receiver.name }, item, state: null, heard: Date.now() })
+  const send = (body: CastControl) => unwrap(api(server).POST('/api/v1/cast/{receiver}/control', { params: { path: { receiver: receiver.id } }, body })).then(() => {})
+  const driver: CastDriver = { send, stop: () => send({ action: 'stop' }), reports: true }
+  casting.set({ kind: 'lithium', server, receiver: { id: receiver.id, name: receiver.name }, item, state: null, heard: Date.now(), driver })
 }
 
-/** Sends a command to the screen this device cast to. */
+/** Sends a command to what this device cast. */
 export async function control(command: CastControl) {
-  const now = casting.get()
-  if (!now) return
-  await unwrap(api(now.server).POST('/api/v1/cast/{receiver}/control', { params: { path: { receiver: now.receiver.id } }, body: command }))
+  await casting.get()?.driver.send(command)
 }
 
-/** Stops the cast and closes the remote, even when the screen no longer answers. */
+/** Stops the cast and closes the remote, even when the target no longer answers. */
 export async function stopCasting() {
   const now = casting.get()
   casting.set(null)
-  if (now) await api(now.server).POST('/api/v1/cast/{receiver}/control', { params: { path: { receiver: now.receiver.id } }, body: { action: 'stop' } }).catch(() => {})
+  await now?.driver.stop().catch(() => {})
 }

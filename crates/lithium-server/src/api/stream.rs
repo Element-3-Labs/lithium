@@ -88,10 +88,33 @@ pub struct PlaybackSession {
 pub async fn start(
     State(state): State<AppState>,
     current: CurrentUser,
+    headers: axum::http::HeaderMap,
     ApiPath(id): ApiPath<i64>,
     ApiJson(request): ApiJson<PlaybackRequest>,
 ) -> Result<Json<PlaybackSession>, ApiError> {
-    Ok(Json(start_file(&state, &current, id, request).await?))
+    let lan = request.lan;
+    let mut session = start_file(&state, &current, id, request).await?;
+    if lan {
+        let base =
+            crate::api::cast::lan_base(crate::api::cast::host(&headers)).ok_or_else(|| {
+                ApiError::BadRequest("the server has no address on the local network".into())
+            })?;
+        session.on_lan(&base);
+    }
+    Ok(Json(session))
+}
+
+impl PlaybackSession {
+    /// Makes the stream and subtitle URLs absolute on `base` (`http://ip:port`), for a device
+    /// that fetches them itself.
+    pub fn on_lan(&mut self, base: &str) {
+        self.url = format!("{base}{}", self.url);
+        for track in &mut self.subtitle_tracks {
+            if let Some(url) = &mut track.url {
+                *url = format!("{base}{url}");
+            }
+        }
+    }
 }
 
 /// Starts a playback session of file `id` for `current` (its access, age limit, audio language),
@@ -163,6 +186,8 @@ pub(crate) fn session_response(
     let base = format!("/api/v1/playback/{}", session.id);
     let url = if decision.method == Method::Direct {
         format!("{base}/file")
+    } else if session.progressive() {
+        format!("{base}/stream.ts")
     } else {
         // The media playlist: Apple's player rejects HEVC copied from MKV through the master playlist.
         format!("{base}/index.m3u8")
@@ -275,7 +300,8 @@ fn registered_codecs(playlist: &str) -> String {
         + if playlist.ends_with('\n') { "\n" } else { "" }
 }
 
-/// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment.
+/// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4`, a
+/// segment, or `poster.jpg` (its title's poster, for casting devices).
 #[utoipa::path(
     get,
     path = "/playback/{session}/{name}",
@@ -294,6 +320,22 @@ pub async fn session_file(
     request: Request,
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
+    if name == "poster.jpg" {
+        // For casting devices, which have no sign-in: the session authorizes its title's poster.
+        let item: i64 = sqlx::query_scalar("SELECT item_id FROM media_files WHERE id = ?")
+            .bind(session.file_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        let (bytes, content_type) =
+            crate::api::items::image_file(&state, item, "poster", Some(640))
+                .await?
+                .ok_or(ApiError::NotFound)?;
+        return Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response());
+    }
+    if name == "stream.ts" && session.progressive() {
+        return Ok(progressive_stream(&state, session, &request));
+    }
     if name == "file" {
         // A torrent being streamed: read it through the engine (see acquire::streaming).
         if let Some((hash, file)) = torrent_input(&session.input) {
@@ -583,6 +625,41 @@ pub async fn status(
         encoders: state.transcoder.encoders().await.clone(),
         sessions: state.transcoder.active(),
     }))
+}
+
+/// DLNA's description of the TS stream: streamed, no seeking by bytes or time.
+const TS_FEATURES: &str =
+    "DLNA.ORG_OP=00;DLNA.ORG_CI=1;DLNA.ORG_FLAGS=01700000000000000000000000000000";
+
+/// A progressive session's one MPEG-TS stream, straight from FFmpeg, for as long as the device
+/// reads it (which keeps the session alive). A device that reconnects restarts it.
+fn progressive_stream(state: &AppState, session: Arc<Session>, request: &Request) -> Response {
+    use futures_util::StreamExt;
+    let headers = [
+        (header::CONTENT_TYPE, "video/mp2t"),
+        (header::ACCEPT_RANGES, "none"),
+        (
+            header::HeaderName::from_static("transfermode.dlna.org"),
+            "Streaming",
+        ),
+        (
+            header::HeaderName::from_static("contentfeatures.dlna.org"),
+            TS_FEATURES,
+        ),
+    ];
+    // TVs often ask HEAD first: no conversion for that.
+    if request.method() == axum::http::Method::HEAD {
+        return headers.into_response();
+    }
+    let stdout = match session.open_stream(&state.transcoder.ffmpeg) {
+        Ok(stdout) => stdout,
+        Err(e) => return starting(e).into_response(),
+    };
+    let body = tokio_util::io::ReaderStream::new(stdout).map(move |chunk| {
+        session.touch();
+        chunk
+    });
+    (headers, axum::body::Body::from_stream(body)).into_response()
 }
 
 #[cfg(test)]

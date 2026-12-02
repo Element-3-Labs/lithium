@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cast/lan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's address on the local network, for AirPlay and Chromecast (local accounts only). */
+        get: operations["lan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/cast/receivers": {
         parameters: {
             query?: never;
@@ -1627,7 +1644,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment. */
+        /**
+         * A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4`, a
+         *     segment, or `poster.jpg` (its title's poster, for casting devices).
+         */
         get: operations["session_file"];
         put?: never;
         post?: never;
@@ -2742,6 +2762,11 @@ export interface components {
             /** @enum {string} */
             action: "stop";
         };
+        /** @description Where casting devices fetch streams from. */
+        CastLan: {
+            /** @description `http://<LAN address>:<port>`; none when the server isn't on a local network. */
+            url?: string | null;
+        };
         /** @description What to play on a receiver. */
         CastPlay: {
             /**
@@ -3076,6 +3101,8 @@ export interface components {
             h264: string;
             /** @description HEVC encoder for HDR10 re-encodes; `null` when none works (HDR is then tone-mapped to H.264). */
             hevc?: string | null;
+            /** @description Whether FFmpeg can draw text subtitles into the picture (the `subtitles` filter, libass). */
+            text_subtitles: boolean;
             /**
              * @description FFmpeg filter chain that tone-maps HDR (PQ) to SDR; `null` when this FFmpeg has none,
              *     and HDR then plays on SDR screens with washed-out colours.
@@ -3814,11 +3841,18 @@ export interface components {
              */
             audio_stream?: number | null;
             capabilities: components["schemas"]["Capabilities"];
+            /** @description For a casting device: the session's URLs are absolute, on the server's LAN address. */
+            lan?: boolean;
             /**
              * Format: int64
              * @description Bitrate cap in bits per second (quality on request); original quality when absent.
              */
             max_bitrate?: number | null;
+            /**
+             * @description For a device that can't play HLS (a DLNA TV): conversions are one continuous MPEG-TS
+             *     stream (`…/stream.ts`), and chosen subtitles are drawn into the picture.
+             */
+            progressive?: boolean;
             /**
              * Format: double
              * @description Start position in seconds.
@@ -4048,7 +4082,7 @@ export interface components {
          * @description What kind of screen a receiver is.
          * @enum {string}
          */
-        ReceiverKind: "tv" | "desktop" | "browser";
+        ReceiverKind: "tv" | "desktop" | "browser" | "dlna";
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;
@@ -5107,6 +5141,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    lan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CastLan"];
                 };
             };
         };

@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NativePlayerPlugin.class);
         registerPlugin(NearbyPlugin.class);
+        registerPlugin(CastPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }

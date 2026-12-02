@@ -434,7 +434,7 @@ export default function Page() {
               </Button>
             ) : null}
             {playable && item.kind !== 'track' && (
-              <CastButton server={server} item={item} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
+              <CastButton server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
             {playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>

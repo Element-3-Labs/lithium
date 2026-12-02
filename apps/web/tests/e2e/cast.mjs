@@ -1,9 +1,9 @@
 // Casting: a browser tab allows casting, another account casts a movie to it and drives it from the remote bar.
-// Usage: BASE_URL=http://localhost:18850 ITEM=1 FRIEND_TOKEN=… OUT_DIR=… node tests/e2e/cast.mjs
+// Usage: BASE_URL=http://localhost:18850 ITEM=1 FRIEND_TOKEN=… BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/cast.mjs
 // The server has a ~60 s movie (item ITEM) with a subtitle track, and two local accounts, `alex` and `sam`
 // ("a long password"); FRIEND_TOKEN (optional) signs in a friend's (remote) account.
 import { mkdirSync } from 'node:fs'
-import { chromium } from 'playwright-core'
+import { chromium, webkit } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18850'
 const item = process.env.ITEM ?? '1'
@@ -25,7 +25,7 @@ async function signIn(browser, username) {
 
 const video = (page, check, arg, timeout = 20_000) => page.waitForFunction(check, arg, { timeout })
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const browser = process.env.BROWSER === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
 try {
   const tv = await signIn(browser, 'sam')
   const phone = await signIn(browser, 'alex')

@@ -40,6 +40,13 @@ pub struct PlaybackRequest {
     pub start: Option<f64>,
     /// Bitrate cap in bits per second (quality on request); original quality when absent.
     pub max_bitrate: Option<i64>,
+    /// For a casting device: the session's URLs are absolute, on the server's LAN address.
+    #[serde(default)]
+    pub lan: bool,
+    /// For a device that can't play HLS (a DLNA TV): conversions are one continuous MPEG-TS
+    /// stream (`…/stream.ts`), and chosen subtitles are drawn into the picture.
+    #[serde(default)]
+    pub progressive: bool,
     /// The user's preferred audio language (ISO 639-2), set by the server from the account.
     #[serde(skip)]
     pub preferred_audio_language: Option<String>,
@@ -125,6 +132,11 @@ pub struct Decision {
     pub audio: Option<(i64, AudioPlan)>,
     /// Image subtitle stream burned into the picture.
     pub burn_subtitle: Option<i64>,
+    /// Text subtitle burned into the picture (progressive output), as its position among the
+    /// file's subtitle streams (FFmpeg's `si`).
+    pub burn_text: Option<usize>,
+    /// Conversions are one MPEG-TS stream instead of HLS.
+    pub progressive: bool,
     /// Plain-language explanation, shown to curious users.
     pub reasons: Vec<String>,
 }
@@ -203,11 +215,16 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         .and_then(|index| info.audio.iter().find(|a| a.index == index))
         .or(preferred_audio)
         .or(default_audio);
-    let burn = request
+    let chosen = request
         .subtitle_stream
-        .and_then(|index| info.subtitles.iter().find(|s| s.index == index))
+        .and_then(|index| info.subtitles.iter().position(|s| s.index == index));
+    let burn = chosen
+        .map(|p| &info.subtitles[p])
         .filter(|s| is_image_subtitle(&s.codec))
         .map(|s| s.index);
+    // A device that can't switch subtitles gets text ones drawn in too.
+    let burn_text =
+        chosen.filter(|&p| request.progressive && !is_image_subtitle(&info.subtitles[p].codec));
     // A cap only matters when the source is above it.
     let cap = request
         .max_bitrate
@@ -215,7 +232,7 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
     let max_channels = caps.max_audio_channels.unwrap_or(2).max(1);
 
     let mut reasons = Vec::new();
-    let video_fits = video.is_none_or(|v| video_fits(v, caps, cap, burn, &mut reasons));
+    let video_fits = video.is_none_or(|v| video_fits(v, caps, cap, burn, burn_text, &mut reasons));
     let audio_fits = audio.is_none_or(|a| {
         has(&caps.audio_codecs, &a.codec) && a.channels.unwrap_or(2) <= max_channels
     });
@@ -242,10 +259,12 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
             }),
             audio: audio.map(|a| (a.index, AudioPlan::Copy)),
             burn_subtitle: None,
+            burn_text: None,
+            progressive: request.progressive,
             reasons: vec!["Plays as is: nothing is converted.".into()],
         });
     }
-    if !caps.hls {
+    if !caps.hls && !request.progressive {
         return Err(
             "This device can only play files as they are, and this one needs converting.".into(),
         );
@@ -285,6 +304,8 @@ pub fn decide(info: &MediaInfo, request: &PlaybackRequest) -> Result<Decision, S
         video: video_plan,
         audio: audio_plan,
         burn_subtitle: burn,
+        burn_text,
+        progressive: request.progressive,
         reasons,
     })
 }
@@ -294,6 +315,7 @@ fn video_fits(
     caps: &Capabilities,
     cap: Option<i64>,
     burn: Option<i64>,
+    burn_text: Option<usize>,
     reasons: &mut Vec<String>,
 ) -> bool {
     if !has(&caps.video_codecs, &v.codec) {
@@ -326,6 +348,11 @@ fn video_fits(
     }
     if burn.is_some() {
         reasons.push("The chosen subtitles are images, so they are drawn into the picture.".into());
+        return false;
+    }
+    if burn_text.is_some() {
+        reasons
+            .push("This device can't switch subtitles, so they are drawn into the picture.".into());
         return false;
     }
     true
@@ -460,6 +487,110 @@ mod tests {
             hdr: true,
             max_height: Some(2160),
             max_audio_channels: Some(6),
+        }
+    }
+
+    /// `chromecastCapabilities(false)` in `packages/core`.
+    fn chromecast() -> Capabilities {
+        Capabilities {
+            containers: vec!["mp4".into(), "m4v".into(), "webm".into()],
+            video_codecs: vec!["h264".into()],
+            audio_codecs: vec![
+                "aac".into(),
+                "mp3".into(),
+                "opus".into(),
+                "ac3".into(),
+                "eac3".into(),
+            ],
+            hls: true,
+            hdr: false,
+            max_height: Some(1080),
+            max_audio_channels: Some(6),
+        }
+    }
+
+    #[test]
+    fn a_progressive_device_converts_without_hls_and_gets_text_subtitles_drawn_in() {
+        let tv = Capabilities {
+            containers: vec!["mp4".into(), "mpegts".into()],
+            video_codecs: vec!["h264".into()],
+            audio_codecs: vec!["aac".into(), "ac3".into(), "mp3".into()],
+            hls: false,
+            hdr: false,
+            max_height: Some(1080),
+            max_audio_channels: Some(6),
+        };
+        let mut file = info(
+            "mkv",
+            Some(video("hevc", 1080, false)),
+            vec![audio(1, "aac", 2, true)],
+        );
+        file.subtitles = ["hdmv_pgs_subtitle", "subrip"]
+            .iter()
+            .enumerate()
+            .map(|(i, codec)| SubtitleStream {
+                index: 2 + i as i64,
+                codec: (*codec).into(),
+                language: Some("eng".into()),
+                title: None,
+                default: false,
+                forced: false,
+            })
+            .collect();
+        let mut req = request(tv);
+        assert!(
+            decide(&file, &req).is_err(),
+            "without progressive, a no-HLS device can't convert"
+        );
+        req.progressive = true;
+        req.subtitle_stream = Some(3);
+        let d = decide(&file, &req).unwrap();
+        assert_eq!(d.method, Method::Transcode);
+        assert!(d.progressive);
+        assert_eq!((d.burn_text, d.burn_subtitle), (Some(1), None));
+
+        // A file it plays as is still plays directly, unless subtitles are chosen.
+        let mp4 = info(
+            "mp4",
+            Some(video("h264", 1080, false)),
+            vec![audio(1, "aac", 2, true)],
+        );
+        let mut plain = request(req.capabilities.clone());
+        plain.progressive = true;
+        assert_eq!(decide(&mp4, &plain).unwrap().method, Method::Direct);
+    }
+
+    #[test]
+    fn a_chromecast_plays_h264_mp4_directly_and_gets_hevc_and_4k_converted() {
+        let mp4 = info(
+            "mp4",
+            Some(video("h264", 1080, false)),
+            vec![audio(1, "aac", 2, true)],
+        );
+        assert_eq!(
+            decide(&mp4, &request(chromecast())).unwrap().method,
+            Method::Direct
+        );
+        let mkv = info(
+            "mkv",
+            Some(video("h264", 1080, false)),
+            vec![audio(1, "ac3", 6, true)],
+        );
+        assert_eq!(
+            decide(&mkv, &request(chromecast())).unwrap().method,
+            Method::Remux
+        );
+        for (codec, height) in [("hevc", 1080), ("h264", 2160)] {
+            let file = info(
+                "mkv",
+                Some(video(codec, height, false)),
+                vec![audio(1, "aac", 2, true)],
+            );
+            assert_eq!(
+                decide(&file, &request(chromecast())).unwrap().method,
+                Method::Transcode,
+                "{codec} {height}p"
+            );
         }
     }
 

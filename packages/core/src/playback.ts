@@ -108,6 +108,25 @@ export const APPLE: Capabilities = {
   max_audio_channels: 8,
 }
 
+/** What an Apple TV or Mac plays over AirPlay: Apple's player, which plays FLAC in HLS silently. */
+export const AIRPLAY: Capabilities = { ...APPLE, audio_codecs: APPLE.audio_codecs.filter((codec) => codec !== 'flac') }
+
+/**
+ * What Google's default media receiver plays without conversion: H.264 up to 1080p, AAC/MP3,
+ * AC-3 passed through; HEVC, VP9 and 4K only on devices that say so (Chromecast with Google TV, Ultra).
+ */
+export function chromecastCapabilities(ultra: boolean): Capabilities {
+  return {
+    containers: ['mp4', 'm4v', 'webm'],
+    video_codecs: ultra ? ['h264', 'hevc', 'vp9'] : ['h264'],
+    audio_codecs: ['aac', 'mp3', 'opus', 'ac3', 'eac3'],
+    hls: true,
+    hdr: false,
+    max_height: ultra ? 2160 : 1080,
+    max_audio_channels: 6,
+  }
+}
+
 /** What ExoPlayer (Android TV) plays without conversion, before asking the device. */
 export const ANDROID: Capabilities = {
   containers: ['mp4', 'm4v', 'mkv', 'webm', 'mov'],

@@ -789,7 +789,7 @@ pub async fn image(
 
 /// The file to serve for an item's `kind` image: the owner's own artwork first (read-only;
 /// resized copies and extracted album art go to the server cache), then the stored copy.
-async fn image_file(
+pub(crate) async fn image_file(
     state: &AppState,
     id: i64,
     kind: &str,

@@ -1,23 +1,82 @@
-import { Cast, Globe, Monitor, Tv } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { Airplay, Cast, Globe, Monitor, Tv } from 'lucide-react'
+import { type ComponentType, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { type CastItem, castTo, type Receiver, receivers } from '@/lib/cast'
+import { type CastItem, type CastOptions, castTo, type Receiver, receivers } from '@/lib/cast'
+import {
+  airPlaySupported,
+  castToGoogle,
+  castToNative,
+  googleCastSupported,
+  lanAddress,
+  loadGoogleCast,
+  nativeCast,
+  type PreparedCast,
+  prepareRoutedCast,
+  remotePlaybackSupported,
+  watchAirPlay,
+  watchGoogleCast,
+  watchNativeCast,
+} from '@/lib/castDevices'
 
-type Options = { start?: number; audio_stream?: number | null; subtitle_stream?: number | null }
+const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv }
+const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)' }
 
-const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe }
-const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser' }
+type Device = 'airplay' | 'googlecast' | 'remote'
+
+/** The devices this platform casts to natively, as they come and go (only when the server is on the LAN). */
+function useDevices(server: string, enabled: boolean): Device[] {
+  const [lan, setLan] = useState(false)
+  const [airplay, setAirplay] = useState(false)
+  const [google, setGoogle] = useState(false)
+  useEffect(() => {
+    if (!enabled) return
+    let live = true
+    void lanAddress(server).then(
+      (url) => live && setLan(!!url),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [server, enabled])
+  useEffect(() => {
+    if (!lan) return
+    const stops: (() => void)[] = []
+    if (airPlaySupported()) stops.push(watchAirPlay(setAirplay))
+    if (nativeCast) stops.push(watchNativeCast(setGoogle))
+    else if (googleCastSupported()) {
+      let live = true
+      void loadGoogleCast().then((ok) => live && ok && stops.push(watchGoogleCast(setGoogle)))
+      stops.push(() => (live = false))
+    }
+    return () => stops.forEach((stop) => stop())
+  }, [lan])
+  if (!lan) return []
+  return [...(airplay ? (['airplay'] as const) : []), ...(google ? (['googlecast'] as const) : []), ...(!google && remotePlaybackSupported() ? (['remote'] as const) : [])]
+}
+
+const DEVICE: Record<Device, { name: string; label: string; icon: ComponentType<{ className?: string }> }> = {
+  airplay: { name: 'AirPlay', label: 'Apple TV, Mac or AirPlay speaker', icon: Airplay },
+  googlecast: { name: 'Chromecast', label: 'Google Cast', icon: Cast },
+  remote: { name: 'Cast', label: 'A nearby device', icon: Cast },
+}
 
 /**
- * "Play on…": shown when the household has another screen accepting casts. Picking one plays
- * `item` there, from what `options()` says (read when picked), and this device becomes the remote.
+ * "Play on…": shown when the household has another Lithium screen accepting casts, or this
+ * platform sees an AirPlay or Cast device. Picking one plays `item` there, from what `options()`
+ * says (read when picked), and this device becomes the remote. Devices need the file (`fileId`).
  */
-export default function CastButton({ server, item, options, onCast, compact }: { server: string; item: CastItem; options: () => Options; onCast?: () => void; compact?: boolean }) {
+export default function CastButton({ server, item, fileId, options, onCast, compact }: { server: string; item: CastItem; fileId?: number; options: () => CastOptions; onCast?: () => void; compact?: boolean }) {
   const [screens, setScreens] = useState<Receiver[]>([])
   const [open, setOpen] = useState(false)
-  const [sending, setSending] = useState<number | null>(null)
+  const [sending, setSending] = useState<string | null>(null)
+  /** AirPlay and Remote Playback: the media is ready, the system picker opens on the next press. */
+  const [prepared, setPrepared] = useState<{ device: Device; cast: PreparedCast } | null>(null)
+  const preparedRef = useRef(prepared)
+  preparedRef.current = prepared
+  const devices = useDevices(server, fileId != null)
   const refresh = () =>
     receivers(server).then(
       (list) => setScreens(list.filter((r) => !r.this_device)),
@@ -27,58 +86,128 @@ export default function CastButton({ server, item, options, onCast, compact }: {
     void refresh()
   }, [server])
 
-  if (!screens.length) return null
+  if (!screens.length && !devices.length) return null
 
-  async function pick(receiver: Receiver) {
-    setSending(receiver.id)
+  function close(next: boolean) {
+    setOpen(next)
+    if (!next) setPrepared(null)
+  }
+
+  async function run(key: string, name: string, cast: () => Promise<void>) {
+    if (sending) return
+    setSending(key)
     try {
-      await castTo(server, receiver, item, options())
-      setOpen(false)
+      await cast()
+      close(false)
       onCast?.()
     } catch (e) {
-      toast.error(`Couldn’t play on ${receiver.name}: ${(e as Error).message}`)
+      const message = (e as Error).message
+      if (message !== 'cancel' && message !== 'cancelled') toast.error(`Couldn’t play on ${name}: ${message}`)
       void refresh()
     } finally {
       setSending(null)
     }
   }
 
+  function pickDevice(device: Device) {
+    if (fileId == null) return
+    const chosen = options()
+    if (device === 'googlecast') {
+      // Google's picker needs this very press: no awaiting before it.
+      void run(device, DEVICE.googlecast.name, () => (nativeCast ? castToNative : castToGoogle)(server, item, fileId, chosen))
+      return
+    }
+    if (sending) return
+    setSending(device)
+    prepareRoutedCast(device, server, item, fileId, chosen).then(
+      (cast) => setPrepared({ device, cast }),
+      (e: Error) => toast.error(`Couldn’t prepare ${DEVICE[device].name}: ${e.message}`),
+    ).finally(() => setSending(null))
+  }
+
+  const opener = () => {
+    void refresh()
+    setOpen(true)
+  }
+
   return (
     <>
       {compact ? (
-        <Button variant="ghost" size="icon-lg" aria-label="Play on another screen" onClick={() => (void refresh(), setOpen(true))}>
+        <Button variant="ghost" size="icon-lg" aria-label="Play on another screen" onClick={opener}>
           <Cast className="size-5" />
         </Button>
       ) : (
-        <Button size="lg" variant="secondary" onClick={() => (void refresh(), setOpen(true))}>
+        <Button size="lg" variant="secondary" onClick={opener}>
           <Cast /> Play on…
         </Button>
       )}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="sm:max-w-md">
+      <Dialog open={open} onOpenChange={close}>
+        <DialogContent
+          className="sm:max-w-md"
+          onCloseAutoFocus={() => {
+            // A prepared AirPlay cast that was never sent: let it go.
+            if (!preparedRef.current) return
+            preparedRef.current.cast.cancel()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Play on…</DialogTitle>
             <DialogDescription>{item.title} plays there, and you control it from here.</DialogDescription>
           </DialogHeader>
-          <ul className="flex flex-col gap-1">
-            {screens.map((receiver) => {
-              const Icon = KIND_ICONS[receiver.kind]
-              const playingIt = receiver.playing?.item_id === item.id
-              return (
-                <li key={receiver.id}>
-                  <Button variant="ghost" className="h-auto w-full justify-start gap-4 px-4 py-3 text-left" disabled={sending !== null} onClick={() => void pick(receiver)}>
-                    <Icon className="size-6 flex-none" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-medium">{receiver.name}</span>
-                      <span className="block text-sm text-muted-foreground">{sending === receiver.id ? 'Starting…' : playingIt ? 'Playing this now' : KIND_LABELS[receiver.kind]}</span>
-                    </span>
-                  </Button>
+          {prepared ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-muted-foreground">Ready. Choose the device in the list that opens.</p>
+              <Button
+                autoFocus
+                onClick={() => {
+                  prepared.cast.choose()
+                  setPrepared(null)
+                  setOpen(false)
+                  onCast?.()
+                }}
+              >
+                <PreparedIcon device={prepared.device} /> Choose a {DEVICE[prepared.device].name} device
+              </Button>
+            </div>
+          ) : (
+            <ul className="flex flex-col gap-1">
+              {screens.map((receiver) => {
+                const Icon = KIND_ICONS[receiver.kind]
+                const playingIt = receiver.playing?.item_id === item.id
+                const key = `screen-${receiver.id}`
+                return (
+                  <li key={key}>
+                    <Row icon={Icon} name={receiver.name} label={sending === key ? 'Starting…' : playingIt ? 'Playing this now' : KIND_LABELS[receiver.kind]} busy={sending === key} onClick={() => void run(key, receiver.name, () => castTo(server, receiver, item, options()))} />
+                  </li>
+                )
+              })}
+              {devices.map((device) => (
+                <li key={device}>
+                  <Row icon={DEVICE[device].icon} name={DEVICE[device].name} label={sending === device ? 'Starting…' : DEVICE[device].label} busy={sending === device} onClick={() => pickDevice(device)} />
                 </li>
-              )
-            })}
-          </ul>
+              ))}
+            </ul>
+          )}
         </DialogContent>
       </Dialog>
     </>
+  )
+}
+
+function PreparedIcon({ device }: { device: Device }) {
+  const Icon = DEVICE[device].icon
+  return <Icon />
+}
+
+/** One target; stays focusable while busy (a TV remote keeps its place), repeat presses are ignored. */
+function Row({ icon: Icon, name, label, busy, onClick }: { icon: ComponentType<{ className?: string }>; name: string; label: string; busy: boolean; onClick: () => void }) {
+  return (
+    <Button variant="ghost" className="h-auto w-full justify-start gap-4 px-4 py-3 text-left" aria-busy={busy} onClick={onClick}>
+      <Icon className="size-6 flex-none" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{name}</span>
+        <span className="block text-sm text-muted-foreground">{label}</span>
+      </span>
+    </Button>
   )
 }
