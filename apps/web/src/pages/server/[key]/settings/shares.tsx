@@ -76,36 +76,40 @@ export default function Page() {
                 <ShareForm share={share} onDone={() => void load().then(() => setEditing(null))} onCancel={() => setEditing(null)} />
               </li>
             ) : (
-              <li key={share.id} className="flex flex-wrap items-center gap-4 rounded-lg bg-background px-5 py-4">
-                <HardDrive className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+              <li key={share.id} className="flex items-start gap-4 rounded-lg bg-background px-5 py-4">
+                <HardDrive className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">{share.name}</p>
-                  <p className="truncate text-sm text-muted-foreground">
+                  <p className="mt-0.5 truncate text-sm text-muted-foreground" title={share.url}>
                     {share.url}
                     {share.username && ` · ${share.username}`}
                   </p>
-                  <ShareStatusLine status={checking === share.id ? { state: 'checking' } : share.status} />
+                  <div className="mt-2">
+                    <ShareStatusLine status={checking === share.id ? { state: 'checking' } : share.status} />
+                  </div>
                   {share.folders.length > 0 && (
-                    <p className="text-sm text-muted-foreground">
-                      Used by {[...new Set(share.folders.map((f) => libraryOf.get(f) ?? f))].join(', ')}
+                    <p className="mt-1 text-sm">
+                      <span className="text-muted-foreground">Used by </span>
+                      {[...new Set(share.folders.map((f) => libraryOf.get(f) ?? f))].join(', ')}
                     </p>
                   )}
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <Button variant="secondary" size="sm" disabled={checking === share.id} onClick={() => void check(share)}>
+                      {checking === share.id ? 'Checking…' : 'Check now'}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={() => setEditing(share.id)}>
+                      Edit
+                    </Button>
+                    {share.folders.length > 0 ? (
+                      // In use: say why it can't be removed, rather than a dead button.
+                      <span className="text-sm text-muted-foreground">Remove its libraries’ folders to remove it.</span>
+                    ) : (
+                      <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => void remove(share)}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <Button variant="secondary" disabled={checking === share.id} onClick={() => void check(share)}>
-                  {checking === share.id ? 'Checking…' : 'Check now'}
-                </Button>
-                <Button variant="secondary" onClick={() => setEditing(share.id)}>
-                  Edit
-                </Button>
-                <Button
-                  variant="ghost"
-                  className="text-danger hover:text-danger"
-                  disabled={share.folders.length > 0}
-                  title={share.folders.length > 0 ? 'Libraries use it: change or remove their folders first' : undefined}
-                  onClick={() => void remove(share)}
-                >
-                  Remove
-                </Button>
               </li>
             ),
           )}
@@ -130,7 +134,7 @@ export default function Page() {
 function ShareStatusLine({ status }: { status: Share['status'] }) {
   const { tone, text } = shareStatusText(status)
   return (
-    <p className="mt-1 flex items-start gap-2 text-sm" aria-live="polite">
+    <p className="flex items-start gap-2 text-sm" aria-live="polite">
       <span aria-hidden className={cn('mt-1.5 size-2 flex-none rounded-full', tone === 'success' ? 'bg-success' : tone === 'danger' ? 'bg-danger' : 'bg-muted-foreground/50')} />
       {/* Wraps rather than cut: the reason is the useful part. */}
       <span className={cn('min-w-0 break-words', tone === 'danger' ? 'text-danger' : 'text-muted-foreground')}>{text}</span>
