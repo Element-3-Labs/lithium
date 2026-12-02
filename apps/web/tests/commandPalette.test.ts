@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { actions, filterItems, fuzzyScore, type PaletteContext, places, recentTitles, rememberTitle, withRecent } from '../src/lib/commandPalette'
+
+const user = (role: 'owner' | 'admin' | 'user', requests = 'allowed') => ({ role, requests }) as never
+const context = (role: 'owner' | 'user', requests = 'allowed'): PaletteContext => ({
+  servers: [{ key: 'den', name: 'Den', url: '', token: null, user: user(role, requests) }],
+  libraries: [{ server: 'den', id: 1, name: 'Movies', kind: 'movies' }],
+  playlists: { den: [{ id: 4, name: 'Road trip' }] },
+  advanced: false,
+  canSwitch: false,
+  music: null,
+})
+
+describe('fuzzy matching', () => {
+  it('finds letters in order, word starts first, ignoring case and accents', () => {
+    expect(fuzzyScore('mov', 'Movies')).not.toBeNull()
+    expect(fuzzyScore('xyz', 'Movies')).toBeNull()
+    expect(fuzzyScore('dl set', 'Download settings')).not.toBeNull()
+    expect(fuzzyScore('amelie', 'Amélie')).not.toBeNull()
+    // "Se" at word starts beats the same letters inside a word.
+    expect(fuzzyScore('se', 'Server')!).toBeGreaterThan(fuzzyScore('se', 'Base')!)
+  })
+
+  it('keeps the best few matches', () => {
+    const items = ['Settings', 'Server', 'Search', 'Subtitles'].map((label) => ({ id: label, group: 'Go to' as const, label }))
+    expect(filterItems('se', items, 2).map((i) => i.label)).toEqual(['Settings', 'Server'])
+  })
+})
+
+describe('places and actions', () => {
+  it('shows administration only to admins', () => {
+    const owner = places(context('owner')).map((i) => i.label)
+    expect(owner).toEqual(expect.arrayContaining(['Home', 'Movies', 'Road trip', 'Download settings', 'Users']))
+    expect(actions(context('owner')).map((i) => i.label)).toContain('Scan all libraries')
+    const person = places(context('user')).map((i) => i.label)
+    expect(person).not.toContain('Users')
+    expect(actions(context('user')).map((i) => i.label)).not.toContain('Scan all libraries')
+  })
+
+  it('offers Requests only to people who may ask, and music only when queued', () => {
+    expect(places(context('user', 'none')).map((i) => i.label)).not.toContain('Requests')
+    expect(places(context('user')).map((i) => i.label)).toContain('Requests')
+    expect(actions(context('user')).map((i) => i.label)).not.toContain('Play music')
+    expect(actions({ ...context('user'), music: { paused: true } }).map((i) => i.label)).toContain('Play music')
+  })
+})
+
+describe('recent titles', () => {
+  afterEach(() => {
+    localStorage.clear()
+    vi.restoreAllMocks()
+  })
+
+  it('keeps the last five, newest first, each once', () => {
+    let list = withRecent([], { ref: 'a', title: 'A', server: 'den' })
+    for (const ref of ['b', 'c', 'd', 'e', 'f']) list = withRecent(list, { ref, title: ref, server: 'den' })
+    list = withRecent(list, { ref: 'd', title: 'D again', server: 'den' })
+    expect(list.map((t) => t.ref)).toEqual(['d', 'f', 'e', 'c', 'b'])
+  })
+
+  it('survives storage that fails or holds something else', () => {
+    localStorage.setItem('lithium-recent-titles', '{not json')
+    expect(recentTitles()).toEqual([])
+    rememberTitle({ ref: 'heat', title: 'Heat', server: 'den' })
+    expect(recentTitles().map((t) => t.ref)).toEqual(['heat'])
+    vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+      throw new Error('denied')
+    })
+    expect(recentTitles()).toEqual([])
+  })
+})

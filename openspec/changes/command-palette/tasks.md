@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Logic
-- [ ] 1.1 `lib/commandPalette.ts`:
+- [x] 1.1 `lib/commandPalette.ts`:
   - the open store;
   - `fuzzyScore`;
   - `places(context)` and `actions(context)` by role;
