@@ -67,11 +67,11 @@ export default function Controls(props: Props) {
       <div className={cn('absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 bg-gradient-to-t from-black/95 via-black/70 to-transparent px-8 pt-24 pb-6 transition-opacity duration-200', shown)}>
         <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
         <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
+          <span>{formatDuration(position)}</span>
           <span>
-            {formatDuration(position)}
-            {duration > 0 && <span className="ml-3 text-xs text-white/60">Ends at {endsAt(new Date(), position, duration)}</span>}
+            {duration > 0 && <span className="mr-3 text-xs text-white/60">Ends at {endsAt(new Date(), position, duration)}</span>}
+            <span aria-label="Time left">−{formatDuration(remaining(position, duration))}</span>
           </span>
-          <span aria-label="Time left">−{formatDuration(remaining(position, duration))}</span>
         </div>
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
