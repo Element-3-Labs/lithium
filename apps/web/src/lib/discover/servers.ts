@@ -50,6 +50,28 @@ async function lookUpEach(server: string, queries: Record<string, string>[]): Pr
   return out
 }
 
+const copies = new Map<string, Promise<{ server: string; item: Item } | null>>()
+
+/** The first library copy of a provider title on `servers` (cached per title), or null. */
+export function libraryCopy(servers: string[], title: Found): Promise<{ server: string; item: Item } | null> {
+  const key = `${servers.join(' ')} ${title.ref}`
+  let copy = copies.get(key)
+  if (!copy) {
+    const ref = parseRef(title.ref)
+    const query = ref?.by === 'provider' ? { kind: title.kind, ...title.ids, [ref.provider]: ref.id } : null
+    copy = (async () => {
+      if (!query) return null
+      for (const server of servers) {
+        const [item] = await unwrap(api(server).GET('/api/v1/items/lookup', { params: { query } })).catch((): Item[] => [])
+        if (item) return { server, item }
+      }
+      return null
+    })()
+    copies.set(key, copy)
+  }
+  return copy
+}
+
 /** The person's requests on a server, by `kind providerId`. */
 export async function requestsOn(server: string): Promise<Map<string, Schemas['TitleRequest']>> {
   const mine = await unwrap(api(server).GET('/api/v1/requests')).catch((): Schemas['TitleRequest'][] => [])

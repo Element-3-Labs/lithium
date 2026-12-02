@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils'
 const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Record<string, typeof Film>
 
 /** A title from a provider, linking to its page: the library's copy when here, else its details to request it. */
-export default function DiscoverTile({ title, here, request }: { title: Found; here: boolean; request?: Schemas['RequestState'] }) {
+export default function DiscoverTile({ title, here, request, onFeature }: { title: Found; here: boolean; request?: Schemas['RequestState']; onFeature?: (title: Found | null) => void }) {
   const square = title.kind === 'album' || title.kind === 'artist'
   const Fallback = FALLBACK[title.kind] ?? Film
   const badge = here ? 'Available' : request && request !== 'refused' ? 'Requested' : null
@@ -35,7 +35,14 @@ export default function DiscoverTile({ title, here, request }: { title: Found; h
   return (
     <div className="group/tile relative">
     <ItemContextMenu actions={actions}>
-    <Link to={`/title/${title.ref}`} className="group flex flex-col gap-3 rounded-lg outline-none">
+    <Link
+      to={`/title/${title.ref}`}
+      className="group flex flex-col gap-3 rounded-lg outline-none"
+      onFocus={() => onFeature?.(title)}
+      onMouseEnter={() => onFeature?.(title)}
+      onBlur={() => onFeature?.(null)}
+      onMouseLeave={() => onFeature?.(null)}
+    >
       <div
         className={cn(
           'relative overflow-hidden bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid',

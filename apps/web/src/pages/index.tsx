@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { isoDay, plural, unwrap } from '@lithium/core'
 import { SlidersHorizontal } from 'lucide-react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import DiscoverTile from '@/components/DiscoverTile'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import HomeSettings from '@/components/HomeSettings'
@@ -15,7 +15,8 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
-import { useTileStatus } from '@/lib/discover/servers'
+import { libraryCopy, useTileStatus } from '@/lib/discover/servers'
+import type { Found } from '@/lib/discover/cache'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
@@ -54,6 +55,13 @@ export default function Page() {
   const signedIn = useServers()
   const sections = homeSections.use()
   const { featured, featuredServer, feature } = useFocusArtwork()
+  // Coming this week's tiles are provider titles: their library copy tints the page, once found.
+  const hovered = useRef<string | null>(null)
+  const featureTitle = (title: Found | null) => {
+    hovered.current = title?.ref ?? null
+    if (!title) return feature(null, '')
+    void libraryCopy(signedIn.map((s) => s.key), title).then((copy) => copy && hovered.current === title.ref && feature(copy.item, copy.server))
+  }
   const [continueItems, setContinueItems] = useState<Source[]>([])
   const [homes, setHomes] = useState<ServerHome[]>([])
   /** What `homes` was loaded for: until it matches, rows show skeletons, not "nothing". */
@@ -327,6 +335,7 @@ export default function Page() {
                     key={`${r.date}:${r.title.ref}`}
                     title={{ ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }}
                     {...comingStatus.status(r.title)}
+                    onFeature={featureTitle}
                   />
                 ))
           }
