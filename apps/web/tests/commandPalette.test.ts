@@ -66,10 +66,12 @@ describe('recent titles', () => {
     expect(recentTitles()).toEqual([])
     rememberTitle({ ref: 'heat', title: 'Heat', server: 'den' })
     expect(recentTitles().map((t) => t.ref)).toEqual(['heat'])
-    vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
+    // Restored by hand: restoreAllMocks doesn't reach happy-dom's localStorage.
+    const denied = vi.spyOn(localStorage, 'getItem').mockImplementation(() => {
       throw new Error('denied')
     })
     expect(recentTitles()).toEqual([])
+    denied.mockRestore()
   })
 })
 
@@ -103,5 +105,16 @@ describe('library views and switching', () => {
     expect(actions(one).some((a) => a.action === 'switch-server')).toBe(false)
     const two = { ...one, servers: [...one.servers, { key: 'mum', name: 'Mum', url: 'http://mum', token: 't', user: one.servers[0]!.user }] }
     expect(actions(two).filter((a) => a.action === 'switch-server').map((a) => a.label)).toEqual(['Switch to Den', 'Switch to Mum'])
+  })
+})
+
+describe('recent titles keep their item', () => {
+  afterEach(() => localStorage.clear())
+
+  it('remembers the id and kind, for → on a recent row; older entries still read', () => {
+    rememberTitle({ ref: 's-den-3', title: 'Origin of Symmetry', server: 'den', id: 3, kind: 'album' })
+    expect(recentTitles()[0]).toMatchObject({ id: 3, kind: 'album' })
+    localStorage.setItem('lithium-recent-titles', JSON.stringify([{ ref: 'old', title: 'Old', server: 'den' }]))
+    expect(recentTitles()[0]?.id).toBeUndefined()
   })
 })

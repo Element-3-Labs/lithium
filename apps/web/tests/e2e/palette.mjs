@@ -98,6 +98,18 @@ try {
     await palette.getByRole('group', { name: album }).getByRole('option', { name: `Shuffle ${album}` }).click()
     await bar.waitFor()
 
+    step('→ on the album under Recent lists its actions; ← goes back')
+    await open()
+    const recentAlbum = palette.getByRole('group', { name: 'Recent' }).getByRole('option', { name: new RegExp(album) })
+    await recentAlbum.hover()
+    await input.press('ArrowRight')
+    const actions = palette.getByRole('group', { name: `‹ ${album}` })
+    await actions.getByRole('option', { name: 'Add to queue' }).waitFor()
+    await actions.getByRole('option', { name: 'Shuffle' }).waitFor()
+    await input.press('ArrowLeft')
+    await palette.getByRole('group', { name: 'Recent' }).waitFor()
+    await page.keyboard.press('Escape')
+
     step('"Next track" from the palette moves on')
     const before = await bar.getAttribute('aria-label')
     await run('next tr', 'Next track')

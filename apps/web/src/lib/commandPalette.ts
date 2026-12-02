@@ -70,7 +70,7 @@ export function usePaletteCommands(key: string, title: string, items: PaletteIte
 }
 
 /** Verbs that turn titles into commands ("play muse"), longest first. */
-export const VERBS = ['play next', 'play', 'shuffle', 'queue', 'resume', 'watch', 'request', 'open'] as const
+export const VERBS = ['play next', 'play', 'shuffle', 'queue', 'resume', 'watch', 'download', 'request', 'open'] as const
 export type Verb = (typeof VERBS)[number]
 
 /** `{ verb, rest }` when the text starts with a verb and a title, else null. */
@@ -198,7 +198,7 @@ export function filterItems(query: string, items: PaletteItem[], max = 5): Palet
 }
 
 /** A title opened recently on this device. */
-export type RecentTitle = { ref: string; title: string; hint?: string; poster?: string | null; server: string }
+export type RecentTitle = { ref: string; title: string; hint?: string; poster?: string | null; server: string; /** The item on `server` (its actions); absent in older entries. */ id?: number; kind?: string }
 
 const RECENT_KEY = 'lithium-recent-titles'
 const RECENT_MAX = 5

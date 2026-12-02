@@ -57,7 +57,15 @@ const openGroups = (registered: Record<string, { title: string; items: PaletteIt
 const GROUP_ORDER = ['Recent', 'Titles', 'Albums & tracks', 'Episodes', 'People', 'Go to', 'Actions', 'Request', 'Search']
 
 /** A row, maybe a title (its actions come with →) or a catalog title to request. */
-type Row = PaletteItem & { subject?: { item: Item; server: string; ref: string }; request?: { kind: RequestKind; candidate: Schemas['RequestCandidate'] } }
+type Row = PaletteItem & {
+  subject?: { item: Item; server: string; ref: string }
+  /** A recent title: its actions once the item is loaded. */
+  lazy?: { server: string; id: number; ref: string }
+  request?: { kind: RequestKind; candidate: Schemas['RequestCandidate'] }
+}
+
+/** A title whose actions are listed: loading them (a recent title), or gone from the server. */
+type Subject = { title: string; actions: MenuAction[]; state?: 'loading' | 'gone' }
 
 /** Cmd/Ctrl+P opens and closes the palette, over the player too; never on a TV. */
 function useShortcut() {
@@ -82,7 +90,7 @@ export default function CommandPalette() {
   useShortcut()
   const open = paletteOpen.use()
   /** A result whose actions are listed (→), closed by ← or Esc before the palette is. */
-  const [subject, setSubject] = useState<{ title: string; actions: MenuAction[] } | null>(null)
+  const [subject, setSubject] = useState<Subject | null>(null)
   const [asking, setAsking] = useState<{ servers: ServerEntry[]; kind: RequestKind; candidate: Schemas['RequestCandidate'] } | null>(null)
   useEffect(() => {
     if (!open) setSubject(null)
@@ -116,7 +124,7 @@ export default function CommandPalette() {
 }
 
 const kindName: Record<string, string> = { movie: 'Movie', show: 'Show', artist: 'Artist', album: 'Album', video: 'Video', track: 'Track', episode: 'Episode', season: 'Season' }
-const verbLabel: Record<Verb, string> = { 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', request: 'Request', open: 'Open' }
+const verbLabel: Record<Verb, string> = { 'play next': 'Play next', play: 'Play', shuffle: 'Shuffle', queue: 'Add to queue', resume: 'Resume', watch: 'Watch', download: 'Download', request: 'Request', open: 'Open' }
 
 /** The action of a title's menu a verb stands for; none when the title can't take it. */
 function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {
@@ -132,6 +140,8 @@ function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {
       return by('Add to queue')
     case 'play next':
       return by('Play next')
+    case 'download':
+      return by('Download')
     default:
       return undefined
   }
@@ -145,8 +155,8 @@ function Palette({
   setSubject,
   ask,
 }: {
-  subject: { title: string; actions: MenuAction[] } | null
-  setSubject: (subject: { title: string; actions: MenuAction[] } | null) => void
+  subject: Subject | null
+  setSubject: (subject: Subject | null) => void
   ask: (asking: { servers: ServerEntry[]; kind: RequestKind; candidate: Schemas['RequestCandidate'] }) => void
 }) {
   const navigate = useNav()
@@ -271,7 +281,7 @@ function Palette({
   const items = useMemo<Row[]>(() => {
     if (subject) return subject.actions.map((a, i) => ({ id: `sub:${i}:${a.label}`, group: `‹ ${subject.title}`, label: a.label, icon: a.icon, run: a.onSelect }))
     if (!q) {
-      const recent = recentTitles().map((t): Row => ({ id: `recent:${t.ref}`, group: 'Recent', label: t.title, hint: t.hint, poster: t.poster, server: t.server, to: `/title/${t.ref}` }))
+      const recent = recentTitles().map((t): Row => ({ id: `recent:${t.ref}`, group: 'Recent', label: t.title, hint: t.hint, poster: t.poster, server: t.server, to: `/title/${t.ref}`, lazy: t.id == null ? undefined : { server: t.server, id: t.id, ref: t.ref } }))
       // Before typing: what's open, then the everyday places (views and administration show once typed).
       const everyday = places(context).filter((p) => !p.hint?.startsWith('Admin') && !p.id.startsWith('view:'))
       return [...contextual, ...recent, ...everyday.slice(0, 8), ...actions(context)]
@@ -350,7 +360,19 @@ function Palette({
   }
 
   /** → on a title: its actions, in place. */
+  /** Which subject is current: a late answer for a title left meanwhile is dropped. */
+  const entering = useRef(0)
   function enter(item: Row | undefined) {
+    if (item?.lazy) {
+      const { server, id, ref } = item.lazy
+      const current = ++entering.current
+      setSubject({ title: item.label, actions: [], state: 'loading' })
+      void unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id } } })).then(
+        (found) => current === entering.current && setSubject({ title: item.label, actions: menuOf({ item: found, server, ref }) }),
+        () => current === entering.current && setSubject({ title: item.label, actions: [], state: 'gone' }),
+      )
+      return true
+    }
     if (!item?.subject) return false
     const menu = menuOf(item.subject)
     if (!menu.length) return false
@@ -427,7 +449,7 @@ function Palette({
             )}
             {rows.map(({ item, index }) => {
               const Icon = item.icon
-              const hasActions = !!item.subject
+              const hasActions = !!item.subject || !!item.lazy
               return (
                 <div
                   key={item.id}
@@ -474,13 +496,13 @@ function Palette({
             })}
           </div>
         ))}
-        {!groups.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground">{verb ? `Nothing to ${verb.verb} called “${verb.rest}”.` : 'Nothing found.'}</p>}
+        {!groups.length && <p className="px-3 py-6 text-center text-sm text-muted-foreground" role="status">{subject?.state === 'loading' ? 'Loading…' : subject?.state === 'gone' ? 'This title is no longer here.' : verb ? `Nothing to ${verb.verb} called “${verb.rest}”.` : 'Nothing found.'}</p>}
       </div>
       <p className="sr-only" aria-live="polite">
         {items.length === 1 ? '1 result' : `${items.length} results`}
       </p>
       <p className="hidden border-t border-border px-4 py-2 text-xs text-muted-foreground sm:block">
-        {subject ? '↑ ↓ to move · Enter to run · ← or Esc to go back' : '↑ ↓ to move · Enter to open · → for actions · try “play …”'}
+        {subject ? '↑ ↓ to move · Enter to run · ← or Esc to go back' : items[selected]?.subject || items[selected]?.lazy ? '↑ ↓ to move · Enter to open · → for its actions' : '↑ ↓ to move · Enter to open · try “play …”'}
       </p>
     </div>
   )
