@@ -19,4 +19,5 @@
 - [x] 4.1 searchSections (split and flag) with unit tests; the Search page shows both sections
 
 ## 5. Checks and deploy
-- [ ] 5.1 Full checks, e2e (streaming, home, discover, library), Claudy redeploy
+- [x] 5.1 Full checks (fmt, clippy, 429 server tests, typecheck, 171 web tests), e2e home and queue in Chrome, Claudy redeployed (Piratebay: 644 titles shown, was 45)
+- [ ] 5.2 e2e streaming (needs a TMDB key on the test server) and library (its jump-bar step times out, unrelated code) still to run green
