@@ -408,6 +408,41 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     )
     .await;
     assert_eq!(json(present).await, json!([true, false]));
+
+    // Presence says how: a stream, a stream being checked, nothing, or their own copy.
+    let folder = tempfile::tempdir().unwrap();
+    let (_, own) = create(
+        &app,
+        &owner,
+        json!({ "name": "Own", "kind": "movies", "folders": [folder.path()] }),
+    )
+    .await;
+    // After the new library's first scan, which would drop an item without a file.
+    state.scanner.wait_idle(own["id"].as_i64().unwrap()).await;
+    sqlx::query(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'Own Film', 'own film', 'tmdb:4', '2026-01-01T00:00:00Z', json_object('tmdb', '4'))",
+    )
+    .bind(own["id"].as_i64().unwrap())
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let titles_asked: Vec<Value> = (1..=4)
+        .map(|n| json!({ "kind": "movie", "tmdb": n.to_string() }))
+        .collect();
+    let asked = json!({ "titles": titles_asked });
+    let presence = call(
+        &app,
+        Method::POST,
+        "/api/v1/items/presence",
+        Some(&owner),
+        Some(asked),
+    )
+    .await;
+    assert_eq!(
+        json(presence).await,
+        json!(["stream", "none", "checking", "here"])
+    );
     let hidden = get(format!("/api/v1/items/{}", ids[1]), user.clone()).await;
     assert_eq!(hidden.status(), StatusCode::NOT_FOUND);
 

@@ -183,6 +183,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(search::everything))
         .routes(routes!(search::lookup))
         .routes(routes!(search::present))
+        .routes(routes!(search::presence))
         .routes(routes!(playlists::list, playlists::create))
         .routes(routes!(
             playlists::get,
