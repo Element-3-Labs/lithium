@@ -1,6 +1,6 @@
 import { formatDuration } from '@lithium/core'
 import { Pause, Play } from 'lucide-react'
-import { ItemContextMenu, ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
+import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag } from '@/components/QueuePlayer'
 import { cn } from '@/lib/utils'
 
@@ -76,7 +76,6 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                 {(row.length ?? 0) >= 1 ? <span className="ml-auto flex-none text-right text-sm text-muted-foreground tabular-nums">{formatDuration(row.length!)}</span> : null}
               </button>
             </ItemContextMenu>
-            {disabled ? <span className="size-9 flex-none" /> : <ItemMenuButton actions={actions(index)} label={`More for ${row.title}`} tabIndex={-1} />}
           </li>
         )
       })}

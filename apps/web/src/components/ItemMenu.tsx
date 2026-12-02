@@ -12,7 +12,6 @@ import { useNav } from '@/lib/nav'
 import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
-import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
 
@@ -161,5 +160,4 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   return actions
 }
 
-/** Tiles get "⋯" only on focus or hover (the menu itself opens by right-click or a long press). */
-export const tileMenuClass = cn('absolute top-2 left-2 z-10 size-8 rounded-full bg-black/70 text-white opacity-0 backdrop-blur-sm transition-opacity group-hover/tile:opacity-100 group-focus-within/tile:opacity-100 hover:bg-black/85')
+
