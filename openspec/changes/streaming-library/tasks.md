@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Data and libraries
-- [x] 1.1 Migration `0043_streaming_library.sql`:
+- [x] 1.1 Migration `0044_streaming_library.sql`:
   - `libraries.source` (+ `catalog_lists`, `catalog_rss`) and `items.unavailable`;
   - the `availability` and `catalog_names` tables;
   - `indexers.searches_per_hour`, and `downloads.purpose` / `item_id` / `last_played_at`.
