@@ -1450,6 +1450,23 @@ export interface paths {
         patch: operations["update_network_share"];
         trace?: never;
     };
+    "/api/v1/network-shares/{id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a share now (signs in and lists its root) and returns it with its new status. */
+        post: operations["check_network_share"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/network-shares/{id}/folders": {
         parameters: {
             query?: never;
@@ -3643,6 +3660,7 @@ export interface components {
             id: number;
             name: string;
             password_set: boolean;
+            status: components["schemas"]["ShareStatus"];
             /** @description `smb://host[:port]/share` */
             url: string;
             username: string;
@@ -4256,6 +4274,18 @@ export interface components {
             /** @description `smb://host[:port]/share` */
             url?: string | null;
             username?: string | null;
+        };
+        /** @description A share's connection as the server last saw it (since it started): from real use and checks. */
+        ShareStatus: {
+            /**
+             * Format: int64
+             * @description When it last answered (online) or failed (offline), in seconds since 1970.
+             */
+            checked_at?: number | null;
+            /** @description Why it can't be reached, when offline. */
+            error?: string | null;
+            /** @description `online`, `offline`, `unknown` (not used since the server started) or `checking`. */
+            state: string;
         };
         ShareTest: {
             /** @description Entries at the folder's root. */
@@ -6300,16 +6330,16 @@ export interface operations {
     };
     scan_hook: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description The token, when it isn't sent as `Authorization: Bearer`. */
-                token: string | null;
+                token?: string;
                 /** @description A folder or file inside a library (local, or `smb://…`): only that folder is looked at. */
-                path: string | null;
+                path?: string;
                 /** @description A library to check; with neither, every library is. */
-                library: number | null;
+                library?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -8670,6 +8700,44 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    check_network_share: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Share id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NetworkShare"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

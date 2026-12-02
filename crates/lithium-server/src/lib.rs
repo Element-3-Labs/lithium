@@ -86,7 +86,7 @@ impl AppState {
         let db = db::open(data_dir).await?;
         let identity = Arc::new(db::identity(&db, data_dir).await?);
         let events = events::EventBus::default();
-        let shares = share::Shares::new(db.clone(), data_dir);
+        let shares = share::Shares::new(db.clone(), data_dir, events.clone());
         share::loopback::start(Arc::clone(&shares))
             .await
             .context("cannot listen on the loopback address for network shares")?;
@@ -213,6 +213,7 @@ pub async fn run_until(
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
     acquire::monitor::spawn(state.clone());
+    api::shares::check_all(state.clone());
     analysis::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();

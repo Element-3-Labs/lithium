@@ -820,3 +820,90 @@ async fn an_unchanged_share_is_checked_in_a_few_round_trips() {
         "quick check {quick:?} should be far below a stat per folder ({stats:?})"
     );
 }
+
+#[tokio::test]
+async fn a_shares_status_follows_checks() {
+    let Some(samba) = Samba::start() else {
+        return;
+    };
+    let f = fixture().await;
+    let share = f.add_share(&samba).await;
+    let status = |list: &Value| list[0]["status"].clone();
+    let (_, list) = f.send(Method::GET, "/api/v1/network-shares", None).await;
+    // Adding it signed in to it.
+    assert_eq!(status(&list)["state"], "online", "{list}");
+
+    let (code, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{checked}");
+    assert_eq!(checked["status"]["state"], "online", "{checked}");
+    assert!(checked["status"]["checked_at"].as_i64().unwrap() > 0);
+
+    samba.pause();
+    let (_, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    samba.unpause();
+    assert_eq!(checked["status"]["state"], "offline", "{checked}");
+    assert!(
+        checked["status"]["error"]
+            .as_str()
+            .is_some_and(|e| !e.is_empty()),
+        "{checked}"
+    );
+}
+
+#[tokio::test]
+async fn a_share_nobody_answers_for_is_offline_with_why() {
+    let f = fixture().await;
+    // A port nothing listens on.
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    let share: i64 = sqlx::query_scalar(
+        "INSERT INTO network_shares (name, host, port, share, username, domain, secret, created_at)
+         VALUES ('gone', '127.0.0.1', ?, 'media', '', '', NULL, '2026-01-01') RETURNING id",
+    )
+    .bind(port)
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    let (code, checked) = f
+        .send(
+            Method::POST,
+            &format!("/api/v1/network-shares/{share}/check"),
+            None,
+        )
+        .await;
+    assert_eq!(code, StatusCode::OK, "{checked}");
+    assert_eq!(checked["status"]["state"], "offline", "{checked}");
+    assert!(
+        checked["status"]["error"]
+            .as_str()
+            .is_some_and(|e| e.contains("refused")
+                || e.contains("reached")
+                || e.contains("answer")),
+        "{checked}"
+    );
+    // Not without signing in.
+    let anonymous = common::call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/network-shares/{share}/check"),
+        None,
+        None,
+    )
+    .await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
+}

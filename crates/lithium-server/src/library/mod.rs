@@ -406,7 +406,7 @@ mod tests {
             .await
             .unwrap();
         sqlx::migrate!().run(&db).await.unwrap();
-        let shares = crate::share::Shares::new(db, dir.path());
+        let shares = crate::share::Shares::new(db, dir.path(), crate::events::EventBus::default());
         let path = dir.path().to_str().unwrap().to_owned();
         let with_slash = format!("{path}/");
         assert_eq!(
