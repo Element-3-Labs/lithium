@@ -137,7 +137,7 @@ export default function TemplateField({
         preview.path && (
           <>
             <p className="truncate font-mono text-sm text-muted-foreground" title={preview.path}>
-              → {preview.path}
+              → <span className="font-sans">Library folder</span>/{preview.path}
             </p>
             {!preview.recognized && (
               <p className="text-sm text-warning" role="status">

@@ -87,6 +87,11 @@ export default function Page() {
             </div>
             <fieldset className="flex flex-col gap-4">
               <legend className="mb-2 text-sm font-medium">Naming, in libraries that rename downloads</legend>
+              <p className="-mt-2 text-sm text-muted-foreground">
+                Each pattern is a path inside the folder of the library a download goes to: <span className="font-mono">/</span> starts a folder, and the file keeps its
+                extension. In a library at <span className="font-mono">/media/Movies</span>, <span className="font-mono">{'{movie.title} ({movie.year})/{movie.title}'}</span> saves{' '}
+                <span className="font-mono">/media/Movies/Dune (2021)/Dune.mkv</span>.
+              </p>
               <TemplateField id="movie-template" value={form.movie_template} onChange={(v) => set({ movie_template: v })} label="Movies" kind="movie" />
               <TemplateField id="episode-template" value={form.episode_template} onChange={(v) => set({ episode_template: v })} label="Episodes" kind="show" />
               <TemplateField id="track-template" value={form.track_template} onChange={(v) => set({ track_template: v })} label="Tracks" kind="album" />

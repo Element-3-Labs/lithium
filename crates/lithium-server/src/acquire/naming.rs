@@ -485,9 +485,10 @@ mod tests {
             title: "Alien: Romulus".into(),
             ..Naming::default()
         };
+        // No year: no empty "()" left in the folder or the file.
         assert_eq!(
             render(super::super::torrents::DEFAULT_MOVIE_TEMPLATE, &untitled),
-            ["Alien Romulus"]
+            ["Alien Romulus", "Alien Romulus"]
         );
     }
 
