@@ -2,8 +2,8 @@
 
 ## 1. Server: more titles visible
 - [x] 1.1 Pending titles visible (item_visible, counts), with tests
-- [ ] 1.2 Check order by list position at catalog insert, with a test
-- [ ] 1.3 add_title matches and checks at once (direct), with a test
+- [x] 1.2 Check order by list position: already true (titles are inserted in list order, checks break ties by insertion order); no code needed
+- [x] 1.3 add_title matches and checks at once (direct), with a test
 
 ## 2. Server: Home and present
 - [ ] 2.1 Home rows leave out streaming libraries (available, top, recent, rediscover), with a test

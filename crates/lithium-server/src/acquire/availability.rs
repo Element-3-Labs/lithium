@@ -216,6 +216,57 @@ async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
         .next())
 }
 
+/// Checks title `item_id` now, outside the search budget, when its first check hasn't run: a
+/// title someone asked for doesn't wait behind the queue. Waits up to a minute for its metadata
+/// (the ids it is searched by), then tells the library's pages (`metadata.updated`).
+pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
+    for _ in 0..120 {
+        let Some(title) = title(state, item_id).await? else {
+            return Ok(());
+        };
+        let first: bool = sqlx::query_scalar(
+            "SELECT state = 'pending' AND checked_at IS NULL FROM availability WHERE item_id = ?",
+        )
+        .bind(item_id)
+        .fetch_one(&state.db)
+        .await?;
+        if !first {
+            return Ok(());
+        }
+        match title.metadata_status.as_str() {
+            "pending" => {
+                state.metadata.request();
+                tokio::time::sleep(Duration::from_millis(500)).await;
+            }
+            // Unmatched: no ids to search by; the background check records it.
+            "matched" => {
+                let found = accepted(state, &title, None, Origin::Direct)
+                    .await?
+                    .into_iter()
+                    .next();
+                // Nothing found and every indexer failed or resting: that says nothing about the
+                // title, which stays due (as in `check_due`).
+                if found.is_none() && !any_indexer_free(state).await? {
+                    return Ok(());
+                }
+                record(state, &title, found.as_ref()).await?;
+                let library_id: i64 =
+                    sqlx::query_scalar("SELECT library_id FROM items WHERE id = ?")
+                        .bind(item_id)
+                        .fetch_one(&state.db)
+                        .await?;
+                state.events.publish(
+                    "metadata.updated",
+                    serde_json::json!({ "library_id": library_id }),
+                );
+                return Ok(());
+            }
+            _ => return Ok(()),
+        }
+    }
+    Ok(())
+}
+
 /// A streaming title by its item id (a movie or a show), as the checker reads it.
 pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
     Ok(sqlx::query_as(

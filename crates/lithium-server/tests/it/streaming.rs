@@ -694,6 +694,63 @@ async fn a_new_streaming_library_fills_from_the_provider_lists() {
     assert!(refs(&state, &quiet).await.is_empty());
 }
 
+#[tokio::test]
+async fn a_title_asked_for_is_checked_at_once_even_over_the_budget() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let feed = torznab(&["The.Matrix.1999.1080p.BluRay.x264-GRP"]).await;
+    // One background search an hour, spent by the first title.
+    call(
+        &app,
+        Method::POST,
+        "/api/v1/indexers",
+        Some(&owner),
+        Some(json!({ "name": "Feed", "kind": "torznab", "url": feed, "searches_per_hour": 1 })),
+    )
+    .await;
+    let quiet = |name: &str, kind: &str| json!({ "name": name, "kind": kind, "source": "indexers", "catalog_lists": false, "catalog_rss": false });
+    let (_, movies) = create(&app, &owner, quiet("Movies", "movies")).await;
+    let (_, shows) = create(&app, &owner, quiet("Shows", "shows")).await;
+    let add = |library: &Value, body: Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        let uri = format!("/api/v1/libraries/{}/titles", library["id"]);
+        async move { json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await }
+    };
+    add(&shows, json!({ "provider": "tvmaze", "id": "169" })).await;
+    state.metadata.wait_idle().await;
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+
+    // The budget is spent, yet the movie asked for is searched right away.
+    let movie = add(&movies, json!({ "provider": "tmdb", "id": "603" })).await;
+    let id = movie["id"].as_i64().unwrap();
+    let mut checked = String::new();
+    for _ in 0..100 {
+        checked = sqlx::query_scalar("SELECT state FROM availability WHERE item_id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+        if checked != "pending" {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    assert_eq!(checked, "available");
+}
+
 /// A Torznab indexer whose feed (any search) lists `titles`.
 async fn torznab(titles: &'static [&'static str]) -> String {
     let caps = r#"<caps><searching><search available="yes" supportedParams="q"/>

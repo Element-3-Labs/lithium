@@ -10,7 +10,7 @@ Visibility is one SQL condition, `library::item_visible` (`unavailable = 0`), us
 
 ## Decisions
 - **Pending is visible.** `item_visible` becomes `(unavailable = 0 OR pending first check)`, written as an `EXISTS` on `availability` with `state = 'pending'`. It needs no new column and no migration. This avoids 0047, which another branch holds.
-- **Check order without a column.** At catalog insert, `next_check_at = now + position seconds`. The list order (trending, popular, …) is already the iteration order, so position N is checked after N-1. Other sources (RSS, on demand) keep `now`, and on-demand titles go to the front (see below).
+- **Check order needs no change.** `fill_lists` adds titles in list order (trending, popular, …) and the checker orders by `next_check_at, item_id`, so titles inserted in the same second are still checked in list order.
 - **On demand at once.** `add_title` spawns a task: match metadata for that item, then run the same check `check_due` runs for one title with `Origin::Direct`, then `record` it. It reuses `accepted` and `record`.
 - **Home.** One extra condition, `EXISTS library with source = 'folders'`, in the `available`, `top`, `recent` and `rediscover` queries.
 - **Present.** The response gains `stream: [bool]` alongside `present`, which is additive. A title counts as streamable when a visible streaming copy has `availability.state = 'available'`.
