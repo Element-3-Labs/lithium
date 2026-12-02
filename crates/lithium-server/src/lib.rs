@@ -82,6 +82,8 @@ pub struct AppState {
     pub dlna: Arc<dlna::Dlna>,
     /// Media download links given recently (see `api::media_downloads`).
     pub media_downloads: Arc<api::media_downloads::Links>,
+    /// Copies of files made for devices keeping them offline (see `api::offline`).
+    pub offline_copies: Arc<playback::offline::Copies>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -147,6 +149,7 @@ impl AppState {
             receivers: Arc::default(),
             dlna: Arc::default(),
             media_downloads: Arc::default(),
+            offline_copies: playback::offline::Copies::new(data_dir.join("offline-cache")),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -217,6 +220,15 @@ pub async fn run_until(
         Duration::from_secs(60),
     );
     state.transcoder.spawn_reaper();
+    // Offline copies unused for a week go; checked hourly.
+    let copies = Arc::clone(&state.offline_copies);
+    tokio::spawn(async move {
+        let mut hourly = tokio::time::interval(std::time::Duration::from_secs(60 * 60));
+        loop {
+            hourly.tick().await;
+            copies.reap();
+        }
+    });
     public_name::spawn_rechecks(
         state.db.clone(),
         Arc::clone(&state.dns),

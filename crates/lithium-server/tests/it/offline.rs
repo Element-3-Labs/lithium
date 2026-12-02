@@ -66,7 +66,7 @@ async fn manifests_list_what_the_device_may_keep() {
     let leaves = all["leaves"].as_array().unwrap();
     let ids: Vec<i64> = leaves.iter().map(|l| l["id"].as_i64().unwrap()).collect();
     assert_eq!(ids, episodes);
-    assert_eq!(leaves[0]["title"].as_str().is_some(), true);
+    assert!(leaves[0]["title"].as_str().is_some());
     assert_eq!(leaves[0]["size"], 9);
     assert!(
         leaves[0]["version"]
@@ -156,4 +156,64 @@ async fn manifests_list_what_the_device_may_keep() {
         .unwrap();
     let none = json(manifest(owner.clone(), show_uri, json!({})).await).await;
     assert_eq!(none["leaves"], json!([]));
+}
+
+#[tokio::test]
+async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
+    let movies = tempfile::tempdir().unwrap();
+    if !crate::transcode::sample_mkv(&movies.path().join("Heat (1995).mkv")) {
+        eprintln!("ffmpeg missing: skipped");
+        return;
+    }
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/server",
+        Some(&owner),
+        Some(json!({ "downloads": true })),
+    )
+    .await;
+    let library = common::create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let movie: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'movie'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    // A web view: MP4 with H.264 and AAC in stereo; the MKV's Dolby Digital 5.1 needs converting.
+    let body = json!({ "capabilities": { "containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "hls": true, "max_audio_channels": 2 } });
+    let uri = format!("/api/v1/offline/items/{movie}");
+    let mut leaf = Value::Null;
+    for _ in 0..300 {
+        let manifest =
+            json(call(&app, Method::POST, &uri, Some(&owner), Some(body.clone())).await).await;
+        leaf = manifest["leaves"][0].clone();
+        assert!(leaf["failed"].is_null(), "{leaf}");
+        if leaf["url"].is_string() {
+            break;
+        }
+        assert!(leaf["preparing"].is_number(), "{leaf}");
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+    let url = leaf["url"].as_str().expect("the copy is ready");
+    let response = crate::media_downloads::raw(&app, Method::GET, url, None, &[]).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let disposition = response.headers()["content-disposition"]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    assert!(disposition.contains("Heat (1995).mp4"), "{disposition}");
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[4..8], b"ftyp", "an MP4");
+    assert_eq!(leaf["size"].as_u64().unwrap() as usize, bytes.len());
+
+    // Asked again: the same copy, ready at once.
+    let again = json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await;
+    assert!(again["leaves"][0]["url"].is_string());
 }

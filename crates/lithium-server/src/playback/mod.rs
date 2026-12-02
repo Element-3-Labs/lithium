@@ -3,4 +3,5 @@
 pub mod command;
 pub mod decide;
 pub mod encoders;
+pub mod offline;
 pub mod session;

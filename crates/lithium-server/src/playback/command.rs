@@ -32,6 +32,30 @@ pub fn ts_args(input: &Path, start: f64, decision: &Decision, encoders: &Encoder
     args
 }
 
+/// Arguments that write a whole MP4 copy of `input` to `out` (a copy kept offline on a device),
+/// moov first so it plays as it downloads; progress goes to stdout (`out_time_us=`).
+pub fn mp4_args(input: &Path, decision: &Decision, encoders: &Encoders, out: &Path) -> Vec<String> {
+    let mut args = stream_args(input, 0.0, decision, encoders, false);
+    args.extend(
+        [
+            "-sn",
+            "-dn",
+            "-max_muxing_queue_size",
+            "4096",
+            "-movflags",
+            "+faststart",
+            "-progress",
+            "pipe:1",
+            "-nostats",
+            "-f",
+            "mp4",
+        ]
+        .map(s),
+    );
+    args.push(out.to_string_lossy().into_owned());
+    args
+}
+
 /// Arguments that write an HLS (fMP4) rendition of `input` from `start` into `out_dir`.
 pub fn hls_args(
     input: &Path,
@@ -417,6 +441,33 @@ mod tests {
             args.contains("-map 0:0 -c:v copy -map"),
             "MPEG-TS takes no hvc1 tag: {args}"
         );
+    }
+
+    #[test]
+    fn an_offline_copy_is_one_faststart_mp4_reporting_progress() {
+        let copy = Decision {
+            method: Method::Remux,
+            video: Some((0, VideoPlan::Copy { hevc: true })),
+            audio: Some((1, AudioPlan::Copy)),
+            burn_subtitle: None,
+            burn_text: None,
+            progressive: false,
+            reasons: vec![],
+        };
+        let args = mp4_args(
+            Path::new("/m/movie.mkv"),
+            &copy,
+            &encoders(),
+            Path::new("/c/1-2.part.mp4"),
+        )
+        .join(" ");
+        assert!(args.contains("-i /m/movie.mkv"), "{args}");
+        assert!(args.contains("-c:v copy"), "{args}");
+        assert!(
+            args.ends_with("-movflags +faststart -progress pipe:1 -nostats -f mp4 /c/1-2.part.mp4"),
+            "{args}"
+        );
+        assert!(!args.contains("hls"), "{args}");
     }
 
     #[test]
