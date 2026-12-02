@@ -21,6 +21,8 @@ function initial(library: Library | undefined) {
     source: library?.source ?? ('folders' as Schemas['LibrarySource']),
     catalogLists: library?.catalog_lists ?? true,
     catalogRss: library?.catalog_rss ?? true,
+    /** Streaming: the indexers searched; null: every enabled one. */
+    onlyIndexers: (library?.indexer_ids ?? null) as number[] | null,
     /** The admin read the streaming notice (each new streaming library). */
     noticeRead: false,
     name: library?.name ?? 'Movies',
@@ -75,10 +77,14 @@ export default function LibraryDialog({
     }
   }
 
+  const [indexers, setIndexers] = useState<Schemas['Indexer'][]>([])
   useEffect(() => {
-    if (!open || library) return
+    if (!open) return
     void unwrap(api().GET('/api/v1/indexers')).then(
-      (indexers) => setCanStream(indexers.some((i) => i.enabled)),
+      (list) => {
+        setIndexers(list)
+        setCanStream(list.some((i) => i.enabled))
+      },
       () => setCanStream(false),
     )
   }, [open, library])
@@ -122,7 +128,7 @@ export default function LibraryDialog({
     setSaving(true)
     setError('')
     try {
-      const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss }
+      const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss, indexer_ids: form.onlyIndexers }
       const saved = library && streaming
         ? await unwrap(
             api().PATCH('/api/v1/libraries/{id}', {
@@ -209,6 +215,52 @@ export default function LibraryDialog({
                   <span className="block text-sm text-muted-foreground">Releases on their feeds add the movie or show they’re for.</span>
                 </span>
               </label>
+              <fieldset className="flex flex-col gap-3">
+                <legend className="mb-1 font-medium">Indexers</legend>
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input type="radio" name="library-indexers" checked={form.onlyIndexers === null} onChange={() => set({ onlyIndexers: null })} className="size-4 accent-[var(--primary)]" />
+                  <span>
+                    All indexers
+                    <span className="block text-sm text-muted-foreground">Including the ones you add later.</span>
+                  </span>
+                </label>
+                <label className="flex cursor-pointer items-center gap-3">
+                  <input
+                    type="radio"
+                    name="library-indexers"
+                    checked={form.onlyIndexers !== null}
+                    onChange={() => set({ onlyIndexers: indexers.filter((i) => i.enabled).map((i) => i.id) })}
+                    className="size-4 accent-[var(--primary)]"
+                  />
+                  Only these
+                </label>
+                {form.onlyIndexers !== null && (
+                  <div className="ml-7 flex flex-col gap-2">
+                    {indexers.map((i) => (
+                      <label key={i.id} className="flex cursor-pointer items-center gap-3 text-sm">
+                        <input
+                          type="checkbox"
+                          checked={form.onlyIndexers?.includes(i.id) ?? false}
+                          onChange={(e) =>
+                            set({ onlyIndexers: e.target.checked ? [...(form.onlyIndexers ?? []), i.id] : (form.onlyIndexers ?? []).filter((id) => id !== i.id) })
+                          }
+                          className="size-4 accent-[var(--primary)]"
+                        />
+                        {i.name}
+                        <span className="text-muted-foreground">
+                          {i.kind === 'cardigann' ? 'Site' : 'Feed'}
+                          {i.enabled ? '' : ' (off)'}
+                        </span>
+                      </label>
+                    ))}
+                    {!form.onlyIndexers?.some((id) => indexers.some((i) => i.id === id && i.enabled)) && (
+                      <p className="text-sm text-warning" role="status">
+                        This library has no indexer to search: its titles wait until you choose one.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </fieldset>
               {library && qualityProfiles.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="library-quality">Quality profile</Label>

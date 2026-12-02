@@ -6,5 +6,5 @@
 - [x] 1.3 `from_releases` keeps each library to its indexers' releases. Verify with a test: an RSS release from feed B adds the movie to the all-indexers library only.
 
 ## 2. Web
-- [ ] 2.1 `LibraryDialog`: the "Indexers" group (All, or Only these with checkboxes; disabled ones marked off; the empty-list note), sent as `indexer_ids`. Then `pnpm generate:api`. Verify with `pnpm typecheck`, and by checking with a D-pad that the radios and checkboxes are reachable.
-- [ ] 2.2 e2e `streaming.mjs`: limit the library to the script's feed through the dialog, then reopen the dialog and see the choice kept. Verify that it passes in Chrome.
+- [x] 2.1 `LibraryDialog`: the "Indexers" group (All, or Only these with checkboxes; disabled ones marked off; the empty-list note), sent as `indexer_ids`. Then `pnpm generate:api`. Verify with `pnpm typecheck`, and by checking with a D-pad that the radios and checkboxes are reachable.
+- [x] 2.2 e2e `streaming.mjs`: limit the library to the script's feed through the dialog, then reopen the dialog and see the choice kept. Verify that it passes in Chrome.
