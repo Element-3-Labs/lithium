@@ -466,6 +466,59 @@ mod tests {
         }
     }
 
+    /// `chromecastCapabilities(false)` in `packages/core`.
+    fn chromecast() -> Capabilities {
+        Capabilities {
+            containers: vec!["mp4".into(), "m4v".into(), "webm".into()],
+            video_codecs: vec!["h264".into()],
+            audio_codecs: vec![
+                "aac".into(),
+                "mp3".into(),
+                "opus".into(),
+                "ac3".into(),
+                "eac3".into(),
+            ],
+            hls: true,
+            hdr: false,
+            max_height: Some(1080),
+            max_audio_channels: Some(6),
+        }
+    }
+
+    #[test]
+    fn a_chromecast_plays_h264_mp4_directly_and_gets_hevc_and_4k_converted() {
+        let mp4 = info(
+            "mp4",
+            Some(video("h264", 1080, false)),
+            vec![audio(1, "aac", 2, true)],
+        );
+        assert_eq!(
+            decide(&mp4, &request(chromecast())).unwrap().method,
+            Method::Direct
+        );
+        let mkv = info(
+            "mkv",
+            Some(video("h264", 1080, false)),
+            vec![audio(1, "ac3", 6, true)],
+        );
+        assert_eq!(
+            decide(&mkv, &request(chromecast())).unwrap().method,
+            Method::Remux
+        );
+        for (codec, height) in [("hevc", 1080), ("h264", 2160)] {
+            let file = info(
+                "mkv",
+                Some(video(codec, height, false)),
+                vec![audio(1, "aac", 2, true)],
+            );
+            assert_eq!(
+                decide(&file, &request(chromecast())).unwrap().method,
+                Method::Transcode,
+                "{codec} {height}p"
+            );
+        }
+    }
+
     fn request(caps: Capabilities) -> PlaybackRequest {
         PlaybackRequest {
             capabilities: caps,

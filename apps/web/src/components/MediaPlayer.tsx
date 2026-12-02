@@ -756,7 +756,7 @@ export default function MediaPlayer(props: Props) {
               {props.actions}
               {server && item && !props.cast && (
                 // Hands over where this player is, with its tracks; this player then closes.
-                <CastButton compact server={server} item={item} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
+                <CastButton compact server={server} item={item} fileId={download ? undefined : fileId} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
               )}
             </>
           }

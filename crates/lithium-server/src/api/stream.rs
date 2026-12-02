@@ -298,7 +298,8 @@ fn registered_codecs(playlist: &str) -> String {
         + if playlist.ends_with('\n') { "\n" } else { "" }
 }
 
-/// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4` or a segment.
+/// A playback session's file: `file` (direct play), `master.m3u8`, `index.m3u8`, `init.mp4`, a
+/// segment, or `poster.jpg` (its title's poster, for casting devices).
 #[utoipa::path(
     get,
     path = "/playback/{session}/{name}",
@@ -317,6 +318,18 @@ pub async fn session_file(
     request: Request,
 ) -> Result<Response, ApiError> {
     let session = state.transcoder.get(&id).ok_or(ApiError::NotFound)?;
+    if name == "poster.jpg" {
+        // For casting devices, which have no sign-in: the session authorizes its title's poster.
+        let item: i64 = sqlx::query_scalar("SELECT item_id FROM media_files WHERE id = ?")
+            .bind(session.file_id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        let (bytes, content_type) = crate::api::items::image_file(&state, item, "poster", Some(640))
+            .await?
+            .ok_or(ApiError::NotFound)?;
+        return Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response());
+    }
     if name == "file" {
         // A torrent being streamed: read it through the engine (see acquire::streaming).
         if let Some((hash, file)) = torrent_input(&session.input) {

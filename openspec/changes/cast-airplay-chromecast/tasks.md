@@ -13,7 +13,7 @@
 - [ ] 3.2 The AirPlay driver and picker entry (WebKit only, LAN address required, `APPLE` capabilities, `lan: true`). Verify with unit tests for when the entry is offered and for the state mapping, and by hand from Safari to an Apple TV or a Mac with AirPlay Receiver on: play, pause, seek, volume, stop, and progress saved.
 
 ## 4. Google Cast
-- [ ] 4.1 A `CHROMECAST` profile in `packages/core` (plus the receiver's reported 4K/HEVC). Verify with unit tests against the decision.
+- [x] 4.1 A `CHROMECAST` profile in `packages/core` (plus the receiver's reported 4K/HEVC). Verify with unit tests against the decision.
 - [ ] 4.2 The Web Sender SDK, loaded on demand in Chrome, and the Google Cast driver (load with metadata, start and WebVTT tracks; play/pause, seek, volume, subtitles; audio through a new session; the session's end clears the bar). Verify with unit tests on the state mapping against a fake `RemotePlayer`, and by hand from Chrome to a Chromecast.
 - [ ] 4.3 Chrome on Android: the Remote Playback driver. Verify by hand from Chrome on an Android phone.
 
