@@ -373,5 +373,19 @@ async fn a_library_can_turn_downloads_off() {
     )
     .await;
     allow_downloads(&app, &owner, false).await;
-    assert_eq!(can(sam).await, (json!(false), StatusCode::FORBIDDEN));
+    assert_eq!(
+        can(sam.clone()).await,
+        (json!(false), StatusCode::FORBIDDEN)
+    );
+
+    // Everything allowed, but no file on disk (a title a streaming library plays from
+    // torrents): no download offered, and none given.
+    allow_downloads(&app, &owner, true).await;
+    assert_eq!(can(sam.clone()).await, (json!(true), StatusCode::OK));
+    sqlx::query("DELETE FROM media_files WHERE item_id = ?")
+        .bind(heat)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(can(sam).await, (json!(false), StatusCode::NOT_FOUND));
 }

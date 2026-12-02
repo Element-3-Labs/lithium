@@ -191,7 +191,11 @@ pub async fn link(
         .await?
     };
     if rows.is_empty() {
-        return Err(ApiError::NotFound);
+        // Nothing stored on disk (a title streamed from torrents): there's no file to give.
+        return Err(ApiError::Rejected(
+            StatusCode::NOT_FOUND,
+            "This title has no file stored on the server to download.".into(),
+        ));
     }
     let size = rows.iter().map(|r| r.size).sum();
     let count = rows.len() as i64;
