@@ -207,9 +207,10 @@ async fn top(
            WHERE julianday(p.started_at) >= julianday('now', '-30 days'))
          SELECT t.id, count(*) AS plays, count(DISTINCT p.user_id) AS viewers
          FROM p JOIN items t ON t.id = p.title_id
-         WHERE t.kind IN ({kinds}) AND {}
+         WHERE t.kind IN ({kinds}) AND {} AND {}
          GROUP BY t.id ORDER BY viewers DESC, plays DESC, t.id LIMIT ?1 OFFSET ?2",
-        item_visible("t", current)
+        item_visible("t", current),
+        crate::library::own_media("t")
     ))
     .bind(limit)
     .bind(offset)
@@ -263,9 +264,10 @@ async fn recent(
             WHERE c.parent_id = i.id AND julianday(e.added_at) >= julianday('now', '-14 days')
               AND julianday(e.added_at) > julianday(i.added_at) + 1.0 / 24) AS new_episodes
          FROM items i
-         WHERE (i.parent_id IS NULL OR i.kind = 'album') AND i.kind IN ({kinds}) AND i.kind NOT IN ('track', 'artist') AND {}
+         WHERE (i.parent_id IS NULL OR i.kind = 'album') AND i.kind IN ({kinds}) AND i.kind NOT IN ('track', 'artist') AND {} AND {}
          ORDER BY newest DESC, i.id DESC LIMIT ?1 OFFSET ?2",
-        item_visible("i", current)
+        item_visible("i", current),
+        crate::library::own_media("i")
     ))
     .bind(limit)
     .bind(offset)
@@ -401,7 +403,7 @@ async fn rediscover(
 ) -> Result<Vec<Item>, ApiError> {
     let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
         "SELECT i.id FROM items i
-         WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show') AND {}
+         WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show') AND {} AND {}
            AND NOT EXISTS (SELECT 1 FROM user_item_state s
              WHERE s.user_id = ?1 AND (s.position > 0 OR s.watched = 1)
                AND (s.item_id = i.id OR s.item_id IN
@@ -410,7 +412,8 @@ async fn rediscover(
              WHERE json_extract(sc.value, '$.max') > 0
                AND json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max') >= 0.7)
 ",
-        item_visible("i", current)
+        item_visible("i", current),
+        crate::library::own_media("i")
     ))
     .bind(current.user.id)
     .fetch_all(&state.db)

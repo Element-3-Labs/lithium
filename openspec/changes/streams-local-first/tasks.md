@@ -6,7 +6,7 @@
 - [x] 1.3 add_title matches and checks at once (direct), with a test
 
 ## 2. Server: Home and present
-- [ ] 2.1 Home rows leave out streaming libraries (available, top, recent, rediscover), with a test
+- [x] 2.1 Home rows leave out streaming libraries (available, top, recent, rediscover), with a test
 - [ ] 2.2 POST /items/present returns `stream`, with a test; regenerate the API client
 
 ## 3. Web: flags and local first

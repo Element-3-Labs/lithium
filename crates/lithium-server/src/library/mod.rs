@@ -262,6 +262,14 @@ pub fn shown(item: &str) -> String {
     )
 }
 
+/// SQL condition: item alias `item` is in a folder library, not a streaming one (Home's rows of
+/// the person's own media).
+pub fn own_media(item: &str) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM libraries ol WHERE ol.id = {item}.library_id AND ol.source = 'folders')"
+    )
+}
+
 /// SQL condition: item alias `item` is in a library `user` may see, within their age limit, and
 /// [`shown`].
 pub fn item_visible(item: &str, user: &CurrentUser) -> String {
