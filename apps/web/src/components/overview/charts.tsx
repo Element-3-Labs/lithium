@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Link } from '@/lib/nav'
 import { formatHours, gaugeParts, share } from '@/lib/overview'
 import { cn } from '@/lib/utils'
@@ -216,6 +216,12 @@ export function Gauge({
   const spans = gaugeParts(parts.map((p) => p.value), max)
   const high = percent >= 90
   const [hover, setHover] = useState<number | null>(null)
+  // Arrival: the arcs start empty and sweep to their values on the next frame.
+  const [entered, setEntered] = useState(false)
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setEntered(true))
+    return () => cancelAnimationFrame(frame)
+  }, [])
   return (
     <section className="flex flex-col items-center gap-3 rounded-xl bg-surface p-6" aria-label={label}>
       <h3 className="self-start text-lg font-semibold">{label}</h3>
@@ -230,24 +236,32 @@ export function Gauge({
       >
         <svg viewBox="0 0 200 108" className="block w-full" aria-hidden="true">
           <path d={band(0, 1, 82)} fill="none" stroke="var(--surface-raised)" strokeWidth="14" />
-          {spans.map((span, i) =>
-            span.to - span.from > 0.002 ? (
+          {spans.map((span, i) => {
+            // A thin gap where the next part starts.
+            const end = spans[i + 1] && spans[i + 1]!.to > spans[i + 1]!.from ? Math.max(span.from, span.to - 0.008) : span.to
+            // Each part is the whole half circle, dashed to its stretch: the dash glides between values
+            // (and sweeps up on arrival), where a redrawn path would jump.
+            const [from, length] = entered ? [span.from * 100, (end - span.from) * 100] : [0, 0]
+            return (
               <path
                 key={parts[i]!.name}
-                // A thin gap where the next part starts.
-                d={band(span.from, spans[i + 1] && spans[i + 1]!.to > spans[i + 1]!.from ? span.to - 0.008 : span.to, 82)}
+                d={band(0, 1, 82)}
+                pathLength={100}
                 fill="none"
                 // The rest of the machine in the same hue, lighter: the legend names both.
                 stroke={high ? 'var(--danger)' : i === 0 ? 'var(--primary)' : 'color-mix(in oklab, var(--primary) 45%, var(--surface-raised))'}
                 strokeWidth={hover === i ? 18 : 14}
-                className="transition-[stroke-width] duration-150"
+                strokeDasharray={`${length} 100`}
+                strokeDashoffset={-from}
+                className="transition-[stroke-dasharray,stroke-dashoffset,stroke,stroke-width] duration-700 ease-out motion-reduce:transition-none"
+                style={{ pointerEvents: length > 0.2 ? 'stroke' : 'none' }}
                 onMouseEnter={() => setHover(i)}
                 onMouseLeave={() => setHover(null)}
               >
                 <title>{`${parts[i]!.name}: ${parts[i]!.text}`}</title>
               </path>
-            ) : null,
-          )}
+            )
+          })}
         </svg>
         <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-center">
           <span className="text-3xl font-semibold tracking-tight tabular-nums">{value}</span>
