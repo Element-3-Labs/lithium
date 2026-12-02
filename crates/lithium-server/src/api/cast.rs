@@ -324,7 +324,13 @@ pub async fn play(
             .bind(item.id)
             .fetch_optional(&state.db)
             .await?
-            .ok_or(ApiError::NotFound)?;
+            // A streaming library's title has no file: it streams only in Lithium's own player.
+            .ok_or_else(|| {
+                ApiError::BadRequest(
+                    "this title streams from a torrent and can't be played on another screen yet"
+                        .into(),
+                )
+            })?;
     if receiver < 0 {
         let base = lan_base(host(&headers)).ok_or_else(|| {
             ApiError::BadRequest("the server has no address on the local network".into())

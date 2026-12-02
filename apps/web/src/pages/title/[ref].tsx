@@ -528,7 +528,8 @@ export default function Page() {
               playButtons(nextUp.sources, nextUpLabel)
             ) : null}
             {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
-            {playable && item.kind !== 'track' && (
+            {/* A stream has no file to send to another screen (yet). */}
+            {playable && item.kind !== 'track' && item.files.length > 0 && (
               <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
             {playable && resumable && (
