@@ -6,6 +6,7 @@ import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
 import TileBadge, { streamState } from '@/components/TileBadge'
+import { useStreamOnly } from '@/lib/libraries'
 import { isMusic } from '@/lib/queue'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
@@ -50,7 +51,9 @@ export default function PosterTile({
   const { named, claim } = useHeroTile(ref)
   const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
   const actions = useItemActions(item, server, ref)
-  const stream = streamState(item)
+  const streamOnly = useStreamOnly()
+  // A streaming library's title (its seasons and episodes too): from torrents only.
+  const stream = streamState(item) ?? (streamOnly(server, item) ? 'stream' : null)
 
   return (
     <div className="group/tile relative">
@@ -90,7 +93,12 @@ export default function PosterTile({
             {item.unwatched_count}
           </span>
         ) : null}
-        {badges ? <div className="absolute bottom-2 left-2">{badges}</div> : stream && <TileBadge state={stream} />}
+        {(badges || stream) && (
+          <div className="absolute bottom-2 left-2 flex items-center gap-1.5">
+            {stream && <TileBadge state={stream} inline />}
+            {badges}
+          </div>
+        )}
         {progress !== null && (
           <div className="absolute inset-x-0 bottom-0 h-1 bg-black/50" role="progressbar" aria-valuenow={Math.round(progress)} aria-valuemin={0} aria-valuemax={100} aria-label="Watched so far">
             <div className="h-full bg-primary" style={{ width: `${progress}%` }} />

@@ -6,10 +6,10 @@ export type TileState = 'available' | 'requested' | 'stream' | 'checking'
 const LABEL: Record<TileState, string> = { available: 'Available', requested: 'Requested', stream: 'Stream', checking: 'Checking…' }
 
 /** A tile's corner pill: what the person has (their copy, a stream) or asked for. */
-export default function TileBadge({ state }: { state: TileState }) {
+export default function TileBadge({ state, inline }: { state: TileState; /** In a row or a line of text, not a tile's corner. */ inline?: boolean }) {
   const streams = state === 'stream' || state === 'checking'
   return (
-    <span className="absolute bottom-2 left-2 inline-flex items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10 backdrop-blur-md">
+    <span className={cn(!inline && 'absolute bottom-2 left-2', 'inline-flex flex-none items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10 backdrop-blur-md')}>
       {streams ? (
         <Radio className={cn('size-3', state === 'stream' ? 'text-primary' : 'text-white/60')} aria-hidden />
       ) : (

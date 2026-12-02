@@ -19,7 +19,8 @@ import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
-import { useLibraries } from '@/lib/libraries'
+import { inStreamingLibrary, useLibraries } from '@/lib/libraries'
+import TileBadge from '@/components/TileBadge'
 import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
 import { addToQueue, playNext, playNow, toEntries } from '@/lib/queue'
@@ -273,6 +274,7 @@ export default function Page() {
                         <span className="block truncate font-medium">{entry.title}</span>
                         {(line || by) && <span className="block truncate text-sm text-muted-foreground">{[line, by].filter(Boolean).join(' — ')}</span>}
                       </span>
+                      {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline />}
                       {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
                     </button>
                   </ItemContextMenu>
