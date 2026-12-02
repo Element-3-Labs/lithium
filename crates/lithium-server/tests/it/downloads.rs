@@ -727,3 +727,62 @@ async fn downloads_play_directly_or_converted_while_downloading() {
         "FFmpeg reads the torrent through the loopback stream"
     );
 }
+
+#[tokio::test]
+async fn streams_are_neither_listed_nor_imported_as_downloads() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let insert = |hash: &'static str, purpose: &'static str| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, purpose)
+                 VALUES (?, ?, 'magnet:?x', 'seeding', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', ?) RETURNING id",
+            )
+            .bind(hash)
+            .bind(format!("Breeder.2026.1080p.WEB-DL-{purpose}"))
+            .bind(purpose)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let stream = insert("aaaa", "stream").await;
+    let download = insert("bbbb", "download").await;
+
+    // A finished stream isn't imported (it has no library to go to): no error either.
+    lithium_server::acquire::import::import(&state, stream)
+        .await
+        .unwrap();
+    lithium_server::acquire::import::import(&state, download)
+        .await
+        .unwrap();
+    let error = |id: i64| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, Option<String>>(
+                "SELECT import_error FROM downloads WHERE id = ?",
+            )
+            .bind(id)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert_eq!(error(stream).await, None);
+    assert!(
+        error(download).await.is_some(),
+        "a real download without a library still says so"
+    );
+
+    // Downloads lists the download, not the stream.
+    let listed = list(&app, &owner).await;
+    let ids: Vec<i64> = listed["downloads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| d["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [download]);
+}

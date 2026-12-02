@@ -34,8 +34,17 @@ pub async fn pending(db: &SqlitePool) -> Result<Vec<i64>> {
     .await?)
 }
 
-/// Imports a download and records the outcome on it.
+/// Imports a download and records the outcome on it. A stream (a streaming library's cache) isn't
+/// imported: it has no library to go to, until someone keeps a copy of it.
 pub async fn import(state: &AppState, download_id: i64) -> Result<()> {
+    let stream: bool = sqlx::query_scalar("SELECT purpose = 'stream' FROM downloads WHERE id = ?")
+        .bind(download_id)
+        .fetch_optional(&state.db)
+        .await?
+        .unwrap_or(false);
+    if stream {
+        return Ok(());
+    }
     let result = run(state, download_id).await;
     let error = result.as_ref().err().map(|e| format!("{e:#}"));
     sqlx::query(&format!(
