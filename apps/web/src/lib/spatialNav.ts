@@ -104,12 +104,20 @@ export function installSpatialNav(root: Document = document) {
   })
 }
 
+/** On a closed dropdown or menu button, Up and Down move focus on instead of opening it (OK opens it). */
+export function arrowsMoveOn(event: { key: string; preventDefault(): void }) {
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  moveFocus(event.key === 'ArrowDown' ? 'down' : 'up')
+}
+
 /** Moves focus to the nearest focusable element in `direction`; false when there is none. */
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
   const scope = active?.closest('[role="dialog"]') ?? root.body
   const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
-    (el) => el !== active && el.offsetParent !== null && !el.closest('[inert]'),
+    // tabindex -1 is reachable by pointer only (a tile's "⋯": its menu opens with a long press).
+    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]'),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
     candidates[0]?.focus()
