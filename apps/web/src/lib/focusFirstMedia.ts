@@ -1,36 +1,61 @@
 import { isTv } from './tv'
 
-/** How long a page may take to show its first media before focus is left alone. */
-const WAIT_MS = 4000
+/** How long a page may take to show (or reshow) its first media before focus is left alone. */
+const WAIT_MS = 20_000
 
 /** Whether arrival focus applies: TV mode, or a keyboard user (`data-keys`, see `spatialNav`). */
 export const keyboardOrTv = () => isTv() || document.documentElement.hasAttribute('data-keys')
 
 /**
- * Focuses the first media tile (`[data-media]`) in `main` once the page shows one, unless focus
- * already went into the page (its heading, a search field) or the page gave up waiting. Returns a
+ * Focuses the first media tile (`[data-media]`) in `main` once the page shows one: the first within
+ * `[data-arrival]` when the page marks where to start. Slow pages
+ * (Discover) are waited for; when a page replaces its tiles (cached rows, then fresh ones) and focus
+ * falls off, it goes back to the first one. It stops at the person's first key, click or tap, when
+ * focus goes elsewhere (the page's heading or search field, the menu), or after a while. Returns a
  * cancel function (the page changed again).
  */
 export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
   let done = false
+  /** What this put focus on, to tell its own focus from someone else's. */
+  let placed: Element | null = null
+  const start = document.activeElement
   const tryFocus = () => {
-    if (done) return true
+    if (done) return
     const active = document.activeElement
-    // The page focused something itself: leave it.
-    if (active && active !== document.body && main.contains(active)) return finish()
-    const first = main.querySelector<HTMLElement>('[data-media]')
-    if (!first) return false
+    const lost = !active || active === document.body
+    if (!lost) {
+      if (active === placed) return
+      // The page focused something of its own (its heading, a search field), or focus moved on
+      // from where it was when the page opened (the menu): leave it.
+      if (main.contains(active) || active !== start) return void finish()
+    }
+    // A page may say where to start (the calendar: today, or the day itself when it's empty);
+    // else its first media.
+    const arrival = main.querySelector<HTMLElement>('[data-arrival]')
+    const first =
+      arrival?.querySelector<HTMLElement>('[data-media]') ??
+      (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
+      main.querySelector<HTMLElement>('[data-media]')
+    if (!first) return
     first.focus({ preventScroll: true })
-    return finish()
+    placed = first
   }
-  const observer = new MutationObserver(() => void tryFocus())
-  const timer = setTimeout(() => finish(), wait)
+  const observer = new MutationObserver(tryFocus)
+  const timer = setTimeout(finish, wait)
+  // The person takes over: their key, click or tap.
+  const stop = (event: Event) => {
+    if (event.isTrusted) finish()
+  }
+  addEventListener('keydown', stop, true)
+  addEventListener('pointerdown', stop, true)
   function finish() {
     done = true
     observer.disconnect()
     clearTimeout(timer)
-    return true
+    removeEventListener('keydown', stop, true)
+    removeEventListener('pointerdown', stop, true)
   }
-  if (!tryFocus()) observer.observe(main, { childList: true, subtree: true })
+  observer.observe(main, { childList: true, subtree: true })
+  tryFocus()
   return finish
 }
