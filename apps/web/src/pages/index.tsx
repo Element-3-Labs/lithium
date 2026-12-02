@@ -362,19 +362,6 @@ export default function Page() {
         />
       )}
 
-      {rediscover.length > 0 && (
-        <Row
-          id="rediscover"
-          title="Rediscover"
-          expanded={expanded.has('rediscover')}
-          end={fullEnd('rediscover')}
-          more={more('rediscover', rediscover.length)}
-          tiles={rediscover.map(({ server, item }) => (
-            <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
-          ))}
-        />
-      )}
-
       <PlaylistRows onFeature={feature} />
       {shown.map((library) => {
         const ref = libraryRef(library)
@@ -408,6 +395,19 @@ export default function Page() {
           />
         )
       })}
+
+      {rediscover.length > 0 && (
+        <Row
+          id="rediscover"
+          title="Rediscover"
+          expanded={expanded.has('rediscover')}
+          end={fullEnd('rediscover')}
+          more={more('rediscover', rediscover.length)}
+          tiles={rediscover.map(({ server, item }) => (
+            <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
+          ))}
+        />
+      )}
 
       {loaded && !libraries.length && (
         <div className="rounded-xl bg-surface p-10">
