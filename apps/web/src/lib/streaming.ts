@@ -12,9 +12,9 @@ export function useStreamTargets(kind: string): Library[] {
 
 /**
  * Adds the title at `reference` (`tmdb-603`, `tvmaze-169`, `thetvdb-81189`) to a streaming library;
- * returns the page of its copy there, which shows its first check.
+ * returns its item id there (its first check starts at once).
  */
-export async function addToStreaming(library: Library, reference: string): Promise<string> {
+export async function addToStreaming(library: Library, reference: string): Promise<number> {
   const ref = parseRef(reference)
   if (ref?.by !== 'provider') throw new Error('This title can’t be streamed.')
   const item = await unwrap(
@@ -23,5 +23,5 @@ export async function addToStreaming(library: Library, reference: string): Promi
       body: { provider: ref.provider, id: ref.id },
     }),
   )
-  return `/title/s-${library.server}-${item.id}`
+  return item.id
 }

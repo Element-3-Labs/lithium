@@ -22,7 +22,7 @@ import type { Detail } from '@/lib/discover/cache'
 import { titleDetail } from '@/lib/discover/detail'
 import { requestsOn, useTileStatus } from '@/lib/discover/servers'
 import { useTitle } from '@/lib/head'
-import { Link, useNav } from '@/lib/nav'
+import { Link } from '@/lib/nav'
 import { addToQueue, isCurrent, playNext, playNow, previewEntry, queue as playQueue, shuffled } from '@/lib/queue'
 import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
@@ -49,8 +49,8 @@ const askingFor = (detail: Detail): Asking => ({
  * as the main action), an album's tracks playing their previews in the bar, an artist's albums as
  * tiles, a show's seasons, the cast.
  */
-export default function NotHere({ reference }: { reference: string }) {
-  const navigate = useNav()
+/** `onAdded`: the title joined a streaming library as item `item` (the page waits for it there); `checking`: it did, and waits. */
+export default function NotHere({ reference, onAdded, checking = false }: { reference: string; onAdded?: (library: { server: string; id: number }, item: number) => void; checking?: boolean }) {
   const servers = useServers()
   // Requests go to a server that lets the person ask; they choose when there are several.
   const askable = servers.filter(canRequest)
@@ -72,13 +72,19 @@ export default function NotHere({ reference }: { reference: string }) {
   // A Discover tile's "Request to add" lands here with `?do=request`.
   const [params, setParams] = useSearchParams()
   useEffect(() => {
-    if (params.get('do') !== 'request' || !found) return
+    // A tile's "Add to …" lands here with `?do=stream&in=<server>:<library id>`.
+    const action = params.get('do')
+    if ((action !== 'request' && action !== 'stream') || !found) return
+    const into = params.get('in')
     setParams((current) => {
       const next = new URLSearchParams(current)
       next.delete('do')
+      next.delete('in')
       return next
     }, { replace: true })
-    if (found.request && askable.length) setAsking(askingFor(found))
+    if (action === 'request' && found.request && askable.length) setAsking(askingFor(found))
+    const library = streamTargets.find((l) => `${l.server}:${l.id}` === into)
+    if (action === 'stream' && library) stream(library)
   }, [params, found])
 
   const askableKeys = askable.map((s) => s.key).join(' ')
@@ -142,7 +148,7 @@ export default function NotHere({ reference }: { reference: string }) {
   }
   const entries = previews.filter((e) => e !== null)
   const ask: MenuAction[] = canAsk ? [{ label: 'Request to add', icon: Inbox, onSelect: () => setAsking(askingFor(found)), group: true }] : []
-  const stream = (library: (typeof streamTargets)[number]) => void addToStreaming(library, reference).then(navigate, (e: Error) => toast.error(e.message))
+  const stream = (library: (typeof streamTargets)[number]) => void addToStreaming(library, reference).then((item) => onAdded?.(library, item), (e: Error) => toast.error(e.message))
   const menu: MenuAction[] = [
     ...(entries.length
       ? [
@@ -203,8 +209,8 @@ export default function NotHere({ reference }: { reference: string }) {
             )}
             {/* Streams now from the first streaming library; the menu adds it to another. */}
             {streamTargets[0] && (
-              <Button size="lg" variant={canAsk ? 'secondary' : 'default'} onClick={() => stream(streamTargets[0]!)}>
-                <Radio /> Stream now
+              <Button size="lg" variant={canAsk ? 'secondary' : 'default'} disabled={checking} onClick={() => stream(streamTargets[0]!)}>
+                <Radio /> {checking ? 'Checking sources…' : 'Stream now'}
               </Button>
             )}
             {entries.length > 0 && (

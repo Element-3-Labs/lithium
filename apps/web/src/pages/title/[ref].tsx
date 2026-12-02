@@ -247,10 +247,36 @@ export default function Page() {
               ...(ratable ? [{ label: 'Change rating…', icon: ShieldCheck, onSelect: () => setRatingOpen(true) }] : []),
             ]
           : []),
-        // Play picks the person's own copy: here they can choose another, a stream included.
-        ...(sources.length > 1 && playable ? [{ label: 'Play from…', icon: Play, onSelect: () => setChoosing({ sources: [...sources].sort((a, b) => Number(isStream(a)) - Number(isStream(b))), fromStart: false }), group: true }] : []),
         ...(isAdmin && item.stream && ['movie', 'episode'].includes(item.kind) ? [{ label: 'Keep a copy…', icon: HardDriveDownload, onSelect: () => setKeeping(true), group: true }] : []),
       ]
+  /**
+   * Play (the person's own copies) and one "Stream from …" per streaming copy; a stream is the main
+   * button only when there's no copy of their own. A stream not found (yet) can't be pressed.
+   */
+  function playButtons(copies: Source[], label: string) {
+    const own = copies.filter((c) => !isStream(c))
+    const streams = copies.filter(isStream)
+    return (
+      <>
+        {own.length > 0 && (
+          <Button size="lg" onClick={() => resumeOrPlay(own)}>
+            <Play className="fill-current" /> {label}
+          </Button>
+        )}
+        {streams.map((copy) => {
+          // An episode's state is its show's (the page's item, when it's the show).
+          const state = copy.item.stream_state ?? item?.stream?.state ?? 'available'
+          const library = allLibraries.find((l) => l.server === copy.server && l.id === copy.item.library_id)
+          return (
+            <Button key={`${copy.server} ${copy.item.id}`} size="lg" variant={own.length ? 'secondary' : 'default'} disabled={state !== 'available'} onClick={() => resumeOrPlay([copy])}>
+              <Radio /> {state === 'pending' ? 'Checking sources…' : state === 'available' ? `Stream from ${library?.name ?? 'a stream'}` : 'No release right now'}
+            </Button>
+          )
+        })}
+      </>
+    )
+  }
+
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
   function primaryPlay() {
     if (item?.kind === 'album' && queue.length) playAlbum(0)
@@ -324,11 +350,11 @@ export default function Page() {
   }
 
   async function load() {
-    setNotFound(false)
     try {
       const found = await resolve(ref)
       const first = found[0]
       if (!first) return setNotFound(true)
+      setNotFound(false)
       const loaded = await unwrap(api(first.server).GET('/api/v1/items/{id}', { params: { path: { id: first.item.id } } }))
       // A song has no page of its own: its album's.
       if (loaded.kind === 'track' && loaded.parent_id != null) return void navigate(`/title/s-${first.server}-${loaded.parent_id}`, { replace: true })
@@ -431,9 +457,20 @@ export default function Page() {
     setRatingOpen(false)
   }
 
+  /** The streaming copy this title was just given ("server library" key, its item): the page turns into it once matched. */
+  const [waitingIn, setWaitingIn] = useState<{ key: string; server: string; item: number } | null>(null)
   useEvents((event) => {
-    if (event.type === 'metadata.updated' && sources.some((s) => s.server === event.server && s.item.library_id === event.data.library_id)) void load()
+    if (event.type !== 'metadata.updated') return
+    if (sources.some((s) => s.server === event.server && s.item.library_id === event.data.library_id)) void load()
+    if (waitingIn?.key === `${event.server} ${event.data.library_id}`) void stillWaiting(waitingIn)
   })
+  /** The added copy: listed once matched (the page loads it); gone when its check found no release. */
+  async function stillWaiting(waiting: { server: string; item: number }) {
+    const copy = await unwrap(api(waiting.server).GET('/api/v1/items/{id}', { params: { path: { id: waiting.item } } })).catch(() => null)
+    if (copy && copy.stream?.state !== 'unavailable') return void load()
+    setWaitingIn(null)
+    toast.error('No release of this title right now. It will be checked again tomorrow.')
+  }
 
   useEffect(() => {
     void load()
@@ -443,7 +480,17 @@ export default function Page() {
   const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
 
   // A provider's title that no server has: its details, to request it.
-  if (notFound && parsed?.by === 'provider' && parsed.season === undefined) return <NotHere reference={ref} />
+  if (notFound && parsed?.by === 'provider' && parsed.season === undefined)
+    return (
+      <NotHere
+        reference={ref}
+        checking={!!waitingIn}
+        onAdded={(library, added) => {
+          setWaitingIn({ key: `${library.server} ${library.id}`, server: library.server, item: added })
+          void load()
+        }}
+      />
+    )
   if (notFound)
     return (
       <div className="rounded-xl bg-surface p-10">
@@ -481,13 +528,9 @@ export default function Page() {
                 </Button>
               </>
             ) : playable ? (
-              <Button size="lg" onClick={() => resumeOrPlay(sources)}>
-                <Play className="fill-current" /> {resumeLabel}
-              </Button>
+              playButtons(sources, resumeLabel)
             ) : nextUp ? (
-              <Button size="lg" onClick={() => resumeOrPlay(nextUp.sources)}>
-                <Play className="fill-current" /> {nextUpLabel}
-              </Button>
+              playButtons(nextUp.sources, nextUpLabel)
             ) : null}
             {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
             {playable && item.kind !== 'track' && (

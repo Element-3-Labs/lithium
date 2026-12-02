@@ -43,7 +43,7 @@ export default function DiscoverTile({
       ? streamTargets.map((library) => ({
           label: `Add to ${library.name}`,
           icon: Radio,
-          onSelect: () => void addToStreaming(library, title.ref).then(navigate, (e: Error) => toast.error(e.message)),
+          onSelect: () => navigate(`${page}?do=stream&in=${library.server}:${library.id}`),
         }))
       : []),
   ]

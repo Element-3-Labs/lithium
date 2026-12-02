@@ -27,19 +27,19 @@ A title added on demand (`POST /libraries/{id}/titles`) SHALL be matched and che
 - **WHEN** a person adds a movie on demand while 500 titles wait for their check
 - **THEN** its indexer check starts within seconds, not after the others
 
-### Requirement: Local copies first
-When a title has a copy in a folder library and one in a streaming library, Play SHALL play the folder copy without asking. The source picker SHALL list folder copies first and describe a stream by its release (quality and seeders) or its check state.
+### Requirement: One page, own copy first
+A title SHALL have one page, at its provider reference, whatever holds it: a folder library, a streaming library, both or none. Its main button SHALL play the person's own (folder) copy. Each streaming copy SHALL add a "Stream from <library>" button, which is the main one when there is no own copy. It reads "Checking sources…" while the first check runs and can't be pressed until a release is found.
 
 #### Scenario: Both copies
-- **WHEN** a movie is in the Movies library and in a streaming library, and the person presses Play
-- **THEN** the Movies file plays, and the picker under More lists it first and the stream as "Streams · 1080p · 40 seeders"
+- **WHEN** a movie is in the Movies library and in the streaming library "Piratebay"
+- **THEN** its page shows Play (the Movies file) and "Stream from Piratebay"
 
 ### Requirement: Stream now
-A movie or show in no library SHALL offer "Stream now" when the person can see a streaming library of its kind. It adds the title on demand and opens its page, which shows the check and plays once a release is found.
+A movie or show in no library SHALL offer "Stream now" when the person can see a streaming library of its kind. It adds the title on demand and stays on the same page, showing "Checking sources…". The page SHALL become the title's library page once the title is matched there, or say that no release was found.
 
 #### Scenario: Not here
-- **WHEN** a person opens a movie that no library holds and a streaming movies library exists
-- **THEN** the page offers "Stream now" next to "Request to add"
+- **WHEN** a person presses "Stream now" on a movie from Discover
+- **THEN** the page's address doesn't change, and it turns into the movie's page with "Stream from <library>" once found
 
 ### Requirement: Stream flag
 Tiles of streaming titles SHALL carry a small flag: "Stream" when available and "Checking…" while pending. A title with a folder copy SHALL show "Available" instead, never both.
