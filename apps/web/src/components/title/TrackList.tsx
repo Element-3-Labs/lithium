@@ -1,11 +1,12 @@
 import { formatDuration } from '@lithium/core'
+import TileBadge from '@/components/TileBadge'
 import { Pause, Play } from 'lucide-react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag } from '@/components/QueuePlayer'
 import { cn } from '@/lib/utils'
 
 /** One track as a list shows it; `playable: false` is a Discover track without a preview. */
-export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string; /** Shown over the format on hover: bitrate, sample rate, channels. */ details?: string }
+export type TrackRow = { key: string; number: number | null; title: string; length: number | null | undefined; preview?: boolean; playable?: boolean; quality?: string; /** Shown over the format on hover: bitrate, sample rate, channels. */ details?: string; /** Kept on this device. */ offline?: boolean }
 
 const FORMATS: Record<string, string> = { mp3: 'MP3', flac: 'FLAC', aac: 'AAC', alac: 'ALAC', opus: 'Opus', vorbis: 'Vorbis', wmav2: 'WMA', ape: 'APE', wavpack: 'WavPack' }
 
@@ -61,6 +62,7 @@ export default function TrackList({ rows, current, sounding, onActivate, actions
                 <span className="min-w-0 flex-1 truncate font-medium">{row.title}</span>
                 {row.preview && <PreviewTag />}
                 {disabled && <span className="flex-none text-sm text-muted-foreground">No preview</span>}
+                {row.offline && <TileBadge state="offline" inline />}
                 {row.quality && (
                   <span className="group/format relative hidden flex-none text-sm text-muted-foreground tabular-nums sm:block">
                     {row.quality}

@@ -1,4 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
+import { catalog } from '@/lib/offline/catalog'
+import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -184,6 +186,8 @@ export default function Page() {
 
   const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
   const { libraries: allLibraries } = useLibraries()
+  // Offline pills follow what this device keeps.
+  catalog.use()
   /** A copy in a streaming library. */
   const isStream = (s: Source) => allLibraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
@@ -558,6 +562,7 @@ export default function Page() {
         }
       >
         <div className="flex flex-wrap items-center gap-3">
+          {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
           {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
           <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
         </div>
@@ -598,7 +603,7 @@ export default function Page() {
           </h2>
           {item.kind === 'album' ? (
             <TrackList
-              rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length, quality: audioFormat(queue[index]?.item.audio_codec), details: audioDetails(queue[index]?.item.bitrate, queue[index]?.item.sample_rate, queue[index]?.item.audio_channels) }))}
+              rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length, quality: audioFormat(queue[index]?.item.audio_codec), details: audioDetails(queue[index]?.item.bitrate, queue[index]?.item.sample_rate, queue[index]?.item.audio_channels), offline: !!queue[index] && keptOffline(queue[index]!.server, queue[index]!.item.id) }))}
               current={(() => {
                 const at = queue.findIndex((track) => isCurrent(playingMusic, track))
                 return at < 0 ? null : at
@@ -637,6 +642,7 @@ export default function Page() {
                       ),
                       trailing: (
                         <>
+                          {child.sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
                           {child.sources.every(isStream) && <TileBadge state="stream" inline />}
                           {watchedAnywhere(child.sources) && <Check className="size-5 text-primary" aria-label="Watched" />}
                           {canDownload(on) && copy.can_download && (

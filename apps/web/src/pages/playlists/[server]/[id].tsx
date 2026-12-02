@@ -1,4 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
+import { catalog } from '@/lib/offline/catalog'
+import { keptOffline } from '@/lib/offline/actions'
 import { formatDuration, timeAgo, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
@@ -40,6 +42,8 @@ export default function Page() {
   const navigate = useNav()
   const [playlist, setPlaylist] = useState<Playlist | null | undefined>(undefined)
   const [playable, setPlayable] = useState<Playable[]>([])
+  // Offline pills follow what this device keeps.
+  catalog.use()
   const [dialog, setDialog] = useState<'share' | 'edit' | 'rules' | 'leave' | 'delete' | null>(null)
   const { libraries } = useLibraries()
   const [said, setSaid] = useState('')
@@ -278,6 +282,7 @@ export default function Page() {
                         <span className="block truncate font-medium">{entry.title}</span>
                         {(line || by) && <span className="block truncate text-sm text-muted-foreground">{[line, by].filter(Boolean).join(' — ')}</span>}
                       </span>
+                      {keptOffline(server, entry.id) && <TileBadge state="offline" inline />}
                       {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline />}
                       {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
                     </button>
