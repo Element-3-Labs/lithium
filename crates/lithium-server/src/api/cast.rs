@@ -33,6 +33,8 @@ pub enum ReceiverKind {
     Tv,
     Desktop,
     Browser,
+    /// A DLNA/UPnP renderer (a smart TV, console or Kodi) the server drives itself.
+    Dlna,
 }
 
 /// A receiver's announcement on its event connection (`{"type": "receiver", "data": …}`).
@@ -72,6 +74,8 @@ struct Grant {
 pub struct Receivers {
     live: Mutex<HashMap<i64, Live>>,
     grants: Mutex<HashMap<String, Grant>>,
+    /// What plays on DLNA renderers (negative ids).
+    pub dlna: crate::api::cast_dlna::DlnaCasts,
 }
 
 impl Receivers {
@@ -240,6 +244,19 @@ pub async fn receivers(
             }),
         })
         .collect();
+    out.extend(
+        state
+            .dlna
+            .list()
+            .into_iter()
+            .map(|(id, renderer)| Receiver {
+                id,
+                name: renderer.name.clone(),
+                kind: ReceiverKind::Dlna,
+                this_device: false,
+                playing: state.receivers.dlna.playing(id),
+            }),
+    );
     out.sort_by(|a, b| {
         a.name
             .to_lowercase()
@@ -279,13 +296,20 @@ pub struct CastPlay {
 pub async fn play(
     State(state): State<AppState>,
     current: CurrentUser,
+    headers: axum::http::HeaderMap,
     ApiPath(receiver): ApiPath<i64>,
     ApiJson(body): ApiJson<CastPlay>,
 ) -> Result<StatusCode, ApiError> {
     if current.user.kind != UserKind::Local {
         return Err(ApiError::Forbidden);
     }
-    if !state.receivers.is_live(receiver) {
+    // Negative ids are DLNA renderers, which the server drives itself.
+    let live = if receiver < 0 {
+        state.dlna.get(receiver).is_some()
+    } else {
+        state.receivers.is_live(receiver)
+    };
+    if !live {
         return Err(ApiError::NotFound);
     }
     let item = crate::api::items::visible_item(&state, &current, body.item_id).await?;
@@ -301,6 +325,13 @@ pub async fn play(
             .fetch_optional(&state.db)
             .await?
             .ok_or(ApiError::NotFound)?;
+    if receiver < 0 {
+        let base = lan_base(host(&headers)).ok_or_else(|| {
+            ApiError::BadRequest("the server has no address on the local network".into())
+        })?;
+        crate::api::cast_dlna::play(&state, &current, receiver, &item, file, &body, base).await?;
+        return Ok(StatusCode::NO_CONTENT);
+    }
     let device: String = sqlx::query_scalar("SELECT name FROM sessions WHERE id = ?")
         .bind(current.session_id)
         .fetch_one(&state.db)
@@ -495,6 +526,14 @@ pub async fn control(
         return Err(ApiError::BadRequest(
             "seek must be ≥ 0 seconds, volume between 0 and 1".into(),
         ));
+    }
+    if receiver < 0 {
+        match state.receivers.dlna.caster_is(receiver, current.user.id) {
+            None => return Err(ApiError::NotFound),
+            Some(false) => return Err(ApiError::Forbidden),
+            Some(true) => crate::api::cast_dlna::control(&state, receiver, body).await?,
+        }
+        return Ok(StatusCode::NO_CONTENT);
     }
     let grant = state
         .receivers

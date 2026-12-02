@@ -6,6 +6,7 @@ mod api;
 mod auth;
 mod cast;
 mod discovery;
+mod dlna;
 mod downloads;
 mod events;
 mod federation;

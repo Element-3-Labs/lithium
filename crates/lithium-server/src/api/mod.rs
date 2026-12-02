@@ -3,6 +3,7 @@
 mod avatars;
 mod calendar;
 pub mod cast;
+pub mod cast_dlna;
 mod downloads;
 mod federation;
 mod files;

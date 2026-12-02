@@ -19,7 +19,7 @@ While discovery is on (the default), the server SHALL search its local network f
 - save the caster's progress every 10 seconds and on pause or stop;
 - send `cast.state` to the caster's device as for Lithium screens.
 
-The renderer fetches the stream from the server's LAN address. A renderer that refuses or fails to load SHALL end the cast with a `cast.state` that carries the error.
+The renderer fetches the stream from the server's LAN address. When the renderer refuses the stream, `play` SHALL respond `502` with the renderer's own reason, and nothing SHALL keep running on the server. A renderer that stops answering for 3 polls in a row SHALL end the cast (a final `cast.state` with `stopped`).
 
 #### Scenario: Movie on an LG TV
 - **WHEN** Sam casts a movie at 40:00 to the LG TV
@@ -27,7 +27,7 @@ The renderer fetches the stream from the server's LAN address. A renderer that r
 
 #### Scenario: The TV refuses the file
 - **WHEN** the TV answers the play request with a UPnP error
-- **THEN** Sam's remote bar shows that the TV couldn't play it, and nothing keeps running on the server
+- **THEN** Sam sees that the TV couldn't play it, with the TV's reason, and nothing keeps running on the server
 
 ### Requirement: Controlling a DLNA renderer
 `POST /api/v1/cast/{receiver}/control` to a DLNA renderer SHALL apply `play`, `pause`, `seek` (seconds), `volume` (0–1) and `stop`, by the caster only (`403` otherwise). For a conversion, `seek` SHALL restart the stream at the new position. `subtitle` and `audio` SHALL restart the stream with the new choice, subtitles burned into the picture. `stop` SHALL stop the renderer, save the caster's progress, and end the session.

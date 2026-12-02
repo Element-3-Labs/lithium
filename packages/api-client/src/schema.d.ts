@@ -4012,7 +4012,7 @@ export interface components {
          * @description What kind of screen a receiver is.
          * @enum {string}
          */
-        ReceiverKind: "tv" | "desktop" | "browser";
+        ReceiverKind: "tv" | "desktop" | "browser" | "dlna";
         RecentTitle: {
             /** @description When it last got something new (a show: its newest episode). */
             added_at: string;

@@ -20,8 +20,8 @@ import {
   watchNativeCast,
 } from '@/lib/castDevices'
 
-const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe }
-const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser' }
+const KIND_ICONS = { tv: Tv, desktop: Monitor, browser: Globe, dlna: Tv }
+const KIND_LABELS = { tv: 'TV', desktop: 'Desktop app', browser: 'Web browser', dlna: 'Smart TV (DLNA)' }
 
 type Device = 'airplay' | 'googlecast' | 'remote'
 

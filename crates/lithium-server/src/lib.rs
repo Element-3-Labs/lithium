@@ -7,6 +7,7 @@ pub mod auth;
 pub mod config;
 pub mod db;
 pub mod discovery;
+pub mod dlna;
 pub mod error;
 pub mod events;
 pub mod identity;
@@ -70,6 +71,8 @@ pub struct AppState {
     pub shares: Arc<share::Shares>,
     /// Screens that accept casting now (see `api::cast`).
     pub receivers: Arc<api::cast::Receivers>,
+    /// DLNA renderers on the network (found when discovery is on).
+    pub dlna: Arc<dlna::Dlna>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -130,6 +133,7 @@ impl AppState {
             dns: Arc::new(public_name::SystemDns),
             shares,
             receivers: Arc::default(),
+            dlna: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -262,6 +266,10 @@ pub async fn run_until(
         "lithium-server listening"
     );
 
+    if config.discovery {
+        // TVs and other DLNA renderers, for "Play on…".
+        state.dlna.spawn();
+    }
     let advertisement = if config.discovery {
         let port = listener.local_addr()?.port();
         match discovery::advertise(&state.identity, port) {
