@@ -1,0 +1,159 @@
+//! Keeping titles offline: manifests (rights, kept episodes, playlists) and their links.
+
+use crate::common;
+
+use axum::http::{Method, StatusCode};
+use common::{call, create_user, json, setup_owner};
+use lithium_server::build_router;
+use serde_json::{Value, json};
+
+#[tokio::test]
+async fn manifests_list_what_the_device_may_keep() {
+    let shows = tempfile::tempdir().unwrap();
+    let season = shows.path().join("Cartoon/Season 1");
+    std::fs::create_dir_all(&season).unwrap();
+    for n in 1..=3 {
+        std::fs::write(
+            season.join(format!("Cartoon - S01E0{n}.mkv")),
+            format!("episode {n}"),
+        )
+        .unwrap();
+    }
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let library = common::create_library(&app, &owner, "shows", shows.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let show: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'show'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let episodes: Vec<i64> =
+        sqlx::query_scalar("SELECT id FROM items WHERE kind = 'episode' ORDER BY index_number")
+            .fetch_all(&state.db)
+            .await
+            .unwrap();
+    let manifest = |token: String, uri: String, body: Value| {
+        let app = app.clone();
+        async move { call(&app, Method::POST, &uri, Some(&token), Some(body)).await }
+    };
+    let show_uri = format!("/api/v1/offline/items/{show}");
+
+    // Downloads off on the server: nothing to keep.
+    let refused = manifest(owner.clone(), show_uri.clone(), json!({})).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/server",
+        Some(&owner),
+        Some(json!({ "downloads": true })),
+    )
+    .await;
+
+    // The whole show, in order, each with its snapshot and a link to its bytes (ranges too).
+    let all = json(
+        manifest(
+            owner.clone(),
+            show_uri.clone(),
+            json!({ "quality": "original" }),
+        )
+        .await,
+    )
+    .await;
+    let leaves = all["leaves"].as_array().unwrap();
+    let ids: Vec<i64> = leaves.iter().map(|l| l["id"].as_i64().unwrap()).collect();
+    assert_eq!(ids, episodes);
+    assert_eq!(leaves[0]["title"].as_str().is_some(), true);
+    assert_eq!(leaves[0]["size"], 9);
+    assert!(
+        leaves[0]["version"]
+            .as_str()
+            .unwrap()
+            .ends_with("-original")
+    );
+    let url = leaves[1]["url"].as_str().unwrap();
+    let response =
+        crate::media_downloads::raw(&app, Method::GET, url, None, &[("range", "bytes=8-")]).await;
+    assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+
+    // The next unwatched episode only.
+    let response = call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/items/{}/watched", episodes[0]),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert!(response.status().is_success());
+    let next = json(manifest(owner.clone(), show_uri.clone(), json!({ "keep": 1 })).await).await;
+    let ids: Vec<i64> = next["leaves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [episodes[1]]);
+
+    // A playlist: its titles, in its order.
+    let created = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/playlists",
+            Some(&owner),
+            Some(json!({ "name": "Trip" })),
+        )
+        .await,
+    )
+    .await;
+    let playlist = created["id"].as_i64().unwrap();
+    call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/playlists/{playlist}/items"),
+        Some(&owner),
+        Some(json!({ "item_ids": [episodes[2], episodes[0]] })),
+    )
+    .await;
+    let kept = json(
+        manifest(
+            owner.clone(),
+            format!("/api/v1/offline/playlists/{playlist}"),
+            json!({}),
+        )
+        .await,
+    )
+    .await;
+    let ids: Vec<i64> = kept["leaves"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["id"].as_i64().unwrap())
+        .collect();
+    assert_eq!(ids, [episodes[2], episodes[0]]);
+
+    // A person whose downloads are off: refused; the library's switch empties the manifest.
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/users/{sam_id}"),
+        Some(&owner),
+        Some(json!({ "downloads": false })),
+    )
+    .await;
+    assert_eq!(
+        manifest(sam, show_uri.clone(), json!({})).await.status(),
+        StatusCode::FORBIDDEN
+    );
+    sqlx::query("UPDATE libraries SET allow_downloads = 0")
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let none = json(manifest(owner.clone(), show_uri, json!({})).await).await;
+    assert_eq!(none["leaves"], json!([]));
+}

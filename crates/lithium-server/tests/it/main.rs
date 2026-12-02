@@ -20,6 +20,7 @@ mod links;
 mod media_downloads;
 mod metadata;
 mod monitoring;
+mod offline;
 mod organize;
 mod parental;
 mod playable;

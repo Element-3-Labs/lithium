@@ -24,6 +24,9 @@ use crate::library::{ItemKind, age_filter};
 
 /// How long a link may be opened after it was given.
 const LINK_LIFETIME: Duration = Duration::from_secs(10 * 60);
+/// How long an offline link may be opened: a large file over a slow network (resumed by byte
+/// ranges on the same link); each manifest gives fresh ones.
+const OFFLINE_LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 
 struct LinkFile {
     /// Its path in the archive (several files) or its download name (one file).
@@ -66,6 +69,15 @@ impl Links {
         links.retain(|_, l| l.expires > now);
         links.insert(token.clone(), link);
         token
+    }
+
+    /// A link to one file for a device keeping it offline (see `api::offline`).
+    pub(crate) fn offline(&self, name: String, path: String) -> String {
+        self.add(Link {
+            name: name.clone(),
+            files: vec![LinkFile { name, path }],
+            expires: Instant::now() + OFFLINE_LIFETIME,
+        })
     }
 
     /// The link's name and files, while it's valid.

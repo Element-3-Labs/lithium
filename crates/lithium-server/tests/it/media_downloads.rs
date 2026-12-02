@@ -96,7 +96,7 @@ async fn the_server_switch_and_each_persons_permission_decide() {
 }
 
 /// Raw request through the router (headers and body as they are).
-async fn raw(
+pub(crate) async fn raw(
     app: &Router,
     method: Method,
     uri: &str,

@@ -20,6 +20,7 @@ mod links;
 mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
+mod offline;
 mod organize;
 mod people;
 mod playback;
@@ -244,6 +245,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stream_items::keep))
         .routes(routes!(cast::receivers))
         .routes(routes!(media_downloads::link))
+        .routes(routes!(offline::item))
+        .routes(routes!(offline::playlist))
         .routes(routes!(cast::lan))
         .routes(routes!(cast::play))
         .routes(routes!(cast::grant_playback))

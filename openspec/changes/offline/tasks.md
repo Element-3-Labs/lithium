@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Server
-- [ ] 1.1 Offline manifests for items and playlists (rights, keep-N, snapshots, token URLs), with tests
+- [x] 1.1 Offline manifests for items and playlists (rights, keep-N, snapshots, token URLs), with tests
 - [ ] 1.2 Offline jobs: remux or transcode once to a shared MP4 cache, progress, reaper, with a test on a clip
 - [ ] 1.3 Progress with `played_at` / `played_seconds`, with a test
 
