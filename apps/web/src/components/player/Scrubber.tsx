@@ -99,7 +99,9 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
     clearTimeout(settle.current)
     const to = target.current
     target.current = null
-    if (to != null && keep) seekTo(to)
+    // Nothing set with the arrows (a mouse drag): the browser's own change event seeks.
+    if (to == null) return
+    if (keep) seekTo(to)
     setScrubbing(null)
   }
   const finishRef = useRef(finish)
