@@ -6353,16 +6353,16 @@ export interface operations {
     };
     scan_hook: {
         parameters: {
-            query?: never;
-            header?: never;
-            path: {
+            query?: {
                 /** @description The token, when it isn't sent as `Authorization: Bearer`. */
-                token: string | null;
+                token?: string;
                 /** @description A folder or file inside a library (local, or `smb://…`): only that folder is looked at. */
-                path: string | null;
+                path?: string;
                 /** @description A library to check; with neither, every library is. */
-                library: number | null;
+                library?: number;
             };
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
