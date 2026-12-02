@@ -160,3 +160,58 @@ async fn the_overview_counts_the_collection_and_its_quality() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
 }
+
+#[tokio::test]
+async fn the_server_reports_its_machine_and_counts_to_admins() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, sam) = create_user(&app, &owner, "sam", "user").await;
+    sqlx::query("INSERT INTO indexers (name, kind, url, enabled, created_at) VALUES ('Feed', 'torznab', 'http://127.0.0.1:9', 0, '2026-01-01T00:00:00Z')")
+        .execute(&state.db)
+        .await
+        .unwrap();
+
+    let get = |token: String| {
+        let app = app.clone();
+        async move {
+            call(
+                &app,
+                Method::GET,
+                "/api/v1/stats/system",
+                Some(&token),
+                None,
+            )
+            .await
+        }
+    };
+    assert_eq!(get(sam).await.status(), StatusCode::FORBIDDEN);
+    let first = json(get(owner.clone()).await).await;
+    let stats = json(get(owner).await).await;
+    assert_eq!(stats["counts"]["users"], 2);
+    assert_eq!(stats["counts"]["friends"], 0);
+    assert_eq!(
+        (
+            stats["counts"]["indexers"].clone(),
+            stats["counts"]["indexers_enabled"].clone()
+        ),
+        (json!(1), json!(0))
+    );
+    assert_eq!(stats["counts"]["libraries"], 0);
+    assert_eq!(stats["playing"]["sessions"], 0);
+    assert!(stats["cpu"]["cores"].as_u64().unwrap() >= 1, "{stats}");
+    assert!(stats["memory"]["total"].as_u64().unwrap() > 0);
+    assert!(
+        stats["memory"]["server"].as_u64().unwrap() > 0,
+        "the server's own memory: {stats}"
+    );
+    for percent in [
+        &stats["cpu"]["server_percent"],
+        &stats["cpu"]["machine_percent"],
+    ] {
+        let p = percent.as_f64().unwrap();
+        assert!((0.0..=100.0).contains(&p), "{p}");
+    }
+    assert!(stats["network"]["received_per_second"].as_f64().unwrap() >= 0.0);
+    assert!(first["version"].is_string());
+}
