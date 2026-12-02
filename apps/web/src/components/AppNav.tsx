@@ -1,4 +1,4 @@
-import { ArrowDownToLine, CalendarDays, Clapperboard, Compass, Film, Home, Inbox, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Clapperboard, Compass, Film, Home, Inbox, LoaderCircle, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { catalog } from '@/lib/offline/catalog'
@@ -117,6 +117,13 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   {library.name}
                   {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
                 </span>
+                {/* Syncing: the library's scan runs (live, from its scan events). */}
+                {library.scanning && (
+                  <>
+                    <LoaderCircle className="size-4 flex-none animate-spin text-muted-foreground motion-reduce:animate-none" aria-hidden="true" />
+                    <span className="sr-only">Scanning</span>
+                  </>
+                )}
               </Link>
             )
           })}
