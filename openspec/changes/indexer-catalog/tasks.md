@@ -50,14 +50,14 @@
   Then `pnpm generate:api`. Verify with tests in `tests/it/indexers.rs` for each spec scenario of "Site catalog" and "Adding a site", and a non-admin refused.
 
 ## 4. Web UI
-- [ ] 4.1 The definitions-link field (in "Add a site" when unset, and in Advanced), with the last refresh time and error. Verify with `pnpm typecheck` and a unit test of the link-form detection, if the client checks it.
-- [ ] 4.2 The "Add a site" dialog:
+- [x] 4.1 The definitions-link field (in "Add a site" when unset, and in Advanced), with the last refresh time and error. Verify with `pnpm typecheck` and a unit test of the link-form detection, if the client checks it.
+- [x] 4.2 The "Add a site" dialog:
   - search plus a list (name, type, language, already added; unsupported dimmed with the reason);
   - the settings form generated from the definition (text, password, checkbox, select, info);
   - Test and Add; site rows in the indexer list show their site name and an "Edit settings" form.
 
   Verify with `pnpm typecheck`, the web unit tests, and a D-pad pass (`/impeccable audit` on the page).
-- [ ] 4.3 e2e `apps/web/tests/e2e/indexer-catalog.mjs` against a local mock source and site served by the script:
+- [x] 4.3 e2e `apps/web/tests/e2e/indexer-catalog.mjs` against a local mock source and site served by the script:
   - set the link, find the site, add it with its settings, Test;
   - a search shows its releases;
   - an unsupported site can't be added.
@@ -65,4 +65,4 @@
   Verify that it passes in Chrome (`BROWSERS=chrome`).
 
 ## 5. Docs
-- [ ] 5.1 `docs/PRD.md`: §6.2 lists the Cardigann engine among the built-in generic connectors, with no definitions or source links in the core; §6.3 drops the separate Cardigann addon; G4 points to §6.2. Verify by review: no site names or source URLs appear anywhere in the repo (`git grep -i` for known tracker hosts returns nothing).
+- [x] 5.1 `docs/PRD.md`: §6.2 lists the Cardigann engine among the built-in generic connectors, with no definitions or source links in the core; §6.3 drops the separate Cardigann addon; G4 points to §6.2. Verify by review: no site names or source URLs appear anywhere in the repo (`git grep -i` for known tracker hosts returns nothing).

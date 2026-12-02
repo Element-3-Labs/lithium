@@ -300,7 +300,7 @@ async fn the_catalog_comes_from_the_source_and_keeps_up_with_it() {
     assert_eq!(site["settings"][0]["name"], "sort");
     assert_eq!(
         site["settings"][0]["options"],
-        json!([["added", "Date added"], ["seeders", "Seeders"]])
+        json!([{ "value": "added", "label": "Date added" }, { "value": "seeders", "label": "Seeders" }])
     );
     assert_eq!(site["links"], json!(["https://html.example/"]));
 

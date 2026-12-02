@@ -3466,7 +3466,9 @@ export interface components {
             /** @description Sites: the settings their definition asks for. */
             setting_fields: components["schemas"]["Setting"][];
             /** @description Sites: their settings' values; secret ones are left out (see `secrets_set`). */
-            settings: Record<string, never>;
+            settings: {
+                [key: string]: unknown;
+            };
             url: string;
             /** @description HTTP Basic auth user; the password is never returned. */
             username?: string | null;
@@ -3505,7 +3507,9 @@ export interface components {
              * @description Sites: values for the definition's settings, by name (`sitelink`: another of its links).
              *     Secret settings are write-only: an empty string removes one, a missing one is kept.
              */
-            settings?: Record<string, never> | null;
+            settings?: {
+                [key: string]: unknown;
+            } | null;
             /** @description Torznab/Newznab URL, e.g. a Prowlarr or Jackett feed. */
             url?: string | null;
             /** @description HTTP Basic auth; an empty username removes both. */
@@ -3515,6 +3519,17 @@ export interface components {
         IndexerKind: "torznab" | "newznab" | "cardigann";
         /** @description Settings shared by all indexers. */
         IndexerSettings: {
+            /**
+             * Format: int64
+             * @description How many definitions the catalog holds (read-only).
+             */
+            definitions_count?: number;
+            /** @description Why the last refresh failed (read-only). */
+            definitions_error?: string | null;
+            /** @description When the definitions were last refreshed (read-only). */
+            definitions_refreshed_at?: string | null;
+            /** @description Whether a refresh is running (read-only). */
+            definitions_refreshing?: boolean;
             /**
              * @description Where site definitions come from: a link to a folder of them (a GitHub folder, or a
              *     listing in GitHub's format), one definition's link, or a folder on the server. None by
@@ -4595,12 +4610,14 @@ export interface components {
             label?: string | null;
             name: string;
             /** @description For `select`: value → label, in the definition's order. */
-            options?: [
-                string,
-                string
-            ][];
+            options?: components["schemas"]["SettingOption"][];
             /** @description `text`, `password`, `checkbox`, `select`, or `info…` (text to show). */
             type: string;
+        };
+        /** @description One choice of a `select` setting. */
+        SettingOption: {
+            label: string;
+            value: string;
         };
         SetupRequest: {
             device_name?: string | null;

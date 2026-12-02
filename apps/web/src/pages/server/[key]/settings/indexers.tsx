@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,6 +13,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { initialValues, type SettingValues, settingsBody } from '@/lib/indexerSites'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
 import Choice from '@/components/Choice'
@@ -37,6 +39,10 @@ export default function Page() {
   const [form, setForm] = useState(blank)
   const [error, setError] = useState('')
   const [solverUrl, setSolverUrl] = useState('')
+  const [settings, setSettings] = useState<Schemas['IndexerSettings'] | null>(null)
+  const [addingSite, setAddingSite] = useState(false)
+  /** The site being edited: its settings' values. */
+  const [siteValues, setSiteValues] = useState<SettingValues>({})
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<Schemas['FoundRelease'][] | null>(null)
   const [profiles, setProfiles] = useState<Schemas['QualityProfile'][]>([])
@@ -55,7 +61,9 @@ export default function Page() {
     void (async () => {
       await load()
       setProfiles(await unwrap(api().GET('/api/v1/quality-profiles')))
-      setSolverUrl((await unwrap(api().GET('/api/v1/settings/indexers'))).solver_url ?? '')
+      const shared = await unwrap(api().GET('/api/v1/settings/indexers'))
+      setSettings(shared)
+      setSolverUrl(shared.solver_url ?? '')
     })()
   }, [])
 
@@ -63,7 +71,13 @@ export default function Page() {
     setForm(blank())
     setEditing(null)
     setError('')
+    setAddingSite(false)
     setAdding(true)
+  }
+
+  function startAddingSite() {
+    setAdding(false)
+    setAddingSite(true)
   }
 
   function startEditing(indexer: Indexer) {
@@ -77,7 +91,9 @@ export default function Page() {
       seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
       searches_per_hour: String(indexer.searches_per_hour),
     })
+    setSiteValues(initialValues(indexer.setting_fields, indexer.settings))
     setEditing(indexer)
+    setAddingSite(false)
     setError('')
     setAdding(true)
   }
@@ -91,11 +107,14 @@ export default function Page() {
       ...(form.searches_per_hour !== '' && { searches_per_hour: Math.round(Number(form.searches_per_hour)) }),
     }
     try {
+      const site = editing?.kind === 'cardigann'
       const saved = editing
         ? await unwrap(
             api().PATCH('/api/v1/indexers/{id}', {
               params: { path: { id: editing.id } },
-              body: { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: form.username, password: optional(form.password), cookie: optional(form.cookie), ...seeding },
+              body: site
+                ? { name: form.name, settings: settingsBody(editing.setting_fields, siteValues), ...seeding }
+                : { name: form.name, kind: form.kind, url: form.url, api_key: optional(form.api_key), username: form.username, password: optional(form.password), cookie: optional(form.cookie), ...seeding },
             }),
           )
         : await unwrap(
@@ -181,7 +200,7 @@ export default function Page() {
   return (
     <ServerSettingsLayout
       title="Indexers"
-      description="Where Lithium looks for releases. Add the Torznab or Newznab feeds you use, for example from Prowlarr or Jackett. Lithium comes with none."
+      description="Where Lithium looks for releases: sites, added from their definitions, and Torznab or Newznab feeds, for example from Prowlarr or Jackett. Lithium comes with none."
     >
       {!loaded ? (
         <div className="flex flex-col gap-3">
@@ -198,7 +217,7 @@ export default function Page() {
                 <Icon className={cn('size-5 shrink-0', indexer.last_error ? 'text-danger' : 'text-success')} aria-hidden="true" />
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">
-                    {indexer.name} <span className="text-sm font-normal text-muted-foreground">· {indexer.kind === 'torznab' ? 'Torrents' : 'Usenet'}</span>
+                    {indexer.name} <span className="text-sm font-normal text-muted-foreground">· {indexer.kind === 'cardigann' ? 'Site' : indexer.kind === 'torznab' ? 'Torrent feed' : 'Usenet feed'}</span>
                   </p>
                   <p className={cn('truncate text-sm', indexer.last_error ? 'text-danger' : 'text-muted-foreground')}>
                     {indexer.last_error ?? (searchTypes(indexer) ? `Searches ${searchTypes(indexer)}` : 'Not checked yet')}
@@ -235,11 +254,16 @@ export default function Page() {
             void save()
           }}
         >
-          <h3 className="font-semibold">{editing ? `Edit ${editing.name}` : 'Add an indexer'}</h3>
+          <h3 className="font-semibold">{editing ? `Edit ${editing.name}` : 'Add a feed'}</h3>
           <div className="flex flex-col gap-2">
             <Label htmlFor="indexer-name">Name</Label>
             <Input id="indexer-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} className="h-11" />
           </div>
+          {editing?.kind === 'cardigann' && (
+            <SiteFields fields={editing.setting_fields} links={editing.links} values={siteValues} secretsSet={editing.secrets_set} onChange={setSiteValues} />
+          )}
+          {editing?.kind !== 'cardigann' && (
+          <>
           <fieldset className="flex gap-2">
             <legend className="mb-2 text-sm font-medium">Type</legend>
             {(
@@ -279,11 +303,15 @@ export default function Page() {
               placeholder={editing?.api_key_set ? 'Saved. Type a new key to replace it.' : ''}
             />
           </div>
+          </>
+          )}
           {advanced && (
             <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
-              <legend className="px-1 text-sm font-medium">Private tracker</legend>
+              <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
+              {editing?.kind !== 'cardigann' && (
+              <>
               <p className="text-sm text-muted-foreground">
-                Only for feeds that need more than an API key. Sites with a sign-in page or picture captchas are best added through Prowlarr or Jackett, which handle the sign-in; add their feed here.
+                Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
               </p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex flex-col gap-2">
@@ -331,6 +359,8 @@ export default function Page() {
                 </div>
                 <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
               </div>
+              </>
+              )}
               <div className="flex flex-col gap-3">
                 <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -398,10 +428,27 @@ export default function Page() {
             </Button>
           </div>
         </form>
+      ) : addingSite && settings ? (
+        <AddSite
+          settings={settings}
+          onSettings={setSettings}
+          onCancel={() => setAddingSite(false)}
+          onAdded={(saved) => {
+            setAddingSite(false)
+            if (saved.last_error) toast.warning(`Added, but it doesn’t answer yet: ${saved.last_error}`)
+            else toast.success(`${saved.name} works.`)
+            void load()
+          }}
+        />
       ) : (
-        <Button variant="secondary" className="mt-6" onClick={startAdding}>
-          <Plus /> Add an indexer
-        </Button>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Button variant="secondary" onClick={startAddingSite} disabled={!settings}>
+            <Plus /> Add a site
+          </Button>
+          <Button variant="ghost" onClick={startAdding}>
+            <Plus /> Add a feed
+          </Button>
+        </div>
       )}
 
       {advanced && (
@@ -424,6 +471,12 @@ export default function Page() {
             included. Leave empty to turn it off.
           </p>
         </form>
+      )}
+
+      {advanced && settings && (
+        <div className="mt-10 border-t pt-8">
+          <DefinitionsSource settings={settings} onSaved={setSettings} />
+        </div>
       )}
 
       {indexers.length > 0 && (

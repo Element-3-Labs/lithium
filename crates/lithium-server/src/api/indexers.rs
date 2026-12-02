@@ -47,7 +47,7 @@ pub struct Indexer {
     /// Sites: the definition they run (see `GET /indexers/catalog`).
     pub definition_id: Option<String>,
     /// Sites: their settings' values; secret ones are left out (see `secrets_set`).
-    #[schema(value_type = Object)]
+    #[schema(value_type = std::collections::HashMap<String, serde_json::Value>)]
     pub settings: DbJson<serde_json::Map<String, serde_json::Value>>,
     /// Sites: the secret settings that hold a value.
     #[sqlx(skip)]
@@ -143,7 +143,7 @@ pub struct IndexerInput {
     pub definition_id: Option<String>,
     /// Sites: values for the definition's settings, by name (`sitelink`: another of its links).
     /// Secret settings are write-only: an empty string removes one, a missing one is kept.
-    #[schema(value_type = Option<Object>)]
+    #[schema(value_type = Option<std::collections::HashMap<String, serde_json::Value>>)]
     pub settings: Option<serde_json::Map<String, serde_json::Value>>,
 }
 
@@ -195,7 +195,7 @@ fn site_settings(
                 if text.len() > 4096 || text.contains(['\r', '\n']) {
                     return Err(bad("must be one line of at most 4096 characters"));
                 }
-                if kind == "select" && !setting.options.iter().any(|(v, _)| v == text) {
+                if kind == "select" && !setting.options.iter().any(|o| o.value == text) {
                     return Err(bad("isn't one of its choices"));
                 }
                 if text.is_empty() && site::is_secret(kind, name) {
@@ -786,16 +786,16 @@ pub struct IndexerSettings {
     #[schema(value_type = Option<String>)]
     pub definitions_source: Option<Option<String>>,
     /// When the definitions were last refreshed (read-only).
-    #[serde(default, skip_deserializing)]
+    #[serde(default)]
     pub definitions_refreshed_at: Option<String>,
     /// Why the last refresh failed (read-only).
-    #[serde(default, skip_deserializing)]
+    #[serde(default)]
     pub definitions_error: Option<String>,
     /// Whether a refresh is running (read-only).
-    #[serde(default, skip_deserializing)]
+    #[serde(default)]
     pub definitions_refreshing: bool,
     /// How many definitions the catalog holds (read-only).
-    #[serde(default, skip_deserializing)]
+    #[serde(default)]
     pub definitions_count: i64,
 }
 

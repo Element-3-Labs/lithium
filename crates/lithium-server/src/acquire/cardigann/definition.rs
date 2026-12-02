@@ -72,7 +72,7 @@ pub struct Setting {
     pub default: Option<String>,
     /// For `select`: value → label, in the definition's order.
     #[serde(default, deserialize_with = "options")]
-    pub options: Vec<(String, String)>,
+    pub options: Vec<SettingOption>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -293,8 +293,18 @@ fn opt_string_map<'de, D: serde::Deserializer<'de>>(
     Ok(Some(pairs(Yaml::deserialize(d)?)))
 }
 
-fn options<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<(String, String)>, D::Error> {
-    string_map(d)
+fn options<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<SettingOption>, D::Error> {
+    Ok(string_map(d)?
+        .into_iter()
+        .map(|(value, label)| SettingOption { value, label })
+        .collect())
+}
+
+/// One choice of a `select` setting.
+#[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
+pub struct SettingOption {
+    pub value: String,
+    pub label: String,
 }
 
 /// Fields in the definition's order: later fields read earlier ones through `.Result`.
