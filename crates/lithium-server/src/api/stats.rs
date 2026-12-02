@@ -367,7 +367,7 @@ pub async fn stats(
         total_seconds: libraries.iter().map(|l| l.seconds).sum(),
         total_size: libraries.iter().map(|l| l.size).sum(),
         libraries,
-        disks: disks(folders).await,
+        disks: disks(&state.shares, folders).await,
         recently_added,
         files,
         analysed,
@@ -387,21 +387,15 @@ pub async fn stats(
     }))
 }
 
-/// Space on the disks holding `folders`; a folder that can't be read in 2 s (an unplugged or
-/// slow network disk) is left out.
-async fn disks(folders: Vec<String>) -> Vec<Disk> {
+/// Space on the disks holding `folders`, network shares included (their file server says); a
+/// folder that can't be read in 2 s (an unplugged disk, an unreachable share) is left out.
+async fn disks(shares: &crate::share::Shares, folders: Vec<String>) -> Vec<Disk> {
     let mut disks: Vec<Disk> = Vec::new();
     for folder in folders {
-        let path = folder.clone();
-        let stats = tokio::time::timeout(
-            Duration::from_secs(2),
-            tokio::task::spawn_blocking(move || fs4::statvfs(path)),
-        )
-        .await;
-        let Ok(Ok(Ok(stats))) = stats else {
+        let space = tokio::time::timeout(Duration::from_secs(2), shares.space(&folder)).await;
+        let Ok(Ok((total, available))) = space else {
             continue;
         };
-        let (total, available) = (stats.total_space(), stats.available_space());
         // Same totals and free space: the same disk.
         match disks
             .iter_mut()

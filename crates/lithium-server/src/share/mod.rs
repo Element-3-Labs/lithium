@@ -506,6 +506,24 @@ impl Shares {
         .await
     }
 
+    /// The room on the volume holding `path`, in bytes: (total, available). A share asks its file
+    /// server; a local path, this machine.
+    pub async fn space(&self, path: &str) -> io::Result<(u64, u64)> {
+        let Some(addr) = Addr::parse(path).filter(|_| is_share(path)) else {
+            let path = path.to_owned();
+            let stats = tokio::task::spawn_blocking(move || fs4::statvfs(path))
+                .await
+                .map_err(io::Error::other)??;
+            return Ok((stats.total_space(), stats.available_space()));
+        };
+        self.with(&addr, |conn| async move {
+            let mut tree = conn.tree.clone();
+            let info = conn.client.lock().await.fs_info(&mut tree).await?;
+            Ok((info.total_bytes, info.free_bytes))
+        })
+        .await
+    }
+
     pub async fn exists(&self, path: &str) -> bool {
         self.stat(path).await.is_ok()
     }

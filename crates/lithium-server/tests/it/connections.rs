@@ -134,7 +134,17 @@ async fn the_arr_apps_monitored_titles_become_wanted() {
     )
     .await;
     wait_synced(&state).await;
-    let card = json(call(&app, Method::GET, "/api/v1/integrations", Some(&owner), None).await).await;
+    let card = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
     assert_eq!(
         card[0]["last_result"]["counts"],
         json!({ "added": 1, "unmatched": 1 }),
@@ -160,7 +170,17 @@ async fn the_arr_apps_monitored_titles_become_wanted() {
     )
     .await;
     wait_synced(&state).await;
-    let card = json(call(&app, Method::GET, "/api/v1/integrations", Some(&owner), None).await).await;
+    let card = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/integrations",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
     assert_eq!(card[0]["last_result"]["counts"]["already"], 1);
 
     // Sonarr: the show by its TheTVDB id, with its unmonitored season off.
