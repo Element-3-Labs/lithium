@@ -217,3 +217,64 @@ async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
     let again = json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await;
     assert!(again["leaves"][0]["url"].is_string());
 }
+
+#[tokio::test]
+async fn progress_made_offline_counts_when_it_happened() {
+    let shows = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(shows.path().join("Cartoon/Season 1")).unwrap();
+    std::fs::write(
+        shows.path().join("Cartoon/Season 1/Cartoon - S01E01.mkv"),
+        b"x",
+    )
+    .unwrap();
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let library = common::create_library(&app, &owner, "shows", shows.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    let episode: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'episode'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let uri = format!("/api/v1/items/{episode}/progress");
+    let put = |body: Value| {
+        let (app, owner, uri) = (app.clone(), owner.clone(), uri.clone());
+        async move { call(&app, Method::PUT, &uri, Some(&owner), Some(body)).await }
+    };
+
+    // 40 minutes watched on a plane two days ago: a play then, and the resume position.
+    let response = put(json!({ "position": 2400.0, "duration": 3600.0, "played_at": "2026-01-02T10:40:00Z", "played_seconds": 2400.0 })).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json(response).await["position"], 2400.0);
+    let play: (String, String, f64) =
+        sqlx::query_as("SELECT started_at, updated_at, seconds FROM plays WHERE item_id = ?")
+            .bind(episode)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(
+        play,
+        (
+            "2026-01-02T10:00:00Z".into(),
+            "2026-01-02T10:40:00Z".into(),
+            2400.0
+        )
+    );
+
+    // Watched further on another device since: an older offline report leaves the position.
+    put(json!({ "position": 3000.0, "duration": 3600.0 })).await;
+    let older = put(json!({ "position": 600.0, "duration": 3600.0, "played_at": "2026-01-01T09:00:00Z", "played_seconds": 600.0 })).await;
+    assert_eq!(json(older).await["position"], 3000.0);
+
+    // Not a date: refused. In the future: counted as now.
+    let bad = put(json!({ "position": 1.0, "duration": 3600.0, "played_at": "soon" })).await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    put(json!({ "position": 1.0, "duration": 3600.0, "played_at": "2999-01-01T00:00:00Z", "played_seconds": 1.0 })).await;
+    let future: i64 = sqlx::query_scalar("SELECT count(*) FROM plays WHERE updated_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+1 minute')")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(future, 0);
+}

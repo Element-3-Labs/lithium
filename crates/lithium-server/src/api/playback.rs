@@ -29,6 +29,11 @@ pub struct Progress {
     pub position: f64,
     /// Item duration in seconds.
     pub duration: f64,
+    /// Played without the server (a device offline): when, in RFC 3339. The report becomes its
+    /// own play at that time, and moves the position only when nothing newer came since.
+    pub played_at: Option<String>,
+    /// With `played_at`: the seconds played (clamped to the duration).
+    pub played_seconds: Option<f64>,
 }
 
 /// Saves the playback position. Past 90% of the duration the item becomes watched.
@@ -56,7 +61,12 @@ pub async fn progress(
             "only movies, episodes, tracks and videos have progress".into(),
         ));
     }
-    record_progress(&state, &current.user, id, body.position, body.duration).await?;
+    match &body.played_at {
+        Some(at) => {
+            record_offline(&state, &current.user, id, &body, at).await?;
+        }
+        None => record_progress(&state, &current.user, id, body.position, body.duration).await?,
+    }
     Ok(Json(visible_item(&state, &current, id).await?))
 }
 
@@ -98,6 +108,80 @@ pub(crate) async fn record_progress(
         .execute(&state.db)
         .await?;
     record_play(state, user.id, id, position, duration).await?;
+    if finished {
+        crate::api::playlists::finished(state, user, id).await?;
+    }
+    Ok(())
+}
+
+/// Saves progress made without the server: a play of its own at `at` (never in the future),
+/// and the position unless a newer one was saved since (another device, later).
+async fn record_offline(
+    state: &AppState,
+    user: &crate::auth::User,
+    id: i64,
+    body: &Progress,
+    at: &str,
+) -> Result<(), ApiError> {
+    let (position, duration) = (body.position, body.duration);
+    let valid = position.is_finite() && duration.is_finite() && position >= 0.0 && duration > 0.0;
+    let at: Option<String> = sqlx::query_scalar(
+        "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', min(julianday(?), julianday('now')))",
+    )
+    .bind(at)
+    .fetch_one(&state.db)
+    .await?;
+    let (true, Some(at)) = (valid, at) else {
+        return Err(ApiError::BadRequest(
+            "position must be ≥ 0, duration > 0 (seconds), and played_at a date and time".into(),
+        ));
+    };
+    let seconds = body.played_seconds.unwrap_or(0.0);
+    let seconds = if seconds.is_finite() {
+        seconds.clamp(0.0, duration)
+    } else {
+        0.0
+    };
+    let finished = position >= duration * WATCHED_RATIO;
+    // Newer than what's saved: it sets the position; older: only the history and watched.
+    let newer = "(user_item_state.last_played_at IS NULL OR user_item_state.last_played_at <= ?5)";
+    let sql = if finished {
+        format!(
+            "INSERT INTO user_item_state (user_id, item_id, position, duration, watched, play_count, last_played_at)
+             VALUES (?1, ?2, 0, ?4, 1, 1, ?5)
+             ON CONFLICT (user_id, item_id) DO UPDATE SET
+                position = CASE WHEN {newer} THEN 0 ELSE position END, duration = ?4, watched = 1,
+                play_count = play_count + 1, last_played_at = max(coalesce(last_played_at, ''), ?5)"
+        )
+    } else {
+        format!(
+            "INSERT INTO user_item_state (user_id, item_id, position, duration, last_played_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT (user_id, item_id) DO UPDATE SET
+                position = CASE WHEN {newer} THEN ?3 ELSE position END, duration = ?4,
+                last_played_at = max(coalesce(last_played_at, ''), ?5)"
+        )
+    };
+    sqlx::query(&sql)
+        .bind(user.id)
+        .bind(id)
+        .bind(position)
+        .bind(duration)
+        .bind(&at)
+        .execute(&state.db)
+        .await?;
+    sqlx::query(
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, seconds)
+         VALUES (?1, ?2, strftime('%Y-%m-%dT%H:%M:%SZ', julianday(?3) - ?6 / 86400.0), ?3, ?4, ?5, ?6)",
+    )
+    .bind(user.id)
+    .bind(id)
+    .bind(&at)
+    .bind(position)
+    .bind(duration)
+    .bind(seconds)
+    .execute(&state.db)
+    .await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
     }

@@ -1691,6 +1691,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offline/items/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * What a title kept offline holds: itself, or a show's episodes (the next `keep` unwatched),
+         *     a season's, an artist's or an album's tracks, that the caller may download.
+         */
+        post: operations["offline_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/offline/playlists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a playlist kept offline holds: its titles the caller may download, in its order. */
+        post: operations["offline_playlist"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/openapi.json": {
         parameters: {
             query?: never;
@@ -4115,6 +4152,44 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
+        /** @description One title to keep: a movie, episode, track or video. */
+        OfflineLeaf: components["schemas"]["Playable"] & {
+            /** @description Its copy couldn't be made: why. */
+            failed?: string | null;
+            /** Format: int64 */
+            file_id: number;
+            /**
+             * Format: double
+             * @description Its copy is being made: how far (0–1). Ask again for the manifest to follow it.
+             */
+            preparing?: number | null;
+            /**
+             * Format: int64
+             * @description Bytes to download.
+             */
+            size: number;
+            /**
+             * @description Downloads the file, resuming by byte ranges, for 24 hours without other sign-in. Absent
+             *     while its copy is being made (`preparing`) or when it failed (`failed`).
+             */
+            url?: string | null;
+            /** @description Changes when the file or the quality does: the device downloads it again. */
+            version: string;
+        };
+        /** @description What a title or playlist kept offline holds, in its order. */
+        OfflineManifest: {
+            leaves: components["schemas"]["OfflineLeaf"][];
+        };
+        /** @description What a device asks to keep. */
+        OfflineRequest: {
+            capabilities?: null | components["schemas"]["Capabilities"];
+            /**
+             * Format: int64
+             * @description Shows and seasons: only the next this many unwatched episodes (all when absent or 0).
+             */
+            keep?: number | null;
+            quality?: components["schemas"]["Quality"];
+        };
         OrganizeCounts: {
             done: number;
             failed: number;
@@ -4394,11 +4469,26 @@ export interface components {
              */
             duration: number;
             /**
+             * @description Played without the server (a device offline): when, in RFC 3339. The report becomes its
+             *     own play at that time, and moves the position only when nothing newer came since.
+             */
+            played_at?: string | null;
+            /**
+             * Format: double
+             * @description With `played_at`: the seconds played (clamped to the duration).
+             */
+            played_seconds?: number | null;
+            /**
              * Format: double
              * @description Playback position in seconds.
              */
             position: number;
         };
+        /**
+         * @description The quality a device keeps videos in.
+         * @enum {string}
+         */
+        Quality: "original" | "1080p" | "720p";
         /** @description A rung of the quality ladder, lowest first. */
         QualityLevel: {
             /** @description Music quality (FLAC, MP3…), as opposed to video. */
@@ -9683,6 +9773,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    offline_item: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineManifest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    offline_playlist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Playlist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineManifest"];
                 };
             };
             403: {
