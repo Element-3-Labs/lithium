@@ -248,7 +248,8 @@ export default function MediaPlayer(props: Props) {
       player.loadSource(url)
       player.attachMedia(element)
     }
-    if (!latestProps.current.startPaused) element.play().catch(() => {})
+    // A start the browser refuses (no click yet, after a restart) leaves a paused player, not a spinner.
+    if (!latestProps.current.startPaused) element.play().catch((e: DOMException) => e.name === 'NotAllowedError' && (setLoading(false), setPaused(true)))
     return current
   }
 
@@ -553,6 +554,8 @@ export default function MediaPlayer(props: Props) {
     onTimeUpdate: onTime,
     onPlaying,
     onWaiting: () => setLoading(true),
+    // Loaded but not playing (started paused, or the start was refused): ready, so no spinner.
+    onCanPlay: () => media.current?.paused && setLoading(false),
     onPlay: () => {
       setPaused(false)
       latestProps.current.onPausedChange?.(false)
