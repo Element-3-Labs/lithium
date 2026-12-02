@@ -287,12 +287,15 @@ pub fn group_label(sort: ItemSort) -> String {
 /// library, `?3` lower-case search, `?4` genre, `?5` unwatched only.
 fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
     // Hidden titles (no playable release) are listed only for admins asking for them.
-    let unavailable = query.unavailable == Some(true) && library::is_admin(current);
+    let shown = if query.unavailable == Some(true) && library::is_admin(current) {
+        format!("NOT {}", library::shown("i"))
+    } else {
+        library::shown("i")
+    };
     format!(
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND i.unavailable = {} AND {}",
-        i32::from(unavailable),
+         AND (NOT ?5 OR {UNWATCHED}) AND {shown} AND {}",
         library::age_filter("i", current.user.max_age)
     )
 }
@@ -429,10 +432,9 @@ pub(crate) async fn visible_item(
     // A hidden streaming title (no playable release) is for admins (from its library's filter);
     // while its first check runs, its page opens for anyone who can see the library.
     let shown = if library::is_admin(user) {
-        "1"
+        "1".to_owned()
     } else {
-        "(i.unavailable = 0 OR EXISTS (SELECT 1 FROM availability a WHERE a.item_id = i.id
-            AND a.state = 'pending'))"
+        library::shown("i")
     };
     let item: Item = sqlx::query_as(&item_select(&format!(
         "WHERE i.id = ?2 AND {shown} AND {age}"
@@ -557,8 +559,9 @@ pub async fn genres(
     library::visible_library(&state, &current, id).await?;
     let rows: Vec<(String, i64)> = sqlx::query_as(&format!(
         "SELECT g.value, count(*) FROM items i, json_each(i.genres) g
-         WHERE i.library_id = ? AND i.parent_id IS NULL AND i.unavailable = 0 AND {}
+         WHERE i.library_id = ? AND i.parent_id IS NULL AND {} AND {}
          GROUP BY g.value ORDER BY count(*) DESC, g.value",
+        library::shown("i"),
         library::age_filter("i", current.user.max_age)
     ))
     .bind(id)

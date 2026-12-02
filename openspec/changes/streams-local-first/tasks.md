@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Server: more titles visible
-- [ ] 1.1 Pending titles visible (item_visible, counts), with tests
+- [x] 1.1 Pending titles visible (item_visible, counts), with tests
 - [ ] 1.2 Check order by list position at catalog insert, with a test
 - [ ] 1.3 add_title matches and checks at once (direct), with a test
 
