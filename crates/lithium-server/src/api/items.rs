@@ -383,11 +383,17 @@ const FILE_AUDIO_CHANNELS: &str =
     newest_probe!("CAST(json_extract(f.probe, '$.audio[0].channels') AS INTEGER)");
 
 /// [`Item::can_download`] of the row `i` for the user bound as `?1`: the rule of `CurrentUser`'s
-/// `can_download`, plus the item's library switch.
+/// `can_download`, plus the item's library switch, and a file stored on disk: the item's own, or
+/// one of its children's or grandchildren's (a show's or an artist's). Titles a streaming library
+/// plays from torrents have none.
 const CAN_DOWNLOAD: &str =
     "(coalesce((SELECT l.allow_downloads FROM libraries l WHERE l.id = i.library_id), 0)
      AND coalesce((SELECT coalesce(u.downloads, u.kind = 'local') FROM users u WHERE u.id = ?1), 0)
-     AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true'))";
+     AND EXISTS (SELECT 1 FROM settings WHERE key = 'media_downloads' AND value = 'true')
+     AND (EXISTS (SELECT 1 FROM media_files f WHERE f.item_id = i.id)
+          OR EXISTS (SELECT 1 FROM items c JOIN media_files f ON f.item_id = c.id WHERE c.parent_id = i.id)
+          OR EXISTS (SELECT 1 FROM items c JOIN items g ON g.parent_id = c.id JOIN media_files f ON f.item_id = g.id
+                     WHERE c.parent_id = i.id)))";
 
 fn item_columns() -> String {
     format!(
