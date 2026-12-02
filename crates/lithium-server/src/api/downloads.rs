@@ -137,7 +137,7 @@ fn adding(e: AddError) -> ApiError {
     }
 }
 
-/// All downloads, with live progress.
+/// All downloads, with live progress (streams, a cache, are left out).
 #[utoipa::path(operation_id = "list_downloads", get, path = "/downloads", tag = "acquisition",
     responses((status = 200, body = Downloads), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
@@ -145,7 +145,20 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<Downloads>, ApiError> {
     current.require_admin()?;
-    let downloads = state.torrents.list().await?;
+    // Streams are a cache of what played (see `acquire::stream_cache`), not downloads.
+    let streams: std::collections::HashSet<i64> =
+        sqlx::query_scalar("SELECT id FROM downloads WHERE purpose = 'stream'")
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+    let downloads = state
+        .torrents
+        .list()
+        .await?
+        .into_iter()
+        .filter(|d| !streams.contains(&d.id))
+        .collect();
     let engine_error = state
         .torrents
         .error
