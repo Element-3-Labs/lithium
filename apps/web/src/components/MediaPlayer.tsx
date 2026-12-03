@@ -619,6 +619,8 @@ export default function MediaPlayer(props: Props) {
 
   // Unmount handlers see the latest functions (they read refs only).
   const unmount = useRef(() => {})
+  const mounted = useRef(false)
+  const opened = useRef(false)
   unmount.current = () => {
     generation.current++
     clearTimeout(hideTimer.current)
@@ -630,9 +632,7 @@ export default function MediaPlayer(props: Props) {
     else if (audioElement && left && !error && props.nextUpKey && keepPlayed(props.nextUpKey, server ?? activeKey() ?? '', left, audioElement)) stopped.current = left.session_id
     else {
       teardown()
-      // Given back unless the player opens again at once (React's double mount in development).
-      const run = generation.current
-      if (audioElement) queueMicrotask(() => run === generation.current && giveAudio(audioElement))
+      if (audioElement) giveAudio(audioElement)
     }
   }
   useEffect(() => {
@@ -641,9 +641,16 @@ export default function MediaPlayer(props: Props) {
     if (cast) setAudioStream(cast.audio_stream)
     const start = cast ? cast.start : item && item.kind !== 'track' && item.position > 0 && !item.watched ? item.position : 0
     if (audioOnly) {
-      // The bar sits under the page: focus stays where the person is (the track row).
-      void open(start)
-      return () => unmount.current()
+      // The bar sits under the page: focus stays where the person is (the track row). Opened once,
+      // and left only when really gone: React's development double mount would pause the song
+      // (handed back as the one just left) and start it again.
+      mounted.current = true
+      if (!opened.current) void open(start)
+      opened.current = true
+      return () => {
+        mounted.current = false
+        queueMicrotask(() => !mounted.current && unmount.current())
+      }
     }
     // Keys (Back, Space) reach the player at once, before its controls are ready.
     root.current?.focus()
