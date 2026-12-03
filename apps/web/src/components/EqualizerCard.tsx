@@ -8,7 +8,7 @@ import SettingsCard, { CardIcon } from '@/components/SettingsCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, setEqualizer } from '@/lib/equalizer'
+import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, presetName, setEqualizer } from '@/lib/equalizer'
 import { activeKey, api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -37,7 +37,6 @@ export default function EqualizerCard() {
 
   const change = (next: Equalizer) => setEqualizer(server, next, (e) => toast.error(e.message))
   const presets = [...PRESETS, ...(eq.custom ?? [])]
-  const presetName = (id: string) => (id === 'custom' ? 'Custom' : (presets.find((p) => p.id === id)?.name ?? 'Flat'))
   const options = [...presets.map((p) => ({ value: p.id, label: p.name })), { value: 'custom', label: 'Custom (your own curve)' }]
   const curve = presetCurve(eq, eq.preset)
   const own = eq.custom?.find((p) => p.id === eq.preset)
@@ -69,7 +68,7 @@ export default function EqualizerCard() {
     setStyles(next)
   }
 
-  const status = eq.enabled ? [presetName(eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null, eq.genre_presets ? 'genre presets' : null].filter(Boolean).join(' · ') : 'Off'
+  const status = eq.enabled ? [presetName(eq, eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null, eq.genre_presets ? 'genre presets' : null].filter(Boolean).join(' · ') : 'Off'
   return (
     <SettingsCard icon={<CardIcon><SlidersHorizontal /></CardIcon>} title="Equalizer" status={status}>
       <label className="flex cursor-pointer items-start justify-between gap-6">

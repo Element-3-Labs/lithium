@@ -3,7 +3,7 @@ import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithi
 import type Hls from 'hls.js'
 import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
@@ -24,12 +24,13 @@ import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
-import { formatDuration } from '@lithium/core'
+import { formatDuration, timeAgo } from '@lithium/core'
+import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
-import { applyCurve, attached, curveFor, equalizers, loadEqualizer, OFF } from '@/lib/equalizer'
+import { applyCurve, attached, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
@@ -192,6 +193,7 @@ export default function MediaPlayer(props: Props) {
   const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? takeAudio()) : null))
   // Music plays through the person's equalizer on this server: its curve for this song's genres.
   const eqs = equalizers.use()
+  const songCardId = useId()
   useEffect(() => {
     if (!audioElement || !server) return
     loadEqualizer(server)
@@ -765,7 +767,8 @@ export default function MediaPlayer(props: Props) {
       <div ref={root} role="region" aria-label={`Now playing: ${title}`} className={dockedBar}>
         <AudioSlot element={audioElement!} media={mediaProps} />
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
-          <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+          {/* The song, and on hover or focus its card: details, sound, equalizer, plays. */}
+          <div tabIndex={0} aria-describedby={songCardId} className="group/song relative flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:w-64 sm:flex-none">
             <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
               {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="size-full object-cover" />}
             </span>
@@ -773,6 +776,18 @@ export default function MediaPlayer(props: Props) {
               <span className="block truncate font-medium">{title}</span>
               {meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>}
             </span>
+            {item && (
+              <SongCard
+                id={songCardId}
+                item={item}
+                title={title}
+                subtitle={meta?.subtitle}
+                poster={poster}
+                server={server ?? undefined}
+                converted={!!session && session.method !== 'direct'}
+                equalizer={eqs[server ?? ''] ?? OFF}
+              />
+            )}
           </div>
           <div className="flex flex-none items-center gap-1">
             <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!props.previous} onClick={props.previous}>
@@ -1013,4 +1028,67 @@ function AudioSlot({ element, media }: { element: HTMLAudioElement; media: { ref
     return () => bound.forEach(([event, handler]) => element.removeEventListener(event, handler))
   })
   return <span ref={host} />
+}
+
+/** A curve in miniature: a bar per band (and the preamp first) around the 0 dB line. */
+function CurveMiniature({ curve }: { curve: Curve }) {
+  return (
+    <span aria-hidden className="relative flex h-12 flex-none items-stretch gap-1">
+      <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
+      {[curve.preamp, ...curve.bands].map((gain, i) => (
+        <span key={i} className={cn('relative w-1.5 rounded-sm bg-foreground/10', i === 0 && 'mr-1.5')}>
+          <span
+            className={cn('absolute inset-x-0 rounded-sm', i === 0 ? 'bg-muted-foreground' : 'bg-primary')}
+            style={{ height: `max(2px, ${(Math.abs(gain) / MAX_GAIN) * 50}%)`, ...(gain >= 0 ? { bottom: '50%' } : { top: '50%' }) }}
+          />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** The playing song's card on the music bar: what it is, its genres and sound, its equalizer, and how often it was played. */
+function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; equalizer: Equalizer }) {
+  const { item, equalizer } = props
+  const genres = item.genres ?? []
+  const choice = equalizerChoice(equalizer, genres)
+  const why = { off: '', style: `from your style “${choice.style}”`, genre: 'the genre preset', all: 'for all music' }[choice.why]
+  const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
+  const about = [props.subtitle, item.year].filter(Boolean).join(' · ')
+  return (
+    <span
+      id={props.id}
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-focus-visible/song:visible group-focus-visible/song:opacity-100"
+    >
+      <span className="flex items-center gap-3">
+        <span className="size-20 flex-none overflow-hidden rounded-md bg-surface-raised">
+          {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="size-full object-cover" />}
+        </span>
+        <span className="min-w-0">
+          <span className="block font-semibold">{props.title}</span>
+          {about && <span className="block text-muted-foreground">{about}</span>}
+        </span>
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Genres</span>
+        <span>{genres.length ? genres.join(' · ') : 'No genre yet'}</span>
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Sound</span>
+        {quality && <span>{quality}</span>}
+        <span className="text-muted-foreground">{props.converted ? 'Converted for this device' : 'The original file'}</span>
+      </span>
+      <span className="flex items-center justify-between gap-3">
+        <span className="flex flex-col gap-0.5">
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Equalizer</span>
+          <span>{choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</span>
+        </span>
+        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres)} />}
+      </span>
+      <span className="text-muted-foreground">
+        {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}
+      </span>
+    </span>
+  )
 }

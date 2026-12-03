@@ -74,6 +74,22 @@ async function run(name) {
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1.5, null, { timeout: 20000 })
   if ((await page.evaluate(() => window.__routed)) < 1) throw new Error('the song didn’t go through the equalizer')
 
+  step('the song’s card: on hover, and on keyboard focus')
+  const bar = page.getByRole('region', { name: /Now playing/ })
+  const card = bar.getByRole('tooltip')
+  await bar.locator('[aria-describedby]').first().hover()
+  await card.waitFor({ state: 'visible', timeout: 3000 })
+  const text = await card.textContent()
+  for (const expected of ['Genres', 'The original file', `Bass boost, from your style “${genre}”`, 'MP3'])
+    if (!text.includes(expected)) throw new Error(`the card lacks “${expected}”: ${text}`)
+  await page.screenshot({ path: `${out}/song-card-${name}.png` })
+  await page.mouse.move(700, 100)
+  await card.waitFor({ state: 'hidden', timeout: 3000 })
+  // From Play (Previous is off on the first song), back one: the song.
+  await bar.getByRole('button', { name: /^(Play|Pause) / }).focus()
+  await page.keyboard.press('Shift+Tab')
+  await card.waitFor({ state: 'visible', timeout: 3000 })
+
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   console.log(`✓ [${name}] equalizer`)
   await browser.close()

@@ -60,14 +60,32 @@ export function genrePreset(genres: string[]): string | undefined {
   }
 }
 
+/** A preset's name: built-in, the person's own, or Custom (their unsaved curve). */
+export function presetName(eq: Equalizer, id: string): string {
+  if (id === 'custom') return 'Custom'
+  return PRESETS.find((p) => p.id === id)?.name ?? eq.custom?.find((p) => p.id === id)?.name ?? 'Flat'
+}
+
+/** Which preset a track plays with, and why (shown on the music bar's song card). */
+export type Choice = { id: string; name: string; why: 'off' | 'style' | 'genre' | 'all'; style?: string }
+
 /**
- * The curve a track plays with: off is flat; else the first of the person's styles that matches its
+ * The preset a track plays with: off is none; else the first of the person's styles that matches its
  * genres; else, with "Use the genre presets", its genre's built-in preset; else the preset for all music.
  */
-export function curveFor(eq: Equalizer, genres: string[]): Curve {
-  if (!eq.enabled) return FLAT
+export function equalizerChoice(eq: Equalizer, genres: string[]): Choice {
+  const pick = (id: string, why: Choice['why'], style?: string): Choice => ({ id, name: presetName(eq, id), why, ...(style ? { style } : {}) })
+  if (!eq.enabled) return pick('flat', 'off')
   const rule = eq.styles?.find((s) => styleMatches(s.genre, genres))
-  return presetCurve(eq, rule?.preset ?? (eq.genre_presets ? genrePreset(genres) : undefined) ?? eq.preset)
+  if (rule) return pick(rule.preset, 'style', rule.genre)
+  const genre = eq.genre_presets ? genrePreset(genres) : undefined
+  return genre ? pick(genre, 'genre') : pick(eq.preset, 'all')
+}
+
+/** The curve a track plays with (see {@link equalizerChoice}); flat when off. */
+export function curveFor(eq: Equalizer, genres: string[]): Curve {
+  const choice = equalizerChoice(eq, genres)
+  return choice.why === 'off' ? FLAT : presetCurve(eq, choice.id)
 }
 
 // ---------- each server's equalizer (the person's account there) ----------

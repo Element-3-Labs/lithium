@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveFor, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/lib/equalizer'
+import { curveFor, equalizerChoice, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/lib/equalizer'
 
 const rock = PRESETS.find((p) => p.id === 'rock')!
 const bass = PRESETS.find((p) => p.id === 'bass-boost')!
@@ -65,5 +65,15 @@ describe('genre presets', () => {
     expect(curveFor(ticked, ['Ambient'])).toMatchObject(curveOf('jazz'))
     const withStyle: Equalizer = { ...ticked, styles: [{ genre: 'Rock', preset: 'bass-boost' }] }
     expect(curveFor(withStyle, ['Hard Rock'])).toMatchObject(curveOf('bass-boost'))
+  })
+})
+
+describe('equalizerChoice', () => {
+  it('says which preset plays, and why', () => {
+    const eq: Equalizer = { ...OFF, enabled: true, preset: 'pop', genre_presets: true, styles: [{ genre: 'Electronic', preset: 'bass-boost' }] }
+    expect(equalizerChoice({ ...eq, enabled: false }, ['Electronic'])).toEqual({ id: 'flat', name: 'Flat', why: 'off' })
+    expect(equalizerChoice(eq, ['Electronic', 'House'])).toEqual({ id: 'bass-boost', name: 'Bass boost', why: 'style', style: 'Electronic' })
+    expect(equalizerChoice(eq, ['Hard Rock'])).toEqual({ id: 'rock', name: 'Rock', why: 'genre' })
+    expect(equalizerChoice(eq, ['Ambient'])).toEqual({ id: 'pop', name: 'Pop', why: 'all' })
   })
 })
