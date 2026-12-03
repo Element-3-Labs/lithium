@@ -233,13 +233,14 @@ pub async fn presence(
             // Visible streaming titles have a release, or their first check is running.
             "SELECT coalesce(max(CASE WHEN l.source = 'folders' THEN 3 WHEN a.state = 'pending' THEN 1
                 ELSE 2 END), 0),
-                coalesce(max(CASE WHEN a.state = 'pending' THEN 0 ELSE s.watched END), 0)
+                coalesce(max(CASE WHEN a.state = 'pending' THEN 0 ELSE {watched} END), 0)
              FROM items i JOIN libraries l ON l.id = i.library_id
              LEFT JOIN availability a ON a.item_id = i.id
              LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = {user}
              WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible}",
             any_id(&ids, 2),
             user = current.user.id,
+            watched = crate::api::items::watched_sql(&current.user.id.to_string()),
         );
         let mut statement = sqlx::query_as::<_, (i64, bool)>(&sql).bind(&title.kind);
         for (_, id) in &ids {

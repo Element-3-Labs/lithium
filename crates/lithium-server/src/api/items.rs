@@ -425,11 +425,24 @@ fn item_columns() -> String {
     coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
     {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
     {CAN_DOWNLOAD} AS can_download,
-    coalesce(s.watched, 0) AS watched,
+    {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         poster_url("i"),
+        watched_sql("?1"),
         unwatched_under!(),
+    )
+}
+
+/// Whether item `i` is watched by user `user` (a placeholder or an id), with their state of `i`
+/// joined as `s`: a show or season once all its episodes are (Plex and others mark episodes only).
+pub(crate) fn watched_sql(user: &str) -> String {
+    let episodes = "FROM items d WHERE d.kind = 'episode' AND (d.parent_id = i.id OR d.parent_id IN (SELECT id FROM items WHERE parent_id = i.id))";
+    format!(
+        "CASE WHEN i.kind IN ('show', 'season') THEN EXISTS (SELECT 1 {episodes})
+           AND NOT EXISTS (SELECT 1 {episodes} AND NOT EXISTS
+             (SELECT 1 FROM user_item_state u WHERE u.item_id = d.id AND u.user_id = {user} AND u.watched = 1))
+         ELSE coalesce(s.watched, 0) END"
     )
 }
 

@@ -341,6 +341,36 @@ async fn watched_applies_to_children_and_counts_unwatched() {
     .await;
     assert_eq!(json(unmarked).await["watched"], false);
     assert_eq!(f.top(library).await[0]["unwatched_count"], 2);
+
+    // A show or season is watched once all its episodes are, however they were marked (Plex
+    // marks episodes only).
+    let mark = |id: &Value| {
+        let (app, token, id) = (f.app.clone(), f.token.clone(), id.clone());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                &format!("/api/v1/items/{id}/watched"),
+                Some(&token),
+                None,
+            )
+            .await;
+        }
+    };
+    mark(&episode["id"]).await;
+    let season2 = f
+        .get_as(
+            &f.token,
+            &format!("/api/v1/items/{}/children", seasons[1]["id"]),
+        )
+        .await;
+    assert_eq!(f.top(library).await[0]["watched"], false);
+    let season1_now = f
+        .get_as(&f.token, &format!("/api/v1/items/{}", season1["id"]))
+        .await;
+    assert_eq!(season1_now["watched"], true);
+    mark(&season2[0]["id"]).await;
+    assert_eq!(f.top(library).await[0]["watched"], true);
 }
 
 async fn report(f: &Fixture, item: &Value, position: f64) {
