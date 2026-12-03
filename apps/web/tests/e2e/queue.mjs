@@ -57,6 +57,13 @@ async function run(name) {
   const panel = page.getByRole('dialog', { name: 'Queue' })
   const queued = () => panel.getByRole('list', { name: 'Queue' }).locator('[data-queue-key]').evaluateAll((rows) => rows.map((r) => r.querySelector('.font-medium')?.textContent))
 
+  // Which file each playback session plays (started when needed, or ahead for the next song).
+  const sessionFile = new Map()
+  page.on('response', async (r) => {
+    const file = /\/files\/(\d+)\/playback/.exec(r.url())
+    if (file && r.request().method() === 'POST' && r.ok()) sessionFile.set((await r.json().catch(() => ({}))).session_id, file[1])
+  })
+
   step('Shuffle on the music library plays in the bar')
   await page.goto(`${base}/libraries/${key}/${musicId}`)
   await page.getByRole('button', { name: 'Shuffle', exact: true }).click()
@@ -64,18 +71,12 @@ async function run(name) {
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
 
   step('Next plays the next song’s own file, not the one before it under the new title')
-  const asked = []
-  const onRequest = (r) => {
-    const file = /\/files\/(\d+)\/playback/.exec(r.url())
-    if (file) asked.push(file[1])
-  }
-  page.on('request', onRequest)
   await bar.getByRole('button', { name: 'Next track' }).click()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
-  page.off('request', onRequest)
   const shownTitle = (await bar.getAttribute('aria-label')).replace(/^Now playing: /, '')
   const fileOf = sql(`SELECT f.id FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.kind = 'track' AND i.title = '${shownTitle.replaceAll("'", "''")}' LIMIT 1`)
-  if (asked.length !== 1 || asked[0] !== fileOf) throw new Error(`Next asked for files ${asked} for “${shownTitle}” (file ${fileOf})`)
+  const playingSession = await page.evaluate(() => /\/playback\/([0-9a-f]+)\//.exec(document.querySelector('audio')?.src ?? '')?.[1])
+  if (sessionFile.get(playingSession) !== fileOf) throw new Error(`“${shownTitle}” (file ${fileOf}) plays session ${playingSession} of file ${sessionFile.get(playingSession)}`)
 
   step('Space on the page pauses and plays the bar; on a button, it presses the button')
   const audioPaused = () => page.evaluate(() => document.querySelector('audio')?.paused)

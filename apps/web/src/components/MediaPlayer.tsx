@@ -29,7 +29,7 @@ import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { fadeIn, fadeOut } from '@/lib/fader'
-import { claimNextUp, peekNextUp } from '@/lib/nextUp'
+import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
@@ -291,7 +291,8 @@ export default function MediaPlayer(props: Props) {
     if (!element) return current
     const url = current.session_id === LOCAL_SESSION ? current.url : absolute(current.url, server)
     if (current === prepared?.session) {
-      // Already set and buffering: it plays now.
+      // Already set and buffering: it plays now (from the start, if it played before).
+      if (element.currentTime > 0) element.currentTime = 0
     } else if (current.method === 'direct') {
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
@@ -621,8 +622,11 @@ export default function MediaPlayer(props: Props) {
     generation.current++
     clearTimeout(hideTimer.current)
     void report(true)
-    // Handed to the fader: it stops the session when the fade ends.
+    // Handed to the fader: it stops the session when the fade ends. A song left otherwise stays
+    // ready a while (its element and session), so Previous plays it at once.
+    const left = sessionRef.current
     if (handedOff.current) hls.current?.destroy()
+    else if (audioElement && left && !error && props.nextUpKey && keepPlayed(props.nextUpKey, server ?? activeKey() ?? '', left, audioElement)) stopped.current = left.session_id
     else teardown()
   }
   useEffect(() => {

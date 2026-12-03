@@ -6,28 +6,39 @@ import { absolute, api } from '@/lib/servers'
 
 type PlaybackSession = Schemas['PlaybackSession']
 
-/** The queue's next song, ready: its session started and its opening buffered in an element of its own. */
+/** A song ready to play at once: its session started and its opening buffered in an element of its own. */
 export type Prepared = { key: string; server: string; session: PlaybackSession; element: HTMLAudioElement }
 
-let slot: Prepared | null = null
+/** Ready songs by queue entry key: the next one, and the one just left (for Previous). */
+const ready = new Map<string, Prepared & { timer?: ReturnType<typeof setTimeout> }>()
+/** At most this many ready songs: the next and the previous, plus one being replaced. */
+const MOST = 3
+/** A song just left stays ready this long: within the server's idle time for its session. */
+const KEPT_MS = 45_000
 let preparing: string | null = null
 
-/** Lets an unused prepared song go: its element emptied, its session stopped. */
-function release(prepared: Prepared) {
+/** Lets a ready song go: its element emptied, its session stopped. */
+function release(key: string) {
+  const prepared = ready.get(key)
+  if (!prepared) return
+  ready.delete(key)
+  clearTimeout(prepared.timer)
   prepared.element.removeAttribute('src')
   prepared.element.load()
   if (prepared.session.session_id !== 'local')
     void api(prepared.server).DELETE('/api/v1/playback/{session}', { params: { path: { session: prepared.session.session_id } } })
 }
 
-/**
- * Prepares song `fileId` (`itemId` of `server`) as the queue's next, under the entry key `key`;
- * replaces another one prepared. Nothing when it's already the one.
- */
+function keep(prepared: Prepared, forMs?: number) {
+  release(prepared.key)
+  ready.set(prepared.key, { ...prepared, timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined })
+  // Oldest first: the one before the last kept goes.
+  while (ready.size > MOST) release(ready.keys().next().value!)
+}
+
+/** Prepares song `fileId` (`itemId` of `server`) for queue entry `key`; nothing when it's already ready. */
 export async function prepareNext(key: string, server: string, itemId: number, fileId: number | undefined) {
-  if (slot?.key === key || preparing === key) return
-  if (slot) release(slot)
-  slot = null
+  if (ready.has(key) || preparing === key) return
   preparing = key
   try {
     const session =
@@ -43,7 +54,7 @@ export async function prepareNext(key: string, server: string, itemId: number, f
     element.preload = 'auto'
     element.src = session.session_id === 'local' ? session.url : absolute(session.url, server)
     element.load()
-    slot = { key, server, session, element }
+    keep({ key, server, session, element })
   } catch {
     // Not prepared: the song starts as before when its turn comes.
   } finally {
@@ -51,17 +62,30 @@ export async function prepareNext(key: string, server: string, itemId: number, f
   }
 }
 
-/** The song prepared for entry `key`, if it's the one (it stays prepared until claimed or replaced). */
-export const peekNextUp = (key: string): Prepared | null => (slot?.key === key ? slot : null)
-
-/** Takes the prepared song for entry `key`: its player now owns its element and session. */
-export function claimNextUp(key: string) {
-  if (slot?.key === key) slot = null
+/**
+ * Keeps the song just left ready for a while (its element and session, already loaded), so
+ * Previous plays it at once. Only songs played as they are.
+ */
+export function keepPlayed(key: string, server: string, session: PlaybackSession, element: HTMLAudioElement) {
+  if (session.method !== 'direct') return false
+  element.pause()
+  keep({ key, server, session, element }, KEPT_MS)
+  return true
 }
 
-/** Drops the prepared song (the queue changed or stopped). */
+/** The ready song for entry `key`, if there is one (it stays ready until claimed or let go). */
+export const peekNextUp = (key: string): Prepared | null => ready.get(key) ?? null
+
+/** Takes the ready song for entry `key`: its player now owns its element and session. */
+export function claimNextUp(key: string) {
+  const prepared = ready.get(key)
+  if (!prepared) return
+  clearTimeout(prepared.timer)
+  ready.delete(key)
+}
+
+/** Lets every ready song go (the queue stopped). */
 export function clearNextUp() {
-  if (slot) release(slot)
-  slot = null
+  for (const key of [...ready.keys()]) release(key)
   preparing = null
 }

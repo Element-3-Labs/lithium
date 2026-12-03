@@ -1,5 +1,5 @@
-// Instant music: the queue's next song is ready before it's needed (Next sounds at once, with no new
-// start), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
+// Instant music: the queue's next song is ready before it's needed, and the one just left stays ready
+// (Next and Previous sound at once, with no new start), a crossfade overlaps two songs then lets the first go, and an album stays gapless.
 // Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/instant-music.mjs
 // The server has `alex` / "a long password" and a music library (LIBRARY) with an album of 2+ songs of 10 s or more.
 import { chromium } from 'playwright-core'
@@ -36,6 +36,15 @@ await page.waitForFunction(() => { const a = document.querySelector('audio'); re
 const took = Date.now() - at
 if (took > 500) throw new Error(`Next took ${took} ms`)
 if (starts.length !== before) throw new Error(`Next started the song again: ${starts.slice(before)}`)
+
+step('Previous, right after: the song just left plays again at once, from its start')
+const beforePrevious = starts.length
+const back = Date.now()
+await page.getByRole('region', { name: /Now playing/ }).getByRole('button', { name: 'Previous track' }).click()
+await page.waitForFunction(() => { const a = document.querySelector('audio'); return a && !a.paused && a.currentTime > 0.02 && a.currentTime < 2 }, null, { timeout: 20000, polling: 5 })
+const backTook = Date.now() - back
+if (backTook > 500) throw new Error(`Previous took ${backTook} ms`)
+if (starts.length !== beforePrevious) throw new Error(`Previous started the song again: ${starts.slice(beforePrevious)}`)
 
 step('a 3 s crossfade: both songs play together, then the first goes')
 await page.evaluate(() => localStorage.setItem('lithium-crossfade', JSON.stringify({ seconds: 3, albums: false })))

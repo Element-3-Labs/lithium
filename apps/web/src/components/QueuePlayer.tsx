@@ -108,7 +108,7 @@ export default function QueuePlayer() {
   }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
   // The next song gets ready while this one plays (its session, its opening buffered), so Next
-  // and the end of this song switch at once. A few seconds in: quick skips don't prepare each.
+  // and the end of this song switch at once. A moment in: skipping through doesn't prepare each.
   const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined
   useEffect(() => {
     if (!state) return clearNextUp()
@@ -118,7 +118,7 @@ export default function QueuePlayer() {
       void loadDetail(following)
         .then((d) => prepareNext(following.key, following.server, d.id, d.files[0]?.id))
         .catch(() => {})
-    }, 3000)
+    }, 400)
     return () => clearTimeout(soon)
   }, [entry?.key, nextEntry?.key, !!state])
 
