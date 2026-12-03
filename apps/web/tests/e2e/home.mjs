@@ -104,6 +104,7 @@ async function run(name) {
 
   step('sharing off removes the badge')
   await page.goto(`${base}/settings`)
+  await page.getByRole('button', { name: /^Privacy/ }).click()
   const share = page.getByRole('switch', { name: 'Show what I watch to others' })
   await share.click()
   await page.waitForFunction(() => document.querySelector('[role=switch][aria-labelledby=sharing-heading]')?.getAttribute('aria-checked') === 'false')
@@ -111,6 +112,7 @@ async function run(name) {
   await row('Top watched').waitFor()
   if (await row('Top watched').getByRole('img', { name: /Alex/ }).count()) throw new Error('badge still shown with sharing off')
   await page.goto(`${base}/settings`)
+  await page.getByRole('button', { name: /^Privacy/ }).click()
   await share.click()
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)

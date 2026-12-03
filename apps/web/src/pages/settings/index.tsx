@@ -21,6 +21,8 @@ import { session, useSession } from '@/lib/session'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
 import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
+import SettingsCard, { CardIcon } from '@/components/SettingsCard'
+import { Bell, Eye, HardDriveDownload, KeyRound, Languages, LogOut, Music2, PanelsTopLeft, UserRound } from 'lucide-react'
 
 const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
 const subtitleModes: { value: Schemas['SubtitleMode']; label: string }[] = [
@@ -89,348 +91,373 @@ export default function Page() {
     }
   }
 
+  // Each card's line: what's set now.
+  const keysOn = mediaKeys.use()
+  const fade = crossfade.use()
+  const notifying = notifications.use()
+  const floating = floatingUi.use()
+  const subtitleLine = (() => {
+    if (user?.subtitle_mode === 'off') return 'subtitles off'
+    if (user?.subtitle_mode === 'always') return `subtitles in ${languageName(user.subtitle_language ?? '') ?? 'your language'}`
+    return 'subtitles for foreign dialogue'
+  })()
+  const languagesStatus = `${user?.audio_language ? `${languageName(user.audio_language) ?? user.audio_language} audio` : 'Audio as the file'} · ${subtitleLine}`
+  const playbackStatus = `${keysOn ? 'Media keys' : 'No media keys'} · ${fade.seconds ? `${fade.seconds} s crossfade` : 'No crossfade'}`
+
   return (
-    <SettingsLayout title="Your account" description="How you appear to others, how things play for you, and how you sign in.">
-      <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
-        <h3 id="photo-heading" className="font-semibold">
-          Photo
-        </h3>
-        {user && <AvatarPicker name={user.display_name} seed={user.uid} url={user.avatar_url} endpoint="/api/v1/me/avatar" onChanged={() => void reload()} />}
-      </section>
+    <SettingsLayout title="Your account" description="How you appear to others, how things play for you, and how you sign in." cards>
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <SettingsCard icon={<CardIcon><UserRound /></CardIcon>} title="Profile" status={[user?.display_name, isLocal ? user?.email : null].filter(Boolean).join(' · ') || 'Your name and photo'}>
+          <section aria-labelledby="photo-heading" className="flex flex-col gap-4">
+            <h3 id="photo-heading" className="font-semibold">
+              Photo
+            </h3>
+            {user && <AvatarPicker name={user.display_name} seed={user.uid} url={user.avatar_url} endpoint="/api/v1/me/avatar" onChanged={() => void reload()} />}
+          </section>
+          <form
+            className="flex flex-col gap-5 border-t pt-5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void saveProfile()
+            }}
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="account-name">Name</Label>
+              <Input id="account-name" value={profile.display_name} onChange={(e) => setProfile({ ...profile, display_name: e.target.value })} required maxLength={100} className="h-11" />
+            </div>
+            {isLocal && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="account-email">
+                  Email <span className="font-normal text-muted-foreground">(optional)</span>
+                </Label>
+                <Input
+                  id="account-email"
+                  value={profile.email}
+                  onChange={(e) => setProfile({ ...profile, email: e.target.value })}
+                  type="email"
+                  maxLength={254}
+                  autoComplete="email"
+                  className="h-11"
+                />
+                <p className="text-sm text-muted-foreground">Only you and the people who manage this server can see it.</p>
+              </div>
+            )}
+            {errors.profile && (
+              <p className="text-sm text-danger" role="alert">
+                {errors.profile}
+              </p>
+            )}
+            <Button type="submit" variant="secondary" className="self-start">
+              Save
+            </Button>
+          </form>
+        </SettingsCard>
 
-      <form
-        className="mt-10 flex flex-col gap-5 border-t pt-10"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void saveProfile()
-        }}
-      >
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="account-name">Name</Label>
-          <Input id="account-name" value={profile.display_name} onChange={(e) => setProfile({ ...profile, display_name: e.target.value })} required maxLength={100} className="h-11" />
-        </div>
-        {isLocal && (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="account-email">
-              Email <span className="font-normal text-muted-foreground">(optional)</span>
-            </Label>
-            <Input
-              id="account-email"
-              value={profile.email}
-              onChange={(e) => setProfile({ ...profile, email: e.target.value })}
-              type="email"
-              maxLength={254}
-              autoComplete="email"
-              className="h-11"
-            />
-            <p className="text-sm text-muted-foreground">Only you and the people who manage this server can see it.</p>
-          </div>
-        )}
-        {errors.profile && (
-          <p className="text-sm text-danger" role="alert">
-            {errors.profile}
-          </p>
-        )}
-        <Button type="submit" variant="secondary" className="self-start">
-          Save
-        </Button>
-      </form>
-
-      <form
-        className="mt-10 flex flex-col gap-5 border-t pt-10"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void saveLanguages()
-        }}
-      >
-        <h3 className="font-semibold">Languages</h3>
-        <div className="flex flex-col gap-2">
-          <Label htmlFor="audio-language">Audio</Label>
-          <Choice
-            id="audio-language"
-            value={languages.audio_language}
-            onChange={(audio_language) => setLanguages({ ...languages, audio_language })}
-            options={[{ value: '', label: 'Same as the file' }, ...languageChoices.map((l) => ({ value: l.code, label: l.name }))]}
-          />
-          <p className="text-sm text-muted-foreground">Plays this language when a file has it.</p>
-        </div>
-        <fieldset className="flex flex-col gap-2">
-          <legend className="mb-2 text-sm font-medium">Subtitles</legend>
-          {subtitleModes.map((mode) => (
-            <label key={mode.value} className="flex cursor-pointer items-center gap-3 py-1">
-              <input
-                type="radio"
-                value={mode.value}
-                checked={languages.subtitle_mode === mode.value}
-                onChange={() => setLanguages({ ...languages, subtitle_mode: mode.value })}
-                className="accent-[var(--primary)]"
+        <SettingsCard icon={<CardIcon><Languages /></CardIcon>} title="Languages" status={languagesStatus}>
+          <form
+            className="flex flex-col gap-5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void saveLanguages()
+            }}
+          >
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="audio-language">Audio</Label>
+              <Choice
+                id="audio-language"
+                value={languages.audio_language}
+                onChange={(audio_language) => setLanguages({ ...languages, audio_language })}
+                options={[{ value: '', label: 'Same as the file' }, ...languageChoices.map((l) => ({ value: l.code, label: l.name }))]}
               />
-              {mode.label}
+              <p className="text-sm text-muted-foreground">Plays this language when a file has it.</p>
+            </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">Subtitles</legend>
+              {subtitleModes.map((mode) => (
+                <label key={mode.value} className="flex cursor-pointer items-center gap-3 py-1">
+                  <input
+                    type="radio"
+                    value={mode.value}
+                    checked={languages.subtitle_mode === mode.value}
+                    onChange={() => setLanguages({ ...languages, subtitle_mode: mode.value })}
+                    className="accent-[var(--primary)]"
+                  />
+                  {mode.label}
+                </label>
+              ))}
+            </fieldset>
+            {languages.subtitle_mode === 'always' && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="subtitle-language">Subtitle language</Label>
+                <Choice
+                  id="subtitle-language"
+                  value={languages.subtitle_language}
+                  onChange={(subtitle_language) => setLanguages({ ...languages, subtitle_language })}
+                  required
+                  placeholder="Choose a language"
+                  options={languageChoices.map((l) => ({ value: l.code, label: l.name }))}
+                />
+              </div>
+            )}
+            <Button type="submit" variant="secondary" className="self-start">
+              Save languages
+            </Button>
+          </form>
+        </SettingsCard>
+
+        <SettingsCard icon={<CardIcon><Music2 /></CardIcon>} title="Playback" status={playbackStatus}>
+          <section aria-labelledby="media-keys-heading" className="flex flex-col gap-4">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span>
+                <span id="media-keys-heading" className="block font-semibold">
+                  Control playback with media keys
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">
+                  Play, pause, next and previous keys, headphones and your system’s media controls. Turn off to leave them to other apps. Applies to this device.
+                </span>
+              </span>
+              <MediaKeysSwitch />
             </label>
-          ))}
-        </fieldset>
-        {languages.subtitle_mode === 'always' && (
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="subtitle-language">Subtitle language</Label>
-            <Choice
-              id="subtitle-language"
-              value={languages.subtitle_language}
-              onChange={(subtitle_language) => setLanguages({ ...languages, subtitle_language })}
-              required
-              placeholder="Choose a language"
-              options={languageChoices.map((l) => ({ value: l.code, label: l.name }))}
-            />
-          </div>
+          </section>
+          <section aria-labelledby="crossfade-heading" className="flex flex-col gap-4 border-t pt-5">
+            <div>
+              <h2 id="crossfade-heading" className="font-semibold">
+                Crossfade between songs
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">The end of a song blends into the next. Applies to this device.</p>
+            </div>
+            <CrossfadeSettings />
+          </section>
+          <section aria-labelledby="remember-heading" className="flex flex-col gap-4 border-t pt-5">
+            <div>
+              <h2 id="remember-heading" className="font-semibold">
+                Remember on this device
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">What Lithium keeps when it closes and opens again, or when you go back.</p>
+            </div>
+            <RememberSettings />
+          </section>
+        </SettingsCard>
+
+        {!isTv() && notificationsSupported() && (
+          <SettingsCard icon={<CardIcon><Bell /></CardIcon>} title="Notifications" status={notifying.on ? (notifying.when === 'always' ? 'On, always' : 'On, when Lithium isn’t in front') : 'Off'}>
+            <section aria-labelledby="notifications-heading" className="flex flex-col gap-4">
+              <label className="flex cursor-pointer items-start justify-between gap-6">
+                <span>
+                  <span id="notifications-heading" className="block font-semibold">
+                    Notifications
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">
+                    Your system shows what starts playing, finished downloads and more. Applies to this device.
+                  </span>
+                </span>
+                <NotificationsSwitch />
+              </label>
+              <NotificationSettings />
+            </section>
+          </SettingsCard>
         )}
-        <Button type="submit" variant="secondary" className="self-start">
-          Save languages
-        </Button>
-      </form>
 
-      <section aria-labelledby="sharing-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <label className="flex cursor-pointer items-start justify-between gap-6">
-          <span>
-            <span id="sharing-heading" className="block font-semibold">
-              Show what I watch to others
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">Your photo appears on titles in Top watched on Home. When off, what you watch still counts, without your name.</span>
-          </span>
-          <Switch
-            checked={user?.share_activity ?? true}
-            onCheckedChange={(share_activity) =>
-              void unwrap(api().PATCH('/api/v1/me', { body: { share_activity } })).then(
-                (updated) => session.user.set(updated),
-                (e: Error) => toast.error(e.message),
-              )
-            }
-            aria-labelledby="sharing-heading"
-          />
-        </label>
-      </section>
+        {offlineSupported() && (
+          <SettingsCard icon={<CardIcon><HardDriveDownload /></CardIcon>} title="Offline" status="How titles you keep offline download here">
+            <section aria-labelledby="offline-heading" className="flex flex-col gap-4">
+              <div>
+                <h2 id="offline-heading" className="font-semibold">
+                  Offline on this device
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">How titles you keep offline download here. Changes apply to what you keep next, and to shows as they get new episodes.</p>
+              </div>
+              <OfflineSettings />
+            </section>
+          </SettingsCard>
+        )}
 
-      <section aria-labelledby="media-keys-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <label className="flex cursor-pointer items-start justify-between gap-6">
-          <span>
-            <span id="media-keys-heading" className="block font-semibold">
-              Control playback with media keys
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">
-              Play, pause, next and previous keys, headphones and your system’s media controls. Turn off to leave them to other apps. Applies to this device.
-            </span>
-          </span>
-          <MediaKeysSwitch />
-        </label>
-      </section>
+        {!isTv() && (
+          <SettingsCard icon={<CardIcon><PanelsTopLeft /></CardIcon>} title="Appearance" status={floating ? 'Floating UI on' : 'Floating UI off'}>
+            <section aria-labelledby="floating-heading" className="flex flex-col gap-4">
+              <label className="flex cursor-pointer items-start justify-between gap-6">
+                <span>
+                  <span id="floating-heading" className="block font-semibold">
+                    Floating UI
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">The sidebar and the player float, with space around them and rounded corners. Applies to this device.</span>
+                </span>
+                <FloatingSwitch />
+              </label>
+            </section>
+          </SettingsCard>
+        )}
 
-      {!isTv() && notificationsSupported() && (
-        <section aria-labelledby="notifications-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <label className="flex cursor-pointer items-start justify-between gap-6">
-            <span>
-              <span id="notifications-heading" className="block font-semibold">
-                Notifications
+        <SettingsCard icon={<CardIcon><Eye /></CardIcon>} title="Privacy" status={(user?.share_activity ?? true) ? 'Others see what you watch on Home' : 'What you watch stays unnamed'}>
+          <section aria-labelledby="sharing-heading" className="flex flex-col gap-4">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span>
+                <span id="sharing-heading" className="block font-semibold">
+                  Show what I watch to others
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">Your photo appears on titles in Top watched on Home. When off, what you watch still counts, without your name.</span>
               </span>
-              <span className="mt-1 block text-sm text-muted-foreground">
-                Your system shows what starts playing, finished downloads and more. Applies to this device.
-              </span>
-            </span>
-            <NotificationsSwitch />
-          </label>
-          <NotificationSettings />
-        </section>
-      )}
+              <Switch
+                checked={user?.share_activity ?? true}
+                onCheckedChange={(share_activity) =>
+                  void unwrap(api().PATCH('/api/v1/me', { body: { share_activity } })).then(
+                    (updated) => session.user.set(updated),
+                    (e: Error) => toast.error(e.message),
+                  )
+                }
+                aria-labelledby="sharing-heading"
+              />
+            </label>
+          </section>
+          {user?.advanced && (
+            <section aria-labelledby="later-heading" className="flex flex-col gap-4 border-t pt-5">
+              <label className="flex cursor-pointer items-start justify-between gap-6">
+                <span>
+                  <span id="later-heading" className="block font-semibold">
+                    Keep finished titles in Later
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">When off, what you watch or listen to the end leaves your Later playlist.</span>
+                </span>
+                <Switch
+                  checked={user.keep_finished_in_later}
+                  onCheckedChange={(keep_finished_in_later) =>
+                    void unwrap(api().PATCH('/api/v1/me', { body: { keep_finished_in_later } })).then(
+                      (updated) => session.user.set(updated),
+                      (e: Error) => toast.error(e.message),
+                    )
+                  }
+                  aria-labelledby="later-heading"
+                />
+              </label>
+            </section>
+          )}
+        </SettingsCard>
 
-      <section aria-labelledby="crossfade-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <div>
-          <h2 id="crossfade-heading" className="font-semibold">
-            Crossfade between songs
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">The end of a song blends into the next. Applies to this device.</p>
-        </div>
-        <CrossfadeSettings />
-      </section>
-
-      <section aria-labelledby="remember-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <div>
-          <h2 id="remember-heading" className="font-semibold">
-            Remember on this device
-          </h2>
-          <p className="mt-1 text-sm text-muted-foreground">What Lithium keeps when it closes and opens again, or when you go back.</p>
-        </div>
-        <RememberSettings />
-      </section>
-
-      {offlineSupported() && (
-        <section aria-labelledby="offline-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <div>
-            <h2 id="offline-heading" className="font-semibold">
-              Offline on this device
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">How titles you keep offline download here. Changes apply to what you keep next, and to shows as they get new episodes.</p>
-          </div>
-          <OfflineSettings />
-        </section>
-      )}
-
-      {!isTv() && (
-        <section aria-labelledby="floating-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <label className="flex cursor-pointer items-start justify-between gap-6">
-            <span>
-              <span id="floating-heading" className="block font-semibold">
-                Floating UI
-              </span>
-              <span className="mt-1 block text-sm text-muted-foreground">The sidebar and the player float, with space around them and rounded corners. Applies to this device.</span>
-            </span>
-            <FloatingSwitch />
-          </label>
-        </section>
-      )}
-
-      {user?.advanced && (
-        <section aria-labelledby="later-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <label className="flex cursor-pointer items-start justify-between gap-6">
-            <span>
-              <span id="later-heading" className="block font-semibold">
-                Keep finished titles in Later
-              </span>
-              <span className="mt-1 block text-sm text-muted-foreground">When off, what you watch or listen to the end leaves your Later playlist.</span>
-            </span>
-            <Switch
-              checked={user.keep_finished_in_later}
-              onCheckedChange={(keep_finished_in_later) =>
-                void unwrap(api().PATCH('/api/v1/me', { body: { keep_finished_in_later } })).then(
-                  (updated) => session.user.set(updated),
-                  (e: Error) => toast.error(e.message),
-                )
-              }
-              aria-labelledby="later-heading"
-            />
-          </label>
-        </section>
-      )}
-
-      {isLocal && (
-        <section aria-labelledby="pin-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <h3 id="pin-heading" className="font-semibold">
-            Profile PIN
-          </h3>
-          <p className="text-muted-foreground">
-            {user?.has_pin
-              ? 'Your PIN is on. Your profile appears on the profile switcher of shared screens, like the living-room TV.'
-              : 'Set a PIN to switch to your profile on shared screens, like the living-room TV, without typing your password.'}
-          </p>
-          {pin.open ? (
+        {isLocal && (
+          <SettingsCard icon={<CardIcon><KeyRound /></CardIcon>} title="Sign-in" status={user?.has_pin ? 'Password · PIN on' : 'Password · No PIN'}>
+            <section aria-labelledby="pin-heading" className="flex flex-col gap-4">
+              <h3 id="pin-heading" className="font-semibold">
+                Profile PIN
+              </h3>
+              <p className="text-muted-foreground">
+                {user?.has_pin
+                  ? 'Your PIN is on. Your profile appears on the profile switcher of shared screens, like the living-room TV.'
+                  : 'Set a PIN to switch to your profile on shared screens, like the living-room TV, without typing your password.'}
+              </p>
+              {pin.open ? (
+                <form
+                  className="flex flex-col gap-5"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    void savePin()
+                  }}
+                >
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="pin-new">{user?.has_pin ? 'New PIN' : 'PIN'}</Label>
+                    <Input
+                      id="pin-new"
+                      value={pin.pin}
+                      onChange={(e) => setPin({ ...pin, pin: e.target.value })}
+                      type="password"
+                      inputMode="numeric"
+                      pattern="[0-9]{4,8}"
+                      title="4 to 8 digits"
+                      required
+                      autoComplete="off"
+                      className="h-11 w-48"
+                    />
+                    <p className="text-sm text-muted-foreground">4 to 8 digits.</p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="pin-password">Your password</Label>
+                    <Input
+                      id="pin-password"
+                      value={pin.password}
+                      onChange={(e) => setPin({ ...pin, password: e.target.value })}
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      className="h-11"
+                    />
+                  </div>
+                  {errors.pin && (
+                    <p className="text-sm text-danger" role="alert">
+                      {errors.pin}
+                    </p>
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="submit">Save PIN</Button>
+                    {user?.has_pin && (
+                      <Button type="button" variant="ghost" className="text-danger hover:text-danger" disabled={!pin.password} onClick={() => void savePin(true)}>
+                        Remove PIN
+                      </Button>
+                    )}
+                    <Button type="button" variant="ghost" onClick={() => setPin(blankPin)}>
+                      Cancel
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <Button variant="secondary" className="self-start" onClick={() => setPin({ ...pin, open: true })}>
+                  {user?.has_pin ? 'Change or remove PIN' : 'Set a PIN'}
+                </Button>
+              )}
+            </section>
             <form
-              className="flex flex-col gap-5"
+              className="flex flex-col gap-5 border-t pt-5"
               onSubmit={(e) => {
                 e.preventDefault()
-                void savePin()
+                void changePassword()
               }}
             >
+              <h3 className="font-semibold">Password</h3>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="pin-new">{user?.has_pin ? 'New PIN' : 'PIN'}</Label>
+                <Label htmlFor="current-password">Current password</Label>
                 <Input
-                  id="pin-new"
-                  value={pin.pin}
-                  onChange={(e) => setPin({ ...pin, pin: e.target.value })}
-                  type="password"
-                  inputMode="numeric"
-                  pattern="[0-9]{4,8}"
-                  title="4 to 8 digits"
-                  required
-                  autoComplete="off"
-                  className="h-11 w-48"
-                />
-                <p className="text-sm text-muted-foreground">4 to 8 digits.</p>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="pin-password">Your password</Label>
-                <Input
-                  id="pin-password"
-                  value={pin.password}
-                  onChange={(e) => setPin({ ...pin, password: e.target.value })}
+                  id="current-password"
+                  value={passwords.current_password}
+                  onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
                   type="password"
                   required
                   autoComplete="current-password"
                   className="h-11"
                 />
               </div>
-              {errors.pin && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="new-password">New password</Label>
+                <Input
+                  id="new-password"
+                  value={passwords.new_password}
+                  onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
+                  type="password"
+                  required
+                  minLength={8}
+                  autoComplete="new-password"
+                  className="h-11"
+                />
+              </div>
+              {errors.password && (
                 <p className="text-sm text-danger" role="alert">
-                  {errors.pin}
+                  {errors.password}
                 </p>
               )}
-              <div className="flex flex-wrap gap-2">
-                <Button type="submit">Save PIN</Button>
-                {user?.has_pin && (
-                  <Button type="button" variant="ghost" className="text-danger hover:text-danger" disabled={!pin.password} onClick={() => void savePin(true)}>
-                    Remove PIN
-                  </Button>
-                )}
-                <Button type="button" variant="ghost" onClick={() => setPin(blankPin)}>
-                  Cancel
-                </Button>
-              </div>
+              <Button type="submit" className="self-start">
+                Change password
+              </Button>
             </form>
-          ) : (
-            <Button variant="secondary" className="self-start" onClick={() => setPin({ ...pin, open: true })}>
-              {user?.has_pin ? 'Change or remove PIN' : 'Set a PIN'}
-            </Button>
-          )}
-        </section>
-      )}
+          </SettingsCard>
+        )}
 
-      {isLocal && (
-        <form
-          className="mt-10 flex flex-col gap-5 border-t pt-10"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void changePassword()
-          }}
-        >
-          <h3 className="font-semibold">Change password</h3>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="current-password">Current password</Label>
-            <Input
-              id="current-password"
-              value={passwords.current_password}
-              onChange={(e) => setPasswords({ ...passwords, current_password: e.target.value })}
-              type="password"
-              required
-              autoComplete="current-password"
-              className="h-11"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="new-password">New password</Label>
-            <Input
-              id="new-password"
-              value={passwords.new_password}
-              onChange={(e) => setPasswords({ ...passwords, new_password: e.target.value })}
-              type="password"
-              required
-              minLength={8}
-              autoComplete="new-password"
-              className="h-11"
-            />
-          </div>
-          {errors.password && (
-            <p className="text-sm text-danger" role="alert">
-              {errors.password}
-            </p>
-          )}
-          <Button type="submit" className="self-start">
-            Change password
-          </Button>
-        </form>
-      )}
-
-      <section aria-labelledby="sign-out-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <h3 id="sign-out-heading" className="font-semibold">
-          Sign out
-        </h3>
-        <p className="text-sm text-muted-foreground">Signs this device out of all your servers. They stay listed, so you can sign in again.</p>
-        <SignOutButton />
-      </section>
+        <SettingsCard icon={<CardIcon><LogOut /></CardIcon>} title="Sign out" status="Signs this device out of all your servers">
+          <section aria-labelledby="sign-out-heading" className="flex flex-col gap-4">
+            <h3 id="sign-out-heading" className="font-semibold">
+              Sign out
+            </h3>
+            <p className="text-sm text-muted-foreground">Signs this device out of all your servers. They stay listed, so you can sign in again.</p>
+            <SignOutButton />
+          </section>
+        </SettingsCard>
+      </div>
     </SettingsLayout>
   )
 }
