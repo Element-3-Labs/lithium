@@ -19,6 +19,7 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
 import SettingsCard, { CardIcon } from '@/components/SettingsCard'
@@ -96,6 +97,7 @@ export default function Page() {
   const fade = crossfade.use()
   const notifying = notifications.use()
   const floating = floatingUi.use()
+  const tinted = artworkColors.use()
   const subtitleLine = (() => {
     if (user?.subtitle_mode === 'off') return 'subtitles off'
     if (user?.subtitle_mode === 'always') return `subtitles in ${languageName(user.subtitle_language ?? '') ?? 'your language'}`
@@ -273,7 +275,7 @@ export default function Page() {
         )}
 
         {!isTv() && (
-          <SettingsCard icon={<CardIcon><PanelsTopLeft /></CardIcon>} title="Appearance" status={floating ? 'Floating UI on' : 'Floating UI off'}>
+          <SettingsCard icon={<CardIcon><PanelsTopLeft /></CardIcon>} title="Appearance" status={[floating ? 'Floating UI on' : 'Floating UI off', tinted ? 'Artwork colors' : 'No artwork colors'].join(' · ')}>
             <section aria-labelledby="floating-heading" className="flex flex-col gap-4">
               <label className="flex cursor-pointer items-start justify-between gap-6">
                 <span>
@@ -283,6 +285,17 @@ export default function Page() {
                   <span className="mt-1 block text-sm text-muted-foreground">The sidebar and the player float, with space around them and rounded corners. Applies to this device.</span>
                 </span>
                 <FloatingSwitch />
+              </label>
+            </section>
+            <section aria-labelledby="artwork-colors-heading" className="flex flex-col gap-4 border-t pt-5">
+              <label className="flex cursor-pointer items-start justify-between gap-6">
+                <span>
+                  <span id="artwork-colors-heading" className="block font-semibold">
+                    Colors from the artwork
+                  </span>
+                  <span className="mt-1 block text-sm text-muted-foreground">Pages and the player take on the colors of the poster or cover they show. Turn off to keep Lithium’s own colors everywhere. Applies to this device.</span>
+                </span>
+                <ArtworkColorsSwitch />
               </label>
             </section>
           </SettingsCard>
@@ -482,6 +495,11 @@ function RememberSettings() {
       ))}
     </div>
   )
+}
+
+function ArtworkColorsSwitch() {
+  const on = artworkColors.use()
+  return <Switch checked={on} onCheckedChange={setArtworkColors} aria-labelledby="artwork-colors-heading" />
 }
 
 function NotificationsSwitch() {
