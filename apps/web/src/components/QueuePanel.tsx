@@ -1,3 +1,4 @@
+import { useSmoothScroll } from '@/lib/smoothScroll'
 import { formatDuration } from '@lithium/core'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListChecks, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react'
@@ -5,7 +6,7 @@ import { Fragment, type KeyboardEvent, useRef, useState } from 'react'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
 import { PreviewTag, QueueButtons } from '@/components/QueuePlayer'
 import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
@@ -27,6 +28,9 @@ export default function QueuePanel() {
   const items = state?.items ?? []
   // A long queue builds its rows as they scroll near, from the top to past the playing one.
   const { shown, sentinel } = useProgressive(items.length, { minimum: (state?.index ?? 0) + 50, root: list })
+  // The list mounts with the dialog, after it opens: followed as an element, not a ref read once.
+  const [listElement, setListElement] = useState<HTMLOListElement | null>(null)
+  useSmoothScroll(listElement)
   const { drag, dragged, startDrag, gapAt } = useDragReorder(
     list,
     (key, to) => {
@@ -105,11 +109,11 @@ export default function QueuePanel() {
   }
 
   return (
-    <Sheet open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
-      <SheetContent
-        side="right"
-        closeButton={false}
-        className="w-full gap-0 bg-surface p-0 sm:max-w-md"
+    <Dialog open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
+      <DialogContent
+        showCloseButton={false}
+        // Centered over the page: tall enough for a long queue, the list scrolling inside.
+        className="flex h-[min(44rem,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 sm:max-w-xl"
         onOpenAutoFocus={() => (opener.current = document.activeElement)}
         onCloseAutoFocus={(event) => {
           // Back where it was opened from; else (opened with Q, or that control was redrawn) the bar's Queue button.
@@ -120,8 +124,8 @@ export default function QueuePanel() {
         }}
       >
         <div className="flex flex-col gap-3 border-b border-border px-5 pt-5 pb-4">
-          <SheetTitle className="text-xl">Queue</SheetTitle>
-          <SheetDescription>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</SheetDescription>
+          <DialogTitle className="text-xl">Queue</DialogTitle>
+          <DialogDescription>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</DialogDescription>
           <div className="flex flex-wrap items-center gap-1">
             <QueueButtons />
             <span className="flex-1" />
@@ -152,7 +156,12 @@ export default function QueuePanel() {
         <p className="sr-only" aria-live="polite">
           {said}
         </p>
-        <ol ref={list} className="relative flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
+        <ol
+          ref={(element) => {
+            list.current = element
+            setListElement(element)
+          }}
+          className="relative flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
           {items.slice(0, shown).map((entry, index) => {
             const now = index === state?.index
             const poster = entryPoster(entry)
@@ -239,7 +248,7 @@ export default function QueuePanel() {
           })}
           {shown < items.length && <li ref={sentinel} aria-hidden className="h-px flex-none" />}
         </ol>
-      </SheetContent>
-    </Sheet>
+      </DialogContent>
+    </Dialog>
   )
 }
