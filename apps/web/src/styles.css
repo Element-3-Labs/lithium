@@ -150,6 +150,8 @@
 .player-range[data-adjusting]::-moz-range-thumb { transform: scale(1.4); box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--primary); }
 /* Other sliders (volume) keep the browser's look: a ring around the whole slider. */
 input[type='range'][data-adjusting]:not(.player-range) { outline: 3px solid var(--primary); outline-offset: 4px; border-radius: 9999px; }
+/* The layout's default background gives way to a page's own backdrop. */
+body:has([data-backdrop='page']) [data-backdrop='fallback'] { display: none; }
 /* A page whose code is still loading: the previous one fades out instead of lingering (router.tsx). */
 html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 /* Side panels (queue, menu) slide in from their edge over a fading backdrop; Radix waits for the
