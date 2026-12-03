@@ -128,10 +128,15 @@ export function moved(state: Queue, key: string, to: number): Queue {
   return { ...state, items, index: items.indexOf(state.items[state.index]!) }
 }
 
-/** Shuffles what comes after the current entry, remembering the order for Unshuffle. */
-export function shuffleUpcoming(state: Queue, random = Math.random): Queue {
-  const head = state.items.slice(0, state.index + 1)
-  return { ...state, items: [...head, ...shuffled(state.items.slice(state.index + 1), random)], original: state.original ?? state.items }
+/**
+ * Shuffles the whole queue: the current entry goes first (it plays on), every other one, those
+ * already played included, follows in a random order. The order before is kept for Unshuffle.
+ */
+export function shuffleAll(state: Queue, random = Math.random): Queue {
+  const current = state.items[state.index]
+  if (!current) return state
+  const rest = state.items.filter((_, i) => i !== state.index)
+  return { ...state, items: [current, ...shuffled(rest, random)], index: 0, original: state.original ?? state.items }
 }
 
 /** Back to the order before the shuffle; entries added since stay, at the end. */
@@ -196,7 +201,7 @@ export const addToQueue = (entries: Entry[]) => queue.set((state) => append(stat
 export const remove = (keys: string[]) => queue.set((state) => state && without(state, keys))
 export const move = (key: string, to: number) => queue.set((state) => state && moved(state, key, to))
 export const clearUpcoming = () => queue.set((state) => state && { ...state, items: state.items.slice(0, state.index + 1), original: undefined })
-export const shuffleQueue = () => queue.set((state) => state && shuffleUpcoming(state))
+export const shuffleQueue = () => queue.set((state) => state && shuffleAll(state))
 export const unshuffleQueue = () => queue.set((state) => state && unshuffle(state))
 export const setRepeat = (repeat: Repeat) => queue.set((state) => state && { ...state, repeat })
 export const playFrom = (index: number) => queue.set((state) => (state && index >= 0 && index < state.items.length ? fromHere(state, index) : state))
