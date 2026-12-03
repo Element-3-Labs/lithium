@@ -260,7 +260,7 @@ async fn plex() -> String {
             metadata(json!([{ "historyKey": "h1", "ratingKey": "m603", "viewedAt": 1767261600, "accountID": 1 }]))
         }))
         .route("/playlists", get(move |headers: HeaderMap| async move {
-            if token(&headers) == "sam-token" { metadata(json!([])) } else { metadata(json!([{ "ratingKey": "p1", "title": "Road trip" }])) }
+            if token(&headers) == "sam-token" { metadata(json!([])) } else { metadata(json!([{ "ratingKey": "p1", "title": "Road trip", "leafCount": 2 }])) }
         }))
         .route("/playlists/p1/items", get(move || async move { metadata(json!([{ "ratingKey": "m603" }, { "ratingKey": "m999" }])) }));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -434,4 +434,91 @@ async fn plex_brings_each_persons_state_history_playlists_and_ratings() {
         1200.0,
         "Lithium's newer position stays"
     );
+}
+
+#[tokio::test]
+async fn plex_copies_only_the_playlists_chosen() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let dir = tempfile::tempdir().unwrap();
+    let library = common::create_library(&app, &owner, "movies", dir.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    sqlx::query(
+        "INSERT INTO items (library_id, kind, title, sort_title, year, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'The Matrix', 'the matrix', 1999, 'movie:the matrix', '2026-01-01T00:00:00Z', '{\"tmdb\":\"603\"}')",
+    )
+    .bind(library)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let url = plex().await;
+    // As a sign-in makes it: no playlist chosen yet.
+    let created = json(call(&app, Method::POST, "/api/v1/integrations", Some(&owner),
+        Some(json!({ "kind": "plex", "url": url, "secret": "owner-token", "options": { "plex_tv": url, "playlist_keys": [] } }))).await).await;
+    let id = created["id"].as_i64().unwrap();
+    call(
+        &app,
+        Method::GET,
+        &format!("/api/v1/integrations/{id}/people"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    let copies = || {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM playlists WHERE description = 'From Plex'",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let sync = || {
+        let (app, owner, state) = (app.clone(), owner.clone(), state.clone());
+        async move {
+            call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/integrations/{id}/sync"),
+                Some(&owner),
+                None,
+            )
+            .await;
+            state.connections.wait_idle().await;
+        }
+    };
+    sync().await;
+    assert_eq!(copies().await, 0);
+
+    let choices = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/integrations/{id}/playlists"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        choices,
+        json!([{ "key": "p1", "title": "Road trip", "from": "Owner", "collection": false, "count": 2 }])
+    );
+
+    call(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/integrations/{id}"),
+        Some(&owner),
+        Some(json!({ "options": { "plex_tv": url, "playlist_keys": ["p1"] } })),
+    )
+    .await;
+    sync().await;
+    assert_eq!(copies().await, 1);
 }

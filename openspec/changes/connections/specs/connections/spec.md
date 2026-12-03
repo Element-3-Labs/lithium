@@ -37,6 +37,13 @@ The sync SHALL add Plex plays as Lithium plays at their dates, once. It SHALL co
 - **WHEN** Alex has a Plex playlist "Road trip" of 12 songs Lithium has
 - **THEN** Alex has a Lithium playlist "Road trip" with those 12 songs
 
+### Requirement: Chosen Plex playlists
+The admin SHALL choose which Plex playlists and collections are copied. A new Plex connection SHALL copy none until some are chosen; a connection made before this choice existed SHALL keep copying all of them.
+
+#### Scenario: Choosing before the sync
+- **WHEN** an admin connects Plex, opens its card and ticks "Road trip"
+- **THEN** the next sync copies "Road trip" and no other Plex playlist or collection
+
 ### Requirement: Monitored titles from the *arr apps
 A Radarr, Sonarr or Lidarr connection SHALL add its monitored movies, shows and albums to Lithium's wanted titles, in the library chosen for each kind, with quality profiles mapped by name (else the library's). It SHALL follow Sonarr's monitored seasons. Titles already wanted SHALL be left as they are. New wanted titles SHALL be searched only when the admin turned "Search when added" on.
 

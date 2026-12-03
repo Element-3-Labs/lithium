@@ -31,6 +31,9 @@ pub struct Options {
     pub ratings: bool,
     /// Plex library keys to read; all when absent.
     pub sections: Option<Vec<String>>,
+    /// The Plex playlists and collections to copy (their keys); all when absent. A new connection
+    /// starts with none, so the person chooses before anything comes over.
+    pub playlist_keys: Option<Vec<String>>,
     /// The server's Plex id (to find each person's token for it).
     pub server_id: Option<String>,
     /// This Lithium's id at Plex (sign-in and tokens).
@@ -51,6 +54,12 @@ impl Options {
     }
     fn plex_tv(&self) -> &str {
         self.plex_tv.as_deref().unwrap_or(PLEX_TV)
+    }
+    /// Whether Plex playlist or collection `key` is copied.
+    fn copies(&self, key: &str) -> bool {
+        self.playlist_keys
+            .as_ref()
+            .is_none_or(|keys| keys.iter().any(|k| k == key))
     }
 }
 
@@ -711,6 +720,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             playlists(
                 state,
                 connection.id,
+                &options,
                 base,
                 &token,
                 &client_id,
@@ -747,6 +757,7 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             collections(
                 state,
                 connection.id,
+                &options,
                 base,
                 owner_token,
                 &client_id,
@@ -760,6 +771,119 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
         }
     }
     Ok(result)
+}
+
+/// A Plex playlist or collection Lithium can copy.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PlexPlaylist {
+    /// Plex's key for it (what `playlist_keys` holds).
+    pub key: String,
+    pub title: String,
+    /// Whose playlist it is, or the library a collection is in.
+    pub from: String,
+    pub collection: bool,
+    /// How many items it has in Plex.
+    pub count: i64,
+}
+
+/// The playlists of the people mapped to Lithium accounts, and the collections of the libraries
+/// read (when the account's owner is mapped: collections come over with them), as the sync sees them.
+pub async fn playlist_choices(
+    state: &AppState,
+    connection: &Connection,
+) -> Result<Vec<PlexPlaylist>> {
+    let options = Options::of(connection);
+    let client_id = options
+        .client_id
+        .clone()
+        .unwrap_or_else(|| "lithium".into());
+    let base = connection.url.as_str();
+    let owner_token = connection.secret.as_str();
+    refresh_people(state, connection).await?;
+    let mapped: Vec<(String, String)> = sqlx::query_as(
+        "SELECT external_id, external_name FROM app_connection_users WHERE connection_id = ? AND user_id IS NOT NULL ORDER BY external_name",
+    )
+    .bind(connection.id)
+    .fetch_all(&state.db)
+    .await?;
+    let owners: HashSet<String> = people(&options, owner_token, &client_id)
+        .await?
+        .into_iter()
+        .filter(|(_, _, owner)| *owner)
+        .map(|(uuid, _, _)| uuid)
+        .collect();
+    let mut found = Vec::new();
+    let mut keys = HashSet::new();
+    for (uuid, name) in &mapped {
+        let token = person_token(
+            &options,
+            owner_token,
+            &client_id,
+            uuid,
+            owners.contains(uuid),
+        )
+        .await?;
+        for playlist in all(base, "/playlists", &token, &client_id).await? {
+            let (Some(key), Some(title)) =
+                (playlist["ratingKey"].as_str(), playlist["title"].as_str())
+            else {
+                continue;
+            };
+            if keys.insert(key.to_owned()) {
+                found.push(PlexPlaylist {
+                    key: key.to_owned(),
+                    title: title.to_owned(),
+                    from: name.clone(),
+                    collection: false,
+                    count: playlist["leafCount"].as_i64().unwrap_or(0),
+                });
+            }
+        }
+    }
+    if mapped.iter().any(|(uuid, _)| owners.contains(uuid)) {
+        let sections = list(
+            &get(&format!("{base}/library/sections"), owner_token, &client_id).await?,
+            "Directory",
+        );
+        for section in sections {
+            let (Some(key), Some(library)) = (section["key"].as_str(), section["title"].as_str())
+            else {
+                continue;
+            };
+            if options
+                .sections
+                .as_ref()
+                .is_some_and(|keys| !keys.iter().any(|k| k == key))
+            {
+                continue;
+            }
+            for collection in all(
+                base,
+                &format!("/library/sections/{key}/collections"),
+                owner_token,
+                &client_id,
+            )
+            .await?
+            {
+                let (Some(key), Some(title)) = (
+                    collection["ratingKey"].as_str(),
+                    collection["title"].as_str(),
+                ) else {
+                    continue;
+                };
+                if keys.insert(key.to_owned()) {
+                    found.push(PlexPlaylist {
+                        key: key.to_owned(),
+                        title: title.to_owned(),
+                        from: library.to_owned(),
+                        collection: true,
+                        count: collection["childCount"].as_i64().unwrap_or(0),
+                    });
+                }
+            }
+        }
+    }
+    Ok(found)
 }
 
 /// A Plex play list of items (playlist or collection) as Lithium items, in order.
@@ -836,6 +960,7 @@ async fn copy_playlist(
 async fn playlists(
     state: &AppState,
     connection: i64,
+    options: &Options,
     base: &str,
     token: &str,
     client_id: &str,
@@ -849,6 +974,9 @@ async fn playlists(
         else {
             continue;
         };
+        if !options.copies(key) {
+            continue;
+        }
         let items = entries(
             base,
             &format!("/playlists/{key}/items"),
@@ -878,6 +1006,7 @@ async fn playlists(
 async fn collections(
     state: &AppState,
     connection: i64,
+    options: &Options,
     base: &str,
     token: &str,
     client_id: &str,
@@ -901,6 +1030,9 @@ async fn collections(
         ) else {
             continue;
         };
+        if !options.copies(key) {
+            continue;
+        }
         let items = entries(
             base,
             &format!("/library/collections/{key}/children"),

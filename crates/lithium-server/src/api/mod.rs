@@ -256,6 +256,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::plex_pin))
         .routes(routes!(connections::plex_pin_status))
         .routes(routes!(connections::people, connections::map_person))
+        .routes(routes!(connections::playlists))
         .routes(routes!(offline::item))
         .routes(routes!(offline::playlist))
         .routes(routes!(cast::lan))

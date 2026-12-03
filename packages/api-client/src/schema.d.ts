@@ -894,6 +894,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/{id}/playlists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Plex connection's playlists and collections to choose from (read from Plex). */
+        get: operations["integration_playlists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{id}/sync": {
         parameters: {
             query?: never;
@@ -4640,6 +4657,20 @@ export interface components {
             /** @description Opens Plex's page that approves this sign-in. */
             url: string;
         };
+        /** @description A Plex playlist or collection Lithium can copy. */
+        PlexPlaylist: {
+            collection: boolean;
+            /**
+             * Format: int64
+             * @description How many items it has in Plex.
+             */
+            count: number;
+            /** @description Whose playlist it is, or the library a collection is in. */
+            from: string;
+            /** @description Plex's key for it (what `playlist_keys` holds). */
+            key: string;
+            title: string;
+        };
         PlexSignIn: components["schemas"]["PlexPin"] & {
             /** @description Send it back when asking how the sign-in went. */
             client_id: string;
@@ -7940,6 +7971,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    integration_playlists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexPlaylist"][];
+                };
             };
             400: {
                 headers: {

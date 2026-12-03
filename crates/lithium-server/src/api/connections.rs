@@ -367,11 +367,43 @@ pub async fn plex_pin_status(
         .bind(name)
         .bind(&url)
         .bind(seal(&state, &token)?)
-        .bind(options.to_string())
+        // New: no playlist comes over until the person chooses.
+        .bind(new_options(&options))
         .fetch_one(&state.db)
         .await?,
     };
     Ok(Json(Some(found(&state, id).await?)))
+}
+
+fn new_options(options: &Value) -> String {
+    let mut options = options.clone();
+    options["playlist_keys"] = serde_json::json!([]);
+    options.to_string()
+}
+
+/// A Plex connection's playlists and collections to choose from (read from Plex).
+#[utoipa::path(get, path = "/integrations/{id}/playlists", operation_id = "integration_playlists", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    responses((status = 200, body = Vec<crate::connections::plex::PlexPlaylist>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn playlists(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Vec<crate::connections::plex::PlexPlaylist>>, ApiError> {
+    current.require_admin()?;
+    let connection = connections::load(&state, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if connection.kind != AppKind::Plex {
+        return Err(ApiError::BadRequest(
+            "only Plex has playlists to choose".into(),
+        ));
+    }
+    Ok(Json(
+        crate::connections::plex::playlist_choices(&state, &connection)
+            .await
+            .map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?,
+    ))
 }
 
 #[derive(Debug, Serialize, Deserialize, ToSchema, sqlx::FromRow)]

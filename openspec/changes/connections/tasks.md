@@ -12,9 +12,11 @@
 - [x] 3.2 Matcher (pure, unit-tested)
 - [x] 3.3 Watched and positions (newer wins), history, ratings; stub-server tests
 - [x] 3.4 Playlists and collections; tests
+- [x] 3.5 Choose the playlists and collections to copy (none on a new connection; all on older ones); test
 
 ## 4. Web
 - [x] 4.1 Server settings → Connections page (cards, Plex sign-in, people mapping, options, results)
+- [x] 4.3 One closed card per app (icon, name, status), two columns; Plex's playlist choice
 - [ ] 4.2 e2e against stub servers
 
 ## 5. Checks
