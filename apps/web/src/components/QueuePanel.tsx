@@ -112,8 +112,8 @@ export default function QueuePanel() {
     <Dialog open={open && !!state} onOpenChange={(value) => queuePanel.set(value)}>
       <DialogContent
         showCloseButton={false}
-        // Centered over the page: tall enough for a long queue, the list scrolling inside.
-        className="flex h-[min(44rem,calc(100dvh-4rem))] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 sm:max-w-xl"
+        // Centered over the page, nearly its full height and wide enough for each song's full line.
+        className="flex h-[calc(100dvh-3rem)] max-h-[64rem] flex-col gap-0 overflow-hidden rounded-xl bg-surface p-0 sm:max-w-3xl lg:max-w-4xl"
         onOpenAutoFocus={() => (opener.current = document.activeElement)}
         onCloseAutoFocus={(event) => {
           // Back where it was opened from; else (opened with Q, or that control was redrawn) the bar's Queue button.
