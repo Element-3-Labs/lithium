@@ -29,6 +29,11 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
   return best
 }
 
+/** Index of the first box (in page order) on screen in a `width` × `height` viewport, or -1. */
+export function firstVisible(boxes: Box[], width: number, height: number): number {
+  return boxes.findIndex((b) => b.width > 0 && b.height > 0 && b.top < height && b.top + b.height > 0 && b.left < width && b.left + b.width > 0)
+}
+
 const KEYS: Record<string, Direction> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' }
 
 /** What a key does on a focused slider. */
@@ -63,10 +68,13 @@ function stopAdjusting(slider: HTMLInputElement, keep: boolean) {
 export function installSpatialNav(root: Document = document) {
   // Keyboard mode: every focus shows its ring until the next mouse or touch press.
   const html = root.documentElement
+  /** Whether keyboard mode was already on before this key: else the person starts using keys now. */
+  let wasKeys = false
   root.addEventListener('pointerdown', () => html.removeAttribute('data-keys'), true)
   root.addEventListener(
     'keydown',
     (event) => {
+      wasKeys = html.hasAttribute('data-keys')
       if (event.key === 'Tab' || KEYS[event.key]) html.setAttribute('data-keys', '')
     },
     true,
@@ -109,6 +117,11 @@ export function installSpatialNav(root: Document = document) {
     const horizontal = direction === 'left' || direction === 'right'
     if ((isTextEntry(active) && horizontal) || isRange(active)) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
+    // Starting with keys (nothing focused, or after the mouse, outside the page's media): the first
+    // media on screen, not the sidebar.
+    const main = root.querySelector('main')
+    const starting = !active || active === root.body || (!wasKeys && !active.closest('[role="dialog"]') && !(main?.contains(active) && active.closest('[data-media]')))
+    if (starting && !isTextEntry(active) && main && focusFirstVisibleMedia(main)) return event.preventDefault()
     if (moveFocus(direction, root)) event.preventDefault()
   })
 }
@@ -118,6 +131,21 @@ export function arrowsMoveOn(event: { key: string; preventDefault(): void }) {
   if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
   event.preventDefault()
   moveFocus(event.key === 'ArrowDown' ? 'down' : 'up')
+}
+
+/** Focuses the first media tile on screen in `main`; false when it shows none. */
+function focusFirstVisibleMedia(main: Element): boolean {
+  const media = [...main.querySelectorAll<HTMLElement>('[data-media]')].filter((el) => !el.closest('[inert]'))
+  const index = firstVisible(
+    media.map((el) => el.getBoundingClientRect()),
+    innerWidth,
+    innerHeight,
+  )
+  const first = media[index]
+  if (!first) return false
+  first.focus({ preventScroll: true })
+  first.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  return true
 }
 
 /** Moves focus to the nearest focusable element in `direction`; false when there is none. */

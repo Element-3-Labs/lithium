@@ -56,6 +56,26 @@ async function run(name) {
   if ((await ring()) === 'solid') throw new Error('focus ring after a mouse click')
   await page.keyboard.press('Escape')
 
+  step('the first arrow after the mouse focuses the first media on screen, not the sidebar')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Home' }).first().click()
+  await page.evaluate(() => scrollTo({ top: 400, behavior: 'instant' }))
+  await page.waitForTimeout(300)
+  const firstOnScreen = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('main [data-media]')].findIndex((el) => {
+        const r = el.getBoundingClientRect()
+        return r.width > 0 && r.top < innerHeight && r.bottom > 0 && r.left < innerWidth && r.right > 0
+      }),
+    )
+  const focusedMedia = () => page.evaluate(() => [...document.querySelectorAll('main [data-media]')].indexOf(document.activeElement))
+  const expected = await firstOnScreen()
+  await page.keyboard.press('ArrowDown')
+  if ((await focusedMedia()) !== expected) throw new Error(`Down focused media ${await focusedMedia()}, not the first on screen (${expected})`)
+  // From there, arrows move as before.
+  await page.keyboard.press('ArrowRight')
+  const moved = await focusedMedia()
+  if (moved < 0 || moved === expected) throw new Error('Right didn’t move on from the first media')
+
   step('rows are single lines; Top watched has no progress bars; shelves link to their library')
   const line = await row('Recently added').evaluate((el) => {
     const tops = [...el.querySelectorAll('a[href^="/title/"]')].map((a) => Math.round(a.getBoundingClientRect().top))

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { pickNeighbor, rangeKey, type Box } from '../src/lib/spatialNav'
+import { firstVisible, pickNeighbor, rangeKey, type Box } from '../src/lib/spatialNav'
 
 describe('spatial navigation', () => {
   const box = (left: number, top: number): Box => ({ left, top, width: 100, height: 100 })
@@ -38,5 +38,18 @@ describe('sliders with a D-pad', () => {
     expect(rangeKey('ArrowUp', true)).toBe('stop-and-move')
     expect(rangeKey('ArrowDown', true)).toBe('stop-and-move')
     expect(rangeKey('k', true)).toBeNull()
+  })
+})
+
+describe('firstVisible', () => {
+  const box = (left: number, top: number): Box => ({ left, top, width: 100, height: 150 })
+  it('picks the first tile on screen, in page order', () => {
+    // Scrolled: the first row is above the screen; the second row's last tile is off to the right.
+    const tiles = [box(0, -400), box(120, -400), box(0, 100), box(120, 100), box(1300, 100)]
+    expect(firstVisible(tiles, 1280, 800)).toBe(2)
+  })
+  it('counts a tile partly on screen, and skips ones below or hidden', () => {
+    expect(firstVisible([{ left: 0, top: 0, width: 0, height: 0 }, box(0, -100)], 1280, 800)).toBe(1)
+    expect(firstVisible([box(0, 900), box(-200, 100)], 1280, 800)).toBe(-1)
   })
 })
