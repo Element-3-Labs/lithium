@@ -18,7 +18,7 @@ import {
   type Queue,
   queue,
   restore,
-  shuffleUpcoming,
+  shuffleAll,
   step,
   stop,
   toEntries,
@@ -79,14 +79,18 @@ describe('queue steps', () => {
     expect(ids(moved(at(list, 0), list[2]!.key, -5))).toEqual([3, 1, 2])
   })
 
-  it('shuffles only what comes next, and unshuffles back, keeping additions', () => {
+  it('shuffles the whole queue with the current entry first, and unshuffles back, keeping additions', () => {
     const list = entries(1, 2, 3, 4, 5)
-    const reversed = shuffleUpcoming(at(list, 1), () => 0)
-    expect(ids(reversed)!.slice(0, 2)).toEqual([1, 2])
-    expect(ids(reversed)!.slice(2).sort()).toEqual([3, 4, 5])
-    const added = append(reversed, entries(9))!
-    expect(ids(unshuffle(added))).toEqual([1, 2, 3, 4, 5, 9])
-    expect(unshuffle(added).original).toBeUndefined()
+    const mixed = shuffleAll(at(list, 2), () => 0)
+    expect(mixed.index).toBe(0)
+    expect(ids(mixed)![0]).toBe(3)
+    expect(ids(mixed)!.slice(1).sort()).toEqual([1, 2, 4, 5])
+    expect(ids(shuffleAll(mixed, () => 0.99))![0]).toBe(3)
+    const added = append(mixed, entries(9))!
+    const back = unshuffle(added)
+    expect(ids(back)).toEqual([1, 2, 3, 4, 5, 9])
+    expect(back.index).toBe(2)
+    expect(back.original).toBeUndefined()
   })
 
   it('goes on after the end as Repeat says', () => {
