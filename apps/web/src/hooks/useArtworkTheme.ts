@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { useEffect } from 'react'
+import { artworkColors } from '@/lib/artworkColors'
 
 type Palette = Schemas['Palette']
 
@@ -20,7 +21,9 @@ export function applyArtwork(palette: Partial<Palette> | null | undefined) {
  * replaced (a page's, under the player). Without a palette, the colours around it stay.
  */
 export function useArtworkTheme(palette: Palette | null | undefined) {
-  const { background, accent, text } = palette ?? {}
+  // Turned off on this device: the default theme stays everywhere.
+  const on = artworkColors.use()
+  const { background, accent, text } = (on && palette) || {}
   useEffect(() => {
     if (!background && !accent && !text) return
     const style = document.documentElement.style
