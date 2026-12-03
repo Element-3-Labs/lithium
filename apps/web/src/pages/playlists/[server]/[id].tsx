@@ -5,7 +5,7 @@ import { keptOffline } from '@/lib/offline/actions'
 import { formatDuration, timeAgo, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useParams } from 'react-router'
+import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import { ItemContextMenu, ItemMenuButton, type MenuAction } from '@/components/ItemMenu'
@@ -48,6 +48,14 @@ export default function Page() {
   // Offline pills follow what this device keeps.
   offlineReady.use()
   const [dialog, setDialog] = useState<'share' | 'edit' | 'rules' | 'leave' | 'delete' | null>(null)
+  // A playlist's menu elsewhere (the sidebar, the Playlists page) opens Share or Edit here.
+  const [params, setParams] = useSearchParams()
+  useEffect(() => {
+    const asked = params.get('dialog')
+    if (asked !== 'share' && asked !== 'edit') return
+    setDialog(asked)
+    setParams({}, { replace: true })
+  }, [params])
   const { libraries } = useLibraries()
   const [said, setSaid] = useState('')
   const list = useRef<HTMLOListElement>(null)
