@@ -1,4 +1,5 @@
-import { ArrowLeftRight, CalendarDays, Clapperboard, Compass, EyeOff, Film, Home, Inbox, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star, Tv } from 'lucide-react'
+import { ArrowLeftRight, CalendarDays, Compass, EyeOff, Home, Inbox, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
 import { type LibraryView, viewParams, DEFAULT_VIEW } from './librarySort'
@@ -97,8 +98,6 @@ export type PaletteContext = {
   music: { paused: boolean } | null
 }
 
-const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
-
 /** Pages to go to: the sidebar's, the libraries and playlists, and administered servers' pages. */
 export function places(c: PaletteContext): PaletteItem[] {
   const several = c.servers.length > 1
@@ -110,7 +109,7 @@ export function places(c: PaletteContext): PaletteItem[] {
     go('/discover', 'Discover', Compass),
     go('/calendar', 'Calendar', CalendarDays),
     ...(c.servers.some(canRequest) ? [go('/requests', 'Requests', Inbox)] : []),
-    ...c.libraries.map((l) => go(`/libraries/${l.server}/${l.id}`, l.name, kindIcon[l.kind], several ? `Library · ${name(l.server)}` : 'Library')),
+    ...c.libraries.map((l) => go(`/libraries/${l.server}/${l.id}`, l.name, libraryIcon(l), several ? `Library · ${name(l.server)}` : 'Library')),
     ...Object.entries(c.playlists).flatMap(([server, list]) =>
       list.map((p) => go(`/playlists/${encodeURIComponent(server)}/${p.id}`, p.name, ListMusic, several ? `Playlist · ${name(server)}` : 'Playlist')),
     ),

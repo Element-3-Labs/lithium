@@ -1,4 +1,5 @@
-import { ArrowDownToLine, CalendarDays, Clapperboard, Compass, Film, Home, Inbox, LoaderCircle, Music, Repeat, Search, Server, Settings, Tv } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Compass, Home, Inbox, LoaderCircle, Repeat, Search, Server, Settings } from 'lucide-react'
+import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { catalog } from '@/lib/offline/catalog'
@@ -17,7 +18,6 @@ import { useAdministered, useSession } from '@/lib/session'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
-const kindIcon = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
 const item = 'flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
 
@@ -108,7 +108,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       {libraries.length > 0 && (
         <>
           {libraries.map((library) => {
-            const Icon = kindIcon[library.kind]
+            const Icon = libraryIcon(library)
             const to = `/libraries/${library.server}/${library.id}`
             return (
               <Link key={libraryRef(library)} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>

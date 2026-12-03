@@ -94,6 +94,8 @@ pub struct Library {
     /// Advanced: also check for changes every so many minutes (15, 60, 360 or 1440), for shares
     /// whose NAS doesn't report changes made on it. Null: only on a change (the default).
     pub check_every_minutes: Option<i64>,
+    /// An icon name from the clients' set; null: the kind's icon.
+    pub icon: Option<String>,
     pub stats: LibraryStats,
 }
 
@@ -148,11 +150,12 @@ struct LibraryRow {
     movie_template: Option<String>,
     episode_template: Option<String>,
     check_every_minutes: Option<i64>,
+    icon: Option<String>,
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
-    allow_downloads, movie_template, episode_template, check_every_minutes";
+    allow_downloads, movie_template, episode_template, check_every_minutes, icon";
 
 async fn with_folders(
     state: &AppState,
@@ -217,6 +220,7 @@ async fn with_folders(
         movie_template: row.movie_template,
         episode_template: row.episode_template,
         check_every_minutes: row.check_every_minutes,
+        icon: row.icon,
     })
 }
 
@@ -283,6 +287,21 @@ pub fn own_media(item: &str) -> String {
 
 /// SQL condition: item alias `item` is in a library `user` may see, within their age limit, and
 /// [`shown`].
+/// A library icon's name: 1 to 40 lowercase letters, digits and dashes (the clients know the set).
+pub fn validate_icon(icon: &str) -> Result<(), ApiError> {
+    let fine = (1..=40).contains(&icon.len())
+        && icon
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+    if fine {
+        Ok(())
+    } else {
+        Err(ApiError::BadRequest(
+            "an icon is a name of lowercase letters, digits and dashes (at most 40)".into(),
+        ))
+    }
+}
+
 pub fn item_visible(item: &str, user: &CurrentUser) -> String {
     format!(
         "{} AND {} AND {}",

@@ -3360,6 +3360,8 @@ export interface components {
             catalog_rss?: boolean | null;
             /** @description Absolute paths of existing folders on the server (none for a streaming library). */
             folders?: string[];
+            /** @description An icon name from the clients' set; none: the kind's icon. */
+            icon?: string | null;
             /** @description Streaming libraries: the indexers searched for their titles; none: every enabled one. */
             indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
@@ -4078,6 +4080,8 @@ export interface components {
             episode_template?: string | null;
             /** @description Absolute folder paths on the server (none for a streaming library). */
             folders: string[];
+            /** @description An icon name from the clients' set; null: the kind's icon. */
+            icon?: string | null;
             /** Format: int64 */
             id: number;
             /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
@@ -5594,6 +5598,8 @@ export interface components {
             episode_template?: string | null;
             /** @description Replaces the folder list (folder libraries only). */
             folders?: string[] | null;
+            /** @description An icon name from the clients' set; null goes back to the kind's icon. */
+            icon?: string | null;
             /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
             indexer_ids?: number[] | null;
             /** @description This library's naming; null (or empty) goes back to the server's. */

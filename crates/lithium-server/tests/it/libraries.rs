@@ -276,3 +276,42 @@ async fn libraries_report_statistics() {
             .all(|s| s["title"].is_string() && s["poster_url"].is_null())
     );
 }
+
+#[tokio::test]
+async fn a_library_has_the_icon_chosen_or_its_kinds() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let folder = tempfile::tempdir().unwrap();
+    let made = call(
+        &app,
+        Method::POST,
+        "/api/v1/libraries",
+        Some(&owner),
+        Some(json!({ "name": "Dessins animés", "kind": "movies", "folders": [folder.path()], "icon": "popcorn" })),
+    )
+    .await;
+    assert_eq!(made.status(), StatusCode::CREATED);
+    let library = json(made).await;
+    assert_eq!(library["icon"], "popcorn");
+    let uri = format!("/api/v1/libraries/{}", library["id"]);
+    let patch = |body| call(&app, Method::PATCH, &uri, Some(&owner), Some(body));
+
+    assert_eq!(
+        json(patch(json!({ "icon": "baby" })).await).await["icon"],
+        "baby"
+    );
+    // Absent: kept.
+    assert_eq!(
+        json(patch(json!({ "name": "Kids" })).await).await["icon"],
+        "baby"
+    );
+    // Null: back to the kind's icon.
+    assert!(json(patch(json!({ "icon": null })).await).await["icon"].is_null());
+    for bad in [json!("Film!"), json!("a".repeat(41)), json!("pop corn")] {
+        let refused = patch(json!({ "icon": bad })).await;
+        assert_eq!(refused.status(), StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let listed = json(call(&app, Method::GET, "/api/v1/libraries", Some(&owner), None).await).await;
+    assert!(listed[0]["icon"].is_null());
+}

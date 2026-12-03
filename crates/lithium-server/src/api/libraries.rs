@@ -27,6 +27,8 @@ pub struct CreateLibrary {
     pub catalog_rss: Option<bool>,
     /// Streaming libraries: the indexers searched for their titles; none: every enabled one.
     pub indexer_ids: Option<Vec<i64>>,
+    /// An icon name from the clients' set; none: the kind's icon.
+    pub icon: Option<String>,
 }
 
 /// Every id is an existing indexer.
@@ -117,6 +119,10 @@ pub struct UpdateLibrary {
     #[serde(default, deserialize_with = "present")]
     #[schema(value_type = Option<i64>)]
     pub check_every_minutes: Option<Option<i64>>,
+    /// An icon name from the clients' set; null goes back to the kind's icon.
+    #[serde(default, deserialize_with = "present_text")]
+    #[schema(value_type = Option<String>)]
+    pub icon: Option<Option<String>>,
 }
 
 /// The intervals offered for the optional periodic check, in minutes.
@@ -186,6 +192,9 @@ pub async fn create(
 ) -> Result<(StatusCode, Json<Library>), ApiError> {
     current.require_admin()?;
     let name = library::validate_name(&body.name)?;
+    if let Some(icon) = &body.icon {
+        library::validate_icon(icon)?;
+    }
     let streaming = body.source == LibrarySource::Indexers;
     if !streaming && body.indexer_ids.is_some() {
         return Err(ApiError::BadRequest(
@@ -201,8 +210,8 @@ pub async fn create(
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, rename_imports, replace_upgrades, quality_profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW}, 1, 1, coalesce(
+        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, created_at, rename_imports, replace_upgrades, quality_profile_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, 1, 1, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
@@ -212,6 +221,7 @@ pub async fn create(
     .bind(body.catalog_lists.unwrap_or(true))
     .bind(body.catalog_rss.unwrap_or(true))
     .bind(body.indexer_ids.as_ref().map(sqlx::types::Json))
+    .bind(&body.icon)
     .fetch_one(&mut *tx)
     .await?;
     for folder in &folders {
@@ -371,6 +381,16 @@ pub async fn update(
         .bind(id)
         .execute(&mut *tx)
         .await?;
+    }
+    if let Some(icon) = &body.icon {
+        if let Some(icon) = icon {
+            library::validate_icon(icon)?;
+        }
+        sqlx::query("UPDATE libraries SET icon = ? WHERE id = ?")
+            .bind(icon)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
     }
     if let Some(every) = body.check_every_minutes {
         if every.is_some_and(|m| !CHECK_EVERY.contains(&m)) {

@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
+import { KIND_ICONS, LIBRARY_ICONS } from '@/lib/libraryIcons'
+import { cn } from '@/lib/utils'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { useAdvanced } from '@/lib/session'
@@ -37,6 +39,8 @@ function initial(library: Library | undefined) {
     allowDownloads: library?.allow_downloads ?? true,
     /** Advanced: minutes between optional change checks; '' for none (the default). */
     checkEvery: library?.check_every_minutes ? String(library.check_every_minutes) : '',
+    /** The icon chosen; null: the kind's. */
+    icon: library?.icon ?? null,
   }
 }
 
@@ -150,6 +154,7 @@ export default function LibraryDialog({
                 rename_imports: form.renameImports,
                 replace_upgrades: form.replaceUpgrades,
                 allow_downloads: form.allowDownloads,
+                icon: form.icon,
                 ...(advanced ? { check_every_minutes: form.checkEvery ? Number(form.checkEvery) : null } : {}),
                 // Libraries use the server's naming: saving clears naming a library had of its own.
                 ...(downloads ? (kind === 'movies' ? { movie_template: null } : { episode_template: null }) : {}),
@@ -159,8 +164,8 @@ export default function LibraryDialog({
         : await unwrap(
             api().POST('/api/v1/libraries', {
               body: streaming
-                ? { name: form.name, kind: form.kind, source: 'indexers', ...catalog }
-                : { name: form.name, kind: form.kind, folders: form.folders },
+                ? { name: form.name, kind: form.kind, source: 'indexers', icon: form.icon, ...catalog }
+                : { name: form.name, kind: form.kind, folders: form.folders, icon: form.icon },
             }),
           )
       onSaved?.(saved)
@@ -192,6 +197,7 @@ export default function LibraryDialog({
             onSourceChange={(source) => set({ source })}
             canStream={canStream}
           />
+          <IconPicker kind={form.kind} icon={form.icon} onChange={(icon) => set({ icon })} />
           {streaming && (
             <fieldset className="mt-6 flex flex-col gap-4 border-t pt-6">
               <legend className="sr-only">Titles</legend>
@@ -409,5 +415,44 @@ export default function LibraryDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** The library's icon: Automatic (its kind's) or one of the set. */
+function IconPicker({ kind, icon, onChange }: { kind: Library['kind']; icon: string | null; onChange: (icon: string | null) => void }) {
+  const Automatic = KIND_ICONS[kind]
+  const choices = [{ name: null, label: 'Automatic', Icon: Automatic }, ...LIBRARY_ICONS]
+  return (
+    <fieldset className="mt-6 flex flex-col gap-3 border-t pt-6">
+      <legend className="sr-only">Icon</legend>
+      <h3 className="font-semibold" aria-hidden="true">
+        Icon
+      </h3>
+      <div role="radiogroup" aria-label="Icon" className="grid grid-cols-[repeat(auto-fill,minmax(2.75rem,1fr))] gap-2">
+        {choices.map(({ name, label, Icon }) => {
+          const chosen = icon === name
+          return (
+            <button
+              key={name ?? 'automatic'}
+              type="button"
+              role="radio"
+              aria-checked={chosen}
+              aria-label={name ? label : `Automatic (${label.toLowerCase()} for the kind)`}
+              title={label}
+              onClick={() => onChange(name)}
+              className={cn(
+                name ? 'grid size-11' : 'col-span-2 flex h-11 gap-1.5 text-xs font-medium',
+                'place-items-center items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid',
+                chosen && 'bg-primary/15 text-primary ring-1 ring-primary',
+              )}
+            >
+              <Icon className="size-5" aria-hidden />
+              {!name && <span aria-hidden>Auto</span>}
+            </button>
+          )
+        })}
+      </div>
+      <p className="text-sm text-muted-foreground">Automatic uses the icon of the library’s kind.</p>
+    </fieldset>
   )
 }

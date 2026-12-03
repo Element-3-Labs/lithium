@@ -1,5 +1,6 @@
 import { formatBytes, plural } from '@lithium/core'
-import { Clapperboard, Ellipsis, Film, Music, Tv } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
+import { libraryIcon } from '@/lib/libraryIcons'
 import LibraryStatus from '@/components/LibraryStatus'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -9,7 +10,6 @@ import { Link } from '@/lib/nav'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
-const icons = { movies: Film, shows: Tv, music: Music, other: Clapperboard } as const
 
 export default function LibraryCard({
   library,
@@ -29,7 +29,7 @@ export default function LibraryCard({
   onDelete?: () => void
 }) {
   const [advanced] = useAdvanced()
-  const Icon = icons[library.kind]
+  const Icon = libraryIcon(library)
   const square = library.kind === 'music'
   const firstPoster = library.stats.samples.find((s) => s.poster_url)?.poster_url ?? null
   const n = library.stats.item_count
