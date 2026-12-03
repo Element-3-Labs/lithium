@@ -360,7 +360,7 @@ pub async fn session_file(
             .await?
             .ok_or(ApiError::NotFound)?;
         let (bytes, content_type) =
-            crate::api::items::image_file(&state, item, "poster", Some(640))
+            crate::api::items::image_file(&state, item, "poster", Some(640), false)
                 .await?
                 .ok_or(ApiError::NotFound)?;
         return Ok(([(header::CONTENT_TYPE, content_type)], bytes).into_response());

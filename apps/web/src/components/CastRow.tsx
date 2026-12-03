@@ -85,7 +85,7 @@ export default function CastRow({ credits = [], server = '', people = [] }: { cr
                 <Portrait
                   name={actor.name}
                   character={actor.character}
-                  photo={actor.photo_url && <ServerImg server={server} src={`${actor.photo_url}?width=160`} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
+                  photo={actor.photo_url && <ServerImg server={server} src={actor.photo_url} width={96} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
                 />
               </Link>
             </li>

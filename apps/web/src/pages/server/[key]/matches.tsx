@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, providerImage, unwrap } from '@lithium/core'
+import { plural, unwrap } from '@lithium/core'
 import { Check } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -11,7 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { fixSaved } from '@/lib/fixSaved'
 import { useTitle } from '@/lib/head'
-import { ServerImg } from '@/lib/image'
+import { ServerImg, sizedSrc } from '@/lib/image'
 import { useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { useServerKey } from '@/lib/serverPaths'
@@ -134,7 +134,7 @@ export default function Page() {
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-start gap-5 rounded-xl bg-surface p-5">
               {item.poster_url ? (
-                <ServerImg server={key} src={`${item.poster_url}&width=160`} alt="" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />
+                <ServerImg server={key} src={item.poster_url} width={64} alt="" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />
               ) : (
                 <span className="aspect-[2/3] w-16 shrink-0 rounded-md bg-surface-raised" />
               )}
@@ -157,7 +157,7 @@ export default function Page() {
                 )}
                 {item.alternative && (
                   <Button variant="secondary" onClick={() => void useAlternative(item, item.alternative!)} className="max-w-72">
-                    {item.alternative.poster_url && <img src={providerImage(item.alternative.poster_url, 92)} alt="" referrerPolicy="no-referrer" className="h-6 w-4 rounded-sm object-cover" />}
+                    {item.alternative.poster_url && <img src={sizedSrc(item.alternative.poster_url, 16)} alt="" referrerPolicy="no-referrer" className="h-6 w-4 rounded-sm object-cover" />}
                     <span className="truncate">
                       Use {item.alternative.title}
                       {item.alternative.year ? ` (${item.alternative.year})` : ''}

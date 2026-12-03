@@ -39,7 +39,7 @@ export default function LibraryCard({
     <article className={cn('flex flex-col overflow-hidden rounded-xl bg-surface', library.last_scan_error && 'opacity-80')}>
       <Link to={`/libraries/${library.server}/${library.id}`} className="block" aria-label={`Browse ${library.name}`}>
         <div className={cn('relative h-44 overflow-hidden bg-surface-raised', library.last_scan_error && 'grayscale')}>
-          {firstPoster && <ServerImg server={library.server} src={`${firstPoster}&width=320`} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-2xl" />}
+          {firstPoster && <ServerImg server={library.server} src={firstPoster} width={48} alt="" aria-hidden="true" className="absolute inset-0 size-full scale-110 object-cover opacity-35 blur-2xl" />}
           {library.stats.samples.length ? (
             <div className={cn('relative flex h-full gap-2 p-3', library.stats.samples.length < 4 && 'justify-center')}>
               {library.stats.samples.map((sample) =>
@@ -47,7 +47,7 @@ export default function LibraryCard({
                   <ServerImg
                     server={library.server}
                     key={sample.id}
-                    src={`${sample.poster_url}&width=160`}
+                    src={sample.poster_url} width={104}
                     alt=""
                     className={cn('h-full flex-none rounded-md object-cover shadow-[0_8px_20px_-8px_rgb(0_0_0/0.6)]', square ? 'aspect-square' : 'aspect-[2/3]')}
                     loading="lazy"

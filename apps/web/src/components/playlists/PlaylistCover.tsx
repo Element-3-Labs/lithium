@@ -11,7 +11,7 @@ export default function PlaylistCover({ server, covers, kind, className }: { ser
   return (
     <span className={cn('grid aspect-square overflow-hidden rounded-lg bg-surface-raised', shown.length === 4 && 'grid-cols-2', className)} aria-hidden>
       {shown.length ? (
-        shown.map((src) => <ServerImg key={src} server={server} src={`${src}&width=320`} alt="" className="size-full object-cover" />)
+        shown.map((src) => <ServerImg key={src} server={server} src={src} width="fill" alt="" className="size-full object-cover" />)
       ) : (
         <span className="grid place-items-center text-muted-foreground">
           <Icon className="size-1/3" />

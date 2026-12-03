@@ -1,5 +1,41 @@
-import { type ComponentProps, forwardRef, useEffect, useState } from 'react'
+import { type ComponentProps, forwardRef, useCallback, useEffect, useState } from 'react'
 import { api, entry } from './servers'
+
+/** The widths the server resizes to (`metadata/images.rs` `WIDTHS`): a request rounds up to one. */
+const WIDTHS = [48, 96, 160, 240, 320, 480, 640, 960, 1280, 1920]
+/** TMDB's renditions (`/t/p/w{N}/`). */
+const TMDB = [92, 154, 185, 300, 342, 500, 780, 1280]
+
+/** Image pixels for `css` CSS pixels on this screen: its density, capped at 2 (3x screens get 2x). */
+export function imageWidth(css: number, density?: number): number {
+  const pixels = devicePixels(css, density)
+  return WIDTHS.find((w) => w >= pixels) ?? 1920
+}
+
+function devicePixels(css: number, density = typeof window === 'undefined' ? 1 : window.devicePixelRatio): number {
+  return Math.ceil(css * Math.min(2, Math.max(1, density || 1)))
+}
+
+/**
+ * `src` asked at the size it's drawn at (`css` CSS pixels) on this screen: a server image gets
+ * `width=`, a TMDB one the smallest rendition that covers it; any other URL is left as is.
+ */
+export function sizedSrc<T extends string | null | undefined>(src: T, css: number, density?: number): T {
+  if (!src) return src
+  const pixels = devicePixels(css, density)
+  const tmdb = src.match(/^(https:\/\/image\.tmdb\.org\/t\/p\/)(?:original|w\d+)(\/.*)$/)
+  if (tmdb) return `${tmdb[1]}w${TMDB.find((w) => w >= pixels) ?? 1280}${tmdb[2]}` as T
+  // TVmaze has one small rendition (210×295) besides originals of up to 2 MB: it serves up to 320 px.
+  if (pixels <= 320 && src.includes('static.tvmaze.com/uploads/images/original_untouched/')) return src.replace('/original_untouched/', '/medium_portrait/') as T
+  // Cover Art Archive: front-250, -500 or -1200.
+  const caa = src.match(/^(https:\/\/coverartarchive\.org\/.*\/front)(?:-\d+)?$/)
+  if (caa) return `${caa[1]}-${pixels <= 250 ? 250 : pixels <= 500 ? 500 : 1200}` as T
+  if (!src.includes('/api/v1/')) return src
+  const [path, query = ''] = src.split('?', 2)
+  const params = new URLSearchParams(query)
+  params.set('width', String(imageWidth(css, density)))
+  return `${path}?${params}` as T
+}
 
 /** Blob URLs of server images fetched with a token, keyed by server and path, most recent last. */
 const cache = new Map<string, Promise<string>>()
@@ -14,8 +50,9 @@ function fetchImage(server: string, path: string): Promise<string> {
     return hit
   }
   // The server's API client carries its token; images are plain GETs on that server.
-  const client = api(server) as unknown as { GET: (path: string, init: { parseAs: 'blob' }) => Promise<{ data?: Blob; response: Response }> }
-  const request = client.GET(path, { parseAs: 'blob' }).then(({ data, response }) => {
+  const client = api(server) as unknown as { GET: (path: string, init: { parseAs: 'blob'; headers: Record<string, string> }) => Promise<{ data?: Blob; response: Response }> }
+  // WebP when the server can make it: smaller than JPEG for the same picture.
+  const request = client.GET(path, { parseAs: 'blob', headers: { Accept: 'image/webp,image/*' } }).then(({ data, response }) => {
     if (!response.ok || !data) throw new Error(`image ${response.status}`)
     return URL.createObjectURL(data)
   })
@@ -61,15 +98,37 @@ export function useImageSrc(src: string | null | undefined, server?: string): st
 
 /**
  * An `<img>` for server artwork and avatars; `server` is the key of the server it comes from.
+ * `width` is the CSS width it's drawn at, so the image is fetched at that size for this screen;
+ * `"fill"` measures the box it fills (grids, backdrops) and loads once it has a size.
  * Renders nothing until it loads from a token server, or once it fails: what's behind it shows.
  */
-export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string }>(function ServerImg({ src, server, onError, ...props }, ref) {
-  const resolved = useImageSrc(src, server)
+export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { server?: string; width?: number | 'fill' }>(function ServerImg(
+  { src, server, width, onError, ...props },
+  ref,
+) {
+  const [box, setBox] = useState(0)
+  const measure = useCallback(
+    (img: HTMLImageElement | null) => {
+      if (typeof ref === 'function') ref(img)
+      else if (ref) ref.current = img
+      if (!img || width !== 'fill' || typeof ResizeObserver === 'undefined') return
+      // Only ever a larger size: a shrinking box keeps the image it has.
+      const observer = new ResizeObserver(([entry]) => entry && setBox((was) => Math.max(was, Math.round(entry.contentRect.width))))
+      observer.observe(img)
+      return () => observer.disconnect()
+    },
+    [ref, width],
+  )
+  const css = width === 'fill' ? box : width
+  const sized = css ? sizedSrc(src, css) : width === 'fill' ? undefined : src
+  const resolved = useImageSrc(sized, server)
   const [failed, setFailed] = useState<string | undefined>(undefined)
-  if (!resolved || failed === resolved) return null
+  if (failed && failed === resolved) return null
+  // Measuring: an empty image fills the box until its size is known.
+  if (!resolved) return width === 'fill' && !css ? <img ref={measure} alt="" {...props} /> : null
   return (
     <img
-      ref={ref}
+      ref={measure}
       src={resolved}
       onError={(event) => {
         setFailed(resolved)

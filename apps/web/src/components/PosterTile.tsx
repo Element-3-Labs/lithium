@@ -82,7 +82,7 @@ export default function PosterTile({
         style={named ? { viewTransitionName: 'poster' } : undefined}
       >
         {item.poster_url ? (
-          <ServerImg server={server} src={`${item.poster_url}&width=320`} alt={item.title} className="size-full object-cover" loading="lazy" />
+          <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" loading="lazy" />
         ) : (
           <div className="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
             <span className="flex flex-col items-center gap-3">

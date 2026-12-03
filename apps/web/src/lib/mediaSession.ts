@@ -1,5 +1,8 @@
 import { useEffect } from 'react'
-import { useImageSrc } from './image'
+import { sizedSrc, useImageSrc } from './image'
+
+/** Media Session artwork width (px): what Now Playing and lock screens show at most. */
+const ARTWORK = 480
 import { createStore } from './store'
 
 /** What plays here, as the system's media controls show and drive it. */
@@ -90,12 +93,13 @@ export function applyMediaSession(session: MediaSession, now: NowPlaying | null)
 export function useMediaSession(now: NowPlaying | null) {
   const on = mediaKeys.use()
   const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
-  const artwork = useImageSrc(active ? now!.poster : null, now?.server)
+  // One rendition, big enough for Now Playing and the lock screen.
+  const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   const title = now?.title
   const subtitle = now?.subtitle
   useEffect(() => {
     if (!active) return
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subtitle ?? '', artwork: artwork ? [{ src: artwork, sizes: '512x512' }] : [] })
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subtitle ?? '', artwork: artwork ? [{ src: artwork, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
     return () => void (navigator.mediaSession.metadata = null)
   }, [active, title, subtitle, artwork])
   // Re-applied as it plays (whole seconds), so handlers and the time bar follow.

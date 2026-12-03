@@ -39,7 +39,7 @@ export default function CastBar() {
       <div className="mx-auto flex max-w-[1600px] flex-wrap items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="h-12 w-9 flex-none overflow-hidden rounded-md bg-surface-raised">
-            {item.poster_url && <ServerImg server={server} src={`${item.poster_url}&width=160`} alt="" className="size-full object-cover" />}
+            {item.poster_url && <ServerImg server={server} src={item.poster_url} width={36} alt="" className="size-full object-cover" />}
           </span>
           <span className="min-w-0">
             <span className="block truncate font-medium">{item.title}</span>

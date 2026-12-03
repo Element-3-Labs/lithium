@@ -516,7 +516,7 @@ export default function Page() {
         title={item.title}
         shape={item.kind === 'artist' ? 'round' : ['album', 'track'].includes(item.kind) ? 'square' : ['episode', 'video'].includes(item.kind) ? 'video' : 'poster'}
         coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
-        cover={item.poster_url && <ServerImg server={server} src={`${item.poster_url}&width=640`} alt={item.title} className="size-full object-cover" />}
+        cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
         actions={
           <>
             {(item.kind === 'album' && queue.length > 0) || item.kind === 'artist' ? (
@@ -633,7 +633,7 @@ export default function Page() {
                           }}
                           id={link}
                           server={on}
-                          src={`${copy.poster_url}&width=320`}
+                          src={copy.poster_url}
                         />
                       ),
                       titleLink: (title) => (

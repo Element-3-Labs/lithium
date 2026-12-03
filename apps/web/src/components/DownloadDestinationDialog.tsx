@@ -1,6 +1,6 @@
 // Props: `open` + `onOpenChange` (Vue `v-model:open`), `name`, `skipLabel`, `confirmLabel?`; `onChoose(destination | null)` (Vue `@choose`).
 import type { Schemas } from '@lithium/api-client'
-import { providerImage, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
 import { Film, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -11,6 +11,7 @@ import { api } from '@/lib/connection'
 import { libraries as librariesStore, refreshLibraries, useLibraries } from '@/lib/libraries'
 import { useServerKey } from '@/lib/serverPaths'
 import Choice from '@/components/Choice'
+import { sizedSrc } from '@/lib/image'
 
 type Kind = 'movie' | 'show'
 
@@ -225,7 +226,7 @@ export default function DownloadDestinationDialog({
                       onClick={() => setChosen(m)}
                     >
                       {m.poster_url ? (
-                        <img src={providerImage(m.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />
+                        <img src={sizedSrc(m.poster_url, 40)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />
                       ) : (
                         <span className="grid aspect-[2/3] w-10 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground">
                           <KindIcon className="size-4" />

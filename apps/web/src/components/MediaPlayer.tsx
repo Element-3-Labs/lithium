@@ -750,7 +750,7 @@ export default function MediaPlayer(props: Props) {
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
             <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-              {poster && <ServerImg server={server ?? undefined} src={`${poster}&width=160`} alt="" className="size-full object-cover" />}
+              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="size-full object-cover" />}
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium">{title}</span>

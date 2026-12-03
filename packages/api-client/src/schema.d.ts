@@ -8411,7 +8411,10 @@ export interface operations {
     get_item_image: {
         parameters: {
             query?: {
-                /** @description Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920. */
+                /**
+                 * @description Desired width in pixels; rounded up to 48, 96, 160, 240, 320, 480, 640, 960, 1280 or 1920.
+                 *     Resized images are WebP when `Accept` includes `image/webp`, else JPEG.
+                 */
                 width?: number;
             };
             header?: never;
@@ -8425,7 +8428,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Image (JPEG when resized) */
+            /** @description Image (WebP or JPEG when resized) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -10834,7 +10837,10 @@ export interface operations {
     get_person_photo: {
         parameters: {
             query?: {
-                /** @description Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920. */
+                /**
+                 * @description Desired width in pixels; rounded up to 48, 96, 160, 240, 320, 480, 640, 960, 1280 or 1920.
+                 *     Resized images are WebP when `Accept` includes `image/webp`, else JPEG.
+                 */
                 width?: number;
             };
             header?: never;
@@ -10846,7 +10852,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Photo (JPEG when resized) */
+            /** @description Photo (WebP or JPEG when resized) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -13177,7 +13183,13 @@ export interface operations {
     };
     get_user_avatar: {
         parameters: {
-            query?: never;
+            query?: {
+                /**
+                 * @description Desired width in pixels; rounded up to 48, 96, 160, 240, 320, 480, 640, 960, 1280 or 1920.
+                 *     Resized images are WebP when `Accept` includes `image/webp`, else JPEG.
+                 */
+                width?: number;
+            };
             header?: never;
             path: {
                 /** @description User id */
@@ -13187,7 +13199,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description 512 px JPEG */
+            /** @description Square photo, 512 px or `width`'s bucket; WebP when `Accept` takes it, else JPEG */
             200: {
                 headers: {
                     [name: string]: unknown;

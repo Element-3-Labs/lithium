@@ -7,7 +7,93 @@ use anyhow::{Context, Result};
 use super::Http;
 
 /// Widths clients can get; a request is rounded up to the next one.
-pub const WIDTHS: [u32; 7] = [160, 320, 480, 640, 960, 1280, 1920];
+pub const WIDTHS: [u32; 10] = [48, 96, 160, 240, 320, 480, 640, 960, 1280, 1920];
+
+/// Whether a request's `Accept` takes WebP (browsers say so for images).
+pub fn wants_webp(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get_all(axum::http::header::ACCEPT)
+        .iter()
+        .filter_map(|v| v.to_str().ok())
+        .any(|v| v.contains("image/webp"))
+}
+
+/// Whether `bytes` are a WebP image (RIFF....WEBP).
+pub fn is_webp(bytes: &[u8]) -> bool {
+    bytes.len() > 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP"
+}
+
+/// Set once FFmpeg couldn't make a WebP, so the failure is logged once.
+static WEBP_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// `jpeg` re-encoded as WebP by FFmpeg; None (logged once) when it can't, e.g. a build
+/// without libwebp: the JPEG is sent instead.
+pub async fn webp_bytes(ffmpeg: &Path, jpeg: &[u8]) -> Option<Vec<u8>> {
+    use tokio::io::AsyncWriteExt;
+    let made = async {
+        let mut child = tokio::process::Command::new(ffmpeg)
+            .args([
+                "-hide_banner",
+                "-v",
+                "error",
+                "-f",
+                "jpeg_pipe",
+                "-i",
+                "pipe:0",
+            ])
+            .args(["-c:v", "libwebp", "-quality", "75", "-f", "webp", "pipe:1"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .kill_on_drop(true)
+            .spawn()?;
+        let mut stdin = child.stdin.take().context("no stdin")?;
+        let input = jpeg.to_vec();
+        let writer = tokio::spawn(async move { stdin.write_all(&input).await });
+        let output =
+            tokio::time::timeout(std::time::Duration::from_secs(20), child.wait_with_output())
+                .await
+                .context("ffmpeg took too long")??;
+        writer.await??;
+        anyhow::ensure!(
+            output.status.success() && !output.stdout.is_empty(),
+            "ffmpeg: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+        Ok::<_, anyhow::Error>(output.stdout)
+    }
+    .await;
+    match made {
+        Ok(bytes) => Some(bytes),
+        Err(e) => {
+            if !WEBP_FAILED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "cannot make WebP images; sending JPEG"
+                );
+            }
+            None
+        }
+    }
+}
+
+/// The WebP twin of a resized JPEG, made once next to it; else the JPEG.
+async fn maybe_webp(jpeg: PathBuf, webp: Option<&Path>) -> Result<(PathBuf, &'static str)> {
+    let Some(ffmpeg) = webp else {
+        return Ok((jpeg, "image/jpeg"));
+    };
+    let target = jpeg.with_extension("webp");
+    if tokio::fs::try_exists(&target).await? {
+        return Ok((target, "image/webp"));
+    }
+    let Some(bytes) = webp_bytes(ffmpeg, &tokio::fs::read(&jpeg).await?).await else {
+        return Ok((jpeg, "image/jpeg"));
+    };
+    let tmp = target.with_extension("webp.tmp");
+    tokio::fs::write(&tmp, bytes).await?;
+    tokio::fs::rename(&tmp, &target).await?;
+    Ok((target, "image/webp"))
+}
 
 /// The bucket for a requested width.
 pub fn bucket(width: u32) -> u32 {
@@ -171,18 +257,20 @@ pub const PRERENDERED: [u32; 3] = [160, 320, 640];
 /// Renders the [`PRERENDERED`] variants of a stored image (best effort).
 pub async fn prerender(images_dir: &Path, item_id: i64, file: &str) {
     for width in PRERENDERED {
-        if let Err(e) = variant(images_dir, item_id, file, Some(width)).await {
+        if let Err(e) = variant(images_dir, item_id, file, Some(width), None).await {
             tracing::warn!(item_id, error = format!("{e:#}"), "cannot prerender image");
         }
     }
 }
 
-/// Path and content type of a stored image, resized to the bucket of `width` when given.
+/// Path and content type of a stored image, resized to the bucket of `width` when given;
+/// as WebP when `webp` (FFmpeg's path) is given.
 pub async fn variant(
     images_dir: &Path,
     item_id: i64,
     file: &str,
     width: Option<u32>,
+    webp: Option<&Path>,
 ) -> Result<Option<(PathBuf, &'static str)>> {
     let original = item_dir(images_dir, item_id).join(file);
     if !tokio::fs::try_exists(&original).await? {
@@ -204,7 +292,7 @@ pub async fn variant(
         let target = resized.clone();
         tokio::task::spawn_blocking(move || resize(&original, &target, width)).await??;
     }
-    Ok(Some((resized, "image/jpeg")))
+    maybe_webp(resized, webp).await.map(Some)
 }
 
 /// Content type from a file extension.
@@ -230,6 +318,7 @@ pub async fn local_variant(
     label: &str,
     version: i64,
     width: Option<u32>,
+    webp: Option<&Path>,
 ) -> Result<Option<(PathBuf, &'static str)>> {
     if !tokio::fs::try_exists(source).await? {
         return Ok(None);
@@ -244,7 +333,7 @@ pub async fn local_variant(
         let (source, target) = (source.to_path_buf(), resized.clone());
         tokio::task::spawn_blocking(move || resize(&source, &target, width)).await??;
     }
-    Ok(Some((resized, "image/jpeg")))
+    maybe_webp(resized, webp).await.map(Some)
 }
 
 /// Extracts the cover embedded in an audio file to `target` (front cover first).
@@ -303,13 +392,27 @@ fn resize(original: &Path, target: &Path, width: u32) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    #[test]
+    fn widths_round_up_to_a_bucket() {
+        assert_eq!(super::bucket(1), 48);
+        assert_eq!(super::bucket(90), 96);
+        assert_eq!(super::bucket(97), 160);
+        assert_eq!(super::bucket(200), 240);
+        assert_eq!(super::bucket(320), 320);
+        assert_eq!(super::bucket(5000), 1920);
+    }
 
     #[test]
-    fn widths_round_up_to_buckets() {
-        assert_eq!(bucket(1), 160);
-        assert_eq!(bucket(300), 320);
-        assert_eq!(bucket(320), 320);
-        assert_eq!(bucket(5000), 1920);
+    fn webp_is_told_by_its_header() {
+        assert!(super::is_webp(b"RIFF\0\0\0\0WEBPVP8 "));
+        assert!(!super::is_webp(b"\xff\xd8\xff\xe0\0\0JFIF\0\0\0"));
+    }
+
+    #[test]
+    fn accept_header_decides_webp() {
+        let mut headers = axum::http::HeaderMap::new();
+        assert!(!super::wants_webp(&headers));
+        headers.insert("accept", "image/webp,*/*".parse().unwrap());
+        assert!(super::wants_webp(&headers));
     }
 }

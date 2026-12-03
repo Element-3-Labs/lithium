@@ -14,7 +14,7 @@ export function Poster({ item, onPress, width = posterWidth, autoFocus }: { item
       <Focusable grow onPress={onPress} hasTVPreferredFocus={autoFocus} accessibilityRole="button" accessibilityLabel={item.title} style={{ borderRadius: radius.md }}>
         <View style={{ width: width - 6, height, borderRadius: radius.sm, overflow: 'hidden', backgroundColor: colors.surfaceRaised, justifyContent: 'center' }}>
           {item.poster_url ? (
-            <AuthImage path={`${item.poster_url}&width=${Math.round(width * 2)}`} style={{ width: '100%', height: '100%' }} />
+            <AuthImage path={item.poster_url} width={width - 6} style={{ width: '100%', height: '100%' }} />
           ) : (
             <Text style={{ color: colors.muted, fontSize: type.caption, textAlign: 'center', padding: space.sm }}>{item.title}</Text>
           )}

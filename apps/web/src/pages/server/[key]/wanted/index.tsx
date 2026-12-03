@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, providerImage, unwrap } from '@lithium/core'
+import { plural, unwrap } from '@lithium/core'
 import { Disc3, Film, Plus, Search, Tv } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -13,6 +13,7 @@ import { Link, useNav } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 import { WANTED_STATUS, type WantedKind } from '@/lib/wanted'
+import { sizedSrc } from '@/lib/image'
 
 const KINDS = [
   { value: 'movie', label: 'Movies', icon: Film },
@@ -111,7 +112,7 @@ export default function Wanted() {
               <Link to={serverPath(key, `/wanted/${e.id}`)} className="group flex flex-col gap-3 rounded-lg outline-none">
                 <div className={cn('relative overflow-hidden rounded-lg bg-surface-raised shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)] transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05] group-focus-visible:outline-3 group-focus-visible:outline-offset-3 group-focus-visible:outline-[var(--ring)] group-focus-visible:outline-solid', e.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')}>
                   {e.poster_url ? (
-                    <img src={providerImage(e.poster_url)} alt={e.title} referrerPolicy="no-referrer" loading="lazy" className={cn('size-full object-cover', e.status === 'missing' && 'opacity-60 grayscale-[40%]')} />
+                    <img src={sizedSrc(e.poster_url, 160)} alt={e.title} referrerPolicy="no-referrer" loading="lazy" className={cn('size-full object-cover', e.status === 'missing' && 'opacity-60 grayscale-[40%]')} />
                   ) : (
                     <div className="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">{e.title}</div>
                   )}

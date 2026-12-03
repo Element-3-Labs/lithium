@@ -464,7 +464,7 @@ function Palette({
                   {item.poster !== undefined ? (
                     <span className="grid h-10 w-7 flex-none place-items-center overflow-hidden rounded-sm bg-foreground/10">
                       {item.poster ? (
-                        <ServerImg server={item.server} src={`${item.poster}&width=120`} alt="" className="size-full object-cover" />
+                        <ServerImg server={item.server} src={item.poster} width={28} alt="" className="size-full object-cover" />
                       ) : item.subject && (item.subject.item.kind === 'track' || item.subject.item.kind === 'album') ? (
                         <Disc3 className="size-4 text-muted-foreground" aria-hidden />
                       ) : (

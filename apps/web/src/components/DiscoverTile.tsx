@@ -1,5 +1,4 @@
 import type { Schemas } from '@lithium/api-client'
-import { providerImage } from '@lithium/core'
 import type { Found } from '@/lib/discover/cache'
 import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react'
 import { toast } from 'sonner'
@@ -10,6 +9,7 @@ import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
 import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
+import { sizedSrc } from '@/lib/image'
 
 const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Record<string, typeof Film>
 
@@ -74,7 +74,7 @@ export default function DiscoverTile({
         </span>
         {title.poster && (
           <img
-            src={providerImage(title.poster, 342)}
+            src={sizedSrc(title.poster, 160)}
             alt=""
             referrerPolicy="no-referrer"
             loading="lazy"

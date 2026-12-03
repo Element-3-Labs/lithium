@@ -2,6 +2,8 @@ import { avatarColor, initial } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
 import { cn } from '@/lib/utils'
 
+/** Drawn widths in CSS px, for the photo's size. */
+const pixels = { xs: 20, sm: 32, md: 44, lg: 80, xl: 128 }
 const sizes = { xs: 'size-5 text-[0.6rem]', sm: 'size-8 text-sm', md: 'size-11 text-lg', lg: 'size-20 text-3xl', xl: 'size-32 text-5xl' }
 
 /** A person's photo, or their initial on a colour of their own. Decorative: the name is always shown nearby. */
@@ -14,7 +16,7 @@ export default function UserAvatar({ name, seed, url = null, size = 'md', server
       aria-hidden="true"
     >
       {initial(name)}
-      {url && <ServerImg server={server} src={url} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
+      {url && <ServerImg server={server} src={url} width={pixels[size]} alt="" className="absolute inset-0 size-full object-cover" loading="lazy" />}
     </span>
   )
 }
