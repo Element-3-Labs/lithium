@@ -157,6 +157,8 @@ export default function Page() {
   const [sources, setSources] = useState<Source[]>([])
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [children, setChildren] = useState<MergedChild[]>([])
+  /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
+  const [childrenComing, setChildrenComing] = useState(0)
   const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null } | null>(null)
   const [keeping, setKeeping] = useState(false)
   /** Several copies to choose from before playing. */
@@ -355,7 +357,10 @@ export default function Page() {
       if (loaded.kind === 'track' && loaded.parent_id != null) return void navigate(`/title/s-${first.server}-${loaded.parent_id}`, { replace: true })
       setSources(found)
       setItem(loaded)
-      const kids = found.some((s) => s.item.child_count) ? await childrenOf(found.filter((s) => s.item.child_count)) : []
+      const withChildren = found.filter((s) => s.item.child_count)
+      setChildren([])
+      setChildrenComing(Math.max(0, ...withChildren.map((s) => s.item.child_count ?? 0)))
+      const kids = withChildren.length ? await childrenOf(withChildren).finally(() => setChildrenComing(0)) : []
       setChildren(kids)
       await findNextUp(loaded.kind, kids)
     } catch (e) {
@@ -597,12 +602,14 @@ export default function Page() {
         </div>
       )}
 
-      {children.length > 0 && (
-        <section aria-labelledby="children">
+      {(children.length > 0 || childrenComing > 0) && (
+        <section aria-labelledby="children" aria-busy={children.length === 0 || undefined}>
           <h2 id="children" className="mb-6 text-2xl font-semibold tracking-tight">
             {childrenHeading}
           </h2>
-          {item.kind === 'album' ? (
+          {children.length === 0 ? (
+            <ChildrenSkeleton kind={item.kind} count={childrenComing} />
+          ) : item.kind === 'album' ? (
             <TrackList
               rows={children.map((child, index) => ({ key: childLink(child), number: child.index, title: child.title, length: queue[index]?.item.length, quality: audioFormat(queue[index]?.item.audio_codec), details: audioDetails(queue[index]?.item.bitrate, queue[index]?.item.sample_rate, queue[index]?.item.audio_channels), offline: !!queue[index] && keptOffline(queue[index]!.server, queue[index]!.item.id) }))}
               current={(() => {
@@ -865,5 +872,29 @@ function BuiltinToggle({ server, item, kind }: { server: string; item: number; k
     >
       <Icon className={cn(on && kind === 'favorites' && 'fill-current text-primary', on && kind === 'later' && 'text-primary')} /> {label}
     </Button>
+  )
+}
+
+/** Placeholders while an item's children load, shaped like them: an artist's albums (square), a
+ * show's seasons (posters), an album's tracks (rows). At most a screenful. */
+function ChildrenSkeleton({ kind, count }: { kind: string; count: number }) {
+  const shown = Array.from({ length: Math.min(count, kind === 'album' ? 12 : 10) }, (_, n) => n)
+  if (kind === 'album')
+    return (
+      <div className="flex flex-col gap-2">
+        {shown.map((n) => (
+          <Skeleton key={n} className="h-12 rounded-md" />
+        ))}
+      </div>
+    )
+  return (
+    <AlbumGrid>
+      {shown.map((n) => (
+        <div key={n} className="flex flex-col gap-2">
+          <Skeleton className={cn('rounded-lg', kind === 'artist' ? 'aspect-square' : 'aspect-[2/3]')} />
+          <Skeleton className="h-4 w-3/4 rounded" />
+        </div>
+      ))}
+    </AlbumGrid>
   )
 }
