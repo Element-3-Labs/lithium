@@ -62,8 +62,9 @@ export const notificationsSupported = () => isDesktop || (typeof window !== 'und
 export async function requestNotificationPermission(): Promise<boolean> {
   try {
     if (isDesktop) {
-      const plugin = await import('@tauri-apps/plugin-notification')
-      return (await plugin.isPermissionGranted()) || (await plugin.requestPermission()) === 'granted'
+      // The app's own command: macOS's current notifications (see apps/desktop/src-tauri/src/notify.rs).
+      const { invoke } = await import('@tauri-apps/api/core')
+      return await invoke<boolean>('notification_permission')
     }
     if (!('Notification' in window)) return false
     return Notification.permission === 'granted' || (await Notification.requestPermission()) === 'granted'
@@ -80,8 +81,8 @@ export async function notify(group: NotificationGroup, message: { title: string;
   if (!shouldNotify(notifications.get(), group, inFront())) return
   try {
     if (isDesktop) {
-      const plugin = await import('@tauri-apps/plugin-notification')
-      if (await plugin.isPermissionGranted()) plugin.sendNotification({ title: message.title, body: message.body })
+      const { invoke } = await import('@tauri-apps/api/core')
+      await invoke('notify', { title: message.title, body: message.body ?? null, tag: message.tag ?? group })
       return
     }
     if (!('Notification' in window) || Notification.permission !== 'granted') return
@@ -90,3 +91,7 @@ export async function notify(group: NotificationGroup, message: { title: string;
     // Notifications refused or unavailable: nothing shows, playback goes on.
   }
 }
+
+// The desktop app asks again at start when they're on: a new app identity (a dev run, an update)
+// needs the permission once, and asking again answers at once.
+if (isDesktop && notifications.get().on) void requestNotificationPermission()

@@ -13,6 +13,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 mod download;
 mod nearby;
+mod notify;
 
 /// How long the server gets to start listening.
 const START_TIMEOUT: Duration = Duration::from_secs(20);
@@ -216,22 +217,13 @@ fn follow_mouse_history(app: &AppHandle) {
 }
 
 fn main() {
-    tauri::Builder::default()
-        .plugin(tauri_plugin_notification::init())
+    let builder = tauri::Builder::default();
+    // macOS notifications are the app's own (see `notify`).
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_notification::init());
+    builder
         .manage(Server::default())
         .setup(|app| {
-            // Notifications go out as Lithium, including in a dev run: the notification plugin
-            // sends a dev run's as Terminal, which macOS 26 drops without a word. The first
-            // identity set is kept, so this one wins (once a Lithium.app is known to macOS).
-            #[cfg(target_os = "macos")]
-            if let Err(e) = notify_rust::set_application(&app.config().identifier) {
-                eprintln!(
-                    "notifications: cannot send as {}: {e}",
-                    app.config().identifier
-                );
-            }
-            #[cfg(target_os = "macos")]
-            show_banners_in_front();
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
             let handle = app.handle().clone();
@@ -259,7 +251,9 @@ fn main() {
             nearby_state,
             nearby_set_offer,
             nearby_answer,
-            download::open_download
+            download::open_download,
+            notify::notify,
+            notify::notification_permission
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")
@@ -272,44 +266,4 @@ fn main() {
                 let _ = child.wait();
             }
         });
-}
-
-/// macOS shows no banner for the app in front unless its notification delegate says so, and the
-/// notification library's delegate (`NotificationCenterDelegate`, Objective-C) doesn't: the
-/// notification went straight to Notification Center. The web UI already decides when to notify
-/// (its "when not in front" or "always" setting), so every notification it sends is shown.
-#[cfg(target_os = "macos")]
-fn show_banners_in_front() {
-    use objc2::ffi::class_addMethod;
-    use objc2::runtime::{AnyClass, AnyObject, Bool, Imp, Sel};
-    use objc2::sel;
-
-    extern "C-unwind" fn present(
-        _this: &AnyObject,
-        _cmd: Sel,
-        _center: &AnyObject,
-        _notification: &AnyObject,
-    ) -> Bool {
-        Bool::YES
-    }
-    let Some(class) = AnyClass::get(c"NotificationCenterDelegate") else {
-        eprintln!(
-            "notifications: no delegate class; banners show only when Lithium isn't in front"
-        );
-        return;
-    };
-    // SAFETY: the method matches `userNotificationCenter:shouldPresentNotification:`
-    // (BOOL, self, _cmd, two objects), and the class exists for the app's lifetime.
-    let added = unsafe {
-        let imp: Imp = std::mem::transmute(present as extern "C-unwind" fn(_, _, _, _) -> _);
-        class_addMethod(
-            class as *const AnyClass as *mut AnyClass,
-            sel!(userNotificationCenter:shouldPresentNotification:),
-            imp,
-            c"c@:@@".as_ptr(),
-        )
-    };
-    if !added.as_bool() {
-        eprintln!("notifications: the delegate already decides banners in front");
-    }
 }

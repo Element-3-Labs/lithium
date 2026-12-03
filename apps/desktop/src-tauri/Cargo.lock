@@ -2141,10 +2141,9 @@ name = "lithium-desktop"
 version = "0.1.0"
 dependencies = [
  "block2",
+ "cc",
  "hostname",
  "mdns-sd",
- "notify-rust",
- "objc2",
  "objc2-app-kit",
  "serde",
  "serde_json",
