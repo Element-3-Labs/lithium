@@ -929,3 +929,45 @@ async fn the_overview_measures_disks_behind_shares() {
     );
     assert!(total > 0 && available <= total, "{total} {available}");
 }
+
+#[tokio::test]
+async fn the_start_of_a_coming_song_is_served_from_memory_byte_for_byte() {
+    let Some(samba) = Samba::start() else { return };
+    // 2.5 MB: past the kept megabyte.
+    let bytes: Vec<u8> = (0..2_600_000u32).map(|i| (i % 253) as u8).collect();
+    samba.put("Music/Song.flac", &bytes);
+    let f = fixture().await;
+    f.add_share(&samba).await;
+    let path = samba.url("Music/Song.flac");
+    let read = |range: Option<&'static str>| {
+        let (shares, path) = (std::sync::Arc::clone(&f.state.shares), path.clone());
+        async move {
+            let mut headers = axum::http::HeaderMap::new();
+            if let Some(range) = range {
+                headers.insert(axum::http::header::RANGE, range.parse().unwrap());
+            }
+            let response = lithium_server::share::loopback::respond(&shares, &path, &headers).await;
+            let status = response.status();
+            (
+                status,
+                axum::body::to_bytes(response.into_body(), usize::MAX)
+                    .await
+                    .unwrap()
+                    .to_vec(),
+            )
+        }
+    };
+    // Before and after warming: the same bytes, whole and across the kept megabyte's end.
+    let (_, cold) = read(None).await;
+    assert_eq!(cold, bytes);
+    f.state.shares.warm(&path).await.unwrap();
+    assert!(f.state.shares.heads.get(&path).is_some());
+    let (status, whole) = read(None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(whole, bytes);
+    let (status, across) = read(Some("bytes=1048000-1049999")).await;
+    assert_eq!(status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(across, bytes[1_048_000..1_050_000]);
+    let (_, inside) = read(Some("bytes=10-19")).await;
+    assert_eq!(inside, bytes[10..20]);
+}

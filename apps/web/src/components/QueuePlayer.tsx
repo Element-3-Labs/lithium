@@ -107,6 +107,17 @@ export default function QueuePlayer() {
     }
   }, [entry?.key, entry?.server, entry?.item.id, state?.closed && entry?.item.kind !== 'track'])
 
+  // The songs coming next: their servers read their first bytes ahead (from the NAS, slow from
+  // outside its network), so jumping to any of them starts at once too.
+  const upcoming = state ? state.items.slice(state.index + 1, state.index + 11).filter((e) => e.item.kind === 'track' && !e.preview) : []
+  const upcomingKey = upcoming.map((e) => e.key).join(' ')
+  useEffect(() => {
+    if (!upcoming.length) return
+    const byServer = new Map<string, number[]>()
+    for (const e of upcoming) byServer.set(e.server, [...(byServer.get(e.server) ?? []), e.item.id])
+    for (const [server, item_ids] of byServer) void api(server).POST('/api/v1/items/warm', { body: { item_ids } }).catch(() => {})
+  }, [upcomingKey])
+
   // The next song gets ready while this one plays (its session, its opening buffered), so Next
   // and the end of this song switch at once. A moment in: skipping through doesn't prepare each.
   const nextEntry = state && !state.closed ? state.items[nextIndex(state) ?? -1] : undefined

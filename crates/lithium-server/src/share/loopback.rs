@@ -20,18 +20,27 @@ use crate::acquire::streaming::{Unsatisfiable, content_type, parse_range};
 const PIECE: u64 = 1 << 20;
 
 /// A `200`, `206` or `416` response streaming `path` (a share file), honouring `Range`.
-pub async fn respond(shares: &Shares, path: &str, headers: &HeaderMap) -> Response {
-    let reader = match shares.reader(path).await {
-        Ok(reader) => reader,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return StatusCode::NOT_FOUND.into_response();
-        }
-        Err(e) => {
-            tracing::warn!(path, error = %e, "share file unavailable");
-            return StatusCode::BAD_GATEWAY.into_response();
-        }
+pub async fn respond(shares: &Arc<Shares>, path: &str, headers: &HeaderMap) -> Response {
+    // Its start kept in memory (a song coming next): no NAS round trip before the first bytes; the
+    // file opens on the share only for what follows.
+    let head = shares.heads.get(path);
+    let reader = match &head {
+        Some(_) => None,
+        None => match shares.reader(path).await {
+            Ok(reader) => Some(reader),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            Err(e) => {
+                tracing::warn!(path, error = %e, "share file unavailable");
+                return StatusCode::BAD_GATEWAY.into_response();
+            }
+        },
     };
-    let len = reader.size();
+    let len = head.as_ref().map_or_else(
+        || reader.as_ref().map_or(0, super::Reader::size),
+        |h| h.size,
+    );
     let mut out = HeaderMap::new();
     out.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
     out.insert(
@@ -60,18 +69,37 @@ pub async fn respond(shares: &Shares, path: &str, headers: &HeaderMap) -> Respon
     };
     out.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
     let end = start + count;
-    let body = futures_util::stream::unfold((reader, start), move |(reader, at)| async move {
-        if at >= end {
-            return None;
-        }
-        match reader.read_at(at, PIECE.min(end - at)).await {
-            Ok(bytes) if bytes.is_empty() => None,
-            Ok(bytes) => {
-                let next = at + bytes.len() as u64;
-                Some((Ok::<_, std::io::Error>(bytes), (reader, next)))
+    let (shares, path) = (Arc::clone(shares), path.to_owned());
+    let body = futures_util::stream::unfold((reader, start), move |(reader, at)| {
+        let (head, shares, path) = (head.clone(), Arc::clone(&shares), path.clone());
+        async move {
+            if at >= end {
+                return None;
             }
-            // The share stopped answering: the body ends with an error, the request doesn't hang.
-            Err(e) => Some((Err(e), (reader, end))),
+            // From the kept start while it lasts.
+            if let Some(head) = head.as_ref().filter(|h| at < h.bytes.len() as u64) {
+                let to = (head.bytes.len() as u64).min(end);
+                return Some((
+                    Ok(head.bytes[at as usize..to as usize].to_vec()),
+                    (reader, to),
+                ));
+            }
+            let reader = match reader {
+                Some(reader) => reader,
+                None => match shares.reader(&path).await {
+                    Ok(reader) => reader,
+                    Err(e) => return Some((Err(e), (None, end))),
+                },
+            };
+            match reader.read_at(at, PIECE.min(end - at)).await {
+                Ok(bytes) if bytes.is_empty() => None,
+                Ok(bytes) => {
+                    let next = at + bytes.len() as u64;
+                    Some((Ok::<_, std::io::Error>(bytes), (Some(reader), next)))
+                }
+                // The share stopped answering: the body ends with an error, the request doesn't hang.
+                Err(e) => Some((Err(e), (Some(reader), end))),
+            }
         }
     });
     (status, out, Body::from_stream(body)).into_response()

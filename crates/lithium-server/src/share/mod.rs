@@ -4,6 +4,7 @@
 //! A share path is `smb://host[:port]/share[/path]`, stored literally (never percent-decoded) like
 //! a local path. Its credentials live in `network_shares`, found by host, port and share name.
 
+pub mod heads;
 pub mod loopback;
 pub mod secrets;
 
@@ -226,6 +227,8 @@ pub struct Shares {
     loopback: Mutex<Option<std::net::SocketAddr>>,
     health: Mutex<HashMap<i64, Health>>,
     events: EventBus,
+    /// The first bytes of share files about to play (see [`Shares::warm`]).
+    pub heads: heads::Heads,
 }
 
 /// A share file open for reading, holding one of its share's reader slots.
@@ -305,6 +308,7 @@ impl Shares {
             loopback: Mutex::new(None),
             health: Mutex::default(),
             events,
+            heads: heads::Heads::default(),
         });
         if let Ok(runtime) = tokio::runtime::Handle::try_current() {
             runtime.spawn(close_idle(Arc::downgrade(&shares)));
@@ -606,6 +610,19 @@ impl Shares {
     }
 
     /// A share file open for positioned reads; waits for a free reader slot.
+    /// Reads the first megabyte of share file `path` into memory, when it isn't there yet: it will
+    /// start playing without a round trip to the NAS.
+    pub async fn warm(&self, path: &str) -> io::Result<()> {
+        if !is_share(path) || self.heads.get(path).is_some() {
+            return Ok(());
+        }
+        let reader = self.reader(path).await?;
+        let size = reader.size();
+        let bytes = reader.read_at(0, heads::HEAD.min(size)).await?;
+        self.heads.put(path, size, bytes);
+        Ok(())
+    }
+
     pub async fn reader(&self, path: &str) -> io::Result<Reader> {
         let addr = Addr::parse(path)
             .filter(|_| is_share(path))

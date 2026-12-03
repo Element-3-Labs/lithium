@@ -1017,6 +1017,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/warm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The songs coming next (a queue, an album): their first megabyte is read from their share now,
+         *     in the background, so each starts without waiting on the NAS. Files that aren't on a share
+         *     need nothing.
+         */
+        post: operations["warm_items"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}": {
         parameters: {
             query?: never;
@@ -5748,6 +5769,10 @@ export interface components {
         };
         /** @enum {string} */
         WantedStatus: "missing" | "downloading" | "available" | "upgradable";
+        Warm: {
+            /** @description The songs coming next, in order (at most 20). */
+            item_ids: number[];
+        };
         WatchedTitle: {
             /** @description Up to 5 people who share what they watch, most recent first. */
             badges: components["schemas"]["Badge"][];
@@ -8175,6 +8200,35 @@ export interface operations {
                 content: {
                     "application/json": boolean[];
                 };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    warm_items: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Warm"];
+            };
+        };
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: {
                 headers: {

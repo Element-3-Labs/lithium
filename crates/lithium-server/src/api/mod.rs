@@ -244,6 +244,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(playback::mark_watched, playback::mark_unwatched))
         .routes(routes!(playback::continue_watching))
         .routes(routes!(stream::start))
+        .routes(routes!(files::warm))
         .routes(routes!(stream_items::play))
         .routes(routes!(stream_items::keep))
         .routes(routes!(cast::receivers))

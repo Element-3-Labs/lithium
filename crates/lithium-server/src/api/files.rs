@@ -244,3 +244,50 @@ pub async fn thumbnail_sheet(
     )
         .into_response())
 }
+
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+pub struct Warm {
+    /// The songs coming next, in order (at most 20).
+    pub item_ids: Vec<i64>,
+}
+
+/// The songs coming next (a queue, an album): their first megabyte is read from their share now,
+/// in the background, so each starts without waiting on the NAS. Files that aren't on a share
+/// need nothing.
+#[utoipa::path(post, path = "/items/warm", operation_id = "warm_items", tag = "playback",
+    request_body = Warm,
+    responses((status = 202), (status = 400, body = crate::error::Problem)))]
+pub async fn warm(
+    axum::extract::State(state): axum::extract::State<AppState>,
+    current: CurrentUser,
+    crate::error::ApiJson(body): crate::error::ApiJson<Warm>,
+) -> Result<axum::http::StatusCode, ApiError> {
+    if body.item_ids.len() > 20 {
+        return Err(ApiError::BadRequest("at most 20 items at once".into()));
+    }
+    let mut paths = Vec::new();
+    for id in body.item_ids {
+        // Only what the person may see; the first file, as playback takes.
+        let path: Option<String> = sqlx::query_scalar(&format!(
+            "SELECT f.path FROM media_files f JOIN items i ON i.id = f.item_id WHERE i.id = ?2 AND {}
+             ORDER BY f.path LIMIT 1",
+            library::item_visible("i", &current)
+        ))
+        .bind(current.user.id)
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
+        paths.extend(path.filter(|p| crate::share::is_share(p)));
+    }
+    if !paths.is_empty() {
+        let shares = std::sync::Arc::clone(&state.shares);
+        tokio::spawn(async move {
+            for path in paths {
+                if let Err(e) = shares.warm(&path).await {
+                    tracing::debug!(path, error = %e, "start of a share file not read ahead");
+                }
+            }
+        });
+    }
+    Ok(axum::http::StatusCode::ACCEPTED)
+}
