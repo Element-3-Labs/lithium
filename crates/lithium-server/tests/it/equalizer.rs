@@ -33,15 +33,18 @@ async fn a_persons_equalizer_is_kept_and_checked() {
     let first = json(get().await).await;
     assert_eq!(first["enabled"], false);
     assert_eq!(first["preset"], "flat");
+    assert_eq!(first["genre_presets"], false);
 
     let mine = json!({
         "enabled": true, "preset": "rock", "bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "preamp": 0,
         "custom": [{ "id": "night", "name": " Night ", "bands": [-3, -2, 0, 0, 0, 0, 0, 0, -2, -4], "preamp": -1 }],
         "styles": [{ "genre": "Hard Rock", "preset": "bass-boost" }, { "genre": " jazz ", "preset": "night" }],
+        "genre_presets": true,
     });
     assert_eq!(put(mine).await.status(), StatusCode::OK);
     let kept = json(get().await).await;
     assert_eq!(kept["preset"], "rock");
+    assert_eq!(kept["genre_presets"], true);
     assert_eq!(kept["custom"][0]["name"], "Night", "trimmed");
     assert_eq!(
         kept["styles"][1],
@@ -70,4 +73,9 @@ async fn a_persons_equalizer_is_kept_and_checked() {
         "rock",
         "a refused one changes nothing"
     );
+
+    // Saved before the option existed: off.
+    let old = json!({ "enabled": true, "preset": "rock", "bands": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "preamp": 0 });
+    assert_eq!(put(old).await.status(), StatusCode::OK);
+    assert_eq!(json(get().await).await["genre_presets"], false);
 }

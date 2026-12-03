@@ -69,7 +69,7 @@ export default function EqualizerCard() {
     setStyles(next)
   }
 
-  const status = eq.enabled ? [presetName(eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null].filter(Boolean).join(' · ') : 'Off'
+  const status = eq.enabled ? [presetName(eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null, eq.genre_presets ? 'genre presets' : null].filter(Boolean).join(' · ') : 'Off'
   return (
     <SettingsCard icon={<CardIcon><SlidersHorizontal /></CardIcon>} title="Equalizer" status={status}>
       <label className="flex cursor-pointer items-start justify-between gap-6">
@@ -195,6 +195,13 @@ export default function EqualizerCard() {
           <Plus /> Add a style
         </Button>
         {genres.length === 0 && <p className="text-sm text-muted-foreground">No genres found in your music yet: they’re read from the files in the background.</p>}
+        <label className="mt-2 flex cursor-pointer items-start justify-between gap-6">
+          <span>
+            <span className="block text-sm font-medium">Use the genre presets</span>
+            <span className="mt-1 block text-sm text-muted-foreground">Songs of a genre with a preset of its own (Rock, Jazz, Hip-hop…) play with it, after your styles above; others play with the preset for all music.</span>
+          </span>
+          <Switch checked={!!eq.genre_presets} onCheckedChange={(genre_presets) => change({ ...eq, genre_presets })} aria-label="Use the genre presets" />
+        </label>
       </fieldset>
     </SettingsCard>
   )

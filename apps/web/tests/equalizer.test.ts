@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { curveFor, FLAT, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/lib/equalizer'
+import { curveFor, FLAT, genrePreset, MAX_GAIN, OFF, PRESETS, styleMatches, type Equalizer } from '../src/lib/equalizer'
 
 const rock = PRESETS.find((p) => p.id === 'rock')!
 const bass = PRESETS.find((p) => p.id === 'bass-boost')!
@@ -42,5 +42,28 @@ describe('presets', () => {
       for (const gain of [...preset.bands, preset.preamp]) expect(Math.abs(gain)).toBeLessThanOrEqual(MAX_GAIN)
       expect(Math.max(...preset.bands) + preset.preamp).toBeLessThanOrEqual(2)
     }
+  })
+})
+
+describe('genre presets', () => {
+  const pick = (id: string) => PRESETS.find((p) => p.id === id)!
+  const curveOf = (id: string) => ({ bands: pick(id).bands, preamp: pick(id).preamp })
+  const jazzForAll: Equalizer = { ...OFF, enabled: true, preset: 'jazz' }
+
+  it('find the built-in preset of a song’s main genre', () => {
+    expect(genrePreset(['Hard Rock'])).toBe('rock')
+    expect(genrePreset(['Hip-Hop'])).toBe('hip-hop')
+    expect(genrePreset(['Rap'])).toBe('hip-hop')
+    expect(genrePreset(['Pop', 'Rock'])).toBe('pop')
+    expect(genrePreset(['Rock', 'Pop'])).toBe('rock')
+    expect(genrePreset(['Ambient'])).toBeUndefined()
+  })
+  it('apply only when ticked, after the person’s styles and before the preset for all music', () => {
+    expect(curveFor(jazzForAll, ['Hard Rock'])).toMatchObject(curveOf('jazz'))
+    const ticked: Equalizer = { ...jazzForAll, genre_presets: true }
+    expect(curveFor(ticked, ['Hard Rock'])).toMatchObject(curveOf('rock'))
+    expect(curveFor(ticked, ['Ambient'])).toMatchObject(curveOf('jazz'))
+    const withStyle: Equalizer = { ...ticked, styles: [{ genre: 'Rock', preset: 'bass-boost' }] }
+    expect(curveFor(withStyle, ['Hard Rock'])).toMatchObject(curveOf('bass-boost'))
   })
 })

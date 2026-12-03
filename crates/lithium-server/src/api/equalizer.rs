@@ -68,6 +68,10 @@ pub struct Equalizer {
     /// By music style; the first that matches a track wins.
     #[serde(default)]
     pub styles: Vec<StyleRule>,
+    /// Songs of a genre with a built-in preset (Rock, Jazz…) play with it, after the person's own
+    /// styles and before the preset for all music.
+    #[serde(default)]
+    pub genre_presets: bool,
 }
 
 impl Default for Equalizer {
@@ -79,6 +83,7 @@ impl Default for Equalizer {
             preamp: 0.0,
             custom: Vec::new(),
             styles: Vec::new(),
+            genre_presets: false,
         }
     }
 }

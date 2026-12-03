@@ -58,6 +58,13 @@ async function run(name) {
   await page.waitForTimeout(1000)
   const saved = await (await page.request.get(`${base}/api/v1/me/equalizer`)).json()
   if (saved.styles?.[0]?.genre !== genre || saved.styles[0].preset !== 'bass-boost') throw new Error(`style not saved: ${JSON.stringify(saved.styles)}`)
+
+  step('the genre presets, ticked, are kept')
+  await page.getByRole('switch', { name: 'Use the genre presets' }).click()
+  await page.waitForTimeout(1000)
+  if ((await (await page.request.get(`${base}/api/v1/me/equalizer`)).json()).genre_presets !== true) throw new Error('genre presets not saved')
+  await openCard()
+  if ((await page.getByRole('switch', { name: 'Use the genre presets' }).getAttribute('aria-checked')) !== 'true') throw new Error('genre presets came back off')
   await page.screenshot({ path: `${out}/equalizer-${name}.png`, fullPage: true })
 
   step('music plays through the equalizer')

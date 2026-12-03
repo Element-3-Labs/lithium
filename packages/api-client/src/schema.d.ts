@@ -3702,6 +3702,11 @@ export interface components {
             bands: number[];
             custom?: components["schemas"]["CustomPreset"][];
             enabled: boolean;
+            /**
+             * @description Songs of a genre with a built-in preset (Rock, Jazz…) play with it, after the person's own
+             *     styles and before the preset for all music.
+             */
+            genre_presets?: boolean;
             /** Format: float */
             preamp: number;
             /** @description The preset for all music: a built-in id, a custom one's, or `custom` (the `bands` below). */

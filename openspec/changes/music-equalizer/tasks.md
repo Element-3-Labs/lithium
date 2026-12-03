@@ -6,4 +6,5 @@
 - [x] 2.2 MediaPlayer applies the curve; no native HLS with the equalizer on; the context wakes on the first click
 - [x] 2.3 Settings → Equalizer card (presets, sliders, own presets, styles)
 - [x] 2.4 e2e `tests/e2e/equalizer.mjs` (Chrome and WebKit)
+- [x] 2.5 "Use the genre presets": a song's genre preset after the person's styles, before the preset for all music; tests
 - [ ] 3.1 Claudy redeploy (via lithium-75); the user tries it by ear once genres are read

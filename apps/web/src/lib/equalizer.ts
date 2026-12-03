@@ -13,17 +13,18 @@ export const BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
 export const MAX_GAIN = 12
 
 /** The built-in presets (the server knows their ids). Each preamp keeps the loudest band from clipping. */
-export const PRESETS: { id: string; name: string; bands: number[]; preamp: number }[] = [
+export const PRESETS: { id: string; name: string; bands: number[]; preamp: number; genres?: string[] }[] = [
   { id: 'flat', name: 'Flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 },
-  { id: 'rock', name: 'Rock', bands: [5, 4, 3, 1, -1, -1, 1, 3, 4, 5], preamp: -4 },
-  { id: 'pop', name: 'Pop', bands: [-1, 1, 3, 4, 3, 1, 0, -1, -1, -1], preamp: -3 },
-  { id: 'dance', name: 'Dance', bands: [6, 5, 3, 0, 0, -1, 0, 2, 3, 3], preamp: -5 },
-  { id: 'electronic', name: 'Electronic', bands: [5, 4, 1, 0, -2, 1, 1, 2, 4, 5], preamp: -4 },
-  { id: 'hip-hop', name: 'Hip-hop', bands: [6, 5, 2, 3, -1, -1, 1, 0, 2, 3], preamp: -5 },
-  { id: 'rnb', name: 'R&B', bands: [3, 6, 5, 1, -2, -1, 2, 2, 3, 3], preamp: -5 },
-  { id: 'jazz', name: 'Jazz', bands: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3], preamp: -2 },
-  { id: 'classical', name: 'Classical', bands: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4], preamp: -3 },
-  { id: 'acoustic', name: 'Acoustic', bands: [4, 3, 2, 1, 1, 1, 2, 3, 2, 2], preamp: -3 },
+  // A genre preset names the styles it stands for (whole words): with "Use the genre presets", songs of them play with it.
+  { id: 'rock', name: 'Rock', bands: [5, 4, 3, 1, -1, -1, 1, 3, 4, 5], preamp: -4, genres: ['rock', 'metal', 'punk', 'grunge'] },
+  { id: 'pop', name: 'Pop', bands: [-1, 1, 3, 4, 3, 1, 0, -1, -1, -1], preamp: -3, genres: ['pop'] },
+  { id: 'dance', name: 'Dance', bands: [6, 5, 3, 0, 0, -1, 0, 2, 3, 3], preamp: -5, genres: ['dance', 'disco'] },
+  { id: 'electronic', name: 'Electronic', bands: [5, 4, 1, 0, -2, 1, 1, 2, 4, 5], preamp: -4, genres: ['electronic', 'electro', 'house', 'techno', 'trance', 'edm', 'drum and bass', 'dubstep'] },
+  { id: 'hip-hop', name: 'Hip-hop', bands: [6, 5, 2, 3, -1, -1, 1, 0, 2, 3], preamp: -5, genres: ['hip hop', 'rap', 'trap'] },
+  { id: 'rnb', name: 'R&B', bands: [3, 6, 5, 1, -2, -1, 2, 2, 3, 3], preamp: -5, genres: ['r&b', 'rnb', 'soul', 'funk'] },
+  { id: 'jazz', name: 'Jazz', bands: [3, 2, 1, 2, -1, -1, 0, 1, 2, 3], preamp: -2, genres: ['jazz', 'swing', 'bebop'] },
+  { id: 'classical', name: 'Classical', bands: [4, 3, 2, 1, -1, -1, 0, 2, 3, 4], preamp: -3, genres: ['classical', 'orchestral', 'baroque', 'opera', 'symphony'] },
+  { id: 'acoustic', name: 'Acoustic', bands: [4, 3, 2, 1, 1, 1, 2, 3, 2, 2], preamp: -3, genres: ['acoustic', 'folk', 'singer-songwriter', 'country'] },
   { id: 'vocal', name: 'Vocal', bands: [-2, -3, -2, 1, 4, 4, 3, 1, 0, -2], preamp: -3 },
   { id: 'bass-boost', name: 'Bass boost', bands: [7, 6, 4, 2, 0, 0, 0, 0, 0, 0], preamp: -6 },
   { id: 'treble-boost', name: 'Treble boost', bands: [0, 0, 0, 0, 0, 1, 3, 5, 6, 7], preamp: -6 },
@@ -31,7 +32,7 @@ export const PRESETS: { id: string; name: string; bands: number[]; preamp: numbe
 ]
 
 export const FLAT: Curve = { bands: BANDS.map(() => 0), preamp: 0 }
-export const OFF: Equalizer = { enabled: false, preset: 'flat', bands: FLAT.bands, preamp: 0, custom: [], styles: [] }
+export const OFF: Equalizer = { enabled: false, preset: 'flat', bands: FLAT.bands, preamp: 0, custom: [], styles: [], genre_presets: false }
 
 /** A preset's curve by id: built-in, the person's own, or `custom` (their unsaved curve). */
 export function presetCurve(eq: Equalizer, id: string): Curve {
@@ -51,11 +52,22 @@ export function styleMatches(rule: string, genres: string[]): boolean {
   })
 }
 
-/** The curve a track plays with: off is flat; else the first style that matches its genres; else the preset for all music. */
+/** The built-in preset of a song's genres: its genres in order (the main one first), the first that names one. */
+export function genrePreset(genres: string[]): string | undefined {
+  for (const genre of genres) {
+    const preset = PRESETS.find((p) => p.genres?.some((style) => styleMatches(style, [genre])))
+    if (preset) return preset.id
+  }
+}
+
+/**
+ * The curve a track plays with: off is flat; else the first of the person's styles that matches its
+ * genres; else, with "Use the genre presets", its genre's built-in preset; else the preset for all music.
+ */
 export function curveFor(eq: Equalizer, genres: string[]): Curve {
   if (!eq.enabled) return FLAT
   const rule = eq.styles?.find((s) => styleMatches(s.genre, genres))
-  return presetCurve(eq, rule?.preset ?? eq.preset)
+  return presetCurve(eq, rule?.preset ?? (eq.genre_presets ? genrePreset(genres) : undefined) ?? eq.preset)
 }
 
 // ---------- each server's equalizer (the person's account there) ----------
