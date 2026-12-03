@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { episodeCode, plural, providerImage, unwrap } from '@lithium/core'
+import { episodeCode, plural, unwrap } from '@lithium/core'
 import { ChevronLeft, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
@@ -27,6 +27,7 @@ import { Link, useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { LIBRARY_KIND, WANTED_STATUS, type WantedKind } from '@/lib/wanted'
 import Choice from '@/components/Choice'
+import { sizedSrc } from '@/lib/image'
 
 function formatDate(date: string) {
   return new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -122,7 +123,7 @@ export default function WantedEntry() {
       ) : (
         <>
           <header className="flex flex-col gap-8 sm:flex-row">
-            {entry.poster_url && <img src={providerImage(entry.poster_url)} alt={entry.title} referrerPolicy="no-referrer" className={cn('w-44 shrink-0 rounded-lg object-cover shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]', entry.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')} />}
+            {entry.poster_url && <img src={sizedSrc(entry.poster_url, 176)} alt={entry.title} referrerPolicy="no-referrer" className={cn('w-44 shrink-0 rounded-lg object-cover shadow-[0_8px_24px_-12px_rgb(0_0_0/0.6)]', entry.kind === 'album' ? 'aspect-square' : 'aspect-[2/3]')} />}
             <div className="flex min-w-0 flex-1 flex-col gap-6">
               <div>
                 <h2 className="text-2xl font-semibold tracking-tight">

@@ -164,11 +164,6 @@ export function afterEnd(state: Queue): Queue {
 export const entryLine = (entry: Entry) => [entry.artist, entry.album].filter(Boolean).join(' · ') || undefined
 /** The entry's picture: its own, else its album's. */
 export const entryPoster = (entry: Entry) => entry.item.poster_url ?? entry.poster ?? (entry.albumId ? `/api/v1/items/${entry.albumId}/images/poster?v=0` : null)
-/** The entry's picture at `width`: server artwork resizes, a provider's cover is used as is. */
-export function entryImage(entry: Entry, width: number): string | null {
-  const url = entryPoster(entry)
-  return url && !/^https?:/.test(url) ? `${url}&width=${width}` : url
-}
 
 // The store.
 

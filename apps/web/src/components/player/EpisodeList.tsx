@@ -36,7 +36,7 @@ export default function EpisodeList({
                   onClick={() => episodes.onPlay(episode.ref)}
                 >
                   <span className="relative aspect-video w-28 flex-none overflow-hidden rounded-md bg-surface">
-                    {episode.poster && <ServerImg server={episode.server} src={`${episode.poster}&width=320`} alt="" className="size-full object-cover" />}
+                    {episode.poster && <ServerImg server={episode.server} src={episode.poster} width={112} alt="" className="size-full object-cover" />}
                     {episode.progress > 0 && !episode.watched && (
                       <span className="absolute inset-x-0 bottom-0 h-1 bg-black/60">
                         <span className="block h-full bg-primary" style={{ width: `${Math.min(1, episode.progress) * 100}%` }} />

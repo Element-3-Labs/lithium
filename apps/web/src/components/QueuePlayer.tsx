@@ -15,7 +15,7 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryImage, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
@@ -240,7 +240,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
   const [duration, setDuration] = useState(30)
   const [paused, setPausedHere] = useState(true)
   const [failed, setFailed] = useState(false)
-  const poster = entryImage(entry, 160)
+  const poster = entryPoster(entry)
   const toggle = () => {
     const player = audio.current
     if (!player) return
@@ -283,7 +283,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
       />
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
-          <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">{poster && <ServerImg src={poster} alt="" className="size-full object-cover" />}</span>
+          <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">{poster && <ServerImg src={poster} width={48} alt="" className="size-full object-cover" />}</span>
           <span className="min-w-0">
             <span className="flex items-center gap-2">
               <span className="truncate font-medium">{entry.item.title}</span>
@@ -367,14 +367,14 @@ function loadDetail(entry: Entry): Promise<Schemas['ItemDetail']> {
 
 /** A song whose details are loading: drawn like the music bar (same places, its length, the volume), with a spinner for play, so nothing jumps or blinks. */
 function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious: boolean; canNext: boolean }) {
-  const poster = entryImage(entry, 160)
+  const poster = entryPoster(entry)
   const volume = remembered('lithium-muted', false, isBoolean) ? 0 : remembered('lithium-volume', 1, isVolume)
   return (
     <div role="region" aria-label={`Loading: ${entry.item.title}`} aria-busy className={dockedBar}>
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-            {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
+            {poster && <ServerImg server={entry.server} src={poster} width={48} alt="" className="size-full object-cover" />}
           </span>
           <span className="min-w-0">
             <span className="block truncate font-medium">{entry.item.title}</span>
@@ -414,12 +414,12 @@ function LoadingBar({ entry, canPrevious, canNext }: { entry: Entry; canPrevious
 
 /** The queue, put away (a closed video, or restored after a restart): what's current, ready to go on. */
 function PutAway({ entry, canNext }: { entry: Entry; canNext: boolean }) {
-  const poster = entryImage(entry, 160)
+  const poster = entryPoster(entry)
   return (
     <div role="region" aria-label={`Queue: ${entry.item.title}`} className={dockedBar}>
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-          {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
+          {poster && <ServerImg server={entry.server} src={poster} width={48} alt="" className="size-full object-cover" />}
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium">{entry.item.title}</span>

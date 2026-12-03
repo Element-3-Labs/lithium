@@ -48,13 +48,13 @@ export default function Item() {
     <Screen>
       {item.backdrop_url && (
         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 480, opacity: 0.35 }}>
-          <AuthImage path={`${item.backdrop_url}&width=1920`} style={{ width: '100%', height: '100%' }} />
+          <AuthImage path={item.backdrop_url} width={1920} style={{ width: '100%', height: '100%' }} />
         </View>
       )}
       <View style={{ flexDirection: 'row', gap: space.xl, marginTop: space.xl }}>
         {item.poster_url && (
           <View style={{ width: 240, height: 360, borderRadius: radius.md, overflow: 'hidden', backgroundColor: colors.surfaceRaised }}>
-            <AuthImage path={`${item.poster_url}&width=480`} style={{ width: '100%', height: '100%' }} />
+            <AuthImage path={item.poster_url} width={240} style={{ width: '100%', height: '100%' }} />
           </View>
         )}
         <View style={{ flex: 1, gap: space.md, maxWidth: 900 }}>

@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { providerImage, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
 import { Disc3, Film, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,7 @@ import { useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 import { LIBRARY_KIND, type WantedKind } from '@/lib/wanted'
 import Choice from '@/components/Choice'
+import { sizedSrc } from '@/lib/image'
 
 type Monitor = 'all' | 'future' | 'none'
 
@@ -137,7 +138,7 @@ export default function WantedAddDialog({
                     >
                       {r.poster_url ? (
                         <img
-                          src={providerImage(r.poster_url, 92)}
+                          src={sizedSrc(r.poster_url, 56)}
                           alt=""
                           referrerPolicy="no-referrer"
                           loading="lazy"

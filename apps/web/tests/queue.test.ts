@@ -13,7 +13,7 @@ import {
   playerToggle,
   playNow,
   previewEntry,
-  entryImage,
+  entryPoster,
   previousIndex,
   type Queue,
   queue,
@@ -156,8 +156,8 @@ describe('previews in the queue', () => {
   })
 
   it('uses a provider cover as is, and sizes server artwork', () => {
-    expect(entryImage(preview(1), 160)).toBe(about.poster)
-    expect(entryImage({ ...entries(1)[0]!, poster: '/api/v1/items/3/images/poster?v=1' }, 160)).toBe('/api/v1/items/3/images/poster?v=1&width=160')
+    expect(entryPoster(preview(1))).toBe(about.poster)
+    expect(entryPoster({ ...entries(1)[0]!, poster: '/api/v1/items/3/images/poster?v=1' })).toBe('/api/v1/items/3/images/poster?v=1')
   })
 
   it('restores saved previews', () => {

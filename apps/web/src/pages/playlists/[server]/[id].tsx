@@ -280,7 +280,7 @@ export default function Page() {
                     >
                       <span className={cn('flex-none overflow-hidden rounded-md bg-surface-raised', entry.kind === 'track' ? 'size-12' : 'h-12 w-8')}>
                         {(entry.poster_url ?? entry.parent_id) != null && (
-                          <ServerImg server={server} src={`${entry.poster_url ?? `/api/v1/items/${entry.parent_id}/images/poster?v=0`}&width=160`} alt="" className="size-full object-cover" />
+                          <ServerImg server={server} src={entry.poster_url ?? `/api/v1/items/${entry.parent_id}/images/poster?v=0`} width={48} alt="" className="size-full object-cover" />
                         )}
                       </span>
                       <span className="min-w-0 flex-1">

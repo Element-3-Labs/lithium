@@ -11,7 +11,7 @@ type Shown = { url: string; server?: string }
  */
 export default function FocusBackdrop({ item, server, image }: { item: Schemas['Item'] | null; server?: string; /** A provider's artwork (a full URL) instead of the item's. */ image?: string | null }) {
   const source = item?.backdrop_url ?? item?.poster_url
-  const url = image ?? (source ? `${source}&width=1280` : null)
+  const url = image ?? source ?? null
   // Two servers can use the same path for different images.
   const id = url ? `${server ?? ''} ${url}` : null
   // The image being replaced fades out for 200 ms while the new one fades in.
@@ -33,12 +33,13 @@ export default function FocusBackdrop({ item, server, image }: { item: Schemas['
           key={`leaving-${leaving.server} ${leaving.url}`}
           server={leaving.server}
           src={leaving.url}
+          width="fill"
           alt=""
           className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-0 transition-opacity duration-200 starting:opacity-30 lg:w-[70%]"
         />
       )}
       {url ? (
-        <ServerImg key={id} server={server} src={url} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
+        <ServerImg key={id} server={server} src={url} width="fill" alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
       ) : (
         <img key="fallback" src={fallback} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 grayscale transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
       )}

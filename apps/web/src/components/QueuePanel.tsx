@@ -10,7 +10,7 @@ import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { askPlaylist } from '@/lib/playlists'
-import { clearUpcoming, type Entry, entryLine, entryImage, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
+import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
@@ -155,7 +155,7 @@ export default function QueuePanel() {
         <ol ref={list} className="relative flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-3" aria-label="Queue">
           {items.slice(0, shown).map((entry, index) => {
             const now = index === state?.index
-            const poster = entryImage(entry, 160)
+            const poster = entryPoster(entry)
             const length = entry.item.length ?? 0
             const floating = drag?.key === entry.key
             // Where the dragged row would land: a gap of its height, before this row or after the last.
@@ -207,7 +207,7 @@ export default function QueuePanel() {
                     className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md p-1.5 pr-3 text-left outline-none focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
                   >
                     <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-                      {poster && <ServerImg server={entry.server} src={poster} alt="" className="size-full object-cover" />}
+                      {poster && <ServerImg server={entry.server} src={poster} width={48} alt="" className="size-full object-cover" />}
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center gap-2">

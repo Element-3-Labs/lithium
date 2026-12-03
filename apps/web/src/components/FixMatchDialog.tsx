@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { providerImage, unwrap } from '@lithium/core'
+import { unwrap } from '@lithium/core'
 import { Check, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -11,6 +11,7 @@ import { fixSaved } from '@/lib/fixSaved'
 import { api } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import { sizedSrc } from '@/lib/image'
 
 const PROVIDER: Record<string, string> = { movie: 'TMDB', show: 'TVmaze', artist: 'MusicBrainz', album: 'MusicBrainz' }
 const KIND: Record<string, string> = { movie: 'movie', show: 'show', artist: 'artist', album: 'album' }
@@ -134,7 +135,7 @@ export default function FixMatchDialog({
                     onClick={() => void choose(r.provider_id)}
                   >
                     {r.poster_url ? (
-                      <img src={providerImage(r.poster_url, 92)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-14 shrink-0 rounded object-cover" />
+                      <img src={sizedSrc(r.poster_url, 56)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-14 shrink-0 rounded object-cover" />
                     ) : (
                       <span className="aspect-[2/3] w-14 shrink-0 rounded bg-surface-raised" />
                     )}

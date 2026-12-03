@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatRuntime, isoDay, providerImage } from '@lithium/core'
+import { formatRuntime, isoDay } from '@lithium/core'
 import { Inbox, ListEnd, ListPlus, Play, Radio, RadioTower, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -28,6 +28,7 @@ import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
 import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
+import { sizedSrc } from '@/lib/image'
 
 type TitleRequest = Schemas['TitleRequest']
 /** What the request dialog is open for. */
@@ -120,7 +121,7 @@ export default function NotHere({
   const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
   /** The album's previews as queue entries, by track; null where a track has none. */
   const previews = useMemo(
-    () => found?.tracks.map((t) => (t.preview ? previewEntry({ ...t, preview: t.preview }, { album: found.title, artist: found.artist, poster: found.poster && providerImage(found.poster, 250), ref: reference }) : null)) ?? [],
+    () => found?.tracks.map((t) => (t.preview ? previewEntry({ ...t, preview: t.preview }, { album: found.title, artist: found.artist, poster: found.poster && sizedSrc(found.poster, 48), ref: reference }) : null)) ?? [],
     [found, reference],
   )
 
@@ -188,7 +189,7 @@ export default function NotHere({
     <article className="flex flex-col gap-14">
       {found.backdrop && (
         <div aria-hidden className="pointer-events-none fixed inset-0 -z-10">
-          <img src={providerImage(found.backdrop, 1280)} alt="" referrerPolicy="no-referrer" className="size-full object-cover opacity-25" />
+          <img src={sizedSrc(found.backdrop, 640)} alt="" referrerPolicy="no-referrer" className="size-full object-cover opacity-25" />
           <div className="absolute inset-0 bg-gradient-to-t from-background via-background/80 to-background/30" />
         </div>
       )}
@@ -199,7 +200,7 @@ export default function NotHere({
         shape={found.kind === 'artist' ? 'round' : found.kind === 'album' ? 'square' : 'poster'}
         cover={
           found.poster ? (
-            <img src={providerImage(found.poster, 500)} alt={found.title} referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = 'none')} className="size-full object-cover" />
+            <img src={sizedSrc(found.poster, 288)} alt={found.title} referrerPolicy="no-referrer" onError={(e) => (e.currentTarget.style.display = 'none')} className="size-full object-cover" />
           ) : (
             <RequestCover kind={found.kind === 'artist' ? 'album' : found.kind} className="size-full rounded-none" />
           )

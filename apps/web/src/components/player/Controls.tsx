@@ -79,7 +79,7 @@ export default function Controls(props: Props) {
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
           <div className="flex min-w-0 items-center gap-4">
-            {poster && <ServerImg server={server ?? undefined} src={`${poster}&width=160`} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />}
+            {poster && <ServerImg server={server ?? undefined} src={poster} width={112} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />}
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{title}</p>
               {subtitle && <p className="truncate text-sm text-white/70">{subtitle}</p>}

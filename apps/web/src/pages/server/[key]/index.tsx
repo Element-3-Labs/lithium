@@ -97,7 +97,7 @@ export default function Page() {
             {stats.recently_added.map((t) => (
               <li key={t.id} className="w-28 flex-none">
                 <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
-                  {t.poster_url ? <ServerImg server={key} src={`${t.poster_url}&width=240`} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
+                  {t.poster_url ? <ServerImg server={key} src={t.poster_url} width={112} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
                   <span className="truncate text-sm">{t.show ?? t.title}</span>
                   <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
                 </Link>
@@ -143,7 +143,7 @@ export default function Page() {
           <ul className="grid gap-4 md:grid-cols-2">
             {activity.now_playing.map((p) => (
               <li key={`${p.user_id}-${p.item_id}`} className="flex gap-4 rounded-lg bg-surface-raised p-3">
-                {p.poster_url ? <ServerImg server={key} src={`${p.poster_url}&width=120`} alt="" className="h-24 w-16 flex-none rounded-md object-cover" /> : <div className="h-24 w-16 flex-none rounded-md bg-surface" />}
+                {p.poster_url ? <ServerImg server={key} src={p.poster_url} width={64} alt="" className="h-24 w-16 flex-none rounded-md object-cover" /> : <div className="h-24 w-16 flex-none rounded-md bg-surface" />}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Link to={title(p.item_id)} className="truncate font-medium hover:underline">
                     {p.show ?? p.title}

@@ -93,7 +93,7 @@ export default function RuleEditor({ server, value, onChange }: { server: string
                 {preview.items.map((item) => (
                   <li key={item.id} className="w-16 flex-none" title={item.title}>
                     <span className="block aspect-[2/3] overflow-hidden rounded-md bg-surface-raised">
-                      {(item.poster_url ?? item.parent_id) != null && <ServerImg server={server} src={`${item.poster_url ?? `/api/v1/items/${item.parent_id}/images/poster?v=0`}&width=160`} alt={item.title} className="size-full object-cover" />}
+                      {(item.poster_url ?? item.parent_id) != null && <ServerImg server={server} src={item.poster_url ?? `/api/v1/items/${item.parent_id}/images/poster?v=0`} width={64} alt={item.title} className="size-full object-cover" />}
                     </span>
                   </li>
                 ))}
