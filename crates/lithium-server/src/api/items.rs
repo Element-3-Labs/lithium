@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json as DbJson;
@@ -823,7 +823,8 @@ pub async fn library_playable(
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ImageQuery {
-    /// Desired width in pixels; rounded up to 160, 320, 480, 640, 960, 1280 or 1920.
+    /// Desired width in pixels; rounded up to 48, 96, 160, 240, 320, 480, 640, 960, 1280 or 1920.
+    /// Resized images are WebP when `Accept` includes `image/webp`, else JPEG.
     pub width: Option<u32>,
 }
 
@@ -839,7 +840,7 @@ pub struct ImageQuery {
         ImageQuery,
     ),
     responses(
-        (status = 200, description = "Image (JPEG when resized)", content_type = "image/jpeg"),
+        (status = 200, description = "Image (WebP or JPEG when resized)", content_type = "image/jpeg"),
         (status = 404, body = crate::error::Problem),
     )
 )]
@@ -848,6 +849,7 @@ pub async fn image(
     current: CurrentUser,
     ApiPath((id, kind)): ApiPath<(i64, String)>,
     ApiQuery(query): ApiQuery<ImageQuery>,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     visible_item(&state, &current, id).await?;
     let kind = match kind.as_str() {
@@ -855,13 +857,15 @@ pub async fn image(
         "backdrop" => "backdrop",
         _ => return Err(ApiError::NotFound),
     };
-    let (bytes, content_type) = image_file(&state, id, kind, query.width)
+    let webp = images::wants_webp(&headers);
+    let (bytes, content_type) = image_file(&state, id, kind, query.width, webp)
         .await?
         .ok_or(ApiError::NotFound)?;
     Ok((
         [
             (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "private, max-age=604800"),
+            (header::VARY, "Accept"),
         ],
         bytes,
     )
@@ -875,7 +879,9 @@ pub(crate) async fn image_file(
     id: i64,
     kind: &str,
     width: Option<u32>,
+    webp: bool,
 ) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
+    let ffmpeg = webp.then_some(state.transcoder.ffmpeg.as_path());
     #[allow(clippy::type_complexity)]
     let (item_kind, local, stored, remote, version): (
         ItemKind,
@@ -932,37 +938,43 @@ pub(crate) async fn image_file(
             None => Some(std::path::PathBuf::from(local)),
         };
         if let Some(source) = source
-            && let Some((path, content_type)) =
-                images::local_variant(&cache, &source, &format!("local-{kind}"), version, width)
-                    .await?
+            && let Some((path, content_type)) = images::local_variant(
+                &cache,
+                &source,
+                &format!("local-{kind}"),
+                version,
+                width,
+                ffmpeg,
+            )
+            .await?
         {
             return Ok(Some((read(&path).await?, content_type)));
         }
     }
     if let Some(file) = stored
         && let Some((path, content_type)) =
-            images::variant(&state.metadata.images_dir, id, &file, width).await?
+            images::variant(&state.metadata.images_dir, id, &file, width, ffmpeg).await?
     {
         return Ok(Some((read(&path).await?, content_type)));
     }
     if item_kind == ItemKind::Episode && kind == "poster" {
-        return episode_frame(state, id, width).await;
+        return episode_frame(state, id, width, webp).await;
     }
     // Not stored (the library keeps no artwork): from the provider, through a memory cache.
     let Some(url) = remote else { return Ok(None) };
     let bytes = state
         .metadata
-        .remote_image(&url, width)
+        .remote_image(&url, width, ffmpeg)
         .await
         .map_err(|e| {
             tracing::debug!(error = format!("{e:#}"), "remote image unavailable");
             ApiError::NotFound
         })?;
-    Ok(bytes.map(|bytes| {
-        let content_type = if width.is_some() {
-            "image/jpeg"
-        } else {
-            content_type_of(&bytes)
+    Ok(bytes.map(|(bytes, webp)| {
+        let content_type = match (webp, width) {
+            (true, _) => "image/webp",
+            (false, Some(_)) => "image/jpeg",
+            (false, None) => content_type_of(&bytes),
         };
         (bytes.to_vec(), content_type)
     }))
@@ -973,7 +985,9 @@ async fn episode_frame(
     state: &AppState,
     id: i64,
     width: Option<u32>,
+    webp: bool,
 ) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
+    let ffmpeg = webp.then_some(state.transcoder.ffmpeg.as_path());
     let file: Option<(i64, String, Option<f64>)> = sqlx::query_as(
         "SELECT id, path, json_extract(probe, '$.duration') FROM media_files
          WHERE item_id = ? ORDER BY id DESC LIMIT 1",
@@ -1002,7 +1016,7 @@ async fn episode_frame(
         });
         if made
             && let Some((path, content_type)) =
-                images::variant(images_dir, id, &name, width).await?
+                images::variant(images_dir, id, &name, width, ffmpeg).await?
         {
             return Ok(Some((read(&path).await?, content_type)));
         }
@@ -1015,7 +1029,7 @@ async fn episode_frame(
     .await?
     .flatten();
     match show {
-        Some(show) => Box::pin(image_file(state, show, "backdrop", width)).await,
+        Some(show) => Box::pin(image_file(state, show, "backdrop", width, webp)).await,
         None => Ok(None),
     }
 }

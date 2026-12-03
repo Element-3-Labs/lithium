@@ -50,6 +50,26 @@ pub async fn call(
     app.clone().oneshot(request.unwrap()).await.unwrap()
 }
 
+/// A GET with a token and an `Accept` header, as a browser asks for an image.
+pub async fn get_accepting(app: &Router, uri: &str, token: &str, accept: &str) -> Response<Body> {
+    let request = Request::builder()
+        .uri(uri)
+        .header(header::AUTHORIZATION, format!("Bearer {token}"))
+        .header(header::ACCEPT, accept)
+        .body(Body::empty())
+        .unwrap();
+    app.clone().oneshot(request).await.unwrap()
+}
+
+/// Whether the `ffmpeg` on PATH (the tests' default) can make WebP: without libwebp the
+/// server sends JPEG.
+pub fn ffmpeg_has_webp() -> bool {
+    std::process::Command::new("ffmpeg")
+        .args(["-hide_banner", "-encoders"])
+        .output()
+        .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("libwebp"))
+}
+
 pub async fn get(app: &Router, uri: &str) -> Response<Body> {
     call(app, Method::GET, uri, None, None).await
 }

@@ -139,6 +139,7 @@ async fn avatar_upload_crops_caches_and_deletes() {
             .contains("immutable")
     );
     let etag = response.headers()["etag"].clone();
+    let response_etag = etag.clone();
     let decoded = image::load_from_memory(&common::text_bytes(response).await).unwrap();
     assert_eq!((decoded.width(), decoded.height()), (512, 512));
 
@@ -152,6 +153,20 @@ async fn avatar_upload_crops_caches_and_deletes() {
         .await
         .unwrap();
     assert_eq!(cached.status(), StatusCode::NOT_MODIFIED);
+
+    // Resized for a small slot, as WebP when the client takes it.
+    let small =
+        common::get_accepting(&app, &format!("{url}&width=40"), &owner, "image/webp,*/*").await;
+    assert_eq!(small.headers()["vary"], "Accept");
+    let expected = if common::ffmpeg_has_webp() {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    assert_eq!(small.headers()["content-type"], expected);
+    assert_ne!(small.headers()["etag"], response_etag);
+    let decoded = image::load_from_memory(&common::text_bytes(small).await).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (48, 48));
 
     // A new photo gets a new URL; small photos are not upscaled.
     assert_eq!(

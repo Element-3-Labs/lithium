@@ -767,6 +767,30 @@ async fn images_are_resized_and_cached() {
     let again = call(&f.app, Method::GET, &small_uri, Some(&f.token), None).await;
     assert_eq!(common::text_bytes(again).await, bytes);
 
+    // A browser that takes WebP gets it (JPEG when FFmpeg can't make it), varying on Accept.
+    let webp =
+        common::get_accepting(&f.app, &small_uri, &f.token, "image/avif,image/webp,*/*").await;
+    assert_eq!(webp.headers()[header::VARY], "Accept");
+    let expected = if common::ffmpeg_has_webp() {
+        "image/webp"
+    } else {
+        "image/jpeg"
+    };
+    assert_eq!(webp.headers()[header::CONTENT_TYPE], expected);
+    let decoded = image::load_from_memory(&common::text_bytes(webp).await).unwrap();
+    assert_eq!(decoded.width(), 320);
+    // Small slots get small buckets.
+    let tiny = call(
+        &f.app,
+        Method::GET,
+        &format!("{url}&width=90"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    let decoded = image::load_from_memory(&common::text_bytes(tiny).await).unwrap();
+    assert_eq!(decoded.width(), 96);
+
     let missing = format!("/api/v1/items/{}/images/backdrop", show["id"]);
     assert_eq!(
         call(&f.app, Method::GET, &missing, Some(&f.token), None)

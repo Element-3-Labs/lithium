@@ -202,9 +202,9 @@ pub async fn delete_user(
     get,
     path = "/users/{id}/avatar",
     tag = "users",
-    params(("id" = i64, Path, description = "User id")),
+    params(("id" = i64, Path, description = "User id"), crate::api::items::ImageQuery),
     responses(
-        (status = 200, description = "512 px JPEG", content_type = "image/jpeg"),
+        (status = 200, description = "Square photo, 512 px or `width`'s bucket; WebP when `Accept` takes it, else JPEG", content_type = "image/jpeg"),
         (status = 304, description = "Not modified"),
         (status = 404, body = crate::error::Problem),
     )
@@ -213,8 +213,14 @@ pub async fn get(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
+    crate::error::ApiQuery(query): crate::error::ApiQuery<crate::api::items::ImageQuery>,
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
+    let width = query
+        .width
+        .map(crate::metadata::images::bucket)
+        .filter(|w| *w < SIZE);
+    let webp = crate::metadata::images::wants_webp(&headers);
     // The upload (image, version), if any, and the email for Gravatar.
     type Row = (Option<Vec<u8>>, Option<String>, Option<String>);
     let row: Option<Row> = sqlx::query_as(&format!(
@@ -230,15 +236,26 @@ pub async fn get(
     .await?;
     let (image, version, email) = row.ok_or(ApiError::NotFound)?;
     let (Some(image), Some(version)) = (image, version) else {
-        return gravatar(&state, email.as_deref().ok_or(ApiError::NotFound)?).await;
+        return gravatar(
+            &state,
+            email.as_deref().ok_or(ApiError::NotFound)?,
+            width.unwrap_or(SIZE),
+        )
+        .await;
     };
-    let etag = format!("\"{version}\"");
+    // Each size and format is its own representation.
+    let etag = format!(
+        "\"{version}-{}{}\"",
+        width.unwrap_or(SIZE),
+        if webp { "w" } else { "" }
+    );
     let cache = [
         (header::ETAG, etag.clone()),
         (
             header::CACHE_CONTROL,
             "private, max-age=31536000, immutable".to_owned(),
         ),
+        (header::VARY, "Accept".to_owned()),
     ];
     if headers
         .get(header::IF_NONE_MATCH)
@@ -246,26 +263,41 @@ pub async fn get(
     {
         return Ok((StatusCode::NOT_MODIFIED, cache).into_response());
     }
-    Ok((cache, [(header::CONTENT_TYPE, "image/jpeg")], image).into_response())
+    let image = match width {
+        Some(width) => tokio::task::spawn_blocking(move || {
+            crate::library::artwork::compress(&image, width, 85)
+        })
+        .await
+        .map_err(anyhow::Error::from)??,
+        None => image,
+    };
+    let webp = match webp {
+        true => crate::metadata::images::webp_bytes(&state.transcoder.ffmpeg, &image).await,
+        false => None,
+    };
+    Ok(match webp {
+        Some(webp) => (cache, [(header::CONTENT_TYPE, "image/webp")], webp).into_response(),
+        None => (cache, [(header::CONTENT_TYPE, "image/jpeg")], image).into_response(),
+    })
 }
 
 /// Gravatar's address for an email: SHA-256 of it trimmed and lowercased; 404 when it has none.
-fn gravatar_url(email: &str) -> String {
+fn gravatar_url(email: &str, size: u32) -> String {
     let hash: String = Sha256::digest(email.trim().to_lowercase().as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
-    format!("https://gravatar.com/avatar/{hash}?s={SIZE}&d=404")
+    format!("https://gravatar.com/avatar/{hash}?s={size}&d=404")
 }
 
 /// The email's Gravatar, fetched by the server so clients never see the email's hash and
 /// Gravatar never sees who looks. Kept a day: the URL doesn't change with the email.
-async fn gravatar(state: &AppState, email: &str) -> Result<Response, ApiError> {
+async fn gravatar(state: &AppState, email: &str, size: u32) -> Result<Response, ApiError> {
     let response = state
         .metadata
         .http
         .client
-        .get(gravatar_url(email))
+        .get(gravatar_url(email, size))
         .send()
         .await
         .map_err(|_| ApiError::NotFound)?;
@@ -296,7 +328,7 @@ mod gravatar_tests {
     fn hashes_the_trimmed_lowercased_email() {
         // Gravatar's documented example: MyEmailAddress@example.com.
         assert_eq!(
-            super::gravatar_url(" MyEmailAddress@example.com "),
+            super::gravatar_url(" MyEmailAddress@example.com ", super::SIZE),
             "https://gravatar.com/avatar/84059b07d4be67b806386c0aad8070a23f18836bbaae342275dc0a83414c32ee?s=512&d=404"
         );
     }

@@ -233,21 +233,29 @@ impl Agent {
         Ok(())
     }
 
-    /// A provider image for a library that doesn't store artwork, resized to `width`'s bucket,
-    /// from memory when it was fetched recently.
+    /// A provider image for a library that doesn't store artwork, resized to `width`'s bucket
+    /// (as WebP when `webp`, FFmpeg's path, is given and works), from memory when it was fetched
+    /// recently. The flag says whether it's WebP.
     pub async fn remote_image(
         &self,
         url: &str,
         width: Option<u32>,
-    ) -> Result<Option<Arc<Vec<u8>>>> {
-        let key = format!("{url}#{}", width.map_or(0, images::bucket));
+        webp: Option<&Path>,
+    ) -> Result<Option<(Arc<Vec<u8>>, bool)>> {
+        let webp = webp.filter(|_| width.is_some());
+        let key = format!(
+            "{url}#{}{}",
+            width.map_or(0, images::bucket),
+            if webp.is_some() { "w" } else { "" }
+        );
         if let Some(hit) = self
             .remote_images
             .lock()
             .expect("remote cache lock")
             .get(&key)
         {
-            return Ok(Some(hit));
+            let webp = images::is_webp(&hit);
+            return Ok(Some((hit, webp)));
         }
         let Some(bytes) = self.fetch(url).await? else {
             return Ok(None);
@@ -259,12 +267,19 @@ impl Agent {
             }
             None => bytes,
         };
-        let bytes = Arc::new(bytes);
+        let made = match webp {
+            Some(ffmpeg) => images::webp_bytes(ffmpeg, &bytes).await,
+            None => None,
+        };
+        let hit = match made {
+            Some(webp) => (Arc::new(webp), true),
+            None => (Arc::new(bytes), false),
+        };
         self.remote_images
             .lock()
             .expect("remote cache lock")
-            .put(key, Arc::clone(&bytes));
-        Ok(Some(bytes))
+            .put(key, Arc::clone(&hit.0));
+        Ok(Some(hit))
     }
 }
 

@@ -108,7 +108,7 @@ pub async fn get(
     tag = "items",
     params(("id" = i64, Path, description = "Person id"), ImageQuery),
     responses(
-        (status = 200, description = "Photo (JPEG when resized)", content_type = "image/jpeg"),
+        (status = 200, description = "Photo (WebP or JPEG when resized)", content_type = "image/jpeg"),
         (status = 404, body = crate::error::Problem),
     )
 )]
@@ -117,6 +117,7 @@ pub async fn photo(
     _current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
     ApiQuery(query): ApiQuery<ImageQuery>,
+    headers: axum::http::HeaderMap,
 ) -> Result<Response, ApiError> {
     let row: Option<(Option<String>, Option<String>)> =
         sqlx::query_as("SELECT photo_source, photo FROM people WHERE id = ?")
@@ -142,7 +143,8 @@ pub async fn photo(
             file
         }
     };
-    let (path, content_type) = images::variant(&dir, id, &file, query.width)
+    let ffmpeg = images::wants_webp(&headers).then_some(state.transcoder.ffmpeg.as_path());
+    let (path, content_type) = images::variant(&dir, id, &file, query.width, ffmpeg)
         .await?
         .ok_or(ApiError::NotFound)?;
     let bytes = tokio::fs::read(path).await.map_err(anyhow::Error::from)?;
@@ -150,6 +152,7 @@ pub async fn photo(
         [
             (header::CONTENT_TYPE, content_type),
             (header::CACHE_CONTROL, "private, max-age=604800"),
+            (header::VARY, "Accept"),
         ],
         bytes,
     )
