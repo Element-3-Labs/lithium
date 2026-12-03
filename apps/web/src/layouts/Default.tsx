@@ -12,6 +12,7 @@ import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import SystemNotifications from '@/components/SystemNotifications'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -102,6 +103,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
+      <SystemNotifications />
     </div>
   )
 }

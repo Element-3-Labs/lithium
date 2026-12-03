@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The app window: core events only, starting a window drag (the title area), plus the app's own commands. No shell or filesystem access.",
+  "description": "The app window: core events only, starting a window drag (the title area), plus the app's own commands, and system notifications. No shell or filesystem access.",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "notification:default"
   ]
 }

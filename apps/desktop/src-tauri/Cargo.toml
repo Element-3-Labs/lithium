@@ -18,6 +18,8 @@ mdns-sd = "0.22.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.12.7", features = [] }
+# System notifications (a new track, a finished download…), shown when the user turns them on.
+tauri-plugin-notification = "2.3"
 tiny_http = "0.12.0"
 tokio = { version = "1", features = ["time"] }
 

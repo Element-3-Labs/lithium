@@ -1,9 +1,10 @@
 import { useEffect } from 'react'
 import { sizedSrc, useImageSrc } from './image'
+import { notify } from './notifications'
+import { createStore } from './store'
 
 /** Media Session artwork width (px): what Now Playing and lock screens show at most. */
 const ARTWORK = 480
-import { createStore } from './store'
 
 /** What plays here, as the system's media controls show and drive it. */
 export type NowPlaying = {
@@ -97,6 +98,11 @@ export function useMediaSession(now: NowPlaying | null) {
   const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   const title = now?.title
   const subtitle = now?.subtitle
+  // A system notification when something new starts (whatever the media keys setting).
+  const poster = now?.poster
+  useEffect(() => {
+    if (title) notifyPlaying(title, subtitle, poster)
+  }, [title, subtitle])
   useEffect(() => {
     if (!active) return
     navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subtitle ?? '', artwork: artwork ? [{ src: artwork, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
@@ -112,4 +118,15 @@ export function useMediaSession(now: NowPlaying | null) {
     if (!active) return
     return () => applyMediaSession(navigator.mediaSession, null)
   }, [active])
+}
+
+/** The last title reported and when, so two players reporting the same song at once notify once. */
+let lastPlaying = { key: '', at: 0 }
+
+function notifyPlaying(title: string, subtitle: string | null | undefined, poster: string | null | undefined) {
+  const key = `${title}\n${subtitle ?? ''}`
+  const at = Date.now()
+  if (key === lastPlaying.key && at - lastPlaying.at < 2000) return
+  lastPlaying = { key, at }
+  void notify('playback', { title, body: subtitle ?? undefined, icon: sizedSrc(poster, 96) ?? undefined, tag: 'playback' })
 }
