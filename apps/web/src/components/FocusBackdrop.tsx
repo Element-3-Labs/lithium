@@ -2,8 +2,28 @@ import type { Schemas } from '@lithium/api-client'
 import { useEffect, useRef, useState } from 'react'
 import fallback from '@/assets/background.jpg'
 import { ServerImg } from '@/lib/image'
+import { cn } from '@/lib/utils'
 
-type Shown = { url: string; server?: string }
+type Layer = { id: string; url: string; server?: string }
+
+/** How long an image fades in or out. */
+const FADE_MS = 250
+const IMAGE = 'absolute top-0 right-0 h-[70vh] w-full object-cover transition-opacity duration-[250ms] lg:w-[70%]'
+
+/** One image, shown or faded out; it says when its picture is there (or can't be). */
+function BackdropLayer({ layer, shown, onReady }: { layer: Layer; shown: boolean; onReady: (id: string) => void }) {
+  return (
+    <ServerImg
+      server={layer.server}
+      src={layer.url}
+      width="fill"
+      alt=""
+      onLoad={() => onReady(layer.id)}
+      onError={() => onReady(layer.id)}
+      className={cn(IMAGE, shown ? 'opacity-30' : 'opacity-0')}
+    />
+  )
+}
 
 /**
  * Full-page artwork behind content, faded into the background colour; `server` is the item's
@@ -26,35 +46,37 @@ export default function FocusBackdrop({
   const url = image ?? source ?? null
   // Two servers can use the same path for different images.
   const id = url ? `${server ?? ''} ${url}` : null
-  // The image being replaced fades out for 200 ms while the new one fades in.
-  const [leaving, setLeaving] = useState<Shown | null>(null)
-  const last = useRef<Shown | null>(url ? { url, server } : null)
+  // One layer per image, each keeping its element and its loaded picture. The one showing stays
+  // until the next has loaded, then they cross-fade: never a gap, never a picture loaded again.
+  const [layers, setLayers] = useState<Layer[]>(() => (url && id ? [{ id, url, server }] : []))
+  // The layers whose picture is there (or can't be).
+  const [ready, setReady] = useState<ReadonlySet<string>>(new Set())
+  const markReady = (layer: string) => setReady((now) => (now.has(layer) ? now : new Set(now).add(layer)))
   useEffect(() => {
-    const previous = last.current
-    if ((previous ? `${previous.server ?? ''} ${previous.url}` : null) === id) return
-    setLeaving(previous)
-    last.current = url ? { url, server } : null
-    const timer = setTimeout(() => setLeaving(null), 200)
-    return () => clearTimeout(timer)
+    if (!url || !id) return
+    setLayers((now) => (now.some((l) => l.id === id) ? now : [...now, { id, url, server }]))
   }, [id])
+  // The new one there (or none wanted): the others fade out, then go.
+  const settled = id === null || ready.has(id)
+  const lastShown = useRef<string | null>(settled ? id : null)
+  if (settled) lastShown.current = id
+  useEffect(() => {
+    if (!settled) return
+    const timer = setTimeout(() => {
+      setLayers((now) => now.filter((l) => l.id === id))
+      setReady((now) => new Set([...now].filter((l) => l === id)))
+    }, FADE_MS + 50)
+    return () => clearTimeout(timer)
+  }, [settled, id])
+  // Until then the one shown last stays.
+  const showing = settled ? id : lastShown.current
 
   return (
     <div data-backdrop={isFallback ? 'fallback' : 'page'} className="pointer-events-none fixed inset-0 -z-10 overflow-hidden" aria-hidden="true">
-      {leaving && (
-        <ServerImg
-          key={`leaving-${leaving.server} ${leaving.url}`}
-          server={leaving.server}
-          src={leaving.url}
-          width="fill"
-          alt=""
-          className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-0 transition-opacity duration-200 starting:opacity-30 lg:w-[70%]"
-        />
-      )}
-      {url ? (
-        <ServerImg key={id} server={server} src={url} width="fill" alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
-      ) : (
-        <img key="fallback" src={fallback} alt="" className="absolute top-0 right-0 h-[70vh] w-full object-cover opacity-30 grayscale transition-opacity duration-200 starting:opacity-0 lg:w-[70%]" />
-      )}
+      {layers.map((layer) => (
+        <BackdropLayer key={layer.id} layer={layer} shown={layer.id === showing} onReady={markReady} />
+      ))}
+      {!url && <img key="fallback" src={fallback} alt="" className={cn(IMAGE, 'opacity-30 grayscale starting:opacity-0')} />}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--background)_30%,transparent),linear-gradient(to_top,var(--background)_35%,transparent)]" />
     </div>
   )
