@@ -195,7 +195,6 @@ impl Agent {
                 let dir = images::item_dir(&self.images_dir, item_id);
                 tokio::fs::create_dir_all(&dir).await?;
                 tokio::fs::write(dir.join(&file), &bytes).await?;
-                images::prerender(&self.images_dir, item_id, &file).await;
                 self.set_stored(item_id, kind, Some(&file), None).await?;
                 Some(dir.join(file))
             }
@@ -221,7 +220,7 @@ impl Agent {
             .map_or(0, |d| d.as_secs() as i64);
         sqlx::query(&format!(
             "UPDATE items SET {kind} = ?1, local_mtime = CASE WHEN ?2 IS NOT local_{kind} THEN ?3 ELSE local_mtime END,
-                local_{kind} = ?2
+                local_{kind} = ?2, images_pending = 1
              WHERE id = ?4"
         ))
         .bind(file)

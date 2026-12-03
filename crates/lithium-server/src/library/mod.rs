@@ -4,6 +4,7 @@ pub mod artwork;
 pub mod local;
 pub mod organize;
 pub mod parse;
+pub mod pictures;
 pub mod scan;
 
 use std::path::Path;
@@ -111,6 +112,8 @@ pub struct LibraryStats {
     pub metadata_refreshing: i64,
     /// Items whose artwork or NFO is still being moved after a settings change.
     pub artwork_moving: i64,
+    /// Items whose pictures are still being made in their usual sizes.
+    pub images_generating: i64,
     /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
     pub samples: Vec<LibrarySample>,
@@ -173,7 +176,8 @@ async fn with_folders(
                 AND metadata_status IN ('pending', 'failed')) AS metadata_pending,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND metadata_status = 'pending') AS metadata_fetching,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving"
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating"
     ))
     .bind(row.id)
     .fetch_one(&state.db)

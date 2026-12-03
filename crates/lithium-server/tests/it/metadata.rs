@@ -2414,3 +2414,64 @@ async fn a_confirmed_album_is_saved_in_album_nfo_and_read_back() {
     let album = &f.children(&artist["id"]).await[0];
     assert_eq!(album["external_ids"]["musicbrainz"], "rg-disc");
 }
+
+#[tokio::test]
+async fn pictures_are_made_ahead_and_counted() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let movie_dir = media.path().join("Alien (1979)");
+    std::fs::create_dir_all(&movie_dir).unwrap();
+    std::fs::write(movie_dir.join("Alien (1979).mkv"), "").unwrap();
+    std::fs::write(movie_dir.join("poster.jpg"), png_bytes(600, 900, 10)).unwrap();
+    std::fs::write(movie_dir.join("fanart.jpg"), png_bytes(2400, 1350, 20)).unwrap();
+    let body = json!({ "name": "Movies", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let stats = |libraries: Value| {
+        libraries
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["id"] == id)
+            .unwrap()["stats"]["images_generating"]
+            .clone()
+    };
+    // Found next to the media: waiting for its sizes, and counted.
+    assert_eq!(stats(f.get("/api/v1/libraries").await), 1);
+
+    lithium_server::library::pictures::pass(&f.state)
+        .await
+        .unwrap();
+    assert_eq!(stats(f.get("/api/v1/libraries").await), 0);
+    let movie = &f.top(id).await[0];
+    let dir = f.data.path().join(format!("images/{}", movie["id"]));
+    let made: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    for width in [96, 160, 240, 320, 480] {
+        assert!(
+            made.iter()
+                .any(|n| n.starts_with("local-poster-") && n.ends_with(&format!("_w{width}.jpg"))),
+            "poster {width}: {made:?}"
+        );
+    }
+    for width in [1280, 1920] {
+        assert!(made.iter().any(|n| n.starts_with("local-backdrop-") && n.ends_with(&format!("_w{width}.jpg"))), "backdrop {width}: {made:?}");
+    }
+    if common::ffmpeg_has_webp() {
+        assert!(made.iter().any(|n| n.ends_with("_w96.webp")), "{made:?}");
+    }
+}
