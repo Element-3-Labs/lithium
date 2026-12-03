@@ -9,6 +9,7 @@ import { fadeGain } from '@/lib/crossfade'
 export function fadeOut(element: HTMLMediaElement, seconds: number, done: () => void) {
   const from = element.volume
   const started = performance.now()
+  // It overlaps only the song taking over from it (see `onePlaying`).
   element.dataset.fading = '1'
   // Moved now (in the same task, so it doesn't pause): its player's bar is about to go.
   element.hidden = true
@@ -20,7 +21,8 @@ export function fadeOut(element: HTMLMediaElement, seconds: number, done: () => 
   }
   const timer = setInterval(() => {
     const progress = (performance.now() - started) / (seconds * 1000)
-    if (progress >= 1 || element.ended) return finish()
+    // Done, ended, or paused because something else started.
+    if (progress >= 1 || element.ended || element.paused) return finish()
     element.volume = from * fadeGain(1 - progress)
   }, 50)
 }

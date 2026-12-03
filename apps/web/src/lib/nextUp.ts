@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
+import { hold, release as letPlay } from '@/lib/onePlaying'
 import { browserCapabilities } from '@/lib/capabilities'
 import { localSession } from '@/lib/offline/player'
 import { absolute, api } from '@/lib/servers'
@@ -24,6 +25,7 @@ function release(key: string) {
   if (!prepared) return
   ready.delete(key)
   clearTimeout(prepared.timer)
+  letPlay(prepared.element)
   giveAudio(prepared.element)
   if (prepared.session.session_id !== 'local')
     void api(prepared.server).DELETE('/api/v1/playback/{session}', { params: { path: { session: prepared.session.session_id } } })
@@ -31,6 +33,8 @@ function release(key: string) {
 
 function keep(prepared: Prepared, forMs?: number) {
   release(prepared.key)
+  // Paused and waiting: only the player that takes it may start it.
+  hold(prepared.element)
   ready.set(prepared.key, { ...prepared, timer: forMs ? setTimeout(() => release(prepared.key), forMs) : undefined })
   // Oldest first: the one before the last kept goes.
   while (ready.size > MOST) release(ready.keys().next().value!)
@@ -80,6 +84,7 @@ export function claimNextUp(key: string) {
   if (!prepared) return
   clearTimeout(prepared.timer)
   ready.delete(key)
+  letPlay(prepared.element)
 }
 
 /** Lets every ready song go (the queue stopped). */

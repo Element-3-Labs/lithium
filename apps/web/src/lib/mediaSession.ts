@@ -68,16 +68,15 @@ export function positionState(position: number, duration: number): MediaPosition
 
 const ACTIONS: MediaSessionAction[] = ['play', 'pause', 'seekto', 'seekbackward', 'seekforward', 'nexttrack', 'previoustrack', 'stop']
 
+/** Which player last set the handlers: a player going away clears them only if still its own. */
+let owner = 0
+/** Between two songs (one player gone, the next loading), how long the keys stay with Lithium. */
+const BETWEEN_MS = 10_000
+
 /** Sets (or, with `null`, clears) the system media session's handlers and state. */
 export function applyMediaSession(session: MediaSession, now: NowPlaying | null) {
-  const handlers = now ? actionHandlers(now) : {}
-  for (const action of ACTIONS) {
-    try {
-      session.setActionHandler(action, handlers[action] ?? null)
-    } catch {
-      // An action this browser doesn't know.
-    }
-  }
+  owner++
+  setHandlers(session, now ? actionHandlers(now) : {})
   session.playbackState = now ? (now.paused ? 'paused' : 'playing') : 'none'
   const state = now && positionState(now.position, now.duration)
   try {
@@ -85,6 +84,29 @@ export function applyMediaSession(session: MediaSession, now: NowPlaying | null)
   } catch {
     // Older engines without position state.
   }
+}
+
+function setHandlers(session: MediaSession, handlers: Handlers) {
+  for (const action of ACTIONS) {
+    try {
+      session.setActionHandler(action, handlers[action] ?? null)
+    } catch {
+      // An action this browser doesn't know.
+    }
+  }
+}
+
+/**
+ * A player went away: its keys do nothing until the next player sets its own, rather than none.
+ * Without a handler, the system's engine acts by itself on the last element that played (in the
+ * desktop app, a song just left and kept paused in memory), which then plays with no player.
+ * Given back to the system once no player took over.
+ */
+export function leaveMediaSession(session: MediaSession) {
+  const mine = ++owner
+  const nothing = () => {}
+  setHandlers(session, Object.fromEntries(ACTIONS.map((a) => [a, nothing])))
+  setTimeout(() => mine === owner && applyMediaSession(session, null), BETWEEN_MS)
 }
 
 /**
@@ -116,7 +138,7 @@ export function useMediaSession(now: NowPlaying | null) {
   // Cleared once nothing plays here, or this device turned the keys off: they go back to other apps.
   useEffect(() => {
     if (!active) return
-    return () => applyMediaSession(navigator.mediaSession, null)
+    return () => leaveMediaSession(navigator.mediaSession)
   }, [active])
 }
 
