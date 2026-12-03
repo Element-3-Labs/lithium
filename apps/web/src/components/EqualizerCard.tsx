@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
 import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, setEqualizer } from '@/lib/equalizer'
 import { activeKey, api } from '@/lib/servers'
+import { cn } from '@/lib/utils'
 
 const hz = (f: number) => (f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`)
 const db = (gain: number) => `${gain > 0 ? '+' : ''}${gain} dB`
@@ -91,22 +92,35 @@ export default function EqualizerCard() {
           )}
         </div>
 
-        <div className="grid gap-x-8 gap-y-2 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-6" role="group" aria-label="Curve">
-          {[...BANDS.map((f, i) => ({ key: i as number | 'preamp', label: hz(f), gain: curve.bands[i] ?? 0 })), { key: 'preamp' as const, label: 'Preamp', gain: curve.preamp }].map(({ key, label, gain }) => (
-            <label key={key} className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-3 text-sm">
-              <span className="text-muted-foreground">{label}</span>
-              <input
-                type="range"
-                min={-MAX_GAIN}
-                max={MAX_GAIN}
-                step={1}
-                value={gain}
-                onChange={(e) => setBand(key, Number(e.target.value))}
-                aria-label={`${label} gain`}
-                aria-valuetext={db(gain)}
-                className="accent-primary"
-              />
-              <span className="text-right tabular-nums">{db(gain)}</span>
+        {/* A graphic equalizer: the preamp, then a column per band, low to high, with the 0 dB line across. */}
+        <div role="group" aria-label="Curve" className="flex max-w-full self-start overflow-x-auto rounded-lg bg-background/50 px-2 py-3">
+          <div aria-hidden className="flex flex-col items-end gap-2 pr-2 text-[0.7rem] text-muted-foreground tabular-nums">
+            <span className="h-4">dB</span>
+            <span className="flex h-40 flex-col justify-between py-1.5">
+              <span>+{MAX_GAIN}</span>
+              <span>0</span>
+              <span>−{MAX_GAIN}</span>
+            </span>
+            <span className="h-4" />
+          </div>
+          {[{ key: 'preamp' as const, short: 'Pre', label: 'Preamp', gain: curve.preamp }, ...BANDS.map((f, i) => ({ key: i as number | 'preamp', short: f >= 1000 ? `${f / 1000}k` : String(f), label: hz(f), gain: curve.bands[i] ?? 0 }))].map(({ key, short, label, gain }) => (
+            <label key={key} className={cn('flex w-11 shrink-0 flex-col items-center gap-2', key === 'preamp' && 'mr-2 border-r pr-2')}>
+              <span className={cn('h-4 text-xs tabular-nums', gain === 0 ? 'text-muted-foreground' : 'text-foreground')}>{gain > 0 ? `+${gain}` : gain}</span>
+              <span className="relative flex h-40 w-full justify-center">
+                <span aria-hidden className="absolute inset-x-0 top-1/2 h-px bg-border" />
+                <input
+                  type="range"
+                  min={-MAX_GAIN}
+                  max={MAX_GAIN}
+                  step={1}
+                  value={gain}
+                  onChange={(e) => setBand(key, Number(e.target.value))}
+                  aria-label={`${label} gain`}
+                  aria-valuetext={db(gain)}
+                  className="relative h-full w-5 accent-primary [direction:rtl] [writing-mode:vertical-lr]"
+                />
+              </span>
+              <span className="h-4 text-xs text-muted-foreground">{short}</span>
             </label>
           ))}
         </div>

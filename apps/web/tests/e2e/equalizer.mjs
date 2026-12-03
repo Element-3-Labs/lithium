@@ -24,7 +24,9 @@ async function run(name) {
   })
   const page = await context.newPage()
   const errors = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  // WebKit reports requests cut off by this test's page loads as errors ("access control checks",
+  // "Load failed", then the app's "could not be reached"): network, not the equalizer.
+  page.on('pageerror', (e) => !/access control checks|Load failed|could not be reached/.test(e.message) && errors.push(e.message))
   await page.goto(`${base}/login`)
   await page.getByLabel('Username').fill('alex')
   await page.getByLabel('Password').fill('a long password')

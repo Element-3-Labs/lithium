@@ -41,14 +41,17 @@ export type RangeKeyAction = 'start' | 'stop' | 'stop-and-move' | 'adjust' | 'mo
 
 /**
  * A slider is passed through until OK starts adjusting it: then Left/Right change it, and OK, Back,
- * Up or Down stop (Up and Down also move focus on). `null`: the key isn't the slider's business.
+ * Up or Down stop (Up and Down also move focus on). A vertical slider (an equalizer band) turns
+ * this around: Up/Down change it, Left/Right stop and move on. `null`: not the slider's business.
  */
-export function rangeKey(key: string, adjusting: boolean): RangeKeyAction {
+export function rangeKey(key: string, adjusting: boolean, vertical = false): RangeKeyAction {
   if (key === 'Enter') return adjusting ? 'stop' : 'start'
   if (!adjusting) return KEYS[key] ? 'move' : null
   if (key === 'Escape') return 'stop'
-  if (key === 'ArrowUp' || key === 'ArrowDown') return 'stop-and-move'
-  return key === 'ArrowLeft' || key === 'ArrowRight' ? 'adjust' : null
+  const across = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+  const along = vertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
+  if (across.includes(key)) return 'stop-and-move'
+  return along.includes(key) ? 'adjust' : null
 }
 
 const isRange = (element: unknown): element is HTMLInputElement => element instanceof HTMLInputElement && element.type === 'range'
@@ -97,7 +100,7 @@ export function installSpatialNav(root: Document = document) {
     (event) => {
       const active = root.activeElement
       if (!isRange(active) || event.altKey || event.ctrlKey || event.metaKey) return
-      const action = rangeKey(event.key, active.hasAttribute('data-adjusting'))
+      const action = rangeKey(event.key, active.hasAttribute('data-adjusting'), getComputedStyle(active).writingMode.startsWith('vertical'))
       // Adjusting: the slider's own arrows.
       if (!action || action === 'adjust') return
       event.preventDefault()

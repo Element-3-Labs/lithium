@@ -36,6 +36,10 @@ describe('sliders with a D-pad', () => {
     expect(rangeKey('Enter', true)).toBe('stop')
     expect(rangeKey('Escape', true)).toBe('stop')
     expect(rangeKey('ArrowUp', true)).toBe('stop-and-move')
+    // A vertical slider (an equalizer band): Up and Down change it, Left and Right move on.
+    expect(rangeKey('ArrowUp', true, true)).toBe('adjust')
+    expect(rangeKey('ArrowDown', true, true)).toBe('adjust')
+    expect(rangeKey('ArrowRight', true, true)).toBe('stop-and-move')
     expect(rangeKey('ArrowDown', true)).toBe('stop-and-move')
     expect(rangeKey('k', true)).toBeNull()
   })
