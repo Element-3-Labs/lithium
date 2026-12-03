@@ -28,6 +28,16 @@ pub fn from_file(path: &Path) -> Result<Palette> {
     ))
 }
 
+/// Palette of an image file's bytes (any format the decoder knows).
+pub fn from_bytes(bytes: &[u8]) -> Result<Palette> {
+    let image = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format()?
+        .decode()?;
+    Ok(from_pixels(
+        image.thumbnail(48, 72).to_rgb8().pixels().map(|p| p.0),
+    ))
+}
+
 pub fn from_pixels(pixels: impl Iterator<Item = [u8; 3]>) -> Palette {
     // 4-bit buckets: (count, summed rgb).
     let mut buckets: HashMap<[u8; 3], (u32, [f64; 3])> = HashMap::new();

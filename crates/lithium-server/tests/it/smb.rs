@@ -206,7 +206,15 @@ async fn shares_are_added_tested_browsed_and_scanned() {
         "Movies/Big Buck (2008)/Big Buck (2008).mkv",
         &vec![1u8; 300_000],
     );
-    samba.put("Movies/Big Buck (2008)/poster.jpg", b"not really a jpeg");
+    // A real picture: its colours are read through the share.
+    let mut poster = Vec::new();
+    image::RgbImage::from_pixel(30, 45, image::Rgb([200, 40, 60]))
+        .write_to(
+            &mut std::io::Cursor::new(&mut poster),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+    samba.put("Movies/Big Buck (2008)/poster.jpg", &poster);
     samba.put(
         "Movies/Le Dîner 100% (2010)/Le Dîner 100% (2010).mp4",
         &vec![2u8; 200_000],
@@ -319,6 +327,15 @@ async fn shares_are_added_tested_browsed_and_scanned() {
             samba.url("Movies/Big Buck (2008)/Big Buck (2008).mkv"),
             samba.url("Movies/Le Dîner 100% (2010)/Le Dîner 100% (2010).mp4"),
         ]
+    );
+    let colors: Option<String> =
+        sqlx::query_scalar("SELECT colors FROM items WHERE title = 'Big Buck'")
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+    assert!(
+        colors.is_some(),
+        "the poster's colours, read from the share"
     );
     let poster: Option<String> =
         sqlx::query_scalar("SELECT local_poster FROM items WHERE title = 'Big Buck'")

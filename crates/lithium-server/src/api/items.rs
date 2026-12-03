@@ -421,6 +421,9 @@ fn item_columns() -> String {
     CASE WHEN i.kind = 'episode' THEN coalesce(
         (SELECT p.colors FROM items p WHERE p.id = i.parent_id),
         (SELECT g.colors FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id))
+        -- An artist has no picture of its own: its latest album's colours.
+        WHEN i.kind = 'artist' THEN coalesce(i.colors,
+        (SELECT a.colors FROM items a WHERE a.parent_id = i.id AND a.colors IS NOT NULL ORDER BY a.year DESC LIMIT 1))
         ELSE i.colors END AS colors,
     coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
     {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,

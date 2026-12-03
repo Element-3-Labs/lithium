@@ -824,7 +824,18 @@ type FileChain = (
 );
 
 /// An item's recorded local files: (id, poster, backdrop, nfo, mtime).
-type StoredLocal = (i64, Option<String>, Option<String>, Option<String>, i64);
+/// A poster larger than this isn't read for its colours.
+const POSTER_MAX_BYTES: u64 = 20 << 20;
+
+/// `(id, poster, backdrop, nfo, mtime, without colors)`.
+type StoredLocal = (
+    i64,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    i64,
+    bool,
+);
 
 impl Scanner {
     /// Records the artwork and NFO files next to each item (read-only). A changed NFO makes the
@@ -935,13 +946,13 @@ impl Scanner {
         }
 
         let stored: Vec<StoredLocal> = sqlx::query_as(
-            "SELECT id, local_poster, local_backdrop, local_nfo, local_mtime FROM items WHERE library_id = ?",
+            "SELECT id, local_poster, local_backdrop, local_nfo, local_mtime, colors IS NULL FROM items WHERE library_id = ?",
         )
         .bind(library_id)
         .fetch_all(&self.db)
         .await?;
         let text = |p: &Option<PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned());
-        for (id, poster, backdrop, nfo, mtime) in stored {
+        for (id, poster, backdrop, nfo, mtime, no_colors) in stored {
             let (files, track) = found.remove(&id).unwrap_or_default();
             let mut new_poster = text(&files.poster);
             let mut new_mtime = files.mtime;
@@ -967,8 +978,14 @@ impl Scanner {
                 }
             }
             let (new_backdrop, new_nfo) = (text(&files.backdrop), text(&files.nfo));
+            // A poster file without its colours yet (read before they were read from shares): read now.
+            let colors_due = no_colors
+                && new_poster
+                    .as_deref()
+                    .is_some_and(|p| !p.starts_with("embedded:"));
             if (&new_poster, &new_backdrop, &new_nfo, new_mtime)
                 == (&poster, &backdrop, &nfo, mtime)
+                && !colors_due
             {
                 continue;
             }
@@ -980,15 +997,20 @@ impl Scanner {
                 }
                 None => false,
             };
-            let colors = match (&new_poster, new_poster != poster) {
-                (Some(source), true) if !source.starts_with("embedded:") => {
-                    let source = PathBuf::from(source);
-                    tokio::task::spawn_blocking(move || {
-                        crate::metadata::palette::from_file(&source)
-                    })
-                    .await?
-                    .ok()
-                    .and_then(|p| serde_json::to_string(&p).ok())
+            let colors = match &new_poster {
+                Some(source)
+                    if (new_poster != poster || colors_due) && !source.starts_with("embedded:") =>
+                {
+                    // On a share or a local disk alike.
+                    match self.shares.read(source, POSTER_MAX_BYTES).await {
+                        Ok(bytes) => tokio::task::spawn_blocking(move || {
+                            crate::metadata::palette::from_bytes(&bytes)
+                        })
+                        .await?
+                        .ok()
+                        .and_then(|p| serde_json::to_string(&p).ok()),
+                        Err(_) => None,
+                    }
                 }
                 _ => None,
             };
