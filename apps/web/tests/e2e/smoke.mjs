@@ -254,6 +254,8 @@ step('profile photo and PIN, then switch profile on a shared screen')
 // A 2x2 PNG, enough to exercise upload, crop and display.
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGM4EaABRAwQCgAljgUBqTNxyAAAAABJRU5ErkJggg==', 'base64')
 await page.goto(`${base}/settings`)
+await page.getByRole('button', { name: /^Profile/ }).click()
+await page.getByRole('button', { name: /^Languages/ }).click()
 await page.locator('input[type="file"]').setInputFiles({ name: 'me.png', mimeType: 'image/png', buffer: png })
 await page.waitForFunction(() => document.querySelector('nav img[src*="/avatar?v="]')?.complete)
 await page.getByLabel('Audio').click()

@@ -50,6 +50,7 @@ if ((await notes()).length) throw new Error(`notified while off: ${JSON.stringif
 
 const settings = async () => {
   await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('button', { name: /^Notifications/ }).click()
   await page.getByRole('switch', { name: 'Notifications', exact: true }).waitFor()
 }
 const bar = () => page.getByRole('region', { name: /Now playing/ })

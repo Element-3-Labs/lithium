@@ -243,6 +243,7 @@ async function run(name) {
     await page.waitForFunction((was) => document.querySelector('[role="region"][aria-label^="Now playing"]')?.getAttribute('aria-label') !== was, playing)
     await page.waitForFunction(() => !!navigator.mediaSession.metadata?.title)
     await page.goto(`${base}/settings`)
+    await page.getByRole('button', { name: /^Playback/ }).click()
     await page.getByRole('switch', { name: 'Control playback with media keys' }).click()
     await page.waitForFunction(() => window.__mediaHandlers.play === null && navigator.mediaSession.metadata === null)
   }

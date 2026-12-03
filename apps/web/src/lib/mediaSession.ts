@@ -138,7 +138,8 @@ export function useMediaSession(now: NowPlaying | null) {
   // Cleared once nothing plays here, or this device turned the keys off: they go back to other apps.
   useEffect(() => {
     if (!active) return
-    return () => leaveMediaSession(navigator.mediaSession)
+    // Turned off: the keys go back to other apps at once; else held until the next player.
+    return () => (mediaKeys.get() ? leaveMediaSession(navigator.mediaSession) : applyMediaSession(navigator.mediaSession, null))
   }, [active])
 }
 

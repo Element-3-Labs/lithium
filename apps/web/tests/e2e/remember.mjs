@@ -51,6 +51,7 @@ await page.waitForFunction((at) => (document.querySelector('audio')?.currentTime
 
 step('with "Where the song was" off, the song starts over')
 await page.goto(`${base}/settings`)
+await page.getByRole('button', { name: /^Playback/ }).click()
 await page.getByRole('switch', { name: 'Where the song was' }).click()
 await page.waitForTimeout(2500)
 await page.reload()
@@ -61,6 +62,7 @@ await page.waitForSelector('audio', { state: 'attached', timeout: 15000 }).catch
 await page.waitForTimeout(1500)
 if ((await time()) > 0.5) throw new Error(`the song came back at ${await time()} with the switch off`)
 await page.goto(`${base}/settings`)
+await page.getByRole('button', { name: /^Playback/ }).click()
 await page.getByRole('switch', { name: 'Where the song was' }).click()
 
 step('Back returns to where the page was scrolled')

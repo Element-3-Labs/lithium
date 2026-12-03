@@ -1,7 +1,7 @@
+import SettingsCard from '@/components/SettingsCard'
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ChevronDown } from 'lucide-react'
-import { type FormEvent, type ReactNode, useEffect, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -93,34 +93,10 @@ function statusText(connection: Connection | undefined): string {
 
 /** One app's card: its icon, name and status; opens to its settings. */
 function AppCard({ kind, name, connection, children }: { kind: Kind; name: string; connection: Connection | undefined; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const id = useId()
   return (
-    <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && 'lg:col-span-2')}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={`${id}-body`}
-        onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-4 rounded-xl p-5 text-left transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
-      >
-        <img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span id={`${id}-name`} className="font-semibold">
-            {name}
-          </span>
-          <span className={cn('truncate text-sm', connection?.last_error ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">
-            {statusText(connection)}
-          </span>
-        </span>
-        <ChevronDown aria-hidden className={cn('size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div id={`${id}-body`} className="flex flex-col gap-4 px-5 pt-1 pb-5">
-          {children}
-        </div>
-      )}
-    </section>
+    <SettingsCard icon={<img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />} title={name} status={statusText(connection)} warning={!!connection?.last_error}>
+      {children}
+    </SettingsCard>
   )
 }
 
@@ -477,7 +453,7 @@ export default function Page() {
   return (
     <ServerSettingsLayout title="Connections" description="Bring what Plex, Sonarr, Radarr and Lidarr know into Lithium. Lithium reads them every hour and never changes them." cards>
       {connections && (
-        <div className="grid items-start gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           <PlexCard connection={of('plex')} users={users} onChange={load} />
           {ARR.map((app) => (
             <ArrCard key={`${app.kind}-${of(app.kind)?.id ?? 'new'}`} app={app} connection={of(app.kind)} libraries={libraries} onChange={load} />
