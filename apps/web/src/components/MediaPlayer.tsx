@@ -74,6 +74,10 @@ type Props = {
   onCrossfade?: (seconds: number) => void
   /** Music: seconds this song rises from silence (the second half of a crossfade). */
   fadeIn?: number
+  /** Music: where the song starts, asked once as it opens (a restored queue); from the start otherwise. */
+  resumeAt?: () => number | undefined
+  /** Music: where the song is, as it plays. */
+  onPosition?: (seconds: number) => void
   /** The queue's buttons (repeat, shuffle, the queue panel), in the bar or the controls. */
   actions?: ReactNode
   /** Cast to this screen: plays through the grant as the caster, and reports state instead of progress. */
@@ -444,7 +448,10 @@ export default function MediaPlayer(props: Props) {
       latestProps.current.onEnded?.()
       return
     }
-    if (element) setPosition(offset() + element.currentTime)
+    if (element) {
+      setPosition(offset() + element.currentTime)
+      latestProps.current.onPosition?.(offset() + element.currentTime)
+    }
     updateBuffered()
     void report()
   }
@@ -639,7 +646,7 @@ export default function MediaPlayer(props: Props) {
     // A song starts over; a film or an episode resumes; a cast starts where the caster said.
     const { cast } = props
     if (cast) setAudioStream(cast.audio_stream)
-    const start = cast ? cast.start : item && item.kind !== 'track' && item.position > 0 && !item.watched ? item.position : 0
+    const start = cast ? cast.start : item?.kind === 'track' ? (props.resumeAt?.() ?? 0) : item && item.position > 0 && !item.watched ? item.position : 0
     if (audioOnly) {
       // The bar sits under the page: focus stays where the person is (the track row). Opened once,
       // and left only when really gone: React's development double mount would pause the song

@@ -1,0 +1,64 @@
+import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useLocation, useNavigationType } from 'react-router'
+import { remember } from '@/lib/remember'
+
+/** How long Back waits for a page to grow (its content loads after it shows) before giving up. */
+const WAIT_MS = 3000
+/** Frames (about half a second) the page's height holds before it's taken as settled. */
+const STILL_FRAMES = 30
+
+/**
+ * Back and Forward return to where each page was scrolled; a new page starts at the top.
+ * shortcut: positions live while the app is open, not across a reload; sessionStorage would keep them.
+ */
+export function useScrollMemory() {
+  const location = useLocation()
+  const type = useNavigationType()
+  const positions = useRef(new Map<string, number>())
+  const on = remember.use().scroll
+
+  // The browser's own restoring would jump before the page has its content.
+  useEffect(() => {
+    if (!('scrollRestoration' in history)) return
+    history.scrollRestoration = 'manual'
+    return () => void (history.scrollRestoration = 'auto')
+  }, [])
+
+  useLayoutEffect(() => {
+    const key = location.key
+    const note = () => positions.current.set(key, scrollY)
+    const y = positions.current.get(key)
+    let frame = 0
+    const quit = () => cancelAnimationFrame(frame)
+    if (type === 'PUSH') scrollTo({ top: 0, behavior: 'instant' })
+    else if (type === 'POP' && on && y) {
+      const until = performance.now() + WAIT_MS
+      let height = 0
+      let still = 0
+      // As far as the page goes, each frame (long lists grow as they're scrolled), until the page
+      // stops changing: rows loading above would otherwise push it down (the browser's scroll anchoring).
+      const step = () => {
+        const page = document.documentElement.scrollHeight
+        still = page === height ? still + 1 : 0
+        height = page
+        scrollTo({ top: Math.min(y, page - innerHeight), behavior: 'instant' })
+        if ((page - innerHeight < y || still < STILL_FRAMES) && performance.now() < until) frame = requestAnimationFrame(step)
+      }
+      step()
+    }
+    // The person scrolls or moves on: their choice wins.
+    const own = { passive: true } as const
+    addEventListener('scroll', note, own)
+    addEventListener('wheel', quit, own)
+    addEventListener('touchstart', quit, own)
+    addEventListener('keydown', quit)
+    return () => {
+      quit()
+      removeEventListener('scroll', note)
+      removeEventListener('wheel', quit)
+      removeEventListener('touchstart', quit)
+      removeEventListener('keydown', quit)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, as it arrives
+  }, [location.key])
+}

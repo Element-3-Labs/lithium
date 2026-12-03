@@ -1,0 +1,90 @@
+// Remember on this device: a reload brings the song back where it was (paused) and the queue panel
+// as it was; with "Where the song was" off, the song starts over; Back returns to where a page was scrolled.
+// Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome OUT_DIR=… node tests/e2e/remember.mjs
+// The server has `alex` / "a long password", a music library (LIBRARY) with songs of 10 s or more,
+// and enough on Home to scroll.
+import { chromium } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const library = process.env.LIBRARY ?? 'Music'
+const step = (text) => console.log(`• [chrome] ${text}`)
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
+const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+const errors = []
+page.on('pageerror', (e) => errors.push(e.message))
+await page.goto(`${base}/login`)
+await page.getByLabel('Username').fill('alex')
+await page.getByLabel('Password').fill('a long password')
+await page.getByRole('button', { name: 'Sign in' }).click()
+await page.waitForURL(`${base}/`)
+await page.evaluate(() => localStorage.removeItem('lithium-remember'))
+
+const bar = page.getByRole('region', { name: /Now playing/ })
+const time = () => page.evaluate(() => document.querySelector('audio')?.currentTime ?? -1)
+
+step('a reload brings the song back where it was, paused, with the queue panel open')
+await page.getByRole('link', { name: library, exact: true }).click()
+await page.locator('main a[href^="/title/"]').first().click()
+await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1, null, { timeout: 20000 })
+const title = await page.evaluate(() => navigator.mediaSession.metadata?.title)
+await page.evaluate(() => (document.querySelector('audio').currentTime = 7))
+await bar.getByRole('button', { name: 'Queue (Q)' }).click()
+await page.getByRole('dialog', { name: 'Queue' }).waitFor()
+// Saved every 2 s while it plays.
+await page.waitForTimeout(2500)
+await page.reload()
+await page.waitForSelector('audio', { state: 'attached', timeout: 15000 }).catch(async (e) => {
+  await page.screenshot({ path: `${process.env.OUT_DIR ?? '.'}/remember-reload.png` })
+  throw e
+})
+await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 6, null, { timeout: 15000 })
+if ((await page.evaluate(() => navigator.mediaSession.metadata?.title)) !== title) throw new Error('another song came back')
+if (!(await page.evaluate(() => document.querySelector('audio').paused))) throw new Error('the song came back playing')
+const back = await time()
+if (back < 7 || back > 11) throw new Error(`the song came back at ${back}, not about 9`)
+await page.getByRole('dialog', { name: 'Queue' }).waitFor({ timeout: 5000 })
+await page.keyboard.press('Escape')
+await bar.getByRole('button', { name: /^Play / }).click()
+await page.waitForFunction((at) => (document.querySelector('audio')?.currentTime ?? 0) > at + 0.5, back, { timeout: 10000 })
+
+step('with "Where the song was" off, the song starts over')
+await page.goto(`${base}/settings`)
+await page.getByRole('switch', { name: 'Where the song was' }).click()
+await page.waitForTimeout(2500)
+await page.reload()
+await page.waitForSelector('audio', { state: 'attached', timeout: 15000 }).catch(async (e) => {
+  await page.screenshot({ path: `${process.env.OUT_DIR ?? '.'}/remember-reload.png` })
+  throw e
+})
+await page.waitForTimeout(1500)
+if ((await time()) > 0.5) throw new Error(`the song came back at ${await time()} with the switch off`)
+await page.goto(`${base}/settings`)
+await page.getByRole('switch', { name: 'Where the song was' }).click()
+
+step('Back returns to where the page was scrolled')
+// Home: its rows of titles make a page long enough to scroll.
+await page.goto(base + '/')
+await page.locator('main a[href^="/title/"]').first().waitFor()
+await page.waitForTimeout(1500)
+const scrolled = Math.min(1500, await page.evaluate(() => document.documentElement.scrollHeight - innerHeight - 50))
+if (scrolled <= 600) throw new Error('Home isn’t long enough to scroll')
+await page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), scrolled)
+await page.waitForTimeout(300)
+const at = await page.evaluate(() => scrollY)
+await page.evaluate(() => {
+  const link = [...document.querySelectorAll('main a[href^="/title/"]')].find((a) => a.getBoundingClientRect().top > 0)
+  link.click()
+})
+await page.waitForURL(/\/title\//)
+await page.waitForTimeout(800)
+if ((await page.evaluate(() => scrollY)) > 5) throw new Error('a new page didn’t start at the top')
+await page.goBack()
+await page.waitForFunction((y) => Math.abs(scrollY - y) < 60, at, { timeout: 5000 }).catch(async () => {
+  throw new Error(`Back came to ${await page.evaluate(() => scrollY)}, not ${at}`)
+})
+
+if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+console.log('✓ [chrome] remember')
+await browser.close()

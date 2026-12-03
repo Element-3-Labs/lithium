@@ -15,7 +15,7 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
@@ -213,6 +213,8 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       previous={previousIndex(state) == null ? undefined : () => step(-1)}
       onEnded={ended}
       nextUpKey={entry.key}
+      resumeAt={() => takeRestoredAt(entry.key)}
+      onPosition={entry.item.kind === 'track' ? (seconds) => notePosition(entry.key, seconds) : undefined}
       crossfade={entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
       fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}

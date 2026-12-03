@@ -1,5 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { crossfade, setCrossfade } from '@/lib/crossfade'
+import { isApp, type Remember, remember, setRemember } from '@/lib/remember'
+import { cn } from '@/lib/utils'
 import { offlinePrefs, offlineSupported, setOfflinePrefs } from '@/lib/offline/actions'
 import { type ApiError, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
@@ -229,6 +231,16 @@ export default function Page() {
         <CrossfadeSettings />
       </section>
 
+      <section aria-labelledby="remember-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <div>
+          <h2 id="remember-heading" className="font-semibold">
+            Remember on this device
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">What Lithium keeps when it closes and opens again, or when you go back.</p>
+        </div>
+        <RememberSettings />
+      </section>
+
       {offlineSupported() && (
         <section aria-labelledby="offline-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
           <div>
@@ -406,6 +418,28 @@ export default function Page() {
 }
 
 /** This device's crossfade: how long songs overlap, and whether an album's songs stay gapless. */
+function RememberSettings() {
+  const choice = remember.use()
+  const rows: { key: keyof Remember; label: string; off?: boolean }[] = [
+    { key: 'queue', label: 'The play queue' },
+    { key: 'position', label: 'Where the song was', off: !choice.queue },
+    // A browser tab has its own address to come back to.
+    ...(isApp() ? [{ key: 'page' as const, label: 'The page I was on' }] : []),
+    { key: 'scroll', label: 'Where I had scrolled, when going back' },
+    { key: 'panel', label: 'The queue panel, open or closed' },
+  ]
+  return (
+    <div className="flex flex-col gap-3">
+      {rows.map(({ key, label, off }) => (
+        <label key={key} className={cn('flex items-center justify-between gap-6 text-sm', off && 'opacity-50')}>
+          <span>{label}</span>
+          <Switch checked={choice[key] && !off} disabled={off} onCheckedChange={(on) => setRemember({ [key]: on })} aria-label={label} />
+        </label>
+      ))}
+    </div>
+  )
+}
+
 function CrossfadeSettings() {
   const { seconds, albums } = crossfade.use()
   return (

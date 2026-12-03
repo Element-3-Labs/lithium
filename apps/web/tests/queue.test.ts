@@ -102,10 +102,20 @@ describe('queue steps', () => {
 
   it('restores a saved queue put away and paused, and ignores junk', () => {
     const saved = JSON.stringify({ items: entries(1, 2), index: 1, repeat: 'all' })
-    expect(restore(saved)).toMatchObject({ index: 1, repeat: 'all', paused: true, closed: true })
-    expect(restore('{')).toBeNull()
-    expect(restore(JSON.stringify({ items: [], index: 0 }))).toBeNull()
-    expect(restore(null)).toBeNull()
+    expect(restore(saved).queue).toMatchObject({ index: 1, repeat: 'all', paused: true, closed: true })
+    expect(restore(saved).position).toBeNull()
+    expect(restore('{').queue).toBeNull()
+    expect(restore(JSON.stringify({ items: [], index: 0 })).queue).toBeNull()
+    expect(restore(null).queue).toBeNull()
+  })
+
+  it('restores where the song was, only for the song the queue is on', () => {
+    const items = entries(1, 2)
+    const at = (position: unknown) => restore(JSON.stringify({ items, index: 1, position })).position
+    expect(at({ key: items[1]!.key, seconds: 20.5 })).toEqual({ key: items[1]!.key, seconds: 20.5 })
+    expect(at({ key: items[0]!.key, seconds: 20 })).toBeNull()
+    expect(at({ key: items[1]!.key, seconds: -1 })).toBeNull()
+    expect(at({ key: items[1]!.key, seconds: '20' })).toBeNull()
   })
 })
 
@@ -161,7 +171,7 @@ describe('previews in the queue', () => {
   })
 
   it('restores saved previews', () => {
-    const restored = restore(JSON.stringify({ items: [preview(1), ...entries(2)], index: 0 }))
+    const restored = restore(JSON.stringify({ items: [preview(1), ...entries(2)], index: 0 })).queue
     expect(restored?.items[0]?.preview).toEqual({ url: 'https://audio.example/1.m4a', ref: 'mb-123' })
   })
 })

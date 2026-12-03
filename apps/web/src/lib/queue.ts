@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { api } from './servers'
+import { remember } from './remember'
 import { createStore } from './store'
 
 type Item = Schemas['Item']
@@ -219,32 +220,89 @@ export const stop = () => queue.set(null)
 
 const STORAGE = 'lithium-queue'
 
-/** The saved queue, or null when there is none or it's unreadable. */
-export function restore(saved: string | null): Queue | null {
+const PANEL = 'lithium-queue-panel'
+
+/** Where the current song was: `{ key, seconds }` of its entry. */
+type Position = { key: string; seconds: number }
+
+/** The saved queue and where its song was, or nulls when there is none or it's unreadable. */
+export function restore(saved: string | null): { queue: Queue | null; position: Position | null } {
   try {
-    const value = JSON.parse(saved ?? 'null') as Queue | null
-    if (!value || !Array.isArray(value.items) || !value.items.length || typeof value.index !== 'number') return null
-    return { ...fresh(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true }
+    const value = JSON.parse(saved ?? 'null') as (Queue & { position?: Position }) | null
+    if (!value || !Array.isArray(value.items) || !value.items.length || typeof value.index !== 'number') return { queue: null, position: null }
+    const restored = { ...fresh(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true }
+    const at = value.position
+    const position = at && typeof at.seconds === 'number' && at.seconds >= 0 && current(restored)?.key === at.key ? { key: at.key, seconds: at.seconds } : null
+    return { queue: restored, position }
   } catch {
-    return null
+    return { queue: null, position: null }
   }
 }
 
-/** Loads the saved queue once and saves it on every change. */
-export function persistQueue() {
+/** Where the restored song starts, taken once by its player. */
+let restoredAt: Position | null = null
+/** Where the song playing is, saved with the queue now and then. */
+let position: Position | null = null
+let savedAt = 0
+
+/** Where the restored queue's song was (once, for entry `key`); nothing after that. */
+export function takeRestoredAt(key: string): number | undefined {
+  if (restoredAt?.key !== key) return undefined
+  const seconds = restoredAt.seconds
+  restoredAt = null
+  return seconds
+}
+
+function save() {
+  const state = queue.get()
+  const { queue: keep, position: at } = remember.get()
   try {
-    if (!queue.get()) queue.set(restore(localStorage.getItem(STORAGE)))
+    if (state && keep)
+      localStorage.setItem(
+        STORAGE,
+        JSON.stringify({ items: state.items, index: state.index, repeat: state.repeat, original: state.original, position: at && position?.key === current(state)?.key ? position : undefined }),
+      )
+    else localStorage.removeItem(STORAGE)
+  } catch {
+    // Private mode or full storage: the queue lasts until the page closes.
+  }
+}
+
+/** The song of entry `key` is at `seconds`: saved with the queue at most every 2 s. */
+export function notePosition(key: string, seconds: number) {
+  position = { key, seconds }
+  if (Date.now() - savedAt < 2000) return
+  savedAt = Date.now()
+  save()
+}
+
+/** Loads the saved queue (and the queue panel) once and saves them on every change, as this device chose. */
+export function persistQueue() {
+  const choice = remember.get()
+  try {
+    if (!queue.get() && choice.queue) {
+      const saved = restore(localStorage.getItem(STORAGE))
+      restoredAt = choice.position ? saved.position : null
+      position = restoredAt
+      queue.set(saved.queue)
+      if (saved.queue && choice.panel && localStorage.getItem(PANEL) === 'open') queuePanel.set(true)
+    }
   } catch {
     // Storage off: nothing to restore.
   }
-  const unsubscribe = queue.subscribe(() => {
+  const savePanel = () => {
     try {
-      const state = queue.get()
-      if (state) localStorage.setItem(STORAGE, JSON.stringify({ items: state.items, index: state.index, repeat: state.repeat, original: state.original }))
-      else localStorage.removeItem(STORAGE)
+      if (remember.get().panel && queuePanel.get()) localStorage.setItem(PANEL, 'open')
+      else localStorage.removeItem(PANEL)
     } catch {
-      // Private mode or full storage: the queue lasts until the page closes.
+      // Storage off.
     }
-  })
-  return () => void unsubscribe()
+  }
+  const unsubscribe = [queue.subscribe(save), remember.subscribe(save), queuePanel.subscribe(savePanel), remember.subscribe(savePanel)]
+  // Leaving: where the song is now, not 2 s ago.
+  addEventListener('pagehide', save)
+  return () => {
+    unsubscribe.forEach((stop) => stop())
+    removeEventListener('pagehide', save)
+  }
 }

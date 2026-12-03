@@ -23,6 +23,7 @@ import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
 import { isTv } from '@/lib/tv'
+import { useScrollMemory } from '@/hooks/useScrollMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -47,6 +48,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     void refreshLibraries().catch(() => {})
   }, [])
   useEffect(persistQueue, [])
+  useScrollMemory()
   // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
   useEffect(() => {
     if (!offlineSupported()) return
