@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { mediaKeys, setMediaKeys } from '@/lib/mediaSession'
+import { type NotificationGroup, notifications, notificationsSupported, requestNotificationPermission, setNotifications } from '@/lib/notifications'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
@@ -221,6 +222,23 @@ export default function Page() {
         </label>
       </section>
 
+      {!isTv() && notificationsSupported() && (
+        <section aria-labelledby="notifications-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+          <label className="flex cursor-pointer items-start justify-between gap-6">
+            <span>
+              <span id="notifications-heading" className="block font-semibold">
+                Notifications
+              </span>
+              <span className="mt-1 block text-sm text-muted-foreground">
+                Your system shows what starts playing, finished downloads and more. Applies to this device.
+              </span>
+            </span>
+            <NotificationsSwitch />
+          </label>
+          <NotificationSettings />
+        </section>
+      )}
+
       <section aria-labelledby="crossfade-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
         <div>
           <h2 id="crossfade-heading" className="font-semibold">
@@ -417,7 +435,6 @@ export default function Page() {
   )
 }
 
-/** This device's crossfade: how long songs overlap, and whether an album's songs stay gapless. */
 function RememberSettings() {
   const choice = remember.use()
   const rows: { key: keyof Remember; label: string; off?: boolean }[] = [
@@ -440,6 +457,55 @@ function RememberSettings() {
   )
 }
 
+function NotificationsSwitch() {
+  const { on } = notifications.use()
+  async function change(next: boolean) {
+    if (!next) return setNotifications({ on: false })
+    if (await requestNotificationPermission()) return setNotifications({ on: true })
+    toast.error('Notifications are blocked', { description: 'Allow Lithium to show notifications in your system’s or browser’s settings, then turn them on again.' })
+  }
+  return <Switch checked={on} onCheckedChange={(next) => void change(next)} aria-labelledby="notifications-heading" />
+}
+
+const NOTIFICATION_GROUPS: { key: NotificationGroup; label: string; hint: string }[] = [
+  { key: 'playback', label: 'Playback', hint: 'A new song, or a movie or episode starting.' },
+  { key: 'downloads', label: 'Downloads', hint: 'A download finished or failed (admins).' },
+  { key: 'library', label: 'Library', hint: 'New titles found in a library.' },
+  { key: 'requests', label: 'Requests and casting', hint: 'Your request accepted or available; casting started or stopped.' },
+]
+
+/** When notifications show, and for what; only while they're on. */
+function NotificationSettings() {
+  const settings = notifications.use()
+  if (!settings.on) return null
+  return (
+    <div className="flex max-w-md flex-col gap-4">
+      <label className="flex items-center justify-between gap-6 text-sm">
+        <span className="font-medium">Show them</span>
+        <Choice
+          value={settings.when}
+          onChange={(when) => setNotifications({ when: when === 'always' ? 'always' : 'background' })}
+          options={[
+            { value: 'background', label: 'When Lithium isn’t in front' },
+            { value: 'always', label: 'Always' },
+          ]}
+          aria-label="Show notifications"
+        />
+      </label>
+      {NOTIFICATION_GROUPS.map(({ key, label, hint }) => (
+        <label key={key} className="flex cursor-pointer items-start justify-between gap-6 text-sm">
+          <span>
+            <span className="block font-medium">{label}</span>
+            <span className="mt-1 block text-muted-foreground">{hint}</span>
+          </span>
+          <Switch checked={settings[key]} onCheckedChange={(on) => setNotifications({ [key]: on })} aria-label={label} />
+        </label>
+      ))}
+    </div>
+  )
+}
+
+/** This device's crossfade: how long songs overlap, and whether an album's songs stay gapless. */
 function CrossfadeSettings() {
   const { seconds, albums } = crossfade.use()
   return (

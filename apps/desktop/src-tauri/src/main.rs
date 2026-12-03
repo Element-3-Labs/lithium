@@ -217,6 +217,7 @@ fn follow_mouse_history(app: &AppHandle) {
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_notification::init())
         .manage(Server::default())
         .setup(|app| {
             #[cfg(target_os = "macos")]
