@@ -38,6 +38,11 @@ pub fn spawn(state: AppState) {
         }
     });
     tokio::spawn(async move {
+        // Anything with a poster but no colours, whatever left it so (a share out of reach, an
+        // older version), is done again at each start.
+        if let Err(e) = queue_missing_colors(&state).await {
+            warn!(error = format!("{e:#}"), "missing colours not queued");
+        }
         loop {
             if let Err(e) = pass(&state).await {
                 warn!(error = format!("{e:#}"), "pictures not made ahead");
@@ -47,14 +52,27 @@ pub fn spawn(state: AppState) {
     });
 }
 
+/// Queues every item with a poster but no colours (its page and hover tint come from them).
+pub async fn queue_missing_colors(state: &AppState) -> anyhow::Result<()> {
+    sqlx::query(
+        "UPDATE items SET images_pending = 1
+          WHERE images_pending = 0 AND colors IS NULL AND kind != 'episode'
+            AND coalesce(local_poster, poster) IS NOT NULL",
+    )
+    .execute(&state.db)
+    .await?;
+    Ok(())
+}
+
 /// Makes the usual sizes (WebP, and the JPEG it's made from) of every waiting item's poster and
-/// backdrop. Resumable: each item is cleared once done.
+/// backdrop, and its colours when it has none. Resumable: each item is cleared once done.
 pub async fn pass(state: &AppState) -> anyhow::Result<()> {
     loop {
-        let batch: Vec<(i64, i64, bool, bool)> = sqlx::query_as(
+        let batch: Vec<(i64, i64, bool, bool, bool)> = sqlx::query_as(
             "SELECT id, library_id,
                     coalesce(local_poster, poster) IS NOT NULL,
-                    coalesce(local_backdrop, backdrop) IS NOT NULL
+                    coalesce(local_backdrop, backdrop) IS NOT NULL,
+                    colors IS NULL
                FROM items WHERE images_pending != 0 ORDER BY id LIMIT 20",
         )
         .fetch_all(&state.db)
@@ -63,7 +81,10 @@ pub async fn pass(state: &AppState) -> anyhow::Result<()> {
             return Ok(());
         }
         let mut libraries = Vec::new();
-        for (id, library_id, poster, backdrop) in batch {
+        for (id, library_id, poster, backdrop, no_colors) in batch {
+            if poster && no_colors {
+                colors(state, id).await;
+            }
             let sizes = POSTER_WIDTHS
                 .iter()
                 .filter(|_| poster)
@@ -103,5 +124,38 @@ pub async fn pass(state: &AppState) -> anyhow::Result<()> {
                 serde_json::json!({ "library_id": library_id, "remaining": remaining }),
             );
         }
+    }
+}
+
+/// The item's colours, from a small copy of its poster (the same whether on a share or a disk).
+async fn colors(state: &AppState, id: i64) {
+    let made = match crate::api::items::image_file(state, id, "poster", Some(160), false).await {
+        Ok(Some((bytes, _))) => {
+            tokio::task::spawn_blocking(move || crate::metadata::palette::from_bytes(&bytes))
+                .await
+                .map_err(anyhow::Error::from)
+                .and_then(|p| p)
+                .and_then(|p| Ok(serde_json::to_string(&p)?))
+        }
+        Ok(None) => return,
+        Err(e) => Err(anyhow::anyhow!("{e:?}")),
+    };
+    match made {
+        Ok(json) => {
+            if let Err(e) =
+                sqlx::query("UPDATE items SET colors = ? WHERE id = ? AND colors IS NULL")
+                    .bind(json)
+                    .bind(id)
+                    .execute(&state.db)
+                    .await
+            {
+                warn!(item_id = id, error = %e, "cannot save colours");
+            }
+        }
+        Err(e) => warn!(
+            item_id = id,
+            error = format!("{e:#}"),
+            "cannot read poster colours"
+        ),
     }
 }
