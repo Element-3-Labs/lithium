@@ -4133,6 +4133,11 @@ export interface components {
             file_count: number;
             /**
              * Format: int64
+             * @description Items whose pictures are still being made in their usual sizes.
+             */
+            images_generating: number;
+            /**
+             * Format: int64
              * @description Top-level items: movies, shows, artists or videos.
              */
             item_count: number;

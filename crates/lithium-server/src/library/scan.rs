@@ -996,7 +996,8 @@ impl Scanner {
                 "UPDATE items SET local_poster = ?1, local_backdrop = ?2, local_nfo = ?3, local_mtime = ?4,
                     colors = coalesce(?5, colors),
                     metadata_status = CASE WHEN ?6 AND metadata_status != 'none' THEN 'pending' ELSE metadata_status END,
-                    details_status = CASE WHEN ?6 THEN 'pending' ELSE details_status END
+                    details_status = CASE WHEN ?6 THEN 'pending' ELSE details_status END,
+                    images_pending = CASE WHEN kind != 'episode' AND (?1 IS NOT NULL OR ?2 IS NOT NULL) THEN 1 ELSE images_pending END
                  WHERE id = ?7",
             )
             .bind(&new_poster)

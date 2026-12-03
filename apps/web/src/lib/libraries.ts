@@ -51,11 +51,15 @@ const timers = new Map<string, ReturnType<typeof setTimeout>>()
 
 /** Applies one server event to the shared list; refreshes that server (debounced) when something finished. */
 export function applyLibraryEvent(event: ServerEvent) {
-  if (!['library.scan', 'metadata.updated', 'metadata.progress', 'artwork.progress'].includes(event.type)) return
+  if (!['library.scan', 'metadata.updated', 'metadata.progress', 'artwork.progress', 'pictures.progress'].includes(event.type)) return
   const id = event.data.library_id as number
   const ref = `${event.server}:${id}`
   if (event.type === 'artwork.progress') {
     patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, artwork_moving: event.data.remaining as number } }))
+    if (event.data.remaining) return
+  }
+  if (event.type === 'pictures.progress') {
+    patch(event.server, id, (l) => ({ ...l, stats: { ...l.stats, images_generating: event.data.remaining as number } }))
     if (event.data.remaining) return
   }
   if (event.type === 'metadata.progress') {
@@ -105,5 +109,6 @@ export function activity(library: Library): string | null {
   if (library.stats.metadata_refreshing > 0) return 'Refreshing info'
   if (library.stats.metadata_fetching > 0) return 'Fetching posters and info'
   if (library.stats.artwork_moving > 0) return 'Moving artwork'
+  if (library.stats.images_generating > 0) return 'Generating pictures'
   return null
 }
