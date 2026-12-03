@@ -197,9 +197,11 @@ pub enum Presence {
     Stream,
     /// In a folder library: their own copy (it wins over a stream).
     Here,
+    /// Their own copy or a stream, and they have watched it.
+    Watched,
 }
 
-/// How the user has each title, in the order asked: their own copy, a stream, or nothing. Same
+/// How the user has each title, in the order asked: watched, their own copy, a stream, or nothing. Same
 /// rules as `POST /items/present`, which only says yes or no.
 #[utoipa::path(
     post,
@@ -230,20 +232,24 @@ pub async fn presence(
         let sql = format!(
             // Visible streaming titles have a release, or their first check is running.
             "SELECT coalesce(max(CASE WHEN l.source = 'folders' THEN 3 WHEN a.state = 'pending' THEN 1
-                ELSE 2 END), 0)
+                ELSE 2 END), 0),
+                coalesce(max(CASE WHEN a.state = 'pending' THEN 0 ELSE s.watched END), 0)
              FROM items i JOIN libraries l ON l.id = i.library_id
              LEFT JOIN availability a ON a.item_id = i.id
+             LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = {user}
              WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible}",
-            any_id(&ids, 2)
+            any_id(&ids, 2),
+            user = current.user.id,
         );
-        let mut statement = sqlx::query_scalar::<_, i64>(&sql).bind(&title.kind);
+        let mut statement = sqlx::query_as::<_, (i64, bool)>(&sql).bind(&title.kind);
         for (_, id) in &ids {
             statement = statement.bind(*id);
         }
         out.push(match statement.fetch_one(&state.db).await? {
-            3 => Presence::Here,
-            2 => Presence::Stream,
-            1 => Presence::Checking,
+            (2.., true) => Presence::Watched,
+            (3, _) => Presence::Here,
+            (2, _) => Presence::Stream,
+            (1, _) => Presence::Checking,
             _ => Presence::None,
         });
     }

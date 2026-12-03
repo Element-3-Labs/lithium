@@ -431,7 +431,7 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     let titles_asked: Vec<Value> = (1..=4)
         .map(|n| json!({ "kind": "movie", "tmdb": n.to_string() }))
         .collect();
-    let asked = json!({ "titles": titles_asked });
+    let asked = json!({ "titles": titles_asked.clone() });
     let presence = call(
         &app,
         Method::POST,
@@ -443,6 +443,34 @@ async fn titles_without_a_release_are_hidden_everywhere() {
     assert_eq!(
         json(presence).await,
         json!(["stream", "none", "checking", "here"])
+    );
+    // Watched (their copy or a stream): it says so instead.
+    let own_film: i64 = sqlx::query_scalar("SELECT id FROM items WHERE title = 'Own Film'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    for id in [ids[0], own_film] {
+        let marked = call(
+            &app,
+            Method::PUT,
+            &format!("/api/v1/items/{id}/watched"),
+            Some(&owner),
+            None,
+        )
+        .await;
+        assert!(marked.status().is_success());
+    }
+    let presence = call(
+        &app,
+        Method::POST,
+        "/api/v1/items/presence",
+        Some(&owner),
+        Some(json!({ "titles": titles_asked })),
+    )
+    .await;
+    assert_eq!(
+        json(presence).await,
+        json!(["watched", "none", "checking", "watched"])
     );
     let hidden = get(format!("/api/v1/items/{}", ids[1]), user.clone()).await;
     assert_eq!(hidden.status(), StatusCode::NOT_FOUND);

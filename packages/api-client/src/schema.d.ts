@@ -1007,7 +1007,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * How the user has each title, in the order asked: their own copy, a stream, or nothing. Same
+         * How the user has each title, in the order asked: watched, their own copy, a stream, or nothing. Same
          *     rules as `POST /items/present`, which only says yes or no.
          */
         post: operations["items_presence"];
@@ -4684,7 +4684,7 @@ export interface components {
          * @description How the user has a title.
          * @enum {string}
          */
-        Presence: "none" | "checking" | "stream" | "here";
+        Presence: "none" | "checking" | "stream" | "here" | "watched";
         PresentRequest: {
             /** @description Up to 1000 titles, each with a kind and provider ids. */
             titles: components["schemas"]["LookupQuery"][];

@@ -1,9 +1,9 @@
-import { ArrowDownToLine, Radio } from 'lucide-react'
+import { ArrowDownToLine, Check, Radio } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
-export type TileState = 'available' | 'requested' | 'stream' | 'checking' | 'offline'
+export type TileState = 'available' | 'requested' | 'stream' | 'checking' | 'offline' | 'watched'
 
-const LABEL: Record<TileState, string> = { available: 'Available', requested: 'Requested', stream: 'Stream', checking: 'Checking…', offline: 'Offline' }
+const LABEL: Record<TileState, string> = { available: 'Available', requested: 'Requested', stream: 'Stream', checking: 'Checking…', offline: 'Offline', watched: 'Watched' }
 
 /** A tile's corner pill: what the person has (their copy, a stream) or asked for. */
 export default function TileBadge({ state, inline }: { state: TileState; /** In a row or a line of text, not a tile's corner. */ inline?: boolean }) {
@@ -12,12 +12,23 @@ export default function TileBadge({ state, inline }: { state: TileState; /** In 
     <span className={cn(!inline && 'absolute bottom-2 left-2', 'inline-flex flex-none items-center gap-1.5 rounded-full bg-black/55 px-2 py-0.5 text-[0.7rem] font-medium tracking-wide text-white/90 ring-1 ring-white/10 backdrop-blur-md')}>
       {state === 'offline' ? (
         <ArrowDownToLine className="size-3 text-success" aria-hidden />
+      ) : state === 'watched' ? (
+        <Check className="size-3 text-success" aria-hidden />
       ) : streams ? (
         <Radio className={cn('size-3', state === 'stream' ? 'text-primary' : 'text-white/60')} aria-hidden />
       ) : (
         <span className={cn('size-1.5 rounded-full', state === 'available' ? 'bg-success' : 'bg-info')} aria-hidden />
       )}
       {LABEL[state]}
+    </span>
+  )
+}
+
+/** A tile's top-right mark: the person watched it. */
+export function WatchedMark() {
+  return (
+    <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" role="img" aria-label="Watched">
+      <Check className="size-4" aria-hidden />
     </span>
   )
 }

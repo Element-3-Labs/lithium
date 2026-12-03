@@ -4,7 +4,7 @@ import type { Found } from '@/lib/discover/cache'
 import { Disc3, ExternalLink, Film, Inbox, MicVocal, Radio, Tv } from 'lucide-react'
 import { toast } from 'sonner'
 import { ItemContextMenu, type MenuAction } from '@/components/ItemMenu'
-import TileBadge, { type TileState } from '@/components/TileBadge'
+import TileBadge, { type TileState, WatchedMark } from '@/components/TileBadge'
 import { Link, useNav } from '@/lib/nav'
 import { canRequest } from '@/lib/requests'
 import { useServers } from '@/lib/servers'
@@ -17,12 +17,15 @@ const FALLBACK = { movie: Film, show: Tv, album: Disc3, artist: MicVocal } as Re
 export default function DiscoverTile({
   title,
   here,
+  watched,
   request,
   stream,
   onFeature,
 }: {
   title: Found
   here: boolean
+  /** The person watched it (here, or as a stream): a check instead of a pill. */
+  watched?: boolean
   request?: Schemas['RequestState']
   /** A streaming copy: it streams, or is being checked. */
   stream?: 'stream' | 'checking'
@@ -30,7 +33,7 @@ export default function DiscoverTile({
 }) {
   const square = title.kind === 'album' || title.kind === 'artist'
   const Fallback = FALLBACK[title.kind] ?? Film
-  const badge: TileState | null = here ? 'available' : stream ?? (request && request !== 'refused' ? 'requested' : null)
+  const badge: TileState | null = watched ? null : here ? 'available' : stream ?? (request && request !== 'refused' ? 'requested' : null)
   const navigate = useNav()
   const askable = useServers().some(canRequest)
   const page = `/title/${title.ref}`
@@ -79,6 +82,7 @@ export default function DiscoverTile({
             className="relative size-full object-cover"
           />
         )}
+        {watched && <WatchedMark />}
         {badge && <TileBadge state={badge} />}
       </div>
       <div className={cn('min-w-0 px-0.5', title.kind === 'artist' && 'text-center')}>

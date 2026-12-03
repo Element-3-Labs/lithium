@@ -562,6 +562,7 @@ export default function Page() {
         }
       >
         <div className="flex flex-wrap items-center gap-3">
+          {watched && !isMusic(item.kind) && <TileBadge state="watched" inline />}
           {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
           {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
           <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />

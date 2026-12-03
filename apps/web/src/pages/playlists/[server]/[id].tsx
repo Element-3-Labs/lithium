@@ -26,7 +26,7 @@ import { inStreamingLibrary, useLibraries } from '@/lib/libraries'
 import TileBadge from '@/components/TileBadge'
 import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
-import { addToQueue, playNext, playNow, toEntries } from '@/lib/queue'
+import { addToQueue, isMusic, playNext, playNow, toEntries } from '@/lib/queue'
 import { api, entry, useServers } from '@/lib/servers'
 import OfflineToggle from '@/components/OfflineToggle'
 import { cn } from '@/lib/utils'
@@ -287,6 +287,7 @@ export default function Page() {
                         <span className="block truncate font-medium">{entry.title}</span>
                         {(line || by) && <span className="block truncate text-sm text-muted-foreground">{[line, by].filter(Boolean).join(' — ')}</span>}
                       </span>
+                      {entry.watched && !isMusic(entry.kind) && <TileBadge state="watched" inline />}
                       {keptOffline(server, entry.id) && <TileBadge state="offline" inline />}
                       {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline />}
                       {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}

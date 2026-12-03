@@ -1,11 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import type { ReactNode } from 'react'
 import { plural } from '@lithium/core'
-import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react'
+import { Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
-import TileBadge, { streamState } from '@/components/TileBadge'
+import TileBadge, { streamState, WatchedMark } from '@/components/TileBadge'
 import { keptOffline } from '@/lib/offline/actions'
 import { offlineReady } from '@/lib/offline/catalog'
 import { useStreamOnly } from '@/lib/libraries'
@@ -92,9 +92,7 @@ export default function PosterTile({
           </div>
         )}
         {!marks ? null : item.watched ? (
-          <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" aria-label="Watched">
-            <Check className="size-4" />
-          </span>
+          <WatchedMark />
         ) : item.unwatched_count ? (
           <span className="absolute top-2 right-2 rounded-full bg-black/70 px-2 py-0.5 text-xs font-semibold text-white backdrop-blur-sm" aria-label={`${item.unwatched_count} unwatched`}>
             {item.unwatched_count}

@@ -13,8 +13,9 @@ type Item = Schemas['Item']
 const PRESENT_BATCH = 1000
 
 /** How a title is on the person's servers: their own copy wins over a stream, a stream over one being checked. */
-export type Presence = 'here' | 'stream' | 'checking'
-const RANK: Record<Presence, number> = { checking: 1, stream: 2, here: 3 }
+/** `watched`: the person has it (their copy or a stream) and has watched it. */
+export type Presence = 'here' | 'stream' | 'checking' | 'watched'
+const RANK: Record<Presence, number> = { checking: 1, stream: 2, here: 3, watched: 4 }
 
 /** What a title is across servers, given what one more server says. */
 export function betterPresence(was: Presence | undefined, answer: Presence | 'none'): Presence | undefined {
@@ -158,9 +159,10 @@ export function useTileStatus(titles: Found[]) {
     const key = requestKey(t)
     const has = presence.get(t.ref)
     // `here`: the person's own copy; a streaming copy is `stream` (streams or is being checked).
-    return { here: has === 'here', request: key ? requests.get(key)?.state : undefined, stream: has === 'stream' || has === 'checking' ? has : undefined }
+    // Watched: they have it, either way.
+    return { here: has === 'here' || has === 'watched', watched: has === 'watched', request: key ? requests.get(key)?.state : undefined, stream: has === 'stream' || has === 'checking' ? has : undefined }
   }
   /** Titles known to have no copy of the person's own: what "For you" may show (streamable ones flagged). */
-  const missing = (t: Found) => known.has(t.ref) && presence.get(t.ref) !== 'here'
+  const missing = (t: Found) => known.has(t.ref) && presence.get(t.ref) !== 'here' && presence.get(t.ref) !== 'watched'
   return { status, missing, checked: titles.every((t) => known.has(t.ref)) }
 }
