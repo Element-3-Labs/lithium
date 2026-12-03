@@ -29,3 +29,5 @@ block2 = "=0.6.2"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSEvent", "block2"] }
 # The identity system notifications are sent under (see `main.rs`); the notification plugin's own.
 notify-rust = "=4.19.0"
+# Lets notifications show as banners while the app is in front (see `main.rs`).
+objc2 = "=0.6.5"

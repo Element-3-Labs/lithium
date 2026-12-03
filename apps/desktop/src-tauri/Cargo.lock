@@ -2144,6 +2144,7 @@ dependencies = [
  "hostname",
  "mdns-sd",
  "notify-rust",
+ "objc2",
  "objc2-app-kit",
  "serde",
  "serde_json",
