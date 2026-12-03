@@ -1,5 +1,6 @@
 import { type ComponentProps, forwardRef, useCallback, useEffect, useState } from 'react'
 import { api, entry } from './servers'
+import { cn } from './utils'
 
 /** The widths the server resizes to (`metadata/images.rs` `WIDTHS`): a request rounds up to one. */
 const WIDTHS = [48, 96, 160, 240, 320, 480, 640, 960, 1280, 1920]
@@ -107,25 +108,33 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
   ref,
 ) {
   const [box, setBox] = useState(0)
+  // Follows the box (the image, or the placeholder before it) when the size comes from the layout.
+  const observe = useCallback(
+    (element: HTMLElement | null) => {
+      if (!element || width !== 'fill' || typeof ResizeObserver === 'undefined') return
+      // Only ever a larger size: a shrinking box keeps the image it has.
+      const observer = new ResizeObserver(([entry]) => entry && setBox((was) => Math.max(was, Math.round(entry.contentRect.width))))
+      observer.observe(element)
+      return () => observer.disconnect()
+    },
+    [width],
+  )
   const measure = useCallback(
     (img: HTMLImageElement | null) => {
       if (typeof ref === 'function') ref(img)
       else if (ref) ref.current = img
-      if (!img || width !== 'fill' || typeof ResizeObserver === 'undefined') return
-      // Only ever a larger size: a shrinking box keeps the image it has.
-      const observer = new ResizeObserver(([entry]) => entry && setBox((was) => Math.max(was, Math.round(entry.contentRect.width))))
-      observer.observe(img)
-      return () => observer.disconnect()
+      return observe(img)
     },
-    [ref, width],
+    [ref, observe],
   )
   const css = width === 'fill' ? box : width
   const sized = css ? sizedSrc(src, css) : width === 'fill' ? undefined : src
   const resolved = useImageSrc(sized, server)
   const [failed, setFailed] = useState<string | undefined>(undefined)
   if (failed && failed === resolved) return null
-  // Measuring: an empty image fills the box until its size is known.
-  if (!resolved) return width === 'fill' && !css ? <img ref={measure} alt="" {...props} /> : null
+  // Measuring: an empty box takes the image's place until its size is known. Not an <img>: one
+  // without a picture gets a white border in Safari and the desktop app (WebKit).
+  if (!resolved) return width === 'fill' && !css ? <span ref={observe} aria-hidden className={cn('block', props.className)} style={props.style} /> : null
   return (
     <img
       ref={measure}
