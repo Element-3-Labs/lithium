@@ -220,6 +220,13 @@ fn main() {
         .plugin(tauri_plugin_notification::init())
         .manage(Server::default())
         .setup(|app| {
+            // Notifications go out as Lithium, including in a dev run: the notification plugin
+            // sends a dev run's as Terminal, which macOS 26 drops without a word. The first
+            // identity set is kept, so this one wins (once a Lithium.app is known to macOS).
+            #[cfg(target_os = "macos")]
+            if let Err(e) = notify_rust::set_application(&app.config().identifier) {
+                eprintln!("notifications: cannot send as {}: {e}", app.config().identifier);
+            }
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
             let handle = app.handle().clone();
