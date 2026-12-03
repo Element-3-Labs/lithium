@@ -264,7 +264,17 @@ async fn mb_release_group_by_id(axum::extract::Path(id): axum::extract::Path<Str
     if id != "rg-disc" {
         return StatusCode::NOT_FOUND.into_response();
     }
-    axum::Json(json!({ "id": "rg-disc", "title": "Discovery", "first-release-date": "2001-03-12", "genres": [] }))
+    // No curated genre: the most voted tags stand in (a tag without votes doesn't).
+    axum::Json(json!({ "id": "rg-disc", "title": "Discovery", "first-release-date": "2001-03-12", "genres": [],
+        "tags": [{ "name": "house", "count": 3 }, { "name": "electronic", "count": 5 }, { "name": "seen live", "count": 0 }] }))
+        .into_response()
+}
+
+async fn mb_artist_by_id(axum::extract::Path(id): axum::extract::Path<String>) -> Response {
+    if id != "mb-daft" {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    axum::Json(json!({ "id": "mb-daft", "name": "Daft Punk", "genres": [{ "name": "french house" }, { "name": "electronic" }] }))
         .into_response()
 }
 
@@ -321,6 +331,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/img/bb.png", get(|| async { png(680, 1000) }))
         .route("/img/still.png", get(|| async { png(640, 360) }))
         .route("/mb/artist", get(mb_artist))
+        .route("/mb/artist/{id}", get(mb_artist_by_id))
         .route("/mb/release-group", get(mb_release_group))
         .route("/mb/release-group/{id}", get(mb_release_group_by_id))
         .route(
@@ -694,6 +705,106 @@ async fn music_matches_artist_and_album_cover() {
         log.iter().all(|r| !r.contains("owner")),
         "no user data in provider requests"
     );
+}
+
+#[tokio::test]
+async fn music_genres_come_from_musicbrainz_and_pass_down() {
+    let f = fixture().await;
+    let (id, _media) = f
+        .library("music", &["Daft Punk/Discovery/01 - One More Time.mp3"])
+        .await;
+    let genres = |id: i64| {
+        let db = f.state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT genres FROM items WHERE id = ?")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    let artist = f.top(id).await[0]["id"].as_i64().unwrap();
+    let album = sqlx::query_scalar::<_, i64>("SELECT id FROM items WHERE parent_id = ?")
+        .bind(artist)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    // Matched from searches, which carry no genres: a full lookup is waiting.
+    let pending = || {
+        let db = f.state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "SELECT count(*) FROM items WHERE mb_genres_pending != 0 OR genre_pending != 0",
+            )
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    assert!(pending().await > 0);
+    let library = format!("/api/v1/libraries/{id}");
+    assert!(
+        f.get(&library).await["stats"]["genres_reading"]
+            .as_i64()
+            .unwrap()
+            > 0,
+        "the library spins"
+    );
+
+    lithium_server::library::genres::pass(&f.state)
+        .await
+        .unwrap();
+    assert_eq!(pending().await, 0);
+    assert_eq!(
+        f.get(&library).await["stats"]["genres_reading"],
+        0,
+        "and stops"
+    );
+    assert_eq!(
+        genres(artist).await,
+        r#"["french house","electronic"]"#,
+        "MusicBrainz's curated genres"
+    );
+    assert_eq!(
+        genres(album).await,
+        r#"["electronic","house"]"#,
+        "its most voted tags"
+    );
+    // The song has no genre tag: it shows its album's.
+    let track = &f.get(&format!("/api/v1/items/{album}/children")).await[0];
+    assert_eq!(track["genres"], json!(["electronic", "house"]));
+    // The equalizer's list of styles counts inherited genres too.
+    let listed = f.get("/api/v1/music/genres").await;
+    assert!(
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|g| g["genre"] == "house" && g["tracks"] == 1),
+        "{listed}"
+    );
+
+    // An album without genres shows its artist's; an artist without them takes its albums'.
+    sqlx::query("UPDATE items SET genres = '[]' WHERE id = ?")
+        .bind(album)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.get(&format!("/api/v1/items/{album}")).await["genres"],
+        json!(["french house", "electronic"])
+    );
+    sqlx::query("UPDATE items SET genres = CASE id WHEN ? THEN '[]' ELSE '[\"disco\"]' END WHERE id IN (?, ?)")
+        .bind(artist)
+        .bind(artist)
+        .bind(album)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    lithium_server::library::genres::pass(&f.state)
+        .await
+        .unwrap();
+    assert_eq!(genres(artist).await, r#"["disco"]"#);
 }
 
 #[tokio::test]

@@ -4206,6 +4206,11 @@ export interface components {
             file_count: number;
             /**
              * Format: int64
+             * @description Music whose genres are still being read (tags, MusicBrainz).
+             */
+            genres_reading: number;
+            /**
+             * Format: int64
              * @description Items whose pictures are still being made in their usual sizes.
              */
             images_generating: number;

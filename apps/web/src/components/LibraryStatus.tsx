@@ -27,6 +27,7 @@ export default function LibraryStatus({ library }: { library: Library }) {
     if (library.stats.metadata_refreshing > 0) return ['refresh', library.stats.metadata_refreshing]
     if (library.stats.metadata_pending > 0) return ['pending', library.stats.metadata_pending]
     if (library.stats.images_generating > 0) return ['pictures', library.stats.images_generating]
+    if (library.stats.genres_reading > 0) return ['genres', library.stats.genres_reading]
     return null
   })()
   const countdown = task ? track(`${ref}:${task[0]}`, task[1]) : null
@@ -56,6 +57,7 @@ export default function LibraryStatus({ library }: { library: Library }) {
     if (!library.last_scan_at) return { tone: 'text-info', text: 'Waiting for the first scan…' }
     if (library.stats.artwork_moving > 0) return { tone: 'text-info', text: `Moving artwork · ${library.stats.artwork_moving.toLocaleString('en-US')} left` }
     if (library.stats.images_generating > 0) return { tone: 'text-info', text: `Generating pictures · ${library.stats.images_generating.toLocaleString('en-US')} left` }
+    if (library.stats.genres_reading > 0) return { tone: 'text-info', text: `Reading genres · ${library.stats.genres_reading.toLocaleString('en-US')} left` }
     if (library.stats.metadata_refreshing > 0) return { tone: 'text-info', text: `Refreshing info · ${library.stats.metadata_refreshing.toLocaleString('en-US')} left` }
     if (library.stats.item_count === 0) return { tone: 'text-muted-foreground', text: 'No media found in its folders yet.' }
     if (library.stats.metadata_pending > 0)

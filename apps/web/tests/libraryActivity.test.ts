@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { activity, type Library } from '@/lib/libraries'
 
 const library = (scanning: boolean, stats: Partial<Library['stats']>) =>
-  ({ scanning, stats: { metadata_refreshing: 0, metadata_fetching: 0, artwork_moving: 0, images_generating: 0, ...stats } }) as Library
+  ({ scanning, stats: { metadata_refreshing: 0, metadata_fetching: 0, artwork_moving: 0, images_generating: 0, genres_reading: 0, ...stats } }) as Library
 
 describe('activity', () => {
   it('is null when idle, failed matches included', () => {
@@ -14,5 +14,7 @@ describe('activity', () => {
     expect(activity(library(false, { metadata_refreshing: 1 }))).toBe('Refreshing info')
     expect(activity(library(false, { artwork_moving: 1 }))).toBe('Moving artwork')
     expect(activity(library(false, { images_generating: 5 }))).toBe('Generating pictures')
+    expect(activity(library(false, { genres_reading: 40 }))).toBe('Reading genres')
+    expect(activity(library(false, { images_generating: 5, genres_reading: 40 }))).toBe('Generating pictures')
   })
 })

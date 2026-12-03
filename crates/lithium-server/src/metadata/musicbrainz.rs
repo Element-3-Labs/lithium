@@ -26,6 +26,29 @@ struct Artist {
     life_span: Option<LifeSpan>,
     #[serde(default)]
     genres: Vec<Named>,
+    #[serde(default)]
+    tags: Vec<Tag>,
+}
+
+/// A tag people voted for (MusicBrainz's genres are the curated ones among them).
+#[derive(Deserialize)]
+struct Tag {
+    name: String,
+    #[serde(default)]
+    count: i64,
+}
+
+/// Tags with at most this many become genres when there is no curated genre.
+const TAG_GENRES: usize = 5;
+
+/// The curated genres, else the most voted tags.
+fn genres_of(genres: Vec<Named>, mut tags: Vec<Tag>) -> Vec<String> {
+    if !genres.is_empty() {
+        return genres.into_iter().map(|g| g.name).collect();
+    }
+    tags.retain(|t| t.count > 0);
+    tags.sort_by_key(|t| std::cmp::Reverse(t.count));
+    tags.into_iter().take(TAG_GENRES).map(|t| t.name).collect()
 }
 
 #[derive(Deserialize)]
@@ -53,6 +76,8 @@ struct ReleaseGroup {
     first_release_date: Option<String>,
     #[serde(default)]
     genres: Vec<Named>,
+    #[serde(default)]
+    tags: Vec<Tag>,
     #[serde(rename = "artist-credit", default)]
     artist_credit: Vec<Credit>,
 }
@@ -91,7 +116,7 @@ fn artist_match(artist: Artist) -> Matched {
     Matched {
         overview: artist.disambiguation.filter(|d| !d.is_empty()),
         year: year_of(artist.life_span.as_ref().and_then(|l| l.begin.as_deref())),
-        genres: artist.genres.into_iter().map(|g| g.name).collect(),
+        genres: genres_of(artist.genres, artist.tags),
         external_ids: BTreeMap::from([("musicbrainz".to_owned(), artist.id.clone())]),
         provider_id: artist.id,
         title: artist.name,
@@ -113,7 +138,7 @@ fn album_match(http: &Http, group: ReleaseGroup) -> Matched {
         )),
         year: year_of(group.first_release_date.as_deref()),
         air_date: group.first_release_date.filter(|d| !d.is_empty()),
-        genres: group.genres.into_iter().map(|g| g.name).collect(),
+        genres: genres_of(group.genres, group.tags),
         external_ids: BTreeMap::from([("musicbrainz".to_owned(), group.id.clone())]),
         provider_id: group.id,
         title: group.title,
@@ -222,7 +247,7 @@ pub fn trusted(candidates: Vec<Matched>) -> Vec<Matched> {
 
 pub async fn artist(http: &Http, mbid: &str) -> Result<Option<Matched>> {
     let artist: Option<Artist> =
-        get(http, &format!("/artist/{mbid}"), &[("inc", "genres")]).await?;
+        get(http, &format!("/artist/{mbid}"), &[("inc", "genres+tags")]).await?;
     Ok(artist.map(artist_match))
 }
 
@@ -230,7 +255,7 @@ pub async fn album(http: &Http, mbid: &str) -> Result<Option<Matched>> {
     let group: Option<ReleaseGroup> = get(
         http,
         &format!("/release-group/{mbid}"),
-        &[("inc", "genres+artist-credits")],
+        &[("inc", "genres+tags+artist-credits")],
     )
     .await?;
     Ok(group.map(|g| album_match(http, g)))

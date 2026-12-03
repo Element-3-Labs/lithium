@@ -206,9 +206,10 @@ pub async fn genres(
     Ok(Json(
         sqlx::query_as(&format!(
             "SELECT min(g.value) AS genre, count(*) AS tracks
-               FROM items i, json_each(i.genres) g
+               FROM items i, json_each({genres}) g
               WHERE i.kind = 'track' AND {visible}
-              GROUP BY lower(g.value) ORDER BY tracks DESC, genre LIMIT 300"
+              GROUP BY lower(g.value) ORDER BY tracks DESC, genre LIMIT 300",
+            genres = crate::api::items::MUSIC_GENRES,
         ))
         .fetch_all(&state.db)
         .await?,

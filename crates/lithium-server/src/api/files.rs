@@ -266,6 +266,7 @@ pub async fn warm(
         return Err(ApiError::BadRequest("at most 20 items at once".into()));
     }
     let mut paths = Vec::new();
+    let mut seen = Vec::new();
     for id in body.item_ids {
         // Only what the person may see; the first file, as playback takes.
         let path: Option<String> = sqlx::query_scalar(&format!(
@@ -277,8 +278,13 @@ pub async fn warm(
         .bind(id)
         .fetch_optional(&state.db)
         .await?;
+        if path.is_some() {
+            seen.push(id);
+        }
         paths.extend(path.filter(|p| crate::share::is_share(p)));
     }
+    // Their genres too, ahead of the rest (the equalizer's style presets), when still unread.
+    crate::library::genres::read_now(&state, seen);
     if !paths.is_empty() {
         let shares = std::sync::Arc::clone(&state.shares);
         tokio::spawn(async move {

@@ -1217,7 +1217,11 @@ impl Agent {
         sqlx::query(&format!(
             "UPDATE items SET
                 title = coalesce(?1, title), sort_title = coalesce(?2, sort_title),
-                year = coalesce(?3, year), overview = ?4, air_date = ?5, genres = ?6, external_ids = ?7,
+                year = coalesce(?3, year), overview = ?4, air_date = ?5, external_ids = ?7,
+                -- A match without genres keeps those the item has (an album's from its songs' tags);
+                -- music without them gets MusicBrainz's from a full lookup (`library::genres`).
+                genres = CASE WHEN ?6 = '[]' THEN genres ELSE ?6 END,
+                mb_genres_pending = CASE WHEN kind IN ('artist', 'album') AND ?6 = '[]' THEN 1 ELSE 0 END,
                 poster_remote = ?8, backdrop_remote = ?9,
                 colors = CASE WHEN ?10 IS NOT NULL THEN ?10 WHEN local_poster IS NOT NULL THEN colors END,
                 provider_id = ?11, metadata_status = 'matched', metadata_updated_at = {NOW},

@@ -155,6 +155,15 @@ pub(crate) async fn start_file(
         .map_err(starting)?;
     // A song has no subtitles: its folder (on a share, slow to list) isn't looked through.
     let external = if info.video.is_empty() {
+        // Its genre (the equalizer's style presets), read now if it's still waiting.
+        if let Some(item) =
+            sqlx::query_scalar::<_, i64>("SELECT item_id FROM media_files WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await?
+        {
+            crate::library::genres::read_now(state, vec![item]);
+        }
         Vec::new()
     } else {
         crate::subtitles::external(

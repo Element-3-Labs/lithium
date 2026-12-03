@@ -204,6 +204,36 @@ async fn music_genres_come_from_the_files_tags() {
     );
 }
 
+#[tokio::test]
+async fn a_played_tracks_genre_is_read_at_once() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    write_tagged_mp3(&media.path().join("dl/track01.mp3"));
+    f.library("music", &[media.path()]).await;
+    let track: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'track'")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    lithium_server::library::genres::read_now(&f.state, vec![track]);
+    for _ in 0..50 {
+        let pending: i64 = sqlx::query_scalar("SELECT genre_pending FROM items WHERE id = ?")
+            .bind(track)
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+        if pending == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let genres: String = sqlx::query_scalar("SELECT genres FROM items WHERE id = ?")
+        .bind(track)
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(genres, r#"["Electronic","House"]"#);
+}
+
 /// A few silent MPEG-1 Layer III frames with ID3v2 tags.
 fn write_tagged_mp3(path: &Path) {
     use lofty::config::WriteOptions;

@@ -117,6 +117,8 @@ pub struct LibraryStats {
     pub artwork_moving: i64,
     /// Items whose pictures are still being made in their usual sizes.
     pub images_generating: i64,
+    /// Music whose genres are still being read (tags, MusicBrainz).
+    pub genres_reading: i64,
     /// Up to eight top-level items for card artwork: items with posters first, newest matches first.
     #[sqlx(skip)]
     pub samples: Vec<LibrarySample>,
@@ -181,7 +183,8 @@ async fn with_folders(
             (SELECT count(*) FROM items WHERE library_id = ?1 AND metadata_status = 'pending') AS metadata_fetching,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND refresh_mode IS NOT NULL) AS metadata_refreshing,
             (SELECT count(*) FROM items WHERE library_id = ?1 AND artwork_pending != 0) AS artwork_moving,
-            (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating"
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND images_pending != 0) AS images_generating,
+            (SELECT count(*) FROM items WHERE library_id = ?1 AND (genre_pending != 0 OR mb_genres_pending != 0)) AS genres_reading"
     ))
     .bind(row.id)
     .fetch_one(&state.db)

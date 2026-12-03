@@ -17,3 +17,11 @@ The server SHALL read each music track's genre tag (several separated by ";", "/
 #### Scenario: A tagged track
 - **WHEN** a track tagged "Electronic; House" is scanned
 - **THEN** its genres become Electronic and House, and so do its album's if it had none
+
+### Requirement: Genres for all music
+Every music track, album and artist SHALL have genres from the best source available: the files' own tags; MusicBrainz's curated genres for matched artists and albums (else their most voted tags), from a full lookup in the background; and, for an item still without any, its parent's (a track its album's, else its artist's; an album its artist's) or its children's most common ones (an album its tracks', an artist its albums'). Songs being played or coming up in a queue SHALL be read first. A library whose music is being worked on SHALL show its spinner, and lose it when done.
+
+#### Scenario: A song without a tag
+- **WHEN** "Minor Thing" has no genre tag and its artist Red Hot Chili Peppers has MusicBrainz genres (rock, funk rock)
+- **THEN** the song shows those genres, and the equalizer's genre presets play it with Rock
+

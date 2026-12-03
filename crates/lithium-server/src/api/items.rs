@@ -408,11 +408,22 @@ const OWN_COPY: &str = "EXISTS (SELECT 1 FROM items o JOIN libraries ol ON ol.id
        AND (EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND u.role IN ('owner', 'admin'))
          OR EXISTS (SELECT 1 FROM library_access la WHERE la.library_id = o.library_id AND la.user_id = ?1)))";
 
+/// Item `i`'s genres; music without its own inherits them: a track its album's, else its artist's,
+/// and an album its artist's (as an episode takes its show's colours).
+pub(crate) const MUSIC_GENRES: &str = "CASE
+    WHEN i.kind = 'track' AND i.genres = '[]' THEN coalesce(
+        (SELECT a.genres FROM items a WHERE a.id = i.parent_id AND a.genres != '[]'),
+        (SELECT r.genres FROM items a JOIN items r ON r.id = a.parent_id WHERE a.id = i.parent_id AND r.genres != '[]'),
+        i.genres)
+    WHEN i.kind = 'album' AND i.genres = '[]' THEN coalesce(
+        (SELECT r.genres FROM items r WHERE r.id = i.parent_id AND r.genres != '[]'), i.genres)
+    ELSE i.genres END";
+
 fn item_columns() -> String {
     format!(
         "i.id, i.library_id, i.parent_id, i.kind, i.title, i.year, i.index_number, i.added_at,
     (SELECT count(*) FROM items c WHERE c.parent_id = i.id) AS child_count,
-    i.overview, i.genres, i.air_date, i.external_ids, i.metadata_status,
+    i.overview, {MUSIC_GENRES} AS genres, i.air_date, i.external_ids, i.metadata_status,
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
     (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
