@@ -2475,3 +2475,47 @@ async fn pictures_are_made_ahead_and_counted() {
         assert!(made.iter().any(|n| n.ends_with("_w96.webp")), "{made:?}");
     }
 }
+
+#[tokio::test]
+async fn titles_with_a_poster_always_get_their_colors() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let movie_dir = media.path().join("Brave (2012)");
+    std::fs::create_dir_all(&movie_dir).unwrap();
+    std::fs::write(movie_dir.join("Brave (2012).mkv"), "").unwrap();
+    std::fs::write(movie_dir.join("poster.jpg"), png_bytes(300, 450, 200)).unwrap();
+    let body = json!({ "name": "Cartoons", "kind": "movies", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    // Colours lost, whatever the reason (a share out of reach at the scan, an older version)…
+    sqlx::query("UPDATE items SET colors = NULL, images_pending = 0")
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    assert!(f.top(id).await[0]["colors"].is_null());
+
+    // …come back at the next start, with no scan.
+    lithium_server::library::pictures::queue_missing_colors(&f.state)
+        .await
+        .unwrap();
+    lithium_server::library::pictures::pass(&f.state)
+        .await
+        .unwrap();
+    let movie = &f.top(id).await[0];
+    assert!(
+        movie["colors"].is_object(),
+        "colours from the poster: {movie}"
+    );
+}
