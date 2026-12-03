@@ -5,6 +5,8 @@
  * (a few milliseconds of silence each) and lent out from here.
  */
 
+import { ignoreWhen, track, untrack } from '@/lib/onePlaying'
+
 /** Current, next, previous, one fading out, and a spare. */
 const SIZE = 5
 /** 25 ms of silence (8 kHz mono 16-bit WAV), as a blob: URL (the desktop's CSP allows blob: media, not data:). */
@@ -22,8 +24,13 @@ function make(): HTMLAudioElement {
   const element = new Audio()
   element.crossOrigin = 'anonymous'
   element.preload = 'auto'
+  // One thing at a time, even out of the page (see `onePlaying`).
+  track(element)
   return element
 }
+
+// A free element playing is only being unlocked (silence): it pauses nothing.
+ignoreWhen((media) => free.includes(media as HTMLAudioElement))
 
 /** From inside a click or a key press: fills the pool and unlocks the elements not unlocked yet. */
 function unlock() {
@@ -67,4 +74,5 @@ export function giveAudio(element: HTMLMediaElement) {
   element.hidden = false
   element.remove()
   if (element instanceof HTMLAudioElement && free.length < SIZE && !free.includes(element)) free.push(element)
+  else untrack(element)
 }

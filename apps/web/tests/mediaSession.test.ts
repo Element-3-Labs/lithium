@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { actionHandlers, applyMediaSession, type NowPlaying, positionState } from '@/lib/mediaSession'
+import { actionHandlers, applyMediaSession, leaveMediaSession, type NowPlaying, positionState } from '@/lib/mediaSession'
 
 const playing = (over: Partial<NowPlaying> = {}): NowPlaying => ({ title: 'One More Time', paused: false, position: 40, duration: 300, toggle: vi.fn(), seek: vi.fn(), ...over })
 
@@ -64,5 +64,32 @@ describe('media keys', () => {
     applyMediaSession(session, null)
     expect(raw.playbackState).toBe('none')
     expect([...handlers.values()].every((h) => h === null)).toBe(true)
+  })
+})
+
+describe('between two songs', () => {
+  it('keeps the keys answered (doing nothing) until the next player, then gives them back if none came', () => {
+    vi.useFakeTimers()
+    const { session, handlers } = fakeSession()
+    applyMediaSession(session, playing())
+    leaveMediaSession(session)
+    // No gap: the system's engine never acts by itself on a song left in memory.
+    expect(typeof handlers.get('play')).toBe('function')
+    expect(typeof handlers.get('nexttrack')).toBe('function')
+    vi.advanceTimersByTime(10_000)
+    expect(handlers.get('play')).toBeNull()
+    vi.useRealTimers()
+  })
+
+  it('leaves the next player’s keys alone', () => {
+    vi.useFakeTimers()
+    const { session, handlers } = fakeSession()
+    leaveMediaSession(session)
+    const next = playing({ paused: true })
+    applyMediaSession(session, next)
+    vi.advanceTimersByTime(10_000)
+    ;(handlers.get('play') as () => void)()
+    expect(next.toggle).toHaveBeenCalledOnce()
+    vi.useRealTimers()
   })
 })

@@ -256,7 +256,8 @@ export default function MediaPlayer(props: Props) {
       const { download: dl, fileId: id, streams, item: streamed, cast } = latestProps.current
       // The song prepared ahead: its session, its element already buffering.
       const ready = prepared && !previous && at === 0 ? prepared : null
-      if (ready) claimNextUp(ready.key)
+      // Its element is this player's in any case (held until claimed: see `onePlaying`).
+      if (prepared) claimNextUp(prepared.key)
       // A title kept on this device plays from its copy, online or not.
       const local = ready ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
       current = ready ? ready.session : local ?? await unwrap(
