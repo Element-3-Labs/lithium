@@ -173,6 +173,37 @@ async fn music_is_indexed_from_tags_and_folders() {
     assert_eq!(air_tracks[0]["index_number"], 2);
 }
 
+#[tokio::test]
+async fn music_genres_come_from_the_files_tags() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    write_tagged_mp3(&media.path().join("dl/track01.mp3"));
+    let id = f.library("music", &[media.path()]).await;
+    // Read in the background: one pass here.
+    lithium_server::library::genres::pass(&f.state)
+        .await
+        .unwrap();
+    let (track, album): (String, String) = sqlx::query_as(
+        "SELECT t.genres, a.genres FROM items t JOIN items a ON a.id = t.parent_id WHERE t.kind = 'track' AND t.library_id = ?",
+    )
+    .bind(id)
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    assert_eq!(track, r#"["Electronic","House"]"#);
+    assert_eq!(album, track, "an album without genres takes its tracks'");
+    let pending: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE genre_pending != 0")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(pending, 0);
+    let genres = f.get("/api/v1/music/genres").await;
+    assert_eq!(
+        genres,
+        json!([{ "genre": "Electronic", "tracks": 1 }, { "genre": "House", "tracks": 1 }])
+    );
+}
+
 /// A few silent MPEG-1 Layer III frames with ID3v2 tags.
 fn write_tagged_mp3(path: &Path) {
     use lofty::config::WriteOptions;
@@ -191,6 +222,7 @@ fn write_tagged_mp3(path: &Path) {
     tag.set_title("One More Time".into());
     tag.set_track(1);
     tag.insert_text(ItemKey::RecordingDate, "2001".into());
+    tag.set_genre("Electronic; House".into());
     tag.save_to_path(path, WriteOptions::default()).unwrap();
 }
 

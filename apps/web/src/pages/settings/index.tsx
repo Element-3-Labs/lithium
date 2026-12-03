@@ -22,6 +22,7 @@ import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
 import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
 import SettingsCard, { CardIcon } from '@/components/SettingsCard'
+import EqualizerCard from '@/components/EqualizerCard'
 import { Bell, Eye, HardDriveDownload, KeyRound, Languages, LogOut, Music2, PanelsTopLeft, UserRound } from 'lucide-react'
 
 const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code })).sort((a, b) => a.name.localeCompare(b.name))
@@ -238,6 +239,8 @@ export default function Page() {
             <RememberSettings />
           </section>
         </SettingsCard>
+
+        <EqualizerCard />
 
         {!isTv() && notificationsSupported() && (
           <SettingsCard icon={<CardIcon><Bell /></CardIcon>} title="Notifications" status={notifying.on ? (notifying.when === 'always' ? 'On, always' : 'On, when Lithium isn’t in front') : 'Off'}>

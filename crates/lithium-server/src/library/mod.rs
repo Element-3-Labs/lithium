@@ -1,6 +1,7 @@
 //! Libraries: folders of media indexed into items.
 
 pub mod artwork;
+pub mod genres;
 pub mod local;
 pub mod organize;
 pub mod parse;

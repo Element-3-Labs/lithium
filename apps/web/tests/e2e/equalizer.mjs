@@ -1,0 +1,73 @@
+// Equalizer: turned on in Settings with a preset, kept in the account (a reload keeps it), a style
+// added from the library's genres; music still plays, through the equalizer's filters.
+// Usage: BASE_URL=http://localhost:18802 LIBRARY=Music BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/equalizer.mjs
+// The server has `alex` / "a long password" and a music library (LIBRARY) whose songs have genre tags.
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const library = process.env.LIBRARY ?? 'Music'
+const out = process.env.OUT_DIR ?? '.'
+const browsers = (process.env.BROWSERS ?? 'chrome').split(',')
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true, args: ['--autoplay-policy=no-user-gesture-required'] })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } })
+  // Counts the elements routed into Web Audio (what the equalizer does).
+  await context.addInitScript(() => {
+    window.__routed = 0
+    const create = AudioContext.prototype.createMediaElementSource
+    AudioContext.prototype.createMediaElementSource = function (element) {
+      window.__routed++
+      return create.call(this, element)
+    }
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await page.request.put(`${base}/api/v1/me/equalizer`, { data: { enabled: false, preset: 'flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 } })
+
+  const openCard = async () => {
+    await page.goto(`${base}/settings`)
+    await page.getByRole('button', { name: /^Equalizer/ }).click()
+  }
+
+  step('on, with Rock for all music: kept after a reload')
+  await openCard()
+  await page.getByRole('switch', { name: 'Equalizer' }).click()
+  await page.getByRole('combobox', { name: 'Preset for all music' }).click()
+  await page.getByRole('option', { name: 'Rock', exact: true }).click()
+  await page.waitForTimeout(1000)
+  await openCard()
+  if ((await page.getByRole('switch', { name: 'Equalizer' }).getAttribute('aria-checked')) !== 'true') throw new Error('the equalizer came back off')
+  if (!(await page.getByRole('combobox', { name: 'Preset for all music' }).textContent())?.includes('Rock')) throw new Error('the preset wasn’t kept')
+
+  step('a style from the library’s genres, with Bass boost')
+  await page.getByRole('button', { name: 'Add a style' }).click()
+  const genre = await page.getByRole('combobox', { name: 'Style 1', exact: true }).inputValue()
+  if (!genre) throw new Error('no genre offered from the library')
+  await page.getByRole('combobox', { name: 'Preset for style 1' }).click()
+  await page.getByRole('option', { name: 'Bass boost' }).click()
+  await page.waitForTimeout(1000)
+  const saved = await (await page.request.get(`${base}/api/v1/me/equalizer`)).json()
+  if (saved.styles?.[0]?.genre !== genre || saved.styles[0].preset !== 'bass-boost') throw new Error(`style not saved: ${JSON.stringify(saved.styles)}`)
+  await page.screenshot({ path: `${out}/equalizer-${name}.png`, fullPage: true })
+
+  step('music plays through the equalizer')
+  await page.getByRole('link', { name: library, exact: true }).first().click()
+  await page.locator('main a[href^="/title/"]').first().click()
+  await page.getByRole('button', { name: 'Play', exact: true }).first().click()
+  await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 1.5, null, { timeout: 20000 })
+  if ((await page.evaluate(() => window.__routed)) < 1) throw new Error('the song didn’t go through the equalizer')
+
+  if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+  console.log(`✓ [${name}] equalizer`)
+  await browser.close()
+}
+
+for (const name of browsers) await run(name)

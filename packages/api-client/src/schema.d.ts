@@ -1709,6 +1709,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/equalizer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's equalizer (off until they set it). */
+        get: operations["get"];
+        /** Saves the signed-in person's equalizer. */
+        put: operations["put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -1755,6 +1773,23 @@ export interface paths {
         put?: never;
         /** Refreshes the metadata of every library, keeping matches. */
         post: operations["refresh_all_metadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/music/genres": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The genres of the music the person may see, most used first (from the files' tags). */
+        get: operations["genres"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3387,6 +3422,16 @@ export interface components {
         };
         /** @enum {string} */
         CreditRole: "actor" | "director" | "writer" | "creator";
+        /** @description A curve of its own, saved under a name. */
+        CustomPreset: {
+            /** @description Gain (dB) of each band: 31, 62, 125, 250, 500 Hz, 1, 2, 4, 8 and 16 kHz. */
+            bands: number[];
+            /** @description Lowercase letters, digits and dashes, at most 40. */
+            id: string;
+            name: string;
+            /** Format: float */
+            preamp: number;
+        };
         Day: {
             /** @description `YYYY-MM-DD` (UTC). */
             date: string;
@@ -3651,6 +3696,19 @@ export interface components {
             /** Format: int64 */
             season: number;
         };
+        /** @description A person's equalizer. */
+        Equalizer: {
+            /** @description The curve of `custom`. */
+            bands: number[];
+            custom?: components["schemas"]["CustomPreset"][];
+            enabled: boolean;
+            /** Format: float */
+            preamp: number;
+            /** @description The preset for all music: a built-in id, a custom one's, or `custom` (the `bands` below). */
+            preset: string;
+            /** @description By music style; the first that matches a track wins. */
+            styles?: components["schemas"]["StyleRule"][];
+        };
         Everything: {
             items: components["schemas"]["SearchHit"][];
             people: components["schemas"]["SearchPerson"][];
@@ -3680,6 +3738,12 @@ export interface components {
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
             decision?: null | components["schemas"]["Decision"];
+        };
+        /** @description A music genre and how many tracks have it. */
+        Genre: {
+            genre: string;
+            /** Format: int64 */
+            tracks: number;
         };
         Health: {
             /** @description The server's public key (z-base-32): its identity towards other servers. */
@@ -5213,6 +5277,12 @@ export interface components {
             seeders?: number | null;
             /** @description `pending` (first check running), `available` or `unavailable`. */
             state: string;
+        };
+        /** @description Music of a style (a genre, matched as a word) plays with a preset. */
+        StyleRule: {
+            genre: string;
+            /** @description A built-in preset's id or a custom one's. */
+            preset: string;
         };
         /** @description A subtitle file outside the video. */
         SubtitleFile: {
@@ -10159,6 +10229,56 @@ export interface operations {
             };
         };
     };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Equalizer"];
+                };
+            };
+        };
+    };
+    put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Equalizer"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Equalizer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     change_password: {
         parameters: {
             query?: never;
@@ -10295,6 +10415,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    genres: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Genre"][];
                 };
             };
         };

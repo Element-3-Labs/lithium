@@ -1453,8 +1453,8 @@ async fn import(
             None => {
                 sqlx::query_scalar(&format!(
                     "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, year, index_number,
-                                        metadata_status, added_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+                                        metadata_status, added_at, genre_pending)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}, ?) RETURNING id"
                 ))
                 .bind(library_id)
                 .bind(parent)
@@ -1465,6 +1465,8 @@ async fn import(
                 .bind(node.year)
                 .bind(node.index)
                 .bind(if matches!(node.kind, ItemKind::Track | ItemKind::Video) { "none" } else { "pending" })
+                // A new track's genre tag is read in the background (`library::genres`).
+                .bind(node.kind == ItemKind::Track)
                 .fetch_one(&mut **tx)
                 .await?
             }

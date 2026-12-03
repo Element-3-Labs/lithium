@@ -1,0 +1,187 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { useEffect, useId, useState } from 'react'
+import { toast } from 'sonner'
+import Choice from '@/components/Choice'
+import SettingsCard, { CardIcon } from '@/components/SettingsCard'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Switch } from '@/components/ui/switch'
+import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, setEqualizer } from '@/lib/equalizer'
+import { activeKey, api } from '@/lib/servers'
+
+const hz = (f: number) => (f >= 1000 ? `${f / 1000} kHz` : `${f} Hz`)
+const db = (gain: number) => `${gain > 0 ? '+' : ''}${gain} dB`
+
+/** A preset id from its name: lowercase words joined by dashes, made unique. */
+function presetId(name: string) {
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'preset'
+  return `${slug}-${Date.now().toString(36).slice(-5)}`
+}
+
+/** The account's equalizer: on or off, the preset for all music, its curve, and presets by music style. */
+export default function EqualizerCard() {
+  const server = activeKey() ?? ''
+  const all = equalizers.use()
+  const eq = all[server] ?? OFF
+  const [genres, setGenres] = useState<Schemas['Genre'][]>([])
+  const [naming, setNaming] = useState<string | null>(null)
+  const list = useId()
+  useEffect(() => {
+    if (!server) return
+    loadEqualizer(server)
+    void unwrap(api(server).GET('/api/v1/music/genres')).then(setGenres, () => {})
+  }, [server])
+
+  const change = (next: Equalizer) => setEqualizer(server, next, (e) => toast.error(e.message))
+  const presets = [...PRESETS, ...(eq.custom ?? [])]
+  const presetName = (id: string) => (id === 'custom' ? 'Custom' : (presets.find((p) => p.id === id)?.name ?? 'Flat'))
+  const options = [...presets.map((p) => ({ value: p.id, label: p.name })), { value: 'custom', label: 'Custom (your own curve)' }]
+  const curve = presetCurve(eq, eq.preset)
+  const own = eq.custom?.find((p) => p.id === eq.preset)
+  // Moving a slider makes the curve your own (from the preset it started from).
+  const setBand = (index: number | 'preamp', gain: number) => {
+    const bands = [...curve.bands]
+    let preamp = curve.preamp
+    if (index === 'preamp') preamp = gain
+    else bands[index] = gain
+    change({ ...eq, preset: 'custom', bands, preamp })
+  }
+  const saveAs = (name: string) => {
+    const id = presetId(name)
+    change({ ...eq, preset: id, custom: [...(eq.custom ?? []), { id, name: name.trim(), bands: curve.bands, preamp: curve.preamp }] })
+    setNaming(null)
+  }
+  const removeOwn = (id: string) =>
+    change({
+      ...eq,
+      preset: eq.preset === id ? 'flat' : eq.preset,
+      custom: (eq.custom ?? []).filter((p) => p.id !== id),
+      styles: (eq.styles ?? []).map((s) => (s.preset === id ? { ...s, preset: 'flat' } : s)),
+    })
+  const styles = eq.styles ?? []
+  const setStyles = (next: Equalizer['styles']) => change({ ...eq, styles: next })
+  const move = (index: number, by: number) => {
+    const next = [...styles]
+    next.splice(index + by, 0, ...next.splice(index, 1))
+    setStyles(next)
+  }
+
+  const status = eq.enabled ? [presetName(eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null].filter(Boolean).join(' · ') : 'Off'
+  return (
+    <SettingsCard icon={<CardIcon><SlidersHorizontal /></CardIcon>} title="Equalizer" status={status}>
+      <label className="flex cursor-pointer items-start justify-between gap-6">
+        <span>
+          <span className="block font-semibold">Equalizer</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use. Not when casting, nor in the Android and Apple TV apps’ own players.</span>
+        </span>
+        <Switch checked={eq.enabled} onCheckedChange={(enabled) => change({ ...eq, enabled })} aria-label="Equalizer" />
+      </label>
+
+      <fieldset disabled={!eq.enabled} className="flex flex-col gap-4 disabled:opacity-50">
+        <legend className="sr-only">For all music</legend>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm font-medium">For all music</span>
+          <Choice className="w-56" value={eq.preset} onChange={(preset) => change({ ...eq, preset })} options={options} aria-label="Preset for all music" />
+          {own && (
+            <Button variant="ghost" size="sm" onClick={() => removeOwn(own.id)}>
+              <Trash2 /> Delete {own.name}
+            </Button>
+          )}
+        </div>
+
+        <div className="grid gap-x-8 gap-y-2 sm:grid-flow-col sm:grid-cols-2 sm:grid-rows-6" role="group" aria-label="Curve">
+          {[...BANDS.map((f, i) => ({ key: i as number | 'preamp', label: hz(f), gain: curve.bands[i] ?? 0 })), { key: 'preamp' as const, label: 'Preamp', gain: curve.preamp }].map(({ key, label, gain }) => (
+            <label key={key} className="grid grid-cols-[4.5rem_1fr_3.5rem] items-center gap-3 text-sm">
+              <span className="text-muted-foreground">{label}</span>
+              <input
+                type="range"
+                min={-MAX_GAIN}
+                max={MAX_GAIN}
+                step={1}
+                value={gain}
+                onChange={(e) => setBand(key, Number(e.target.value))}
+                aria-label={`${label} gain`}
+                aria-valuetext={db(gain)}
+                className="accent-primary"
+              />
+              <span className="text-right tabular-nums">{db(gain)}</span>
+            </label>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="secondary" size="sm" onClick={() => change({ ...eq, preset: 'flat' })}>
+            Flat
+          </Button>
+          {naming === null ? (
+            <Button variant="secondary" size="sm" onClick={() => setNaming('')}>
+              Save as my preset…
+            </Button>
+          ) : (
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault()
+                if (naming.trim()) saveAs(naming)
+              }}
+            >
+              <Input autoFocus value={naming} onChange={(e) => setNaming(e.target.value)} placeholder="Name" maxLength={60} aria-label="Preset name" className="h-8 w-48" />
+              <Button type="submit" size="sm" disabled={!naming.trim()}>
+                Save
+              </Button>
+              <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Cancel" onClick={() => setNaming(null)}>
+                <X />
+              </Button>
+            </form>
+          )}
+        </div>
+      </fieldset>
+
+      <fieldset disabled={!eq.enabled} className="flex flex-col gap-3 border-t pt-5 disabled:opacity-50">
+        <legend className="sr-only">By music style</legend>
+        <div>
+          <h3 className="font-semibold">By music style</h3>
+          <p className="mt-1 text-sm text-muted-foreground">A song of a style plays with its preset, from the genres in its file. The first style that matches wins.</p>
+        </div>
+        <datalist id={list}>
+          {genres.map((g) => (
+            <option key={g.genre} value={g.genre}>{`${g.tracks} songs`}</option>
+          ))}
+        </datalist>
+        {styles.length > 0 && (
+          <ol className="flex flex-col gap-2">
+            {styles.map((style, index) => (
+              <li key={index} className="flex flex-wrap items-center gap-2">
+                <Input
+                  list={list}
+                  value={style.genre}
+                  onChange={(e) => setStyles(styles.map((s, i) => (i === index ? { ...s, genre: e.target.value } : s)))}
+                  placeholder="Genre, e.g. Rock"
+                  maxLength={60}
+                  aria-label={`Style ${index + 1}`}
+                  className="h-9 w-48"
+                />
+                <Choice className="w-48" value={style.preset} onChange={(preset) => setStyles(styles.map((s, i) => (i === index ? { ...s, preset } : s)))} options={options.filter((o) => o.value !== 'custom')} aria-label={`Preset for style ${index + 1}`} />
+                <Button variant="ghost" size="icon" className="size-9" aria-label={`Move style ${index + 1} up`} disabled={index === 0} onClick={() => move(index, -1)}>
+                  <ArrowUp />
+                </Button>
+                <Button variant="ghost" size="icon" className="size-9" aria-label={`Move style ${index + 1} down`} disabled={index === styles.length - 1} onClick={() => move(index, 1)}>
+                  <ArrowDown />
+                </Button>
+                <Button variant="ghost" size="icon" className="size-9" aria-label={`Remove style ${index + 1}`} onClick={() => setStyles(styles.filter((_, i) => i !== index))}>
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ol>
+        )}
+        <Button variant="secondary" size="sm" className="self-start" disabled={styles.length >= 50} onClick={() => setStyles([...styles, { genre: genres.find((g) => !styles.some((s) => s.genre === g.genre))?.genre ?? '', preset: 'flat' }])}>
+          <Plus /> Add a style
+        </Button>
+        {genres.length === 0 && <p className="text-sm text-muted-foreground">No genres found in your music yet: they’re read from the files in the background.</p>}
+      </fieldset>
+    </SettingsCard>
+  )
+}

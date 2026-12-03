@@ -7,6 +7,7 @@ pub mod cast;
 pub mod cast_dlna;
 mod connections;
 mod downloads;
+pub(crate) mod equalizer;
 mod federation;
 mod files;
 mod filesystem;
@@ -134,6 +135,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(crate::events::events))
         .routes(routes!(session::logout))
         .routes(routes!(me::get_me, me::update_me))
+        .routes(routes!(equalizer::get, equalizer::put))
+        .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(
             me::devices,

@@ -20,6 +20,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
 import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
+import { loadEqualizer } from '@/lib/equalizer'
+import { servers } from '@/lib/servers'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
@@ -49,6 +51,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     void refreshLibraries().catch(() => {})
   }, [])
   useEffect(persistQueue, [])
+  // Each server's equalizer, ready before music plays (it decides how a song is streamed).
+  useEffect(() => servers.get().forEach((s) => loadEqualizer(s.key)), [])
   useScrollMemory()
   // Titles kept offline follow their servers: at start, every 15 minutes, and when the network is back.
   useEffect(() => {

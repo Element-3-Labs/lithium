@@ -254,6 +254,7 @@ pub async fn run_until(
     api::shares::check_all(state.clone());
     analysis::spawn(state.clone());
     library::pictures::spawn(state.clone());
+    library::genres::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
     tokio::spawn(async move {

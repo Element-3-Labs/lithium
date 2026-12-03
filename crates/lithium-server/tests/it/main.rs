@@ -9,6 +9,7 @@ mod cast;
 mod discovery;
 mod dlna;
 mod downloads;
+mod equalizer;
 mod events;
 mod federation;
 mod home;

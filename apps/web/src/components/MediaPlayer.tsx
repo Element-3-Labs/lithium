@@ -29,6 +29,7 @@ import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
+import { applyCurve, attached, curveFor, equalizers, loadEqualizer, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
@@ -189,6 +190,13 @@ export default function MediaPlayer(props: Props) {
   // Music plays in an element this player owns: the prepared one, or a new one. At a crossfade it
   // leaves with the fader and keeps playing after this player is gone.
   const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? takeAudio()) : null))
+  // Music plays through the person's equalizer on this server: its curve for this song's genres.
+  const eqs = equalizers.use()
+  useEffect(() => {
+    if (!audioElement || !server) return
+    loadEqualizer(server)
+    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? []))
+  }, [eqs, item?.id])
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
   /** Rising from silence: the volume follows the fade, not the volume control. */
@@ -302,7 +310,8 @@ export default function MediaPlayer(props: Props) {
     } else if (current.method === 'direct') {
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
-    } else if (preferNativeHls(element)) {
+    } else if (preferNativeHls(element) && !attached(element) && !equalizers.get()[server ?? '']?.enabled) {
+      // (With the equalizer on, hls.js: Safari's own HLS gives Web Audio silence.)
       element.src = url
     } else {
       const { default: HlsPlayer } = await import('hls.js')
