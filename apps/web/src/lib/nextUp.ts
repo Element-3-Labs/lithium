@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
+import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { browserCapabilities } from '@/lib/capabilities'
 import { localSession } from '@/lib/offline/player'
 import { absolute, api } from '@/lib/servers'
@@ -23,8 +24,7 @@ function release(key: string) {
   if (!prepared) return
   ready.delete(key)
   clearTimeout(prepared.timer)
-  prepared.element.removeAttribute('src')
-  prepared.element.load()
+  giveAudio(prepared.element)
   if (prepared.session.session_id !== 'local')
     void api(prepared.server).DELETE('/api/v1/playback/{session}', { params: { path: { session: prepared.session.session_id } } })
 }
@@ -49,9 +49,7 @@ export async function prepareNext(key: string, server: string, itemId: number, f
       if (session && session.session_id !== 'local') void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: session.session_id } } })
       return
     }
-    const element = new Audio()
-    element.crossOrigin = 'anonymous'
-    element.preload = 'auto'
+    const element = takeAudio()
     element.src = session.session_id === 'local' ? session.url : absolute(session.url, server)
     element.load()
     keep({ key, server, session, element })

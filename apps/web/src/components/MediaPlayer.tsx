@@ -28,6 +28,7 @@ import { formatDuration } from '@lithium/core'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
+import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
@@ -183,7 +184,7 @@ export default function MediaPlayer(props: Props) {
   const [prepared] = useState(() => (audioOnly && props.nextUpKey ? peekNextUp(props.nextUpKey) : null))
   // Music plays in an element this player owns: the prepared one, or a new one. At a crossfade it
   // leaves with the fader and keeps playing after this player is gone.
-  const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? new Audio()) : null))
+  const [audioElement] = useState(() => (audioOnly ? (prepared?.element ?? takeAudio()) : null))
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
   /** Rising from silence: the volume follows the fade, not the volume control. */
@@ -627,7 +628,12 @@ export default function MediaPlayer(props: Props) {
     const left = sessionRef.current
     if (handedOff.current) hls.current?.destroy()
     else if (audioElement && left && !error && props.nextUpKey && keepPlayed(props.nextUpKey, server ?? activeKey() ?? '', left, audioElement)) stopped.current = left.session_id
-    else teardown()
+    else {
+      teardown()
+      // Given back unless the player opens again at once (React's double mount in development).
+      const run = generation.current
+      if (audioElement) queueMicrotask(() => run === generation.current && giveAudio(audioElement))
+    }
   }
   useEffect(() => {
     // A song starts over; a film or an episode resumes; a cast starts where the caster said.

@@ -1,3 +1,4 @@
+import { giveAudio } from '@/lib/audioPool'
 import { fadeGain } from '@/lib/crossfade'
 
 /**
@@ -14,10 +15,7 @@ export function fadeOut(element: HTMLMediaElement, seconds: number, done: () => 
   document.body.append(element)
   const finish = () => {
     clearInterval(timer)
-    element.pause()
-    element.removeAttribute('src')
-    element.load()
-    element.remove()
+    giveAudio(element)
     done()
   }
   const timer = setInterval(() => {

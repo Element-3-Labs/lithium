@@ -1,0 +1,70 @@
+/**
+ * Audio elements allowed to play: Safari and the desktop app's web view let an element start with
+ * sound only once it has played from a click or a key press. Songs prepared ahead get their element
+ * in the background, so the elements are unlocked together on the person's first click or key
+ * (a few milliseconds of silence each) and lent out from here.
+ */
+
+/** Current, next, previous, one fading out, and a spare. */
+const SIZE = 5
+/** 25 ms of silence (8 kHz mono 16-bit WAV), as a blob: URL (the desktop's CSP allows blob: media, not data:). */
+let silence = ''
+function silenceUrl() {
+  const wav = atob(`UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YZAB${'A'.repeat(536)}`)
+  silence ||= URL.createObjectURL(new Blob([Uint8Array.from(wav, (c) => c.charCodeAt(0))], { type: 'audio/wav' }))
+  return silence
+}
+
+const free: HTMLAudioElement[] = []
+const unlocked = new WeakSet<HTMLMediaElement>()
+
+function make(): HTMLAudioElement {
+  const element = new Audio()
+  element.crossOrigin = 'anonymous'
+  element.preload = 'auto'
+  return element
+}
+
+/** From inside a click or a key press: fills the pool and unlocks the elements not unlocked yet. */
+function unlock() {
+  while (free.length < SIZE) free.push(make())
+  for (const element of free) {
+    if (unlocked.has(element)) continue
+    unlocked.add(element)
+    element.src = silenceUrl()
+    element.muted = false
+    void element
+      .play()
+      .catch(() => {})
+      .finally(() => {
+        // Still free (not lent meanwhile): stopped and emptied for its next song.
+        if (free.includes(element)) {
+          element.pause()
+          element.removeAttribute('src')
+          element.load()
+        }
+      })
+  }
+}
+
+if (typeof window !== 'undefined') {
+  for (const event of ['pointerdown', 'keydown', 'touchend'] as const) addEventListener(event, unlock, { capture: true, passive: true })
+}
+
+/** An element to play a song in: an unlocked one when there is one, else a new one. */
+export function takeAudio(): HTMLAudioElement {
+  return free.pop() ?? make()
+}
+
+/** Gives an element back once its song is done (emptied first). */
+export function giveAudio(element: HTMLMediaElement) {
+  element.pause()
+  element.removeAttribute('src')
+  element.load()
+  element.volume = 1
+  element.muted = false
+  delete element.dataset.fading
+  element.hidden = false
+  element.remove()
+  if (element instanceof HTMLAudioElement && free.length < SIZE && !free.includes(element)) free.push(element)
+}
