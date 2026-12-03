@@ -11,6 +11,8 @@ publish = false
 
 [build-dependencies]
 tauri-build = { version = "2.7.6", features = [] }
+# Compiles the macOS notifications (src/macos/notify.m).
+cc = "1.2"
 
 [dependencies]
 hostname = "0.4.2"
@@ -18,16 +20,14 @@ mdns-sd = "0.22.0"
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 tauri = { version = "2.12.7", features = [] }
-# System notifications (a new track, a finished download…), shown when the user turns them on.
-tauri-plugin-notification = "2.3"
 tiny_http = "0.12.0"
-tokio = { version = "1", features = ["time"] }
+tokio = { version = "1", features = ["time", "sync"] }
 
 # The mouse's back and forward buttons, which macOS's web view doesn't hand to the page.
 [target.'cfg(target_os = "macos")'.dependencies]
 block2 = "=0.6.2"
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSEvent", "block2"] }
-# The identity system notifications are sent under (see `main.rs`); the notification plugin's own.
-notify-rust = "=4.19.0"
-# Lets notifications show as banners while the app is in front (see `main.rs`).
-objc2 = "=0.6.5"
+
+# System notifications elsewhere (macOS has its own: src/macos/notify.m).
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+tauri-plugin-notification = "2.3"

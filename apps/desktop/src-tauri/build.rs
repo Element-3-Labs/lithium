@@ -1,3 +1,13 @@
 fn main() {
+    // macOS notifications (see src/macos/notify.m).
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        println!("cargo:rerun-if-changed=src/macos/notify.m");
+        cc::Build::new()
+            .file("src/macos/notify.m")
+            .flag("-fobjc-arc")
+            .compile("lithium_notify");
+        println!("cargo:rustc-link-lib=framework=UserNotifications");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+    }
     tauri_build::build()
 }

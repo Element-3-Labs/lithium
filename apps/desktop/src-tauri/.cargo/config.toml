@@ -1,0 +1,7 @@
+# A dev run starts inside a minimal Lithium.app (see scripts/dev-bundle.sh): macOS notifications
+# need an app bundle.
+[target.aarch64-apple-darwin]
+runner = "scripts/dev-bundle.sh"
+
+[target.x86_64-apple-darwin]
+runner = "scripts/dev-bundle.sh"
