@@ -387,9 +387,16 @@ async fn scan_events_are_published() {
 
     let mut events = f.state.events.subscribe();
     f.state.scanner.scan(id).await.unwrap();
-    let started: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
-    let progress: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
-    let finished: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+    // The scan's own events (the Jobs page's `activity` ones come and go between them).
+    let mut next = async || loop {
+        let event: Value = serde_json::from_str(&events.recv().await.unwrap()).unwrap();
+        if event["type"] == "library.scan" {
+            break event;
+        }
+    };
+    let started = next().await;
+    let progress = next().await;
+    let finished = next().await;
     assert_eq!(
         started["data"],
         json!({ "library_id": id, "state": "started" })
