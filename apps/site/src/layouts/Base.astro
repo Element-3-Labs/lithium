@@ -58,7 +58,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           Lithium
         </a>
         <nav aria-label="Main" class="hidden items-center gap-1 md:flex">
-          <div class="relative" id="media-menu">
+          <div class="relative" data-menu>
             <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="media-list" aria-current={inMedia ? 'page' : undefined}>
               <Icon name="movies" />Media<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
             </button>
@@ -77,7 +77,26 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
             <a href={n.href} class="nav-item py-2" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>
           ))}
         </nav>
-        <a href="/donate/" class="btn btn-primary ml-auto hidden md:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" class="size-4" />Donate</a>
+        <div class="relative ml-auto hidden md:block" data-menu>
+          <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
+            <Icon name="inbox" />Feedback<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
+          </button>
+          <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+            <li>
+              <button type="button" data-feedback="feature" class="nav-item w-full items-start py-3 text-left">
+                <Icon name="sparkles" class="mt-0.5 size-5" />
+                <span><span class="block font-medium text-foreground">Request a feature</span><span class="block text-sm">Tell us what Lithium should do next</span></span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-feedback="issue" class="nav-item w-full items-start py-3 text-left">
+                <Icon name="shield" class="mt-0.5 size-5" />
+                <span><span class="block font-medium text-foreground">Declare an issue</span><span class="block text-sm">Something not working? Let us know</span></span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <a href="/donate/" class="btn btn-primary ml-1 hidden md:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" class="size-4" />Donate</a>
         <button type="button" class="btn btn-ghost ml-auto px-3 md:hidden" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu" id="menu-button">
           <Icon name="menu" class="size-5 [[aria-expanded=true]>&]:hidden" /><Icon name="x" class="hidden size-5 [[aria-expanded=true]>&]:block" />
         </button>
@@ -86,6 +105,9 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         {media.map((m) => <a href={m.href} class="nav-item" aria-current={path.startsWith(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
         <hr class="my-1 border-border" />
         {nav.map((n) => <a href={n.href} class="nav-item" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
+        <hr class="my-1 border-border" />
+        <button type="button" data-feedback="feature" class="nav-item text-left"><Icon name="sparkles" />Request a feature</button>
+        <button type="button" data-feedback="issue" class="nav-item text-left"><Icon name="shield" />Declare an issue</button>
         <a href="/donate/" class="btn btn-primary mt-2"><Icon name="heart" class="size-4" />Donate</a>
       </nav>
     </header>
@@ -139,27 +161,31 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         new Lenis({ autoRaf: true, anchors: true })
       }
 
-      // The Media menu: a disclosure. Escape or a click outside closes it, focus returns to its button.
-      const mediaMenu = document.getElementById('media-menu')!
-      const mediaButton = mediaMenu.querySelector('button')!
-      const mediaList = document.getElementById('media-list')!
-      const setMedia = (open: boolean) => {
-        mediaButton.setAttribute('aria-expanded', String(open))
-        mediaList.classList.toggle('hidden', !open)
-      }
-      mediaButton.addEventListener('click', () => setMedia(mediaButton.getAttribute('aria-expanded') !== 'true'))
-      mediaMenu.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && mediaButton.getAttribute('aria-expanded') === 'true') {
-          setMedia(false)
-          mediaButton.focus()
+      // Header menus (Media, Feedback): disclosures. Escape, a click outside or picking an item closes them.
+      for (const menu of document.querySelectorAll<HTMLElement>('[data-menu]')) {
+        const toggle = menu.querySelector('button')!
+        const list = document.getElementById(toggle.getAttribute('aria-controls')!)!
+        const set = (open: boolean) => {
+          toggle.setAttribute('aria-expanded', String(open))
+          list.classList.toggle('hidden', !open)
         }
-      })
-      mediaMenu.addEventListener('focusout', (e) => {
-        if (!mediaMenu.contains(e.relatedTarget as Node | null)) setMedia(false)
-      })
-      document.addEventListener('click', (e) => {
-        if (!mediaMenu.contains(e.target as Node)) setMedia(false)
-      })
+        toggle.addEventListener('click', () => set(toggle.getAttribute('aria-expanded') !== 'true'))
+        list.addEventListener('click', (e) => {
+          if ((e.target as HTMLElement).closest('a, button')) set(false)
+        })
+        menu.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+            set(false)
+            toggle.focus()
+          }
+        })
+        menu.addEventListener('focusout', (e) => {
+          if (!menu.contains(e.relatedTarget as Node | null)) set(false)
+        })
+        document.addEventListener('click', (e) => {
+          if (!menu.contains(e.target as Node)) set(false)
+        })
+      }
 
       const button = document.getElementById('menu-button')!
       const menu = document.getElementById('mobile-nav')!

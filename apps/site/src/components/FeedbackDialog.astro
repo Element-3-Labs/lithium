@@ -94,6 +94,13 @@ const field = 'block text-sm font-medium'
   let kind: 'feature' | 'issue' = 'feature'
   let widget: string | null = null
   let loading: Promise<void> | null = null
+  let opener: HTMLElement | null = null
+
+  // Focus goes back to what opened the dialog, or to its menu's button when the item is hidden by then.
+  dialog.addEventListener('close', () => {
+    const target = opener?.offsetParent ? opener : opener?.closest('[data-menu]')?.querySelector<HTMLElement>('button')
+    target?.focus()
+  })
 
   const loadTurnstile = () =>
     (loading ??= new Promise<void>((resolve, reject) => {
@@ -120,14 +127,15 @@ const field = 'block text-sm font-medium'
   }
 
   document.addEventListener('click', async (e) => {
-    const opener = (e.target as HTMLElement).closest<HTMLElement>('[data-feedback]')
-    if (!opener) return
+    const clicked = (e.target as HTMLElement).closest<HTMLElement>('[data-feedback]')
+    if (!clicked) return
+    opener = clicked
     e.preventDefault()
     form.reset()
     error.textContent = ''
     form.classList.remove('hidden')
     done.classList.add('hidden')
-    show(opener.dataset.feedback === 'issue' ? 'issue' : 'feature')
+    show(clicked.dataset.feedback === 'issue' ? 'issue' : 'feature')
     dialog.showModal()
     try {
       await loadTurnstile()
