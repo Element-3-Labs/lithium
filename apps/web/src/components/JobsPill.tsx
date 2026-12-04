@@ -13,7 +13,7 @@ import { useServers } from '@/lib/servers'
 export default function JobsPill() {
   const servers = useServers()
   return (
-    <div className="pointer-events-none fixed top-16 right-4 left-4 z-40 flex flex-wrap justify-end gap-2 lg:top-2.5 lg:left-[16rem]">
+    <div className="pointer-events-none fixed top-16 right-4 left-4 z-40 flex flex-wrap justify-end gap-2 lg:top-2.5 lg:right-2.5 lg:left-[16rem]">
       {servers.map((s) => (
         <ServerJobs key={s.key} server={s.key} />
       ))}
