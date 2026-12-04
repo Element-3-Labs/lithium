@@ -1,15 +1,14 @@
 // Props: `id`, `label`, `kind`, `placeholder?`, `value`/`onChange` (Vue `v-model`).
 import { unwrap } from '@lithium/core'
-import { useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
-
-const tooltip =
-  'pointer-events-none absolute bottom-full left-1/2 z-10 mb-2 hidden w-max max-w-64 -translate-x-1/2 rounded-md border bg-surface-raised px-3 py-1.5 text-xs text-foreground shadow-lg group-hover:block group-focus-within:block'
+import { matchingTokens, tokenAt } from '@/lib/templateTokens'
+import { cn } from '@/lib/utils'
 
 /**
- * A naming template: the text field, buttons that insert tokens where the cursor is, and a live
+ * A naming template: the text field, a token picker that opens on `{` where the cursor is, and a live
  * preview of where a sample movie, episode or album track would go, warning when Lithium wouldn't
  * recognize it. Tokens are named by whose value they are (see the server's `acquire::naming`).
  */
@@ -63,16 +62,46 @@ export default function TemplateField({
     'ids.musicbrainz': 'a5efd1b3-…',
   }
 
-  function insert(text: string) {
+  /** The picker: open while a `{` is being typed, the tokens that fit, the one highlighted. */
+  const [typing, setTyping] = useState<{ start: number; query: string } | null>(null)
+  const [highlighted, setHighlighted] = useState(0)
+  const choices = typing ? matchingTokens(tokens, typing.query) : []
+  const open = choices.length > 0
+  const follow = (text: string, caret: number) => {
+    setTyping(tokenAt(text, caret))
+    setHighlighted(0)
+  }
+
+  /** Puts `token` in place of what's typed after `{`, closed, and the cursor after it. */
+  function choose(token: string) {
     const field = input.current
-    const start = field?.selectionStart ?? value.length
-    const end = field?.selectionEnd ?? value.length
-    onChange(value.slice(0, start) + text + value.slice(end))
+    if (!typing || !field) return
+    const caret = field.selectionStart ?? value.length
+    const after = value.slice(caret).startsWith('}') ? value.slice(caret + 1) : value.slice(caret)
+    const text = `{${token}}`
+    onChange(value.slice(0, typing.start) + text + after)
+    setTyping(null)
+    const at = typing.start + text.length
     // After the new value renders.
     setTimeout(() => {
-      field?.focus()
-      field?.setSelectionRange(start + text.length, start + text.length)
+      field.focus()
+      field.setSelectionRange(at, at)
     })
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (!open) return
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      const step = event.key === 'ArrowDown' ? 1 : -1
+      setHighlighted((highlighted + step + choices.length) % choices.length)
+    } else if (event.key === 'Enter' || event.key === 'Tab') {
+      event.preventDefault()
+      choose(choices[highlighted]!)
+    } else if (event.key === 'Escape') {
+      event.preventDefault()
+      setTyping(null)
+    }
   }
 
   useEffect(() => {
@@ -97,38 +126,55 @@ export default function TemplateField({
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
-      <Input ref={input} id={id} value={value} onChange={(e) => onChange(e.target.value)} spellCheck={false} placeholder={placeholder} className="h-11 font-mono text-sm" />
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label={`Insert into ${label}`}>
-        {tokens.map((token) => (
-          <span key={token} className="group relative">
-            <button
-              type="button"
-              className="rounded-full border px-2.5 py-1 font-mono text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
-              aria-describedby={`${id}-${token}-example`}
-              onClick={() => insert(`{${token}}`)}
-            >
-              {token}
-            </button>
-            <span id={`${id}-${token}-example`} role="tooltip" className={tooltip}>
-              e.g. {examples[token]}
-            </span>
-          </span>
-        ))}
-        <span className="group relative">
-          <button
-            type="button"
-            className="rounded-full border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-primary hover:text-foreground"
-            aria-describedby={`${id}-folder-example`}
-            onClick={() => insert('/')}
-          >
-            / folder
-          </button>
-          <span id={`${id}-folder-example`} role="tooltip" className={tooltip}>
-            Starts a folder:{' '}
-            {kind === 'movie' ? '{movie.title}/{movie.title} → Dune/Dune' : kind === 'show' ? '{show.title}/{season.number} → Breaking Bad/01' : '{artist.name}/{album.title} → Muse/Origin of Symmetry'}
-          </span>
-        </span>
+      <div className="relative">
+        <Input
+          ref={input}
+          id={id}
+          value={value}
+          onChange={(e) => {
+            onChange(e.target.value)
+            follow(e.target.value, e.target.selectionStart ?? e.target.value.length)
+          }}
+          onKeyDown={onKeyDown}
+          onClick={(e) => follow(value, e.currentTarget.selectionStart ?? value.length)}
+          onBlur={() => setTyping(null)}
+          spellCheck={false}
+          placeholder={placeholder}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={`${id}-tokens`}
+          aria-activedescendant={open ? `${id}-token-${highlighted}` : undefined}
+          aria-describedby={`${id}-hint`}
+          className="h-11 font-mono text-sm"
+        />
+        {open && (
+          <ul id={`${id}-tokens`} role="listbox" aria-label="Tokens" className="absolute top-full left-0 z-20 mt-1 max-h-72 w-full max-w-md overflow-y-auto rounded-md border bg-surface-raised p-1 shadow-lg">
+            {choices.map((token, index) => (
+              <li
+                key={token}
+                id={`${id}-token-${index}`}
+                role="option"
+                aria-selected={index === highlighted}
+                // Before the field loses focus: the click picks it.
+                onMouseDown={(e) => {
+                  e.preventDefault()
+                  choose(token)
+                }}
+                onMouseEnter={() => setHighlighted(index)}
+                className={cn('flex cursor-pointer items-baseline justify-between gap-4 rounded-sm px-2.5 py-1.5', index === highlighted && 'bg-foreground/10')}
+              >
+                <span className="font-mono text-sm">{token}</span>
+                <span className="truncate text-xs text-muted-foreground">{examples[token]}</span>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        Type <kbd className="font-mono">{'{'}</kbd> to insert a token, and <kbd className="font-mono">/</kbd> to start a folder (
+        {kind === 'movie' ? '{movie.title}/{movie.title} → Dune/Dune' : kind === 'show' ? '{show.title}/{season.number} → Breaking Bad/01' : '{artist.name}/{album.title} → Muse/Origin of Symmetry'}).
+      </p>
       {preview.error ? (
         <p className="text-sm text-danger" role="alert">
           {preview.error}
