@@ -244,6 +244,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(activity::resume))
         .routes(routes!(matches::get_ai, matches::set_ai))
         .routes(routes!(matches::run_ai))
+        .routes(routes!(matches::ai_matches))
+        .routes(routes!(matches::validate_ai))
         .routes(routes!(models::list, models::create))
         .routes(routes!(models::update, models::delete))
         .routes(routes!(models::test))

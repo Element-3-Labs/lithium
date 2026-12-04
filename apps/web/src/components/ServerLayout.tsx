@@ -21,6 +21,7 @@ const MAIN = [
 export const SETTINGS = [
   { path: '/settings/server', label: 'Server' },
   { path: '/matches', label: 'Matches' },
+  { path: '/ai-matches', label: 'AI matches' },
   { path: '/requests', label: 'Requests' },
   { path: '/users', label: 'Users' },
   { path: '/settings/metadata', label: 'Posters and info' },

@@ -1806,6 +1806,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/matches/ai/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The AI matches to review, most confident first (admins). */
+        get: operations["ai_matches"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/ai/run": {
         parameters: {
             query?: never;
@@ -1820,6 +1837,26 @@ export interface paths {
          *     already saw (admins). Needs a model chosen.
          */
         post: operations["run_matching_ai"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/ai/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Marks the AI matches from `at_least` up as right, and saves each next to its media in the
+         *     background, like Confirm (admins).
+         */
+        post: operations["validate_ai_matches"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3435,6 +3472,18 @@ export interface components {
          * @enum {string}
          */
         AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible";
+        /**
+         * @description AI matches no admin has checked yet, most confident first, and every one's confidence (to
+         *     count what a threshold covers).
+         */
+        AiMatches: {
+            /** @description Every listed match's confidence, highest first. */
+            confidences: number[];
+            /** @description `confidence` is the AI match's. */
+            items: components["schemas"]["DoubtfulMatch"][];
+            /** Format: int64 */
+            total: number;
+        };
         AiModel: {
             /** @description Its calls since it was added. */
             all_time: components["schemas"]["Spend"];
@@ -6521,6 +6570,22 @@ export interface components {
         /** @description Libraries a `user` account can see (owners and admins see all). */
         UserLibraries: {
             library_ids: number[];
+        };
+        ValidateAiMatches: {
+            /**
+             * Format: int64
+             * @description Every AI match from this confidence up.
+             */
+            at_least: number;
+            /**
+             * Format: int64
+             * @description Only this library.
+             */
+            library?: number | null;
+        };
+        Validated: {
+            /** Format: int64 */
+            items: number;
         };
         VideoStream: {
             /** Format: int64 */
@@ -11228,6 +11293,39 @@ export interface operations {
             };
         };
     };
+    ai_matches: {
+        parameters: {
+            query?: {
+                /** @description Only this library. */
+                library?: number;
+                /** @description Page size (default 50, at most 200). */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiMatches"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     run_matching_ai: {
         parameters: {
             query?: {
@@ -11257,6 +11355,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    validate_ai_matches: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateAiMatches"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Validated"];
                 };
             };
             403: {

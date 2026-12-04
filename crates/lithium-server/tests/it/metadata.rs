@@ -306,9 +306,9 @@ async fn ai_messages(axum::Json(body): axum::Json<Value>) -> Response {
         "only the end of the path: {path}"
     );
     let answer = if path.contains("Neo.Wakes") {
-        json!({ "title": "The Matrix", "year": 1999 })
+        json!({ "title": "The Matrix", "year": 1999, "confidence": 90 })
     } else {
-        json!({ "title": "", "year": null })
+        json!({ "title": "", "year": null, "confidence": 0 })
     };
     axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": answer.to_string() }] }))
         .into_response()
@@ -2704,6 +2704,29 @@ async fn a_model_finds_what_the_file_name_hides() {
     let other = movies.iter().find(|m| m["id"] != neo["id"]).unwrap();
     assert_eq!(other["metadata_status"], "unmatched");
     assert_eq!(f.requests("/ai/"), 2, "each title asked once");
+
+    // Marked as an AI match, as sure as the model (90), listed to review.
+    let review = f.get("/api/v1/matches/ai/review").await;
+    assert_eq!(review["total"], 1, "{review}");
+    assert_eq!(review["items"][0]["id"], neo["id"]);
+    assert_eq!(review["items"][0]["confidence"], 90);
+    assert_eq!(review["confidences"], json!([90]));
+    // Validated from 95 up: not this one; from 85 up: it leaves the list.
+    for (at_least, validated, left) in [(95, 0, 1), (85, 1, 0)] {
+        let done = json(
+            call(
+                &f.app,
+                Method::POST,
+                "/api/v1/matches/ai/validate",
+                Some(&f.token),
+                Some(json!({ "at_least": at_least })),
+            )
+            .await,
+        )
+        .await;
+        assert_eq!(done["items"], validated, "{done}");
+        assert_eq!(f.get("/api/v1/matches/ai/review").await["total"], left);
+    }
     let matches = f.get("/api/v1/matches").await;
     assert_eq!(
         (matches["unmatched"].as_i64(), matches["matching"].as_i64()),

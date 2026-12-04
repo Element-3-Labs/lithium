@@ -245,7 +245,7 @@ const TO_MATCH: &str = "(metadata_status = 'pending'
 const AI_MATCHING_PROMPT: &str = "You identify films, TV shows and music from the paths of their files in a media \
 library. Given the facts as JSON, answer with what the item most likely is, as it is published: its best-known \
 title or name, without release tags (resolution, source, codec, group, disc or CD numbers, file extensions). \
-When you can't tell, answer with empty strings.";
+When you can't tell, answer with empty strings. Say how sure you are, from 0 (a guess) to 100 (certain).";
 
 /// A file path's last two folders and its name: enough to recognize it, without the person's
 /// own folder names.
@@ -1084,10 +1084,11 @@ impl Agent {
             _ => {}
         }
         let (wanted, candidates) = self.candidates(item, settings).await?;
-        let (candidates, verdict) = match scoring::pick(&wanted, &candidates) {
-            Some(verdict) => (candidates, verdict),
+        // `ai`: how sure the model is, when it found the match.
+        let (candidates, verdict, ai) = match scoring::pick(&wanted, &candidates) {
+            Some(verdict) => (candidates, verdict, None),
             None => match self.ask_ai(item, settings).await? {
-                Some(found) => found,
+                Some((candidates, verdict, sure)) => (candidates, verdict, Some(sure)),
                 None => return self.set_status(item.id, "unmatched").await,
             },
         };
@@ -1123,7 +1124,14 @@ impl Agent {
             item.provider_id.as_deref(),
             &chosen.provider_id,
         )
-        .await
+        .await?;
+        // An AI match is as sure as the model says (the search's own doubts stay in its notes).
+        sqlx::query("UPDATE items SET ai_confidence = ? WHERE id = ?")
+            .bind(ai)
+            .bind(item.id)
+            .execute(&self.db)
+            .await?;
+        Ok(())
     }
 
     /// When a model helps matching and hasn't seen this item yet: what it reads in the item's
@@ -1133,7 +1141,7 @@ impl Agent {
         &self,
         item: &Work,
         settings: &ProviderSettings,
-    ) -> Result<Option<(Vec<Matched>, scoring::Verdict)>> {
+    ) -> Result<Option<(Vec<Matched>, scoring::Verdict, i64)>> {
         let kind = match item.kind {
             ItemKind::Movie => "movie",
             ItemKind::Show => "TV show",
@@ -1192,18 +1200,19 @@ impl Agent {
             "read_from_the_file_name": { "title": item.title, "year": item.year },
         });
         let field = |name: &str| json!({ "type": "string", "description": name });
+        let confidence = json!({ "type": "integer", "description": "how sure you are, 0 to 100" });
         let (wanted_fields, properties) = match item.kind {
             ItemKind::Movie | ItemKind::Show => (
-                vec!["title", "year"],
-                json!({ "title": field("the title as published"), "year": { "type": ["integer", "null"], "description": "the release or first-air year, null when unsure" } }),
+                vec!["title", "year", "confidence"],
+                json!({ "title": field("the title as published"), "year": { "type": ["integer", "null"], "description": "the release or first-air year, null when unsure" }, "confidence": confidence }),
             ),
             ItemKind::Artist => (
-                vec!["artist"],
-                json!({ "artist": field("the artist's name") }),
+                vec!["artist", "confidence"],
+                json!({ "artist": field("the artist's name"), "confidence": confidence }),
             ),
             _ => (
-                vec!["artist", "album"],
-                json!({ "artist": field("the album's artist"), "album": field("the album's title") }),
+                vec!["artist", "album", "confidence"],
+                json!({ "artist": field("the album's artist"), "album": field("the album's title"), "confidence": confidence }),
             ),
         };
         let schema = json!({
@@ -1290,7 +1299,9 @@ impl Agent {
                 .notes
                 .push(format!("Found by AI ({name}) from the file name"));
         }
-        Ok(Some((candidates, verdict)))
+        // A model that doesn't say is taken as unsure.
+        let sure = answer["confidence"].as_i64().unwrap_or(50).clamp(0, 100);
+        Ok(Some((candidates, verdict, sure)))
     }
 
     /// The provider's candidates for an item and what its files say it is. Movies get the
@@ -1750,7 +1761,7 @@ impl Agent {
         // Chosen by a person: certain, and checked.
         sqlx::query(
             "UPDATE items SET match_confidence = 100, match_notes = '[]', match_alternative = NULL,
-               match_checked = 1 WHERE id = ?",
+               match_checked = 1, ai_confidence = NULL WHERE id = ?",
         )
         .bind(item_id)
         .execute(&self.db)
