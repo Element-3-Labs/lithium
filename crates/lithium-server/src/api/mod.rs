@@ -1,5 +1,6 @@
 //! The versioned HTTP API under `/api/v1`.
 
+mod activity;
 mod artwork;
 mod avatars;
 mod calendar;
@@ -237,6 +238,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::confirm_match))
         .routes(routes!(matches::list))
         .routes(routes!(matches::check))
+        .routes(routes!(activity::list))
+        .routes(routes!(activity::cancel))
+        .routes(routes!(activity::pause))
+        .routes(routes!(activity::resume))
         .routes(routes!(matches::get_ai, matches::set_ai))
         .routes(routes!(matches::run_ai))
         .routes(routes!(models::list, models::create))

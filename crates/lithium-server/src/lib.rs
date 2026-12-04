@@ -13,6 +13,7 @@ pub mod dlna;
 pub mod error;
 pub mod events;
 pub mod identity;
+pub mod jobs;
 pub mod library;
 pub mod media;
 pub mod metadata;
@@ -54,6 +55,8 @@ pub struct AppState {
     pub throttle: auth::LoginThrottle,
     pub scanner: Arc<library::scan::Scanner>,
     pub metadata: Arc<metadata::Agent>,
+    /// What runs in the background, for the Jobs page.
+    pub jobs: Arc<jobs::Jobs>,
     /// ffprobe program used for media information.
     pub ffprobe: std::path::PathBuf,
     /// Playback sessions (FFmpeg direct stream and transcode).
@@ -108,9 +111,11 @@ impl AppState {
         share::loopback::start(Arc::clone(&shares))
             .await
             .context("cannot listen on the loopback address for network shares")?;
+        let jobs = Arc::new(jobs::Jobs::new(events.clone()));
         let metadata = metadata::Agent::new(
             db.clone(),
             events.clone(),
+            Arc::clone(&jobs),
             providers,
             data_dir.join("images"),
             Arc::clone(&shares),
@@ -133,6 +138,7 @@ impl AppState {
                 acquire::torrents::EngineOptions::default(),
             ),
             metadata,
+            jobs,
             ffprobe: "ffprobe".into(),
             transcoder: playback::session::Transcoder::new(
                 "ffmpeg".into(),

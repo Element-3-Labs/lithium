@@ -4,6 +4,74 @@
  */
 
 export interface paths {
+    "/api/v1/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every background job running or waiting, and the runs of the last day (admins). */
+        get: operations["list_jobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activity/{job}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancels a job: what it queued goes back as it was, the item under way finishes (admins). */
+        post: operations["cancel_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activity/{job}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pauses a job before its next item (admins). */
+        post: operations["pause_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/activity/{job}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resumes a paused job (admins). */
+        post: operations["resume_job"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artwork/palette": {
         parameters: {
             query?: never;
@@ -3698,6 +3766,11 @@ export interface components {
             /** @description Why it didn't. */
             error?: string | null;
         };
+        /**
+         * @description What a job can be asked to do.
+         * @enum {string}
+         */
+        Control: "cancel" | "pause";
         /** @description A label and how many have it. */
         Count: {
             /** Format: int64 */
@@ -4066,6 +4139,24 @@ export interface components {
             /** Format: int64 */
             item_id: number;
             title: string;
+        };
+        /** @description A run that ended in the last day. */
+        Finished: {
+            /** Format: int64 */
+            done: number;
+            /** Format: int64 */
+            ended_at: number;
+            id: string;
+            /**
+             * Format: int64
+             * @description Items left when it ended.
+             */
+            left: number;
+            name: string;
+            /** @description `done`, `cancelled`, `incomplete` (ended with items left) or `failed`. */
+            outcome: string;
+            /** Format: int64 */
+            started_at: number;
         };
         /** @description A subtitle found for a file. */
         Found: {
@@ -4457,6 +4548,43 @@ export interface components {
              * @description Number of matching items across all pages.
              */
             total: number;
+        };
+        /** @description A job as listed. */
+        Job: {
+            /** @description The job it waits for, by name. */
+            behind?: string | null;
+            controls: components["schemas"]["Control"][];
+            /** @description What it works on now ("Muse — Origin of Symmetry"). */
+            current?: string | null;
+            /**
+             * Format: int64
+             * @description Items done in this run.
+             */
+            done: number;
+            /**
+             * Format: int64
+             * @description Seconds left at the pace of this run; none until something got done.
+             */
+            eta_seconds?: number | null;
+            id: string;
+            /**
+             * Format: int64
+             * @description Items left.
+             */
+            left: number;
+            name: string;
+            /**
+             * Format: int64
+             * @description When this run started (Unix seconds).
+             */
+            started_at: number;
+            /** @description `running`, `waiting` (behind `behind`), `paused` or `stalled`. */
+            state: string;
+        };
+        JobList: {
+            /** @description Most recent first. */
+            finished: components["schemas"]["Finished"][];
+            jobs: components["schemas"]["Job"][];
         };
         /** @description What a home server sends to redeem an invite for one of its users. */
         JoinRequest: {
@@ -6386,6 +6514,147 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    list_jobs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    cancel_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job id */
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    pause_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job id */
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    resume_job: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Job id */
+                job: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobList"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     artwork_palette: {
         parameters: {
             query: {

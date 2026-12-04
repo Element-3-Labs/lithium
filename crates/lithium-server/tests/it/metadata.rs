@@ -2783,3 +2783,82 @@ async fn a_model_that_is_down_leaves_titles_unmatched() {
     .await;
     assert_eq!(run.status(), StatusCode::BAD_REQUEST);
 }
+
+#[tokio::test]
+async fn jobs_report_matching_and_take_cancel_and_pause() {
+    use lithium_server::jobs::Control;
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let (id, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    let activity = f.get("/api/v1/activity").await;
+    assert!(
+        activity["finished"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|r| r["name"] == "Matching titles" && r["outcome"] == "done"),
+        "{activity}"
+    );
+
+    // A wrong-matches check queued, then cancelled: the title stays matched as it was.
+    let movie = f.top(id).await[0]["id"].as_i64().unwrap();
+    sqlx::query("UPDATE items SET metadata_status = 'pending', match_check = 1 WHERE id = ?")
+        .bind(movie)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    f.state.jobs.start(
+        "checking",
+        "Looking for wrong matches",
+        1,
+        &[Control::Cancel, Control::Pause],
+    );
+    let post = |uri: String, token: String| {
+        let app = f.app.clone();
+        async move { call(&app, Method::POST, &uri, Some(&token), None).await }
+    };
+    let paused = json(post("/api/v1/activity/checking/pause".into(), f.token.clone()).await).await;
+    assert_eq!(paused["jobs"][0]["state"], "paused");
+    let resumed =
+        json(post("/api/v1/activity/checking/resume".into(), f.token.clone()).await).await;
+    assert_eq!(resumed["jobs"][0]["state"], "running");
+    assert_eq!(
+        post("/api/v1/activity/checking/cancel".into(), f.token.clone())
+            .await
+            .status(),
+        StatusCode::OK
+    );
+    let (status, check): (String, i64) =
+        sqlx::query_as("SELECT metadata_status, match_check FROM items WHERE id = ?")
+            .bind(movie)
+            .fetch_one(&f.state.db)
+            .await
+            .unwrap();
+    assert_eq!((status.as_str(), check), ("matched", 0));
+    // The worker's next look ends it as cancelled.
+    f.state.metadata.request();
+    f.state.metadata.wait_idle().await;
+    let activity = f.get("/api/v1/activity").await;
+    assert_eq!(activity["finished"][0]["name"], "Looking for wrong matches");
+    assert_eq!(activity["finished"][0]["outcome"], "cancelled");
+
+    // Only the controls a job takes; only running jobs; admins only.
+    f.state
+        .jobs
+        .start("artwork", "Saving artwork", 3, &[Control::Pause]);
+    assert_eq!(
+        post("/api/v1/activity/artwork/cancel".into(), f.token.clone())
+            .await
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post("/api/v1/activity/nothing/pause".into(), f.token.clone())
+            .await
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    let (_, sam) = create_user(&f.app, &f.token, "sam", "user").await;
+    let response = call(&f.app, Method::GET, "/api/v1/activity", Some(&sam), None).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+}
