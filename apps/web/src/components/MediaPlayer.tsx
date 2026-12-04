@@ -36,6 +36,7 @@ import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { Link } from '@/lib/nav'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
+import { versionLabel } from '@/lib/sources'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
 import { useEvents } from '@/lib/events'
@@ -1025,6 +1026,25 @@ export default function MediaPlayer(props: Props) {
           fileId={download ? undefined : fileId}
           audioOnly={audioOnly}
           offline={session?.session_id === LOCAL_SESSION}
+          to={meta?.to ?? (item && server && !props.cast ? `/title/s-${encodeURIComponent(server)}-${item.id}` : undefined)}
+          subtitleTo={meta?.subtitleTo}
+          cardId={songCardId}
+          card={
+            item &&
+            !audioOnly && (
+              <VideoCard
+                id={songCardId}
+                item={item}
+                title={title}
+                subtitle={meta?.subtitle}
+                poster={meta?.poster ?? item.poster_url}
+                server={server ?? undefined}
+                fileId={download ? undefined : fileId}
+                session={session}
+                audio={audioStream}
+              />
+            )
+          }
           paused={paused}
           position={position}
           duration={duration}
@@ -1201,6 +1221,68 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
       </span>
       <span className="text-muted-foreground">
         {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}
+      </span>
+    </span>
+  )
+}
+
+/** The playing video's card: what it is, its genres, its picture and sound, where it plays from, and how often it was watched. */
+function VideoCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; fileId?: number; session: PlaybackSession | null; audio: number | null }) {
+  const { item, session } = props
+  const [info, setInfo] = useState<Schemas['MediaInfo'] | null>(null)
+  useEffect(() => {
+    if (props.fileId == null) return
+    let live = true
+    // Offline, the server can't say: the card goes without the picture details.
+    unwrap(api(props.server).GET('/api/v1/files/{id}/info', { params: { path: { id: props.fileId } } })).then(
+      (found) => live && setInfo(found),
+      () => {},
+    )
+    return () => {
+      live = false
+    }
+  }, [props.fileId, props.server])
+  const video = info?.video[0]
+  const picture = video ? [versionLabel(video, undefined).replace(' · HDR', ''), video.codec.toUpperCase(), video.hdr].filter(Boolean).join(' · ') : ''
+  const track = session?.audio_tracks.find((t) => t.index === props.audio)
+  const stream = info?.audio.find((a) => a.index === props.audio) ?? info?.audio.find((a) => a.default) ?? info?.audio[0]
+  const sound = [stream ? audioFormat(stream.codec) : null, stream ? audioDetails(null, null, stream.channels) : null, track ? trackLabel(track, '') : stream?.language ? trackLabel(stream, '') : null].filter(Boolean).join(' · ')
+  const offline = session?.session_id === LOCAL_SESSION
+  const about = [props.subtitle, item.year].filter(Boolean).join(' · ')
+  const genres = item.genres ?? []
+  return (
+    <span
+      id={props.id}
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/video:visible group-hover/video:opacity-100 group-hover/video:delay-300 group-has-[:focus-visible]/video:visible group-has-[:focus-visible]/video:opacity-100"
+    >
+      <span className="flex items-center gap-3">
+        {props.poster && <ServerImg server={props.server} src={props.poster} width={56} alt="" className="aspect-[2/3] w-14 flex-none rounded-md object-cover" />}
+        <span className="min-w-0">
+          <span className="block font-semibold">{props.title}</span>
+          {about && <span className="block text-muted-foreground">{about}</span>}
+        </span>
+      </span>
+      <span className="flex flex-col gap-0.5">
+        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Genres</span>
+        <span>{genres.length ? genres.join(' · ') : 'No genre yet'}</span>
+      </span>
+      {(picture || sound) && (
+        <span className="flex flex-col gap-0.5">
+          <span className="flex items-center justify-between gap-3">
+            <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Picture and sound</span>
+            {offline && <TileBadge state="offline" inline />}
+          </span>
+          {picture && <span>{picture}</span>}
+          {sound && <span>{sound}</span>}
+        </span>
+      )}
+      <span className="flex items-center justify-between gap-3 text-muted-foreground">
+        {offline ? 'Played from this device' : session && session.method !== 'direct' ? 'Converted for this device' : 'The original file'}
+        {offline && !(picture || sound) && <TileBadge state="offline" inline />}
+      </span>
+      <span className="text-muted-foreground">
+        {item.play_count > 0 ? `Watched ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}
       </span>
     </span>
   )

@@ -111,7 +111,7 @@ async function resolve(ref: string): Promise<Source[]> {
 }
 
 /** An episode's place in its show: the merged season, and the episode after it (the next season's first after a finale). */
-type Series = { show: string; season: number | null; episodes: MergedChild[]; next: MergedChild | null; nextSeason: number | null }
+type Series = { show: string; showTo: string; season: number | null; episodes: MergedChild[]; next: MergedChild | null; nextSeason: number | null }
 
 async function seriesOf(from: string, episode: ItemDetail): Promise<Series | null> {
   const get = (id: number) => unwrap(api(from).GET('/api/v1/items/{id}', { params: { path: { id } } }))
@@ -134,7 +134,7 @@ async function seriesOf(from: string, episode: ItemDetail): Promise<Series | nul
       nextSeason = following.index
     }
   }
-  return { show: show.title, season: season.index_number ?? null, episodes, next, nextSeason }
+  return { show: show.title, showTo: `/title/s-${encodeURIComponent(from)}-${show.id}`, season: season.index_number ?? null, episodes, next, nextSeason }
 }
 
 /** What can be downloaded: titles (their file) and collections (a ZIP). */
@@ -833,7 +833,7 @@ function playerContext(item: ItemDetail, server: string, series: Series | null |
   }
   const { next } = series
   return {
-    meta: { title: series.show, subtitle: `${episodeCode(series.season, item.index_number)} · ${item.title}`, poster: item.poster_url, overview: item.overview },
+    meta: { title: series.show, to: series.showTo, subtitle: `${episodeCode(series.season, item.index_number)} · ${item.title}`, subtitleTo: `/title/s-${encodeURIComponent(server)}-${item.id}`, poster: item.poster_url, overview: item.overview },
     episodes: {
       items: series.episodes.map((child) => {
         const { server: on, item: episode } = latest(child.sources) ?? copy(child)

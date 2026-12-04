@@ -2,6 +2,7 @@ import { formatDuration } from '@lithium/core'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
 import TileBadge from '@/components/TileBadge'
+import { Link } from '@/lib/nav'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
 import { endsAt, remaining } from '@/lib/playerTime'
@@ -17,6 +18,12 @@ type Props = {
   audioOnly: boolean
   /** Played from this device's copy. */
   offline?: boolean
+  /** The pages the title and the line under it open (leaving the player). */
+  to?: string
+  subtitleTo?: string
+  /** Shown on hover or focus of the title: what plays (`id` describes the title). */
+  card?: ReactNode
+  cardId?: string
   paused: boolean
   position: number
   duration: number
@@ -81,17 +88,41 @@ export default function Controls(props: Props) {
         </div>
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
-          <div className="flex min-w-0 items-center gap-4">
-            {poster && <ServerImg server={server ?? undefined} src={poster} width={112} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />}
+          {/* The title, and on hover or focus its card. The poster and the title open its page. */}
+          <div className="group/video relative flex min-w-0 items-center gap-4">
+            {poster &&
+              (props.to ? (
+                <Link to={props.to} onClick={props.onClose} tabIndex={-1} aria-hidden className="hidden flex-none sm:block">
+                  <ServerImg server={server ?? undefined} src={poster} width={112} alt="" className="h-16 w-auto max-w-28 rounded-md object-cover shadow-lg" />
+                </Link>
+              ) : (
+                <ServerImg server={server ?? undefined} src={poster} width={112} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />
+              ))}
             <div className="min-w-0">
-              <p className="truncate text-lg font-semibold">{title}</p>
+              {props.to ? (
+                <Link to={props.to} onClick={props.onClose} aria-describedby={props.cardId} className="block truncate rounded-sm text-lg font-semibold hover:underline">
+                  {title}
+                </Link>
+              ) : (
+                <p className="truncate text-lg font-semibold" aria-describedby={props.cardId}>
+                  {title}
+                </p>
+              )}
               {(subtitle || props.offline) && (
                 <p className="flex min-w-0 items-center gap-2 text-sm text-white/70">
                   {props.offline && <TileBadge state="offline" inline />}
-                  {subtitle && <span className="truncate">{subtitle}</span>}
+                  {subtitle &&
+                    (props.subtitleTo ? (
+                      <Link to={props.subtitleTo} onClick={props.onClose} className="truncate rounded-sm hover:text-white hover:underline">
+                        {subtitle}
+                      </Link>
+                    ) : (
+                      <span className="truncate">{subtitle}</span>
+                    ))}
                 </p>
               )}
             </div>
+            {props.card}
           </div>
 
           <div className="flex items-center gap-2">
