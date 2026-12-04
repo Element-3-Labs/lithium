@@ -2,19 +2,20 @@ import { ApiError, unwrap } from '@lithium/core'
 
 /** The request never reached the server (offline, server down): as opposed to the server refusing it. */
 export const unreachable = (e: unknown) => !(e instanceof ApiError) || e.status === 0
-import { api } from '@/lib/servers'
+import { api, entry } from '@/lib/servers'
 import * as db from './db'
 
 /** Progress made without the server, one record per item: the last position, and the time played. */
-export type Pending = { key: string; server: string; itemId: number; position: number; duration: number; playedAt: string; seconds: number; lastPosition: number; lastAt: number }
+export type Pending = { key: string; server: string; /** The account it was played by: sent only while it's the one signed in (households switch people). */ user?: string; itemId: number; position: number; duration: number; playedAt: string; seconds: number; lastPosition: number; lastAt: number }
 
-const keyOf = (server: string, itemId: number) => `progress ${server} ${itemId}`
+const keyOf = (server: string, itemId: number, user = '') => `progress ${server} ${itemId} ${user}`
 
 /** Adds a report the server didn't get: the position, and the seconds played since the last one (at most the time that passed). */
 export async function queueProgress(server: string, itemId: number, position: number, duration: number, now = Date.now()) {
-  const key = keyOf(server, itemId)
+  const user = entry(server)?.user?.uid ?? ''
+  const key = keyOf(server, itemId, user)
   const [had] = (await db.all<Pending>(key)).filter((p) => p.key === key)
-  await db.put(key, nextPending(had, server, itemId, position, duration, now))
+  await db.put(key, { ...nextPending(had, server, itemId, position, duration, now), key, user })
 }
 
 /** The queued record after one more report: the seconds played grow by how far the position moved forward, at most the time that passed (seeking ahead isn't watching). */
@@ -28,6 +29,8 @@ export function nextPending(had: Pending | undefined, server: string, itemId: nu
 export async function flushProgress() {
   const pending = await db.all<Pending>('progress ').catch((): Pending[] => [])
   for (const p of pending) {
+    // Someone else's play waits until they're signed in again.
+    if (p.user && entry(p.server)?.user?.uid !== p.user) continue
     try {
       await unwrap(
         api(p.server).PUT('/api/v1/items/{id}/progress', {
