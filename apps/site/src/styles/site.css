@@ -124,3 +124,13 @@
   .diagram { @apply overflow-hidden rounded-xl bg-surface p-5 ring-1 ring-white/8 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] sm:p-8; }
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-3 py-1 text-xs font-medium; }
 }
+
+@layer components {
+  .poster-wall { @apply opacity-50; }
+  /* Tilted like a wall of prints seen from below; static (nothing animates on load). */
+  .poster-wall-plane {
+    @apply absolute top-[-6rem] left-1/2 flex w-[150rem] flex-col gap-4;
+    transform: translateX(-50%) perspective(1400px) rotateX(24deg) rotateZ(-7deg) scale(1.05);
+    transform-origin: 50% 0;
+  }
+}
