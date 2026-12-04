@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { plural, unwrap } from '@lithium/core'
-import { Check } from 'lucide-react'
+import { Check, LoaderCircle, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import FixMatchDialog from '@/components/FixMatchDialog'
@@ -30,6 +30,8 @@ export default function Page() {
   const [library, setLibrary] = useState('all')
   const [items, setItems] = useState<Doubtful[] | null>(null)
   const [total, setTotal] = useState(0)
+  /** Titles nothing was found for, and titles being matched now (an AI run, a scan). */
+  const [counts, setCounts] = useState({ unmatched: 0, matching: 0 })
   /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
   const [walkAt, setWalkAt] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -53,6 +55,7 @@ export default function Page() {
     )
     setItems((current) => (append && current ? [...current, ...page.items] : page.items))
     setTotal(page.total)
+    setCounts({ unmatched: page.unmatched, matching: page.matching })
   }
 
   useEffect(() => {
@@ -110,11 +113,19 @@ export default function Page() {
   async function matchWithAi() {
     try {
       const { items: queued } = await unwrap(api().POST('/api/v1/matches/ai/run', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
-      toast(queued ? `Matching ${plural(queued, 'unmatched title')} with AI in the background. Found ones leave this list.` : 'No unmatched title to match.')
+      setCounts((c) => ({ ...c, matching: c.matching + queued }))
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
+
+  // While titles are being matched, the list follows: found ones leave it.
+  useEffect(() => {
+    if (!counts.matching || walkAt != null) return
+    const timer = setTimeout(() => void load().catch(() => {}), 4000)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts.matching, items, walkAt])
 
   async function checkExisting() {
     try {
@@ -150,48 +161,77 @@ export default function Page() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-        {total > 0 && (
-          <Button size="lg" onClick={() => setWalkAt(0)}>
-            Fix one by one
+          {own.length > 1 && (
+            <Select value={library} onValueChange={setLibrary}>
+              <SelectTrigger className="min-w-48 data-[size=default]:h-11" aria-label="Library">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All libraries</SelectItem>
+                {own.map((l) => (
+                  <SelectItem key={l.id} value={String(l.id)}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          <Button
+            variant="secondary"
+            size="lg"
+            title="Compares each automatic match with the provider’s other results; clearly wrong ones are listed here, unchanged."
+            onClick={() => void checkExisting()}
+          >
+            Look for wrong matches
           </Button>
-        )}
-        {models.length > 0 ? (
-          <Choice
-            value={helper == null ? '' : String(helper)}
-            options={[{ value: '', label: 'No AI help' }, ...models.map((m) => ({ value: String(m.id), label: `AI: ${m.name}` }))]}
-            onChange={(value) => void chooseHelper(value)}
-            aria-label="AI model that helps matching"
-          />
-        ) : (
-          <Link to={serverPath(key, '/settings/models')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-            Let an AI model help
-          </Link>
-        )}
-        {helper != null && (
-          <Button variant="secondary" size="lg" onClick={() => void matchWithAi()}>
-            Match the unmatched with AI
-          </Button>
-        )}
-        <Button variant="secondary" size="lg" onClick={() => void checkExisting()}>
-          Check existing matches
-        </Button>
-        {own.length > 1 && (
-          <Select value={library} onValueChange={setLibrary}>
-            <SelectTrigger className="min-w-48 data-[size=default]:h-11" aria-label="Library">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All libraries</SelectItem>
-              {own.map((l) => (
-                <SelectItem key={l.id} value={String(l.id)}>
-                  {l.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+          {total > 0 && (
+            <Button size="lg" onClick={() => setWalkAt(0)}>
+              Fix one by one
+            </Button>
+          )}
         </div>
       </header>
+
+      {(counts.unmatched > 0 || counts.matching > 0) && (
+        <section aria-labelledby="ai-help" className="flex flex-col gap-4 rounded-xl bg-surface p-5 sm:flex-row sm:items-center sm:gap-6">
+          <Sparkles className="hidden size-6 flex-none text-primary sm:block" aria-hidden />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 id="ai-help" className="font-semibold">
+              Match with AI
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {counts.unmatched
+                ? `${plural(counts.unmatched, 'title')} weren’t found from their file names. An AI model can read those names and tell Lithium what to search; the providers still decide.`
+                : 'Every title was found, or is being matched.'}
+              {helper != null && ' New titles get this help as they’re added.'}
+            </p>
+            {counts.matching > 0 && (
+              <p className="flex items-center gap-2 text-sm" role="status">
+                <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+                Matching… {plural(counts.matching, 'title')} left
+              </p>
+            )}
+          </div>
+          {models.length === 0 ? (
+            <Button asChild variant="secondary" size="lg">
+              <Link to={serverPath(key, '/settings/models')}>Set up an AI model</Link>
+            </Button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Choice
+                value={helper == null ? '' : String(helper)}
+                placeholder="Choose a model"
+                options={[{ value: '', label: 'No AI help' }, ...models.map((m) => ({ value: String(m.id), label: m.name }))]}
+                onChange={(value) => void chooseHelper(value)}
+                aria-label="AI model that helps matching"
+              />
+              <Button size="lg" disabled={helper == null || counts.unmatched === 0} onClick={() => void matchWithAi()}>
+                {counts.unmatched ? `Match ${plural(counts.unmatched, 'title')} with AI` : 'Match with AI'}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       {items === null ? (
         <div className="flex flex-col gap-3">

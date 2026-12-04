@@ -3837,9 +3837,19 @@ export interface components {
             items: components["schemas"]["DoubtfulMatch"][];
             /**
              * Format: int64
+             * @description Titles waiting to be matched now (an AI run in progress, a scan).
+             */
+            matching: number;
+            /**
+             * Format: int64
              * @description Across all pages.
              */
             total: number;
+            /**
+             * Format: int64
+             * @description Of them, titles nothing was found for (what AI help can be asked about).
+             */
+            unmatched: number;
         };
         /** @description A download as shown to admins. */
         Download: {

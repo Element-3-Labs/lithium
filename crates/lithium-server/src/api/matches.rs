@@ -47,6 +47,10 @@ pub struct DoubtfulMatches {
     pub items: Vec<DoubtfulMatch>,
     /// Across all pages.
     pub total: i64,
+    /// Of them, titles nothing was found for (what AI help can be asked about).
+    pub unmatched: i64,
+    /// Titles waiting to be matched now (an AI run in progress, a scan).
+    pub matching: i64,
 }
 
 /// Unmatched and doubtful titles no admin has checked yet, least confident first (admins).
@@ -70,6 +74,13 @@ pub async fn list(
         .bind(query.library)
         .fetch_one(&state.db)
         .await?;
+    let (unmatched, matching): (i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(metadata_status = 'unmatched'), 0), coalesce(sum(metadata_status = 'pending'), 0)
+         FROM items WHERE kind IN ('movie', 'show', 'artist', 'album') AND (?1 IS NULL OR library_id = ?1)",
+    )
+    .bind(query.library)
+    .fetch_one(&state.db)
+    .await?;
     #[allow(clippy::type_complexity)]
     let rows: Vec<(i64, String, i64, String, String, Option<i64>, Option<String>, Option<String>, String, Option<i64>, Option<String>, Option<String>)> =
         sqlx::query_as(&format!(
@@ -124,7 +135,12 @@ pub async fn list(
             },
         )
         .collect();
-    Ok(Json(DoubtfulMatches { items, total }))
+    Ok(Json(DoubtfulMatches {
+        items,
+        total,
+        unmatched,
+        matching,
+    }))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

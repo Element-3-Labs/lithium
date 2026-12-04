@@ -2691,6 +2691,11 @@ async fn a_model_finds_what_the_file_name_hides() {
     let other = movies.iter().find(|m| m["id"] != neo["id"]).unwrap();
     assert_eq!(other["metadata_status"], "unmatched");
     assert_eq!(f.requests("/ai/"), 2, "each title asked once");
+    let matches = f.get("/api/v1/matches").await;
+    assert_eq!(
+        (matches["unmatched"].as_i64(), matches["matching"].as_i64()),
+        (Some(1), Some(0))
+    );
 
     // Refreshed again with the same model: not asked twice.
     let refresh = call(
