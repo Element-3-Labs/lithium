@@ -7,9 +7,9 @@
 
 ## 2. Wizard and welcome
 
-- [ ] 2.1 `PersonFields` taken out of the household editor; wizard household step (createHousehold with the account password kept in memory, people saved); the wizard's steps by mode.
-- [ ] 2.2 `PlexConnect` taken out of the connections page; wizard Plex step; done screen listing what's left.
-- [ ] 2.3 Welcome: the four choices on `/connect`; e2e `tests/e2e/first-launch.mjs` in Chrome and WebKit.
+- [x] 2.1 Wizard household step (its own compact rows: name, PIN, kids limit; the settings editor keeps its per-server libraries) (createHousehold with the account password kept in memory, people saved); the wizard's steps by mode.
+- [x] 2.2 Wizard Plex step reusing the connections page's `PlexCard` (shown open); done screen listing what's left.
+- [x] 2.3 Welcome: the four choices on `/connect`; e2e `tests/e2e/first-launch.mjs` in Chrome and WebKit.
 
 ## 3. This computer only
 

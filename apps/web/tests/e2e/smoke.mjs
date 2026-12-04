@@ -79,14 +79,19 @@ await page.getByRole('button', { name: 'Add library' }).click()
 step('skip the TMDB key')
 await page.getByRole('heading', { name: 'Get posters for your movies' }).waitFor()
 await page.getByRole('button', { name: 'Skip for now' }).click()
-await page.getByRole('link', { name: 'Go to my libraries' }).click()
+// The household and Plex steps: skipped here (first-launch.mjs covers them).
+await page.getByRole('heading', { name: 'Who watches here?' }).waitFor()
+await page.getByRole('button', { name: 'Skip for now' }).click()
+await page.getByRole('heading', { name: 'Bring your Plex history' }).waitFor()
+await page.getByRole('button', { name: 'Continue' }).click()
+await page.getByRole('link', { name: 'My libraries' }).click()
 await page.waitForURL('**/libraries')
 
 step('add music and movies libraries from the dialog')
 for (const [kind, folder] of [['Music', 'music'], ['Movies', 'movies']]) {
   await page.getByRole('button', { name: 'Add library' }).first().click()
   const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', { name: kind, exact: true }).click()
+  await dialog.locator('button[aria-pressed]', { hasText: kind }).click()
   if (kind === 'Music') {
     // The dialog must never scroll sideways, even in a narrow window.
     await page.setViewportSize({ width: 560, height: 900 })

@@ -3,7 +3,7 @@ import NearbyList from '@/components/NearbyList'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { isDesktop, startServer } from '@/lib/desktop'
+import { isDesktop, shareServer } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { useNav } from '@/lib/nav'
 import { normalizeAddress } from '@lithium/core'
@@ -26,18 +26,21 @@ export default function Connect() {
   const [linkAddress, setLinkAddress] = useState(mode === 'served' ? location.host : '')
   const [code, setCode] = useState('')
   const [linkError, setLinkError] = useState('')
+  /** First launch: what the person wants. Adding a server later goes straight to its address. */
+  const [choice, setChoice] = useState<Choice | null>(() => (known.length || new URLSearchParams(location.search).has('address') ? 'server' : null))
 
   /** A household's master found: offered first (this device then gets the whole household). */
   const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
 
   /** Remembers the server, then its setup (no owner yet) or its sign-in. */
-  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true) {
+  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true, localOnly = false) {
     if (offer && server.household && !household.get()) return setMaster(server)
+    if (choice === 'household') return setError(`No household lives on ${server.name || 'that server'}. Type the address of the server that keeps it.`)
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
     const query = `?server=${encodeURIComponent(server.key)}`
-    await navigate(server.needsSetup ? `/setup${query}` : `/login${query}`, { replace: true })
+    await navigate(server.needsSetup ? `/setup${query}${localOnly ? '&local=1' : ''}` : `/login${query}`, { replace: true })
   }
 
   async function submit(event: FormEvent) {
@@ -89,8 +92,8 @@ export default function Connect() {
     setBusy('local')
     setError('')
     try {
-      const url = await startServer()
-      await add({ url, ...(await probeServer(url)) })
+      const url = await shareServer(false)
+      await add({ url, ...(await probeServer(url)) }, true, true)
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -99,14 +102,23 @@ export default function Connect() {
   }
 
   if (master) return <FromMaster server={master} onSkip={() => void add(master, false)} onDone={() => location.assign('/')} />
+  if (!choice) return <Welcome busy={busy === 'local'} error={error} onChoose={(c) => (c === 'local' ? void local() : setChoice(c))} />
+  const back = !known.length && (
+    <Button type="button" variant="ghost" className="self-start" onClick={() => setChoice(null)}>
+      Back
+    </Button>
+  )
 
   return (
     <div className="flex w-full max-w-md flex-col gap-8 rounded-xl bg-surface p-8 sm:p-10">
+      {choice !== 'device' && (
       <form className="flex flex-col gap-6" onSubmit={submit}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{known.length ? 'Add a server' : 'Where is your Lithium server?'}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">{choice === 'household' ? 'Join your household' : known.length ? 'Add a server' : 'Where is your Lithium?'}</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Its address is shown in the server’s web page, under Server → Server settings. You’ll sign in with the account you have there.
+            {choice === 'household'
+              ? 'Pick the server that keeps your household below, or type its address. The owner or an admin signs in once, and everyone’s profiles come along.'
+              : 'Pick it below, or type its address: it’s shown in the server’s web page, under Server → Server settings.'}
           </p>
         </div>
         <div className="flex flex-col gap-2">
@@ -136,12 +148,15 @@ export default function Connect() {
             Cancel
           </Button>
         )}
+        {back}
       </form>
-      <NearbyList
+      )}
+      {choice !== 'device' && <NearbyList
         onServer={(found) => void probeServer(found.url).then((server) => add({ url: found.url, ...server }), (e: Error) => setError(e.message))}
         onAdded={() => void navigate('/', { replace: true })}
-      />
-      <form className="flex flex-col gap-4 border-t pt-6" onSubmit={claim}>
+      />}
+      {choice === 'device' && (
+      <form className="flex flex-col gap-4" onSubmit={claim}>
         <div>
           <h2 className="font-semibold">From another device</h2>
           <p className="mt-1 text-sm text-muted-foreground">On a device that already has your servers, open Settings → Servers → Link a device, then type what it shows.</p>
@@ -171,14 +186,8 @@ export default function Connect() {
         <Button type="submit" variant="secondary" size="lg" disabled={!!busy}>
           {busy === 'link' ? 'Adding servers…' : 'Add my servers'}
         </Button>
+        {back}
       </form>
-      {isDesktop && (
-        <div className="flex flex-col gap-3 border-t pt-6">
-          <p className="text-sm text-muted-foreground">No server yet? This computer can be one, for every screen at home.</p>
-          <Button variant="secondary" size="lg" disabled={!!busy} onClick={() => void local()}>
-            {busy === 'local' ? 'Starting…' : 'On this computer'}
-          </Button>
-        </div>
       )}
     </div>
   )
@@ -228,5 +237,45 @@ function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: s
         Just add this server
       </Button>
     </form>
+  )
+}
+
+type Choice = 'local' | 'server' | 'household' | 'device'
+
+/** The first screen: what this Lithium is for, in plain words. */
+function Welcome({ busy, error, onChoose }: { busy: boolean; error: string; onChoose: (choice: Choice) => void }) {
+  const options: { id: Choice; title: string; text: string }[] = [
+    ...(isDesktop ? [{ id: 'local' as const, title: 'My files on this computer', text: 'Pick the folders with your movies, shows and music. Nothing else to set up.' }] : []),
+    { id: 'server', title: 'A Lithium at home or elsewhere', text: 'Found on your network, or by its address.' },
+    { id: 'household', title: 'Join my household', text: 'Your family already uses Lithium: get everyone’s profiles here.' },
+    { id: 'device', title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
+  ]
+  return (
+    <div className="flex w-full max-w-lg flex-col gap-8">
+      <div>
+        <h1 className="text-3xl font-semibold tracking-tight">Welcome to Lithium</h1>
+        <p className="mt-2 text-muted-foreground">Where is your media?</p>
+      </div>
+      <ul className="flex flex-col gap-3">
+        {options.map((option) => (
+          <li key={option.id}>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => onChoose(option.id)}
+              className="flex w-full flex-col gap-1 rounded-xl bg-surface px-6 py-5 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised disabled:opacity-60"
+            >
+              <span className="font-semibold">{busy && option.id === 'local' ? 'Getting ready…' : option.title}</span>
+              <span className="text-sm text-muted-foreground">{option.text}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {error && (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   )
 }

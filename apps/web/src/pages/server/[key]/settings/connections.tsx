@@ -92,9 +92,9 @@ function statusText(connection: Connection | undefined): string {
 }
 
 /** One app's card: its icon, name and status; opens to its settings. */
-function AppCard({ kind, name, connection, children }: { kind: Kind; name: string; connection: Connection | undefined; children: ReactNode }) {
+function AppCard({ kind, name, connection, open, children }: { kind: Kind; name: string; connection: Connection | undefined; open?: boolean; children: ReactNode }) {
   return (
-    <SettingsCard icon={<img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />} title={name} status={statusText(connection)} warning={!!connection?.last_error}>
+    <SettingsCard icon={<img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />} title={name} status={statusText(connection)} warning={!!connection?.last_error} defaultOpen={open}>
       {children}
     </SettingsCard>
   )
@@ -275,7 +275,8 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
 }
 
 /** Plex: sign in, then its settings. */
-function PlexCard({ connection, users, onChange }: { connection: Connection | undefined; users: Schemas['User'][]; onChange: () => void }) {
+/** `open`: shown open (the setup wizard), not folded like the other cards. */
+export function PlexCard({ connection, users, onChange, open }: { connection: Connection | undefined; users: Schemas['User'][]; onChange: () => void; open?: boolean }) {
   const [pin, setPin] = useState<Schemas['PlexSignIn'] | null>(null)
   const client = api()
 
@@ -311,7 +312,7 @@ function PlexCard({ connection, users, onChange }: { connection: Connection | un
   }
 
   return (
-    <AppCard kind="plex" name="Plex" connection={connection}>
+    <AppCard kind="plex" name="Plex" connection={connection} open={open}>
       <p className="text-sm text-muted-foreground">Each person’s watched titles, where they stopped, their history, playlists and ratings. Collections become shared playlists.</p>
       {connection ? (
         <PlexSettings connection={connection} users={users} onChange={onChange} />

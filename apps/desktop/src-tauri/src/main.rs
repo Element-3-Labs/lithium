@@ -63,16 +63,37 @@ fn listening(port: u16) -> bool {
 }
 
 /// Starts the server on this computer (or returns the one already running): its local address.
+/// `shared`: reachable and announced on the home network, or for this computer only; remembered,
+/// and a change restarts the server. Missing keeps the last choice (shared for older installs).
 #[tauri::command]
-async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<String, String> {
+async fn start_server(
+    app: AppHandle,
+    server: State<'_, Server>,
+    shared: Option<bool>,
+) -> Result<String, String> {
+    let paths = app.path();
+    let choice = paths
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("server-shared");
+    let was = std::fs::read_to_string(&choice).map_or(true, |s| s.trim() != "false");
+    let shared = shared.unwrap_or(was);
+    if let Some(dir) = choice.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    }
+    std::fs::write(&choice, if shared { "true" } else { "false" }).map_err(|e| e.to_string())?;
     let port = {
         let mut running = server.0.lock().map_err(|_| "server state unavailable")?;
         if let Some((child, port)) = running.as_mut()
             && child.try_wait().map_err(|e| e.to_string())?.is_none()
         {
-            return Ok(format!("http://127.0.0.1:{port}"));
+            if shared == was {
+                return Ok(format!("http://127.0.0.1:{port}"));
+            }
+            // Opened to the network, or closed to it: started again on the same port.
+            let _ = child.kill();
+            let _ = child.wait();
         }
-        let paths = app.path();
         let data = paths
             .app_data_dir()
             .map_err(|e| e.to_string())?
@@ -90,6 +111,11 @@ async fn start_server(app: AppHandle, server: State<'_, Server>) -> Result<Strin
             .arg(port.to_string())
             .arg("--log-format")
             .arg("json")
+            .args(if shared {
+                &[][..]
+            } else {
+                &["--host", "127.0.0.1", "--discovery", "false"][..]
+            })
             .stdout(log.try_clone().map_err(|e| e.to_string())?)
             .stderr(log);
         if let Some(ui) = paths

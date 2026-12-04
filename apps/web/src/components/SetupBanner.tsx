@@ -1,7 +1,9 @@
 import { nextStep, setupSteps, unwrap } from '@lithium/core'
 import { Check, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { isDesktop, localOnly, shareServer } from '@/lib/desktop'
 import { household } from '@/lib/household'
 import { useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
@@ -87,9 +89,22 @@ export default function SetupBanner({ server }: { server: string }) {
         ))}
       </ol>
       <div className="flex items-center gap-2">
-        <Button asChild>
-          <Link to={to}>{action.label}</Link>
-        </Button>
+        {next?.id === 'devices' && isDesktop && localOnly() ? (
+          <Button
+            onClick={() =>
+              void shareServer(true).then(
+                () => toast.success('Your other devices can now find Lithium on this network.'),
+                (e: Error) => toast.error(e.message),
+              )
+            }
+          >
+            Share with your other devices
+          </Button>
+        ) : (
+          <Button asChild>
+            <Link to={to}>{action.label}</Link>
+          </Button>
+        )}
         <Button variant="ghost" size="icon" aria-label="Hide setup checklist" onClick={() => void dismiss()}>
           <X />
         </Button>
