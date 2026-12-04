@@ -22,6 +22,7 @@ mod library_sort;
 mod links;
 mod media_downloads;
 mod metadata;
+mod models;
 mod monitoring;
 mod offline;
 mod organize;

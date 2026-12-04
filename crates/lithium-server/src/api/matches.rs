@@ -8,7 +8,8 @@ use utoipa::{IntoParams, ToSchema};
 use crate::AppState;
 use crate::api::items::{MatchCandidate, match_verdict};
 use crate::auth::CurrentUser;
-use crate::error::{ApiError, ApiQuery};
+use crate::error::{ApiError, ApiJson, ApiQuery};
+use crate::metadata::{SETTING_MATCHING_AI_MODEL, set_setting, setting};
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -148,6 +149,90 @@ pub async fn check(
          WHERE kind IN ('movie', 'show', 'artist', 'album') AND metadata_status = 'matched'
            AND match_confidence IS NULL AND match_checked = 0 AND local_nfo IS NULL
            AND provider_id IS NOT NULL AND (?1 IS NULL OR library_id = ?1)",
+    )
+    .bind(query.library)
+    .execute(&state.db)
+    .await?
+    .rows_affected() as i64;
+    state.metadata.request();
+    Ok((
+        axum::http::StatusCode::ACCEPTED,
+        Json(Checking { items: queued }),
+    ))
+}
+
+/// The AI model that helps matching.
+#[derive(Debug, Serialize, Deserialize, ToSchema)]
+pub struct MatchingAi {
+    /// None: matching works without AI.
+    pub model_id: Option<i64>,
+}
+
+/// Which AI model helps matching (admins).
+#[utoipa::path(get, path = "/matches/ai", operation_id = "get_matching_ai", tag = "items",
+    responses((status = 200, body = MatchingAi), (status = 403, body = crate::error::Problem)))]
+pub async fn get_ai(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<MatchingAi>, ApiError> {
+    current.require_admin()?;
+    let model_id = setting(&state.db, SETTING_MATCHING_AI_MODEL)
+        .await?
+        .and_then(|id| id.parse().ok());
+    Ok(Json(MatchingAi { model_id }))
+}
+
+/// Chooses the AI model that helps matching, or none (admins).
+#[utoipa::path(put, path = "/matches/ai", operation_id = "set_matching_ai", tag = "items",
+    request_body = MatchingAi,
+    responses((status = 200, body = MatchingAi), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn set_ai(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<MatchingAi>,
+) -> Result<Json<MatchingAi>, ApiError> {
+    current.require_admin()?;
+    if let Some(id) = body.model_id {
+        let exists: bool =
+            sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM ai_models WHERE id = ?)")
+                .bind(id)
+                .fetch_one(&state.db)
+                .await?;
+        if !exists {
+            return Err(ApiError::BadRequest("no such model".into()));
+        }
+    }
+    set_setting(
+        &state.db,
+        SETTING_MATCHING_AI_MODEL,
+        body.model_id.map(|id| id.to_string()).as_deref(),
+    )
+    .await?;
+    Ok(Json(body))
+}
+
+/// Queues the unmatched titles to be matched again with the AI model's help, even those it
+/// already saw (admins). Needs a model chosen.
+#[utoipa::path(post, path = "/matches/ai/run", operation_id = "run_matching_ai", tag = "items", params(MatchesQuery),
+    responses((status = 202, body = Checking), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn run_ai(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<MatchesQuery>,
+) -> Result<(axum::http::StatusCode, Json<Checking>), ApiError> {
+    current.require_admin()?;
+    if setting(&state.db, SETTING_MATCHING_AI_MODEL)
+        .await?
+        .is_none()
+    {
+        return Err(ApiError::BadRequest(
+            "choose a model to help matching first".into(),
+        ));
+    }
+    let queued = sqlx::query(
+        "UPDATE items SET metadata_status = 'pending', ai_tried = NULL
+         WHERE kind IN ('movie', 'show', 'artist', 'album') AND metadata_status = 'unmatched'
+           AND (?1 IS NULL OR library_id = ?1)",
     )
     .bind(query.library)
     .execute(&state.db)

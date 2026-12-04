@@ -213,6 +213,22 @@ impl Http {
 
 // ---- settings ----
 
+/// What a model helping matching is told; the item's facts follow as JSON.
+const AI_MATCHING_PROMPT: &str = "You identify films, TV shows and music from the paths of their files in a media \
+library. Given the facts as JSON, answer with what the item most likely is, as it is published: its best-known \
+title or name, without release tags (resolution, source, codec, group, disc or CD numbers, file extensions). \
+When you can't tell, answer with empty strings.";
+
+/// A file path's last two folders and its name: enough to recognize it, without the person's
+/// own folder names.
+fn short_path(path: &str) -> String {
+    let parts: Vec<&str> = path.split(['/', '\\']).filter(|p| !p.is_empty()).collect();
+    parts[parts.len().saturating_sub(3)..].join("/")
+}
+
+/// The AI model (its id) that helps matching; none when unset.
+pub const SETTING_MATCHING_AI_MODEL: &str = "matching_ai_model";
+
 pub async fn setting(db: &SqlitePool, key: &str) -> Result<Option<String>> {
     Ok(
         sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
@@ -928,8 +944,12 @@ impl Agent {
             _ => {}
         }
         let (wanted, candidates) = self.candidates(item, settings).await?;
-        let Some(verdict) = scoring::pick(&wanted, &candidates) else {
-            return self.set_status(item.id, "unmatched").await;
+        let (candidates, verdict) = match scoring::pick(&wanted, &candidates) {
+            Some(verdict) => (candidates, verdict),
+            None => match self.ask_ai(item, settings).await? {
+                Some(found) => found,
+                None => return self.set_status(item.id, "unmatched").await,
+            },
         };
         let chosen = &candidates[verdict.pick];
         match item.kind {
@@ -964,6 +984,170 @@ impl Agent {
             &chosen.provider_id,
         )
         .await
+    }
+
+    /// When a model helps matching and hasn't seen this item yet: what it reads in the item's
+    /// file path, searched and scored as usual. A doubtful pick says the model found it. A model
+    /// that fails is logged and leaves the item unmatched; it never fails the run.
+    async fn ask_ai(
+        &self,
+        item: &Work,
+        settings: &ProviderSettings,
+    ) -> Result<Option<(Vec<Matched>, scoring::Verdict)>> {
+        let kind = match item.kind {
+            ItemKind::Movie => "movie",
+            ItemKind::Show => "TV show",
+            ItemKind::Artist => "music artist",
+            ItemKind::Album => "music album",
+            _ => return Ok(None),
+        };
+        let Some(model_id) = setting(&self.db, SETTING_MATCHING_AI_MODEL)
+            .await?
+            .and_then(|id| id.parse::<i64>().ok())
+        else {
+            return Ok(None);
+        };
+        // Recorded before asking: a model that fails or a restart doesn't make every run ask again.
+        let first_time =
+            sqlx::query("UPDATE items SET ai_tried = ?1 WHERE id = ?2 AND ai_tried IS NOT ?1")
+                .bind(model_id)
+                .bind(item.id)
+                .execute(&self.db)
+                .await?
+                .rows_affected()
+                > 0;
+        if !first_time {
+            return Ok(None);
+        }
+        let model = match crate::ai::load(&self.db, &self.shares.secrets, model_id).await {
+            Ok(Some(model)) => model,
+            Ok(None) => return Ok(None),
+            Err(e) => {
+                warn!(item = item.id, "AI matching: {e}");
+                return Ok(None);
+            }
+        };
+        let (name, library): (String, String) = sqlx::query_as(
+            "SELECT m.name, l.name FROM ai_models m, libraries l WHERE m.id = ? AND l.id = ?",
+        )
+        .bind(model_id)
+        .bind(item.library_id)
+        .fetch_one(&self.db)
+        .await?;
+        // One of its files (an album's or artist's are its tracks'), only its last folders and name.
+        let file: Option<String> = sqlx::query_scalar(
+            "SELECT f.path FROM media_files f WHERE f.item_id = ?1
+                OR f.item_id IN (SELECT c.id FROM items c WHERE c.parent_id = ?1)
+                OR f.item_id IN (SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = ?1)
+             ORDER BY f.path LIMIT 1",
+        )
+        .bind(item.id)
+        .fetch_optional(&self.db)
+        .await?;
+        let path = file.as_deref().map(short_path).unwrap_or_default();
+        let facts = json!({
+            "kind": kind,
+            "library": library,
+            "path": path,
+            "read_from_the_file_name": { "title": item.title, "year": item.year },
+        });
+        let field = |name: &str| json!({ "type": "string", "description": name });
+        let (wanted_fields, properties) = match item.kind {
+            ItemKind::Movie | ItemKind::Show => (
+                vec!["title", "year"],
+                json!({ "title": field("the title as published"), "year": { "type": ["integer", "null"], "description": "the release or first-air year, null when unsure" } }),
+            ),
+            ItemKind::Artist => (
+                vec!["artist"],
+                json!({ "artist": field("the artist's name") }),
+            ),
+            _ => (
+                vec!["artist", "album"],
+                json!({ "artist": field("the album's artist"), "album": field("the album's title") }),
+            ),
+        };
+        let schema = json!({
+            "type": "object",
+            "properties": properties,
+            "required": wanted_fields,
+            "additionalProperties": false,
+        });
+        let answer = match crate::ai::ask(
+            &self.http.client,
+            &model,
+            AI_MATCHING_PROMPT,
+            &facts.to_string(),
+            &schema,
+        )
+        .await
+        {
+            Ok(answer) => answer,
+            Err(e) => {
+                warn!(item = item.id, model = %name, "AI matching: {e}");
+                return Ok(None);
+            }
+        };
+        let text = |key: &str| {
+            answer[key]
+                .as_str()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+        };
+        let year = answer["year"]
+            .as_i64()
+            .filter(|y| (1800..=2200).contains(y));
+        let (title, candidates) = match item.kind {
+            ItemKind::Movie => {
+                let (Some(title), Some(key)) = (text("title"), settings.tmdb_key.as_deref()) else {
+                    return Ok(None);
+                };
+                let found =
+                    tmdb::movie_candidates(&self.http, key, &settings.language, &title, year)
+                        .await?;
+                (title, found)
+            }
+            ItemKind::Show => {
+                let Some(title) = text("title") else {
+                    return Ok(None);
+                };
+                let found = tvmaze::search_shows(&self.http, &title).await?;
+                (title, found)
+            }
+            ItemKind::Artist => {
+                let Some(artist) = text("artist") else {
+                    return Ok(None);
+                };
+                let found = musicbrainz::trusted(
+                    musicbrainz::artist_candidates(&self.http, &artist).await?,
+                );
+                (artist, found)
+            }
+            _ => {
+                let (Some(artist), Some(album)) = (text("artist"), text("album")) else {
+                    return Ok(None);
+                };
+                let found = musicbrainz::trusted(
+                    musicbrainz::album_candidates(&self.http, &album, &artist, None).await?,
+                );
+                (album, found)
+            }
+        };
+        debug!(item = item.id, model = %name, "AI matching: searched {title:?}");
+        let wanted = scoring::Wanted {
+            title,
+            year,
+            runtime: None,
+        };
+        let Some(mut verdict) = scoring::pick(&wanted, &candidates) else {
+            return Ok(None);
+        };
+        if verdict.confidence < 60 || !verdict.notes.is_empty() {
+            verdict
+                .notes
+                .push(format!("Found by AI ({name}) from the file name"));
+        }
+        Ok(Some((candidates, verdict)))
     }
 
     /// The provider's candidates for an item and what its files say it is. Movies get the

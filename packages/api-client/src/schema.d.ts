@@ -1720,6 +1720,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/matches/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which AI model helps matching (admins). */
+        get: operations["get_matching_ai"];
+        /** Chooses the AI model that helps matching, or none (admins). */
+        put: operations["set_matching_ai"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/ai/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues the unmatched titles to be matched again with the AI model's help, even those it
+         *     already saw (admins). Needs a model chosen.
+         */
+        post: operations["run_matching_ai"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/check": {
         parameters: {
             query?: never;
@@ -1929,6 +1967,59 @@ export interface paths {
         put?: never;
         /** Refreshes the metadata of every library, keeping matches. */
         post: operations["refresh_all_metadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's AI models. */
+        get: operations["list_ai_models"];
+        put?: never;
+        /** Adds a model. */
+        post: operations["create_ai_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a model; without a new key, the saved one stays. */
+        put: operations["update_ai_model"];
+        post?: never;
+        /** Removes a model; when it helped matching, none does anymore. */
+        delete: operations["delete_ai_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the model a tiny request. */
+        post: operations["test_ai_model"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3236,6 +3327,37 @@ export interface components {
              */
             already: number;
         };
+        /**
+         * @description The service a model runs on: it sets the protocol, the default address and whether a key is
+         *     needed.
+         * @enum {string}
+         */
+        AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible";
+        AiModel: {
+            endpoint: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Whether an API key is saved (it's never sent back). */
+            key_set: boolean;
+            kind: components["schemas"]["AiKind"];
+            /** @description The model's id at the service (a deployment name on Azure). */
+            model: string;
+            name: string;
+        };
+        AiModelInput: {
+            /** @description The API key; absent or empty keeps the saved one when changing a model. */
+            api_key?: string | null;
+            /** @description Default: the service's own address (required for Azure and other servers). */
+            endpoint?: string | null;
+            kind: components["schemas"]["AiKind"];
+            model: string;
+            name: string;
+        };
+        AiModelTest: {
+            /** @description Why it didn't answer, in the service's words. */
+            message?: string | null;
+            ok: boolean;
+        };
         AppConnection: {
             /** Format: int64 */
             id: number;
@@ -4529,6 +4651,14 @@ export interface components {
         MatchRequest: {
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz id (artists, albums). */
             provider_id: string;
+        };
+        /** @description The AI model that helps matching. */
+        MatchingAi: {
+            /**
+             * Format: int64
+             * @description None: matching works without AI.
+             */
+            model_id?: number | null;
         };
         MediaFile: {
             file_name: string;
@@ -10574,6 +10704,113 @@ export interface operations {
             };
         };
     };
+    get_matching_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingAi"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_matching_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchingAi"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingAi"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    run_matching_ai: {
+        parameters: {
+            query?: {
+                /** @description Only this library. */
+                library?: number;
+                /** @description Page size (default 50, at most 200). */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checking"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     check_matches: {
         parameters: {
             query?: {
@@ -11101,6 +11338,172 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelTest"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
