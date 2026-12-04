@@ -72,6 +72,10 @@ await page.waitForFunction(() => {
   throw e
 })
 if (requests.length) throw new Error(`asked the server to play: ${requests}`)
+// The controls say it plays from this device.
+await page.mouse.move(700, 450)
+await page.getByText('Offline', { exact: true }).first().waitFor()
+await page.screenshot({ path: `${out}/offline-player.png` })
 await page.waitForTimeout(11_000)
 await page.keyboard.press('Escape')
 

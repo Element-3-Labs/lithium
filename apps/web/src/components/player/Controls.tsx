@@ -1,6 +1,7 @@
 import { formatDuration } from '@lithium/core'
 import type { CSSProperties, ReactNode } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
+import TileBadge from '@/components/TileBadge'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
 import { endsAt, remaining } from '@/lib/playerTime'
@@ -14,6 +15,8 @@ type Props = {
   poster?: string | null
   server: string | null
   audioOnly: boolean
+  /** Played from this device's copy. */
+  offline?: boolean
   paused: boolean
   position: number
   duration: number
@@ -82,7 +85,12 @@ export default function Controls(props: Props) {
             {poster && <ServerImg server={server ?? undefined} src={poster} width={112} alt="" className="hidden h-16 w-auto max-w-28 flex-none rounded-md object-cover shadow-lg sm:block" />}
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{title}</p>
-              {subtitle && <p className="truncate text-sm text-white/70">{subtitle}</p>}
+              {(subtitle || props.offline) && (
+                <p className="flex min-w-0 items-center gap-2 text-sm text-white/70">
+                  {props.offline && <TileBadge state="offline" inline />}
+                  {subtitle && <span className="truncate">{subtitle}</span>}
+                </p>
+              )}
             </div>
           </div>
 

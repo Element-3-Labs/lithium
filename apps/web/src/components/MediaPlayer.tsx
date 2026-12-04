@@ -1024,6 +1024,7 @@ export default function MediaPlayer(props: Props) {
           server={server}
           fileId={download ? undefined : fileId}
           audioOnly={audioOnly}
+          offline={session?.session_id === LOCAL_SESSION}
           paused={paused}
           position={position}
           duration={duration}
