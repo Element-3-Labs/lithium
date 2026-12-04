@@ -58,6 +58,9 @@ pub struct OfflineLeaf {
     pub preparing: Option<f64>,
     /// Its copy couldn't be made: why.
     pub failed: Option<String>,
+    /// The device gets a conversion, not the original: the server's version is better, so the
+    /// device plays it while the server can be reached.
+    pub copy: bool,
 }
 
 /// What a title or playlist kept offline holds, in its order.
@@ -205,8 +208,11 @@ async fn manifest(
             url: None,
             preparing: None,
             failed: None,
+            copy: false,
         };
-        match source(state, current, file_id, modified, request, label).await? {
+        let source = source(state, current, file_id, modified, request, label).await?;
+        leaf.copy = matches!(source, Source::Copy(_));
+        match source {
             Source::File => leaf.url = Some(link(state, name, path)),
             Source::Copy(Copy::Ready(copy, copy_size)) => {
                 leaf.size = copy_size;

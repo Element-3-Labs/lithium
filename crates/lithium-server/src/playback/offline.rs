@@ -94,9 +94,7 @@ impl Copies {
             registry.wait(&job, &name, "another offline copy", 1, &[]);
         }
         tokio::spawn(async move {
-            let outcome = this
-                .make(&key, &ffmpeg, args, &part, &done, duration, (&job, &name))
-                .await;
+            let outcome = this.make(&key, &ffmpeg, args, duration, &name).await;
             if let Some(registry) = &this.registry {
                 registry.finish(&job, if outcome.is_ok() { "done" } else { "failed" });
             }
@@ -121,11 +119,11 @@ impl Copies {
         key: &str,
         ffmpeg: &Path,
         args: Vec<String>,
-        part: &Path,
-        done: &Path,
         duration: Option<f64>,
-        (job, name): (&str, &str),
+        name: &str,
     ) -> Result<(), String> {
+        let job = &format!("offline:{key}");
+        let (part, done) = (&self.dir.join(format!("{key}.part.mp4")), &self.path(key));
         let _slot = Arc::clone(&self.slots)
             .acquire_owned()
             .await

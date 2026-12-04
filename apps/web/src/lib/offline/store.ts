@@ -1,6 +1,9 @@
+import { isDesktop } from '@/lib/desktop'
+
 /**
  * Where this device keeps offline files. One interface over the platform's storage: the browser's
- * private file system (OPFS) here; the desktop and Android apps add their own.
+ * private file system (OPFS) in browsers and the TV apps; files on disk, served by a small local
+ * server, in the Tauri app (desktops and phones).
  */
 export interface OfflineStore {
   /** Downloads `url` into `name`, resuming what's there; reports the bytes held so far. */
@@ -111,11 +114,82 @@ export class OpfsStore implements OfflineStore {
   }
 }
 
+/**
+ * The Tauri app's store: plain files in the app's data folder (as big as the disk allows),
+ * downloaded by the app and played from its small server on 127.0.0.1, which players read like
+ * the Lithium server (WebKit won't play every file from the web view's own storage).
+ */
+export class NativeStore implements OfflineStore {
+  private base: Promise<string> | null = null
+
+  private async call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+    const { invoke } = await import('@tauri-apps/api/core')
+    try {
+      return await invoke<T>(command, args)
+    } catch (e) {
+      throw new Error(typeof e === 'string' ? e : String(e))
+    }
+  }
+
+  async put(name: string, url: string, size: number, onBytes: (bytes: number) => void, signal?: AbortSignal) {
+    const { listen } = await import('@tauri-apps/api/event')
+    const unlisten = await listen<{ name: string; bytes: number }>('offline-progress', (event) => {
+      if (event.payload.name === name) onBytes(event.payload.bytes)
+    })
+    const stop = () => void this.call('offline_cancel', { name })
+    signal?.addEventListener('abort', stop)
+    try {
+      signal?.throwIfAborted()
+      await this.call('offline_put', { name, url, size })
+    } finally {
+      signal?.removeEventListener('abort', stop)
+      unlisten()
+    }
+  }
+
+  async url(name: string, size: number, type: string) {
+    if ((await this.bytes(name)) !== size) return null
+    this.base ??= this.call<string>('offline_base').catch((e) => {
+      this.base = null
+      throw e
+    })
+    return `${await this.base}${encodeURIComponent(name)}${type ? `?type=${encodeURIComponent(type)}` : ''}`
+  }
+
+  bytes(name: string) {
+    return this.call<number>('offline_bytes', { name }).catch(() => 0)
+  }
+
+  remove(name: string) {
+    return this.call<void>('offline_remove', { name })
+  }
+
+  usage() {
+    return this.call<{ used: number; free: number | null }>('offline_usage')
+  }
+}
+
+/** Copies kept in the web view's storage before the app had its own: cleared once, the next sync fetches them again into the app's. */
+async function dropOpfsCopies() {
+  const DONE = 'lithium-offline-opfs-cleared'
+  try {
+    if (localStorage.getItem(DONE)) return
+    const root = await navigator.storage?.getDirectory?.()
+    await root?.removeEntry('offline', { recursive: true }).catch(() => {})
+    localStorage.setItem(DONE, '1')
+  } catch {
+    // Storage off or unavailable: nothing to clear.
+  }
+}
+
 let current: OfflineStore | null = null
-/** This device's store (the browser's for now). Null when the platform has none. */
+/** This device's store: the app's own in the Tauri app, else the browser's. Null when the platform has none. */
 export function offlineStore(): OfflineStore | null {
   if (current) return current
-  if (typeof navigator !== 'undefined' && 'storage' in navigator && 'getDirectory' in navigator.storage) current = new OpfsStore()
+  if (isDesktop) {
+    current = new NativeStore()
+    void dropOpfsCopies()
+  } else if (typeof navigator !== 'undefined' && 'storage' in navigator && 'getDirectory' in navigator.storage) current = new OpfsStore()
   return current
 }
 

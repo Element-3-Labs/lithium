@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { keptSource } from '@lithium/core'
 import { readyLeaf } from './catalog'
 import { offlineStore } from './store'
 import { fileOf } from './sync'
@@ -20,9 +21,13 @@ const typeOf = (item: { kind: string; audio_codec?: string | null }) =>
 /** The session id of a copy played from this device (no session on the server). */
 export const LOCAL_SESSION = 'local'
 
-/** A playback session for item `itemId` of `server` from its copy on this device, or null when it has none. */
-export async function localSession(server: string, itemId: number): Promise<Schemas['PlaybackSession'] | null> {
+/**
+ * A playback session for item `itemId` of `server` from its copy on this device, or null when it
+ * has none, or when its copy is a conversion and the server (`online`) has the better original.
+ */
+export async function localSession(server: string, itemId: number, online = navigator.onLine): Promise<Schemas['PlaybackSession'] | null> {
   const leaf = readyLeaf(server, itemId)
+  if (leaf && keptSource(!!leaf.item.copy, online) === 'server') return null
   // Only a whole copy: one cut short (or gone) plays from the server, and the next sync fetches it again.
   const url = leaf ? await offlineStore()?.url(fileOf(leaf), leaf.item.size, typeOf(leaf.item)) : null
   if (!url) return null

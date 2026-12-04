@@ -5014,6 +5014,11 @@ export interface components {
         };
         /** @description One title to keep: a movie, episode, track or video. */
         OfflineLeaf: components["schemas"]["Playable"] & {
+            /**
+             * @description The device gets a conversion, not the original: the server's version is better, so the
+             *     device plays it while the server can be reached.
+             */
+            copy: boolean;
             /** @description Its copy couldn't be made: why. */
             failed?: string | null;
             /** Format: int64 */

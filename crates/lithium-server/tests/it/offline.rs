@@ -68,6 +68,8 @@ async fn manifests_list_what_the_device_may_keep() {
     assert_eq!(ids, episodes);
     assert!(leaves[0]["title"].as_str().is_some());
     assert_eq!(leaves[0]["size"], 9);
+    // The original file: the device's copy is as good as the server's.
+    assert_eq!(leaves[0]["copy"], false);
     assert!(
         leaves[0]["version"]
             .as_str()
@@ -200,6 +202,7 @@ async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     let url = leaf["url"].as_str().expect("the copy is ready");
+    assert_eq!(leaf["copy"], true, "a conversion, not the original");
     let response = crate::media_downloads::raw(&app, Method::GET, url, None, &[]).await;
     assert_eq!(response.status(), StatusCode::OK);
     let disposition = response.headers()["content-disposition"]

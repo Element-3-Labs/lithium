@@ -28,6 +28,7 @@ import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { formatDuration, timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
+import { readyLeaf } from '@/lib/offline/catalog'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
@@ -240,6 +241,10 @@ export default function MediaPlayer(props: Props) {
   const convertInstead = useRef(false)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
   const skipLocal = useRef(false)
+  /** The server was lost mid-play (a tunnel): this device's copy plays on, until the title ends. */
+  const lostServer = useRef(false)
+  /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
+  const stall = useRef<ReturnType<typeof setTimeout>>(undefined)
   /** Last session told to stop, so closing and unmounting stop it only once. */
   const stopped = useRef<string | null>(null)
   /** Bumped by every open and by unmounting: an open that finishes after a newer one stops its session. */
@@ -251,7 +256,8 @@ export default function MediaPlayer(props: Props) {
     // A copy played from this device has no session on the server.
     if (!id || id === stopped.current || id === LOCAL_SESSION) return
     stopped.current = id
-    void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: id } }, keepalive: true })
+    // Offline (switching to this device's copy), the server never hears it: its sessions expire.
+    void api(server).DELETE('/api/v1/playback/{session}', { params: { path: { session: id } }, keepalive: true }).catch(() => {})
   }
 
   function teardown() {
@@ -277,9 +283,11 @@ export default function MediaPlayer(props: Props) {
       const ready = prepared && !previous && at === 0 ? prepared : null
       // Its element is this player's in any case (held until claimed: see `onePlaying`).
       if (prepared) claimNextUp(prepared.key)
-      // A title kept on this device plays from its copy, online or not.
-      const local = ready || skipLocal.current ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
-      current = ready ? ready.session : local ?? await unwrap(
+      // A title kept on this device plays from its copy, unless the server has better (a copy
+      // that's a conversion) and can be reached.
+      const keeps = !ready && !skipLocal.current && !cast && !dl && !streams && streamed
+      const local = keeps ? await localSession(server ?? activeKey() ?? '', streamed.id, navigator.onLine && !lostServer.current) : null
+      const fromServer = () => unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
           : dl
@@ -288,6 +296,16 @@ export default function MediaPlayer(props: Props) {
               ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body })
               : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
       )
+      current =
+        ready?.session ??
+        local ??
+        (await fromServer().catch(async (e) => {
+          // The server can't be reached after all: this device's copy, when it has one.
+          const kept = keeps && unreachable(e) ? await localSession(server ?? activeKey() ?? '', streamed.id, false) : null
+          if (!kept) throw e
+          lostServer.current = true
+          return kept
+        }))
     } catch (e) {
       if (run !== generation.current) return null
       setError((e as Error).message)
@@ -330,7 +348,9 @@ export default function MediaPlayer(props: Props) {
       const player = new HlsPlayer({ startPosition: 0, maxBufferLength: 30 })
       hls.current = player
       player.on(HlsPlayer.Events.ERROR, (_event, data) => {
-        if (data.fatal) setError('Playback stopped: the stream couldn’t be read.')
+        if (!data.fatal) return
+        if (data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR && playOnFromDevice()) return
+        setError('Playback stopped: the stream couldn’t be read.')
       })
       player.loadSource(url)
       player.attachMedia(element)
@@ -381,10 +401,40 @@ export default function MediaPlayer(props: Props) {
     }
   }
 
+  /**
+   * The server is lost mid-play (a tunnel, a dead zone) while this device keeps the title: it
+   * plays on from the device's copy, at the same place, paused or not. False when it can't.
+   */
+  function playOnFromDevice(): boolean {
+    const { cast, download: dl, streams, item: streamed } = latestProps.current
+    const current = sessionRef.current
+    if (lostServer.current || nativePlayer || !current || current.session_id === LOCAL_SESSION || cast || dl || streams || !streamed) return false
+    if (!readyLeaf(server ?? activeKey() ?? '', streamed.id)) return false
+    lostServer.current = true
+    const paused = media.current?.paused ?? false
+    void open(positionRef.current).then((next) => next && paused && media.current?.pause())
+    return true
+  }
+
+  /** Waiting for the server's data for a while: lost (offline, or it doesn't answer) means this device's copy. */
+  function onWaiting() {
+    setLoading(true)
+    clearTimeout(stall.current)
+    if (sessionRef.current?.session_id === LOCAL_SESSION || lostServer.current) return
+    stall.current = setTimeout(async () => {
+      const element = media.current
+      if (!element || element.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) return
+      const reached = navigator.onLine && (await fetch(absolute('/api/v1/health', server), { signal: AbortSignal.timeout(3000) }).then((r) => r.ok, () => false))
+      if (!reached) playOnFromDevice()
+    }, 3000)
+  }
+
   /** The media element failed (bad stream, unsupported data): say so instead of sitting still. */
   function onMediaError() {
     const element = media.current
     if (!element?.error || !sessionRef.current) return
+    // The network dropped while the server's file played: this device's copy, when it has one.
+    if (element.error.code === MediaError.MEDIA_ERR_NETWORK && playOnFromDevice()) return
     // The original file didn't decode here (a format this browser says it plays, but can't):
     // once, ask for it converted instead, from where it stopped.
     const { method, session_id } = sessionRef.current
@@ -495,6 +545,7 @@ export default function MediaPlayer(props: Props) {
     latestProps.current.next.play()
   }
   function onPlaying() {
+    clearTimeout(stall.current)
     setLoading(false)
     setPaused(false)
     reveal()
@@ -661,6 +712,15 @@ export default function MediaPlayer(props: Props) {
     run(action)
   }
 
+  // The device goes offline while the server's file plays: on from this device's copy.
+  const goneOffline = useRef(playOnFromDevice)
+  goneOffline.current = playOnFromDevice
+  useEffect(() => {
+    const lost = () => void goneOffline.current()
+    window.addEventListener('offline', lost)
+    return () => window.removeEventListener('offline', lost)
+  }, [])
+
   // Unmount handlers see the latest functions (they read refs only).
   const unmount = useRef(() => {})
   const mounted = useRef(false)
@@ -668,6 +728,7 @@ export default function MediaPlayer(props: Props) {
   unmount.current = () => {
     generation.current++
     clearTimeout(hideTimer.current)
+    clearTimeout(stall.current)
     void report(true)
     // Handed to the fader: it stops the session when the fade ends. A song left otherwise stays
     // ready a while (its element and session), so Previous plays it at once.
@@ -748,7 +809,7 @@ export default function MediaPlayer(props: Props) {
     onClick: toggle,
     onTimeUpdate: onTime,
     onPlaying,
-    onWaiting: () => setLoading(true),
+    onWaiting,
     // Loaded but not playing (started paused, or the start was refused): ready, so no spinner.
     onCanPlay: () => media.current?.paused && setLoading(false),
     onPlay: () => {

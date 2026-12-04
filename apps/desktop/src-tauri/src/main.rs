@@ -15,6 +15,7 @@ mod download;
 mod media;
 mod nearby;
 mod notify;
+mod offline;
 mod voice;
 
 /// How long the server gets to start listening.
@@ -261,6 +262,9 @@ fn main() {
     builder
         .manage(Server::default())
         .setup(|app| {
+            app.manage(offline::Offline::new(
+                app.path().app_data_dir()?.join("offline"),
+            ));
             media::install(app.handle());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
@@ -299,7 +303,13 @@ fn main() {
             voice::voice_shortcut,
             voice::voice_pill,
             media::media_update,
-            media::media_capture
+            media::media_capture,
+            offline::offline_put,
+            offline::offline_cancel,
+            offline::offline_bytes,
+            offline::offline_remove,
+            offline::offline_usage,
+            offline::offline_base
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

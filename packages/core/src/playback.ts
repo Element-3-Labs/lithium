@@ -139,3 +139,9 @@ export const ANDROID: Capabilities = {
   max_height: 2160,
   max_audio_channels: 6,
 }
+
+/**
+ * Where a title kept on this device plays from: its copy, unless that copy is a conversion
+ * (`copy`) and the server, which has the better original, can be reached.
+ */
+export const keptSource = (copy: boolean, online: boolean): 'device' | 'server' => (copy && online ? 'server' : 'device')
