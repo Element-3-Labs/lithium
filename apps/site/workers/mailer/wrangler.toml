@@ -13,3 +13,5 @@ TO = "devops@lithium.stream"
 [[send_email]]
 name = "MAIL"
 destination_address = "devops@lithium.stream"
+# In `wrangler dev`, send through Cloudflare for real instead of writing .eml files.
+remote = true

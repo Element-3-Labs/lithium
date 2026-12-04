@@ -27,19 +27,19 @@ The checkout endpoint SHALL accept only an amount that is a whole number of cent
 - **WHEN** a request sends currency `XYZ`
 - **THEN** the endpoint responds `400`
 
-### Requirement: Payments recorded from verified webhooks only
-A donation SHALL be recorded only when a Stripe `checkout.session.completed` event arrives with a valid signature made with the webhook secret and a timestamp within 5 minutes. Unsigned, tampered or stale events SHALL get `400` and record nothing. The same session delivered more than once SHALL be recorded once. Only the amount actually paid, currency, display name, message, board choice and date SHALL be stored; no email or card data.
+### Requirement: No database
+The site SHALL store no donation itself: Stripe's completed Checkout sessions SHALL be the only record. Only sessions created by this site (marked in their metadata) and actually paid SHALL count, with the amount Stripe charged. Visitor-provided names and messages SHALL be checked again (length, control characters) before they are shown. No email or card data SHALL reach the site.
 
-#### Scenario: Forged event
-- **WHEN** a request posts a completed-session event with a wrong signature
-- **THEN** the endpoint responds `400` and the board does not change
+#### Scenario: Another payment on the account
+- **WHEN** the Stripe account also has a payment that didn't come from the donate form
+- **THEN** it does not appear on the board
 
-#### Scenario: Retried delivery
-- **WHEN** Stripe delivers the same completed session twice
-- **THEN** the donation is counted once
+#### Scenario: Unpaid session
+- **WHEN** a Checkout session is completed but not paid
+- **THEN** it does not count
 
 ### Requirement: Donor board
-The board SHALL list donors who opted in, grouped by display name, ranked by total given (converted to one display currency), highest first, showing at most 50 entries, with the top three visually distinguished. It SHALL also show how many donations were made anonymously, without amounts per person. A donation marked hidden by a maintainer SHALL not count on the board. If the board cannot load, the page SHALL say so and the donation form SHALL still work.
+The board SHALL list donors who opted in, grouped by display name, ranked by total given (converted to one display currency), highest first, showing at most 50 entries, with the top three visually distinguished. It SHALL also show how many donations were made anonymously, without amounts per person. A donation a maintainer lists as hidden (by its Stripe session id, in the site's settings) SHALL not count on the board. The board SHALL be cached for at most 5 minutes. If the board cannot load, the page SHALL say so and the donation form SHALL still work.
 
 #### Scenario: Ranking
 - **WHEN** "Mia" gave 10 and 30 EUR and "Leo" gave 35 EUR

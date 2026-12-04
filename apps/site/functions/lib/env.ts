@@ -1,9 +1,9 @@
 export type Env = {
-  DB: D1Database
   STRIPE_SECRET_KEY: string
-  STRIPE_WEBHOOK_SECRET: string
   TURNSTILE_SECRET: string
-  /** The mailer Worker (workers/mailer), bound once Cloudflare Email is set up. */
+  /** Stripe session ids taken off the supporters board (comma or line separated). */
+  HIDDEN_DONATIONS?: string
+  /** The mailer Worker (workers/mailer), which sends feedback emails. */
   MAILER?: Fetcher
 }
 

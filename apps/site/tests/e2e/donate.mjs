@@ -1,6 +1,7 @@
-// Donate page against `wrangler pages dev` (local D1): the board, keyboard-only submission,
+// Donate page against `wrangler pages dev` (the board reads Stripe; without a key it reports it can't load):
+// keyboard-only submission,
 // inline server errors, and the "board couldn't load" state.
-// Usage: pnpm build && pnpm exec wrangler pages dev dist --port 8788, then BASE_URL=http://127.0.0.1:8788 node tests/e2e/donate.mjs
+// Usage: pnpm build && pnpm preview, then BASE_URL=http://127.0.0.1:8788 node tests/e2e/donate.mjs
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
 

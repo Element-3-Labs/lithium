@@ -26,6 +26,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     'metadata[name]': d.name,
     'metadata[message]': d.message,
     'metadata[public]': String(d.public),
+    // Marks this site's donations, so the board ignores any other payment on the account.
+    'metadata[source]': 'lithium-website',
   })
   const res = await fetch('https://api.stripe.com/v1/checkout/sessions', {
     method: 'POST',

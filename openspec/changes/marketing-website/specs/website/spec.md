@@ -17,15 +17,15 @@ The home page SHALL say what Lithium is, that it is free and open source (AGPL-3
 - **THEN** the matching `/features/<name>` page opens
 
 ### Requirement: Feedback by email
-Every page SHALL offer "Request a feature" and "Declare an issue", each opening a dialog usable from the keyboard (Escape closes it, focus returns to the button). A feature request SHALL take a title and a description; an issue SHALL take what happened, optional steps, where it happened (from a fixed list) and an optional version; both SHALL take an optional email. Input SHALL be checked on the server (required fields, lengths, control characters removed, email format) and protected by Cloudflare Turnstile. Each accepted message SHALL be saved, then emailed to devops@lithium.stream; if email is not set up or fails, the message SHALL stay saved and the visitor SHALL still be told it was received. No IP address SHALL be stored, and no header of the email SHALL contain a line break from visitor input.
+Every page SHALL offer "Request a feature" and "Declare an issue", each opening a dialog usable from the keyboard (Escape closes it, focus returns to the button). A feature request SHALL take a title and a description; an issue SHALL take what happened, optional steps, where it happened (from a fixed list) and an optional version; both SHALL take an optional email. Input SHALL be checked on the server (required fields, lengths, control characters removed, email format) and protected by Cloudflare Turnstile. Each accepted message SHALL be emailed to devops@lithium.stream; the site SHALL keep no copy. If sending fails, the visitor SHALL be told it wasn't sent and asked to try again. No IP address SHALL be recorded, and no header of the email SHALL contain a line break from visitor input.
 
 #### Scenario: Send an issue
 - **WHEN** a visitor reports an issue on "LG TV" and passes the robot check
-- **THEN** the message is saved and an email with the subject "[Issue] LG TV: …" reaches the team
+- **THEN** an email with the subject "[Issue] LG TV: …" reaches the team
 
 #### Scenario: Missing platform
 - **WHEN** an issue is sent without choosing where it happened
-- **THEN** the dialog says to choose where it happened and nothing is saved
+- **THEN** the dialog says to choose where it happened and nothing is sent
 
 ### Requirement: Every feature
 `/features/` SHALL list every feature the app offers today, grouped, each with a one-line benefit and a link to the page that shows it when there is one. A filter box SHALL narrow the list as the visitor types and say how many features match. Features that are not built yet SHALL NOT be listed.

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { type Row, rankBoard } from '../functions/lib/board'
+import { hiddenIds, type Row, rankBoard, sessionsToRows, type StripeSession } from '../functions/lib/board'
 import { checkDonation } from '../functions/lib/donation'
-import { signStripePayload, verifyStripeSignature } from '../functions/lib/stripe'
 
 const valid = { amount_cents: 2500, currency: 'EUR', name: 'Mia', message: 'Thanks!', public: true }
 
@@ -46,41 +45,6 @@ describe('checkDonation', () => {
   })
 })
 
-describe('verifyStripeSignature', () => {
-  const secret = 'whsec_test'
-  const body = '{"type":"checkout.session.completed"}'
-  const now = 1_800_000_000
-
-  it('accepts a fresh, correct signature', async () => {
-    expect(await verifyStripeSignature(body, await signStripePayload(body, secret, now), secret, now + 10)).toBe(true)
-  })
-
-  it('accepts when one of several v1 signatures matches (secret rotation)', async () => {
-    const header = (await signStripePayload(body, secret, now)).replace('v1=', 'v1=deadbeef,v1=')
-    expect(await verifyStripeSignature(body, header, secret, now)).toBe(true)
-  })
-
-  it('rejects a tampered body', async () => {
-    expect(await verifyStripeSignature(body.replace('completed', 'expired'), await signStripePayload(body, secret, now), secret, now)).toBe(false)
-  })
-
-  it('rejects another secret', async () => {
-    expect(await verifyStripeSignature(body, await signStripePayload(body, 'whsec_other', now), secret, now)).toBe(false)
-  })
-
-  it('rejects a stale or future timestamp', async () => {
-    const header = await signStripePayload(body, secret, now)
-    expect(await verifyStripeSignature(body, header, secret, now + 301)).toBe(false)
-    expect(await verifyStripeSignature(body, header, secret, now - 301)).toBe(false)
-  })
-
-  it('rejects a missing or malformed header', async () => {
-    expect(await verifyStripeSignature(body, null, secret, now)).toBe(false)
-    expect(await verifyStripeSignature(body, 'nonsense', secret, now)).toBe(false)
-    expect(await verifyStripeSignature(body, `t=${now}`, secret, now)).toBe(false)
-  })
-})
-
 describe('rankBoard', () => {
   const row = (r: Partial<Row>): Row => ({ name: 'Mia', message: '', amount_cents: 1000, currency: 'chf', public: 1, hidden: 0, created_at: '2026-12-01T00:00:00Z', ...r })
 
@@ -115,5 +79,37 @@ describe('rankBoard', () => {
     const board = rankBoard(rows)
     expect(board.donors).toHaveLength(50)
     expect(board.donors[0]!.name).toBe('D59')
+  })
+})
+
+describe('sessionsToRows', () => {
+  const session = (s: Partial<StripeSession>): StripeSession => ({
+    id: 'cs_1', amount_total: 2500, currency: 'EUR', payment_status: 'paid', created: 1_800_000_000,
+    metadata: { source: 'lithium-website', name: 'Mia', message: 'Merci', public: 'true' }, ...s,
+  })
+
+  it('turns paid donations from this site into rows', () => {
+    expect(sessionsToRows([session({})], new Set())).toEqual([
+      { name: 'Mia', message: 'Merci', amount_cents: 2500, currency: 'eur', public: 1, hidden: 0, created_at: '2027-01-15T08:00:00.000Z' },
+    ])
+  })
+
+  it('ignores unpaid sessions and other payments on the account', () => {
+    const rows = sessionsToRows([
+      session({ id: 'a', payment_status: 'unpaid' }),
+      session({ id: 'b', metadata: { name: 'Shop order' } }),
+      session({ id: 'c', amount_total: null }),
+    ], new Set())
+    expect(rows).toEqual([])
+  })
+
+  it('cleans metadata again and keeps nameless donations anonymous', () => {
+    const [row] = sessionsToRows([session({ metadata: { source: 'lithium-website', name: '  \u202e ', message: 'x'.repeat(200), public: 'true' } })], new Set())
+    expect(row).toMatchObject({ name: '', public: 0 })
+    expect(row!.message).toHaveLength(140)
+  })
+
+  it('marks hidden sessions', () => {
+    expect(sessionsToRows([session({ id: 'cs_bad' })], hiddenIds('cs_x, cs_bad\ncs_y'))[0]!.hidden).toBe(1)
   })
 })

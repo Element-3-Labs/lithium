@@ -19,9 +19,9 @@
 ## 4. Donations
 
 - [x] 4.1 `functions/lib/` validation, Stripe signature verification and board ranking with vitest tests (amount bounds, currency allowlist, control chars, valid/tampered/stale signatures, grouping, ordering, hidden, anonymous count); verify `pnpm --filter site test` passes
-- [ ] 4.2 D1 migration, `wrangler.toml`, `functions/api/checkout.ts`, `stripe-webhook.ts`, `board.ts`; verify with `wrangler pages dev` + Stripe test mode + `stripe listen`: a public and an anonymous donation, a replayed webhook counted once
+- [ ] 4.2 `functions/api/checkout.ts` and `board.ts` (board read from Stripe's completed sessions, no database); verify with a real Stripe test key: a public and an anonymous donation appear correctly on the board
 - [x] 4.3 `/donate` form and board UI, `/donate/thanks`; verify keyboard-only submission, inline `400` errors, and the "board could not load" state with the function stopped
-- [x] 4.4 `apps/site/README.md`: Cloudflare/Stripe setup, secrets, migrations, hiding a donation; verify the documented commands run against local D1
+- [x] 4.4 `apps/site/README.md`: Cloudflare/Stripe setup, secrets, hiding a donation; verify the documented commands run
 
 ## 5. Screenshots
 
@@ -37,7 +37,7 @@
 
 - [x] 6.5 `/features/` catalog of every shipped feature with a filter, new pages "Find anything, fast" (command palette, voice) and "Discover and plan", AI match on the library page, palette capture; verify build, link test and 375px
 
-- [x] 6.6 "Request a feature" / "Declare an issue" dialog, `/api/feedback` (checks, Turnstile, D1), mailer Worker (Cloudflare Email), privacy and cookie notes, README; verify unit tests, `tests/e2e/feedback.mjs`, and local .eml output
+- [x] 6.6 "Request a feature" / "Declare an issue" dialog, `/api/feedback` (checks, Turnstile, email only, nothing stored), mailer Worker (Cloudflare Email Sending), privacy and cookie notes, README; verify unit tests, `tests/e2e/feedback.mjs`, and one real email received
 
 ## 7. Integration
 
