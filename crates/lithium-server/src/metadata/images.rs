@@ -324,6 +324,21 @@ pub async fn local_variant(
     maybe_webp(resized, webp).await.map(Some)
 }
 
+/// Whether an audio file has a picture embedded (on disk or on a share).
+pub fn has_embedded(fs: &crate::share::Blocking, track: &Path) -> bool {
+    use lofty::prelude::TaggedFileExt;
+    let Ok(file) = fs.open(track) else {
+        return false;
+    };
+    let Ok(probe) = lofty::probe::Probe::new(std::io::BufReader::new(file)).guess_file_type()
+    else {
+        return false;
+    };
+    probe
+        .read()
+        .is_ok_and(|f| f.tags().iter().any(|t| !t.pictures().is_empty()))
+}
+
 /// Extracts the cover embedded in an audio file to `target` (front cover first).
 /// `false` when the file has no picture.
 pub fn extract_embedded(fs: &crate::share::Blocking, track: &Path, target: &Path) -> Result<bool> {
