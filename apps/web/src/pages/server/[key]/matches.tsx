@@ -28,7 +28,8 @@ export default function Page() {
   const [library, setLibrary] = useState('all')
   const [items, setItems] = useState<Doubtful[] | null>(null)
   const [total, setTotal] = useState(0)
-  const [fixing, setFixing] = useState<Doubtful | null>(null)
+  /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
+  const [walkAt, setWalkAt] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
 
@@ -91,6 +92,19 @@ export default function Page() {
   }
 
   const fileName = (path: string | null | undefined) => path?.split(/[\\/]/).pop() ?? ''
+  const reason = (item: Doubtful) =>
+    item.status === 'unmatched' ? 'Not matched: no provider entry found for the file’s name.' : item.status === 'failed' ? 'The provider couldn’t be reached last time.' : item.notes.join(' · ')
+
+  // The walk loads more titles before it runs out, and ends after the last one.
+  const fixing = walkAt != null ? items?.[walkAt] : undefined
+  useEffect(() => {
+    if (walkAt == null || !items || loadingMore) return
+    const canLoad = items.length < total && !moreFailed
+    if (canLoad && items.length - walkAt <= 5) void more()
+    // Past the last one: back to the list, where what was skipped is still listed.
+    else if (walkAt >= items.length && !canLoad) setWalkAt(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walkAt, items, total, loadingMore])
 
   return (
     <div className="flex flex-col gap-8">
@@ -102,6 +116,11 @@ export default function Page() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+        {total > 0 && (
+          <Button size="lg" onClick={() => setWalkAt(0)}>
+            Fix one by one
+          </Button>
+        )}
         <Button variant="secondary" size="lg" onClick={() => void checkExisting()}>
           Check existing matches
         </Button>
@@ -131,7 +150,7 @@ export default function Page() {
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <li key={item.id} className="flex flex-wrap items-start gap-5 rounded-xl bg-surface p-5">
               {item.poster_url ? (
                 <ServerImg server={key} src={item.poster_url} width={64} alt="" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />
@@ -145,9 +164,7 @@ export default function Page() {
                 <span className="truncate text-sm text-muted-foreground" title={item.file ?? undefined}>
                   {fileName(item.file)} · {item.library}
                 </span>
-                <p className="mt-1 text-sm">
-                  {item.status === 'unmatched' ? 'Not matched: no provider entry found for the file’s name.' : item.status === 'failed' ? 'The provider couldn’t be reached last time.' : item.notes.join(' · ')}
-                </p>
+                <p className="mt-1 text-sm">{reason(item)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {item.status === 'matched' && (
@@ -164,7 +181,7 @@ export default function Page() {
                     </span>
                   </Button>
                 )}
-                <Button variant="secondary" onClick={() => setFixing(item)}>
+                <Button variant="secondary" onClick={() => setWalkAt(index)}>
                   Fix…
                 </Button>
               </div>
@@ -178,8 +195,14 @@ export default function Page() {
         <FixMatchDialog
           server={key}
           item={{ id: fixing.id, kind: fixing.kind, title: fixing.title, year: fixing.year }}
+          context={{ file: fixing.file, library: fixing.library, reason: reason(fixing) }}
+          walk={{
+            position: walkAt! + 1,
+            total,
+            onSkip: () => setWalkAt(walkAt! + 1),
+          }}
           open
-          onOpenChange={(open) => !open && setFixing(null)}
+          onOpenChange={(open) => !open && setWalkAt(null)}
           onMatched={() => settled(fixing.id)}
         />
       )}
