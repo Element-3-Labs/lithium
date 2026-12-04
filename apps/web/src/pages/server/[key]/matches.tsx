@@ -297,7 +297,7 @@ export default function Page() {
                   </Button>
                 )}
                 <Button variant="secondary" onClick={() => setWalkAt(index)}>
-                  Fix…
+                  Fix match
                 </Button>
               </div>
             </li>

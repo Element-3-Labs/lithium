@@ -42,14 +42,14 @@ async function run(name) {
   await row('Night Sky').getByText(/Not matched/).waitFor()
   await page.screenshot({ path: `${out}/matches-${name}.png` })
 
-  step('Fix… searches the provider and lists the results with the current one marked')
+  step('Fix match searches the provider and lists the results with the current one marked')
   await page.route(/\/api\/v1\/items\/\d+\/metadata\/candidates/, (route) =>
     route.fulfill({ json: [
       { provider_id: '1', title: 'Severance', year: 2022, poster_url: null, overview: 'Work and life, split.', current: true },
       { provider_id: '2', title: 'Severance', year: 2006, poster_url: null, overview: 'A team-building weekend.', current: false },
     ] }),
   )
-  await row('Severance').getByRole('button', { name: 'Fix…' }).click()
+  await row('Severance').getByRole('button', { name: 'Fix match' }).click()
   const dialog = page.getByRole('dialog', { name: 'Fix match' })
   await dialog.getByText('A team-building weekend.').waitFor()
   await dialog.getByText('Current').waitFor()
