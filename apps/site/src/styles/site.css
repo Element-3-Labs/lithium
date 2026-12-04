@@ -102,3 +102,19 @@
     -webkit-mask-composite: source-in;
   }
 }
+
+/* The app's chrome (apps/web AppNav, Default layout with floating UI on). */
+@layer components {
+  .floating { @apply rounded-xl border border-border bg-surface/90 shadow-lg backdrop-blur-xl; }
+  .nav-item {
+    @apply flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground;
+  }
+  .nav-item[aria-current='page'] { @apply bg-surface-raised font-medium text-foreground; }
+  .nav-item[aria-current='page'] svg { @apply text-primary; }
+  /* Section tabs, as in the app's settings: full round, raised when current. */
+  .pill { @apply inline-flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground; }
+  .pill[aria-current='page'] { @apply bg-surface-raised text-foreground; }
+  .pill[aria-current='page'] svg { @apply text-primary; }
+  /* Poster lift: screenshots and cards rise like the app's poster tiles. */
+  .lift { @apply transition-transform duration-200 hover:scale-[1.015]; }
+}

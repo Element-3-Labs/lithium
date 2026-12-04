@@ -1,12 +1,13 @@
 ---
+import Icon from '../components/Icon.astro'
 import Base from '../layouts/Base.astro'
 import { downloads } from '../data/downloads'
 import { repoUrl } from '../data/site'
 
 const groups = [
-  { kind: 'desktop', title: 'Computers', text: 'The desktop app can run your server too.' },
-  { kind: 'tv', title: 'TVs and streaming boxes', text: 'Watch on the big screen with your remote.' },
-  { kind: 'server', title: 'Server only', text: 'For a NAS or a computer that stays on.' },
+  { kind: 'desktop', icon: 'laptop', title: 'Computers', text: 'The desktop app can run your server too.' },
+  { kind: 'tv', icon: 'apps', title: 'TVs and streaming boxes', text: 'Watch on the big screen with your remote.' },
+  { kind: 'server', icon: 'server', title: 'Server only', text: 'For a NAS or a computer that stays on.' },
 ] as const
 ---
 <Base title="Download" description="Get Lithium for macOS, Windows, Linux, Android TV, Fire TV, Apple TV, Samsung, LG and Xbox. Free, with no account.">
@@ -22,12 +23,13 @@ const groups = [
       <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {downloads.filter((d) => d.kind === g.kind).map((d) => (
           <li class="flex flex-col rounded-xl bg-surface p-6">
+            <span class="mb-4 grid size-11 place-items-center rounded-md bg-surface-raised text-muted-foreground"><Icon name={g.icon} /></span>
             <h3 class="text-lg font-semibold">{d.name}</h3>
             <p class="mt-1 mb-5 text-sm text-muted-foreground">{d.note}</p>
             {d.href ? (
               <a href={d.href} class="btn btn-secondary mt-auto">{d.store}</a>
             ) : (
-              <p class="mt-auto text-sm text-muted-foreground" data-placeholder>Coming soon</p>
+              <p class="mt-auto w-fit rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-muted-foreground" data-placeholder>Coming soon</p>
             )}
           </li>
         ))}

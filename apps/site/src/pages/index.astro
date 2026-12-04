@@ -32,7 +32,7 @@ const highlights = [
 <Base title="Lithium" description="Lithium is a free, open-source media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
   <section class="relative isolate overflow-hidden">
     {glow && (
-      <div aria-hidden="true" class="absolute inset-x-0 top-0 -z-10 h-[70vh] opacity-25 blur-3xl saturate-150 [mask-image:linear-gradient(to_bottom,black,transparent)]">
+      <div aria-hidden="true" class="absolute inset-x-0 -top-24 -z-10 h-[80vh] opacity-25 blur-3xl saturate-150 [mask-image:linear-gradient(to_bottom,black,transparent)]">
         <Image src={glow} alt="" widths={[640]} sizes="640px" class="h-full w-full object-cover" />
       </div>
     )}
@@ -103,14 +103,14 @@ const highlights = [
   ))}
 
   <section class="wrap grid gap-6 py-16 md:grid-cols-2" aria-label="More features">
-    <a href="/features/sharing/" class="group panel flex flex-col gap-6 transition-colors hover:bg-surface-raised">
+    <a href="/features/sharing/" class="group panel lift flex flex-col gap-6 transition-colors hover:bg-surface-raised">
       <Shot name="household" alt="“Who’s watching?” with three household profiles" class="shadow-none" sizes="(min-width: 768px) 540px, 100vw" />
       <div>
         <h2 class="text-2xl font-semibold tracking-tight group-hover:text-primary">Share with your people</h2>
         <p class="mt-2 leading-relaxed text-muted-foreground">A profile for everyone at home, kids profiles, and invites that let friends watch from their place. No router setup, no account.</p>
       </div>
     </a>
-    <a href="/features/library/" class="group panel flex flex-col gap-6 transition-colors hover:bg-surface-raised">
+    <a href="/features/library/" class="group panel lift flex flex-col gap-6 transition-colors hover:bg-surface-raised">
       <Shot name="music" alt="An album page with its cover, Play and Shuffle" crop="16/9" focus="32% center" class="shadow-none" sizes="(min-width: 768px) 540px, 100vw" />
       <div>
         <h2 class="text-2xl font-semibold tracking-tight group-hover:text-primary">Music, too</h2>
