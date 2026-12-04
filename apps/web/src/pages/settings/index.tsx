@@ -13,7 +13,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { mediaKeys, setMediaKeys } from '@/lib/mediaSession'
+import { mediaKeys, mediaKeysAlways, setMediaKeys, setMediaKeysAlways } from '@/lib/mediaSession'
+import { isDesktop } from '@/lib/desktop'
 import { type NotificationGroup, notifications, notificationsSupported, requestNotificationPermission, setNotifications } from '@/lib/notifications'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -221,6 +222,7 @@ export default function Page() {
               </span>
               <MediaKeysSwitch />
             </label>
+            {isDesktop && keysOn && <MediaKeysAlwaysSwitch />}
           </section>
           <section aria-labelledby="crossfade-heading" className="flex flex-col gap-4 border-t pt-5">
             <div>
@@ -624,6 +626,26 @@ function OfflineSettings() {
 function FloatingSwitch() {
   const on = floatingUi.use()
   return <Switch checked={on} onCheckedChange={setFloatingUi} aria-labelledby="floating-heading" />
+}
+
+/** The desktop app: the media keys go to Lithium while it's open, even when another app played last. */
+function MediaKeysAlwaysSwitch() {
+  const on = mediaKeysAlways.use()
+  const change = (next: boolean) =>
+    void setMediaKeysAlways(next).then((ok) => {
+      if (!ok) toast('Allow Lithium in System Settings → Privacy & Security → Accessibility, then turn this on again.')
+    })
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-6 pl-4">
+      <span>
+        <span id="media-keys-always-heading" className="block font-medium">
+          Always to Lithium while it’s open
+        </span>
+        <span className="mt-1 block text-sm text-muted-foreground">Even when another app played last, without pressing play first. Other apps don’t get the media keys meanwhile. macOS asks once to allow it (Accessibility).</span>
+      </span>
+      <Switch checked={on} onCheckedChange={change} aria-labelledby="media-keys-always-heading" />
+    </label>
+  )
 }
 
 /** This device's media keys switch (kept on the device, not the account). */

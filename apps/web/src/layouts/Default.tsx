@@ -1,5 +1,6 @@
 import VoicePill from '@/components/VoicePill'
 import { installDesktopVoice } from '@/lib/desktopVoice'
+import { installMediaKeysAlways } from '@/lib/mediaSession'
 import { installVoiceKey } from '@/lib/voice'
 import { useFollowHousehold } from '@/lib/household'
 import { Menu } from 'lucide-react'
@@ -74,6 +75,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useFollowHousehold()
   useEffect(installVoiceKey, [])
   useEffect(() => void installDesktopVoice(), [])
+  useEffect(installMediaKeysAlways, [])
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">

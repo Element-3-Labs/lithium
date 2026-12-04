@@ -298,7 +298,8 @@ fn main() {
             voice::voice_permission,
             voice::voice_shortcut,
             voice::voice_pill,
-            media::media_update
+            media::media_update,
+            media::media_capture
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

@@ -252,3 +252,43 @@ function useDesktopNowPlaying(now: NowPlaying | null) {
     }
   }, [!!now])
 }
+
+// ---------- the desktop app: the media keys always to Lithium (opt-in) ----------
+
+const ALWAYS = 'lithium-media-keys-always'
+function readAlways(): boolean {
+  try {
+    return localStorage.getItem(ALWAYS) === 'on'
+  } catch {
+    return false
+  }
+}
+/** The desktop app takes the keyboard's media keys directly while it's open (other apps don't get them). */
+export const mediaKeysAlways = createStore(readAlways())
+
+async function capture(on: boolean): Promise<boolean> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<boolean>('media_capture', { on })
+}
+
+/** Turns "always to Lithium" on or off; false when macOS doesn't allow it yet (it asks for Accessibility). */
+export async function setMediaKeysAlways(on: boolean): Promise<boolean> {
+  const taken = await capture(on && mediaKeys.get())
+  const kept = on && taken
+  mediaKeysAlways.set(kept)
+  try {
+    localStorage.setItem(ALWAYS, kept ? 'on' : 'off')
+  } catch {
+    // Storage off: applies until the app restarts.
+  }
+  return taken || !on
+}
+
+/** At start, and when the media keys are turned off or on: the desktop app takes them as chosen. */
+export function installMediaKeysAlways() {
+  if (!isDesktop) return
+  const apply = () => void capture(mediaKeysAlways.get() && mediaKeys.get()).catch(() => {})
+  apply()
+  const stop = mediaKeys.subscribe(apply)
+  return () => void stop()
+}

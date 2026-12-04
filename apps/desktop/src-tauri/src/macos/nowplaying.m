@@ -57,3 +57,66 @@ void lithium_media_update(const char *title, const char *artist, double duration
       commands.previousTrackCommand.enabled = previous;
     });
 }
+
+// ---------- the media keys taken directly (opt-in) ----------
+// A session event tap sees the keyboard's media keys before macOS routes them to the Now Playing
+// app: while it runs, they all come to Lithium (and no other app gets them). macOS asks once for
+// Accessibility to allow it.
+#import <AppKit/AppKit.h>
+#import <ApplicationServices/ApplicationServices.h>
+
+static CFMachPortRef tap = NULL;
+static CFRunLoopSourceRef tapSource = NULL;
+static lithium_media_key tapKey = NULL;
+
+// NX_KEYTYPE_PLAY, NEXT, PREVIOUS, FAST, REWIND (IOKit's ev_keymap.h).
+static const char *commandOf(int key) {
+    switch (key) {
+    case 16: return "toggle";
+    case 17: case 19: return "next";
+    case 18: case 20: return "previous";
+    default: return NULL;
+    }
+}
+
+static CGEventRef tapped(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        if (tap != NULL) CGEventTapEnable(tap, true);
+        return event;
+    }
+    if (type != NX_SYSDEFINED) return event;
+    NSEvent *key = [NSEvent eventWithCGEvent:event];
+    if (key.subtype != 8) return event;
+    int code = (int)((key.data1 & 0xFFFF0000) >> 16);
+    bool down = ((key.data1 & 0xFF00) >> 8) == 0xA;
+    const char *command = commandOf(code);
+    if (command == NULL) return event;
+    if (down && !(key.data1 & 0x1) && tapKey != NULL) tapKey(command, 0);
+    // Taken: neither the key down nor its key up goes on to another app.
+    return NULL;
+}
+
+// Starts (or stops) taking the media keys; false when macOS doesn't allow it yet (it asks then).
+bool lithium_media_capture(bool on, lithium_media_key key) {
+    if (!on) {
+        if (tap != NULL) {
+            CGEventTapEnable(tap, false);
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), tapSource, kCFRunLoopCommonModes);
+            CFRelease(tapSource);
+            CFRelease(tap);
+            tap = NULL;
+            tapSource = NULL;
+        }
+        return true;
+    }
+    if (tap != NULL) return true;
+    NSDictionary *ask = @{(__bridge NSString *)kAXTrustedCheckOptionPrompt : @YES};
+    if (!AXIsProcessTrustedWithOptions((__bridge CFDictionaryRef)ask)) return false;
+    tapKey = key;
+    tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, CGEventMaskBit(NX_SYSDEFINED), tapped, NULL);
+    if (tap == NULL) return false;
+    tapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0);
+    CFRunLoopAddSource(CFRunLoopGetMain(), tapSource, kCFRunLoopCommonModes);
+    CGEventTapEnable(tap, true);
+    return true;
+}

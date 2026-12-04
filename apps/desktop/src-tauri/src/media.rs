@@ -19,6 +19,13 @@ pub fn media_update(
     imp::update(&title, &artist, duration, position, &state, next, previous)
 }
 
+/// Takes the keyboard's media keys directly while Lithium is open (they no longer reach other
+/// apps), or gives them back; false when macOS doesn't allow it yet (it asks for Accessibility).
+#[tauri::command]
+pub fn media_capture(on: bool) -> bool {
+    imp::capture(on)
+}
+
 /// Listens to the media keys and Now Playing's controls (once, at start).
 pub fn install(app: &AppHandle) {
     imp::install(app)
@@ -32,6 +39,7 @@ mod imp {
 
     unsafe extern "C" {
         fn lithium_media_install(key: extern "C" fn(*const c_char, f64));
+        fn lithium_media_capture(on: bool, key: extern "C" fn(*const c_char, f64)) -> bool;
         fn lithium_media_update(
             title: *const c_char,
             artist: *const c_char,
@@ -60,6 +68,11 @@ mod imp {
         if let Some(app) = APP.get() {
             let _ = app.emit_to("main", "media-key", Key { command, position });
         }
+    }
+
+    pub fn capture(on: bool) -> bool {
+        // SAFETY: `key` lives for the program; the tap runs on the main run loop.
+        unsafe { lithium_media_capture(on, key) }
     }
 
     pub fn install(app: &AppHandle) {
@@ -104,6 +117,9 @@ mod imp {
 mod imp {
     use tauri::AppHandle;
     pub fn install(_app: &AppHandle) {}
+    pub fn capture(_on: bool) -> bool {
+        false
+    }
     pub fn update(
         _title: &str,
         _artist: &str,
