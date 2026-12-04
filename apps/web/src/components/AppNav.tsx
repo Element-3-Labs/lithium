@@ -1,5 +1,6 @@
 import { ArrowDownToLine, CalendarDays, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react'
+import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
 import { paletteShortcut } from '@/components/CommandPalette'
@@ -71,9 +72,23 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         {activity(library) && (
           <>
             {/* On hover, everything it's busy with and how much is left; read out for screen readers. */}
-            <span title={activityDetails(library).join('\n')} className="flex-none">
-              <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-            </span>
+            <Tooltip.Root>
+              <Tooltip.Trigger asChild>
+                <span className="-m-1 flex-none p-1">
+                  <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+                </span>
+              </Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content side="right" sideOffset={12} className="z-50 max-w-72 rounded-lg border border-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
+                  <p className="mb-1 font-medium">{library.name}</p>
+                  <ul className="flex flex-col gap-0.5 text-muted-foreground">
+                    {activityDetails(library).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
             <span className="sr-only">{activityDetails(library).join(', ')}</span>
           </>
         )}
@@ -100,6 +115,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const listening = voice.use()?.phase === 'listening'
 
   return (
+    <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
       <Link to="/" className="mb-4 flex items-center gap-1.5 self-start px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
@@ -198,6 +214,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         </div>
       )}
     </nav>
+    </Tooltip.Provider>
   )
 }
 
