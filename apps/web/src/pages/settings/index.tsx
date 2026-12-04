@@ -541,7 +541,7 @@ function NotificationSettings() {
   const settings = notifications.use()
   if (!settings.on) return null
   return (
-    <div className="flex max-w-md flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <label className="flex items-center justify-between gap-6 text-sm">
         <span className="font-medium">Show them</span>
         <Choice
@@ -571,9 +571,9 @@ function NotificationSettings() {
 function CrossfadeSettings() {
   const { seconds, albums } = crossfade.use()
   return (
-    <div className="flex max-w-md flex-col gap-4">
-      <label className="flex items-center gap-4 text-sm">
-        <span className="w-28 flex-none font-medium">{seconds ? `${seconds} seconds` : 'Off'}</span>
+    <div className="flex flex-col gap-4">
+      <label className="flex items-center justify-between gap-6 text-sm">
+        <span className="font-medium">{seconds ? `${seconds} seconds` : 'Off'}</span>
         <input
           type="range"
           min={0}
@@ -583,7 +583,7 @@ function CrossfadeSettings() {
           onChange={(e) => setCrossfade({ seconds: Number(e.target.value) })}
           aria-label="Crossfade between songs"
           aria-valuetext={seconds ? `${seconds} seconds` : 'Off'}
-          className="player-range flex-1"
+          className="player-range player-volume w-full max-w-xs"
           style={{ '--fill': `${(seconds / 12) * 100}%` } as React.CSSProperties}
         />
       </label>
