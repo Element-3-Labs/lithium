@@ -30,4 +30,19 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </dict></plist>
 PLIST
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
-exec "$mac/lithium-desktop" "$@"
+# Opened by Launch Services, as Finder would: the app is then its own "responsible" process, so
+# macOS asks for the microphone, speech or Desktop folder in Lithium's name. Run as a child of the
+# terminal, macOS asks the terminal instead, and kills the app for the microphone (no usage text).
+log="$dir/dev/lithium.log"
+: > "$log"
+# The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
+envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
+# shellcheck disable=SC2086
+open -W -n -o "$log" --stderr "$log" $envs -a "$app" --args "$@" &
+opened=$!
+tail -n +1 -f "$log" &
+tailing=$!
+# Stopped (a rebuild, Ctrl+C): the app goes with it.
+trap 'pkill -f "$mac/lithium-desktop"; kill $tailing 2>/dev/null; exit 0' INT TERM HUP
+wait $opened
+kill $tailing 2>/dev/null
