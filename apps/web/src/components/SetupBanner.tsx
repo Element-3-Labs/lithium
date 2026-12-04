@@ -66,7 +66,12 @@ export default function SetupBanner({ server }: { server: string }) {
   )
   const next = nextStep(steps)
   const action = ACTIONS[next?.id ?? 'owner']
-  const to = action.to === '/setup' ? `/setup?server=${encodeURIComponent(server)}` : action.server ? serverPath(server, action.to) : action.to
+  /** Where step `id` is done. */
+  const linkTo = (id: keyof typeof ACTIONS) => {
+    const { to, server: here } = ACTIONS[id]
+    return to === '/setup' ? `/setup?server=${encodeURIComponent(server)}` : here ? serverPath(server, to) : to
+  }
+  const to = linkTo(next?.id ?? 'owner')
   const done = steps.filter((s) => s.done).length
 
   /** Hides the checklist at once, then saves it on that server. */
@@ -88,7 +93,13 @@ export default function SetupBanner({ server }: { server: string }) {
             <span className={cn('grid size-5 shrink-0 place-items-center rounded-full border', step.done ? 'border-transparent bg-primary text-primary-foreground' : 'border-muted-foreground')}>
               {step.done && <Check className="size-3.5" />}
             </span>
-            {step.label}
+            {step.id === 'owner' ? (
+              step.label
+            ) : (
+              <Link to={linkTo(step.id)} className="underline-offset-4 hover:text-foreground hover:underline focus-visible:underline">
+                {step.label}
+              </Link>
+            )}
           </li>
         ))}
       </ol>
