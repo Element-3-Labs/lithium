@@ -17,6 +17,7 @@ import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FocusBackdrop from '@/components/FocusBackdrop'
+import JobsPill from '@/components/JobsPill'
 import SystemNotifications from '@/components/SystemNotifications'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
@@ -119,6 +120,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
       <VoicePill />
+      <JobsPill />
       <SystemNotifications />
     </div>
   )
