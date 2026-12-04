@@ -19,21 +19,17 @@ It SHALL also return the runs finished or failed in the last 24 hours, with when
 - **THEN** Activity shows "Matching: 425 titles, waiting behind Details (900 left)"
 
 ### Requirement: Steering jobs
-For a job that supports it, `POST /api/v1/activity/{job}/cancel` SHALL drop what it has queued and let the current item finish. Cancelled titles SHALL go back to their state before the run: unmatched for an AI run, matched for wrong-matches checks. `pause` SHALL stop the job before its next item until `resume`. `first` SHALL make it run before the other jobs on its worker until it is done. Unsupported controls SHALL respond `400`; non-admins get `403`.
+For a job that supports it, `POST /api/v1/activity/{job}/cancel` SHALL drop what it has queued and let the current item finish. Cancelled titles SHALL go back to their state before the run: unmatched for an AI run, matched for wrong-matches checks. `pause` SHALL stop the job before its next item until `resume`. Unsupported controls SHALL respond `400`; non-admins get `403`.
 
 #### Scenario: Cancel a run started by mistake
 - **WHEN** an admin cancels "Wrong matches" with 1,200 left
 - **THEN** within one item it stops, the 1,200 titles stay matched as they were, and Activity lists it as cancelled
 
-#### Scenario: AI matching first
-- **WHEN** an admin chooses Run first on Matching while Details runs
-- **THEN** Details stops after its current batch and Matching runs, then Details resumes
+### Requirement: Jobs page and "starts after"
+Server → Jobs SHALL show the running jobs, then the waiting ones with what they wait behind, then the last runs, each with its controls, live, all with a D-pad.
 
-### Requirement: Activity page and "starts after"
-Server → Activity SHALL show the running jobs, then the waiting ones with what they wait behind, then the last runs, each with its controls, live, all with a D-pad.
-
-Where the app starts background work (Matches' AI and wrong-matches runs, a library scan or refresh, offline copies, a connection sync), a job that waits SHALL say what it starts after, and link to Activity.
+Where the app starts background work (Matches' AI and wrong-matches runs, a library scan or refresh, offline copies, a connection sync), a job that waits SHALL say what it starts after, and link to Jobs.
 
 #### Scenario: Matches explains the wait
 - **WHEN** AI matching waits behind Details
-- **THEN** the Match with AI section reads "Starts after Details (900 left) · See activity"
+- **THEN** the Match with AI section reads "Starts after Details (900 left) · See jobs"

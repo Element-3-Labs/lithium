@@ -9,16 +9,16 @@ The server runs a dozen kinds of background work (scans, matching, details, artw
   - current item, count left and time left;
   - recent finished and failed runs.
 - **`GET /api/v1/activity`** lists them (admins). An `activity` event keeps clients live.
-- **Controls:** `POST /api/v1/activity/{job}/cancel`, `/pause` and `/resume`, and `/first` to run a job ahead of the ones it shares a worker with.
+- **Controls:** `POST /api/v1/activity/{job}/cancel`, `/pause` and `/resume`.
   - Cancel drops the job's queue and lets the current item finish.
   - Each job says which controls it supports.
-- **Server → Activity:** a new page showing running jobs first, then waiting ones (each with "starts after …"), then the last runs, with Cancel, Pause and Run first buttons.
-- **Waiting is said where work starts:** Matches (AI and wrong-matches runs), library scans and refreshes, offline copies and connection syncs say "Starts after Posters and info (900 left)" when they wait, and link to Activity.
+- **Server → Jobs:** a new page showing running jobs first, then waiting ones (each with "starts after …"), then the last runs, with Cancel, Pause and Run first buttons.
+- **Waiting is said where work starts:** Matches (AI and wrong-matches runs), library scans and refreshes, offline copies and connection syncs say "Starts after Posters and info (900 left)" when they wait, and link to Jobs.
 
 ## Capabilities
 
 ### New Capabilities
-- `server-activity`: the job registry, its API and events, the controls, and the Activity page.
+- `server-activity`: the job registry, its API and events, the controls, and the Jobs page.
 
 ### Modified Capabilities
 <!-- none: pages that start work only gain a "starts after" line from the registry -->
@@ -29,7 +29,7 @@ The server runs a dozen kinds of background work (scans, matching, details, artw
   - each worker reports to it: `metadata` (matching, details, artwork), `library::scan`, `analysis`, `library::pictures`, `library::genres`, `connections`, `library::organize`, `playback::offline`, `acquire::torrents`, `acquire::monitor`, `acquire::availability`, `acquire::catalog`;
   - `api/activity.rs`.
 - **Web:**
-  - `pages/server/[key]/activity.tsx` and a link in the server sections;
+  - `pages/server/[key]/jobs.tsx` and a link in the server sections;
   - a shared "starts after" line used by Matches, the library cards, Offline and Connections.
 - **No migration:** the registry lives in memory; finished runs are kept for the last 24 hours.
 

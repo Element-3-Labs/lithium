@@ -40,8 +40,8 @@ Workers call `jobs.start(id, left)`, `jobs.step(id, current, left)`, `jobs.wait(
 - Each job declares the controls it supports; others answer 400.
 
 ### 4. Web
-- **`pages/server/[key]/activity.tsx`**, linked from the server sections. It loads `GET /activity` and follows `activity` events. Its rows use the existing settings card style; the controls are buttons, usable with a D-pad.
-- **`components/StartsAfter.tsx`** reads the registry, through a small `useActivity()` store shared with the page, and renders "Starts after X (N left) · See activity". Matches, `LibraryStatus`, Offline and the Connections cards use it.
+- **`pages/server/[key]/jobs.tsx`**, linked from the server sections. It loads `GET /activity` and follows `activity` events. Its rows use the existing settings card style; the controls are buttons, usable with a D-pad.
+- **`components/StartsAfter.tsx`** reads the registry, through a small `useActivity()` store shared with the page, and renders "Starts after X (N left) · See jobs". Matches, `LibraryStatus`, Offline and the Connections cards use it.
 
 ## Risks / Trade-offs
 - **[Reporting overhead]** Workers report on every item. → In-memory updates, events throttled to one a second.
