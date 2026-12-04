@@ -9,7 +9,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { household } from '@/lib/household'
-import { activity, type Library, useLibraries } from '@/lib/libraries'
+import { activity, activityDetails, type Library, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
@@ -70,8 +70,11 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
         </span>
         {activity(library) && (
           <>
-            <LoaderCircle className="size-4 flex-none animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-            <span className="sr-only">{activity(library)}</span>
+            {/* On hover, everything it's busy with and how much is left; read out for screen readers. */}
+            <span title={activityDetails(library).join('\n')} className="flex-none">
+              <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+            </span>
+            <span className="sr-only">{activityDetails(library).join(', ')}</span>
           </>
         )}
       </Link>

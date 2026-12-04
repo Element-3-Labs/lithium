@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { plural, unwrap } from '@lithium/core'
 import { type ServerEvent, useEvents } from './events'
 import { api, servers } from './servers'
 import { createStore } from './store'
@@ -108,6 +108,19 @@ export function useStreamOnly() {
 }
 
 /** What a library is busy with, for its sidebar spinner; null when idle. */
+/** Everything a library is busy with, with how much is left: the spinner's tooltip. */
+export function activityDetails(library: Library): string[] {
+  const { stats } = library
+  return [
+    library.scanning && 'Scanning files',
+    stats.metadata_refreshing > 0 && `Refreshing info: ${plural(stats.metadata_refreshing, 'title')} left`,
+    stats.metadata_fetching > 0 && `Fetching posters and info: ${plural(stats.metadata_fetching, 'title')} left`,
+    stats.artwork_moving > 0 && `Moving artwork: ${plural(stats.artwork_moving, 'title')} left`,
+    stats.images_generating > 0 && `Generating pictures: ${plural(stats.images_generating, 'video')} left`,
+    stats.genres_reading > 0 && `Reading genres: ${plural(stats.genres_reading, 'track')} left`,
+  ].filter((line): line is string => !!line)
+}
+
 export function activity(library: Library): string | null {
   if (library.scanning) return 'Scanning files'
   if (library.stats.metadata_refreshing > 0) return 'Refreshing info'
