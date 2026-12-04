@@ -4,9 +4,11 @@ import { Delete } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, setToken } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { enter, household, unlock } from '@/lib/household'
 import { refreshLibraries } from '@/lib/libraries'
 import { Link, useNav } from '@/lib/nav'
 import { session, useSession } from '@/lib/session'
@@ -14,21 +16,29 @@ import { cn } from '@/lib/utils'
 
 export const layout = 'bare'
 
+/** A profile; in a household, its people (owners and admins enter with their password). */
+type Choosable = Schemas['Profile'] & { password?: boolean }
+
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
 export default function Profiles() {
   useTitle('Who’s watching? · Lithium')
   const { user } = useSession()
   const navigate = useNav()
-  const [profiles, setProfiles] = useState<Schemas['Profile'][] | null>(null)
-  const [chosen, setChosen] = useState<Schemas['Profile'] | null>(null)
+  const [profiles, setProfiles] = useState<Choosable[] | null>(null)
+  const [chosen, setChosen] = useState<Choosable | null>(null)
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const display = useRef<HTMLParagraphElement>(null)
 
+  const local = household.use()
+  const [password, setPassword] = useState('')
   useEffect(() => {
-    void unwrap(api().GET('/api/v1/profiles')).then((found) => {
+    const people: Promise<Choosable[]> = local
+      ? Promise.resolve(local.shared.people.map((p, i) => ({ id: i + 1, uid: p.uid, display_name: p.name, avatar_url: null, has_pin: p.has_pin, password: p.role !== 'person' })))
+      : unwrap(api().GET('/api/v1/profiles'))
+    void people.then((found) => {
       setProfiles(found)
       // `?pick=<id>` (the command palette's "Switch to …"): that profile, straight to its PIN.
       const pick = Number(new URLSearchParams(location.search).get('pick'))
@@ -39,11 +49,26 @@ export default function Profiles() {
 
   // The keypad's first key takes focus when it appears.
   useEffect(() => {
-    if (chosen) document.querySelector<HTMLElement>('[data-pin-key="1"]')?.focus()
+    if (chosen && !chosen.password) document.querySelector<HTMLElement>('[data-pin-key="1"]')?.focus()
   }, [chosen])
 
-  async function switchTo(profile: Schemas['Profile'], code: string) {
+  async function switchTo(profile: Choosable, code: string) {
     setBusy(true)
+    if (local) {
+      try {
+        if (profile.password) await unlock(code)
+        await enter(profile.uid, profile.password ? undefined : code || undefined)
+        // A fresh start as them: their libraries, queue and last page.
+        location.assign('/')
+      } catch (e) {
+        setBusy(false)
+        setPin('')
+        setPassword('')
+        const message = (e as Error).message
+        setError(message === 'wrong' ? 'That PIN isn’t right.' : message)
+      }
+      return
+    }
     // Not `unwrap`: here a 401 means a wrong PIN, not an expired session.
     const { data, response } = await api()
       .POST('/api/v1/auth/switch', { body: { user_id: profile.id, pin: code || undefined } })
@@ -66,10 +91,10 @@ export default function Profiles() {
     )
   }
 
-  async function choose(profile: Schemas['Profile']) {
+  async function choose(profile: Choosable) {
     setError('')
     setPin('')
-    if (profile.has_pin) setChosen(profile)
+    if (profile.has_pin || profile.password) setChosen(profile)
     else await switchTo(profile, '')
   }
 
@@ -84,7 +109,7 @@ export default function Profiles() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const { chosen: profile, pin: code } = state.current
-      if (!profile) return
+      if (!profile || profile.password) return
       if (/^[0-9]$/.test(event.key)) {
         // Typed on a keyboard: leave the keypad so Enter submits instead of pressing a key.
         press(event.key)
@@ -129,13 +154,39 @@ export default function Profiles() {
               ))}
             </ul>
           )}
-          {profiles && !profiles.length && (
+          {profiles && !profiles.length && !local && (
             <p className="max-w-md text-muted-foreground">Nobody else can be switched to yet. People appear here once they set a profile PIN in Settings.</p>
           )}
           <Button asChild variant="ghost" size="lg">
             <Link to="/">Back to {user?.display_name ?? 'Lithium'}</Link>
           </Button>
         </>
+      ) : chosen.password ? (
+        <form
+          className="flex flex-col items-center gap-6"
+          aria-labelledby="password-title"
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (password) void switchTo(chosen, password)
+          }}
+        >
+          <UserAvatar name={chosen.display_name} seed={chosen.uid} url={chosen.avatar_url} size="lg" />
+          <div>
+            <h1 id="password-title" className="text-2xl font-semibold tracking-tight">
+              {chosen.display_name}’s password
+            </h1>
+            <p className="mt-2 h-6 text-danger" role="alert">
+              {error}
+            </p>
+          </div>
+          <Input autoFocus type="password" autoComplete="current-password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-72" />
+          <Button type="submit" size="lg" disabled={busy || !password}>
+            {busy ? 'Opening…' : 'Enter'}
+          </Button>
+          <Button type="button" variant="ghost" onClick={() => setChosen(null)}>
+            Choose someone else
+          </Button>
+        </form>
       ) : (
         <section className="flex flex-col items-center gap-8" aria-labelledby="pin-title">
           <UserAvatar name={chosen.display_name} seed={chosen.uid} url={chosen.avatar_url} size="lg" />

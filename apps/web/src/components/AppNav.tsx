@@ -16,6 +16,7 @@ import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
 import { onTv } from '@/lib/tv'
+import { household } from '@/lib/household'
 import { cn } from '@/lib/utils'
 
 const item = 'flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
@@ -35,6 +36,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const openServer = openKey ? administered.find((s) => s.key === decodeURIComponent(openKey)) : undefined
   /** Profiles this device can switch to (people with a PIN); the link shows only when there are some. */
   const [canSwitch, setCanSwitch] = useState(false)
+  const inHousehold = household.use() !== null
   useEffect(() => {
     if (activeUser?.kind !== 'local') return
     void api()
@@ -139,7 +141,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
           </Link>
         )}
-        {canSwitch && (
+        {(canSwitch || inHousehold) && (
           <Link to="/profiles" className={item} onClick={onNavigate}>
             <Repeat className="size-5" /> Switch profile
           </Link>

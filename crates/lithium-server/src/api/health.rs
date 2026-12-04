@@ -24,6 +24,8 @@ pub struct Health {
     pub server_name: String,
     /// The server's public key (z-base-32): its identity towards other servers.
     pub public_key: String,
+    /// The household whose config this server keeps (its id only), for installs setting up nearby.
+    pub household: Option<String>,
 }
 
 /// Server health and identity.
@@ -55,6 +57,7 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         server_id: state.identity.server_id.clone(),
         server_name: name.map_or_else(|| state.identity.name.clone(), |(name,)| name),
         public_key: state.identity.public_key.clone(),
+        household: crate::api::household::master_of(&state).await,
     };
     (code, Json(body))
 }

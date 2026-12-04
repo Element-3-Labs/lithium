@@ -29,7 +29,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const signedIn = useServers()
   const { pathname } = useLocation()
   const [searchParams] = useSearchParams()
-  const perServer = pathname !== '/settings/servers'
+  const perServer = pathname !== '/settings/servers' && pathname !== '/settings/household'
   const current = signedIn.find((s) => s.key === searchParams.get('server'))?.key ?? signedIn[0]?.key
   const query = perServer && signedIn.length > 1 && current ? `?server=${encodeURIComponent(current)}` : ''
   const sections = [
@@ -37,6 +37,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
     { to: '/settings/devices', label: 'Devices' },
     ...(user?.kind === 'remote' ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
     { to: '/settings/servers', label: 'Servers' },
+    { to: '/settings/household', label: 'Household' },
   ]
 
   return (
@@ -50,7 +51,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
           {sections.map((s) => (
             <Link
               key={s.to}
-              to={s.to === '/settings/servers' ? s.to : s.to + query}
+              to={s.to === '/settings/servers' || s.to === '/settings/household' ? s.to : s.to + query}
               className={cn(pill, pathname === s.to && 'bg-surface-raised text-foreground font-medium')}
               aria-current={pathname === s.to ? 'page' : undefined}
             >

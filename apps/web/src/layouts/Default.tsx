@@ -1,3 +1,4 @@
+import { useFollowHousehold } from '@/lib/household'
 import { Menu } from 'lucide-react'
 import { offlineSupported } from '@/lib/offline/actions'
 import { syncOffline } from '@/lib/offline/sync'
@@ -67,6 +68,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     }
   }, [])
   useFollowLibraries()
+  useFollowHousehold()
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
