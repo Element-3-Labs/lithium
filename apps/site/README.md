@@ -38,10 +38,16 @@ Store links live in `src/data/downloads.ts`: fill a `href` and its "Coming soon"
 
 The “Request a feature” and “Declare an issue” forms post to `/api/feedback`. Each message is checked, verified with Cloudflare Turnstile, saved in D1 (`feedback` table), then emailed to devops@lithium.stream by the mailer Worker.
 
-Set up once:
+Already set up in Cloudflare:
 
-1. Turnstile: create a widget for the domain; build with `PUBLIC_TURNSTILE_SITE_KEY=<site key>` and `pnpm exec wrangler pages secret put TURNSTILE_SECRET`. Without a site key the build uses Cloudflare's always-pass test key (local only).
-2. Email: put lithium.stream on Cloudflare Email Routing and verify devops@lithium.stream as a destination. Deploy the mailer: `pnpm exec wrangler deploy --config workers/mailer/wrangler.toml`. The Pages project binds it as `MAILER` (`wrangler.toml`). Until then, messages are only saved.
+- **Turnstile**: widget "Lithium website" for lithium.stream. Its site key is in `src/components/FeedbackDialog.astro` (public); on localhost the page uses Cloudflare's always-pass test key instead.
+- **Email Sending** on `notify.lithium.stream` (DNS records only under that subdomain: the root domain's MX and SPF stay with Infomaniak). The mailer sends from `website@notify.lithium.stream`.
+- **devops@lithium.stream** added as a destination address: it must be verified once with the link Cloudflare emailed to it.
+
+Still to do when the site is deployed:
+
+1. `pnpm exec wrangler pages secret put TURNSTILE_SECRET` with the widget's secret key (Cloudflare dashboard → Turnstile → Lithium website).
+2. Deploy the mailer: `pnpm exec wrangler deploy --config workers/mailer/wrangler.toml`. The Pages project binds it as `MAILER` (`wrangler.toml`). Until then, messages are only saved.
 3. `pnpm exec wrangler d1 migrations apply lithium-donations --remote`
 
 Read what came in, including anything not mailed yet:

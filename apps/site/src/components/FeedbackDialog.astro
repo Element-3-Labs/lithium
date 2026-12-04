@@ -4,8 +4,9 @@
 import { PLATFORMS } from '../../functions/lib/feedback'
 import Icon from './Icon.astro'
 
-// shortcut: Cloudflare's always-pass test key when none is configured; set PUBLIC_TURNSTILE_SITE_KEY for production.
-const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '1x00000000000000000000AA'
+// The "Lithium website" Turnstile widget (Cloudflare dashboard → Turnstile), for lithium.stream.
+// Site keys are public. On localhost the page switches to Cloudflare's always-pass test key.
+const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '0x4AAAAAAGgRTcpbZYoVVhNP'
 const field = 'block text-sm font-medium'
 ---
 <dialog id="feedback" aria-labelledby="feedback-title-feature" data-sitekey={siteKey}
@@ -139,7 +140,9 @@ const field = 'block text-sm font-medium'
     dialog.showModal()
     try {
       await loadTurnstile()
-      if (widget === null) widget = w.turnstile!.render(box, { sitekey: dialog.dataset.sitekey!, theme: 'dark' })
+      const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+      const sitekey = local ? '1x00000000000000000000AA' : dialog.dataset.sitekey!
+      if (widget === null) widget = w.turnstile!.render(box, { sitekey, theme: 'dark' })
       else w.turnstile!.reset(widget)
     } catch {
       error.textContent = 'The robot check couldn’t load. Check your connection, then try again.'

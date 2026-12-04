@@ -5,10 +5,11 @@ compatibility_date = "2026-11-01"
 workers_dev = false
 
 [vars]
-FROM = "website@lithium.stream"
+FROM = "website@notify.lithium.stream"
 TO = "devops@lithium.stream"
 
-# Needs lithium.stream on Cloudflare Email Routing, with devops@lithium.stream verified as a destination.
+# Cloudflare Email Sending is set up on notify.lithium.stream (the root domain's mail stays at Infomaniak),
+# and devops@lithium.stream is a verified destination address.
 [[send_email]]
 name = "MAIL"
 destination_address = "devops@lithium.stream"
