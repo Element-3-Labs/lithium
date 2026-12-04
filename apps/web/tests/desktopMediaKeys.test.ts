@@ -15,6 +15,12 @@ describe('the Mac’s media keys in the desktop app', () => {
     desktopKey(on, 'toggle', 0, 4_000)
     expect(on.toggle).toHaveBeenCalledOnce()
   })
+  it('one press reported by both the Mac and the web view acts once', () => {
+    const now = playing(false)
+    desktopKey(now, 'pause', 0, 50_000)
+    desktopKey(now, 'toggle', 0, 50_050)
+    expect(now.toggle).toHaveBeenCalledOnce()
+  })
   it('the same key twice at once is one press', () => {
     const now = playing(false)
     desktopKey(now, 'toggle', 0, 10_000)

@@ -85,6 +85,18 @@ export function positionState(position: number, duration: number): MediaPosition
   return { duration, position: Math.min(Math.max(0, position), duration), playbackRate: 1 }
 }
 
+/** The desktop app: the web view's handlers go through the same filter as the native ones. */
+function viaFilter(now: NowPlaying): Handlers {
+  return {
+    play: () => desktopKey(now, 'play'),
+    pause: () => desktopKey(now, 'pause'),
+    seekto: (details) => details.seekTime != null && desktopKey(now, 'seek', details.seekTime),
+    nexttrack: () => desktopKey(now, 'next'),
+    previoustrack: () => desktopKey(now, 'previous'),
+    stop: () => desktopKey(now, 'stop'),
+  }
+}
+
 const ACTIONS: MediaSessionAction[] = ['play', 'pause', 'seekto', 'seekbackward', 'seekforward', 'nexttrack', 'previoustrack', 'stop']
 
 /** Which player last set the handlers: a player going away clears them only if still its own. */
@@ -95,7 +107,7 @@ const BETWEEN_MS = 10_000
 /** Sets (or, with `null`, clears) the system media session's handlers and state. */
 export function applyMediaSession(session: MediaSession, now: NowPlaying | null) {
   owner++
-  setHandlers(session, now ? actionHandlers(now) : {})
+  setHandlers(session, now ? (isDesktop ? viaFilter(now) : actionHandlers(now)) : {})
   session.playbackState = now ? (now.paused ? 'paused' : 'playing') : 'none'
   const state = now && positionState(now.position, now.duration)
   try {
@@ -136,7 +148,9 @@ export function useMediaSession(now: NowPlaying | null) {
   const on = mediaKeys.use()
   // The desktop app reports to the Mac's Now Playing itself (its web view's media session doesn't reliably).
   useDesktopNowPlaying(on && !!now && isDesktop ? now : null)
-  const active = on && !!now && !isDesktop && typeof navigator !== 'undefined' && 'mediaSession' in navigator
+  // The desktop app's web view is a Now Playing client too: it gets the same handlers, through the
+  // same one-press filter, so whichever of the two macOS sends a key to, it acts once.
+  const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
   // One rendition, big enough for Now Playing and the lock screen.
   const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   const title = now?.title
@@ -190,8 +204,10 @@ const SAME_PRESS_MS = 300
 
 /** A media key or Now Playing control, from the desktop app. */
 export function desktopKey(now: NowPlaying, command: string, position = 0, at = Date.now()) {
-  if (command !== 'seek' && command === lastKey.command && at - lastKey.at < SAME_PRESS_MS) return
-  lastKey = { command, at }
+  // Play, pause and play/pause are one press for this (the web view may say "pause" when the Mac says "toggle").
+  const kind = command === 'play' || command === 'pause' ? 'toggle' : command
+  if (kind !== 'seek' && kind === lastKey.command && at - lastKey.at < SAME_PRESS_MS) return
+  lastKey = { command: kind, at }
   if (command === 'play') return void (now.paused && now.toggle())
   if (command === 'pause') return void (!now.paused && now.toggle())
   if (command === 'toggle') return now.toggle()
@@ -223,13 +239,6 @@ async function nowPlaying(now: NowPlaying | null) {
 function useDesktopNowPlaying(now: NowPlaying | null) {
   const [player] = useState(() => ++players)
   if (now) desktopNow = { player, now }
-  // The web view must not act on the keys too: without handlers, it plays or pauses the audio by
-  // itself, and one press counts twice. Its handlers do nothing; the Mac's Now Playing drives.
-  useEffect(() => {
-    if (!now || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
-    const nothing = () => {}
-    setHandlers(navigator.mediaSession, Object.fromEntries(ACTIONS.map((a) => [a, nothing])))
-  }, [!!now])
   const second = Math.floor(now?.position ?? 0)
   useEffect(() => {
     if (!now) return
