@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { ApiError, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
@@ -63,7 +63,12 @@ export default function Page() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lookupKey])
 
-  const load = () => void unwrap(api().GET('/api/v1/models')).then(setModels)
+  /** The server predates AI models (they came with an update). */
+  const [unsupported, setUnsupported] = useState(false)
+  const load = () =>
+    void unwrap(api().GET('/api/v1/models'))
+      .then(setModels)
+      .catch((e: Error) => (e instanceof ApiError && e.status === 404 ? setUnsupported(true) : toast.error(e.message)))
   useEffect(load, [])
 
   async function save() {
@@ -107,6 +112,9 @@ export default function Page() {
       title="AI models"
       description="Models Lithium can ask to recognize titles its providers don’t find from the file name. Only the end of those files’ paths goes to the model’s service; a model on your network keeps them at home. Choose the one that helps in Matches."
     >
+      {unsupported ? (
+        <p className="text-muted-foreground">This server doesn’t have AI models yet. Update Lithium on it to use them.</p>
+      ) : (
       <div className="flex flex-col gap-6">
         {models?.length === 0 && !draft && <p className="text-muted-foreground">No model yet.</p>}
         {models && models.length > 0 && (
@@ -212,6 +220,7 @@ export default function Page() {
           </Button>
         )}
       </div>
+      )}
     </ServerSettingsLayout>
   )
 }
@@ -235,7 +244,7 @@ function ModelField({
   const listed = catalog?.models ?? []
   // A model saved by hand that the service doesn't list stays typed.
   const choosing = listed.length > 0 && !custom && (!draft.model || listed.some((m) => m.id === draft.model))
-  const hint = catalog?.loading ? 'Looking up its models…' : catalog?.error ? `${catalog.error[0]!.toUpperCase()}${catalog.error.slice(1)}. Type the model’s id.` : null
+  const hint = catalog?.loading ? 'Looking up its models…' : catalog?.error ? `${catalog.error[0]!.toUpperCase()}${catalog.error.slice(1).replace(/\.$/, '')}. Type the model’s id.` : null
   return (
     <div className="flex flex-col gap-2">
       <Label htmlFor="model-id">Model</Label>

@@ -88,8 +88,13 @@ export default function Page() {
   const [models, setModels] = useState<Schemas['AiModel'][]>([])
   const [helper, setHelper] = useState<number | null>(null)
   useEffect(() => {
-    void unwrap(api().GET('/api/v1/models')).then(setModels)
-    void unwrap(api().GET('/api/v1/matches/ai')).then((ai) => setHelper(ai.model_id ?? null))
+    // An older server has neither: Matches works without AI help.
+    void unwrap(api().GET('/api/v1/models'))
+      .then(setModels)
+      .catch(() => {})
+    void unwrap(api().GET('/api/v1/matches/ai'))
+      .then((ai) => setHelper(ai.model_id ?? null))
+      .catch(() => {})
   }, [])
 
   async function chooseHelper(value: string) {
