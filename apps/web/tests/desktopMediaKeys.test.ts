@@ -29,6 +29,9 @@ describe('the Mac’s media keys in the desktop app', () => {
     desktopKey(into, 'previous')
     expect(into.seek).toHaveBeenCalledWith(0)
     expect(into.previous).not.toHaveBeenCalled()
+    // Pressed again right after (the position still shows the old time): the song before.
+    desktopKey(into, 'previous')
+    expect(into.previous).toHaveBeenCalledOnce()
     const first = { ...playing(false), position: 1, previous: undefined }
     desktopKey(first, 'previous')
     expect(first.seek).toHaveBeenCalledWith(0)

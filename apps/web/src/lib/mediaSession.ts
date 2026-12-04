@@ -50,10 +50,19 @@ type Handlers = Partial<Record<MediaSessionAction, MediaSessionActionHandler | n
 /** Seconds into a song after which "previous" restarts it rather than going back (as every player does). */
 const RESTART_AFTER = 3
 
-/** "Previous": the song again from its start when it has played a little, or on the first song; else the one before. */
-export function previous(now: NowPlaying) {
-  if (now.position > RESTART_AFTER || !now.previous) now.seek(0)
-  else now.previous()
+/** When "previous" last restarted a song: pressed again soon after, it goes back (the position may not show 0 yet). */
+let restartedAt = 0
+
+/** "Previous": the song again from its start when it has played a little, or on the first song; else (or pressed again) the one before. */
+export function previous(now: NowPlaying, at = Date.now()) {
+  const again = at - restartedAt < RESTART_AFTER * 1000
+  if (now.previous && (again || now.position <= RESTART_AFTER)) {
+    restartedAt = 0
+    now.previous()
+  } else {
+    restartedAt = at
+    now.seek(0)
+  }
 }
 
 /** The handlers a playing item gets; `null` greys a control (no next track at the queue's end). */
