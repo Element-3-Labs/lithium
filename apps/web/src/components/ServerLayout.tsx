@@ -8,16 +8,21 @@ import { useEvents } from '@/lib/events'
 import { api, useAllServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
-export const SECTIONS = [
+/** First level: what the server does. */
+const MAIN = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
-  { path: '/matches', label: 'Matches' },
   { path: '/jobs', label: 'Jobs' },
-  { path: '/requests', label: 'Requests' },
-  { path: '/wanted', label: 'Wanted' },
   { path: '/downloads', label: 'Downloads' },
-  { path: '/users', label: 'Users' },
+  { path: '/wanted', label: 'Wanted' },
+]
+
+/** Under Settings: how it's set up and looked after. */
+export const SETTINGS = [
   { path: '/settings/server', label: 'Server' },
+  { path: '/matches', label: 'Matches' },
+  { path: '/requests', label: 'Requests' },
+  { path: '/users', label: 'Users' },
   { path: '/settings/metadata', label: 'Posters and info' },
   { path: '/settings/models', label: 'AI models' },
   { path: '/settings/indexers', label: 'Indexers' },
@@ -28,12 +33,23 @@ export const SECTIONS = [
   { path: '/settings/connections', label: 'Connections' },
 ]
 
+/** Every section, for the quick finder. */
+export const SECTIONS = [...MAIN, ...SETTINGS]
+
+const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
+const pillHere = 'bg-surface-raised font-medium text-foreground'
+
 /** Frame of one administered server (`/server/<key>/…`): its name, then its sections. */
 export default function ServerLayout({ children }: { children: ReactNode }) {
   const key = useServerKey()
   const name = useAllServers().find((s) => s.key === key)?.name
   const { pathname } = useLocation()
   const pending = usePendingRequests(key)
+  const isHere = (path: string) => {
+    const section = serverPath(key, path)
+    return pathname === section || (path !== '' && pathname.startsWith(`${section}/`))
+  }
+  const inSettings = SETTINGS.some((s) => isHere(s.path))
 
   return (
     <div className="flex flex-col gap-10">
@@ -43,34 +59,44 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
           {pathname.startsWith(serverPath(key, '/settings/')) && <AdvancedToggle />}
         </div>
         <nav className="mt-6 flex flex-wrap gap-2" aria-label="Server sections">
-          {SECTIONS.map((s) => {
-            const section = serverPath(key, s.path)
-            const here = pathname === section || (s.path !== '' && pathname.startsWith(`${section}/`))
-            return (
-              <Link
-                key={s.path}
-                to={section}
-                className={cn(
-                  'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground',
-                  here && 'bg-surface-raised font-medium text-foreground',
-                )}
-                aria-current={here ? 'page' : undefined}
-              >
-                {s.label}
-                {s.path === '/requests' && pending > 0 && (
-                  <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
-                    {pending}
-                    <span className="sr-only"> waiting</span>
-                  </span>
-                )}
-              </Link>
-            )
-          })}
+          {MAIN.map((section) => (
+            <SectionLink key={section.path} to={serverPath(key, section.path)} label={section.label} here={isHere(section.path)} />
+          ))}
+          <SectionLink to={serverPath(key, SETTINGS[0]!.path)} label="Settings" here={inSettings} badge={pending} />
         </nav>
+        {inSettings && (
+          <nav className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3" aria-label="Settings sections">
+            {SETTINGS.map((section) => (
+              <SectionLink
+                key={section.path}
+                to={serverPath(key, section.path)}
+                label={section.label}
+                here={isHere(section.path)}
+                badge={section.path === '/requests' ? pending : 0}
+                small
+              />
+            ))}
+          </nav>
+        )}
       </header>
       {/* A server's page opens on its content, not its section links. */}
       <div data-arrival className="contents">{children}</div>
     </div>
+  )
+}
+
+/** A section's link: the one shown is marked, with a count waiting when there is one. */
+function SectionLink({ to, label, here, badge = 0, small }: { to: string; label: string; here: boolean; badge?: number; small?: boolean }) {
+  return (
+    <Link to={to} className={cn(pill, small && 'px-3 py-1.5', here && pillHere)} aria-current={here ? 'page' : undefined}>
+      {label}
+      {badge > 0 && (
+        <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">
+          {badge}
+          <span className="sr-only"> waiting</span>
+        </span>
+      )}
+    </Link>
   )
 }
 

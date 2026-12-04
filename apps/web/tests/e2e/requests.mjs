@@ -63,9 +63,10 @@ async function run(name) {
 
   step('the admin sees it waiting, with the count on the pill')
   await admin.getByRole('group', { name: 'Servers you manage' }).getByRole('link').first().click()
-  const pill = admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Requests\s*1 waiting/ })
+  const pill = admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Settings\s*1 waiting/ })
   await pill.waitFor()
   await pill.click()
+  await admin.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
   await admin.getByText('“The spy one, please”').waitFor()
   await admin.screenshot({ path: `${out}/requests-${name}-admin.png` })
 

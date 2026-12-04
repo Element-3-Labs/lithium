@@ -33,7 +33,8 @@ async function run(name) {
 
   step('Network shares in the server settings')
   await page.getByRole('group', { name: 'Servers you manage' }).getByRole('link').first().click()
-  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Network shares' }).click()
+  await page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Network shares' }).click()
   await page.getByRole('heading', { name: 'Network shares' }).waitFor()
   const key = decodeURIComponent(new URL(page.url()).pathname.split('/')[2])
   await page.getByRole('button', { name: 'Add a network share' }).click()
