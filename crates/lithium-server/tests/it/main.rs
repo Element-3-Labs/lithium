@@ -37,6 +37,7 @@ mod scan;
 mod scan_hooks;
 mod search;
 mod server_settings;
+mod sidebar;
 mod smb;
 mod startup;
 mod stats;

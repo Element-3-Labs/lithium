@@ -36,6 +36,7 @@ mod server_settings;
 pub(crate) mod session;
 mod settings;
 pub(crate) mod shares;
+mod sidebar;
 mod stats;
 mod stream;
 mod stream_items;
@@ -144,6 +145,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::logout))
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(equalizer::get, equalizer::put))
+        .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(

@@ -165,9 +165,13 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   }
   const index = pickNeighbor(active.getBoundingClientRect(), candidates.map((el) => el.getBoundingClientRect()), direction)
   if (index < 0) return false
+  let next = candidates[index]!
+  // A group marked `data-nav-entry` (the sidebar's icon row) is entered at its first element, from any side.
+  const group = next.closest('[data-nav-entry]')
+  if (group && !group.contains(active)) next = candidates.find((el) => group.contains(el)) ?? next
   // Glide to it instead of jumping (the page and side-scrolling rows alike); reduced motion jumps.
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
-  candidates[index]!.focus({ preventScroll: true })
-  candidates[index]!.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+  next.focus({ preventScroll: true })
+  next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
   return true
 }

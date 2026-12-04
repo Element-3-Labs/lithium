@@ -1,4 +1,4 @@
-import { ListMusic, Plus } from 'lucide-react'
+import { ChevronDown, Plus } from 'lucide-react'
 import { useLocation } from 'react-router'
 import PlaylistCover from '@/components/playlists/PlaylistCover'
 import PlaylistMenu from '@/components/playlists/PlaylistMenu'
@@ -10,8 +10,14 @@ import { cn } from '@/lib/utils'
 const row = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
 
-/** The sidebar's playlists: the ones pinned (Favorites and Later first), with what's new in shared ones. */
-export default function PlaylistNav({ onNavigate }: { onNavigate?: () => void }) {
+/** Pinned playlists shown before "All playlists". */
+const SHOWN = 3
+
+/**
+ * The sidebar's playlists, folding: the ones pinned (Favorites and Later first, at most three), with
+ * what's new in shared ones, then "All playlists".
+ */
+export default function PlaylistNav({ onNavigate, open = true, onOpenChange }: { onNavigate?: () => void; open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const servers = useServers()
   const all = usePlaylists()
   const { pathname } = useLocation()
@@ -19,21 +25,26 @@ export default function PlaylistNav({ onNavigate }: { onNavigate?: () => void })
   const pinned = servers.flatMap((server) => (all[server.key] ?? []).filter((p) => p.pinned).map((p) => ({ server, playlist: p })))
   if (!servers.length) return null
   return (
-    <div className="mt-6 flex flex-col gap-1" role="group" aria-label="Playlists">
+    <div className="mt-4 flex flex-col gap-0.5" role="group" aria-label="Playlists">
       <div className="flex items-center">
-        <Link to="/playlists" className={cn(row, 'flex-1', pathname === '/playlists' && current)} aria-current={pathname === '/playlists' ? 'page' : undefined} onClick={onNavigate}>
-          <ListMusic className={cn('size-5', pathname === '/playlists' && 'text-primary')} />
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => onOpenChange?.(!open)}
+          className="flex flex-1 items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase hover:bg-foreground/10 hover:text-foreground"
+        >
           Playlists
-        </Link>
-        <Link to="/playlists?new=1" aria-label="New playlist" className="grid size-9 place-items-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" onClick={onNavigate}>
+          <ChevronDown className={cn('size-3.5 transition-transform motion-reduce:transition-none', !open && '-rotate-90')} aria-hidden="true" />
+        </button>
+        <Link to="/playlists?new=1" aria-label="New playlist" className="grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-foreground/10 hover:text-foreground" onClick={onNavigate}>
           <Plus className="size-4" />
         </Link>
       </div>
-      {pinned.map(({ server, playlist }) => {
+      {open && pinned.slice(0, SHOWN).map(({ server, playlist }) => {
         const to = playlistPath(server.key, playlist.id)
         return (
           <PlaylistMenu key={to} server={server.key} playlist={playlist}>
-          <Link to={to} className={cn(row, 'py-1.5 pl-4', pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
+          <Link to={to} className={cn(row, 'py-1 pl-4', pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
             <PlaylistCover server={server.key} covers={playlist.covers} kind={playlist.kind} className="size-6 flex-none rounded" />
             <span className="min-w-0 flex-1 truncate text-sm">
               {playlist.name}
@@ -45,6 +56,11 @@ export default function PlaylistNav({ onNavigate }: { onNavigate?: () => void })
           </PlaylistMenu>
         )
       })}
+      {open && (
+        <Link to="/playlists" className={cn(row, 'py-1 pl-4 text-sm', pathname === '/playlists' && current)} aria-current={pathname === '/playlists' ? 'page' : undefined} onClick={onNavigate}>
+          {pinned.length > SHOWN ? `All playlists · ${pinned.length - SHOWN} more` : 'All playlists'}
+        </Link>
+      )}
     </div>
   )
 }

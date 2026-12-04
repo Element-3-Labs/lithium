@@ -1900,6 +1900,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sidebar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's sidebar (the default until they arrange it). */
+        get: operations["get_my_sidebar"];
+        /** Saves the signed-in person's sidebar. */
+        put: operations["put_my_sidebar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/refresh": {
         parameters: {
             query?: never;
@@ -5404,6 +5422,14 @@ export interface components {
             /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
             url: string;
             username?: string | null;
+        };
+        Sidebar: {
+            /** @description Entry ids not shown. */
+            hidden?: string[];
+            /** @description Entry ids in the person's order (`home`, `playlists`, `lib:<server key>:<id>`); others follow. */
+            order?: string[];
+            /** @description Whether the Playlists group is open. */
+            playlists_open?: boolean;
         };
         /** @description How many titles rules give, and the first ones: the smart playlist editor's live answer. */
         SmartPreview: {
@@ -10989,6 +11015,56 @@ export interface operations {
             };
             /** @description Wrong password */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_my_sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sidebar"];
+                };
+            };
+        };
+    };
+    put_my_sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sidebar"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sidebar"];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

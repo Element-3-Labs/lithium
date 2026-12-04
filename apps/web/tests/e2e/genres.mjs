@@ -33,7 +33,9 @@ await page.screenshot({ path: `${out}/genres-spinning.png` })
 
 step('read: the spinner stops by itself')
 // A scan wakes the task, which reads the songs and says the library is done.
-const key = (await page.locator('nav a[href^="/server/"]').first().getAttribute('href')).split('/')[2]
+await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+const key = (await page.locator('[role=menu] a[href^="/server/"]').first().getAttribute('href')).split('/')[2]
+await page.keyboard.press('Escape')
 const scanned = await page.request.post(`${base}/api/v1/libraries/${id}/scan`)
 if (!scanned.ok()) throw new Error(`scan: ${scanned.status()} (${key})`)
 // (While it scans, the entry says "Scanning files": what counts is that nothing spins in the end.)

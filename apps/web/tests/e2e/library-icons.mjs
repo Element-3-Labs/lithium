@@ -19,7 +19,9 @@ await page.getByLabel('Password').fill('a long password')
 await page.getByRole('button', { name: 'Sign in' }).click()
 await page.waitForURL(`${base}/`)
 // The server's pages: its link in the sidebar.
-const serverPage = await page.locator('nav a[href^="/server/"]').first().getAttribute('href')
+await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+const serverPage = await page.locator('[role=menu] a[href^="/server/"]').first().getAttribute('href')
+await page.keyboard.press('Escape')
 // The sidebar link's icon, by its lucide class.
 const sidebarIcon = () =>
   page.locator('nav a[href^="/libraries/"]', { hasText: library }).first().locator('svg').first().getAttribute('class')

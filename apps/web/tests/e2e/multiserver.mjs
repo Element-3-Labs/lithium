@@ -76,7 +76,8 @@ if (await page.getByRole('dialog', { name: 'Play from' }).count()) throw new Err
 await page.keyboard.press('Escape')
 
 step('the Server menu lists only servers Alex administers')
-await page.getByRole('link', { name: 'Servers', exact: true }).click()
+await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+await page.locator('[role=menu] a[href^="/server/"]').first().click()
 await page.waitForURL(/\/server\/[^/]+$/)
 const administered = decodeURIComponent(new URL(page.url()).pathname.split('/')[2])
 const own = (await (await fetch(`${A}/api/v1/health`)).json()).public_key
