@@ -6,7 +6,7 @@ A household groups the people who share Lithium installs: an owner, admins and p
 ## ADDED Requirements
 
 ### Requirement: Linking a household to a server
-An owner or admin session SHALL be able to create a **manage token** for a household on its server with `POST /api/v1/household/link` (`household_id`, `name`). The token SHALL be returned once; the server SHALL keep only its hash. A household linked this way SHALL be granted every library. Other accounts SHALL get `403`.
+An owner or admin session SHALL be able to link a household to its server with `POST /api/v1/household/link` (`household_id`, `person_uid`, `name`): the caller's account becomes that household's person `person_uid`, and the response carries a **manage token**, returned once (the server keeps only its hash). A household already on the server SHALL only be linked again by one of its own people (`403` otherwise); an account already in another household gets `409`. Accounts that aren't owner or admin SHALL get `403`.
 
 #### Scenario: The owner links the household
 - **WHEN** the server's owner links household H
@@ -17,7 +17,7 @@ An owner or admin session SHALL be able to create a **manage token** for a house
 - **THEN** the server responds `403`
 
 ### Requirement: Household people on a server
-With a manage token, `PUT /api/v1/household/people/{uid}` SHALL create or update the household's person `uid` on that server: display name, role (`owner`, `admin` or `user`), age limit, PIN (4–8 digits, stored as a hash) and the libraries they see. It SHALL be able to adopt an existing local account (`adopt_user_id`) instead of creating one; an adopted account SHALL keep its playback state, ratings and playlists. A created person SHALL have no password. Libraries outside what the household was granted SHALL respond `400`. Only one person per household SHALL be `owner`. `DELETE` SHALL remove the person from the household (a created account is deleted; an adopted one is only released).
+With a manage token, `PUT /api/v1/household/people/{uid}` SHALL create or update the household's person `uid` on that server: display name, age limit, PIN (4–8 digits, stored as a hash; empty removes it, missing keeps it) and the libraries they see. It SHALL be able to adopt an existing local account that watches and is in no household (`adopt_user_id`) instead of creating one; an adopted account SHALL keep its playback state, ratings and playlists. A created person SHALL have no password anyone knows. Unknown libraries SHALL respond `400`. Owners and admins of the server join through linking and SHALL NOT be changed here (`400`). `DELETE` SHALL take the person out of the household and sign them out on that server; the account and its history stay.
 
 #### Scenario: Adopt an account
 - **WHEN** the household adopts the existing account "sam" as person P
@@ -43,7 +43,7 @@ An install token SHALL NOT be accepted where a manage token is required (`403`),
 - **THEN** the server responds `403`
 
 ### Requirement: The master copy
-A server SHALL keep one household's config when asked: `PUT /api/v1/household/config` stores an opaque, client-encrypted body with a `version`. A write with an `If-Match` other than the stored version SHALL respond `409` and change nothing. Writing SHALL need an owner or admin session of that server whose account is a person of that household. Reading with `GET` SHALL need an install or manage token of that household, or such a session. A change SHALL be published to the household's open installs as `household.changed`.
+A server SHALL keep its household's config when asked: `PUT /api/v1/household/config` (`base_version`, `config`, at most 1 MB) stores an opaque, client-encrypted body and increments its `version`. A write whose `base_version` isn't the stored version SHALL respond `409` and change nothing. Writing SHALL need a manage token of the household. Reading with `GET` SHALL need an install or manage token of that household, or the session of one of its people. A change SHALL be published to the household's open installs as `household.changed`.
 
 The server's health SHALL say whether it keeps a household (its id), without its name.
 

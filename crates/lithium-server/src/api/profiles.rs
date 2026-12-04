@@ -53,6 +53,10 @@ pub struct SwitchProfile {
     pub device_name: Option<String>,
 }
 
+/// SQL condition (on `users`, binding the caller's id): in the caller's household, or both in none.
+const SAME_HOUSEHOLD: &str =
+    "users.household_id IS (SELECT me.household_id FROM users me WHERE me.id = ?)";
+
 fn require_local(current: &CurrentUser) -> Result<(), ApiError> {
     if current.user.kind == UserKind::Local {
         Ok(())
@@ -168,9 +172,10 @@ pub async fn list(
 ) -> Result<Json<Vec<Profile>>, ApiError> {
     require_local(&current)?;
     let users: Vec<User> = sqlx::query_as(&format!(
-        "SELECT {USER_COLUMNS} FROM users WHERE {SWITCHABLE} AND users.id != ?
+        "SELECT {USER_COLUMNS} FROM users WHERE {SWITCHABLE} AND users.id != ? AND {SAME_HOUSEHOLD}
          ORDER BY users.display_name COLLATE NOCASE"
     ))
+    .bind(current.user.id)
     .bind(current.user.id)
     .fetch_all(&state.db)
     .await?;
@@ -212,9 +217,10 @@ pub async fn switch(
     let key = format!("pin:{}", body.user_id);
     state.throttle.check(&key)?;
     let target: Option<(Option<String>,)> = sqlx::query_as(&format!(
-        "SELECT users.pin_hash FROM users WHERE users.id = ? AND {SWITCHABLE}"
+        "SELECT users.pin_hash FROM users WHERE users.id = ? AND {SWITCHABLE} AND {SAME_HOUSEHOLD}"
     ))
     .bind(body.user_id)
+    .bind(current.user.id)
     .fetch_optional(&state.db)
     .await?;
     let allowed = match target {
