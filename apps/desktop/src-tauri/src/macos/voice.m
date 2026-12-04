@@ -24,9 +24,12 @@ void lithium_voice_request(void *context, void (*done)(void *, bool)) {
     }];
 }
 
+// Releases the microphone and the recognition session. A session left alive keeps macOS's
+// dictation going, and with it the Mac's other sound turned down: the whole Mac goes silent.
 static void finish(void) {
     if (engine.isRunning) [engine stop];
     [engine.inputNode removeTapOnBus:0];
+    [task cancel];
     engine = nil;
     request = nil;
     task = nil;
@@ -62,19 +65,31 @@ bool lithium_voice_start(const char *language, const char *hints, lithium_heard 
         finish();
         return false;
     }
-    task = [recognizer recognitionTaskWithRequest:request
+    __block SFSpeechRecognitionTask *mine = nil;
+    mine = [recognizer recognitionTaskWithRequest:request
                                     resultHandler:^(SFSpeechRecognitionResult *result, NSError *failed) {
                                       if (result != nil) heard(result.bestTranscription.formattedString.UTF8String, result.isFinal, NULL);
                                       else if (failed != nil) heard("", true, failed.localizedDescription.UTF8String);
+                                      // Done (the final words, or a failure): the session goes at once.
+                                      if ((result != nil && result.isFinal) || (result == nil && failed != nil)) {
+                                          dispatch_async(dispatch_get_main_queue(), ^{
+                                            if (task == mine) finish();
+                                          });
+                                      }
                                     }];
+    task = mine;
     return true;
 }
 
-// Stops listening: the last words come as final.
+// Stops listening: the last words come as final. Should they never come, the session still goes.
 void lithium_voice_stop(void) {
     if (engine.isRunning) [engine stop];
     [engine.inputNode removeTapOnBus:0];
     [request endAudio];
+    SFSpeechRecognitionTask *stopping = task;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (task != nil && task == stopping) finish();
+    });
 }
 
 // Stops without words.
