@@ -3,6 +3,7 @@ import { useEvents } from '@/lib/events'
 import { type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { track } from '@/lib/progress'
 import { createStore } from '@/lib/store'
+import StartsAfter from '@/components/StartsAfter'
 import { cn } from '@/lib/utils'
 
 /** Files left to move while a library is being organized, from the server's events (shared by all cards). */
@@ -81,6 +82,8 @@ export default function LibraryStatus({ library }: { library: Library }) {
         {status.text}
         {busy && eta && <span className="text-muted-foreground"> · {eta}</span>}
       </p>
+      {/* Its titles wait behind other work on the server: say so (admins). */}
+      {(library.stats.metadata_pending > 0 || library.scanning) && <StartsAfter server={library.server} jobs={['matching', 'details', `scan:${library.id}`]} />}
       {busy && (
         <div
           className="h-1.5 overflow-hidden rounded-full bg-surface-raised"

@@ -14,6 +14,7 @@ import { useTitle } from '@/lib/head'
 import { ServerImg, sizedSrc } from '@/lib/image'
 import { useLibraries } from '@/lib/libraries'
 import Choice from '@/components/Choice'
+import StartsAfter from '@/components/StartsAfter'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
 import { track } from '@/lib/progress'
@@ -186,10 +187,13 @@ export default function Page() {
             </Select>
           )}
           {counts.checking > 0 ? (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-              <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
-              Checking {plural(counts.checking, 'match', 'matches')}…{left('checking')}
-            </p>
+            <div className="flex flex-col gap-1">
+              <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+                <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+                Checking {plural(counts.checking, 'match', 'matches')}…{left('checking')}
+              </p>
+              <StartsAfter server={key} jobs={['checking']} />
+            </div>
           ) : (
             <Button
               variant="secondary"
@@ -227,6 +231,7 @@ export default function Page() {
                 Matching… {plural(counts.matching, 'title')} left{left('matching')}
               </p>
             )}
+            <StartsAfter server={key} jobs={['matching']} />
           </div>
           {models.length === 0 ? (
             <Button asChild variant="secondary" size="lg">
