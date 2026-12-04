@@ -56,6 +56,7 @@ mod imp {
         let command = unsafe { CStr::from_ptr(command) }
             .to_string_lossy()
             .into_owned();
+        eprintln!("media key: {command}");
         if let Some(app) = APP.get() {
             let _ = app.emit_to("main", "media-key", Key { command, position });
         }

@@ -16,12 +16,21 @@ describe('the Mac’s media keys in the desktop app', () => {
     expect(on.toggle).toHaveBeenCalledOnce()
   })
   it('skips and seeks', () => {
-    const now = playing(false)
+    const now = { ...playing(false), position: 2 }
     desktopKey(now, 'next')
     desktopKey(now, 'previous')
     desktopKey(now, 'seek', 95)
     expect(now.next).toHaveBeenCalledOnce()
     expect(now.previous).toHaveBeenCalledOnce()
     expect(now.seek).toHaveBeenCalledWith(95)
+  })
+  it('previous restarts the song once it has played a little, or on the first song', () => {
+    const into = playing(false)
+    desktopKey(into, 'previous')
+    expect(into.seek).toHaveBeenCalledWith(0)
+    expect(into.previous).not.toHaveBeenCalled()
+    const first = { ...playing(false), position: 1, previous: undefined }
+    desktopKey(first, 'previous')
+    expect(first.seek).toHaveBeenCalledWith(0)
   })
 })

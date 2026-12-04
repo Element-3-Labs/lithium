@@ -47,6 +47,15 @@ export function setMediaKeys(on: boolean) {
 
 type Handlers = Partial<Record<MediaSessionAction, MediaSessionActionHandler | null>>
 
+/** Seconds into a song after which "previous" restarts it rather than going back (as every player does). */
+const RESTART_AFTER = 3
+
+/** "Previous": the song again from its start when it has played a little, or on the first song; else the one before. */
+export function previous(now: NowPlaying) {
+  if (now.position > RESTART_AFTER || !now.previous) now.seek(0)
+  else now.previous()
+}
+
 /** The handlers a playing item gets; `null` greys a control (no next track at the queue's end). */
 export function actionHandlers(now: NowPlaying): Handlers {
   return {
@@ -56,7 +65,7 @@ export function actionHandlers(now: NowPlaying): Handlers {
     seekbackward: (details) => now.seek(Math.max(0, now.position - (details.seekOffset ?? 10))),
     seekforward: (details) => now.seek(now.position + (details.seekOffset ?? 10)),
     nexttrack: now.next ? () => now.next!() : null,
-    previoustrack: now.previous ? () => now.previous!() : null,
+    previoustrack: () => previous(now),
     stop: now.stop ? () => now.stop!() : null,
   }
 }
@@ -171,7 +180,7 @@ export function desktopKey(now: NowPlaying, command: string, position = 0) {
   if (command === 'pause') return void (!now.paused && now.toggle())
   if (command === 'toggle') return now.toggle()
   if (command === 'next') return now.next?.()
-  if (command === 'previous') return now.previous?.()
+  if (command === 'previous') return previous(now)
   if (command === 'stop') return now.stop?.()
   if (command === 'seek') return now.seek(position)
 }
@@ -185,7 +194,8 @@ async function nowPlaying(now: NowPlaying | null) {
     position: now?.position ?? 0,
     state: now ? (now.paused ? 'paused' : 'playing') : 'none',
     next: !!now?.next,
-    previous: !!now?.previous,
+    // Always: on the first song it starts it again.
+    previous: !!now,
   })
 }
 

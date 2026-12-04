@@ -27,9 +27,10 @@ describe('media keys', () => {
     expect(paused.toggle).toHaveBeenCalledOnce()
   })
 
-  it('greys next and previous at the queue’s ends', () => {
+  it('greys next at the queue’s end; previous always restarts or goes back', () => {
     expect(actionHandlers(playing()).nexttrack).toBeNull()
-    expect(actionHandlers(playing()).previoustrack).toBeNull()
+    // Previous stays: on the first song it starts it again.
+    expect(actionHandlers(playing()).previoustrack).toBeTypeOf('function')
     const next = vi.fn()
     actionHandlers(playing({ next })).nexttrack!({ action: 'nexttrack' })
     expect(next).toHaveBeenCalledOnce()
@@ -60,7 +61,7 @@ describe('media keys', () => {
     expect(raw.position).toEqual({ duration: 300, position: 40, playbackRate: 1 })
     expect(handlers.get('play')).toBeTypeOf('function')
     expect(handlers.get('nexttrack')).toBeTypeOf('function')
-    expect(handlers.get('previoustrack')).toBeNull()
+    expect(handlers.get('previoustrack')).toBeTypeOf('function')
     applyMediaSession(session, null)
     expect(raw.playbackState).toBe('none')
     expect([...handlers.values()].every((h) => h === null)).toBe(true)
