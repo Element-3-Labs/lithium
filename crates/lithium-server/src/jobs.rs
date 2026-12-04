@@ -1,0 +1,342 @@
+//! What the server does in the background, for admins: every job running or waiting, what it
+//! works on, how much is left and how long, the runs of the last day, and the controls a job
+//! takes (cancel, pause). Workers report here; the registry only keeps state in memory.
+
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::Mutex;
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+use serde::Serialize;
+use serde_json::json;
+use utoipa::ToSchema;
+
+use crate::events::EventBus;
+
+/// How long finished runs are listed.
+const KEEP_FINISHED: Duration = Duration::from_secs(24 * 3600);
+/// A running job that hasn't said anything for this long is shown as stalled.
+const STALLED: Duration = Duration::from_secs(600);
+/// Live updates at most this often (start, wait and finish are sent at once).
+const EVENT_EVERY: Duration = Duration::from_secs(1);
+
+/// What a job can be asked to do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Control {
+    /// Drop what it has queued; the item under way finishes.
+    Cancel,
+    /// Stop before its next item until resumed.
+    Pause,
+}
+
+/// A job as listed.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Job {
+    pub id: String,
+    pub name: String,
+    /// `running`, `waiting` (behind `behind`), `paused` or `stalled`.
+    pub state: String,
+    /// The job it waits for, by name.
+    pub behind: Option<String>,
+    /// What it works on now ("Muse — Origin of Symmetry").
+    pub current: Option<String>,
+    /// Items left.
+    pub left: i64,
+    /// Items done in this run.
+    pub done: i64,
+    /// Seconds left at the pace of this run; none until something got done.
+    pub eta_seconds: Option<i64>,
+    /// When this run started (Unix seconds).
+    pub started_at: i64,
+    pub controls: Vec<Control>,
+}
+
+/// A run that ended in the last day.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Finished {
+    pub id: String,
+    pub name: String,
+    /// `done`, `cancelled`, `incomplete` (ended with items left) or `failed`.
+    pub outcome: String,
+    pub done: i64,
+    /// Items left when it ended.
+    pub left: i64,
+    pub started_at: i64,
+    pub ended_at: i64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct JobList {
+    pub jobs: Vec<Job>,
+    /// Most recent first.
+    pub finished: Vec<Finished>,
+}
+
+struct Live {
+    job: Job,
+    /// The most items it had left in this run (more queued mid-way raises it).
+    total: i64,
+    started: Instant,
+    heard: Instant,
+    paused: bool,
+    cancel: bool,
+}
+
+#[derive(Default)]
+struct Inner {
+    live: BTreeMap<String, Live>,
+    finished: VecDeque<(Instant, Finished)>,
+    sent: Option<Instant>,
+}
+
+pub struct Jobs {
+    inner: Mutex<Inner>,
+    events: EventBus,
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+}
+
+impl Jobs {
+    pub fn new(events: EventBus) -> Self {
+        Self {
+            inner: Mutex::default(),
+            events,
+        }
+    }
+
+    fn with<T>(&self, now: bool, f: impl FnOnce(&mut Inner) -> T) -> T {
+        let mut inner = self.inner.lock().expect("jobs lock");
+        let out = f(&mut inner);
+        let due = inner.sent.is_none_or(|at| at.elapsed() >= EVENT_EVERY);
+        if now || due {
+            inner.sent = Some(Instant::now());
+            drop(inner);
+            self.events.publish("activity", json!({}));
+        }
+        out
+    }
+
+    /// Job `id` runs with `left` items (it shows as running; a run already under way goes on).
+    pub fn start(&self, id: &str, name: &str, left: i64, controls: &[Control]) {
+        self.with(true, |inner| {
+            let live = inner.live.entry(id.to_owned()).or_insert_with(|| Live {
+                job: Job {
+                    id: id.to_owned(),
+                    name: name.to_owned(),
+                    state: "running".into(),
+                    behind: None,
+                    current: None,
+                    left,
+                    done: 0,
+                    eta_seconds: None,
+                    started_at: unix_now(),
+                    controls: controls.to_vec(),
+                },
+                total: left,
+                started: Instant::now(),
+                heard: Instant::now(),
+                paused: false,
+                cancel: false,
+            });
+            live.job.state = if live.paused { "paused" } else { "running" }.into();
+            live.job.behind = None;
+            live.heard = Instant::now();
+            Self::count(live, left);
+        });
+    }
+
+    /// Job `id` has `left` items, waiting behind `behind` (by name).
+    pub fn wait(&self, id: &str, name: &str, behind: &str, left: i64, controls: &[Control]) {
+        if left <= 0 {
+            return;
+        }
+        self.start(id, name, left, controls);
+        self.with(true, |inner| {
+            if let Some(live) = inner.live.get_mut(id) {
+                live.job.state = "waiting".into();
+                live.job.behind = Some(behind.to_owned());
+            }
+        });
+    }
+
+    /// Job `id` works on `current` with `left` items to go.
+    pub fn step(&self, id: &str, current: Option<String>, left: i64) {
+        self.with(false, |inner| {
+            if let Some(live) = inner.live.get_mut(id) {
+                live.heard = Instant::now();
+                if current.is_some() {
+                    live.job.current = current;
+                }
+                Self::count(live, left);
+            }
+        });
+    }
+
+    fn count(live: &mut Live, left: i64) {
+        live.total = live.total.max(left);
+        live.job.left = left.max(0);
+        live.job.done = live.total - live.job.left;
+        let elapsed = live.started.elapsed().as_secs_f64();
+        // A pace needs a little time and some work done, as the web's countdowns.
+        live.job.eta_seconds = (live.job.done > 0 && elapsed >= 3.0)
+            .then(|| (live.job.left as f64 / live.job.done as f64 * elapsed).round() as i64);
+    }
+
+    /// Job `id`'s run ended (`done`, `cancelled` or `failed`): it leaves the live list.
+    pub fn finish(&self, id: &str, outcome: &str) {
+        self.with(true, |inner| {
+            let Some(mut live) = inner.live.remove(id) else {
+                return;
+            };
+            let outcome = if live.cancel { "cancelled" } else { outcome };
+            // Done: all of it, the last step included.
+            if outcome == "done" {
+                Self::count(&mut live, 0);
+            }
+            inner.finished.push_front((
+                Instant::now(),
+                Finished {
+                    id: live.job.id,
+                    name: live.job.name,
+                    outcome: outcome.to_owned(),
+                    done: live.job.done,
+                    left: live.job.left,
+                    started_at: live.job.started_at,
+                    ended_at: unix_now(),
+                },
+            ));
+            inner
+                .finished
+                .retain(|(at, _)| at.elapsed() < KEEP_FINISHED);
+        });
+    }
+
+    /// Asks job `id` to stop: true when it runs and takes cancelling.
+    pub fn cancel(&self, id: &str) -> bool {
+        self.with(true, |inner| {
+            inner
+                .live
+                .get_mut(id)
+                .filter(|l| l.job.controls.contains(&Control::Cancel))
+                .map(|live| live.cancel = true)
+                .is_some()
+        })
+    }
+
+    /// Whether job `id` was asked to stop (the worker drops its queue and finishes).
+    pub fn cancelled(&self, id: &str) -> bool {
+        let inner = self.inner.lock().expect("jobs lock");
+        inner.live.get(id).is_some_and(|l| l.cancel)
+    }
+
+    /// Pauses or resumes job `id`: true when it runs and takes pausing.
+    pub fn pause(&self, id: &str, paused: bool) -> bool {
+        self.with(true, |inner| {
+            inner
+                .live
+                .get_mut(id)
+                .filter(|l| l.job.controls.contains(&Control::Pause))
+                .map(|live| {
+                    live.paused = paused;
+                    if live.job.state != "waiting" {
+                        live.job.state = if paused { "paused" } else { "running" }.into();
+                    }
+                })
+                .is_some()
+        })
+    }
+
+    /// Waits while job `id` is paused (the worker calls it before each item or batch).
+    pub async fn hold(&self, id: &str) {
+        loop {
+            let paused = {
+                let inner = self.inner.lock().expect("jobs lock");
+                inner.live.get(id).is_some_and(|l| l.paused && !l.cancel)
+            };
+            if !paused {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    }
+
+    /// Everything running or waiting, then the runs of the last day.
+    pub fn list(&self) -> JobList {
+        let inner = self.inner.lock().expect("jobs lock");
+        let jobs = inner
+            .live
+            .values()
+            .map(|live| {
+                let mut job = live.job.clone();
+                if job.state == "running" && live.heard.elapsed() >= STALLED {
+                    job.state = "stalled".into();
+                }
+                job
+            })
+            .collect();
+        let finished = inner
+            .finished
+            .iter()
+            .filter(|(at, _)| at.elapsed() < KEEP_FINISHED)
+            .map(|(_, f)| f.clone())
+            .collect();
+        JobList { jobs, finished }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_run_counts_down_and_ends_in_the_list() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.start("matching", "Matching", 10, &[Control::Cancel]);
+        jobs.step("matching", Some("Muse".into()), 6);
+        let listed = jobs.list();
+        assert_eq!(listed.jobs.len(), 1);
+        assert_eq!((listed.jobs[0].left, listed.jobs[0].done), (6, 4));
+        assert_eq!(listed.jobs[0].current.as_deref(), Some("Muse"));
+        // More queued mid-way raises the total: done stays what was done.
+        jobs.step("matching", None, 12);
+        assert_eq!(jobs.list().jobs[0].done, 0);
+        jobs.finish("matching", "done");
+        let listed = jobs.list();
+        assert!(listed.jobs.is_empty());
+        assert_eq!(listed.finished[0].outcome, "done");
+        assert_eq!((listed.finished[0].done, listed.finished[0].left), (12, 0));
+    }
+
+    #[test]
+    fn a_job_waits_behind_another_then_runs() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.wait("details", "Details", "Matching", 900, &[]);
+        assert_eq!(jobs.list().jobs[0].state, "waiting");
+        assert_eq!(jobs.list().jobs[0].behind.as_deref(), Some("Matching"));
+        jobs.start("details", "Details", 900, &[]);
+        assert_eq!(jobs.list().jobs[0].state, "running");
+        // Nothing left: not listed as waiting.
+        jobs.wait("artwork", "Artwork", "Details", 0, &[]);
+        assert_eq!(jobs.list().jobs.len(), 1);
+    }
+
+    #[test]
+    fn only_the_controls_a_job_takes_work() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.start("scan", "Scan", 5, &[Control::Pause]);
+        assert!(!jobs.cancel("scan"));
+        assert!(jobs.pause("scan", true));
+        assert_eq!(jobs.list().jobs[0].state, "paused");
+        assert!(jobs.pause("scan", false));
+        assert!(!jobs.cancel("nothing"));
+        jobs.start("ai", "AI", 5, &[Control::Cancel]);
+        assert!(jobs.cancel("ai"));
+        assert!(jobs.cancelled("ai"));
+        jobs.finish("ai", "done");
+        assert_eq!(jobs.list().finished[0].outcome, "cancelled");
+    }
+}

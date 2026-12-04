@@ -12,6 +12,7 @@ export const SECTIONS = [
   { path: '', label: 'Overview' },
   { path: '/libraries', label: 'Libraries' },
   { path: '/matches', label: 'Matches' },
+  { path: '/jobs', label: 'Jobs' },
   { path: '/requests', label: 'Requests' },
   { path: '/wanted', label: 'Wanted' },
   { path: '/downloads', label: 'Downloads' },

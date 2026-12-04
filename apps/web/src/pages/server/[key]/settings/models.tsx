@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { ApiError, unwrap } from '@lithium/core'
+import { ApiError, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
@@ -28,10 +28,41 @@ const KINDS: { kind: Kind; label: string; endpoint: string; model: string; place
 ]
 const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!
 
-type Draft = { id?: number; kind: Kind; name: string; endpoint: string; model: string; api_key: string; key_set: boolean }
+/** Claude's prices, in US dollars per million input and output tokens (Anthropic's list price). */
+const KNOWN_PRICES: Record<string, [number, number]> = {
+  'claude-fable-5-2': [8, 40],
+  'claude-opus-5-5': [4, 20],
+  'claude-opus-5': [5, 25],
+  'claude-opus-4-8': [5, 25],
+  'claude-opus-4-7': [5, 25],
+  'claude-opus-4-6': [5, 25],
+  'claude-sonnet-5-5': [2, 10],
+  'claude-sonnet-5': [2, 10],
+  'claude-sonnet-4-6': [3, 15],
+  'claude-haiku-5-5': [0.1, 0.5],
+  'claude-haiku-4-5': [1, 5],
+}
+/** A model on the person's own network costs nothing per token. */
+const LOCAL: Kind[] = ['ollama', 'lmstudio']
+
+/** Prices as typed (empty: unknown). */
+type Draft = { id?: number; kind: Kind; name: string; endpoint: string; model: string; api_key: string; key_set: boolean; price_input: string; price_output: string }
+/** Known prices for a model, as the form shows them. */
+const pricesFor = (kind: Kind, model: string) => {
+  const known = LOCAL.includes(kind) ? [0, 0] : KNOWN_PRICES[model]
+  return { price_input: known ? String(known[0]) : '', price_output: known ? String(known[1]) : '' }
+}
 const fresh = (kind: Kind): Draft => {
   const k = kindOf(kind)
-  return { kind, name: k.label.replace(/ \(.*\)$/, ''), endpoint: k.endpoint, model: k.model, api_key: '', key_set: false }
+  return { kind, name: k.label.replace(/ \(.*\)$/, ''), endpoint: k.endpoint, model: k.model, api_key: '', key_set: false, ...pricesFor(kind, k.model) }
+}
+const price = (typed: string) => (typed.trim() === '' ? null : Number(typed))
+
+/** "$1.20", "under $0.01", or the tokens when it has no prices. */
+function spent(spend: Schemas['Spend']): string {
+  if (spend.cost != null) return spend.cost > 0 && spend.cost < 0.01 ? 'under $0.01' : `$${spend.cost.toFixed(2)}`
+  const tokens = spend.input_tokens + spend.output_tokens
+  return tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M tokens` : `${Math.round(tokens / 1000)}k tokens`
 }
 
 /** Server settings → AI models: the services Lithium may ask to recognize what file names hide. */
@@ -75,7 +106,15 @@ export default function Page() {
   async function save() {
     if (!draft) return
     setSaving(true)
-    const body = { name: draft.name, kind: draft.kind, endpoint: draft.endpoint || null, model: draft.model, api_key: draft.api_key || null }
+    const body = {
+      name: draft.name,
+      kind: draft.kind,
+      endpoint: draft.endpoint || null,
+      model: draft.model,
+      api_key: draft.api_key || null,
+      price_input: price(draft.price_input),
+      price_output: price(draft.price_output),
+    }
     try {
       if (draft.id == null) await unwrap(api().POST('/api/v1/models', { body }))
       else await unwrap(api().PUT('/api/v1/models/{id}', { params: { path: { id: draft.id } }, body }))
@@ -129,6 +168,11 @@ export default function Page() {
                     <span className="truncate text-sm text-muted-foreground">
                       {kindOf(m.kind).label} · {m.model}
                     </span>
+                    <span className="text-sm text-muted-foreground">
+                      {m.all_time.calls
+                        ? `Spent ${spent(m.this_month)} this month · ${spent(m.all_time)} in all · ${plural(m.all_time.calls, 'call')}`
+                        : 'Not used yet'}
+                    </span>
                     {result && (
                       <span role="status" className={result === 'testing' ? 'text-sm text-muted-foreground' : result.ok ? 'text-sm text-success' : 'text-sm text-danger'}>
                         {result === 'testing' ? 'Asking…' : result.ok ? 'It answers.' : result.message}
@@ -139,7 +183,17 @@ export default function Page() {
                     <Button variant="secondary" disabled={result === 'testing'} onClick={() => void test(m.id)}>
                       Test
                     </Button>
-                    <Button variant="secondary" onClick={() => setDraft({ id: m.id, kind: m.kind, name: m.name, endpoint: m.endpoint, model: m.model, api_key: '', key_set: m.key_set })}>
+                    <Button variant="secondary" onClick={() => setDraft({
+                          id: m.id,
+                          kind: m.kind,
+                          name: m.name,
+                          endpoint: m.endpoint,
+                          model: m.model,
+                          api_key: '',
+                          key_set: m.key_set,
+                          price_input: m.price_input == null ? '' : String(m.price_input),
+                          price_output: m.price_output == null ? '' : String(m.price_output),
+                        })}>
                       Edit
                     </Button>
                     <Button variant="ghost" onClick={() => void remove(m)}>
@@ -179,8 +233,22 @@ export default function Page() {
                 <Label htmlFor="model-name">Name</Label>
                 <Input id="model-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required className="h-11" />
               </div>
-              <ModelField draft={draft} placeholder={kind.placeholder} catalog={catalog} custom={custom} setCustom={setCustom} onChange={(model) => setDraft({ ...draft, model })} />
+              <ModelField draft={draft} placeholder={kind.placeholder} catalog={catalog} custom={custom} setCustom={setCustom} onChange={(model) => setDraft({ ...draft, model, ...(KNOWN_PRICES[model] ? pricesFor(draft.kind, model) : {}) })} />
             </div>
+            <fieldset className="flex flex-col gap-2">
+              <legend className="mb-2 text-sm font-medium">Price per million tokens (US dollars)</legend>
+              <div className="flex flex-wrap gap-5">
+                <label className="flex items-center gap-2 text-sm">
+                  Input
+                  <Input type="number" min="0" step="0.01" inputMode="decimal" value={draft.price_input} onChange={(e) => setDraft({ ...draft, price_input: e.target.value })} className="h-11 w-28" />
+                </label>
+                <label className="flex items-center gap-2 text-sm">
+                  Output
+                  <Input type="number" min="0" step="0.01" inputMode="decimal" value={draft.price_output} onChange={(e) => setDraft({ ...draft, price_output: e.target.value })} className="h-11 w-28" />
+                </label>
+              </div>
+              <p className="text-sm text-muted-foreground">To show what it spends. Filled in for Claude’s models; for others, see the service’s price list. Leave empty to count tokens only.</p>
+            </fieldset>
             <div className="flex flex-col gap-2">
               <Label htmlFor="model-endpoint">Address</Label>
               <Input

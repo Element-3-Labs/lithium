@@ -35,3 +35,14 @@ The server SHALL keep at most one model chosen to help matching: `GET`/`PUT /api
 #### Scenario: Off by default
 - **WHEN** a new server matches its libraries
 - **THEN** no model is called
+
+### Requirement: Spending
+Every call to a model SHALL record the input and output tokens the service reports, per model and month. A model MAY have a price per million input tokens and per million output tokens (US dollars). `GET /api/v1/models` SHALL return for each model:
+- its calls and tokens this month and in all;
+- with a price, what they cost.
+
+Deleting a model SHALL delete its counts.
+
+#### Scenario: What a model spent
+- **WHEN** a Claude model priced $4 / $20 per million tokens answered 100 calls this month, 200,000 tokens in and 20,000 out
+- **THEN** its model shows "$1.20 this month" with 100 calls

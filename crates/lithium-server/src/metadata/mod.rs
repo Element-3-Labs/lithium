@@ -213,6 +213,34 @@ impl Http {
 
 // ---- settings ----
 
+/// The metadata worker's jobs on the Jobs page.
+pub const JOB_MATCHING: &str = "matching";
+pub const JOB_CHECKING: &str = "checking";
+pub const JOB_DETAILS: &str = "details";
+pub const JOB_ARTWORK: &str = "artwork";
+const CANCEL_PAUSE: &[crate::jobs::Control] =
+    &[crate::jobs::Control::Cancel, crate::jobs::Control::Pause];
+const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
+
+/// The phase of a metadata run under way.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Phase {
+    Matching,
+    Details,
+    Artwork,
+}
+
+/// Items the matching loop takes: pending, or failed an hour ago; movies only with a TMDB key
+/// (or an NFO); none a running scan of its library added. Binds: has a TMDB key, scans (JSON).
+const TO_MATCH: &str = "(metadata_status = 'pending'
+        OR (metadata_status = 'failed'
+            AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
+    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
+    AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM json_each(?) s
+        WHERE CAST(s.key AS INTEGER) = items.library_id
+          AND CAST(strftime('%s', items.added_at) AS INTEGER) >= s.value)";
+
 /// What a model helping matching is told; the item's facts follow as JSON.
 const AI_MATCHING_PROMPT: &str = "You identify films, TV shows and music from the paths of their files in a media \
 library. Given the facts as JSON, answer with what the item most likely is, as it is published: its best-known \
@@ -360,6 +388,7 @@ struct Work {
 pub struct Agent {
     db: SqlitePool,
     events: EventBus,
+    jobs: Arc<crate::jobs::Jobs>,
     pub http: Http,
     pub images_dir: PathBuf,
     /// (running, rerun requested)
@@ -382,12 +411,14 @@ impl Agent {
     pub fn new(
         db: SqlitePool,
         events: EventBus,
+        jobs: Arc<crate::jobs::Jobs>,
         urls: ProviderUrls,
         images_dir: PathBuf,
         shares: Arc<crate::share::Shares>,
     ) -> Result<Arc<Self>> {
         Ok(Arc::new(Self {
             db,
+            jobs,
             shares,
             events,
             http: Http::new(urls)?,
@@ -458,20 +489,16 @@ impl Agent {
         let shows = Shows::default();
         let mut processed = 0usize;
         loop {
+            self.report(Some(Phase::Matching), &settings).await?;
+            self.jobs.hold(JOB_MATCHING).await;
+            self.jobs.hold(JOB_CHECKING).await;
             let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
-            let batch: Vec<Work> = sqlx::query_as(
+            let batch: Vec<Work> = sqlx::query_as(&format!(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
-                 WHERE (metadata_status = 'pending'
-                        OR (metadata_status = 'failed'
-                            AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
-                   AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
-                   AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
-                   AND NOT EXISTS (SELECT 1 FROM json_each(?) s
-                       WHERE CAST(s.key AS INTEGER) = items.library_id
-                         AND CAST(strftime('%s', items.added_at) AS INTEGER) >= s.value)
+                 WHERE {TO_MATCH}
                  ORDER BY CASE kind WHEN 'album' THEN 1 WHEN 'season' THEN 2 WHEN 'episode' THEN 2 ELSE 0 END, id
-                 LIMIT ?",
-            )
+                 LIMIT ?"
+            ))
             .bind(settings.tmdb_key.is_some())
             .bind(scanning)
             .bind(BATCH)
@@ -521,7 +548,89 @@ impl Agent {
         }
         self.details(&settings).await?;
         self.artwork_pass().await?;
+        // What's left waits for the next run (work queued meanwhile made these passes give way).
+        self.report(None, &settings).await?;
         self.finish().await
+    }
+
+    /// Tells the Jobs page where each of this worker's jobs stands: the phase under way runs,
+    /// the others with work wait behind it, and those with nothing left end.
+    pub(super) async fn report(
+        &self,
+        phase: Option<Phase>,
+        settings: &ProviderSettings,
+    ) -> Result<()> {
+        let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
+        let (matching, checking, details, artwork): (i64, i64, i64, i64) = sqlx::query_as(&format!(
+            "SELECT coalesce(sum(({TO_MATCH}) AND match_check = 0), 0),
+                    coalesce(sum(({TO_MATCH}) AND match_check = 1), 0),
+                    coalesce(sum(details_status = 'pending' AND metadata_status IN ('matched', 'local')
+                                 AND kind IN ('movie', 'show')), 0),
+                    coalesce(sum(artwork_pending != 0), 0)
+             FROM items"
+        ))
+        .bind(settings.tmdb_key.is_some())
+        .bind(&scanning)
+        .bind(settings.tmdb_key.is_some())
+        .bind(&scanning)
+        .fetch_one(&self.db)
+        .await?;
+        let under_way = match phase {
+            Some(Phase::Matching) => "Matching titles",
+            Some(Phase::Details) => "Fetching details",
+            Some(Phase::Artwork) => "Saving artwork",
+            None => "Matching titles",
+        };
+        for (id, name, left, own, controls) in [
+            (
+                JOB_MATCHING,
+                "Matching titles",
+                matching,
+                Phase::Matching,
+                CANCEL_PAUSE,
+            ),
+            (
+                JOB_CHECKING,
+                "Looking for wrong matches",
+                checking,
+                Phase::Matching,
+                CANCEL_PAUSE,
+            ),
+            (
+                JOB_DETAILS,
+                "Fetching details",
+                details,
+                Phase::Details,
+                CANCEL_PAUSE,
+            ),
+            (
+                JOB_ARTWORK,
+                "Saving artwork",
+                artwork,
+                Phase::Artwork,
+                PAUSE,
+            ),
+        ] {
+            if left == 0 {
+                self.jobs.finish(id, "done");
+            } else if phase.is_none() && !self.others_waiting() {
+                // The run ends and none follows: what's left isn't taken now (it fails, or waits
+                // for a key); it shows as ended with items left, not waiting forever.
+                self.jobs.finish(id, "incomplete");
+            } else if phase == Some(own) {
+                self.jobs.start(id, name, left, controls);
+            } else {
+                self.jobs.wait(id, name, under_way, left, controls);
+            }
+        }
+        Ok(())
+    }
+
+    /// Whether work was queued during this run (an AI run, a scan): the details and artwork
+    /// passes give way, and the next run matches it first. Only an outside request counts, so
+    /// what these passes queue themselves never holds them up.
+    pub(super) fn others_waiting(&self) -> bool {
+        self.state.lock().expect("agent lock").1
     }
 
     /// Fetches details (scores, cast and crew, rating, runtime…) for matched movies and shows.
@@ -533,6 +642,11 @@ impl Agent {
         let region = ratings::region(&settings.language);
         let mut done = 0usize;
         loop {
+            if self.others_waiting() {
+                return Ok(());
+            }
+            self.report(Some(Phase::Details), settings).await?;
+            self.jobs.hold(JOB_DETAILS).await;
             let batch: Vec<DetailsWork> = sqlx::query_as(
                 "SELECT id, library_id, kind, external_ids, provider_id, local_nfo FROM items
                  WHERE details_status = 'pending' AND metadata_status IN ('matched', 'local')
@@ -1107,7 +1221,10 @@ impl Agent {
         )
         .await
         {
-            Ok(answer) => answer,
+            Ok((answer, usage)) => {
+                crate::ai::record(&self.db, model_id, usage).await?;
+                answer
+            }
             Err(e) => {
                 warn!(item = item.id, model = %name, "AI matching: {e}");
                 return Ok(None);

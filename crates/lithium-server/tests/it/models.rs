@@ -21,7 +21,7 @@ async fn stub() -> String {
                     return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "type": "error", "error": { "type": "authentication_error", "message": "invalid x-api-key" } }))).into_response();
                 }
                 assert_eq!(body["output_config"]["format"]["type"], "json_schema");
-                axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "{\"ok\":true}" }] })).into_response()
+                axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": "{\"ok\":true}" }], "usage": { "input_tokens": 1000, "output_tokens": 200 } })).into_response()
             }),
         )
         .route(
@@ -295,4 +295,98 @@ async fn a_service_lists_the_models_it_offers() {
     )
     .await;
     assert!(azure["error"].as_str().unwrap().contains("Azure"));
+}
+
+#[tokio::test]
+async fn a_model_says_what_it_spent() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let base = stub().await;
+    let model = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/models",
+            Some(&token),
+            Some(json!({ "name": "Claude", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5", "api_key": "sk-good", "price_input": 4.0, "price_output": 20.0 })),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        model["this_month"],
+        json!({ "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost": 0.0 })
+    );
+    let id = model["id"].as_i64().unwrap();
+    for _ in 0..2 {
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/models/{id}/test"),
+            Some(&token),
+            None,
+        )
+        .await;
+    }
+    let listed = json(call(&app, Method::GET, "/api/v1/models", Some(&token), None).await).await;
+    let spend = &listed[0]["this_month"];
+    assert_eq!(
+        (
+            spend["calls"].as_i64(),
+            spend["input_tokens"].as_i64(),
+            spend["output_tokens"].as_i64()
+        ),
+        (Some(2), Some(2000), Some(400))
+    );
+    // 2,000 in at $4 and 400 out at $20 per million: $0.016.
+    assert!(
+        (spend["cost"].as_f64().unwrap() - 0.016).abs() < 1e-9,
+        "{spend}"
+    );
+    assert_eq!(listed[0]["all_time"]["calls"], 2);
+
+    // Without prices, tokens only; a price out of range is refused.
+    let unpriced = json!({ "name": "Claude", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5" });
+    let updated = json(
+        call(
+            &app,
+            Method::PUT,
+            &format!("/api/v1/models/{id}"),
+            Some(&token),
+            Some(unpriced),
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(updated["this_month"]["cost"], Value::Null);
+    assert_eq!(updated["this_month"]["calls"], 2);
+    let wrong = json!({ "name": "Claude", "kind": "anthropic", "model": "m", "price_input": -1.0, "price_output": 1.0 });
+    assert_eq!(
+        call(
+            &app,
+            Method::PUT,
+            &format!("/api/v1/models/{id}"),
+            Some(&token),
+            Some(wrong)
+        )
+        .await
+        .status(),
+        StatusCode::BAD_REQUEST
+    );
+
+    // Removed, its counts go with it.
+    call(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/models/{id}"),
+        Some(&token),
+        None,
+    )
+    .await;
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM ai_usage")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
 }
