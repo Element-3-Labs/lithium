@@ -6,7 +6,8 @@ set -e
 exe="$1"
 shift
 [ "$(basename "$exe")" = "lithium-desktop" ] || exec "$exe" "$@"
-dir="$(dirname "$exe")"
+# Absolute: `open -a` reads a relative path as an app name.
+dir="$(cd "$(dirname "$exe")" && pwd)"
 app="$dir/dev/Lithium.app"
 mac="$app/Contents/MacOS"
 mkdir -p "$mac" "$app/Contents/Resources"
