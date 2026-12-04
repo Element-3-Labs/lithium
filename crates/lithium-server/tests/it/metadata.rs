@@ -2788,16 +2788,21 @@ async fn a_model_that_is_down_leaves_titles_unmatched() {
 async fn jobs_report_matching_and_take_cancel_and_pause() {
     use lithium_server::jobs::Control;
     let f = fixture().await;
+    lithium_server::jobs::follow(f.state.clone());
     f.set_tmdb_key("test-key").await;
     let (id, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
     let activity = f.get("/api/v1/activity").await;
-    assert!(
+    let ran = |name: &str| {
         activity["finished"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|r| r["name"] == "Matching titles" && r["outcome"] == "done"),
-        "{activity}"
+            .any(|r| r["name"] == name && r["outcome"] == "done")
+    };
+    assert!(ran("Matching titles"), "{activity}");
+    assert!(
+        ran("Scanning movies"),
+        "the scan, followed from its events: {activity}"
     );
 
     // A wrong-matches check queued, then cancelled: the title stays matched as it was.

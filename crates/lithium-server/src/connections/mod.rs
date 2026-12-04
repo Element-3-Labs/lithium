@@ -122,7 +122,19 @@ impl Syncer {
         }
         let (this, state) = (Arc::clone(self), state.clone());
         tokio::spawn(async move {
+            let job = format!("sync:{id}");
+            let name: String = sqlx::query_scalar("SELECT name FROM app_connections WHERE id = ?")
+                .bind(id)
+                .fetch_optional(&state.db)
+                .await
+                .ok()
+                .flatten()
+                .unwrap_or_else(|| "a connection".into());
+            state.jobs.start(&job, &format!("Syncing {name}"), 0, &[]);
             let outcome = sync_one(&state, id).await;
+            state
+                .jobs
+                .finish(&job, if outcome.is_ok() { "done" } else { "failed" });
             if let Err(e) = outcome {
                 warn!(
                     connection = id,

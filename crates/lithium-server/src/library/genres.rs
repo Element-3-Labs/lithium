@@ -26,6 +26,9 @@ const INHERITED: usize = 5;
 
 static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
+/// Its job on the Jobs page.
+const JOB: &str = "genres";
+
 /// Wakes the worker: new tracks or matches may be waiting.
 pub fn request() {
     WAKE.notify_one();
@@ -213,6 +216,19 @@ async fn progress(state: &AppState, libraries: &[i64]) -> anyhow::Result<()> {
 /// gives artists without genres their albums'. Resumable: each item is cleared once done.
 pub async fn pass(state: &AppState) -> anyhow::Result<()> {
     loop {
+        let left: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM items WHERE genre_pending != 0 OR mb_genres_pending != 0",
+        )
+        .fetch_one(&state.db)
+        .await?;
+        if left == 0 {
+            state.jobs.finish(JOB, "done");
+        } else {
+            state
+                .jobs
+                .start(JOB, "Reading genres", left, &[crate::jobs::Control::Pause]);
+            state.jobs.hold(JOB).await;
+        }
         let tracks: Vec<(i64, Option<i64>, i64, Option<String>)> = sqlx::query_as(
             "SELECT i.id, i.parent_id, i.library_id, (SELECT f.path FROM media_files f WHERE f.item_id = i.id LIMIT 1)
                FROM items i WHERE i.genre_pending != 0 ORDER BY i.id LIMIT ?",
@@ -232,6 +248,10 @@ pub async fn pass(state: &AppState) -> anyhow::Result<()> {
         }
         if libraries.is_empty() {
             fill_artists(state).await?;
+            // What's still counted isn't taken now (a lookup that keeps failing).
+            state
+                .jobs
+                .finish(JOB, if left > 0 { "incomplete" } else { "done" });
             return Ok(());
         }
         progress(state, &libraries).await?;

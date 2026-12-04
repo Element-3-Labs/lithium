@@ -288,6 +288,80 @@ impl Jobs {
     }
 }
 
+/// Follows the workers that already say what they do in events: library scans (files left)
+/// and organizing (files left to move).
+pub fn follow(state: crate::AppState) {
+    let mut events = state.events.subscribe();
+    tokio::spawn(async move {
+        loop {
+            let message = match events.recv().await {
+                Ok(message) => message,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            };
+            let Ok(event) = serde_json::from_str::<serde_json::Value>(&message) else {
+                continue;
+            };
+            let data = &event["data"];
+            let Some(library) = data["library_id"].as_i64() else {
+                continue;
+            };
+            let name = || async {
+                sqlx::query_scalar::<_, String>("SELECT name FROM libraries WHERE id = ?")
+                    .bind(library)
+                    .fetch_optional(&state.db)
+                    .await
+                    .ok()
+                    .flatten()
+                    .unwrap_or_else(|| "a library".into())
+            };
+            match (event["type"].as_str(), data["state"].as_str()) {
+                (Some("library.scan"), Some("started")) => {
+                    let id = format!("scan:{library}");
+                    state
+                        .jobs
+                        .start(&id, &format!("Scanning {}", name().await), 0, &[]);
+                }
+                (Some("library.scan"), Some("progress")) => {
+                    let id = format!("scan:{library}");
+                    let found = data["found"].as_i64().unwrap_or(0);
+                    let left = found - data["processed"].as_i64().unwrap_or(0);
+                    if state.jobs.list().jobs.iter().all(|j| j.id != id) {
+                        state
+                            .jobs
+                            .start(&id, &format!("Scanning {}", name().await), left, &[]);
+                    }
+                    state
+                        .jobs
+                        .step(&id, Some(format!("{found} files found")), left);
+                }
+                (Some("library.scan"), Some(outcome @ ("finished" | "failed"))) => {
+                    let outcome = if outcome == "finished" {
+                        "done"
+                    } else {
+                        "failed"
+                    };
+                    state.jobs.finish(&format!("scan:{library}"), outcome);
+                }
+                (Some("organize.progress"), _) => {
+                    let id = format!("organize:{library}");
+                    let left = data["remaining"].as_i64().unwrap_or(0);
+                    if state.jobs.list().jobs.iter().all(|j| j.id != id) {
+                        state
+                            .jobs
+                            .start(&id, &format!("Organizing {}", name().await), left, &[]);
+                    }
+                    state.jobs.step(&id, None, left);
+                }
+                (Some("organize.finished"), _) => {
+                    state.jobs.finish(&format!("organize:{library}"), "done")
+                }
+                _ => {}
+            }
+        }
+    });
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -259,6 +259,7 @@ pub async fn run_until(
     acquire::availability::spawn(state.clone());
     acquire::stream_cache::spawn(state.clone());
     api::shares::check_all(state.clone());
+    jobs::follow(state.clone());
     analysis::spawn(state.clone());
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());

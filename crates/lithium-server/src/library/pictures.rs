@@ -13,6 +13,9 @@ const BACKDROP_WIDTHS: [u32; 2] = [1280, 1920];
 
 static WAKE: tokio::sync::Notify = tokio::sync::Notify::const_new();
 
+/// Its job on the Jobs page.
+const JOB: &str = "pictures";
+
 /// Wakes the worker: new artwork may be waiting.
 pub fn request() {
     WAKE.notify_one();
@@ -68,6 +71,17 @@ pub async fn queue_missing_colors(state: &AppState) -> anyhow::Result<()> {
 /// backdrop, and its colours when it has none. Resumable: each item is cleared once done.
 pub async fn pass(state: &AppState) -> anyhow::Result<()> {
     loop {
+        let left: i64 = sqlx::query_scalar("SELECT count(*) FROM items WHERE images_pending != 0")
+            .fetch_one(&state.db)
+            .await?;
+        if left == 0 {
+            state.jobs.finish(JOB, "done");
+        } else {
+            state
+                .jobs
+                .start(JOB, "Making pictures", left, &[crate::jobs::Control::Pause]);
+            state.jobs.hold(JOB).await;
+        }
         let batch: Vec<(i64, i64, bool, bool, bool)> = sqlx::query_as(
             "SELECT id, library_id,
                     coalesce(local_poster, poster) IS NOT NULL,

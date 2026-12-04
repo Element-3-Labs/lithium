@@ -104,6 +104,15 @@ async fn pass(state: &AppState) -> Result<()> {
     let root = state.data_dir.join("thumbnails");
     remove_orphans(state, &root).await?;
     loop {
+        let left = left(state).await?;
+        if left == 0 {
+            state.jobs.finish(JOB, "done");
+        } else if busy(state) {
+            state.jobs.wait(JOB, NAME, "something playing", left, PAUSE);
+        } else {
+            state.jobs.start(JOB, NAME, left, PAUSE);
+        }
+        state.jobs.hold(JOB).await;
         let first = state.analysis.take_first();
         if first.is_none()
             && let Some((id, path)) = next_unprobed(state).await?
@@ -118,6 +127,9 @@ async fn pass(state: &AppState) -> Result<()> {
             if first.is_some() {
                 continue;
             }
+            state
+                .jobs
+                .finish(JOB, if left > 0 { "incomplete" } else { "done" });
             return Ok(());
         };
         while busy(state) {
@@ -125,6 +137,23 @@ async fn pass(state: &AppState) -> Result<()> {
         }
         make(state, &root, id, Path::new(&path)).await?;
     }
+}
+
+/// Its job on the Jobs page.
+const JOB: &str = "analysis";
+const NAME: &str = "Reading files and making previews";
+const PAUSE: &[crate::jobs::Control] = &[crate::jobs::Control::Pause];
+
+/// Files left to read, and videos left without thumbnails.
+async fn left(state: &AppState) -> Result<i64> {
+    Ok(sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM media_files WHERE probe IS NULL AND probe_error IS NULL)
+              + (SELECT count(*) FROM media_files f JOIN libraries l ON l.id = f.library_id
+                  LEFT JOIN thumbnails t ON t.file_id = f.id
+                  WHERE t.file_id IS NULL AND l.kind IN ('movies', 'shows'))",
+    )
+    .fetch_one(&state.db)
+    .await?)
 }
 
 /// The newest file never read by ffprobe.
