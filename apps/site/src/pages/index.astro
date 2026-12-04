@@ -6,7 +6,7 @@ import { media, platforms, replaces, repoUrl } from '../data/site'
 import { shot } from '../lib/shots'
 
 // Each tile shows the first capture that exists.
-const tileShot = { movies: ['library'], shows: ['tv'], music: ['equalizer', 'music'] } as const
+const tileShot = { movies: ['library'], shows: ['tv'], music: ['music'] } as const
 const pick = (names: readonly string[]) => names.find((n) => shot(n))
 
 const check = 'M6.3 11.3 3 8l1.1-1.1 2.2 2.2 5.6-5.6L13 4.6z'
