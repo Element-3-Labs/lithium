@@ -17,6 +17,7 @@ import Choice from '@/components/Choice'
 import StartsAfter from '@/components/StartsAfter'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
+import { useJobs } from '@/lib/jobs'
 import { track } from '@/lib/progress'
 import { useServerKey } from '@/lib/serverPaths'
 
@@ -34,9 +35,15 @@ export default function Page() {
   const [total, setTotal] = useState(0)
   /** Titles nothing was found for; titles being matched now (new ones, an AI run); matches being judged. */
   const [counts, setCounts] = useState({ unmatched: 0, matching: 0, checking: 0 })
-  /** How long matching or checking has left at its pace so far (per server and library: each its own run). */
+  const jobs = useJobs(key)
+  /**
+   * How long matching or checking has left: the server's own estimate (the one on the Jobs page),
+   * for all libraries; for one library, or when the server has none yet, the pace seen here.
+   */
   const left = (which: 'matching' | 'checking') => {
-    const eta = track(`matches:${key}:${library}:${which}`, counts[which])?.eta
+    const local = track(`matches:${key}:${library}:${which}`, counts[which])?.eta
+    const server = library === 'all' ? jobs?.jobs.find((j) => j.id === which && j.state === 'running')?.eta_seconds : null
+    const eta = server ?? local
     return eta == null ? '' : ` · ${formatEta(eta)}`
   }
   /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
