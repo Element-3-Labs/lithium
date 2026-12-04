@@ -117,7 +117,8 @@ export function setEqualizer(server: string, eq: Equalizer, onError?: (e: Error)
 
 // ---------- the audio graph ----------
 
-type Chain = { preamp: GainNode; filters: BiquadFilterNode[] }
+/** `level`: the volume, last: an element routed through Web Audio ignores its own `volume` in WebKit. */
+type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode }
 let context: AudioContext | null = null
 const chains = new WeakMap<HTMLMediaElement, Chain>()
 
@@ -151,12 +152,27 @@ export function applyCurve(element: HTMLMediaElement, curve: Curve) {
       return filter
     })
     source.connect(preamp)
-    filters.reduce<AudioNode>((from, to) => (from.connect(to), to), preamp).connect(context.destination)
-    chain = { preamp, filters }
+    const level = context.createGain()
+    level.gain.value = element.muted ? 0 : element.volume
+    element.volume = 1
+    filters.reduce<AudioNode>((from, to) => (from.connect(to), to), preamp).connect(level)
+    level.connect(context.destination)
+    chain = { preamp, filters, level }
     chains.set(element, chain)
     wakeAudio()
   }
   const now = context!.currentTime
   chain.preamp.gain.setTargetAtTime(10 ** (curve.preamp / 20), now, 0.015)
   chain.filters.forEach((filter, i) => filter.gain.setTargetAtTime(curve.bands[i] ?? 0, now, 0.015))
+}
+
+/**
+ * Sets the volume of an element routed through the equalizer (0 to 1), gliding so it doesn't
+ * click. False when it isn't routed: then its own `volume` applies.
+ */
+export function setLevel(element: HTMLMediaElement, volume: number): boolean {
+  const chain = chains.get(element)
+  if (!chain || !context) return false
+  chain.level.gain.setTargetAtTime(volume, context.currentTime, 0.03)
+  return true
 }

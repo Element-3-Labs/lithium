@@ -31,7 +31,7 @@ import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
-import { applyCurve, attached, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
+import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
@@ -686,12 +686,16 @@ export default function MediaPlayer(props: Props) {
   }, [])
 
   // While a voice command is heard, the music steps back (as Siri does), so the words come through.
-  const listening = voice.use()?.listening ?? false
+  // Listening, and while the command is worked out: the music steps back until it's done.
+  const listening = (voice.use()?.phase ?? 'done') !== 'done'
   useEffect(() => {
     if (!media.current) return
     media.current.muted = muted
     if (fadingIn.current) return
-    media.current.volume = listening ? volume * DUCKED : volume
+    const level = listening ? volume * DUCKED : volume
+    // Through the equalizer, the volume is its last gain (WebKit ignores the element's own then).
+    if (setLevel(media.current, muted ? 0 : level)) media.current.volume = 1
+    else media.current.volume = level
   }, [volume, muted, session, listening])
 
   // Cast mode: every change reaches the caster's remote at once.

@@ -94,7 +94,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     },
   ]
   const { shown } = arrange(entries, prefs)
-  const listening = voice.use()?.listening ?? false
+  const listening = voice.use()?.phase === 'listening'
 
   return (
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">

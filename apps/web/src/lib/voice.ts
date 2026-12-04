@@ -11,7 +11,17 @@ import { createStore } from './store'
  */
 
 /** Listening now, and what's heard so far (or last heard, for a moment after). */
-export const voice = createStore<{ listening: boolean; heard: string } | null>(null)
+/** Where a voice command is: being heard, being worked out (the words final, the command running), or done. */
+export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string }
+export const voice = createStore<VoiceState | null>(null)
+
+let clearing: ReturnType<typeof setTimeout> | undefined
+/** The command is done: says what happened ("Playing Daft Punk"), then the pill goes. */
+export function voiceDone(result: string) {
+  clearTimeout(clearing)
+  voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
+  clearing = setTimeout(() => voice.set(null), 2500)
+}
 /** Words for the quick finder to take (with when, so the same words twice still count). */
 export const spoken = createStore<{ text: string; at: number } | null>(null)
 
@@ -83,8 +93,9 @@ let session: { stop(): Promise<string>; cancel(): void } | null = null
 export function startListening() {
   const source = current()
   if (!source || session) return
-  voice.set({ listening: true, heard: '' })
-  session = source.start((heard) => voice.set({ listening: true, heard }))
+  clearTimeout(clearing)
+  voice.set({ phase: 'listening', heard: '' })
+  session = source.start((heard) => voice.set({ phase: 'listening', heard }))
 }
 
 /** Stops listening and acts on the words (unless `act` is false: cancelled). */
@@ -97,10 +108,14 @@ export async function stopListening(act = true) {
     voice.set(null)
     return
   }
+  voice.set((now) => ({ phase: 'working', heard: now?.heard ?? '' }))
   const heard = (await listening.stop()).trim()
-  voice.set(heard ? { listening: false, heard } : null)
-  if (heard) actOnSpeech(heard)
-  setTimeout(() => voice.set((now) => (now && !now.listening ? null : now)), 2500)
+  if (!heard) return voice.set(null)
+  voice.set({ phase: 'working', heard })
+  // A command that never says it's done (a search that doesn't answer): the pill doesn't stay.
+  clearTimeout(clearing)
+  clearing = setTimeout(() => voice.set(null), 15_000)
+  actOnSpeech(heard)
 }
 
 /** The open page's actions (a title's page offers play, shuffle, queue, Favorites…). */
@@ -131,25 +146,40 @@ const ELSEWHERE: Partial<Record<HereAction, () => void>> = {
 /** A command said alone: on the open page's title ("play" on an artist's page plays it), else the music. */
 function actHere(action: HereAction) {
   const found = pageActions().find(HERE_MATCH[action])
-  if (found?.run) return void Promise.resolve(found.run()).catch((e: Error) => toast.error(e.message))
+  if (found?.run) {
+    return void Promise.resolve(found.run()).then(
+      () => voiceDone(found.label),
+      (e: Error) => {
+        voiceDone('That didn’t work')
+        toast.error(e.message)
+      },
+    )
+  }
   const elsewhere = ELSEWHERE[action]
-  if (elsewhere) return elsewhere()
-  toast(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}.`)
+  if (elsewhere) {
+    elsewhere()
+    return voiceDone(action === 'play' ? 'Playing' : 'Queue shuffled')
+  }
+  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
 }
 
-const PLAYER: Record<PlayerCommand, () => void> = {
+const PLAYER: Record<PlayerCommand, () => string> = {
   pause: () => {
     if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
+    return 'Paused'
   },
-  next: () => void step(1),
-  previous: () => void step(-1),
-  stop: () => stop(),
+  next: () => (step(1) ? 'Next song' : 'Nothing after this one'),
+  previous: () => (step(-1) ? 'Previous song' : 'Nothing before this one'),
+  stop: () => {
+    stop()
+    return 'Stopped'
+  },
 }
 
 /** Acts on spoken words: the player at once, else the quick finder. */
 export function actOnSpeech(said: string) {
   const what = interpret(said)
-  if (what.kind === 'player') return PLAYER[what.command]()
+  if (what.kind === 'player') return voiceDone(PLAYER[what.command]())
   if (what.kind === 'here') return actHere(what.action)
   spoken.set({ text: what.text, at: Date.now() })
   setPaletteOpen(true)

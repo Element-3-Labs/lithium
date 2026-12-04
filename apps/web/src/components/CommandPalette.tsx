@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { bringForward, spoken } from '@/lib/voice'
+import { bringForward, spoken, voiceDone } from '@/lib/voice'
 import { unwrap } from '@lithium/core'
 import { ChevronLeft, ChevronRight, Disc3, Film, Inbox, Repeat, Search, User } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -385,6 +385,7 @@ function Palette({
     // Behind other apps (desktop): playing stays in the background; opening a page, or choosing, comes forward.
     if (!document.hasFocus() && (!clear || (!clear.run && clear.to))) bringForward()
     if (clear) choose(clear)
+    voiceDone(clear ? clear.label : 'Choose one')
   }, [items, foundFor])
 
   /** → on a title: its actions, in place. */
