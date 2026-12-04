@@ -6,7 +6,7 @@ exclude = ["apps/desktop/src-tauri"]
 [workspace.package]
 edition = "2024"
 version = "0.0.0"
-license = "AGPL-3.0-or-later"
+license = "FSL-1.1-ALv2"
 rust-version = "1.91"
 
 # Full debug info made each dev build ~500 MB; line tables still give backtraces with line numbers.

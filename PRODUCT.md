@@ -54,7 +54,7 @@ Lithium is the only product where library, acquisition, downloading and streamin
 ## Brand Commitments
 
 - Name: **Lithium**. Components are named `lithium-server`, the server web UI and the Lithium apps.
-- License: AGPL-3.0-or-later. Open source and self-hosted.
+- License: FSL-1.1-ALv2 (source-available, no competing commercial use; each release becomes Apache-2.0 after two years). Self-hosted. The name and logo are trademarks ([TRADEMARKS.md](TRADEMARKS.md)).
 - **Familiar over distinctive (standing preference, 2026-11-29):** Lithium's surfaces follow the media-server category standard (dark, artwork-forward admin and browsing) executed at full craft, rather than a distinctive visual world. Quality bar: the Plex web app, and the Plex Apple TV app for browsing and 10-foot screens (backdrop of the focused item behind poster rows, large focus lift, minimal chrome). Applies to the server web UI and, later, the TV and desktop apps.
 - No logo or voice guide exists yet.
 

@@ -35,5 +35,5 @@ On desktop the app plays video in the web view's `<video>` element. The web view
 - `apps/web/src/components/MediaPlayer.tsx`: hands the session to mpv on desktop (the way `playNative` hands it to ExoPlayer on Android) and keeps its Plex-style controls drawn over the video; the `<video>` + hls.js player stays as the fallback.
 - `apps/web/src/lib/capabilities.ts`: returns mpv's capabilities when mpv is available.
 - `apps/web/src/pages/settings`: a desktop-only Playback section; values in `localStorage`.
-- Licences: libmpv is LGPL/GPL-compatible with the AGPL; the build uses an LGPL build of libmpv for bundling.
+- Licences: Lithium is FSL-1.1-ALv2: libmpv must be an LGPL build, dynamically linked (replaceable by the user), never a GPL build.
 - PRD: FR-4 (direct play first), G11 (standard codecs), §8 desktop row, R3.

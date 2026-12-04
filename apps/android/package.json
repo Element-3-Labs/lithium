@@ -2,7 +2,7 @@
   "name": "android",
   "version": "0.1.0",
   "private": true,
-  "license": "AGPL-3.0-or-later",
+  "license": "FSL-1.1-ALv2",
   "scripts": {
     "sync": "pnpm --filter web build && cap sync android",
     "build": "pnpm run sync && cd android && ./gradlew assembleDebug",
