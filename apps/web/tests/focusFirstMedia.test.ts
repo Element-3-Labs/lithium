@@ -26,6 +26,12 @@ describe('focus on arrival', () => {
     expect(keyboardOrTv()).toBe(true)
   })
 
+  it('starts on the first control of a marked list when it has no media', () => {
+    const main = page('<nav><a href="/x">Tab</a></nav><ol data-arrival><li><button disabled>Off</button><button>First row</button></li></ol>')
+    focusFirstMedia(main)
+    expect((document.activeElement as HTMLElement).textContent).toBe('First row')
+  })
+
   it('focuses the first media tile, also once it loads', async () => {
     const main = page('<h1>Home</h1><a href="/x">Not media</a><a href="/t/1" data-media>One</a><a href="/t/2" data-media>Two</a>')
     focusFirstMedia(main)

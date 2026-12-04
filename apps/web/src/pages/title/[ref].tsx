@@ -263,14 +263,15 @@ export default function Page() {
     const own = copies.filter((c) => !isStream(c))
     const streams = copies.filter(isStream)
     return (
-      <>
+      // The title opens on Play (keys and remotes).
+      <span data-arrival className="contents">
         {own.length > 0 && (
           <Button size="lg" onClick={() => resumeOrPlay(own)}>
             <Play className="fill-current" /> {label}
           </Button>
         )}
         <StreamButton copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />
-      </>
+      </span>
     )
   }
 

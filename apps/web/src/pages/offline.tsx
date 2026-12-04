@@ -79,7 +79,7 @@ export default function Page() {
         </div>
       )}
 
-      <ul className="flex flex-col gap-2">
+      <ul data-arrival className="flex flex-col gap-2">
         {sorted.map((root) => {
           const to = root.kind === 'playlist' ? `/playlists/${root.server}/${root.id}` : `/title/s-${root.server}-${root.id}`
           const { ready } = rootProgress(root.key)

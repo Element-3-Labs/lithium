@@ -52,6 +52,12 @@ await page.keyboard.press('ArrowUp')
 const landed = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
 if (landed !== 'Search or jump to') throw new Error(`Up from Home reached ${landed}, not Search`)
 
+step('a page opened with the keys starts on its first item')
+await nav.getByRole('link', { name: /All playlists/ }).focus()
+await page.keyboard.press('Enter')
+await page.waitForURL(`${base}/playlists`)
+await page.waitForFunction(() => document.activeElement?.matches('main a[data-media][href^="/playlists/"]'))
+
 step('the person menu, with the keys')
 await nav.getByRole('button', { name: /profile, settings and servers/ }).focus()
 await page.keyboard.press('Enter')

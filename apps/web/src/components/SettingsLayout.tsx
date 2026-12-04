@@ -80,7 +80,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
           </nav>
         )}
       </header>
-      <section className={cn(cards ? 'max-w-5xl' : 'max-w-2xl rounded-xl bg-surface p-8 sm:p-10')}>
+      <section data-arrival className={cn(cards ? 'max-w-5xl' : 'max-w-2xl rounded-xl bg-surface p-8 sm:p-10')}>
         <h2 className="text-xl font-semibold">{title}</h2>
         <p className="mt-2 mb-8 text-muted-foreground">{description}</p>
         {children}

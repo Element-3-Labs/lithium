@@ -183,7 +183,7 @@ export default function Page() {
         ) : !mine.length ? (
           <p className="text-muted-foreground">Nothing yet. Search above, choose the right title, and send your request.</p>
         ) : (
-          <ul className="flex max-w-3xl flex-col gap-3">
+          <ul data-arrival className="flex max-w-3xl flex-col gap-3">
             {mine.map((r) => (
               <li key={r.id} className="flex items-start gap-4 rounded-xl bg-surface p-4">
                 <RequestCover url={r.poster_url} kind={r.kind} className="w-14" />

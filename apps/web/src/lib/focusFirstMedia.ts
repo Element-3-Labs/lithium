@@ -1,5 +1,7 @@
 import { isTv } from './tv'
 
+const CONTROLS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+
 /** How long a page may take to show (or reshow) its first media before focus is left alone. */
 const WAIT_MS = 20_000
 
@@ -8,7 +10,7 @@ export const keyboardOrTv = () => isTv() || document.documentElement.hasAttribut
 
 /**
  * Focuses the first media tile (`[data-media]`) in `main` once the page shows one: the first within
- * `[data-arrival]` when the page marks where to start. Slow pages
+ * `[data-arrival]` when the page marks where to start (or, without media there, its first control). Slow pages
  * (Discover) are waited for; when a page replaces its tiles (cached rows, then fresh ones) and focus
  * falls off, it goes back to the first one. It stops at the person's first key, click or tap, when
  * focus goes elsewhere (the page's heading or search field, the menu), or after a while. Returns a
@@ -35,6 +37,8 @@ export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
     const first =
       arrival?.querySelector<HTMLElement>('[data-media]') ??
       (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
+      // A list or a form that marks where it starts: its first control.
+      (arrival ? [...arrival.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => el.tabIndex >= 0) : null) ??
       main.querySelector<HTMLElement>('[data-media]')
     if (!first) return
     first.focus({ preventScroll: true })

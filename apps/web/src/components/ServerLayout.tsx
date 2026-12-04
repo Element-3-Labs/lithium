@@ -66,7 +66,8 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
           })}
         </nav>
       </header>
-      {children}
+      {/* A server's page opens on its content, not its section links. */}
+      <div data-arrival className="contents">{children}</div>
     </div>
   )
 }
