@@ -3,6 +3,7 @@ import { ApiError, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -194,15 +195,13 @@ export default function Page() {
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="model-key">API key{kind.key ? '' : ' (if it asks for one)'}</Label>
-              <Input
+              <SecretField
                 id="model-key"
-                type="password"
-                autoComplete="off"
                 value={draft.api_key}
-                onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
-                placeholder={draft.key_set ? 'Saved. Leave empty to keep it.' : ''}
+                onChange={(api_key) => setDraft({ ...draft, api_key })}
+                saved={draft.key_set}
+                what="API key"
                 required={kind.key && !draft.key_set}
-                className="h-11"
               />
             </div>
             <div className="flex gap-2">

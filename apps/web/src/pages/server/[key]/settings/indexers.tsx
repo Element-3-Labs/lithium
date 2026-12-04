@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -293,15 +294,7 @@ export default function Page() {
           </div>
           <div className="flex flex-col gap-2">
             <Label htmlFor="indexer-key">API key</Label>
-            <Input
-              id="indexer-key"
-              value={form.api_key}
-              onChange={(e) => set({ api_key: e.target.value })}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11"
-              placeholder={editing?.api_key_set ? 'Saved. Type a new key to replace it.' : ''}
-            />
+            <SecretField id="indexer-key" value={form.api_key} onChange={(api_key) => set({ api_key })} saved={!!editing?.api_key_set} what="indexer API key" />
           </div>
           </>
           )}
@@ -321,14 +314,13 @@ export default function Page() {
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="indexer-password">Password</Label>
                   <div className="flex gap-2">
-                    <Input
+                    <SecretField
                       id="indexer-password"
                       value={form.password}
-                      onChange={(e) => set({ password: e.target.value })}
-                      type="password"
-                      autoComplete="new-password"
-                      className="h-11 min-w-0 flex-1"
-                      placeholder={editing?.password_set ? 'Saved' : ''}
+                      onChange={(password) => set({ password })}
+                      saved={!!editing?.password_set}
+                      what="indexer password"
+                      className="min-w-0 flex-1"
                     />
                     {editing?.password_set && (
                       <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
@@ -342,14 +334,14 @@ export default function Page() {
               <div className="flex flex-col gap-2">
                 <Label htmlFor="indexer-cookie">Cookie</Label>
                 <div className="flex gap-2">
-                  <Input
+                  <SecretField
                     id="indexer-cookie"
                     value={form.cookie}
-                    onChange={(e) => set({ cookie: e.target.value })}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="h-11 min-w-0 flex-1 font-mono text-sm"
-                    placeholder={editing?.cookie_set ? 'Saved' : 'uid=…; pass=…'}
+                    onChange={(cookie) => set({ cookie })}
+                    saved={!!editing?.cookie_set}
+                    what="cookie"
+                    placeholder="uid=…; pass=…"
+                    className="min-w-0 flex-1"
                   />
                   {editing?.cookie_set && (
                     <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>

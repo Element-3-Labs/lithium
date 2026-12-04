@@ -4,6 +4,7 @@ import { unwrap } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -430,13 +431,14 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${app.kind}-key`}>API key</Label>
-          <Input
+          <SecretField
             id={`${app.kind}-key`}
             value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={connection?.secret_set ? 'Saved. Type a new key to replace it.' : `From ${app.name}: Settings → General`}
+            onChange={setKey}
+            saved={!!connection?.secret_set}
+            what={`${app.name} API key`}
+            placeholder={`From ${app.name}: Settings → General`}
             required={!connection?.secret_set}
-            autoComplete="off"
           />
         </div>
         <div className="flex flex-col gap-1.5">
