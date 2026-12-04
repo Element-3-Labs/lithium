@@ -1,4 +1,5 @@
-import { interpret, type PlayerCommand } from '@lithium/core'
+import { type HereAction, interpret, type PlayerCommand } from '@lithium/core'
+import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, shuffleQueue, step, stop } from './queue'
 import { isDesktop } from './desktop'
@@ -102,28 +103,43 @@ export async function stopListening(act = true) {
   setTimeout(() => voice.set((now) => (now && !now.listening ? null : now)), 2500)
 }
 
-/** The open page's own action (`page:play` on a title's page: "Play Muse"), if it offers it. */
-function pageAction(id: string): (() => unknown) | undefined {
-  return Object.values(paletteCommands.get())
-    .flatMap((group) => group.items)
-    .find((item) => item.id === `page:${id}`)?.run
+/** The open page's actions (a title's page offers play, shuffle, queue, Favorites…). */
+const pageActions = () => Object.values(paletteCommands.get()).flatMap((group) => group.items)
+
+/** Which of the page's actions each command said alone means. */
+const HERE_MATCH: Record<HereAction, (item: { id: string; label: string }) => boolean> = {
+  play: (i) => i.id === 'page:play' || i.id === 'page:next-up',
+  shuffle: (i) => i.id === 'page:shuffle',
+  start: (i) => i.id === 'page:start',
+  watched: (i) => i.id === 'page:watched',
+  queue: (i) => /^add to queue$/i.test(i.label),
+  'play next': (i) => /^play next$/i.test(i.label),
+  favorite: (i) => /^add to favorites$/i.test(i.label),
+  later: (i) => /^save for later$/i.test(i.label),
+  download: (i) => /^(download|keep offline)$/i.test(i.label),
+}
+
+/** What "play" and "shuffle" do where the page offers nothing: the music. */
+const ELSEWHERE: Partial<Record<HereAction, () => void>> = {
+  play: () => {
+    const state = queue.get()
+    if (state?.paused) (playerToggle.current ?? resume)()
+  },
+  shuffle: () => shuffleQueue(),
+}
+
+/** A command said alone: on the open page's title ("play" on an artist's page plays it), else the music. */
+function actHere(action: HereAction) {
+  const found = pageActions().find(HERE_MATCH[action])
+  if (found?.run) return void Promise.resolve(found.run()).catch((e: Error) => toast.error(e.message))
+  const elsewhere = ELSEWHERE[action]
+  if (elsewhere) return elsewhere()
+  toast(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}.`)
 }
 
 const PLAYER: Record<PlayerCommand, () => void> = {
   pause: () => {
     if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
-  },
-  // "Play" on a title's page plays it; elsewhere it resumes the music.
-  resume: () => {
-    const play = pageAction('play')
-    if (play) return void play()
-    const state = queue.get()
-    if (state?.paused) (playerToggle.current ?? resume)()
-  },
-  shuffle: () => {
-    const shuffle = pageAction('shuffle')
-    if (shuffle) return void shuffle()
-    shuffleQueue()
   },
   next: () => void step(1),
   previous: () => void step(-1),
@@ -134,6 +150,7 @@ const PLAYER: Record<PlayerCommand, () => void> = {
 export function actOnSpeech(said: string) {
   const what = interpret(said)
   if (what.kind === 'player') return PLAYER[what.command]()
+  if (what.kind === 'here') return actHere(what.action)
   spoken.set({ text: what.text, at: Date.now() })
   setPaletteOpen(true)
 }

@@ -16,10 +16,16 @@ describe('voice commands', () => {
     ['Pause.', { kind: 'player', command: 'pause' }],
     ['suivant', { kind: 'player', command: 'next' }],
     ['chanson précédente', { kind: 'player', command: 'previous' }],
-    ["s'il te plaît reprends", { kind: 'player', command: 'resume' }],
-    ['play', { kind: 'player', command: 'resume' }],
+    ["s'il te plaît reprends", { kind: 'here', action: 'play' }],
+    ['play', { kind: 'here', action: 'play' }],
+    ['Ajoute à la file', { kind: 'here', action: 'queue' }],
+    ['depuis le début', { kind: 'here', action: 'start' }],
+    ['marque comme vu', { kind: 'here', action: 'watched' }],
+    ["J'aime", { kind: 'here', action: 'favorite' }],
+    ['plus tard', { kind: 'here', action: 'later' }],
+    ['télécharge', { kind: 'here', action: 'download' }],
     ['stop', { kind: 'player', command: 'stop' }],
-    ['Mélange', { kind: 'player', command: 'shuffle' }],
+    ['Mélange', { kind: 'here', action: 'shuffle' }],
   ])('%s', (said, expected) => {
     expect(interpret(said)).toEqual(expected)
   })
