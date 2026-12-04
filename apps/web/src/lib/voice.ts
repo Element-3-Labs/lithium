@@ -1,6 +1,6 @@
 import { interpret, type PlayerCommand } from '@lithium/core'
-import { setPaletteOpen } from './commandPalette'
-import { playerToggle, queue, resume, step, stop } from './queue'
+import { paletteCommands, setPaletteOpen } from './commandPalette'
+import { playerToggle, queue, resume, shuffleQueue, step, stop } from './queue'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 
@@ -102,13 +102,28 @@ export async function stopListening(act = true) {
   setTimeout(() => voice.set((now) => (now && !now.listening ? null : now)), 2500)
 }
 
+/** The open page's own action (`page:play` on a title's page: "Play Muse"), if it offers it. */
+function pageAction(id: string): (() => unknown) | undefined {
+  return Object.values(paletteCommands.get())
+    .flatMap((group) => group.items)
+    .find((item) => item.id === `page:${id}`)?.run
+}
+
 const PLAYER: Record<PlayerCommand, () => void> = {
   pause: () => {
     if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
   },
+  // "Play" on a title's page plays it; elsewhere it resumes the music.
   resume: () => {
+    const play = pageAction('play')
+    if (play) return void play()
     const state = queue.get()
     if (state?.paused) (playerToggle.current ?? resume)()
+  },
+  shuffle: () => {
+    const shuffle = pageAction('shuffle')
+    if (shuffle) return void shuffle()
+    shuffleQueue()
   },
   next: () => void step(1),
   previous: () => void step(-1),

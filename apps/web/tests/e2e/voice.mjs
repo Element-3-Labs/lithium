@@ -51,6 +51,11 @@ await say('Daft Punk')
 await page.waitForURL(/\/title\//)
 await page.getByRole('heading', { name: 'Daft Punk' }).first().waitFor()
 
+step('"Play" on the artist\'s page plays the artist')
+await say('Play')
+await page.getByRole('button', { name: /^Pause / }).first().waitFor({ timeout: 15_000 })
+await say('pause')
+
 step('"joue Daft Punk" plays it')
 await page.goto(`${base}/`)
 await say('joue Daft Punk')

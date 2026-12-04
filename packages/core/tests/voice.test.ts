@@ -19,6 +19,7 @@ describe('voice commands', () => {
     ["s'il te plaît reprends", { kind: 'player', command: 'resume' }],
     ['play', { kind: 'player', command: 'resume' }],
     ['stop', { kind: 'player', command: 'stop' }],
+    ['Mélange', { kind: 'player', command: 'shuffle' }],
   ])('%s', (said, expected) => {
     expect(interpret(said)).toEqual(expected)
   })

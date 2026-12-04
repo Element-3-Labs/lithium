@@ -3,7 +3,7 @@
  * "suivant"), or what to find, in the quick finder's words ("play muse" from "joue Muse").
  */
 
-export type PlayerCommand = 'pause' | 'resume' | 'next' | 'previous' | 'stop'
+export type PlayerCommand = 'pause' | 'resume' | 'next' | 'previous' | 'stop' | 'shuffle'
 export type Spoken = { kind: 'player'; command: PlayerCommand } | { kind: 'find'; text: string }
 
 /** Lowercase, without punctuation or accents' casing quirks; words separated by one space. */
@@ -22,6 +22,7 @@ const PLAYER: [PlayerCommand, string[]][] = [
   ['next', ['next', 'skip', 'next song', 'next track', 'suivant', 'suivante', 'chanson suivante', 'morceau suivant']],
   ['previous', ['previous', 'back', 'go back', 'previous song', 'précédent', 'précédente', 'chanson précédente', 'morceau précédent']],
   ['stop', ['stop', 'arrête', 'arrêter', 'stoppe']],
+  ['shuffle', ['shuffle', 'mélange', 'lecture aléatoire', 'aléatoire']],
 ]
 
 /** Spoken verbs (longest first) and the finder's verb for each. */
