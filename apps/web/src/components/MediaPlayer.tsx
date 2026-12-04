@@ -2,7 +2,7 @@ import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
@@ -791,8 +791,10 @@ export default function MediaPlayer(props: Props) {
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           {/* The song, and on hover or focus its card: details, sound, equalizer, plays. */}
           <div tabIndex={0} aria-describedby={songCardId} className="group/song relative flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:w-64 sm:flex-none">
-            <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="size-full object-cover" />}
+            {/* A note under the cover: what shows when the album has none (or it can't load). */}
+            <span className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
+              <Music className="size-5 text-muted-foreground" aria-hidden="true" />
+              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
             </span>
             <span className="min-w-0">
               <span className="block truncate font-medium">{title}</span>
@@ -1084,8 +1086,9 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
       className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-focus-visible/song:visible group-focus-visible/song:opacity-100"
     >
       <span className="flex items-center gap-3">
-        <span className="size-20 flex-none overflow-hidden rounded-md bg-surface-raised">
-          {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="size-full object-cover" />}
+        <span className="relative grid size-20 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
+          <Music className="size-7 text-muted-foreground" aria-hidden="true" />
+          {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="absolute inset-0 size-full object-cover" />}
         </span>
         <span className="min-w-0">
           <span className="block font-semibold">{props.title}</span>
