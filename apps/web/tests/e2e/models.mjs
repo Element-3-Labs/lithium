@@ -50,9 +50,11 @@ async function run(name) {
   await page.getByRole('button', { name: /Choose from its 2 models/ }).click()
   await model.click()
   await page.getByRole('option', { name: /Claude Haiku 5\.5/ }).click()
+  if ((await page.getByLabel('Input').inputValue()) !== '0.1' || (await page.getByLabel('Output').inputValue()) !== '0.5') throw new Error('Claude Haiku’s prices not filled in')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
   const card = page.getByRole('listitem').filter({ hasText: 'Anthropic Claude · claude-haiku-5-5' })
   await card.waitFor()
+  await card.getByText('Not used yet').waitFor()
   if ((await page.content()).includes('sk-e2e-secret')) throw new Error('the key is on the page')
 
   step('Test says whether it answers')

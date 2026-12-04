@@ -1121,7 +1121,10 @@ impl Agent {
         )
         .await
         {
-            Ok(answer) => answer,
+            Ok((answer, usage)) => {
+                crate::ai::record(&self.db, model_id, usage).await?;
+                answer
+            }
             Err(e) => {
                 warn!(item = item.id, model = %name, "AI matching: {e}");
                 return Ok(None);

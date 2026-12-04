@@ -23,16 +23,73 @@ pub struct AiModel {
     pub model: String,
     /// Whether an API key is saved (it's never sent back).
     pub key_set: bool,
+    /// US dollars per million input tokens; none: unknown (free for a local model: 0).
+    pub price_input: Option<f64>,
+    /// US dollars per million output tokens.
+    pub price_output: Option<f64>,
+    /// Its calls this calendar month (UTC).
+    #[sqlx(skip)]
+    pub this_month: Spend,
+    /// Its calls since it was added.
+    #[sqlx(skip)]
+    pub all_time: Spend,
 }
 
-const COLUMNS: &str = "id, name, kind, endpoint, model, api_key IS NOT NULL AS key_set";
+/// What a model's calls used, and cost when it has prices.
+#[derive(Debug, Default, Serialize, ToSchema)]
+pub struct Spend {
+    pub calls: i64,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    /// US dollars; none without prices.
+    pub cost: Option<f64>,
+}
+
+/// Fills in what each model spent.
+async fn with_spend(state: &AppState, mut models: Vec<AiModel>) -> Result<Vec<AiModel>, ApiError> {
+    let rows: Vec<(i64, bool, i64, i64, i64)> = sqlx::query_as(
+        "SELECT model_id, month = strftime('%Y-%m', 'now'), calls, input_tokens, output_tokens FROM ai_usage",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for model in &mut models {
+        for &(id, current, calls, input, output) in &rows {
+            if id != model.id {
+                continue;
+            }
+            let add = |spend: &mut Spend| {
+                spend.calls += calls;
+                spend.input_tokens += input;
+                spend.output_tokens += output;
+            };
+            add(&mut model.all_time);
+            if current {
+                add(&mut model.this_month);
+            }
+        }
+        let (input, output) = (model.price_input, model.price_output);
+        for spend in [&mut model.this_month, &mut model.all_time] {
+            spend.cost = cost(spend, input, output);
+        }
+    }
+    Ok(models)
+}
+
+/// What tokens cost at these prices (per million); none without both prices.
+fn cost(spend: &Spend, input: Option<f64>, output: Option<f64>) -> Option<f64> {
+    Some((spend.input_tokens as f64 * input? + spend.output_tokens as f64 * output?) / 1_000_000.0)
+}
+
+const COLUMNS: &str =
+    "id, name, kind, endpoint, model, api_key IS NOT NULL AS key_set, price_input, price_output";
 
 async fn found(state: &AppState, id: i64) -> Result<AiModel, ApiError> {
-    sqlx::query_as(&format!("SELECT {COLUMNS} FROM ai_models WHERE id = ?"))
+    let model: AiModel = sqlx::query_as(&format!("SELECT {COLUMNS} FROM ai_models WHERE id = ?"))
         .bind(id)
         .fetch_optional(&state.db)
         .await?
-        .ok_or(ApiError::NotFound)
+        .ok_or(ApiError::NotFound)?;
+    Ok(with_spend(state, vec![model]).await?.remove(0))
 }
 
 /// An http(s) address without a trailing slash.
@@ -80,13 +137,12 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<Vec<AiModel>>, ApiError> {
     current.require_admin()?;
-    Ok(Json(
-        sqlx::query_as(&format!(
-            "SELECT {COLUMNS} FROM ai_models ORDER BY name, id"
-        ))
-        .fetch_all(&state.db)
-        .await?,
+    let models = sqlx::query_as(&format!(
+        "SELECT {COLUMNS} FROM ai_models ORDER BY name, id"
     ))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(with_spend(&state, models).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -98,6 +154,20 @@ pub struct AiModelInput {
     pub model: String,
     /// The API key; absent or empty keeps the saved one when changing a model.
     pub api_key: Option<String>,
+    /// US dollars per million input tokens; none: unknown.
+    pub price_input: Option<f64>,
+    /// US dollars per million output tokens; none: unknown.
+    pub price_output: Option<f64>,
+}
+
+/// A price per million tokens: 0 to 10,000 dollars.
+fn checked_price(price: Option<f64>) -> Result<Option<f64>, ApiError> {
+    match price {
+        Some(p) if !(0.0..=10_000.0).contains(&p) => Err(ApiError::BadRequest(
+            "a price per million tokens is 0 to 10,000 dollars".into(),
+        )),
+        _ => Ok(price),
+    }
 }
 
 /// The checked fields, and the sealed key when one was given.
@@ -143,13 +213,16 @@ pub async fn create(
         return Err(ApiError::BadRequest("this service needs an API key".into()));
     }
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO ai_models (name, kind, endpoint, model, api_key, created_at) VALUES (?, ?, ?, ?, ?, {NOW}) RETURNING id"
+        "INSERT INTO ai_models (name, kind, endpoint, model, api_key, price_input, price_output, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     ))
     .bind(name)
     .bind(body.kind)
     .bind(endpoint)
     .bind(model)
     .bind(key)
+    .bind(checked_price(body.price_input)?)
+    .bind(checked_price(body.price_output)?)
     .fetch_one(&state.db)
     .await?;
     Ok((StatusCode::CREATED, Json(found(&state, id).await?)))
@@ -173,13 +246,16 @@ pub async fn update(
         return Err(ApiError::BadRequest("this service needs an API key".into()));
     }
     sqlx::query(
-        "UPDATE ai_models SET name = ?, kind = ?, endpoint = ?, model = ?, api_key = coalesce(?, api_key) WHERE id = ?",
+        "UPDATE ai_models SET name = ?, kind = ?, endpoint = ?, model = ?, api_key = coalesce(?, api_key),
+           price_input = ?, price_output = ? WHERE id = ?",
     )
     .bind(name)
     .bind(body.kind)
     .bind(endpoint)
     .bind(model)
     .bind(key)
+    .bind(checked_price(body.price_input)?)
+    .bind(checked_price(body.price_output)?)
     .bind(id)
     .execute(&state.db)
     .await?;
@@ -196,6 +272,11 @@ pub async fn delete(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
+    // Its spend goes with it (an id can come back for a new model).
+    sqlx::query("DELETE FROM ai_usage WHERE model_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
     let gone = sqlx::query("DELETE FROM ai_models WHERE id = ?")
         .bind(id)
         .execute(&state.db)
@@ -237,10 +318,13 @@ pub async fn test(
         .ok_or(ApiError::NotFound)?;
     Ok(Json(
         match ai::test(&state.metadata.http.client, &model).await {
-            Ok(()) => AiModelTest {
-                ok: true,
-                message: None,
-            },
+            Ok(usage) => {
+                ai::record(&state.db, id, usage).await?;
+                AiModelTest {
+                    ok: true,
+                    message: None,
+                }
+            }
             Err(e) => AiModelTest {
                 ok: false,
                 message: Some(e.0),

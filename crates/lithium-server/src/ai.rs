@@ -82,6 +82,30 @@ pub async fn load(
     }))
 }
 
+/// The tokens a call used, as the service reported them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Usage {
+    pub input: i64,
+    pub output: i64,
+}
+
+/// Adds a call's tokens to model `id`'s count for this month.
+pub async fn record(db: &sqlx::SqlitePool, id: i64, usage: Usage) -> anyhow::Result<()> {
+    sqlx::query(
+        "INSERT INTO ai_usage (model_id, month, calls, input_tokens, output_tokens)
+         SELECT id, strftime('%Y-%m', 'now'), 1, ?2, ?3 FROM ai_models WHERE id = ?1
+         ON CONFLICT (model_id, month) DO UPDATE SET calls = calls + 1,
+           input_tokens = input_tokens + excluded.input_tokens,
+           output_tokens = output_tokens + excluded.output_tokens",
+    )
+    .bind(id)
+    .bind(usage.input)
+    .bind(usage.output)
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
 /// Why a model gave no usable answer, in the service's words where it gave some (never the key).
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -107,7 +131,7 @@ pub async fn ask(
     system: &str,
     user: &str,
     schema: &Value,
-) -> Result<Value, AiError> {
+) -> Result<(Value, Usage), AiError> {
     let scrub = |message: String| match model.key.as_deref().filter(|k| !k.is_empty()) {
         Some(key) => AiError(message.replace(key, "…")),
         None => AiError(message),
@@ -128,7 +152,7 @@ pub async fn ask(
 }
 
 /// Checks the model answers: a tiny request.
-pub async fn test(client: &reqwest::Client, model: &Model) -> Result<(), AiError> {
+pub async fn test(client: &reqwest::Client, model: &Model) -> Result<Usage, AiError> {
     let schema = json!({
         "type": "object",
         "properties": { "ok": { "type": "boolean" } },
@@ -143,7 +167,7 @@ pub async fn test(client: &reqwest::Client, model: &Model) -> Result<(), AiError
         &schema,
     )
     .await
-    .map(|_| ())
+    .map(|(_, usage)| usage)
 }
 
 async fn send(
@@ -152,7 +176,7 @@ async fn send(
     system: &str,
     user: &str,
     schema: Option<&Value>,
-) -> Result<Value, Failure> {
+) -> Result<(Value, Usage), Failure> {
     let endpoint = model.endpoint.trim_end_matches('/');
     let key = model.key.as_deref().unwrap_or_default();
     let request = match model.kind {
@@ -219,7 +243,19 @@ async fn send(
         _ => body["choices"][0]["message"]["content"].as_str(),
     };
     let text = text.ok_or_else(|| Failure::Other("the answer had no text".into()))?;
-    json_in(text).ok_or_else(|| Failure::Other("the answer wasn't JSON".into()))
+    let value = json_in(text).ok_or_else(|| Failure::Other("the answer wasn't JSON".into()))?;
+    // Anthropic says input and output tokens; OpenAI-style services, prompt and completion.
+    let tokens = |a: &str, b: &str| {
+        body["usage"][a]
+            .as_i64()
+            .or_else(|| body["usage"][b].as_i64())
+            .unwrap_or(0)
+    };
+    let usage = Usage {
+        input: tokens("input_tokens", "prompt_tokens"),
+        output: tokens("output_tokens", "completion_tokens"),
+    };
+    Ok((value, usage))
 }
 
 /// Sends `request` and reads its JSON body (null when it has none); a request that gets no

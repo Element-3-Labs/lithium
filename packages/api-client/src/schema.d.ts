@@ -3351,6 +3351,8 @@ export interface components {
          */
         AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible";
         AiModel: {
+            /** @description Its calls since it was added. */
+            all_time: components["schemas"]["Spend"];
             endpoint: string;
             /** Format: int64 */
             id: number;
@@ -3360,6 +3362,18 @@ export interface components {
             /** @description The model's id at the service (a deployment name on Azure). */
             model: string;
             name: string;
+            /**
+             * Format: double
+             * @description US dollars per million input tokens; none: unknown (free for a local model: 0).
+             */
+            price_input?: number | null;
+            /**
+             * Format: double
+             * @description US dollars per million output tokens.
+             */
+            price_output?: number | null;
+            /** @description Its calls this calendar month (UTC). */
+            this_month: components["schemas"]["Spend"];
         };
         AiModelInput: {
             /** @description The API key; absent or empty keeps the saved one when changing a model. */
@@ -3369,6 +3383,16 @@ export interface components {
             kind: components["schemas"]["AiKind"];
             model: string;
             name: string;
+            /**
+             * Format: double
+             * @description US dollars per million input tokens; none: unknown.
+             */
+            price_input?: number | null;
+            /**
+             * Format: double
+             * @description US dollars per million output tokens; none: unknown.
+             */
+            price_output?: number | null;
         };
         AiModelTest: {
             /** @description Why it didn't answer, in the service's words. */
@@ -5659,6 +5683,20 @@ export interface components {
             year_from?: number | null;
             /** Format: int64 */
             year_to?: number | null;
+        };
+        /** @description What a model's calls used, and cost when it has prices. */
+        Spend: {
+            /** Format: int64 */
+            calls: number;
+            /**
+             * Format: double
+             * @description US dollars; none without prices.
+             */
+            cost?: number | null;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
         };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
