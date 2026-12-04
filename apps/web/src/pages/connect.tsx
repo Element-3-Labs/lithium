@@ -10,6 +10,7 @@ import { normalizeAddress } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
 import { household, setUpFrom } from '@/lib/household'
+import { session } from '@/lib/session'
 import { checkServer, probeServer, putServer, useAllServers } from '@/lib/servers'
 
 export const layout = 'bare'
@@ -40,6 +41,8 @@ export default function Connect() {
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
     const query = `?server=${encodeURIComponent(server.key)}`
+    // A server without its owner yet: setup opens (not sign-in) until the account is made.
+    if (server.needsSetup) session.needsSetup.set(true)
     await navigate(server.needsSetup ? `/setup${query}${localOnly ? '&local=1' : ''}` : `/login${query}`, { replace: true })
   }
 
