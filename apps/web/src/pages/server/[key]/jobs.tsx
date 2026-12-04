@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatEta, plural, unwrap } from '@lithium/core'
+import { formatBytes, formatEta, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -7,6 +7,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { Link } from '@/lib/nav'
+import { rootProgress } from '@/lib/offline/actions'
+import { catalog, loadCatalog } from '@/lib/offline/catalog'
+import { track } from '@/lib/progress'
 import { useServerKey } from '@/lib/serverPaths'
 
 type Job = Schemas['Job']
@@ -81,6 +85,8 @@ export default function Page() {
             </section>
           )}
 
+          <DeviceDownloads />
+
           <section aria-labelledby="jobs-finished" className="flex flex-col gap-3">
             <h3 id="jobs-finished" className="font-semibold">
               Last 24 hours
@@ -91,7 +97,10 @@ export default function Page() {
               <ul className="flex flex-col divide-y divide-border rounded-xl bg-surface">
                 {activity.finished.map((run) => (
                   <li key={`${run.id}-${run.ended_at}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
-                    <span className="font-medium">{run.name}</span>
+                    <span className="font-medium">
+                      {run.name}
+                      {run.by && <span className="font-normal text-muted-foreground"> · Asked by {run.by}</span>}
+                    </span>
                     <span className={run.outcome === 'failed' ? 'text-sm text-danger' : 'text-sm text-muted-foreground'}>
                       {(OUTCOME[run.outcome] ?? OUTCOME.done!)(run)} · {time(run.started_at) === time(run.ended_at) ? time(run.ended_at) : `${time(run.started_at)}–${time(run.ended_at)}`}
                     </span>
@@ -122,7 +131,10 @@ function JobRow({ job, onControl }: { job: Job; onControl: (action: 'cancel' | '
     <article aria-label={job.name} className="flex flex-col gap-3 rounded-xl bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1">
-          <span className="font-medium">{job.name}</span>
+          <span className="font-medium">
+            {job.name}
+            {job.by && <span className="font-normal text-muted-foreground"> · Asked by {job.by}</span>}
+          </span>
           <span className={job.state === 'stalled' ? 'text-sm text-warning' : 'text-sm text-muted-foreground'} role="status">
             {status}
           </span>
@@ -154,5 +166,48 @@ function JobRow({ job, onControl }: { job: Job; onControl: (action: 'cancel' | '
         </div>
       )}
     </article>
+  )
+}
+
+/** What this device is still keeping offline (downloads happen here, not on the server). */
+function DeviceDownloads() {
+  const { roots, leaves } = catalog.use()
+  useEffect(() => void loadCatalog(), [])
+  const busy = roots
+    .map((root) => ({ root, progress: rootProgress(root.key) }))
+    .filter(({ progress }) => progress.total > 0 && progress.ready < progress.total)
+  // Read for its updates: the progress below comes from the same catalog.
+  void leaves
+  if (!busy.length) return null
+  return (
+    <section aria-labelledby="jobs-device" className="flex flex-col gap-3">
+      <h3 id="jobs-device" className="font-semibold">
+        This device
+      </h3>
+      {busy.map(({ root, progress }) => {
+        const eta = track(`jobs-offline:${root.key}`, progress.size - progress.bytes)?.eta
+        const percent = progress.size ? Math.round((progress.bytes / progress.size) * 100) : 0
+        return (
+          <article key={root.key} aria-label={`Keeping ${root.title} offline`} className="flex flex-col gap-3 rounded-xl bg-surface p-5">
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-1">
+                <span className="font-medium">Keeping {root.title} offline</span>
+                <span className="text-sm text-muted-foreground" role="status">
+                  {progress.ready} of {plural(progress.total, 'title')} ready · {formatBytes(progress.bytes)} of {formatBytes(progress.size)}
+                  {eta != null ? ` · ${formatEta(eta)}` : ''}
+                </span>
+                {progress.failed && <span className="text-sm text-danger">{progress.failed}</span>}
+              </div>
+              <Link to="/offline" className="text-sm text-primary underline underline-offset-4">
+                Open Offline
+              </Link>
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-label={`${root.title} offline`} aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-info transition-[width] duration-500" style={{ width: `${percent}%` }} />
+            </div>
+          </article>
+        )
+      })}
+    </section>
   )
 }

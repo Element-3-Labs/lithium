@@ -4142,6 +4142,7 @@ export interface components {
         };
         /** @description A run that ended in the last day. */
         Finished: {
+            by?: string | null;
             /** Format: int64 */
             done: number;
             /** Format: int64 */
@@ -4553,6 +4554,11 @@ export interface components {
         Job: {
             /** @description The job it waits for, by name. */
             behind?: string | null;
+            /**
+             * @description Who it's for or who asked for it, by name (a person's offline copy, an AI run they
+             *     started); none for the server's own work.
+             */
+            by?: string | null;
             controls: components["schemas"]["Control"][];
             /** @description What it works on now ("Muse — Origin of Symmetry"). */
             current?: string | null;

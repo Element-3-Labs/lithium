@@ -138,7 +138,7 @@ impl AppState {
                 acquire::torrents::EngineOptions::default(),
             ),
             metadata,
-            jobs,
+            jobs: Arc::clone(&jobs),
             ffprobe: "ffprobe".into(),
             transcoder: playback::session::Transcoder::new(
                 "ffmpeg".into(),
@@ -159,7 +159,10 @@ impl AppState {
             receivers: Arc::default(),
             dlna: Arc::default(),
             media_downloads: Arc::default(),
-            offline_copies: playback::offline::Copies::new(data_dir.join("offline-cache")),
+            offline_copies: playback::offline::Copies::new(
+                data_dir.join("offline-cache"),
+                Some(Arc::clone(&jobs)),
+            ),
             connections: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })

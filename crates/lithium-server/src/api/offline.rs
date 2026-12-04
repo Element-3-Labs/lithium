@@ -109,6 +109,7 @@ async fn source(
     file_id: i64,
     modified: i64,
     request: &OfflineRequest,
+    label: crate::playback::offline::Label,
 ) -> Result<Source, ApiError> {
     let Some(capabilities) = &request.capabilities else {
         return Ok(Source::File);
@@ -155,6 +156,7 @@ async fn source(
             )
         },
         info.duration,
+        label,
     )))
 }
 
@@ -191,6 +193,10 @@ async fn manifest(
             "{file_id}-{modified}-{size}-{}",
             quality_name(request.quality)
         );
+        let label = crate::playback::offline::Label {
+            title: row.item.title.clone(),
+            by: current.user.display_name.clone(),
+        };
         let mut leaf = OfflineLeaf {
             item: row,
             file_id,
@@ -200,7 +206,7 @@ async fn manifest(
             preparing: None,
             failed: None,
         };
-        match source(state, current, file_id, modified, request).await? {
+        match source(state, current, file_id, modified, request, label).await? {
             Source::File => leaf.url = Some(link(state, name, path)),
             Source::Copy(Copy::Ready(copy, copy_size)) => {
                 leaf.size = copy_size;

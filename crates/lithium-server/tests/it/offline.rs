@@ -216,6 +216,19 @@ async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
     // Asked again: the same copy, ready at once.
     let again = json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await;
     assert!(again["leaves"][0]["url"].is_string());
+
+    // The Jobs page lists the copy that was made, and for whom.
+    let activity =
+        json(call(&app, Method::GET, "/api/v1/activity", Some(&owner), None).await).await;
+    let run = activity["finished"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == "Preparing Heat for offline")
+        .unwrap_or_else(|| panic!("{activity}"))
+        .clone();
+    assert_eq!(run["outcome"], "done");
+    assert!(run["by"].is_string(), "{run}");
 }
 
 #[tokio::test]

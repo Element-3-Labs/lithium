@@ -35,14 +35,23 @@ pub struct Copies {
     jobs: Mutex<HashMap<String, Copy>>,
     /// One conversion at a time: they're long, and playback comes first.
     slots: Arc<Semaphore>,
+    /// Where each copy shows on the Jobs page (none in tests).
+    registry: Option<Arc<crate::jobs::Jobs>>,
+}
+
+/// What a copy is, for the Jobs page: its title and who it's for.
+pub struct Label {
+    pub title: String,
+    pub by: String,
 }
 
 impl Copies {
-    pub fn new(dir: PathBuf) -> Arc<Self> {
+    pub fn new(dir: PathBuf, registry: Option<Arc<crate::jobs::Jobs>>) -> Arc<Self> {
         Arc::new(Self {
             dir,
             jobs: Mutex::default(),
             slots: Arc::new(Semaphore::new(1)),
+            registry,
         })
     }
 
@@ -58,6 +67,7 @@ impl Copies {
         ffmpeg: &Path,
         args: impl FnOnce(&Path) -> Vec<String>,
         duration: Option<f64>,
+        label: Label,
     ) -> Copy {
         let done = self.path(key);
         if let Ok(meta) = std::fs::metadata(&done) {
@@ -77,8 +87,19 @@ impl Copies {
         let part = self.dir.join(format!("{key}.part.mp4"));
         let args = args(&part);
         let (this, key, ffmpeg) = (Arc::clone(self), key.to_owned(), ffmpeg.to_path_buf());
+        let job = format!("offline:{key}");
+        let name = format!("Preparing {} for offline", label.title);
+        if let Some(registry) = &self.registry {
+            registry.asked_by(&job, &label.by);
+            registry.wait(&job, &name, "another offline copy", 1, &[]);
+        }
         tokio::spawn(async move {
-            let outcome = this.make(&key, &ffmpeg, args, &part, &done, duration).await;
+            let outcome = this
+                .make(&key, &ffmpeg, args, &part, &done, duration, (&job, &name))
+                .await;
+            if let Some(registry) = &this.registry {
+                registry.finish(&job, if outcome.is_ok() { "done" } else { "failed" });
+            }
             let mut jobs = this.jobs.lock().expect("copies lock");
             match outcome {
                 Ok(()) => {
@@ -103,11 +124,15 @@ impl Copies {
         part: &Path,
         done: &Path,
         duration: Option<f64>,
+        (job, name): (&str, &str),
     ) -> Result<(), String> {
         let _slot = Arc::clone(&self.slots)
             .acquire_owned()
             .await
             .map_err(|e| e.to_string())?;
+        if let Some(registry) = &self.registry {
+            registry.start(job, name, 1, &[]);
+        }
         tokio::fs::create_dir_all(&self.dir)
             .await
             .map_err(|e| e.to_string())?;
@@ -129,6 +154,9 @@ impl Copies {
                     .and_then(|v| v.trim().parse::<f64>().ok()),
             ) {
                 let progress = (us / 1_000_000.0 / total).clamp(0.0, 0.99);
+                if let Some(registry) = &self.registry {
+                    registry.step(job, Some(format!("{:.0}% converted", progress * 100.0)), 1);
+                }
                 self.jobs
                     .lock()
                     .expect("copies lock")
@@ -222,7 +250,7 @@ mod tests {
     #[test]
     fn reaping_keeps_recent_copies_and_running_jobs() {
         let dir = tempfile::tempdir().unwrap();
-        let copies = Copies::new(dir.path().to_path_buf());
+        let copies = Copies::new(dir.path().to_path_buf(), None);
         std::fs::write(dir.path().join("a.mp4"), b"x").unwrap();
         std::fs::write(dir.path().join("b.part.mp4"), b"x").unwrap();
         std::fs::write(dir.path().join("c.part.mp4"), b"x").unwrap();

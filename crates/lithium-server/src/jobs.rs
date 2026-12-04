@@ -49,6 +49,9 @@ pub struct Job {
     /// When this run started (Unix seconds).
     pub started_at: i64,
     pub controls: Vec<Control>,
+    /// Who it's for or who asked for it, by name (a person's offline copy, an AI run they
+    /// started); none for the server's own work.
+    pub by: Option<String>,
 }
 
 /// A run that ended in the last day.
@@ -59,6 +62,7 @@ pub struct Finished {
     /// `done`, `cancelled`, `incomplete` (ended with items left) or `failed`.
     pub outcome: String,
     pub done: i64,
+    pub by: Option<String>,
     /// Items left when it ended.
     pub left: i64,
     pub started_at: i64,
@@ -85,6 +89,8 @@ struct Live {
 #[derive(Default)]
 struct Inner {
     live: BTreeMap<String, Live>,
+    /// Who asked for a job not running yet (it shows when it starts).
+    asked: BTreeMap<String, String>,
     finished: VecDeque<(Instant, Finished)>,
     sent: Option<Instant>,
 }
@@ -135,6 +141,7 @@ impl Jobs {
                     eta_seconds: None,
                     started_at: unix_now(),
                     controls: controls.to_vec(),
+                    by: None,
                 },
                 total: left,
                 started: Instant::now(),
@@ -142,6 +149,9 @@ impl Jobs {
                 paused: false,
                 cancel: false,
             });
+            if let Some(by) = inner.asked.remove(id) {
+                live.job.by = Some(by);
+            }
             live.job.state = if live.paused { "paused" } else { "running" }.into();
             live.job.behind = None;
             live.heard = Instant::now();
@@ -204,6 +214,7 @@ impl Jobs {
                     name: live.job.name,
                     outcome: outcome.to_owned(),
                     done: live.job.done,
+                    by: live.job.by,
                     left: live.job.left,
                     started_at: live.job.started_at,
                     ended_at: unix_now(),
@@ -212,6 +223,16 @@ impl Jobs {
             inner
                 .finished
                 .retain(|(at, _)| at.elapsed() < KEEP_FINISHED);
+        });
+    }
+
+    /// Who job `id` is for or who asked for it (now, or when it starts).
+    pub fn asked_by(&self, id: &str, name: &str) {
+        self.with(true, |inner| match inner.live.get_mut(id) {
+            Some(live) => live.job.by = Some(name.to_owned()),
+            None => {
+                inner.asked.insert(id.to_owned(), name.to_owned());
+            }
         });
     }
 
@@ -396,6 +417,20 @@ mod tests {
         // Nothing left: not listed as waiting.
         jobs.wait("artwork", "Artwork", "Details", 0, &[]);
         assert_eq!(jobs.list().jobs.len(), 1);
+    }
+
+    #[test]
+    fn who_asked_shows_once_the_job_starts_and_stays_in_the_list() {
+        let jobs = Jobs::new(EventBus::default());
+        jobs.asked_by("matching", "Edgar");
+        assert!(jobs.list().jobs.is_empty(), "not a job yet");
+        jobs.start("matching", "Matching", 3, &[]);
+        assert_eq!(jobs.list().jobs[0].by.as_deref(), Some("Edgar"));
+        jobs.finish("matching", "done");
+        assert_eq!(jobs.list().finished[0].by.as_deref(), Some("Edgar"));
+        // The server's own next run is no one's.
+        jobs.start("matching", "Matching", 3, &[]);
+        assert_eq!(jobs.list().jobs[0].by, None);
     }
 
     #[test]

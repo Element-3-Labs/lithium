@@ -165,6 +165,9 @@ pub async fn check(
     ApiQuery(query): ApiQuery<MatchesQuery>,
 ) -> Result<(axum::http::StatusCode, Json<Checking>), ApiError> {
     current.require_admin()?;
+    state
+        .jobs
+        .asked_by(crate::metadata::JOB_CHECKING, &current.user.display_name);
     let queued = sqlx::query(
         "UPDATE items SET metadata_status = 'pending', match_check = 1
          WHERE kind IN ('movie', 'show', 'artist', 'album') AND metadata_status = 'matched'
@@ -250,6 +253,9 @@ pub async fn run_ai(
             "choose a model to help matching first".into(),
         ));
     }
+    state
+        .jobs
+        .asked_by(crate::metadata::JOB_MATCHING, &current.user.display_name);
     let queued = sqlx::query(
         "UPDATE items SET metadata_status = 'pending', ai_tried = NULL
          WHERE kind IN ('movie', 'show', 'artist', 'album') AND metadata_status = 'unmatched'
