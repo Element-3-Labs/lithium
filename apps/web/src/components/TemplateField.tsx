@@ -127,6 +127,11 @@ export default function TemplateField({
     <div className="flex flex-col gap-2">
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
+        {/* The pattern starts in the library's folder: shown as a fixed start the person can't edit. */}
+        <div className="flex">
+          <span aria-hidden className="flex shrink-0 items-center rounded-l-md border border-r-0 border-input bg-surface-raised px-3 text-sm text-muted-foreground">
+            Library folder /
+          </span>
         <Input
           ref={input}
           id={id}
@@ -146,8 +151,9 @@ export default function TemplateField({
           aria-controls={`${id}-tokens`}
           aria-activedescendant={open ? `${id}-token-${highlighted}` : undefined}
           aria-describedby={`${id}-hint`}
-          className="h-11 font-mono text-sm"
+          className="h-11 min-w-0 flex-1 rounded-l-none font-mono text-sm"
         />
+        </div>
         {open && (
           <ul id={`${id}-tokens`} role="listbox" aria-label="Tokens" className="absolute top-full left-0 z-20 mt-1 max-h-72 w-full max-w-md overflow-y-auto rounded-md border bg-surface-raised p-1 shadow-lg">
             {choices.map((token, index) => (
@@ -172,7 +178,7 @@ export default function TemplateField({
         )}
       </div>
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        Type <kbd className="font-mono">{'{'}</kbd> to insert a token, and <kbd className="font-mono">/</kbd> to start a folder (
+        A path inside the library’s folder. Type <kbd className="font-mono">{'{'}</kbd> to insert a token, and <kbd className="font-mono">/</kbd> to start a folder (
         {kind === 'movie' ? '{movie.title}/{movie.title} → Dune/Dune' : kind === 'show' ? '{show.title}/{season.number} → Breaking Bad/01' : '{artist.name}/{album.title} → Muse/Origin of Symmetry'}).
       </p>
       {preview.error ? (

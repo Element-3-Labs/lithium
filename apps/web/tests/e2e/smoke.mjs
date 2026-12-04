@@ -414,7 +414,7 @@ await page.getByRole('button', { name: 'Add', exact: true }).click()
 await page.locator('[data-sonner-toast]').first().waitFor()
 await page.screenshot({ path: `${out}/downloads.png` })
 await page.goto(admin('/settings/downloads'))
-await page.getByLabel('Downloads folder').waitFor()
+await page.getByLabel('Save downloads to').waitFor()
 await page.screenshot({ path: `${out}/settings-downloads.png` })
 
 step('shared with me')
