@@ -30,8 +30,8 @@ export default function Page() {
   const [library, setLibrary] = useState('all')
   const [items, setItems] = useState<Doubtful[] | null>(null)
   const [total, setTotal] = useState(0)
-  /** Titles nothing was found for, and titles being matched now (an AI run, a scan). */
-  const [counts, setCounts] = useState({ unmatched: 0, matching: 0 })
+  /** Titles nothing was found for; titles being matched now (new ones, an AI run); matches being judged. */
+  const [counts, setCounts] = useState({ unmatched: 0, matching: 0, checking: 0 })
   /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
   const [walkAt, setWalkAt] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -55,7 +55,7 @@ export default function Page() {
     )
     setItems((current) => (append && current ? [...current, ...page.items] : page.items))
     setTotal(page.total)
-    setCounts({ unmatched: page.unmatched, matching: page.matching })
+    setCounts({ unmatched: page.unmatched, matching: page.matching, checking: page.checking })
   }
 
   useEffect(() => {
@@ -119,18 +119,19 @@ export default function Page() {
     }
   }
 
-  // While titles are being matched, the list follows: found ones leave it.
+  // While titles are being matched or judged, the list follows: found ones leave it, doubtful ones join.
   useEffect(() => {
-    if (!counts.matching || walkAt != null) return
+    if ((!counts.matching && !counts.checking) || walkAt != null) return
     const timer = setTimeout(() => void load().catch(() => {}), 4000)
     return () => clearTimeout(timer)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [counts.matching, items, walkAt])
+  }, [counts.matching, counts.checking, items, walkAt])
 
   async function checkExisting() {
     try {
       const { items: queued } = await unwrap(api().POST('/api/v1/matches/check', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
-      toast(queued ? `Checking ${plural(queued, 'title')} in the background. Doubtful ones appear here as they’re judged.` : 'Every match has been judged already.')
+      if (queued) setCounts((c) => ({ ...c, checking: c.checking + queued }))
+      else toast('Every match has been checked already.')
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -176,14 +177,21 @@ export default function Page() {
               </SelectContent>
             </Select>
           )}
-          <Button
-            variant="secondary"
-            size="lg"
-            title="Compares each automatic match with the provider’s other results; clearly wrong ones are listed here, unchanged."
-            onClick={() => void checkExisting()}
-          >
-            Look for wrong matches
-          </Button>
+          {counts.checking > 0 ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+              Checking {plural(counts.checking, 'match', 'matches')}…
+            </p>
+          ) : (
+            <Button
+              variant="secondary"
+              size="lg"
+              title="Compares each automatic match with the provider’s other results; clearly wrong ones are listed here, unchanged."
+              onClick={() => void checkExisting()}
+            >
+              Look for wrong matches
+            </Button>
+          )}
           {total > 0 && (
             <Button size="lg" onClick={() => setWalkAt(0)}>
               Fix one by one

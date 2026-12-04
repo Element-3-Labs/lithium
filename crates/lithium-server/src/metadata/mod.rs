@@ -352,6 +352,8 @@ struct Work {
     parent_id: Option<i64>,
     provider_id: Option<String>,
     local_nfo: Option<String>,
+    /// Queued only to be judged ("Look for wrong matches"): not fetched again.
+    match_check: bool,
 }
 
 /// Background worker that matches pending items.
@@ -458,7 +460,7 @@ impl Agent {
         loop {
             let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
             let batch: Vec<Work> = sqlx::query_as(
-                "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo FROM items
+                "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
                  WHERE (metadata_status = 'pending'
                         OR (metadata_status = 'failed'
                             AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
@@ -904,6 +906,30 @@ impl Agent {
             item.kind,
             ItemKind::Movie | ItemKind::Show | ItemKind::Artist | ItemKind::Album
         );
+        // Only to be judged: its info is current, the provider's other candidates are what's needed
+        // (one search instead of a fetch and a search).
+        if item.match_check
+            && matchable
+            && let Some(provider_id) = &item.provider_id
+        {
+            let (wanted, candidates) = self.candidates(item, settings).await?;
+            let verdict = scoring::assess(&wanted, &candidates, provider_id);
+            self.record(
+                item.id,
+                verdict.as_ref(),
+                &candidates,
+                Some(provider_id),
+                provider_id,
+            )
+            .await?;
+            sqlx::query(
+                "UPDATE items SET metadata_status = 'matched', match_check = 0 WHERE id = ?",
+            )
+            .bind(item.id)
+            .execute(&self.db)
+            .await?;
+            return Ok(());
+        }
         // Matched before: fetch by that id, so refreshing never changes a match. A match never
         // judged yet is weighed against the other candidates once (it may be flagged, not moved).
         if let Some(provider_id) = &item.provider_id

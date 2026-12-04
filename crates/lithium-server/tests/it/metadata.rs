@@ -2320,12 +2320,14 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     assert_eq!(detail["match_alternative"]["provider_id"], "807");
     assert_eq!(f.get("/api/v1/matches").await["total"], 1);
 
-    // "Check existing matches" queues the never-judged ones and weighs them the same way.
+    // "Look for wrong matches" queues the never-judged ones and weighs them the same way,
+    // without fetching their info again.
     sqlx::query("UPDATE items SET match_confidence = NULL, match_notes = NULL, match_alternative = NULL WHERE id = ?")
         .bind(id)
         .execute(&f.state.db)
         .await
         .unwrap();
+    let fetched = f.requests("/tmdb/movie/2020");
     let response = call(
         &f.app,
         Method::POST,
@@ -2337,7 +2339,18 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     assert_eq!(json(response).await["items"], 1);
     f.state.metadata.wait_idle().await;
+    assert_eq!(
+        f.requests("/tmdb/movie/2020"),
+        fetched + 1,
+        "only the candidates' runtime lookup: its info isn't fetched again"
+    );
+    let matches = f.get("/api/v1/matches").await;
+    assert_eq!(
+        (matches["checking"].as_i64(), matches["matching"].as_i64()),
+        (Some(0), Some(0))
+    );
     let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(detail["metadata_status"], "matched");
     assert_eq!(detail["title"], "Seven");
     assert!(
         detail["match_notes"]

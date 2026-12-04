@@ -3834,10 +3834,15 @@ export interface components {
             year?: number | null;
         };
         DoubtfulMatches: {
+            /**
+             * Format: int64
+             * @description Matches waiting to be judged ("Look for wrong matches").
+             */
+            checking: number;
             items: components["schemas"]["DoubtfulMatch"][];
             /**
              * Format: int64
-             * @description Titles waiting to be matched now (an AI run in progress, a scan).
+             * @description Titles waiting to be matched now (new ones, an AI run).
              */
             matching: number;
             /**

@@ -49,8 +49,10 @@ pub struct DoubtfulMatches {
     pub total: i64,
     /// Of them, titles nothing was found for (what AI help can be asked about).
     pub unmatched: i64,
-    /// Titles waiting to be matched now (an AI run in progress, a scan).
+    /// Titles waiting to be matched now (new ones, an AI run).
     pub matching: i64,
+    /// Matches waiting to be judged ("Look for wrong matches").
+    pub checking: i64,
 }
 
 /// Unmatched and doubtful titles no admin has checked yet, least confident first (admins).
@@ -74,8 +76,10 @@ pub async fn list(
         .bind(query.library)
         .fetch_one(&state.db)
         .await?;
-    let (unmatched, matching): (i64, i64) = sqlx::query_as(
-        "SELECT coalesce(sum(metadata_status = 'unmatched'), 0), coalesce(sum(metadata_status = 'pending'), 0)
+    let (unmatched, matching, checking): (i64, i64, i64) = sqlx::query_as(
+        "SELECT coalesce(sum(metadata_status = 'unmatched'), 0),
+                coalesce(sum(metadata_status = 'pending' AND match_check = 0), 0),
+                coalesce(sum(metadata_status = 'pending' AND match_check = 1), 0)
          FROM items WHERE kind IN ('movie', 'show', 'artist', 'album') AND (?1 IS NULL OR library_id = ?1)",
     )
     .bind(query.library)
@@ -140,6 +144,7 @@ pub async fn list(
         total,
         unmatched,
         matching,
+        checking,
     }))
 }
 
@@ -161,7 +166,7 @@ pub async fn check(
 ) -> Result<(axum::http::StatusCode, Json<Checking>), ApiError> {
     current.require_admin()?;
     let queued = sqlx::query(
-        "UPDATE items SET metadata_status = 'pending'
+        "UPDATE items SET metadata_status = 'pending', match_check = 1
          WHERE kind IN ('movie', 'show', 'artist', 'album') AND metadata_status = 'matched'
            AND match_confidence IS NULL AND match_checked = 0 AND local_nfo IS NULL
            AND provider_id IS NOT NULL AND (?1 IS NULL OR library_id = ?1)",
