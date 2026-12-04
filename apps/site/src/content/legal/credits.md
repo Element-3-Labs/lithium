@@ -6,13 +6,46 @@ updated: 2026-12-04
 
 The screenshots on this site show the real Lithium app with a demo library made only of works that are in the public domain or under open licenses. Thank you to their authors.
 
-## Movies
+## Open movies by Blender Studio
 
-The list is filled in when the screenshots are captured.
+Released by the Blender Foundation / Blender Studio under the [Creative Commons Attribution](https://creativecommons.org/licenses/by/4.0/) license. See [studio.blender.org/films](https://studio.blender.org/films/).
+
+- *Elephants Dream* (2006)
+- *Big Buck Bunny* (2008)
+- *Sintel* (2010)
+- *Tears of Steel* (2012)
+- *Caminandes: Llama Drama* (2013) and *Caminandes: Gran Dillama* (2013)
+- *Cosmos Laundromat* (2015)
+- *Glass Half* (2015)
+- *Caminandes: Llamigos* (2016)
+- *Agent 327: Operation Barbershop* (2017)
+- *Spring* (2019)
+- *Coffee Run* (2020)
+- *Sprite Fright* (2021)
+- *Charge* (2022)
+- *Wing It!* (2023)
+
+## Public-domain films
+
+Their authors died more than 70 years ago, so these films are in the public domain in Switzerland, the European Union and the United States.
+
+- *The Great Train Robbery* (1903), Edwin S. Porter
+- *A Trip to the Moon* (1902), Georges Méliès
+- *The Cabinet of Dr. Caligari* (1920), Robert Wiene
+- *Nosferatu* (1922), F. W. Murnau
+- *Battleship Potemkin* (1925), Sergei Eisenstein
 
 ## Music
 
-The list is filled in when the screenshots are captured.
+Albums released by their artists under Creative Commons licenses.
+
+- *Out of It*, Brad Sucks
+- *Divider*, Chris Zabriskie
+- *Breadcrumbs*, Josh Woodward
+
+## People
+
+The names in the screenshots (Alex, Sam, Mia, Leo) are made up for the demo.
 
 ## Metadata
 

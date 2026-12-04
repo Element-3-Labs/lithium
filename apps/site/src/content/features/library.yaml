@@ -30,5 +30,3 @@ sections:
   - heading: Tidy folders, without effort
     body: When Lithium adds a file it can rename it and put it in the right folder, so your library stays neat even if you open it in another app. Preview every rename before it happens.
     points: []
-    shot: organize
-    alt: A preview of how files will be renamed

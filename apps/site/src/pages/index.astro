@@ -1,65 +1,141 @@
 ---
+import { Image } from 'astro:assets'
 import Shot from '../components/Shot.astro'
 import Base from '../layouts/Base.astro'
-import { features, platforms, replaces, repoUrl } from '../data/site'
+import { platforms, replaces, repoUrl } from '../data/site'
+import { shot } from '../lib/shots'
+
+const glow = shot('player')
+const check = 'M6.3 11.3 3 8l1.1-1.1 2.2 2.2 5.6-5.6L13 4.6z'
+
+const highlights = [
+  {
+    href: '/features/library/', shot: 'title', alt: 'The page of the film Sintel, with its poster, summary and cast',
+    title: 'Your library, organized',
+    text: 'Point Lithium at your folders. It recognizes every movie, show and album, and fetches posters, summaries, cast and track lists. Each title gets a page that takes its colors from the poster.',
+    points: ['Movies, shows, music and home videos', 'Fix a wrong match in two clicks', 'Playlists, including smart ones'],
+  },
+  {
+    href: '/features/streaming/', shot: 'player', alt: 'The video player playing Sintel',
+    title: 'Press play. It plays.',
+    text: 'Lithium sends the original file whenever the screen can play it, and converts only what it must when it can’t. Resume where you stopped, on any device.',
+    points: ['Original quality first, hardware acceleration when available', 'Subtitles in your language', 'Continue watching and Up next'],
+  },
+  {
+    href: '/features/automation/', shot: 'wanted', alt: 'The wanted list with four films waiting',
+    title: 'Finds what’s missing',
+    text: 'Follow a movie, a show or an artist, and Lithium gets new releases from the sources you set up, in the quality you want, and files them in your library.',
+    points: ['A calendar of upcoming episodes', 'Quality profiles that work out of the box', 'Downloads built in, or use your own client'],
+  },
+]
 ---
 <Base title="Lithium" description="Lithium is a free, open-source media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
-  <section class="wrap pt-16 pb-12 sm:pt-24">
-    <div class="max-w-3xl">
-      <h1 class="text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl">Your media, found, fetched and streamed.</h1>
-      <p class="mt-6 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">
-        Lithium is one free, open-source app that organizes your movies, shows and music, gets what’s missing, and plays it on every screen in your home and beyond. No account, no subscription, nothing to pay. Ever.
+  <section class="relative isolate overflow-hidden">
+    {glow && (
+      <div aria-hidden="true" class="absolute inset-x-0 top-0 -z-10 h-[70vh] opacity-25 blur-3xl saturate-150 [mask-image:linear-gradient(to_bottom,black,transparent)]">
+        <Image src={glow} alt="" widths={[640]} sizes="640px" class="h-full w-full object-cover" />
+      </div>
+    )}
+    <div class="wrap pt-16 text-center sm:pt-24">
+      <h1 class="mx-auto max-w-4xl text-[2.6rem] leading-[1.02] font-semibold tracking-tight sm:text-7xl">Your movies, shows and music. One free app.</h1>
+      <p class="mx-auto mt-6 max-w-[58ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
+        Lithium organizes your media, gets what’s missing, and plays it on every screen in your home and beyond. It replaces a media server, the monitoring apps and a download client, and it costs nothing.
       </p>
-      <div class="mt-8 flex flex-wrap gap-3">
+      <div class="mt-9 flex flex-wrap justify-center gap-3">
         <a href="/download/" class="btn btn-primary btn-lg">Download Lithium</a>
         <a href="/features/library/" class="btn btn-secondary btn-lg">See what it does</a>
       </div>
-    </div>
-    <Shot name="home" alt="Lithium’s Home screen with rows of movies and shows" class="mt-14" eager />
-  </section>
-
-  <section class="wrap py-16" aria-labelledby="replaces">
-    <div class="grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
-      <div>
-        <h2 id="replaces" class="text-3xl font-semibold tracking-tight">One app instead of six</h2>
-        <p class="mt-4 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">
-          A home media setup usually means a media server, three monitoring apps, an indexer proxy and a download client, each with its own settings and API keys to wire together. Lithium is all of it, in one place, with one set of users.
-        </p>
-        <a href="/compare/" class="btn btn-secondary mt-6">Compare in detail</a>
-      </div>
-      <ul class="grid gap-3 sm:grid-cols-2">
-        {replaces.map((r) => (
-          <li class="rounded-xl bg-surface px-5 py-4">
-            <p class="font-medium">{r.tool}</p>
-            <p class="text-sm text-muted-foreground">{r.job}</p>
-          </li>
+      <ul class="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
+        {['Free, every feature', 'Open source', 'No account', 'Runs on your own hardware'].map((t) => (
+          <li class="flex items-center gap-2"><svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 text-primary"><path fill="currentColor" d={check} /></svg>{t}</li>
         ))}
       </ul>
     </div>
+    <div class="wrap relative mt-14 sm:mt-20">
+      <Shot name="home" alt="Lithium’s Home screen with rows of films and albums" eager sizes="(min-width: 1200px) 1100px, 100vw" />
+      <Shot name="player" alt="" class="absolute -right-2 -bottom-10 hidden w-[38%] ring-2 ring-white/10 lg:block xl:-right-10" sizes="440px" />
+    </div>
   </section>
 
-  <section class="wrap py-16" aria-labelledby="features">
-    <h2 id="features" class="text-3xl font-semibold tracking-tight">Everything your media needs</h2>
-    <ul class="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-      {features.map((f) => (
-        <li>
-          <a href={`/features/${f.slug}/`} class="group flex h-full flex-col rounded-xl bg-surface p-6 transition-colors hover:bg-surface-raised">
-            <Shot name={f.slug} alt={f.title} class="mb-5 shadow-none" />
-            <h3 class="text-lg font-semibold">{f.title}</h3>
-            <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{f.blurb}</p>
-            <span class="mt-auto pt-4 text-sm font-medium text-primary">Learn more</span>
-          </a>
-        </li>
-      ))}
-    </ul>
+  <section class="wrap pt-32 pb-16" aria-labelledby="replaces">
+    <div class="grid gap-12 lg:grid-cols-2 lg:items-center">
+      <div>
+        <h2 id="replaces" class="text-3xl font-semibold tracking-tight sm:text-4xl">One app instead of six</h2>
+        <p class="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">
+          A home media setup usually means a media server, three monitoring apps, an indexer proxy and a download client, each with its own settings, updates and API keys to wire together. Lithium is all of it, in one place, with one set of users.
+        </p>
+        <a href="/compare/" class="btn btn-secondary mt-7">Compare in detail</a>
+      </div>
+      <div class="relative">
+        <ul class="grid grid-cols-2 gap-3">
+          {replaces.map((r) => (
+            <li class="rounded-xl border border-dashed px-5 py-4">
+              <p class="font-medium text-muted-foreground line-through decoration-muted-foreground/50">{r.tool}</p>
+              <p class="text-sm text-muted-foreground/80">{r.job}</p>
+            </li>
+          ))}
+        </ul>
+        <div class="mt-3 flex items-center gap-4 rounded-xl bg-surface px-5 py-4 ring-1 ring-primary/50">
+          <img src="/favicon.png" alt="" width="40" height="40" class="size-10" />
+          <div>
+            <p class="font-logo text-lg font-medium">Lithium</p>
+            <p class="text-sm text-muted-foreground">All of the above, in one app</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
-  <section class="wrap py-16" aria-labelledby="screens">
-    <h2 id="screens" class="text-3xl font-semibold tracking-tight">On the screens you already have</h2>
-    <p class="mt-4 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">The same app on your TV, your computer and in any browser. Built to be used from the couch with a remote, and just as comfortable with a mouse.</p>
-    <ul class="mt-8 flex flex-wrap gap-3">
-      {platforms.map((p) => <li class="rounded-full bg-surface px-4 py-2 text-sm">{p}</li>)}
-    </ul>
+  {highlights.map((h, i) => (
+    <section class="wrap grid items-center gap-10 py-16 lg:grid-cols-12 lg:gap-14 lg:py-20">
+      <div class:list={['lg:col-span-5', i % 2 === 1 && 'lg:order-2']}>
+        <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{h.title}</h2>
+        <p class="mt-5 text-lg leading-relaxed text-muted-foreground">{h.text}</p>
+        <ul class="mt-6 space-y-3">
+          {h.points.map((p) => (
+            <li class="flex gap-3"><svg aria-hidden="true" viewBox="0 0 16 16" class="mt-1 size-4 shrink-0 text-primary"><path fill="currentColor" d={check} /></svg><span>{p}</span></li>
+          ))}
+        </ul>
+        <a href={h.href} class="btn btn-ghost mt-6 -ml-5 text-primary">Learn more <span aria-hidden="true">→</span></a>
+      </div>
+      <Shot name={h.shot} alt={h.alt} class="lg:col-span-7" sizes="(min-width: 1200px) 680px, 100vw" />
+    </section>
+  ))}
+
+  <section class="wrap grid gap-6 py-16 md:grid-cols-2" aria-label="More features">
+    <a href="/features/sharing/" class="group panel flex flex-col gap-6 transition-colors hover:bg-surface-raised">
+      <Shot name="household" alt="“Who’s watching?” with three household profiles" class="shadow-none" sizes="(min-width: 768px) 540px, 100vw" />
+      <div>
+        <h2 class="text-2xl font-semibold tracking-tight group-hover:text-primary">Share with your people</h2>
+        <p class="mt-2 leading-relaxed text-muted-foreground">A profile for everyone at home, kids profiles, and invites that let friends watch from their place. No router setup, no account.</p>
+      </div>
+    </a>
+    <a href="/features/library/" class="group panel flex flex-col gap-6 transition-colors hover:bg-surface-raised">
+      <Shot name="music" alt="An album page with its cover, Play and Shuffle" crop="16/9" focus="32% center" class="shadow-none" sizes="(min-width: 768px) 540px, 100vw" />
+      <div>
+        <h2 class="text-2xl font-semibold tracking-tight group-hover:text-primary">Music, too</h2>
+        <p class="mt-2 leading-relaxed text-muted-foreground">Artists, albums and covers from MusicBrainz, a queue you control, playlists and a ten-band equalizer. Lossless stays lossless.</p>
+      </div>
+    </a>
+  </section>
+
+  <section class="relative isolate my-16 overflow-hidden" aria-labelledby="couch">
+    <div class="wrap grid items-center gap-10 py-16 lg:grid-cols-12">
+      <div class="lg:col-span-5">
+        <h2 id="couch" class="text-3xl font-semibold tracking-tight sm:text-4xl">Made for the couch</h2>
+        <p class="mt-5 text-lg leading-relaxed text-muted-foreground">On a TV, Lithium switches to a ten-foot layout you drive with the arrows of your remote. Big type, a focus you can always see, and the artwork of what you’re on filling the room.</p>
+        <ul class="mt-7 flex flex-wrap gap-2">
+          {platforms.map((p) => <li class="rounded-full bg-surface-raised px-3.5 py-1.5 text-sm">{p}</li>)}
+        </ul>
+        <a href="/features/apps/" class="btn btn-ghost mt-6 -ml-5 text-primary">One app on every screen <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="lg:col-span-7">
+        <div class="rounded-[1.4rem] bg-black p-2.5 shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/10 sm:p-3.5">
+          <Shot name="tv" alt="Lithium in TV mode, with a focused poster and large type" class="rounded-lg shadow-none ring-0" sizes="(min-width: 1200px) 680px, 100vw" />
+        </div>
+        <div aria-hidden="true" class="mx-auto h-3 w-1/3 rounded-b-xl bg-surface-raised"></div>
+      </div>
+    </div>
   </section>
 
   <section class="wrap py-16" aria-labelledby="free">
@@ -81,12 +157,15 @@ import { features, platforms, replaces, repoUrl } from '../data/site'
     </div>
   </section>
 
-  <section class="wrap py-16 text-center" aria-labelledby="support">
-    <h2 id="support" class="text-3xl font-semibold tracking-tight">Lithium is free. You can help keep it that way.</h2>
-    <p class="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, test devices and store fees. Give what you like, and put your name on the supporters board if you want to.</p>
-    <div class="mt-8 flex flex-wrap justify-center gap-3">
-      <a href="/donate/" class="btn btn-primary btn-lg">Donate</a>
-      <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
+  <section class="wrap py-16" aria-labelledby="support">
+    <div class="relative isolate overflow-hidden rounded-2xl bg-surface px-6 py-16 text-center ring-1 ring-primary/30 sm:px-16">
+      <div aria-hidden="true" class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_18%,transparent),transparent_65%)]"></div>
+      <h2 id="support" class="text-3xl font-semibold tracking-tight sm:text-4xl">Lithium is free. Help keep it that way.</h2>
+      <p class="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, TVs to test on and app store fees. Give what you like, and put your name on the supporters board if you want to.</p>
+      <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <a href="/donate/" class="btn btn-primary btn-lg">Donate</a>
+        <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
+      </div>
     </div>
   </section>
 </Base>

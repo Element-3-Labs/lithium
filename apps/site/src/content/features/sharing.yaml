@@ -16,12 +16,8 @@ sections:
     points:
       - Choose exactly which libraries each friend sees
       - Remove access at any time
-    shot: invite
-    alt: The invite dialog with a link to share
   - heading: Away from home, still at home
     body: Your devices connect to your server directly and securely, wherever they are. There is no Lithium cloud in the middle and nothing to configure on your router.
     points:
       - Encrypted, direct connections between your devices
       - Automatic discovery of servers on your home network
-    shot: servers
-    alt: The list of servers this app can reach

@@ -34,8 +34,8 @@ movies=(
 for m in "${movies[@]}"; do video "$out/Movies/$m/$m.mkv"; done
 
 # Albums released under Creative Commons licenses (check each license on its release page).
-for n in 1 2 3 4 5 6 7 8; do track "Brad Sucks" "Out of It" 2012 "$n"; done
-for n in 1 2 3 4 5 6; do track "Chris Zabriskie" "Divider" 2014 "$n"; done
-for n in 1 2 3 4 5 6 7; do track "Josh Woodward" "Breadcrumbs" 2015 "$n"; done
+for n in 1 2 3 4 5 6 7 8; do track "Brad Sucks" "Out of It" 2008 "$n"; done
+for n in 1 2 3 4 5 6; do track "Chris Zabriskie" "Divider" 2011 "$n"; done
+for n in 1 2 3 4 5 6 7; do track "Josh Woodward" "Breadcrumbs" 2009 "$n"; done
 
 echo "Demo media in $out: $(find "$out" -type f | wc -l | tr -d ' ') files"

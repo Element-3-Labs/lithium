@@ -15,8 +15,6 @@ sections:
     points:
       - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
       - Servers on your network show up by themselves
-    shot: setup
-    alt: The first-run screen asking where the server should run
   - heading: Everything in one place
     body: Settings, libraries, users, downloads and requests live in the same app you watch in. Simple by default, with every expert option one Advanced switch away.
     points: []

@@ -17,8 +17,6 @@ sections:
       - Embedded and external subtitle tracks
       - Search and download subtitles for any file you can play
       - Fetch subtitles automatically in the languages you pick
-    shot: subtitles
-    alt: The subtitle menu in the player
   - heading: Pick up where you left off
     body: Lithium remembers where each person stopped, on every device. Start a movie on the TV and finish it on your laptop.
     points:
@@ -30,5 +28,3 @@ sections:
   - heading: Take it with you
     body: Download a movie or a season to your computer and watch it offline, on a plane or wherever the connection is poor.
     points: []
-    shot: offline
-    alt: Downloaded titles available offline

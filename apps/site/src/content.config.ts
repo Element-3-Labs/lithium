@@ -9,7 +9,7 @@ const features = defineCollection({
     description: z.string(),
     lead: z.string(),
     order: z.number(),
-    sections: z.array(z.object({ heading: z.string(), body: z.string(), points: z.array(z.string()).default([]), shot: z.string(), alt: z.string() })),
+    sections: z.array(z.object({ heading: z.string(), body: z.string(), points: z.array(z.string()).default([]), shot: z.string().optional(), alt: z.string().default('') })),
   }),
 })
 

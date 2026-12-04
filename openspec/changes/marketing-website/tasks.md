@@ -25,8 +25,8 @@
 
 ## 5. Screenshots
 
-- [ ] 5.1 `scripts/demo-media.sh` seeding open-licensed movies, public-domain series episodes and CC music into a given data folder; verify a release server on its own port matches the titles with posters
-- [ ] 5.2 `scripts/screenshots.mjs` capturing Home, library, title, player, music, calendar, downloads, households and TV mode into `src/assets/screenshots/`; review every capture for non-free artwork, then replace placeholders on all pages and fill `/credits`; verify build and stop the demo server
+- [x] 5.1 `scripts/demo-media.sh` seeding open-licensed movies, public-domain series episodes and CC music into a given data folder; verify a release server on its own port matches the titles with posters
+- [x] 5.2 `scripts/screenshots.mjs` capturing Home, library, title, player, music, calendar, downloads, households and TV mode into `src/assets/screenshots/`; review every capture for non-free artwork, then replace placeholders on all pages and fill `/credits`; verify build and stop the demo server
 
 ## 6. Integration
 

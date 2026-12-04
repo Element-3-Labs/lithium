@@ -3,8 +3,11 @@
 // 2. Start a release server on its own port with an empty data dir, e.g.
 //    target/release/lithium-server --data-dir <scratch>/data --port 18900 --ui-dir apps/web/dist
 // 3. BASE_URL=http://localhost:18900 MEDIA_DIR=<media-dir> TMDB_API_KEY=… node scripts/screenshots.mjs
-// Writes PNGs to src/assets/screenshots/. Review every capture: only credited works may appear.
-import { mkdirSync } from 'node:fs'
+// Writes JPEGs to src/assets/screenshots/. Review every capture: only credited works may appear.
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18900'
@@ -13,7 +16,7 @@ const tmdb = process.env.TMDB_API_KEY
 if (!media || !tmdb) throw new Error('MEDIA_DIR and TMDB_API_KEY are required')
 const out = new URL('../src/assets/screenshots/', import.meta.url).pathname
 mkdirSync(out, { recursive: true })
-const user = { username: 'demo', password: 'a long demo password' }
+const user = { username: 'demo', display_name: 'Alex', password: 'a long demo password' }
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })
@@ -27,17 +30,19 @@ const api = (path, method = 'GET', body) =>
 
 step('set up the owner and sign in')
 await page.goto(base + '/')
-const setup = await api('/api/v1/setup', 'POST', user)
-if (setup.status === 409) {
-  await page.goto(base + '/login')
+await api('/api/v1/setup', 'POST', user) // 409 once the demo server is set up
+await page.goto(base + '/login')
+if (await page.getByLabel('Username').waitFor({ timeout: 5000 }).then(() => true, () => false)) {
   await page.getByLabel('Username').fill(user.username)
   await page.getByLabel('Password').fill(user.password)
   await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL((u) => !u.pathname.startsWith('/login'))
 }
 await page.goto(base + '/')
 
-step('metadata key and libraries')
+step('metadata key, server name and libraries')
 await api('/api/v1/settings/metadata', 'PUT', { tmdb_api_key: tmdb })
+await api('/api/v1/settings/server', 'PUT', { name: 'Home' })
 const existing = (await api('/api/v1/libraries')).body ?? []
 for (const [name, kind] of [['Movies', 'movies'], ['Music', 'music']]) {
   if (!existing.some((l) => l.name === name)) await api('/api/v1/libraries', 'POST', { name, kind, folders: [`${media}/${name}`] })
@@ -48,16 +53,37 @@ const libs = (await api('/api/v1/libraries')).body
 for (let i = 0; i < 120; i++) {
   const items = await Promise.all(libs.map(async (l) => (await api(`/api/v1/libraries/${l.id}/items`)).body))
   const flat = items.flatMap((x) => x?.items ?? x ?? [])
-  const pending = flat.filter((it) => !it.poster && !it.artwork && !it.poster_url)
+  const pending = flat.filter((it) => !it.poster_url)
   if (flat.length && !pending.length) break
   if (i % 10 === 0) console.log(`  ${flat.length - pending.length}/${flat.length} with artwork`)
   await page.waitForTimeout(2000)
 }
 
-const shoot = async (name) => {
+// The player needs a real picture: turn Sintel's file into a still of its backdrop (CC BY, Blender Foundation).
+step('give Sintel a real picture for the player')
+const movies = (await api(`/api/v1/libraries/${libs.find((l) => l.name === 'Movies').id}/items`)).body
+const sintel = (movies.items ?? movies).find((m) => m.title === 'Sintel')
+const backdrop = await page.request.get(base + sintel.backdrop_url)
+const still = join(mkdtempSync(join(tmpdir(), 'lithium-shots-')), 'sintel.jpg')
+writeFileSync(still, await backdrop.body())
+execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-loop', '1', '-i', still, '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo',
+  '-t', '888', '-vf', 'scale=1920:-2,format=yuv420p', '-r', '1', '-c:v', 'libx264', '-tune', 'stillimage', '-c:a', 'aac', '-shortest',
+  `${media}/Movies/Sintel (2010)/Sintel (2010).mkv`])
+const moviesId = libs.find((l) => l.name === 'Movies').id
+await api(`/api/v1/libraries/${moviesId}/scan`, 'POST')
+for (let i = 0; i < 60; i++) {
+  const list = (await api(`/api/v1/libraries/${moviesId}/items`)).body
+  if (((list.items ?? list).find((m) => m.title === 'Sintel')?.length ?? 0) > 100) break
+  await page.waitForTimeout(1000)
+}
+
+// Earlier runs leave resume points; start every capture from a clean state.
+for (const m of movies.items ?? movies) await api(`/api/v1/items/${m.id}/progress`, 'PUT', { position: 0, duration: m.length ?? 1 })
+
+const shoot = async (name, clip) => {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(600) // artwork theme eases in over 200 ms
-  await page.screenshot({ path: `${out}${name}.png` })
+  await page.screenshot({ path: `${out}${name}.jpg`, type: 'jpeg', quality: 88, clip })
   step(`captured ${name}`)
 }
 const open = async (link) => {
@@ -66,32 +92,62 @@ const open = async (link) => {
 }
 
 await page.goto(base + '/')
+await page.getByRole('button', { name: 'Hide setup checklist' }).click().catch(() => {})
 await shoot('home')
 
 await open('Movies')
-await page.getByRole('link', { name: /Sintel/ }).first().hover()
+await page.evaluate(() => scrollTo(0, 0))
 await shoot('library')
 
 await page.getByRole('link', { name: /Sintel/ }).first().click()
 await shoot('title')
 
-await page.getByRole('button', { name: /^Play/ }).first().click()
-await page.waitForTimeout(800)
+await page.getByRole('button', { name: /^(Play|Resume)/ }).first().click()
+await page.locator('video').waitFor()
+await page.evaluate(() => { const v = document.querySelector('video'); v.currentTime = 312; v.pause() })
+await page.waitForTimeout(1500)
 await page.mouse.move(700, 500)
 await shoot('player')
 await page.keyboard.press('Escape')
 
 await page.goto(base + '/')
 await open('Music')
+await page.getByRole('link', { name: /Brad Sucks/ }).first().click()
 await page.getByRole('link', { name: /Out of It/ }).first().click()
-await shoot('music')
+await shoot('music', { x: 0, y: 0, width: 1440, height: 430 }) // the demo tracks have no titles
 
 await page.goto(base + '/?tv=1')
+await open('Home') // the app reopens on the last page
 await page.keyboard.press('ArrowDown')
+await page.keyboard.press('ArrowRight')
 await shoot('tv')
 await page.goto(base + '/?tv=0')
 
 await page.goto(base + '/settings')
 await shoot('settings')
+
+step('people at home, for "Who\'s watching?"')
+const users = (await api('/api/v1/users')).body ?? []
+// "Who's watching?" lists people with a PIN, and kids profiles.
+for (const [username, display_name, patch] of [['sam', 'Sam', { pin: '2468' }], ['mia', 'Mia', { max_age: 10 }], ['leo', 'Leo', { max_age: 12 }]]) {
+  const user = users.find((u) => u.username === username) ?? (await api('/api/v1/users', 'POST', { username, display_name, password: 'a long demo password' })).body
+  await api(`/api/v1/users/${user.id}`, 'PATCH', patch)
+}
+await page.goto(base + '/profiles')
+await shoot('household', { x: 320, y: 180, width: 800, height: 450 })
+
+step('a wanted list of Blender shorts (no search, nothing is downloaded)')
+const moviesLib = libs.find((l) => l.name === 'Movies').id
+// Title and year must both match: a title alone can find someone else's film.
+for (const [q, year] of [['Coffee Run', 2020], ['Glass Half', 2015], ['Caminandes: Llama Drama', 2013], ['Caminandes: Gran Dillama', 2013]]) {
+  const found = (await api(`/api/v1/discover/search?kind=movie&q=${encodeURIComponent(q)}`)).body ?? []
+  const hit = (found.items ?? found).find((f) => f.title === q && f.year === year)
+  if (hit) await api('/api/v1/wanted', 'POST', { library_id: moviesLib, kind: 'movie', provider_id: String(hit.provider_id ?? hit.id ?? hit.tmdb_id), search: false })
+  else console.log(`  not found: ${q}`)
+}
+await page.goto(base + '/')
+await page.getByRole('link', { name: 'Home', exact: true }).last().click() // the server, under Servers
+await page.getByRole('link', { name: /Wanted/ }).first().click()
+await shoot('wanted')
 
 await browser.close()
