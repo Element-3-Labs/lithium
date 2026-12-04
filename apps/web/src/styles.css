@@ -103,6 +103,8 @@
   }
   /* One focus style everywhere, readable from the couch. */
   :focus-visible, :root[data-keys] :focus { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  /* A radio's ring follows its circle. */
+  input[type='radio']:focus-visible, :root[data-keys] input[type='radio']:focus { border-radius: 9999px; }
   /*
    * A row that runs side to side: it reaches past <main>'s padding (and the space beside its
    * 1600 px cap) to the window edges, while its first tile stays in line with the page.
