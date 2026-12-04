@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { spoken } from '@/lib/voice'
 import { unwrap } from '@lithium/core'
 import { ChevronLeft, ChevronRight, Disc3, Film, Inbox, Repeat, Search, User } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -14,6 +15,7 @@ import {
   type PaletteItem,
   paletteCommands,
   paletteOpen,
+  clearMatch,
   parseVerb,
   places,
   recentTitles,
@@ -169,6 +171,17 @@ function Palette({
   const music = queue.use()
   const [query, setQuery] = useState('')
   const [found, setFound] = useState<Row[]>([])
+  /** The text `found` answers (the search is debounced): spoken words act once it's theirs. */
+  const [foundFor, setFoundFor] = useState('')
+  /** Spoken words to act on once their results are in. */
+  const voiced = useRef<string | null>(null)
+  const said = spoken.use()
+  useEffect(() => {
+    if (!said) return
+    setQuery(said.text)
+    voiced.current = said.text
+    spoken.set(null)
+  }, [said?.at])
   const [requests, setRequests] = useState<Row[]>([])
   /** The selected row's id: results arriving later don't move it. */
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -194,7 +207,10 @@ function Palette({
   useEffect(() => {
     const current = ++run.current
     setRequests((old) => (old.length ? [] : old))
-    if (!searched || verb?.verb === 'request') return setFound((old) => (old.length ? [] : old))
+    if (!searched || verb?.verb === 'request') {
+      setFoundFor(searched)
+      return setFound((old) => (old.length ? [] : old))
+    }
     const timer = setTimeout(() => {
       void Promise.all(
         signedIn.map((server) =>
@@ -227,6 +243,7 @@ function Palette({
           a.people.map((p): Row => ({ id: `person:${a.server}:${p.id}`, group: 'People', label: p.name, icon: User, hint: several ? signedIn.find((s) => s.key === a.server)?.name : undefined, to: `/people/${encodeURIComponent(a.server)}/${p.id}` })),
         )
         setFound([...titles, ...people])
+        setFoundFor(searched)
       })
     }, 150)
     return () => clearTimeout(timer)
@@ -358,6 +375,15 @@ function Palette({
     else if (item.to) void navigate(item.to)
     else if (item.action) void act(item.action, item).catch((e: Error) => toast.error(e.message))
   }
+
+  // Spoken words: once their results are in, a clear match runs; otherwise the choices stay.
+  useEffect(() => {
+    const wanted = voiced.current
+    if (!wanted || q !== wanted || foundFor !== searched) return
+    voiced.current = null
+    const clear = clearMatch(items, searched, verb?.verb ?? null)
+    if (clear) choose(clear)
+  }, [items, foundFor])
 
   /** → on a title: its actions, in place. */
   /** Which subject is current: a late answer for a title left meanwhile is dropped. */
@@ -507,3 +533,4 @@ function Palette({
     </div>
   )
 }
+

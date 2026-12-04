@@ -223,3 +223,19 @@ export function rememberTitle(title: RecentTitle) {
     // Storage off: Recent stays as it is.
   }
 }
+
+const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim()
+
+/**
+ * The row spoken words clearly mean: with a verb ("play muse"), its only command or the one named
+ * exactly; else the title, person or place named exactly. Null: let the person choose.
+ */
+export function clearMatch<T extends { id: string; label: string }>(items: T[], searched: string, verb: string | null): T | null {
+  const wanted = plain(searched)
+  if (verb && verb !== 'request' && verb !== 'open') {
+    const commands = items.filter((i) => i.id.startsWith('verb:'))
+    if (commands.length === 1) return commands[0]!
+    return commands.find((c) => plain(c.label).endsWith(` ${wanted}`)) ?? null
+  }
+  return items.find((i) => i.id !== 'search' && !i.id.startsWith('request:') && plain(i.label) === wanted) ?? null
+}

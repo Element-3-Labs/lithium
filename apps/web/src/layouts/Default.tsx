@@ -1,3 +1,5 @@
+import VoicePill from '@/components/VoicePill'
+import { installVoiceKey } from '@/lib/voice'
 import { useFollowHousehold } from '@/lib/household'
 import { Menu } from 'lucide-react'
 import { offlineSupported } from '@/lib/offline/actions'
@@ -69,6 +71,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   }, [])
   useFollowLibraries()
   useFollowHousehold()
+  useEffect(installVoiceKey, [])
 
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
@@ -111,6 +114,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
+      <VoicePill />
       <SystemNotifications />
     </div>
   )

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, CalendarDays, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, CalendarDays, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -18,6 +18,7 @@ import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
+import { canListen, startListening, stopListening, voice } from '@/lib/voice'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
@@ -93,6 +94,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     },
   ]
   const { shown } = arrange(entries, prefs)
+  const listening = voice.use()?.listening ?? false
 
   return (
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
@@ -120,6 +122,18 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             }}
           >
             <Search className="size-5" />
+          </button>
+        )}
+        {canListen() && (
+          <button
+            type="button"
+            aria-label={listening ? 'Stop listening' : 'Speak a command'}
+            aria-pressed={listening}
+            title="Speak a command (hold ⌥ Space)"
+            className={cn(rowButton, listening && rowCurrent)}
+            onClick={() => (listening ? void stopListening() : startListening())}
+          >
+            <Mic className="size-5" />
           </button>
         )}
         {headerLinks.map((link) => (
