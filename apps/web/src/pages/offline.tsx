@@ -1,4 +1,4 @@
-import { formatBytes } from '@lithium/core'
+import { formatBytes, formatEta } from '@lithium/core'
 import { ArrowDownToLine, Play, RefreshCw, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -8,6 +8,7 @@ import { catalog, loadCatalog, type Root } from '@/lib/offline/catalog'
 import { offlineStore } from '@/lib/offline/store'
 import { syncOffline } from '@/lib/offline/sync'
 import { Link } from '@/lib/nav'
+import { track } from '@/lib/progress'
 import { type Entry, playNow } from '@/lib/queue'
 
 /** What a root's line says: ready, downloading, being prepared on the server, or its problem. */
@@ -16,13 +17,22 @@ function status(root: Root): string {
   const preparing = catalog.get().leaves.filter((l) => l.roots.includes(root.key) && l.state === 'preparing')
   if (root.error && !total) return `Couldn’t sync: ${root.error}`
   if (!total) return 'Getting ready…'
-  if (ready === total) return `On this device · ${total === 1 ? '1 title' : `${total} titles`} · ${formatBytes(size)}`
+  // How long the download and the server's preparing have left, at their pace so far.
+  const eta = (task: string, left: number) => {
+    const seconds = track(`offline:${root.key}:${task}`, left)?.eta
+    return seconds == null ? '' : ` · ${formatEta(seconds)}`
+  }
+  if (ready === total) {
+    eta('download', 0)
+    eta('prepare', 0)
+    return `On this device · ${total === 1 ? '1 title' : `${total} titles`} · ${formatBytes(size)}`
+  }
   if (preparing.length && ready + preparing.length === total) {
     const progress = preparing.reduce((sum, l) => sum + (l.progress ?? 0), 0) / preparing.length
-    return `Preparing on the server (${Math.round(progress * 100)}%) · ${ready} of ${total} ready`
+    return `Preparing on the server (${Math.round(progress * 100)}%) · ${ready} of ${total} ready${eta('prepare', Math.round((1 - progress) * 1000))}`
   }
   if (failed) return `${ready} of ${total} ready · ${failed}`
-  return `Downloading · ${ready} of ${total} ready · ${formatBytes(bytes)} of ${formatBytes(size)}`
+  return `Downloading · ${ready} of ${total} ready · ${formatBytes(bytes)} of ${formatBytes(size)}${eta('download', size - bytes)}`
 }
 
 /** Everything kept on this device to play without a network; works without the server. */

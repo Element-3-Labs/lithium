@@ -10,7 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { household } from '@/lib/household'
-import { activity, activityDetails, type Library, useLibraries } from '@/lib/libraries'
+import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
@@ -35,7 +35,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user: activeUser } = useSession()
   const signedIn = useServers()
   const administered = useAdministered()
-  const { libraries } = useLibraries()
+  const { libraries, progress } = useLibraries()
   const { pathname } = useLocation()
   const [prefs, setPrefs] = useSidebar()
   const user = activeUser ?? signedIn[0]?.user ?? null
@@ -82,14 +82,14 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                 <Tooltip.Content side="right" sideOffset={12} className="z-50 max-w-72 rounded-lg border border-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
                   <p className="mb-1 font-medium">{library.name}</p>
                   <ul className="flex flex-col gap-0.5 text-muted-foreground">
-                    {activityDetails(library).map((line) => (
+                    {activityDetails(library, progress[libraryRef(library)]).map((line) => (
                       <li key={line}>{line}</li>
                     ))}
                   </ul>
                 </Tooltip.Content>
               </Tooltip.Portal>
             </Tooltip.Root>
-            <span className="sr-only">{activityDetails(library).join(', ')}</span>
+            <span className="sr-only">{activityDetails(library, progress[libraryRef(library)]).join(', ')}</span>
           </>
         )}
       </Link>
