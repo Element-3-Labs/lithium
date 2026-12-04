@@ -14,7 +14,7 @@
 
 ## 3. Cookie banner
 
-- [ ] 3.1 Banner in the base layout (Accept/Decline, link to `/cookies`, stored choice, footer reopen, `data-consent` script gating); verify with a Playwright script in `apps/site/tests/e2e/` that decline persists across reload and reopen moves focus to the banner
+- [x] 3.1 Banner in the base layout (Accept/Decline, link to `/cookies`, stored choice, footer reopen, `data-consent` script gating); verify with a Playwright script in `apps/site/tests/e2e/` that decline persists across reload and reopen moves focus to the banner
 
 ## 4. Donations
 
