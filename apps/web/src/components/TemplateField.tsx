@@ -150,7 +150,6 @@ export default function TemplateField({
           aria-expanded={open}
           aria-controls={`${id}-tokens`}
           aria-activedescendant={open ? `${id}-token-${highlighted}` : undefined}
-          aria-describedby={`${id}-hint`}
           className="h-11 min-w-0 flex-1 rounded-l-none font-mono text-sm"
         />
         </div>
@@ -177,10 +176,6 @@ export default function TemplateField({
           </ul>
         )}
       </div>
-      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        A path inside the library’s folder. Type <kbd className="font-mono">{'{'}</kbd> to insert a token, and <kbd className="font-mono">/</kbd> to start a folder (
-        {kind === 'movie' ? '{movie.title}/{movie.title} → Dune/Dune' : kind === 'show' ? '{show.title}/{season.number} → Breaking Bad/01' : '{artist.name}/{album.title} → Muse/Origin of Symmetry'}).
-      </p>
       {preview.error ? (
         <p className="text-sm text-danger" role="alert">
           {preview.error}
