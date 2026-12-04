@@ -1,0 +1,44 @@
+title: Movies
+description: Lithium keeps your films in the best version you can get, plays them without losing quality, and gives every title a page worth browsing.
+lead: Every film gets a poster, a page and the best version you can get. Lithium tracks quality for you, and plays 4K HDR as it was made whenever your screen can.
+order: 1
+sections:
+  - heading: The best version, then better
+    body: A quality profile says what a good copy looks like for you. Lithium reads every release name down to resolution, HDR and audio format, picks the best match, and upgrades your copy when a better one appears, until it reaches your cutoff.
+    points:
+      - Ready-made profiles, Any HD, 1080p and 4K, that work out of the box
+      - Recognizes 2160p, Remux, Dolby Vision, HDR10 and Atmos
+      - Every decision explained when you turn on Advanced
+    diagram: QualityLadder
+  - heading: 4K HDR, kept 4K HDR
+    body: Lithium plays the file as it is whenever the screen can. When it can't, it changes as little as possible, and it never lowers resolution, drops HDR or turns lossless audio lossy unless the screen needs it.
+    points:
+      - Direct play first, remux next, conversion last
+      - Hardware acceleration where the computer has it
+      - Pick a lower quality yourself on a slow connection
+    diagram: PlaybackDecision
+  - heading: A page for every film
+    body: Poster, backdrop, summary, rating, cast and crew. The page takes its colors from the poster, and every actor has a page with the rest of their films.
+    points:
+      - Cast and crew with photos
+      - People pages across your whole library
+      - Content ratings, and kids profiles that only show what's right for their age
+    shot: title
+    alt: The page of the film Sintel, with its poster, summary and cast
+  - heading: Wrong poster? Two clicks
+    body: When a file is matched to the wrong film, pick the right one from a list of candidates. Lithium flags matches it isn't sure about so you can check them in one place.
+    shot: fix-match
+    alt: The Fix match dialog with candidate films
+  - heading: Subtitles in your language
+    body: Use the subtitles in the file or next to it, search for more right from the player, or let Lithium fetch your languages on its own.
+    shot: subtitles
+    alt: The subtitle menu in the player
+  - heading: Watch while it downloads
+    body: A film you just added can start playing before its download is done. The pieces right after where you are come first, and seeking moves the priority with you.
+    diagram: WatchWhileDownloading
+  - heading: Requests from the household
+    body: Everyone at home can ask for a film. You approve it, or let trusted people's requests go through on their own, and they see it on Home when it's ready.
+    points: []
+  - heading: Take it offline
+    body: Download a film to your computer before a trip and watch it without a connection.
+    points: []

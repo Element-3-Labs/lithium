@@ -118,3 +118,9 @@
   /* Poster lift: screenshots and cards rise like the app's poster tiles. */
   .lift { @apply transition-transform duration-200 hover:scale-[1.015]; }
 }
+
+@layer components {
+  /* A diagram drawn in the app's language: a charcoal print, like a screenshot frame. */
+  .diagram { @apply overflow-hidden rounded-xl bg-surface p-5 ring-1 ring-white/8 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] sm:p-8; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-3 py-1 text-xs font-medium; }
+}

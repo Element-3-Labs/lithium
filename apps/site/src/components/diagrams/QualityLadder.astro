@@ -1,0 +1,26 @@
+---
+// A quality profile: versions ranked best first, an upgrade cutoff, and the upgrade Lithium grabs.
+const rungs = [
+  { name: '2160p Remux', detail: 'Dolby Vision · TrueHD Atmos', state: 'cutoff' },
+  { name: '2160p WEB', detail: 'HDR10 · DDP 5.1', state: 'upgrade' },
+  { name: '1080p Blu-ray', detail: 'DTS-HD MA', state: '' },
+  { name: '1080p WEB', detail: 'DDP 5.1', state: 'have' },
+  { name: '720p', detail: 'AAC', state: '' },
+]
+---
+<figure class="diagram" role="img" aria-label="A quality profile ranks versions from 720p up to 2160p Remux. The library has a 1080p WEB copy; Lithium grabs a better 2160p WEB version, and stops upgrading at the 2160p Remux cutoff.">
+  <p class="mb-5 text-sm text-muted-foreground">Profile: 4K</p>
+  <ol class="space-y-2.5">
+    {rungs.map((r) => (
+      <li class:list={['flex items-center gap-4 rounded-lg px-4 py-3', r.state === 'upgrade' ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+        <div class="min-w-0 flex-1">
+          <p class="font-medium">{r.name}</p>
+          <p class="text-xs text-muted-foreground">{r.detail}</p>
+        </div>
+        {r.state === 'cutoff' && <span class="chip text-muted-foreground">Cutoff: stop upgrading</span>}
+        {r.state === 'upgrade' && <span class="chip bg-primary text-primary-foreground">↑ Upgrade grabbed</span>}
+        {r.state === 'have' && <span class="chip text-muted-foreground">In your library</span>}
+      </li>
+    ))}
+  </ol>
+</figure>

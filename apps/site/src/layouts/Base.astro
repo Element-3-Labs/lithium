@@ -6,7 +6,7 @@ import type { ImageMetadata } from 'astro'
 import { Image } from 'astro:assets'
 import CookieBanner from '../components/CookieBanner.astro'
 import Icon from '../components/Icon.astro'
-import { nav, repoUrl } from '../data/site'
+import { media, nav, repoUrl } from '../data/site'
 
 interface Props {
   title: string
@@ -17,6 +17,7 @@ interface Props {
 const { title, description, backdrop } = Astro.props
 const path = Astro.url.pathname
 const current = (href: string) => (href.startsWith('/features/') ? path.startsWith('/features/') : path.startsWith(href))
+const inMedia = media.some((m) => path.startsWith(m.href))
 const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
 ---
 <!doctype html>
@@ -54,6 +55,21 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           Lithium
         </a>
         <nav aria-label="Main" class="hidden items-center gap-1 md:flex">
+          <div class="relative" id="media-menu">
+            <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="media-list" aria-current={inMedia ? 'page' : undefined}>
+              <Icon name="movies" />Media<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
+            </button>
+            <ul id="media-list" class="floating absolute top-full left-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+              {media.map((m) => (
+                <li>
+                  <a href={m.href} class="nav-item items-start py-3" aria-current={path.startsWith(m.href) ? 'page' : undefined}>
+                    <Icon name={m.icon} class="mt-0.5 size-5" />
+                    <span><span class="block font-medium text-foreground">{m.label}</span><span class="block text-sm">{m.blurb}</span></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
           {nav.map((n) => (
             <a href={n.href} class="nav-item py-2" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>
           ))}
@@ -64,6 +80,8 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         </button>
       </div>
       <nav id="mobile-nav" aria-label="Main" class="floating mx-auto mt-2 hidden max-w-[1200px] flex-col gap-1 p-3 md:hidden">
+        {media.map((m) => <a href={m.href} class="nav-item" aria-current={path.startsWith(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
+        <hr class="my-1 border-border" />
         {nav.map((n) => <a href={n.href} class="nav-item" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
         <a href="/donate/" class="btn btn-primary mt-2"><Icon name="heart" class="size-4" />Donate</a>
       </nav>
@@ -81,6 +99,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
         </div>
         <nav aria-label="Product" class="flex flex-col gap-2">
           <p class="text-muted-foreground">Product</p>
+          {media.map((m) => <a href={m.href} class="hover:text-primary">{m.label}</a>)}
           <a href="/features/library/" class="hover:text-primary">Features</a>
           <a href="/compare/" class="hover:text-primary">Compare</a>
           <a href="/download/" class="hover:text-primary">Download</a>
@@ -107,6 +126,28 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
     <CookieBanner />
 
     <script>
+      // The Media menu: a disclosure. Escape or a click outside closes it, focus returns to its button.
+      const mediaMenu = document.getElementById('media-menu')!
+      const mediaButton = mediaMenu.querySelector('button')!
+      const mediaList = document.getElementById('media-list')!
+      const setMedia = (open: boolean) => {
+        mediaButton.setAttribute('aria-expanded', String(open))
+        mediaList.classList.toggle('hidden', !open)
+      }
+      mediaButton.addEventListener('click', () => setMedia(mediaButton.getAttribute('aria-expanded') !== 'true'))
+      mediaMenu.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && mediaButton.getAttribute('aria-expanded') === 'true') {
+          setMedia(false)
+          mediaButton.focus()
+        }
+      })
+      mediaMenu.addEventListener('focusout', (e) => {
+        if (!mediaMenu.contains(e.relatedTarget as Node | null)) setMedia(false)
+      })
+      document.addEventListener('click', (e) => {
+        if (!mediaMenu.contains(e.target as Node)) setMedia(false)
+      })
+
       const button = document.getElementById('menu-button')!
       const menu = document.getElementById('mobile-nav')!
       button.addEventListener('click', () => {

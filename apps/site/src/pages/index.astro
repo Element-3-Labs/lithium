@@ -1,7 +1,13 @@
 ---
 import Shot from '../components/Shot.astro'
 import Base from '../layouts/Base.astro'
-import { platforms, replaces, repoUrl } from '../data/site'
+import Icon from '../components/Icon.astro'
+import { media, platforms, replaces, repoUrl } from '../data/site'
+import { shot } from '../lib/shots'
+
+// Each tile shows the first capture that exists.
+const tileShot = { movies: ['library'], shows: ['tv'], music: ['equalizer', 'music'] } as const
+const pick = (names: readonly string[]) => names.find((n) => shot(n))
 
 const check = 'M6.3 11.3 3 8l1.1-1.1 2.2 2.2 5.6-5.6L13 4.6z'
 
@@ -49,7 +55,30 @@ const highlights = [
     </div>
   </section>
 
-  <section class="wrap pt-32 pb-16" aria-labelledby="replaces">
+  <section class="wrap pt-32" aria-labelledby="media">
+    <h2 id="media" class="text-3xl font-semibold tracking-tight sm:text-4xl">Made for each kind of media</h2>
+    <ul class="mt-8 grid gap-6 md:grid-cols-3">
+      {media.map((m) => {
+        const name = pick(tileShot[m.icon])
+        return (
+          <li>
+            <a href={m.href} class="group panel lift flex h-full flex-col gap-5 p-5 transition-colors hover:bg-surface-raised sm:p-5">
+              {name && <Shot name={name} alt="" crop="4/3" focus={m.icon === 'music' ? '30% top' : 'left top'} class="shadow-none" sizes="(min-width: 768px) 380px, 100vw" />}
+              <div class="flex items-start gap-3 px-1 pb-1">
+                <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary"><Icon name={m.icon} /></span>
+                <div>
+                  <h3 class="text-xl font-semibold tracking-tight group-hover:text-primary">{m.label}</h3>
+                  <p class="mt-1 text-sm text-muted-foreground">{m.blurb}</p>
+                </div>
+              </div>
+            </a>
+          </li>
+        )
+      })}
+    </ul>
+  </section>
+
+  <section class="wrap pt-24 pb-16" aria-labelledby="replaces">
     <div class="grid gap-12 lg:grid-cols-2 lg:items-center">
       <div>
         <h2 id="replaces" class="text-3xl font-semibold tracking-tight sm:text-4xl">One app instead of six</h2>

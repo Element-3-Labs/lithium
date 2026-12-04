@@ -1,0 +1,28 @@
+---
+// How a file reaches a screen: the gentlest path that the screen can play.
+const paths = [
+  { name: 'Direct play', text: 'The screen plays the file as it is. Nothing is touched.', best: true },
+  { name: 'Remux', text: 'Video copied untouched, only the container or audio track adapted.' },
+  { name: 'Convert', text: 'Only what the screen can’t play is converted, live.' },
+]
+---
+<figure class="diagram" role="img" aria-label="A 4K HDR file goes to the screen by direct play when possible, otherwise by remux, otherwise by converting only what the screen cannot play. Resolution, HDR and lossless audio are kept unless the screen can't play them.">
+  <div class="flex flex-wrap items-center justify-center gap-3 text-sm">
+    <span class="rounded-lg bg-surface-raised px-4 py-2.5"><span class="font-medium">Your file</span> <span class="text-muted-foreground">· 2160p · HDR10 · TrueHD</span></span>
+    <span aria-hidden="true" class="text-muted-foreground">→</span>
+    <span class="rounded-lg bg-surface-raised px-4 py-2.5"><span class="font-medium">Your TV</span> <span class="text-muted-foreground">· what can it play?</span></span>
+  </div>
+  <div aria-hidden="true" class="mx-auto my-4 h-6 w-px bg-border"></div>
+  <ol class="grid gap-3 sm:grid-cols-3">
+    {paths.map((p, i) => (
+      <li class:list={['rounded-lg p-4', p.best ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+        <p class="text-xs text-muted-foreground">{i === 0 ? 'First choice' : i === 1 ? 'Else' : 'Last resort'}</p>
+        <p class="mt-1 font-medium">{p.name}</p>
+        <p class="mt-1.5 text-sm leading-snug text-muted-foreground">{p.text}</p>
+      </li>
+    ))}
+  </ol>
+  <p class="mt-5 flex flex-wrap justify-center gap-2">
+    {['4K stays 4K', 'HDR stays HDR', 'Lossless stays lossless'].map((t) => <span class="chip">{t}</span>)}
+  </p>
+</figure>

@@ -1,0 +1,19 @@
+---
+// One feature: text beside its visual (screenshot or diagram), alternating sides.
+import Icon from './Icon.astro'
+
+interface Props { heading: string; body: string; points?: string[]; flip?: boolean }
+const { heading, body, points = [], flip = false } = Astro.props
+---
+<section class="wrap grid items-center gap-8 py-12 lg:grid-cols-12 lg:gap-12 lg:py-16">
+  <div class:list={['lg:col-span-4', flip && 'lg:order-2']}>
+    <h2 class="text-2xl font-semibold tracking-tight sm:text-3xl">{heading}</h2>
+    <p class="mt-4 leading-relaxed text-muted-foreground">{body}</p>
+    {points.length > 0 && (
+      <ul class="mt-6 space-y-3">
+        {points.map((p) => <li class="flex gap-3"><Icon name="check" class="mt-1 size-4 shrink-0 text-primary" /><span>{p}</span></li>)}
+      </ul>
+    )}
+  </div>
+  <div class="min-w-0 lg:col-span-8"><slot /></div>
+</section>

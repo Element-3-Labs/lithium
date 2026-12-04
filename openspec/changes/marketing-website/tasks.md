@@ -28,6 +28,13 @@
 - [x] 5.1 `scripts/demo-media.sh` seeding open-licensed movies, public-domain series episodes and CC music into a given data folder; verify a release server on its own port matches the titles with posters
 - [x] 5.2 `scripts/screenshots.mjs` capturing Home, library, title, player, music, calendar, downloads, households and TV mode into `src/assets/screenshots/`; review every capture for non-free artwork, then replace placeholders on all pages and fill `/credits`; verify build and stop the demo server
 
-## 6. Integration
+## 6. Pages by media type
 
-- [ ] 6.1 Chrome pass over all routes: no console errors, keyboard-only navigation, 375px without horizontal scroll; run `/impeccable audit` and `/impeccable polish` and fix findings
+- [x] 6.1 Media collection, `/movies/`, `/shows/`, `/music/` template and shared section rows; verify build and the link test
+- [x] 6.2 Diagrams (quality ladder, playback decision, watch while downloading, up next, episode monitoring, calendar week, genre EQ, crossfade) with text alternatives; verify at 1440 and 375 without overflow
+- [x] 6.3 Media menu in the header, mobile menu and footer links, landing tiles; verify Tab, Enter and Escape on the menu with a Playwright script
+- [ ] 6.4 New captures (equalizer, queue, smart playlist, quality settings, fix match, people, subtitles, scrubber; TV episodes if a free series matches); review each and update credits
+
+## 7. Integration
+
+- [ ] 7.1 Chrome pass over all routes: no console errors, keyboard-only navigation, 375px without horizontal scroll; run `/impeccable audit` and `/impeccable polish` and fix findings

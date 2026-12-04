@@ -6,6 +6,12 @@ export const nav: { href: string; label: string; icon: 'features' | 'compare' | 
   { href: '/download/', label: 'Download', icon: 'download' },
 ]
 
+export const media = [
+  { href: '/movies/', label: 'Movies', icon: 'movies', blurb: 'Best versions, 4K HDR kept intact' },
+  { href: '/shows/', label: 'TV Shows', icon: 'shows', blurb: 'New episodes as they air, Up next' },
+  { href: '/music/', label: 'Music', icon: 'music', blurb: 'Lossless, an equalizer by genre' },
+] as const
+
 export const features = [
   { slug: 'library', title: 'Your library, organized', blurb: 'Point Lithium at your folders. It recognizes movies, shows and music, fetches posters and details, and keeps everything tidy.' },
   { slug: 'streaming', title: 'Plays everywhere', blurb: 'Direct play when the screen can, a smooth conversion when it can’t. Subtitles, resume, quality on request and casting.' },

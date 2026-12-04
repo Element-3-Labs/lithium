@@ -1,0 +1,27 @@
+---
+// Monitoring a show: all episodes, only new ones, or none, and any episode switched on or off.
+const aired = 6
+const episodes = Array.from({ length: 10 }, (_, i) => ({ n: i + 1, aired: i < aired, off: i === 8 }))
+---
+<figure class="diagram" role="img" aria-label="A show set to Only new episodes: the six episodes already aired are not fetched, the four upcoming ones are monitored, and one upcoming episode is switched off by hand. The show name is made up.">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <p><span class="font-medium">Low Tide Club</span> <span class="text-sm text-muted-foreground">· Season 3</span></p>
+    <div class="flex rounded-full bg-surface-raised p-1 text-xs">
+      <span class="rounded-full px-3 py-1.5 text-muted-foreground">All episodes</span>
+      <span class="rounded-full bg-primary px-3 py-1.5 font-medium text-primary-foreground">Only new episodes</span>
+      <span class="rounded-full px-3 py-1.5 text-muted-foreground">None</span>
+    </div>
+  </div>
+  <ol class="mt-6 grid grid-cols-5 gap-2 sm:grid-cols-10">
+    {episodes.map((e) => (
+      <li class:list={['flex aspect-[3/4] flex-col items-center justify-center gap-1 rounded-md text-sm', e.aired ? 'bg-surface-raised text-muted-foreground' : e.off ? 'border border-dashed text-muted-foreground' : 'bg-primary/15 ring-1 ring-primary/60']}>
+        <span class="font-medium">E{e.n}</span>
+        <span class="text-[10px]">{e.aired ? 'aired' : e.off ? 'off' : 'wanted'}</span>
+      </li>
+    ))}
+  </ol>
+  <div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+    <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-primary/15 ring-1 ring-primary/60"></span>Lithium gets it when it airs</span>
+    <span class="flex items-center gap-2"><span class="size-3 rounded-sm border border-dashed"></span>Switched off for this episode</span>
+  </div>
+</figure>

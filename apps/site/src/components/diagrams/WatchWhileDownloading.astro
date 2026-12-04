@@ -1,0 +1,28 @@
+---
+// A download's pieces: the ones the player needs next come first, so playback starts early.
+const total = 48
+const have = (i: number) => i < 14 || (i >= 18 && i < 22) || i === 30 || i === 41
+const next = (i: number) => i >= 14 && i < 18
+---
+<figure class="diagram" role="img" aria-label="A download split into pieces. The first part is already there and playing; the pieces right after the playhead are fetched first, so the movie plays while the rest arrives.">
+  <div class="flex items-center justify-between text-sm">
+    <span class="font-medium">Sintel</span>
+    <span class="text-muted-foreground">Downloading · 38%</span>
+  </div>
+  <div class="relative mt-4">
+    <ol class="grid grid-cols-12 gap-1 sm:grid-cols-[repeat(24,minmax(0,1fr))]">
+      {Array.from({ length: total }, (_, i) => (
+        <li class:list={['h-6 rounded-sm', have(i) ? 'bg-foreground/70' : next(i) ? 'bg-primary/40 ring-1 ring-primary' : 'bg-surface-raised']}></li>
+      ))}
+    </ol>
+  </div>
+  <div class="mt-5 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+    <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-foreground/70"></span>Downloaded</span>
+    <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-primary/40 ring-1 ring-primary"></span>Fetched first: right after where you are</span>
+    <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-surface-raised"></span>Still to come</span>
+  </div>
+  <div class="mt-6 rounded-lg bg-black/60 p-4">
+    <div class="h-1.5 rounded-full bg-surface-raised"><div class="h-full w-[28%] rounded-full bg-primary"></div></div>
+    <p class="mt-3 text-sm">▶ Playing at 4:12 <span class="text-muted-foreground">while the rest downloads</span></p>
+  </div>
+</figure>

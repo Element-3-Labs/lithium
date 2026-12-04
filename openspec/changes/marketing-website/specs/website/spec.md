@@ -16,6 +16,17 @@ The home page SHALL say what Lithium is, that it is free and open source (AGPL-3
 - **WHEN** a visitor activates a feature tile on `/`
 - **THEN** the matching `/features/<name>` page opens
 
+### Requirement: Pages by media type
+The site SHALL have a page for Movies (`/movies/`), TV Shows (`/shows/`) and Music (`/music/`), reachable from a "Media" entry in the header and from the landing page. Each page SHALL present what Lithium does for that kind of media, and every feature it shows SHALL be illustrated by a screenshot of the app or a diagram. Diagrams SHALL carry a text alternative describing what they show. A page SHALL only present features that exist in the app.
+
+#### Scenario: Music page
+- **WHEN** a visitor opens `/music/`
+- **THEN** it shows the equalizer with presets by genre, illustrated by a screenshot or a diagram
+
+#### Scenario: Media menu with the keyboard
+- **WHEN** a keyboard user opens the header's Media menu and presses Escape
+- **THEN** the menu closes and focus returns to the Media button
+
 ### Requirement: Feature and compare pages
 The site SHALL have one page per feature area — library, streaming, automation, sharing, apps — each illustrated with app screenshots, and a `/compare` page that lists capabilities against the tools a self-hoster runs today. Comparisons SHALL be by capability only and SHALL use other products' names without their logos.
 

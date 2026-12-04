@@ -1,0 +1,58 @@
+---
+// The equalizer picks a curve from the song's genre. Curves and names are the app's built-in presets (apps/web/src/lib/equalizer.ts).
+const BANDS = ['31', '62', '125', '250', '500', '1k', '2k', '4k', '8k', '16k']
+const jazz = [3, 2, 1, 2, -1, -1, 0, 1, 2, 3]
+const rules = [
+  { genre: 'Hip hop', preset: 'Bass boost', own: true },
+  { genre: 'Jazz', preset: 'Jazz', active: true },
+  { genre: 'Folk', preset: 'Acoustic' },
+  { genre: 'Classical', preset: 'Classical' },
+]
+// Drawing: 10 slider tracks across 400×160, ±6 dB full height.
+const W = 400, H = 160, pad = 20, max = 6
+const x = (i: number) => pad + (i * (W - 2 * pad)) / (jazz.length - 1)
+const y = (db: number) => H / 2 - (db / max) * (H / 2 - 14)
+const pts = jazz.map((db, i) => [x(i), y(db)] as const)
+// Smooth curve through the points (Catmull-Rom as cubic Béziers).
+const curve = pts.map(([px, py], i) => {
+  if (i === 0) return `M${px},${py}`
+  const [x0, y0] = pts[Math.max(i - 2, 0)]!, [x1, y1] = pts[i - 1]!, [x3, y3] = pts[Math.min(i + 1, pts.length - 1)]!
+  return `C${x1 + (px - x0) / 6},${y1 + (py - y0) / 6} ${px - (x3 - x1) / 6},${py - (y3 - y1) / 6} ${px},${py}`
+}).join(' ')
+---
+<figure class="diagram" role="img" aria-label="Rules map genres to equalizer presets, such as Hip hop to Bass boost and Jazz to Jazz. A jazz song is playing, so the Jazz curve is applied across ten bands from 31 hertz to 16 kilohertz.">
+  <div class="grid gap-6 sm:grid-cols-[minmax(0,15rem)_1fr]">
+    <div>
+      <p class="mb-3 text-sm text-muted-foreground">Rules by genre</p>
+      <ul class="space-y-2">
+        {rules.map((r) => (
+          <li class:list={['flex items-center justify-between gap-3 rounded-lg px-3.5 py-2.5 text-sm', r.active ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+            <span>{r.genre}</span>
+            <span class="text-muted-foreground">→ <span class:list={[r.active && 'text-foreground']}>{r.preset}</span>{r.own && ' · yours'}</span>
+          </li>
+        ))}
+      </ul>
+      <p class="mt-4 text-xs text-muted-foreground">No rule? “Use the genre presets” picks one from the song’s genre.</p>
+    </div>
+    <div class="min-w-0">
+      <p class="mb-3 text-sm"><span class="text-muted-foreground">Now playing · jazz ·</span> <span class="font-medium">Jazz preset</span></p>
+      <div class="rounded-lg bg-black/40 p-3">
+        <svg viewBox={`0 0 ${W} ${H}`} class="h-auto w-full" aria-hidden="true">
+          <defs>
+            <linearGradient id="eq-fill" x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0" stop-color="var(--primary)" stop-opacity="0.35" />
+              <stop offset="1" stop-color="var(--primary)" stop-opacity="0" />
+            </linearGradient>
+          </defs>
+          <line x1={pad} x2={W - pad} y1={H / 2} y2={H / 2} stroke="var(--border)" stroke-dasharray="4 4" />
+          {pts.map(([px]) => <line x1={px} x2={px} y1="10" y2={H - 10} stroke="var(--surface-raised)" stroke-width="4" stroke-linecap="round" />)}
+          <path d={`${curve} L${W - pad},${H} L${pad},${H} Z`} fill="url(#eq-fill)" />
+          <path d={curve} fill="none" stroke="var(--primary)" stroke-width="2.5" />
+          {pts.map(([px, py]) => <circle cx={px} cy={py} r="6" fill="var(--foreground)" stroke="var(--primary)" stroke-width="2.5" />)}
+        </svg>
+        <div class="mt-1 flex justify-between px-1 text-[10px] text-muted-foreground">{BANDS.map((b) => <span>{b}</span>)}</div>
+      </div>
+      <p class="mt-3 text-xs text-muted-foreground">Ten bands and a preamp. Change a curve and save it as your own.</p>
+    </div>
+  </div>
+</figure>

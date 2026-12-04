@@ -1,0 +1,31 @@
+---
+// The end of an episode: Up next appears 30 s before the end and counts down; a finale rolls into the next season.
+---
+<figure class="diagram" role="img" aria-label="Thirty seconds before an episode ends, an Up next card appears with a ten-second countdown, then the next episode starts. After the last episode of a season, the first episode of the next season follows. The show name is made up.">
+  <div class="rounded-lg bg-black/60 p-4 sm:p-5">
+    <div class="flex items-center justify-between text-sm">
+      <span><span class="font-medium">The Quiet Orchard</span> <span class="text-muted-foreground">· S1 · E8 “Harvest”</span></span>
+      <span class="text-muted-foreground">−0:28</span>
+    </div>
+    <div class="relative mt-4 h-1.5 rounded-full bg-surface-raised">
+      <div class="h-full w-[96%] rounded-full bg-primary"></div>
+      <span class="absolute top-4 right-0 text-[11px] whitespace-nowrap text-muted-foreground">↑ Up next appears in the last 30 s</span>
+      <span aria-hidden="true" class="absolute -top-2 right-[3.2%] h-5 w-px bg-foreground/50"></span>
+    </div>
+    <div class="mt-10 ml-auto flex max-w-xs items-center gap-4 rounded-lg bg-surface p-3 ring-1 ring-border">
+      <div class="grid aspect-video w-24 shrink-0 place-items-center rounded-md bg-surface-raised text-xs text-muted-foreground">S2 · E1</div>
+      <div class="min-w-0">
+        <p class="text-xs text-muted-foreground">Up next · in 10</p>
+        <p class="truncate text-sm font-medium">Season 2 · “Frost”</p>
+        <div class="mt-2 h-1 overflow-hidden rounded-full bg-surface-raised"><div class="h-full w-2/3 bg-primary"></div></div>
+      </div>
+    </div>
+  </div>
+  <ol class="mt-5 flex flex-wrap items-center gap-2 text-xs">
+    <li class="chip">S1 · E7 <span class="text-muted-foreground">watched</span></li>
+    <li aria-hidden="true" class="text-muted-foreground">→</li>
+    <li class="chip ring-1 ring-primary/60">S1 · E8 <span class="text-muted-foreground">finale</span></li>
+    <li aria-hidden="true" class="text-muted-foreground">→</li>
+    <li class="chip bg-primary text-primary-foreground">S2 · E1 starts</li>
+  </ol>
+</figure>
