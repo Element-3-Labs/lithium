@@ -7,7 +7,14 @@ export type GuardState = {
   signedIn: boolean
   /** Whether the person is owner or admin on server `key`. */
   adminOf: (key: string) => boolean
+  /** An app (not a server's own page): signed out of every server, it stays, on its servers. */
+  app?: boolean
+  /** This device has a household: signed out, it asks who's watching. */
+  household?: boolean
 }
+
+/** Where an app signed out of every server may still go. */
+const SIGNED_OUT_APP = new Set(['/settings/servers', '/profiles'])
 
 /** Pages anyone may open. */
 const PUBLIC = new Set(['/login', '/setup', '/connect'])
@@ -24,7 +31,12 @@ export function guard(path: string, search: string, state: GuardState): string |
   if (path.startsWith('/join/')) return null
   // Signing in to another server (`/login?server=…`) is allowed while signed in elsewhere.
   if (path === '/login') return state.signedIn && !new URLSearchParams(search).has('server') ? '/' : null
-  if (!state.signedIn) return PUBLIC.has(path) ? null : `/login?next=${encodeURIComponent(path + search)}`
+  if (!state.signedIn) {
+    if (PUBLIC.has(path)) return null
+    // An app keeps its servers when signed out of them all: back in from there.
+    if (state.app) return SIGNED_OUT_APP.has(path) ? null : state.household ? '/profiles' : '/settings/servers'
+    return `/login?next=${encodeURIComponent(path + search)}`
+  }
   // Administration of one server: only its owners and admins.
   const admin = /^\/server\/([^/]+)(\/|$)/.exec(path)
   return admin && !state.adminOf(decodeURIComponent(admin[1]!)) ? '/' : null

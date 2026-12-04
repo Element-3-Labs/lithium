@@ -32,6 +32,15 @@ describe('guard', () => {
     expect(guard('/connect', '', { ...out, disconnected: true })).toBeNull()
     expect(guard('/connect', '', user)).toBeNull()
   })
+  it('keeps an app signed out of every server on its servers, or who’s watching', () => {
+    const app = { ...out, app: true }
+    expect(guard('/', '', app)).toBe('/settings/servers')
+    expect(guard('/settings/servers', '', app)).toBeNull()
+    expect(guard('/connect', '', app)).toBeNull()
+    expect(guard('/login', '?server=claudy', app)).toBeNull()
+    expect(guard('/', '', { ...app, household: true })).toBe('/profiles')
+    expect(guard('/profiles', '', { ...app, household: true })).toBeNull()
+  })
   it('drops trailing slashes', () => {
     expect(guard('/search/', '?q=a', admin)).toBe('/search?q=a')
   })

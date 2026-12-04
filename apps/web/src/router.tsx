@@ -7,6 +7,7 @@ import DefaultLayout from './layouts/Default'
 import { mode } from './lib/connection'
 import { guard } from './lib/guard'
 import { routePath } from './lib/routes'
+import { household } from './lib/household'
 import { loadSession, session } from './lib/session'
 import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
 
@@ -66,6 +67,8 @@ function Root() {
     disconnected: mode === 'app' && list.length === 0,
     needsSetup,
     signedIn: list.some((s) => s.user),
+    app: mode === 'app',
+    household: !!household.get(),
     adminOf: (key) => isAdminOf(list.find((s) => s.key === key)),
   })
   if (redirect) return <Navigate to={redirect} replace />
@@ -95,7 +98,8 @@ router.subscribe(({ location }) => {
 setUnauthorizedHandler(async (url) => {
   const list = servers.get()
   const server = list.find((s) => s.url && url.startsWith(s.url + '/')) ?? list.find((s) => s.url === '' && url.startsWith(location.origin + '/'))
-  if (!server) return
+  // A server this device signed out of (no token): nothing expired, nothing to ask.
+  if (!server || (server.url && !server.token)) return
   patchServer(server.key, { user: null, ...(server.url ? { token: null } : {}) })
   const { pathname, search } = router.state.location
   if (pathname.startsWith('/login') || pathname.startsWith('/setup') || pathname.startsWith('/connect')) return
