@@ -1,0 +1,14 @@
+name = "lithium-mailer"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+# No public URL: the website's Pages project calls it through a service binding.
+workers_dev = false
+
+[vars]
+FROM = "website@lithium.stream"
+TO = "devops@lithium.stream"
+
+# Needs lithium.stream on Cloudflare Email Routing, with devops@lithium.stream verified as a destination.
+[[send_email]]
+name = "MAIL"
+destination_address = "devops@lithium.stream"

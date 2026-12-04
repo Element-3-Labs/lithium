@@ -8,3 +8,8 @@ database_name = "lithium-donations"
 # shortcut: placeholder id; replace with the id `wrangler d1 create lithium-donations` prints.
 database_id = "00000000-0000-0000-0000-000000000000"
 migrations_dir = "migrations"
+
+# The mailer Worker (workers/mailer). Without it, feedback is only saved in D1.
+[[services]]
+binding = "MAILER"
+service = "lithium-mailer"

@@ -34,6 +34,25 @@ End-to-end checks (Chrome): `tests/e2e/pages.mjs` (every route, console errors, 
 
 Store links live in `src/data/downloads.ts`: fill a `href` and its "Coming soon" becomes a button.
 
+## Feature requests and issue reports
+
+The “Request a feature” and “Declare an issue” forms post to `/api/feedback`. Each message is checked, verified with Cloudflare Turnstile, saved in D1 (`feedback` table), then emailed to devops@lithium.stream by the mailer Worker.
+
+Set up once:
+
+1. Turnstile: create a widget for the domain; build with `PUBLIC_TURNSTILE_SITE_KEY=<site key>` and `pnpm exec wrangler pages secret put TURNSTILE_SECRET`. Without a site key the build uses Cloudflare's always-pass test key (local only).
+2. Email: put lithium.stream on Cloudflare Email Routing and verify devops@lithium.stream as a destination. Deploy the mailer: `pnpm exec wrangler deploy --config workers/mailer/wrangler.toml`. The Pages project binds it as `MAILER` (`wrangler.toml`). Until then, messages are only saved.
+3. `pnpm exec wrangler d1 migrations apply lithium-donations --remote`
+
+Read what came in, including anything not mailed yet:
+
+```sh
+pnpm exec wrangler d1 execute lithium-donations --remote --command \
+  "SELECT created_at, kind, email, mailed, fields FROM feedback ORDER BY created_at DESC LIMIT 20"
+```
+
+Locally: run `pnpm exec wrangler dev --config workers/mailer/wrangler.toml --port 8790` next to `wrangler pages dev`; each email is written as an .eml file and its path printed.
+
 ## Moderating the supporters board
 
 Hide a donation (its name, message and amount leave the board; the record stays for accounting):

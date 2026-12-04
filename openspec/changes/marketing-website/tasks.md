@@ -37,6 +37,8 @@
 
 - [x] 6.5 `/features/` catalog of every shipped feature with a filter, new pages "Find anything, fast" (command palette, voice) and "Discover and plan", AI match on the library page, palette capture; verify build, link test and 375px
 
+- [x] 6.6 "Request a feature" / "Declare an issue" dialog, `/api/feedback` (checks, Turnstile, D1), mailer Worker (Cloudflare Email), privacy and cookie notes, README; verify unit tests, `tests/e2e/feedback.mjs`, and local .eml output
+
 ## 7. Integration
 
 - [ ] 7.1 Chrome pass over all routes: no console errors, keyboard-only navigation, 375px without horizontal scroll; run `/impeccable audit` and `/impeccable polish` and fix findings
