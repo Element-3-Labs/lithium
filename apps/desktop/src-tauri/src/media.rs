@@ -64,9 +64,24 @@ mod imp {
         let command = unsafe { CStr::from_ptr(command) }
             .to_string_lossy()
             .into_owned();
-        eprintln!("media key: {command}");
+        let at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() % 100_000);
+        let from = if position < 0.0 {
+            "keyboard"
+        } else {
+            "now playing"
+        };
+        eprintln!("media key: {command} from {from} at {at} ms");
         if let Some(app) = APP.get() {
-            let _ = app.emit_to("main", "media-key", Key { command, position });
+            let _ = app.emit_to(
+                "main",
+                "media-key",
+                Key {
+                    command,
+                    position: position.max(0.0),
+                },
+            );
         }
     }
 

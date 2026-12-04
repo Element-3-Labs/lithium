@@ -91,7 +91,7 @@ static CGEventRef tapped(CGEventTapProxy proxy, CGEventType type, CGEventRef eve
     bool down = ((key.data1 & 0xFF00) >> 8) == 0xA;
     const char *command = commandOf(code);
     if (command == NULL) return event;
-    if (down && !(key.data1 & 0x1) && tapKey != NULL) tapKey(command, 0);
+    if (down && !(key.data1 & 0x1) && tapKey != NULL) tapKey(command, -1);
     // Taken: neither the key down nor its key up goes on to another app.
     return NULL;
 }

@@ -40,8 +40,8 @@ echo "Lithium's output: $log"
 pkill -f "$mac/lithium-desktop" 2>/dev/null && sleep 0.5
 # The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
 envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
-# Stopped with a signal (Ctrl+C): the app goes too.
-trap 'pkill -f "$mac/lithium-desktop"; exit 0' INT TERM HUP
+# No cleanup on a signal: exiting normally there tells the dev tool the app was closed, and it
+# stops instead of rebuilding. The next run closes this run's app (above).
 # shellcheck disable=SC2086
 open -W -n -o "$log" --stderr "$log" $envs -a "$app" --args "$@" &
 wait $!
