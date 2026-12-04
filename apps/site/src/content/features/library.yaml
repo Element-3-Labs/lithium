@@ -11,6 +11,15 @@ sections:
       - Fix a wrong match in two clicks, or set your own artwork
     shot: library
     alt: A movie library shown as a grid of posters
+  - heading: AI match, when you want it
+    body: Some file names nothing can read. If you add a model, Lithium asks it for a cleaner title and year, then searches again and decides with its usual scoring. A clear result is matched; anything unsure waits in Matches, marked "found by AI".
+    points:
+      - Off by default, and only for files that didn't match
+      - A model on your own network, or a service you choose
+      - Only the end of the file path is sent; the model never writes your metadata
+    diagram: AiMatch
+  - heading: Every doubt in one place
+    body: The Matches page lists every unmatched or doubtful title. Fix them one by one from the keyboard, or let AI help with the unmatched ones in the background.
   - heading: A page for every title
     body: Each movie, show and album gets a page with its artwork, summary, cast and what's left to watch. The page takes its colors from the poster, so every title feels like its own.
     points:

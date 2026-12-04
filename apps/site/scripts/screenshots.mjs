@@ -218,5 +218,14 @@ await shoot('subtitles')
 await page.keyboard.press('Escape')
 // shortcut: no scrubber capture; preview thumbnails of the demo still aren't ready in time. Wait for /thumbnails to answer to add it.
 
+step('the command palette')
+await go('/')
+await page.getByRole('button', { name: 'Search or jump to' }).click()
+await page.keyboard.type('play sin', { delay: 60 })
+await page.getByRole('option').first().waitFor()
+await page.waitForTimeout(800)
+await shoot('palette', { x: 280, y: 60, width: 880, height: 440 })
+await page.keyboard.press('Escape')
+
 // No TV library: no series free to show everywhere matched (TVmaze gave Caminandes to another show), so the TV page uses diagrams.
 await browser.close()

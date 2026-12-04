@@ -3,9 +3,10 @@ import { getCollection } from 'astro:content'
 import FeatureRow from '../../components/FeatureRow.astro'
 import Icon from '../../components/Icon.astro'
 import MoreCards from '../../components/MoreCards.astro'
-import Shot from '../../components/Shot.astro'
+import Visual from '../../components/Visual.astro'
 import Base from '../../layouts/Base.astro'
 import { shot } from '../../lib/shots'
+import { hasVisual } from '../../lib/visual'
 
 export async function getStaticPaths() {
   const all = (await getCollection('features')).sort((a, b) => a.data.order - b.data.order)
@@ -14,9 +15,10 @@ export async function getStaticPaths() {
 
 const { entry, all, next } = Astro.props
 const { title, description, lead, sections } = entry.data
-const shown = sections.filter((s) => s.shot && shot(s.shot))
-const more = sections.filter((s) => !shown.includes(s))
-const backdrop = shown[0]?.shot ? shot(shown[0].shot) : undefined
+const shown = sections.filter(hasVisual)
+const more = sections.filter((s) => !hasVisual(s))
+const firstShot = sections.find((s) => s.shot && shot(s.shot))?.shot
+const backdrop = firstShot ? shot(firstShot) : undefined
 ---
 <Base title={title} description={description} backdrop={backdrop}>
   <div>
@@ -35,7 +37,7 @@ const backdrop = shown[0]?.shot ? shot(shown[0].shot) : undefined
 
   {shown.map((s, i) => (
     <FeatureRow heading={s.heading} body={s.body} points={s.points} flip={i % 2 === 1}>
-      <Shot name={s.shot!} alt={s.alt} eager={i === 0} sizes="(min-width: 1200px) 760px, 100vw" />
+      <Visual shot={s.shot} diagram={s.diagram} alt={s.alt} eager={i === 0} />
     </FeatureRow>
   ))}
 

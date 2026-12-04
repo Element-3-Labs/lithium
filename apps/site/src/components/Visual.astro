@@ -1,16 +1,19 @@
 ---
 // A section's visual: a screenshot of the app, or a diagram.
 import Shot from './Shot.astro'
+import AiMatch from './diagrams/AiMatch.astro'
 import CalendarWeek from './diagrams/CalendarWeek.astro'
 import Crossfade from './diagrams/Crossfade.astro'
 import EpisodeMonitor from './diagrams/EpisodeMonitor.astro'
 import GenreEq from './diagrams/GenreEq.astro'
 import PlaybackDecision from './diagrams/PlaybackDecision.astro'
 import QualityLadder from './diagrams/QualityLadder.astro'
+import DiscoverRows from './diagrams/DiscoverRows.astro'
 import UpNext from './diagrams/UpNext.astro'
+import VoiceCommand from './diagrams/VoiceCommand.astro'
 import WatchWhileDownloading from './diagrams/WatchWhileDownloading.astro'
 
-const diagrams = { CalendarWeek, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading }
+const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading }
 
 interface Props { shot?: string; diagram?: keyof typeof diagrams; alt?: string; eager?: boolean }
 const { shot, diagram, alt = '', eager } = Astro.props

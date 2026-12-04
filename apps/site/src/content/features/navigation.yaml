@@ -1,0 +1,36 @@
+title: Find anything, fast
+description: Lithium's command palette and voice commands take you to any title, page or setting, and run actions like play, shuffle or resume, from the keyboard or by voice.
+lead: Press ⌘P, type a few letters, and you're there. Or just say it. Lithium is built to be driven from the keyboard, the remote and your voice as much as the mouse.
+order: 2
+sections:
+  - heading: The command palette
+    body: One shortcut, ⌘P or Ctrl+P, opens a box that finds every title, page and setting across all your servers. Forgiving search means "dl set" finds Download settings.
+    points:
+      - Titles, albums, songs, episodes and people from every server
+      - Every page and setting, and your recent titles before you type
+      - Fully usable from the keyboard
+    shot: palette
+    alt: The command palette open over Home, with search results
+  - heading: Commands, not just search
+    body: Start with a verb and a result becomes a command. "play Sintel", "shuffle Out of It", "resume", "queue" or "request" run at once. Press → on any result to see everything you can do with it.
+    points:
+      - Actions for what's open, on a title, in the player or while music plays
+      - Switch profile or server, sign out, scan libraries
+      - Shortcut hints right in the list
+  - heading: Say it
+    body: Hold ⌥ Space or press the mic and say what you want. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette.
+    points:
+      - English and French
+      - In the browser where it supports speech recognition
+      - On-device recognition in the Mac desktop app, from any app
+    diagram: VoiceCommand
+  - heading: Search across everything
+    body: One search covers every server and library at once, movies, shows, episodes, albums, songs and people, with your own copies first.
+    points: []
+  - heading: Library views that keep up
+    body: Sort and filter any library, jump by letter, decade or score, and scroll through grids that keep loading.
+    shot: library
+    alt: A movie library grid with sorting and filters
+  - heading: Your sidebar, your way
+    body: Show, hide and reorder sidebar items. Lithium also remembers your last page, scroll position, song and queue, so you pick up where you left off.
+    points: []

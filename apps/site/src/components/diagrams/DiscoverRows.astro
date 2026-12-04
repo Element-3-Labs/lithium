@@ -1,0 +1,22 @@
+---
+// Discover's rows, drawn without artwork (the real rows show the providers' posters).
+const rows = [
+  { t: 'Trending this week', n: 7 },
+  { t: 'Because you watched Sintel', n: 7, you: true },
+  { t: 'New releases', n: 7 },
+]
+const genres = ['All', 'Animation', 'Comedy', 'Documentary', 'Drama', 'Fantasy']
+---
+<figure class="diagram" role="img" aria-label="Discover shows rows such as Trending this week, Because you watched Sintel and New releases, with genre pills to filter every row. Posters are drawn as blank tiles here.">
+  <ul class="flex flex-wrap gap-2">{genres.map((g, i) => <li class:list={['chip', i === 2 && 'bg-primary text-primary-foreground']}>{g}</li>)}</ul>
+  {rows.map((r) => (
+    <div class="mt-6">
+      <p class="text-sm font-medium">{r.t}{r.you && <span class="ml-2 text-xs font-normal text-primary">for you</span>}</p>
+      <ul class="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-7">
+        {Array.from({ length: r.n }, (_, i) => (
+          <li class:list={['aspect-[2/3] rounded-md', i >= 5 && 'hidden sm:block', r.you ? 'bg-gradient-to-b from-primary/25 to-surface-raised' : 'bg-surface-raised']}></li>
+        ))}
+      </ul>
+    </div>
+  ))}
+</figure>

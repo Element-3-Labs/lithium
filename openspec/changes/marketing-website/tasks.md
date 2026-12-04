@@ -35,6 +35,8 @@
 - [x] 6.3 Media menu in the header, mobile menu and footer links, landing tiles; verify Tab, Enter and Escape on the menu with a Playwright script
 - [x] 6.4 New captures (equalizer, queue, smart playlist, quality settings, fix match, people, subtitles, scrubber; TV episodes if a free series matches); review each and update credits
 
+- [x] 6.5 `/features/` catalog of every shipped feature with a filter, new pages "Find anything, fast" (command palette, voice) and "Discover and plan", AI match on the library page, palette capture; verify build, link test and 375px
+
 ## 7. Integration
 
 - [ ] 7.1 Chrome pass over all routes: no console errors, keyboard-only navigation, 375px without horizontal scroll; run `/impeccable audit` and `/impeccable polish` and fix findings

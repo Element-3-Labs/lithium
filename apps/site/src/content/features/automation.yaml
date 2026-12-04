@@ -1,7 +1,7 @@
 title: Finds what's missing
 description: Follow a movie, a show or an artist and Lithium gets new releases from the sources you set up, in the quality you want.
 lead: Tell Lithium what you'd like to watch or hear. It keeps an eye out, gets it from the sources you configure, and files it in your library, ready to play.
-order: 3
+order: 5
 sections:
   - heading: Follow what you love
     body: Add a movie, a show or an artist to your wanted list. Lithium tracks release dates and new episodes and looks for them as soon as they're out.

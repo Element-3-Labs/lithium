@@ -16,6 +16,13 @@ The home page SHALL say what Lithium is, that it is free and open source (AGPL-3
 - **WHEN** a visitor activates a feature tile on `/`
 - **THEN** the matching `/features/<name>` page opens
 
+### Requirement: Every feature
+`/features/` SHALL list every feature the app offers today, grouped, each with a one-line benefit and a link to the page that shows it when there is one. A filter box SHALL narrow the list as the visitor types and say how many features match. Features that are not built yet SHALL NOT be listed.
+
+#### Scenario: Filter the list
+- **WHEN** a visitor types "voice" in the filter
+- **THEN** only the voice features stay visible and the page says how many match
+
 ### Requirement: Pages by media type
 The site SHALL have a page for Movies (`/movies/`), TV Shows (`/shows/`) and Music (`/music/`), reachable from a "Media" entry in the header and from the landing page. Each page SHALL present what Lithium does for that kind of media, and every feature it shows SHALL be illustrated by a screenshot of the app or a diagram. Diagrams SHALL carry a text alternative describing what they show. A page SHALL only present features that exist in the app.
 

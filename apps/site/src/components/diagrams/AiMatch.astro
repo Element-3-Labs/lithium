@@ -1,0 +1,31 @@
+---
+// AI-assisted matching: the model only suggests a cleaner name; Lithium's own search and scoring decide.
+---
+<figure class="diagram" role="img" aria-label="A file name the usual matching can't read is sent, as the end of its path only, to the model you chose. It suggests a cleaner title and year. Lithium searches TMDB again with it and its usual scoring decides: a clear result is matched, an unclear one goes to Matches marked found by AI.">
+  <ol class="space-y-3">
+    <li class="rounded-lg bg-surface-raised p-4">
+      <p class="text-xs text-muted-foreground">A file nothing could match</p>
+      <p class="mt-1 font-mono text-sm break-all">…/dl/sntl.2010.op3n.mov13.x264/s1ntel-f1nal.mkv</p>
+    </li>
+    <li aria-hidden="true" class="pl-6 text-sm text-muted-foreground">↓ only the end of the path, to the model you chose</li>
+    <li class="flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised p-4">
+      <span class="grid size-9 place-items-center rounded-full bg-primary/15 text-primary">✦</span>
+      <div>
+        <p class="text-xs text-muted-foreground">Suggestion</p>
+        <p class="font-medium">Sintel · 2010</p>
+      </div>
+      <span class="chip ml-auto text-muted-foreground">Local model or a service you pick</span>
+    </li>
+    <li aria-hidden="true" class="pl-6 text-sm text-muted-foreground">↓ Lithium searches TMDB again and scores the results itself</li>
+    <li class="grid gap-3 sm:grid-cols-2">
+      <div class="rounded-lg bg-primary/15 p-4 ring-1 ring-primary/60">
+        <p class="font-medium">Clear match</p>
+        <p class="mt-1 text-sm text-muted-foreground">Matched, with poster and details.</p>
+      </div>
+      <div class="rounded-lg bg-surface-raised p-4">
+        <p class="font-medium">Not sure</p>
+        <p class="mt-1 text-sm text-muted-foreground">Listed in Matches, marked “found by AI”, for you to check.</p>
+      </div>
+    </li>
+  </ol>
+</figure>
