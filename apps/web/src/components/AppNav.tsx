@@ -117,9 +117,9 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
-      {/* The logo's left edge lines up with the entries' icons below. */}
-      <Link to="/" className="mb-5 flex items-center gap-2.5 self-start rounded-md px-2 py-1 font-logo text-2xl font-medium tracking-tight" onClick={onNavigate}>
-        <img src={logo} alt="" className="size-10" />
+      {/* The logo (44 px) is centred on the entries' icons below (20 px, 12 px in: centres 22 px in). */}
+      <Link to="/" className="mb-5 flex items-center gap-3 self-start rounded-md py-1 font-logo text-2xl font-medium tracking-tight" onClick={onNavigate}>
+        <img src={logo} alt="" className="size-11" />
         Lithium
       </Link>
 
