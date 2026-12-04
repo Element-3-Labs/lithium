@@ -401,13 +401,19 @@ async fn rediscover(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Item>, ApiError> {
+    // What the caller started, gathered once (movies, and shows through their episodes): checked
+    // per title, it was a scan of their whole history for each one (seconds with a big history).
     let mut ids: Vec<i64> = sqlx::query_scalar(&format!(
-        "SELECT i.id FROM items i
+        "WITH started AS (
+           SELECT s.item_id AS id FROM user_item_state s
+            WHERE s.user_id = ?1 AND (s.position > 0 OR s.watched = 1)
+           UNION
+           SELECT se.parent_id FROM user_item_state s
+             JOIN items e ON e.id = s.item_id AND e.kind = 'episode' JOIN items se ON se.id = e.parent_id
+            WHERE s.user_id = ?1 AND (s.position > 0 OR s.watched = 1))
+         SELECT i.id FROM items i
          WHERE i.parent_id IS NULL AND i.kind IN ('movie', 'show') AND {} AND {}
-           AND NOT EXISTS (SELECT 1 FROM user_item_state s
-             WHERE s.user_id = ?1 AND (s.position > 0 OR s.watched = 1)
-               AND (s.item_id = i.id OR s.item_id IN
-                 (SELECT e.id FROM items c JOIN items e ON e.parent_id = c.id WHERE c.parent_id = i.id)))
+           AND i.id NOT IN started
            AND EXISTS (SELECT 1 FROM json_each(i.scores) sc
              WHERE json_extract(sc.value, '$.max') > 0
                AND json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max') >= 0.7)
