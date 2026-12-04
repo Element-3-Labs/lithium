@@ -11,6 +11,7 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
+use futures_util::StreamExt;
 use serde::Deserialize;
 
 use super::{Shares, is_share, secrets};
@@ -18,6 +19,8 @@ use crate::acquire::streaming::{Unsatisfiable, content_type, parse_range};
 
 /// Bytes per read while streaming.
 const PIECE: u64 = 1 << 20;
+/// Pieces read from the share at once, in order, while earlier ones are sent.
+const READ_AHEAD: usize = 4;
 
 /// A `200`, `206` or `416` response streaming `path` (a share file), honouring `Range`.
 pub async fn respond(shares: &Arc<Shares>, path: &str, headers: &HeaderMap) -> Response {
@@ -69,39 +72,29 @@ pub async fn respond(shares: &Arc<Shares>, path: &str, headers: &HeaderMap) -> R
     };
     out.insert(header::CONTENT_LENGTH, HeaderValue::from(count));
     let end = start + count;
+    // From the kept start while it lasts; then the share, a few pieces read ahead so the NAS's
+    // round trips overlap instead of adding up (the file opens once, when first needed).
+    let head_end = head.as_ref().map_or(0, |h| (h.bytes.len() as u64).min(end));
+    let kept = head
+        .filter(|_| start < head_end)
+        .map(|h| Ok::<_, std::io::Error>(h.bytes[start as usize..head_end as usize].to_vec()));
+    let from = start.max(head_end);
+    let opened = Arc::new(tokio::sync::OnceCell::new_with(reader));
     let (shares, path) = (Arc::clone(shares), path.to_owned());
-    let body = futures_util::stream::unfold((reader, start), move |(reader, at)| {
-        let (head, shares, path) = (head.clone(), Arc::clone(&shares), path.clone());
-        async move {
-            if at >= end {
-                return None;
-            }
-            // From the kept start while it lasts.
-            if let Some(head) = head.as_ref().filter(|h| at < h.bytes.len() as u64) {
-                let to = (head.bytes.len() as u64).min(end);
-                return Some((
-                    Ok(head.bytes[at as usize..to as usize].to_vec()),
-                    (reader, to),
-                ));
-            }
-            let reader = match reader {
-                Some(reader) => reader,
-                None => match shares.reader(&path).await {
-                    Ok(reader) => reader,
-                    Err(e) => return Some((Err(e), (None, end))),
-                },
-            };
-            match reader.read_at(at, PIECE.min(end - at)).await {
-                Ok(bytes) if bytes.is_empty() => None,
-                Ok(bytes) => {
-                    let next = at + bytes.len() as u64;
-                    Some((Ok::<_, std::io::Error>(bytes), (Some(reader), next)))
+    let pieces = futures_util::stream::iter((from..end).step_by(PIECE as usize))
+        .map(move |at| {
+            let (opened, shares, path) = (Arc::clone(&opened), Arc::clone(&shares), path.clone());
+            async move {
+                let reader = opened.get_or_try_init(|| shares.reader(&path)).await?;
+                match reader.read_at(at, PIECE.min(end - at)).await? {
+                    // Shorter than it said: the body ends with an error rather than hanging.
+                    bytes if bytes.is_empty() => Err(std::io::ErrorKind::UnexpectedEof.into()),
+                    bytes => Ok(bytes),
                 }
-                // The share stopped answering: the body ends with an error, the request doesn't hang.
-                Err(e) => Some((Err(e), (Some(reader), end))),
             }
-        }
-    });
+        })
+        .buffered(READ_AHEAD);
+    let body = futures_util::stream::iter(kept).chain(pieces);
     (status, out, Body::from_stream(body)).into_response()
 }
 
