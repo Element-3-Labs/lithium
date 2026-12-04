@@ -193,6 +193,32 @@ async fn a_household_manages_its_people_and_installs_open_them() {
         open("owner-uid-1", json!({ "password": PASSWORD })).await.0,
         StatusCode::OK
     );
+    let own = |uid: &'static str| {
+        let app = app.clone();
+        let manage = manage.clone();
+        async move {
+            send(
+                &app,
+                Method::POST,
+                &format!("/api/v1/household/people/{uid}/session"),
+                &manage,
+                Some(json!({})),
+            )
+            .await
+            .0
+        }
+    };
+    assert_eq!(
+        own("owner-uid-1").await,
+        StatusCode::OK,
+        "the owner's own manage token opens their session"
+    );
+    assert_eq!(own("sam-uid-1").await, StatusCode::OK, "sam has no PIN");
+    assert_eq!(
+        own("kid-uid-1").await,
+        StatusCode::UNAUTHORIZED,
+        "not someone else's PIN"
+    );
     assert_eq!(common::me_status(&app, &tv).await, StatusCode::UNAUTHORIZED);
 
     // Too many wrong PINs.

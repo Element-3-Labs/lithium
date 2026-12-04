@@ -17,10 +17,12 @@ CREATE TABLE households (
     updated_at  TEXT
 );
 
--- manage: people and access. install: list people, open a person's session.
+-- manage: people and access. install: list people, open a person's session. A manage token
+-- belongs to the owner or admin who linked it: it also opens their own session.
 CREATE TABLE household_tokens (
     id            INTEGER PRIMARY KEY,
     household_id  TEXT NOT NULL REFERENCES households (id) ON DELETE CASCADE,
+    user_id       INTEGER REFERENCES users (id) ON DELETE CASCADE,
     scope         TEXT NOT NULL CHECK (scope IN ('manage', 'install')),
     name          TEXT NOT NULL,
     token_hash    TEXT NOT NULL UNIQUE,

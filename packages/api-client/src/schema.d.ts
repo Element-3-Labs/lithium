@@ -810,7 +810,8 @@ export interface paths {
         put?: never;
         /**
          * Opens a session for a person (install token): with their PIN when they have one, with their
-         *     password when they are an owner or admin here. 10 failures in 15 minutes give 429.
+         *     password when they are an owner or admin here, or with nothing else for an owner or admin
+         *     using the manage token they linked. 10 failures in 15 minutes give 429.
          */
         post: operations["open_household_person"];
         delete?: never;

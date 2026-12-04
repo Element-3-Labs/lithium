@@ -65,15 +65,17 @@ async fn new_token(
     state: &AppState,
     household: &str,
     scope: Scope,
+    owner: Option<i64>,
     name: &str,
 ) -> Result<String, ApiError> {
     let name: String = name.trim().chars().take(100).collect();
     let token = auth::random_secret("lih_");
     sqlx::query(&format!(
-        "INSERT INTO household_tokens (household_id, scope, name, token_hash, created_at) VALUES (?, ?, ?, ?, {NOW})"
+        "INSERT INTO household_tokens (household_id, scope, user_id, name, token_hash, created_at) VALUES (?, ?, ?, ?, ?, {NOW})"
     ))
     .bind(household)
     .bind(if scope == Scope::Manage { "manage" } else { "install" })
+    .bind(owner)
     .bind(if name.is_empty() { "Lithium".into() } else { name })
     .bind(auth::token_hash(&token))
     .execute(&state.db)
@@ -167,7 +169,14 @@ pub async fn link(
         }
     }
     tx.commit().await?;
-    let token = new_token(&state, &body.household_id, Scope::Manage, &body.name).await?;
+    let token = new_token(
+        &state,
+        &body.household_id,
+        Scope::Manage,
+        Some(current.user.id),
+        &body.name,
+    )
+    .await?;
     Ok(Json(HouseholdToken { token }))
 }
 
@@ -191,7 +200,7 @@ pub async fn create_install(
     ApiJson(body): ApiJson<NewInstall>,
 ) -> Result<Json<HouseholdToken>, ApiError> {
     let household = household_of(&state, &headers, Scope::Manage).await?;
-    let token = new_token(&state, &household, Scope::Install, &body.name).await?;
+    let token = new_token(&state, &household, Scope::Install, None, &body.name).await?;
     Ok(Json(HouseholdToken { token }))
 }
 
@@ -464,7 +473,8 @@ pub struct OpenPerson {
 }
 
 /// Opens a session for a person (install token): with their PIN when they have one, with their
-/// password when they are an owner or admin here. 10 failures in 15 minutes give 429.
+/// password when they are an owner or admin here, or with nothing else for an owner or admin
+/// using the manage token they linked. 10 failures in 15 minutes give 429.
 #[utoipa::path(
     operation_id = "open_household_person",
     post,
@@ -489,6 +499,15 @@ pub async fn open_person(
     let (id, role) = person_id(&state, &household, &uid)
         .await?
         .ok_or(ApiError::NotFound)?;
+    // An owner's or admin's own manage token (unlocked by their password on the install).
+    let own: Option<i64> = sqlx::query_scalar(
+        "SELECT user_id FROM household_tokens WHERE token_hash = ? AND scope = 'manage' AND user_id = ?",
+    )
+    .bind(auth::token_hash(auth::request_token(&headers).unwrap_or_default()))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten();
     let key = format!("pin:{id}");
     state.throttle.check(&key)?;
     let (password_hash, pin_hash): (Option<String>, Option<String>) =
@@ -496,15 +515,16 @@ pub async fn open_person(
             .bind(id)
             .fetch_one(&state.db)
             .await?;
-    let allowed = match (role, pin_hash) {
-        (Role::Owner | Role::Admin, _) => {
-            auth::verify_password(body.password.unwrap_or_default(), password_hash).await
-        }
-        (Role::User, Some(hash)) => {
-            auth::verify_password(body.pin.unwrap_or_default(), Some(hash)).await
-        }
-        (Role::User, None) => true,
-    };
+    let allowed = own.is_some()
+        || match (role, pin_hash) {
+            (Role::Owner | Role::Admin, _) => {
+                auth::verify_password(body.password.unwrap_or_default(), password_hash).await
+            }
+            (Role::User, Some(hash)) => {
+                auth::verify_password(body.pin.unwrap_or_default(), Some(hash)).await
+            }
+            (Role::User, None) => true,
+        };
     if !allowed {
         state.throttle.failed(&key);
         return Err(ApiError::Unauthorized);
