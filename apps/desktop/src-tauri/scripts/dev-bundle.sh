@@ -37,12 +37,22 @@ log="$dir/dev/lithium.log"
 : > "$log"
 # The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
 envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
+before=$(pgrep -f "$mac/lithium-desktop" | tr '\n' ' ')
 # shellcheck disable=SC2086
 open -W -n -o "$log" --stderr "$log" $envs -a "$app" --args "$@" &
 opened=$!
 tail -n +1 -f "$log" &
 tailing=$!
-# Stopped (a rebuild, Ctrl+C): the app goes with it.
-trap 'pkill -f "$mac/lithium-desktop"; kill $tailing 2>/dev/null; exit 0' INT TERM HUP
+# This run's app: the one that wasn't there before (a rebuild's next run must not close it).
+mine=""
+for _ in $(seq 1 100); do
+  for pid in $(pgrep -f "$mac/lithium-desktop"); do
+    case " $before " in *" $pid "*) ;; *) mine=$pid ;; esac
+  done
+  [ -n "$mine" ] && break
+  sleep 0.1
+done
+# Stopped (a rebuild, Ctrl+C): this run's app goes with it.
+trap '[ -n "$mine" ] && kill "$mine" 2>/dev/null; kill $tailing 2>/dev/null; exit 0' INT TERM HUP
 wait $opened
 kill $tailing 2>/dev/null
