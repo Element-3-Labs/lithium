@@ -28,7 +28,7 @@ import { formatDuration, timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
-import { queueProgress, unreachable } from '@/lib/offline/progress'
+import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { applyCurve, attached, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
@@ -51,6 +51,8 @@ type Props = {
   onProgress?: (item: Schemas['Item']) => void
   /** The key of the server that has the file (default: the active one); progress is saved there. */
   server?: string
+  /** Every copy of what plays (this one included): its progress and watched state are saved on each. */
+  copies?: { server: string; item: { id: number } }[]
   /** Title, episode or year line, poster and overview (default: the item's own). */
   meta?: PlayerMeta
   /** The season's episodes, for the episode list. */
@@ -440,6 +442,7 @@ export default function MediaPlayer(props: Props) {
     try {
       const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/progress', { params: { path: { id: current.id } }, body, keepalive: true }))
       onProgress?.(updated)
+      mirrorProgress(props.copies, server ?? activeKey() ?? '', current.id, body)
     } catch (e) {
       // The server can't be reached (offline): kept on the device, sent when it's back.
       if (!unreachable(e)) throw e
@@ -1092,3 +1095,4 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
     </span>
   )
 }
+
