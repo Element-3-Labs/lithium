@@ -3,10 +3,15 @@
   "identifier": "default",
   "description": "The app window: core events only, starting a window drag (the title area), plus the app's own commands. No shell or filesystem access.",
   "windows": [
-    "main"
+    "main",
+    "voice"
   ],
   "permissions": [
     "core:default",
-    "core:window:allow-start-dragging"
+    "core:window:allow-start-dragging",
+    "core:window:allow-show",
+    "core:window:allow-unminimize",
+    "core:window:allow-set-focus",
+    "core:window:allow-hide"
   ]
 }

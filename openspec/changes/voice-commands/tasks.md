@@ -8,8 +8,8 @@
 
 ## 2. Desktop
 
-- [ ] 2.1 On-device recognition (Speech framework) behind Tauri commands, as the desktop's recognizer.
-- [ ] 2.2 ⌥ Space from any app (global shortcut), the floating pill window, what comes forward; Settings → Voice (on or off, the key).
+- [x] 2.1 On-device recognition (Speech framework) behind Tauri commands, as the desktop's recognizer.
+- [x] 2.2 ⌥ Space from any app (global shortcut), the floating pill window, what comes forward; Settings → Voice (on or off, the key).
 
 ## 3. Android and Android TV
 

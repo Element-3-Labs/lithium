@@ -1,3 +1,4 @@
+import { isDesktop } from '@/lib/desktop'
 import type { ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import AdvancedToggle from '@/components/AdvancedToggle'
@@ -23,7 +24,7 @@ export function usePersonalServer() {
 }
 
 /** Settings pages that apply to one server (the others are this device's or the person's). */
-const perServerPage = (to: string) => !['/settings/servers', '/settings/household', '/settings/sidebar'].includes(to)
+const perServerPage = (to: string) => !['/settings/servers', '/settings/household', '/settings/sidebar', '/settings/voice'].includes(to)
 
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
@@ -42,6 +43,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
     { to: '/settings/servers', label: 'Servers' },
     { to: '/settings/household', label: 'Household' },
     { to: '/settings/sidebar', label: 'Sidebar' },
+    ...(isDesktop ? [{ to: '/settings/voice', label: 'Voice' }] : []),
   ]
 
   return (

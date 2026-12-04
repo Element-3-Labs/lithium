@@ -14,12 +14,12 @@ import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/ser
 /** What a page module may export besides its component. */
 type PageModule = {
   default: ComponentType
-  /** `bare`: centred, without navigation (sign-in, setup, invites, profiles). */
-  layout?: 'default' | 'bare'
+  /** `bare`: centred, without navigation (sign-in, setup, invites, profiles); `none`: the page alone (the desktop's voice window). */
+  layout?: 'default' | 'bare' | 'none'
   /** Remount on query changes too, not only on path changes. */
   keyByFullPath?: boolean
 }
-type Handle = { layout: 'default' | 'bare'; keyByFullPath: boolean }
+type Handle = { layout: 'default' | 'bare' | 'none'; keyByFullPath: boolean }
 
 const modules = import.meta.glob<PageModule>('./pages/**/*.tsx')
 
@@ -75,6 +75,7 @@ function Root() {
 
   const handle = matches.at(-1)?.handle as Handle | undefined
   const page = <Outlet key={handle?.keyByFullPath ? location.pathname + location.search : location.pathname} />
+  if (handle?.layout === 'none') return page
   if (handle?.layout === 'bare') return <BareLayout>{page}</BareLayout>
   // A server's administration pages share its name and section links.
   return <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>

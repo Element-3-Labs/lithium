@@ -13,5 +13,9 @@
   <string>Lithium plays and organizes the media on the drives you add as libraries.</string>
   <key>NSNetworkVolumesUsageDescription</key>
   <string>Lithium plays and organizes the media on the network drives you add as libraries.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Lithium listens while you hold the voice key, to understand your command.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Lithium turns what you say into a command, on this Mac.</string>
 </dict>
 </plist>

@@ -13,8 +13,13 @@ export const voice = createStore<{ listening: boolean; heard: string } | null>(n
 /** Words for the quick finder to take (with when, so the same words twice still count). */
 export const spoken = createStore<{ text: string; at: number } | null>(null)
 
+/** Brings the app forward (the desktop app, when it's behind other apps); nothing elsewhere. */
+let forward: () => void = () => {}
+export const setBringForward = (next: () => void) => (forward = next)
+export const bringForward = () => forward()
+
 /** A way to turn speech into words on this device. */
-type Recognizer = { start(onHeard: (text: string) => void): { stop(): Promise<string>; cancel(): void } }
+export type Recognizer = { start(onHeard: (text: string) => void): { stop(): Promise<string>; cancel(): void } }
 
 type BrowserRecognition = {
   lang: string

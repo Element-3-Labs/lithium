@@ -25,6 +25,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>icon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Lithium listens while you hold the voice key, to understand your command.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Lithium turns what you say into a command, on this Mac.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app" >/dev/null 2>&1 || true

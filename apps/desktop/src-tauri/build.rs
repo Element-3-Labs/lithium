@@ -6,6 +6,13 @@ fn main() {
             .file("src/macos/notify.m")
             .flag("-fobjc-arc")
             .compile("lithium_notify");
+        println!("cargo:rerun-if-changed=src/macos/voice.m");
+        cc::Build::new()
+            .file("src/macos/voice.m")
+            .flag("-fobjc-arc")
+            .compile("lithium_voice");
+        println!("cargo:rustc-link-lib=framework=Speech");
+        println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
         println!("cargo:rustc-link-lib=framework=Foundation");
     }

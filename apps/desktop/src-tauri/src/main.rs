@@ -14,6 +14,7 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 mod download;
 mod nearby;
 mod notify;
+mod voice;
 
 /// How long the server gets to start listening.
 const START_TIMEOUT: Duration = Duration::from_secs(20);
@@ -247,6 +248,15 @@ fn main() {
     // macOS notifications are the app's own (see `notify`).
     #[cfg(not(target_os = "macos"))]
     let builder = builder.plugin(tauri_plugin_notification::init());
+    // The voice key, from any app: pressed and released, to the web UI (see `voice_shortcut`).
+    let builder = builder.plugin(
+        tauri_plugin_global_shortcut::Builder::new()
+            .with_handler(|app, _shortcut, event| {
+                let pressed = event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed;
+                let _ = app.emit_to("main", "voice-key", pressed);
+            })
+            .build(),
+    );
     builder
         .manage(Server::default())
         .setup(|app| {
@@ -279,7 +289,13 @@ fn main() {
             nearby_answer,
             download::open_download,
             notify::notify,
-            notify::notification_permission
+            notify::notification_permission,
+            voice::voice_start,
+            voice::voice_stop,
+            voice::voice_cancel,
+            voice::voice_permission,
+            voice::voice_shortcut,
+            voice::voice_pill
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")
