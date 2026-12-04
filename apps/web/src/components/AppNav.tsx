@@ -16,7 +16,7 @@ import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
 import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
-import { useServers } from '@/lib/servers'
+import { entry, isAdminOf, useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { canListen, startListening, stopListening, voice } from '@/lib/voice'
@@ -69,7 +69,8 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
           {library.name}
           {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
         </span>
-        {activity(library) && (
+        {/* What a server is busy with is for the people who run it (owner and admins). */}
+        {activity(library) && isAdminOf(entry(library.server)) && (
           <>
             {/* On hover, everything it's busy with and how much is left; read out for screen readers. */}
             <Tooltip.Root>
