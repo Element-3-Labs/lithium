@@ -159,7 +159,9 @@ export default function Page() {
   const [children, setChildren] = useState<MergedChild[]>([])
   /** How many children are on their way (an artist's albums, a show's seasons), for placeholders. */
   const [childrenComing, setChildrenComing] = useState(0)
-  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null } | null>(null)
+  const [playing, setPlaying] = useState<{ item: ItemDetail; fileId?: number; streams?: boolean; server: string; series?: Series | null; copies?: Source[] } | null>(null)
+  /** Every copy of what's about to play (other servers, other libraries): its play state goes to all of them. */
+  const copies = useRef<Source[]>([])
   const [keeping, setKeeping] = useState(false)
   /** Several copies to choose from before playing. */
   const [choosing, setChoosing] = useState<{ sources: Source[]; fromStart: boolean } | null>(null)
@@ -263,14 +265,15 @@ export default function Page() {
     const own = copies.filter((c) => !isStream(c))
     const streams = copies.filter(isStream)
     return (
-      <>
+      // The title opens on Play (keys and remotes).
+      <span data-arrival className="contents">
         {own.length > 0 && (
           <Button size="lg" onClick={() => resumeOrPlay(own)}>
             <Play className="fill-current" /> {label}
           </Button>
         )}
         <StreamButton copies={streams} primary={!own.length} onPick={(copy) => resumeOrPlay([copy])} />
-      </>
+      </span>
     )
   }
 
@@ -376,7 +379,7 @@ export default function Page() {
     const file = detail.files[0]
     // A streaming library's title has no file: it streams (see MediaPlayer `streams`).
     if (!file && !detail.stream) return void toast.error('This item has no file to play.')
-    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from })
+    setPlaying({ item: fromStart ? { ...detail, position: 0 } : detail, fileId: file?.id, streams: !file, server: from, copies: copies.current })
     if (detail.kind !== 'episode') return
     const series = await seriesOf(from, detail).catch(() => null)
     setPlaying((current) => (current?.item.id === detail.id && current.server === from ? { ...current, series } : current))
@@ -384,23 +387,26 @@ export default function Page() {
 
   /** Another episode from the player: this server's copy when it has one, else the usual choice. */
   function playEpisode(child: MergedChild) {
+    copies.current = child.sources
     const here = child.sources.find((s) => s.server === playing?.server)
     if (here) void playSource(here)
     else play(child.sources)
   }
 
   /** The person's own copy plays at once; several of their own ask which; a stream plays only without one. */
-  function play(copies: Source[], fromStart = false) {
-    const choice = playChoice(copies, isStream)
+  function play(all: Source[], fromStart = false) {
+    copies.current = all
+    const choice = playChoice(all, isStream)
     if (choice.choose) setChoosing({ sources: choice.choose, fromStart })
     else if (choice.play) void playSource(choice.play, fromStart)
   }
 
   /** Resumes the copy last played, else plays (asking which copy when there are several). */
-  function resumeOrPlay(copies: Source[]) {
-    const resume = latest(copies)
+  function resumeOrPlay(all: Source[]) {
+    copies.current = all
+    const resume = latest(all)
     if (resume) void playSource(resume)
-    else play(copies)
+    else play(all)
   }
 
   /** Watched (or not) on every server that has it. */
@@ -804,6 +810,7 @@ export default function Page() {
           fileId={playing.fileId}
           streams={playing.streams}
           server={playing.server}
+          copies={playing.copies}
           {...playerContext(playing.item, playing.server, playing.series, playEpisode)}
           onClose={() => {
             setPlaying(null)

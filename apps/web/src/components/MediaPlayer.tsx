@@ -1,9 +1,10 @@
+import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { AudioLines, Cast, Captions, FastForward, Gauge, Info, Maximize, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentProps, type CSSProperties, Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
@@ -28,9 +29,10 @@ import { formatDuration, timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
-import { queueProgress, unreachable } from '@/lib/offline/progress'
+import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
-import { applyCurve, attached, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
+import { Link } from '@/lib/nav'
+import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
 import { absolute, activeKey, api, entry } from '@/lib/servers'
@@ -51,6 +53,8 @@ type Props = {
   onProgress?: (item: Schemas['Item']) => void
   /** The key of the server that has the file (default: the active one); progress is saved there. */
   server?: string
+  /** Every copy of what plays (this one included): its progress and watched state are saved on each. */
+  copies?: { server: string; item: { id: number } }[]
   /** Title, episode or year line, poster and overview (default: the item's own). */
   meta?: PlayerMeta
   /** The season's episodes, for the episode list. */
@@ -136,6 +140,9 @@ function preferNativeHls(element: HTMLMediaElement) {
  * (direct play, direct stream or transcode), the player follows with native playback or HLS, and
  * offers audio, subtitle and quality choices. Progress is only kept for library items.
  */
+/** The music's share of its volume while a voice command is heard. */
+const DUCKED = 0.12
+
 export default function MediaPlayer(props: Props) {
   const { item, fileId, download, meta, episodes, next, markers } = props
   const latestProps = useRef(props)
@@ -197,7 +204,7 @@ export default function MediaPlayer(props: Props) {
   useEffect(() => {
     if (!audioElement || !server) return
     loadEqualizer(server)
-    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? []))
+    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? [], item?.family_genres ?? []))
   }, [eqs, item?.id])
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
@@ -440,6 +447,7 @@ export default function MediaPlayer(props: Props) {
     try {
       const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/progress', { params: { path: { id: current.id } }, body, keepalive: true }))
       onProgress?.(updated)
+      mirrorProgress(props.copies, server ?? activeKey() ?? '', current.id, body)
     } catch (e) {
       // The server can't be reached (offline): kept on the device, sent when it's back.
       if (!unreachable(e)) throw e
@@ -489,6 +497,15 @@ export default function MediaPlayer(props: Props) {
     if (element.paused) element.play().catch(() => {})
     else element.pause()
   }
+  // A volume change asked by voice ("plus fort", "mute"): this player applies it.
+  const asked = voiceVolume.use()
+  useEffect(() => {
+    if (!asked) return
+    if (asked.mute) {
+      setMuted(true)
+      remember('lithium-muted', true)
+    } else if (asked.by) changeVolume(volumeRef.current + asked.by)
+  }, [asked?.at])
   function toggleMute() {
     setMuted(!muted)
     remember('lithium-muted', !muted)
@@ -678,12 +695,18 @@ export default function MediaPlayer(props: Props) {
     // Once per player: a new item or file mounts a new player.
   }, [])
 
+  // While a voice command is heard, the music steps back (as Siri does), so the words come through.
+  // Listening, and while the command is worked out: the music steps back until it's done.
+  const listening = (voice.use()?.phase ?? 'done') !== 'done'
   useEffect(() => {
     if (!media.current) return
     media.current.muted = muted
     if (fadingIn.current) return
-    media.current.volume = volume
-  }, [volume, muted, session])
+    const level = listening ? volume * DUCKED : volume
+    // Through the equalizer, the volume is its last gain (WebKit ignores the element's own then).
+    if (setLevel(media.current, muted ? 0 : level)) media.current.volume = 1
+    else media.current.volume = level
+  }, [volume, muted, session, listening])
 
   // Cast mode: every change reaches the caster's remote at once.
   useEffect(() => {
@@ -768,13 +791,33 @@ export default function MediaPlayer(props: Props) {
         <AudioSlot element={audioElement!} media={mediaProps} />
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           {/* The song, and on hover or focus its card: details, sound, equalizer, plays. */}
-          <div tabIndex={0} aria-describedby={songCardId} className="group/song relative flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:w-64 sm:flex-none">
-            <span className="size-12 flex-none overflow-hidden rounded-md bg-surface-raised">
-              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="size-full object-cover" />}
-            </span>
+          {/* The cover and the title open the album, the names their pages. */}
+          <div className="group/song relative flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+            {/* A note under the cover: what shows when the album has none (or it can't load). */}
+            <MaybeLink to={meta?.album?.to} tabIndex={-1} aria-hidden className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
+              <Music className="size-5 text-muted-foreground" aria-hidden="true" />
+              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
+            </MaybeLink>
             <span className="min-w-0">
-              <span className="block truncate font-medium">{title}</span>
-              {meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>}
+              <MaybeLink to={meta?.album?.to} aria-describedby={songCardId} className="block truncate rounded-sm font-medium hover:underline">
+                {title}
+              </MaybeLink>
+              {meta?.artist || meta?.album ? (
+                <span className="block truncate text-sm text-muted-foreground">
+                  {[meta.artist, meta.album]
+                    .filter((part) => !!part)
+                    .map((part, index) => (
+                      <Fragment key={part.to}>
+                        {index > 0 && ' · '}
+                        <Link to={part.to} className="rounded-sm hover:text-foreground hover:underline">
+                          {part.name}
+                        </Link>
+                      </Fragment>
+                    ))}
+                </span>
+              ) : (
+                meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>
+              )}
             </span>
             {item && (
               <SongCard
@@ -1051,7 +1094,7 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; equalizer: Equalizer }) {
   const { item, equalizer } = props
   const genres = item.genres ?? []
-  const choice = equalizerChoice(equalizer, genres)
+  const choice = equalizerChoice(equalizer, genres, item.family_genres)
   const why = { off: '', style: `from your style “${choice.style}”`, genre: 'the genre preset', all: 'for all music' }[choice.why]
   const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
   const about = [props.subtitle, item.year].filter(Boolean).join(' · ')
@@ -1059,11 +1102,12 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
     <span
       id={props.id}
       role="tooltip"
-      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-focus-visible/song:visible group-focus-visible/song:opacity-100"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-has-[:focus-visible]/song:visible group-has-[:focus-visible]/song:opacity-100"
     >
       <span className="flex items-center gap-3">
-        <span className="size-20 flex-none overflow-hidden rounded-md bg-surface-raised">
-          {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="size-full object-cover" />}
+        <span className="relative grid size-20 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
+          <Music className="size-7 text-muted-foreground" aria-hidden="true" />
+          {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="absolute inset-0 size-full object-cover" />}
         </span>
         <span className="min-w-0">
           <span className="block font-semibold">{props.title}</span>
@@ -1084,11 +1128,16 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Equalizer</span>
           <span>{choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</span>
         </span>
-        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres)} />}
+        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres, item.family_genres)} />}
       </span>
       <span className="text-muted-foreground">
         {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}
       </span>
     </span>
   )
+}
+
+/** A link when there's somewhere to go, else the same content as plain text. */
+function MaybeLink({ to, ...props }: { to?: string } & Omit<ComponentProps<typeof Link>, 'to'>) {
+  return to ? <Link to={to} {...props} /> : <span className={props.className}>{props.children}</span>
 }

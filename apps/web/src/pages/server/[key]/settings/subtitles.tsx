@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -47,7 +48,7 @@ export default function Page() {
         <h3 className="font-semibold">OpenSubtitles</h3>
         <p className="text-muted-foreground">
           {settings?.api_key_set ? (
-            'A key is saved. Paste a new one to replace it.'
+            'Searching uses your OpenSubtitles API key.'
           ) : (
             <>
               Searching needs a free API key.{' '}
@@ -59,15 +60,7 @@ export default function Page() {
           )}
         </p>
         <div className="flex gap-3">
-          <Input
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            aria-label="OpenSubtitles API key"
-            placeholder={settings?.api_key_set ? 'Saved key (hidden)' : 'Paste your key'}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-11"
-          />
+          <SecretField value={key} onChange={setKey} saved={!!settings?.api_key_set} what="OpenSubtitles API key" placeholder="Paste your key" className="flex-1" />
           <Button type="submit" className="h-11" disabled={!key.trim()}>
             Save key
           </Button>
@@ -95,14 +88,13 @@ export default function Page() {
             autoComplete="off"
             className="h-11 min-w-0 flex-1"
           />
-          <Input
+          <SecretField
             value={account.password}
-            onChange={(e) => setAccount({ ...account, password: e.target.value })}
-            type="password"
-            aria-label="OpenSubtitles password"
-            placeholder={settings?.password_set ? 'Saved password (hidden)' : 'Password'}
-            autoComplete="new-password"
-            className="h-11 min-w-0 flex-1"
+            onChange={(password) => setAccount({ ...account, password })}
+            saved={!!settings?.password_set}
+            what="OpenSubtitles password"
+            placeholder="Password"
+            className="min-w-48 flex-1"
           />
           <Button type="submit" variant="secondary" className="h-11">
             Save account

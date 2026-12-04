@@ -1,0 +1,225 @@
+import { type HereAction, interpret, type PlayerCommand } from '@lithium/core'
+import { toast } from 'sonner'
+import { paletteCommands, setPaletteOpen } from './commandPalette'
+import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
+import { isDesktop } from './desktop'
+import { createStore } from './store'
+
+/**
+ * Voice: hold ⌥ Space (or the mic button), speak, release. Player commands act at once; anything
+ * else goes to the quick finder, which runs a clear match ("play Muse") or shows the choices.
+ */
+
+/** Listening now, and what's heard so far (or last heard, for a moment after). */
+/** Where a voice command is: being heard, being worked out (the words final, the command running), or done. */
+export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: string; result?: string }
+export const voice = createStore<VoiceState | null>(null)
+
+let clearing: ReturnType<typeof setTimeout> | undefined
+/** The command is done: says what happened ("Playing Daft Punk"), then the pill goes. */
+export function voiceDone(result: string) {
+  clearTimeout(clearing)
+  voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
+  clearing = setTimeout(() => voice.set(null), 2500)
+}
+/** Words for the quick finder to take (with when, so the same words twice still count). */
+export const spoken = createStore<{ text: string; at: number } | null>(null)
+
+/** Brings the app forward (the desktop app, when it's behind other apps); nothing elsewhere. */
+let forward: () => void = () => {}
+export const setBringForward = (next: () => void) => (forward = next)
+export const bringForward = () => forward()
+
+/** A way to turn speech into words on this device. */
+export type Recognizer = { start(onHeard: (text: string) => void): { stop(): Promise<string>; cancel(): void } }
+
+type BrowserRecognition = {
+  lang: string
+  interimResults: boolean
+  continuous: boolean
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null
+  onend: (() => void) | null
+  onerror: (() => void) | null
+  start(): void
+  stop(): void
+  abort(): void
+}
+
+/** The browser's speech recognition (Chrome, Safari), when it has one; not in the desktop app, whose web view has an unreliable one. */
+function browserRecognizer(): Recognizer | null {
+  if (isDesktop) return null
+  const Recognition = (window as unknown as { SpeechRecognition?: new () => BrowserRecognition; webkitSpeechRecognition?: new () => BrowserRecognition }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => BrowserRecognition }).webkitSpeechRecognition
+  if (!Recognition) return null
+  return {
+    start(onHeard) {
+      const recognition = new Recognition()
+      recognition.lang = navigator.language
+      recognition.interimResults = true
+      recognition.continuous = true
+      let text = ''
+      const ended = new Promise<void>((resolve) => {
+        recognition.onend = () => resolve()
+        recognition.onerror = () => resolve()
+      })
+      recognition.onresult = (event) => {
+        text = Array.from(event.results, (result) => result[0]?.transcript ?? '').join(' ').trim()
+        onHeard(text)
+      }
+      recognition.start()
+      return {
+        async stop() {
+          recognition.stop()
+          await Promise.race([ended, new Promise((r) => setTimeout(r, 1500))])
+          return text
+        },
+        cancel: () => recognition.abort(),
+      }
+    },
+  }
+}
+
+/** The recognizer of this device, if any (set by the desktop and Android apps, else the browser's). */
+let recognizer: Recognizer | null | undefined
+export function setRecognizer(next: Recognizer | null) {
+  recognizer = next
+}
+const current = () => (recognizer === undefined ? (recognizer = browserRecognizer()) : recognizer)
+
+/** Whether this device can listen (the mic button and ⌥ Space show only then); the desktop app always can. */
+export const canListen = () => isDesktop || !!current()
+
+let session: { stop(): Promise<string>; cancel(): void } | null = null
+
+export function startListening() {
+  const source = current()
+  if (!source || session) return
+  clearTimeout(clearing)
+  voice.set({ phase: 'listening', heard: '' })
+  session = source.start((heard) => voice.set({ phase: 'listening', heard }))
+}
+
+/** Stops listening and acts on the words (unless `act` is false: cancelled). */
+export async function stopListening(act = true) {
+  const listening = session
+  session = null
+  if (!listening) return
+  if (!act) {
+    listening.cancel()
+    voice.set(null)
+    return
+  }
+  voice.set((now) => ({ phase: 'working', heard: now?.heard ?? '' }))
+  // A command that never says it's done (a search that doesn't answer, an action that hangs):
+  // the pill doesn't stay, from the moment the person stops speaking.
+  clearTimeout(clearing)
+  clearing = setTimeout(() => voice.set(null), 15_000)
+  const heard = (await listening.stop()).trim()
+  if (!heard) return voice.set(null)
+  voice.set({ phase: 'working', heard })
+  try {
+    actOnSpeech(heard)
+  } catch (e) {
+    voiceDone('That didn’t work')
+    toast.error((e as Error).message)
+  }
+}
+
+/** The open page's actions (a title's page offers play, shuffle, queue, Favorites…). */
+const pageActions = () => Object.values(paletteCommands.get()).flatMap((group) => group.items)
+
+/** Which of the page's actions each command said alone means. */
+const HERE_MATCH: Record<HereAction, (item: { id: string; label: string }) => boolean> = {
+  play: (i) => i.id === 'page:play' || i.id === 'page:next-up',
+  shuffle: (i) => i.id === 'page:shuffle',
+  start: (i) => i.id === 'page:start',
+  watched: (i) => i.id === 'page:watched',
+  queue: (i) => /^add to queue$/i.test(i.label),
+  'play next': (i) => /^play next$/i.test(i.label),
+  favorite: (i) => /^add to favorites$/i.test(i.label),
+  later: (i) => /^save for later$/i.test(i.label),
+  download: (i) => /^(download|keep offline)$/i.test(i.label),
+}
+
+/** What "play" and "shuffle" do where the page offers nothing: the music. What they say back. */
+const ELSEWHERE: Partial<Record<HereAction, () => string>> = {
+  play: () => {
+    const state = queue.get()
+    if (!state) return 'Nothing to play here'
+    if (state.paused) (playerToggle.current ?? resume)()
+    return 'Playing'
+  },
+  shuffle: () => (queue.get() ? (shuffleQueue(), 'Queue shuffled') : 'Nothing to shuffle here'),
+}
+
+/** How long a page's action may take before the pill says so and goes. */
+const ACTION_MS = 6000
+
+/** A command said alone: on the open page's title ("play" on an artist's page plays it), else the music. */
+function actHere(action: HereAction) {
+  const found = pageActions().find(HERE_MATCH[action])
+  if (found?.run) {
+    const run = found.run
+    const late = new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), ACTION_MS))
+    return void Promise.race([Promise.resolve().then(run), late]).then(
+      (outcome) => voiceDone(outcome === 'late' ? `Still working on “${found.label}”` : found.label),
+      (e: Error) => {
+        voiceDone('That didn’t work')
+        toast.error(e.message)
+      },
+    )
+  }
+  const elsewhere = ELSEWHERE[action]
+  if (elsewhere) return voiceDone(elsewhere())
+  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
+}
+
+/** A volume change asked by voice, for the player to apply (with when, so the same change twice counts). */
+export const voiceVolume = createStore<{ by?: number; mute?: boolean; at: number } | null>(null)
+
+const PLAYER: Record<PlayerCommand, () => string> = {
+  pause: () => {
+    if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
+    return 'Paused'
+  },
+  next: () => (step(1) ? 'Next song' : 'Nothing after this one'),
+  previous: () => (step(-1) ? 'Previous song' : 'Nothing before this one'),
+  stop: () => {
+    stop()
+    return 'Stopped'
+  },
+  'repeat-all': () => (queue.get() ? (setRepeat('all'), 'Repeat all') : 'Nothing playing'),
+  'repeat-one': () => (queue.get() ? (setRepeat('one'), 'Repeat this song') : 'Nothing playing'),
+  'repeat-off': () => (queue.get() ? (setRepeat('off'), 'Repeat off') : 'Nothing playing'),
+  louder: () => (voiceVolume.set({ by: 0.15, at: Date.now() }), 'Louder'),
+  softer: () => (voiceVolume.set({ by: -0.15, at: Date.now() }), 'Softer'),
+  mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), 'Muted'),
+}
+
+/** Acts on spoken words: the player at once, else the quick finder. */
+export function actOnSpeech(said: string) {
+  const what = interpret(said)
+  if (what.kind === 'player') return voiceDone(PLAYER[what.command]())
+  if (what.kind === 'here') return actHere(what.action)
+  spoken.set({ text: what.text, at: Date.now() })
+  setPaletteOpen(true)
+}
+
+/** ⌥ Space held: listens while held (in the app; the desktop app also listens from other apps). */
+export function installVoiceKey() {
+  const down = (event: KeyboardEvent) => {
+    if (event.code !== 'Space' || !event.altKey || event.ctrlKey || event.metaKey || !canListen()) return
+    event.preventDefault()
+    if (!event.repeat) startListening()
+  }
+  const up = (event: KeyboardEvent) => {
+    if (!session || (event.code !== 'Space' && event.key !== 'Alt')) return
+    event.preventDefault()
+    void stopListening()
+  }
+  addEventListener('keydown', down, true)
+  addEventListener('keyup', up, true)
+  return () => {
+    removeEventListener('keydown', down, true)
+    removeEventListener('keyup', up, true)
+  }
+}

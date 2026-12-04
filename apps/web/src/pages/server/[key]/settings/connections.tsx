@@ -4,6 +4,7 @@ import { unwrap } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -92,9 +93,9 @@ function statusText(connection: Connection | undefined): string {
 }
 
 /** One app's card: its icon, name and status; opens to its settings. */
-function AppCard({ kind, name, connection, children }: { kind: Kind; name: string; connection: Connection | undefined; children: ReactNode }) {
+function AppCard({ kind, name, connection, open, children }: { kind: Kind; name: string; connection: Connection | undefined; open?: boolean; children: ReactNode }) {
   return (
-    <SettingsCard icon={<img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />} title={name} status={statusText(connection)} warning={!!connection?.last_error}>
+    <SettingsCard icon={<img src={ICONS[kind]} alt="" className="size-10 shrink-0 rounded-lg" />} title={name} status={statusText(connection)} warning={!!connection?.last_error} defaultOpen={open}>
       {children}
     </SettingsCard>
   )
@@ -184,6 +185,42 @@ function PlexPlaylists({ connection, chosen, onChoose }: { connection: Connectio
   )
 }
 
+const SECTION_KINDS: Record<string, string> = { movie: 'Movies', show: 'TV shows', artist: 'Music', photo: 'Photos' }
+
+/** Which Plex libraries are read; all when none was ever chosen. */
+function PlexLibraries({ connection, chosen, onChoose }: { connection: Connection; chosen: string[] | undefined; onChoose: (keys: string[] | null) => void }) {
+  const [choices, setChoices] = useState<Schemas['PlexSection'][] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    void unwrap(api().GET('/api/v1/integrations/{id}/sections', { params: { path: { id: connection.id } } })).then(setChoices, (e: Error) => setError(e.message))
+  }, [connection.id])
+  if (error) return <p className="text-sm text-warning">{sentence(error)}</p>
+  if (!choices) return <p className="text-sm text-muted-foreground">Reading Plex’s libraries…</p>
+  const on = new Set(chosen ?? choices.map((c) => c.key))
+  // Every library again: no list, so libraries added at Plex later are read too.
+  const toggle = (key: string, checked: boolean) => {
+    const next = choices.map((c) => c.key).filter((k) => (k === key ? checked : on.has(k)))
+    onChoose(next.length === choices.length ? null : next)
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">Plex libraries</legend>
+      {on.size === 0 && <p className="text-sm text-muted-foreground">None chosen: nothing is read from Plex.</p>}
+      <ul className="flex flex-col gap-1">
+        {choices.map((choice) => (
+          <li key={choice.key}>
+            <label className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-foreground/5">
+              <input type="checkbox" className="size-4 accent-primary" checked={on.has(choice.key)} onChange={(e) => toggle(choice.key, e.target.checked)} />
+              <span className="min-w-0 flex-1 truncate">{choice.title}</span>
+              <span className="shrink-0 text-muted-foreground">{SECTION_KINDS[choice.kind] ?? choice.kind}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
 /** Plex once connected: map its people to Lithium's, and choose what comes over. */
 function PlexSettings({ connection, users, onChange }: { connection: Connection; users: Schemas['User'][]; onChange: () => void }) {
   const [people, setPeople] = useState<Schemas['ConnectionPerson'][]>([])
@@ -249,6 +286,7 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
           ))}
         </div>
       )}
+      <PlexLibraries connection={connection} chosen={options.sections as string[] | undefined} onChoose={(keys) => void setOption('sections', keys)} />
       <div className="flex flex-col gap-2">
         <h4 className="text-sm font-medium">What comes over</h4>
         {PLEX_SYNC.map(({ key, label }) => (
@@ -275,7 +313,8 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
 }
 
 /** Plex: sign in, then its settings. */
-function PlexCard({ connection, users, onChange }: { connection: Connection | undefined; users: Schemas['User'][]; onChange: () => void }) {
+/** `open`: shown open (the setup wizard), not folded like the other cards. */
+export function PlexCard({ connection, users, onChange, open }: { connection: Connection | undefined; users: Schemas['User'][]; onChange: () => void; open?: boolean }) {
   const [pin, setPin] = useState<Schemas['PlexSignIn'] | null>(null)
   const client = api()
 
@@ -311,7 +350,7 @@ function PlexCard({ connection, users, onChange }: { connection: Connection | un
   }
 
   return (
-    <AppCard kind="plex" name="Plex" connection={connection}>
+    <AppCard kind="plex" name="Plex" connection={connection} open={open}>
       <p className="text-sm text-muted-foreground">Each person’s watched titles, where they stopped, their history, playlists and ratings. Collections become shared playlists.</p>
       {connection ? (
         <PlexSettings connection={connection} users={users} onChange={onChange} />
@@ -392,13 +431,14 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${app.kind}-key`}>API key</Label>
-          <Input
+          <SecretField
             id={`${app.kind}-key`}
             value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={connection?.secret_set ? 'Saved. Type a new key to replace it.' : `From ${app.name}: Settings → General`}
+            onChange={setKey}
+            saved={!!connection?.secret_set}
+            what={`${app.name} API key`}
+            placeholder={`From ${app.name}: Settings → General`}
             required={!connection?.secret_set}
-            autoComplete="off"
           />
         </div>
         <div className="flex flex-col gap-1.5">

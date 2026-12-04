@@ -1,0 +1,86 @@
+// First launch on a blank server: the wizard (account, a library, posters skipped, the household with a
+// kid and a PIN, Plex skipped), then Who's watching? and the checklist on Home.
+// Usage: LITHIUM_URL=http://localhost:18814 MEDIA_DIR=/path/with/tv BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/first-launch.mjs
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.LITHIUM_URL ?? 'http://localhost:18814'
+const media = process.env.MEDIA_DIR
+if (!media) throw new Error('MEDIA_DIR is required')
+const name = process.env.BROWSER ?? 'chrome'
+const out = process.env.OUT_DIR ?? '.'
+const step = (text) => console.log(`• [${name}] ${text}`)
+const noise = /access control checks|Load failed|could not be reached/
+
+const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+const page = await (await browser.newContext({ viewport: { width: 1280, height: 900 } })).newPage()
+const errors = []
+page.on('pageerror', (e) => noise.test(e.message) || errors.push(e.message))
+
+async function pickFolder(path) {
+  const current = page.locator('[data-folder-path]')
+  const go = async (click) => {
+    const before = await current.getAttribute('data-folder-path')
+    await click()
+    await page.waitForFunction(([el, prev]) => el.getAttribute('data-folder-path') !== prev, [await current.elementHandle(), before])
+  }
+  await current.waitFor()
+  while (await page.getByRole('button', { name: 'Up one folder' }).count()) await go(() => page.getByRole('button', { name: 'Up one folder' }).click())
+  const segments = path.split('/').filter(Boolean)
+  for (const segment of segments.slice(0, -1)) await go(() => page.getByRole('button', { name: segment, exact: true }).click())
+  await page.getByRole('button', { name: `Choose ${segments.at(-1)}`, exact: true }).click()
+}
+
+step('you')
+await page.goto(base)
+await page.waitForURL('**/setup')
+await page.getByLabel('Your name').fill('Alex')
+await page.getByLabel('Username').fill('alex')
+await page.getByLabel('Password').fill('a long password')
+await page.getByRole('button', { name: 'Continue' }).click()
+
+step('your media')
+await page.getByRole('heading', { name: 'Add your first library' }).waitFor()
+await page.getByRole('button', { name: 'TV shows' }).click()
+await pickFolder(`${media}/tv`)
+await page.getByRole('button', { name: 'Add library' }).click()
+
+step('posters, skipped')
+await page.getByRole('heading', { name: 'Get posters for your movies' }).waitFor()
+await page.getByRole('button', { name: 'Skip for now' }).click()
+
+step('the household: a kid with a PIN, without typing the password again')
+await page.getByRole('heading', { name: 'Who watches here?' }).waitFor()
+if (await page.getByLabel('Your password').count()) throw new Error('the password was asked again')
+await page.getByLabel('Person 1 name').fill('Kid')
+await page.getByLabel('Person 1 PIN').fill('1234')
+await page.screenshot({ path: `${out}/first-launch-household-${name}.png` })
+await page.getByRole('button', { name: 'Set up the household' }).click()
+
+step('Plex, skipped; done')
+await page.getByRole('heading', { name: 'Bring your Plex history' }).waitFor()
+await page.getByRole('button', { name: 'Sign in with Plex' }).waitFor()
+await page.getByRole('button', { name: 'Continue' }).click()
+await page.getByRole('heading', { name: 'You’re all set' }).waitFor()
+await page.screenshot({ path: `${out}/first-launch-done-${name}.png` })
+await page.getByRole('link', { name: 'Start watching' }).click()
+
+step('the checklist on Home: the household ticked, the skipped posters key next')
+const checklist = page.getByRole('region', { name: 'Setup' })
+await checklist.waitFor()
+const ticked = async (label) => (await checklist.locator('li', { hasText: label }).locator('svg').count()) > 0
+await checklist.getByRole('link', { name: 'Add TMDB key' }).waitFor()
+if (!(await ticked('Set up your household'))) throw new Error('the household step is not ticked')
+if (await ticked('Add your other servers')) throw new Error('other servers ticked with one server')
+await page.screenshot({ path: `${out}/first-launch-home-${name}.png` })
+
+step('the kid enters with the PIN')
+await page.goto(`${base}/profiles`)
+await page.getByRole('button', { name: 'Kid' }).click()
+for (const digit of '1234') await page.keyboard.press(digit)
+await page.keyboard.press('Enter')
+await page.waitForURL(`${base}/`)
+await page.locator('nav a[href^="/libraries/"]').first().waitFor()
+
+if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+console.log(`✓ [${name}] first launch`)
+await browser.close()

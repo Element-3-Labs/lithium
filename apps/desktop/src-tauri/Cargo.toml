@@ -22,6 +22,8 @@ serde_json = "1.0.154"
 tauri = { version = "2.12.7", features = [] }
 tiny_http = "0.12.0"
 tokio = { version = "1", features = ["time", "sync"] }
+# The voice key held from any app (see src/voice.rs).
+tauri-plugin-global-shortcut = "2"
 
 # The mouse's back and forward buttons, which macOS's web view doesn't hand to the page.
 [target.'cfg(target_os = "macos")'.dependencies]

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { plural, unwrap } from '@lithium/core'
-import { Check } from 'lucide-react'
+import { formatEta, plural, unwrap } from '@lithium/core'
+import { Check, LoaderCircle, Sparkles } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import FixMatchDialog from '@/components/FixMatchDialog'
@@ -13,7 +13,10 @@ import { fixSaved } from '@/lib/fixSaved'
 import { useTitle } from '@/lib/head'
 import { ServerImg, sizedSrc } from '@/lib/image'
 import { useLibraries } from '@/lib/libraries'
+import Choice from '@/components/Choice'
 import { Link } from '@/lib/nav'
+import { serverPath } from '@/lib/serverPaths'
+import { track } from '@/lib/progress'
 import { useServerKey } from '@/lib/serverPaths'
 
 type Doubtful = Schemas['DoubtfulMatch']
@@ -28,7 +31,15 @@ export default function Page() {
   const [library, setLibrary] = useState('all')
   const [items, setItems] = useState<Doubtful[] | null>(null)
   const [total, setTotal] = useState(0)
-  const [fixing, setFixing] = useState<Doubtful | null>(null)
+  /** Titles nothing was found for; titles being matched now (new ones, an AI run); matches being judged. */
+  const [counts, setCounts] = useState({ unmatched: 0, matching: 0, checking: 0 })
+  /** How long matching or checking has left at its pace so far (per server and library: each its own run). */
+  const left = (which: 'matching' | 'checking') => {
+    const eta = track(`matches:${key}:${library}:${which}`, counts[which])?.eta
+    return eta == null ? '' : ` · ${formatEta(eta)}`
+  }
+  /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
+  const [walkAt, setWalkAt] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
   const [moreFailed, setMoreFailed] = useState(false)
 
@@ -50,6 +61,9 @@ export default function Page() {
     )
     setItems((current) => (append && current ? [...current, ...page.items] : page.items))
     setTotal(page.total)
+    setCounts({ unmatched: page.unmatched, matching: page.matching, checking: page.checking })
+    // Finished runs are forgotten, so the next one keeps its own pace.
+    for (const which of ['matching', 'checking'] as const) if (!page[which]) track(`matches:${key}:${library}:${which}`, 0)
   }
 
   useEffect(() => {
@@ -81,16 +95,70 @@ export default function Page() {
     }
   }
 
+  // The AI models, and the one that helps matching.
+  const [models, setModels] = useState<Schemas['AiModel'][]>([])
+  const [helper, setHelper] = useState<number | null>(null)
+  useEffect(() => {
+    // An older server has neither: Matches works without AI help.
+    void unwrap(api().GET('/api/v1/models'))
+      .then(setModels)
+      .catch(() => {})
+    void unwrap(api().GET('/api/v1/matches/ai'))
+      .then((ai) => setHelper(ai.model_id ?? null))
+      .catch(() => {})
+  }, [])
+
+  async function chooseHelper(value: string) {
+    const model_id = value ? Number(value) : null
+    try {
+      await unwrap(api().PUT('/api/v1/matches/ai', { body: { model_id } }))
+      setHelper(model_id)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function matchWithAi() {
+    try {
+      const { items: queued } = await unwrap(api().POST('/api/v1/matches/ai/run', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
+      setCounts((c) => ({ ...c, matching: c.matching + queued }))
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  // While titles are being matched or judged, the list follows: found ones leave it, doubtful ones join.
+  useEffect(() => {
+    if ((!counts.matching && !counts.checking) || walkAt != null) return
+    const timer = setTimeout(() => void load().catch(() => {}), 4000)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [counts.matching, counts.checking, items, walkAt])
+
   async function checkExisting() {
     try {
       const { items: queued } = await unwrap(api().POST('/api/v1/matches/check', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
-      toast(queued ? `Checking ${plural(queued, 'title')} in the background. Doubtful ones appear here as they’re judged.` : 'Every match has been judged already.')
+      if (queued) setCounts((c) => ({ ...c, checking: c.checking + queued }))
+      else toast('Every match has been checked already.')
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
 
   const fileName = (path: string | null | undefined) => path?.split(/[\\/]/).pop() ?? ''
+  const reason = (item: Doubtful) =>
+    item.status === 'unmatched' ? 'Not matched: no provider entry found for the file’s name.' : item.status === 'failed' ? 'The provider couldn’t be reached last time.' : item.notes.join(' · ')
+
+  // The walk loads more titles before it runs out, and ends after the last one.
+  const fixing = walkAt != null ? items?.[walkAt] : undefined
+  useEffect(() => {
+    if (walkAt == null || !items || loadingMore) return
+    const canLoad = items.length < total && !moreFailed
+    if (canLoad && items.length - walkAt <= 5) void more()
+    // Past the last one: back to the list, where what was skipped is still listed.
+    else if (walkAt >= items.length && !canLoad) setWalkAt(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walkAt, items, total, loadingMore])
 
   return (
     <div className="flex flex-col gap-8">
@@ -102,26 +170,84 @@ export default function Page() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-        <Button variant="secondary" size="lg" onClick={() => void checkExisting()}>
-          Check existing matches
-        </Button>
-        {own.length > 1 && (
-          <Select value={library} onValueChange={setLibrary}>
-            <SelectTrigger className="min-w-48 data-[size=default]:h-11" aria-label="Library">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All libraries</SelectItem>
-              {own.map((l) => (
-                <SelectItem key={l.id} value={String(l.id)}>
-                  {l.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        )}
+          {own.length > 1 && (
+            <Select value={library} onValueChange={setLibrary}>
+              <SelectTrigger className="min-w-48 data-[size=default]:h-11" aria-label="Library">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All libraries</SelectItem>
+                {own.map((l) => (
+                  <SelectItem key={l.id} value={String(l.id)}>
+                    {l.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+          {counts.checking > 0 ? (
+            <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
+              <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+              Checking {plural(counts.checking, 'match', 'matches')}…{left('checking')}
+            </p>
+          ) : (
+            <Button
+              variant="secondary"
+              size="lg"
+              title="Compares each automatic match with the provider’s other results; clearly wrong ones are listed here, unchanged."
+              onClick={() => void checkExisting()}
+            >
+              Look for wrong matches
+            </Button>
+          )}
+          {total > 0 && (
+            <Button size="lg" onClick={() => setWalkAt(0)}>
+              Fix one by one
+            </Button>
+          )}
         </div>
       </header>
+
+      {(counts.unmatched > 0 || counts.matching > 0) && (
+        <section aria-labelledby="ai-help" className="flex flex-col gap-4 rounded-xl bg-surface p-5 sm:flex-row sm:items-center sm:gap-6">
+          <Sparkles className="hidden size-6 flex-none text-primary sm:block" aria-hidden />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <h3 id="ai-help" className="font-semibold">
+              Match with AI
+            </h3>
+            <p className="text-sm text-muted-foreground">
+              {counts.unmatched
+                ? `${plural(counts.unmatched, 'title')} weren’t found from their file names. An AI model can read those names and tell Lithium what to search; the providers still decide.`
+                : 'Every title was found, or is being matched.'}
+              {helper != null && ' New titles get this help as they’re added.'}
+            </p>
+            {counts.matching > 0 && (
+              <p className="flex items-center gap-2 text-sm" role="status">
+                <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+                Matching… {plural(counts.matching, 'title')} left{left('matching')}
+              </p>
+            )}
+          </div>
+          {models.length === 0 ? (
+            <Button asChild variant="secondary" size="lg">
+              <Link to={serverPath(key, '/settings/models')}>Set up an AI model</Link>
+            </Button>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <Choice
+                value={helper == null ? '' : String(helper)}
+                placeholder="Choose a model"
+                options={[{ value: '', label: 'No AI help' }, ...models.map((m) => ({ value: String(m.id), label: m.name }))]}
+                onChange={(value) => void chooseHelper(value)}
+                aria-label="AI model that helps matching"
+              />
+              <Button size="lg" disabled={helper == null || counts.unmatched === 0} onClick={() => void matchWithAi()}>
+                {counts.unmatched ? `Match ${plural(counts.unmatched, 'title')} with AI` : 'Match with AI'}
+              </Button>
+            </div>
+          )}
+        </section>
+      )}
 
       {items === null ? (
         <div className="flex flex-col gap-3">
@@ -131,7 +257,7 @@ export default function Page() {
         </div>
       ) : (
         <ul className="flex flex-col gap-3">
-          {items.map((item) => (
+          {items.map((item, index) => (
             <li key={item.id} className="flex flex-wrap items-start gap-5 rounded-xl bg-surface p-5">
               {item.poster_url ? (
                 <ServerImg server={key} src={item.poster_url} width={64} alt="" className="aspect-[2/3] w-16 shrink-0 rounded-md object-cover" />
@@ -145,9 +271,7 @@ export default function Page() {
                 <span className="truncate text-sm text-muted-foreground" title={item.file ?? undefined}>
                   {fileName(item.file)} · {item.library}
                 </span>
-                <p className="mt-1 text-sm">
-                  {item.status === 'unmatched' ? 'Not matched: no provider entry found for the file’s name.' : item.status === 'failed' ? 'The provider couldn’t be reached last time.' : item.notes.join(' · ')}
-                </p>
+                <p className="mt-1 text-sm">{reason(item)}</p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {item.status === 'matched' && (
@@ -164,8 +288,8 @@ export default function Page() {
                     </span>
                   </Button>
                 )}
-                <Button variant="secondary" onClick={() => setFixing(item)}>
-                  Fix…
+                <Button variant="secondary" onClick={() => setWalkAt(index)}>
+                  Fix match
                 </Button>
               </div>
             </li>
@@ -178,8 +302,14 @@ export default function Page() {
         <FixMatchDialog
           server={key}
           item={{ id: fixing.id, kind: fixing.kind, title: fixing.title, year: fixing.year }}
+          context={{ file: fixing.file, library: fixing.library, reason: reason(fixing) }}
+          walk={{
+            position: walkAt! + 1,
+            total,
+            onSkip: () => setWalkAt(walkAt! + 1),
+          }}
           open
-          onOpenChange={(open) => !open && setFixing(null)}
+          onOpenChange={(open) => !open && setWalkAt(null)}
           onMatched={() => settled(fixing.id)}
         />
       )}

@@ -23,6 +23,7 @@ mod links;
 mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
+mod models;
 mod offline;
 mod organize;
 mod people;
@@ -36,6 +37,7 @@ mod server_settings;
 pub(crate) mod session;
 mod settings;
 pub(crate) mod shares;
+mod sidebar;
 mod stats;
 mod stream;
 mod stream_items;
@@ -144,6 +146,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(session::logout))
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(equalizer::get, equalizer::put))
+        .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(
@@ -234,6 +237,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::confirm_match))
         .routes(routes!(matches::list))
         .routes(routes!(matches::check))
+        .routes(routes!(matches::get_ai, matches::set_ai))
+        .routes(routes!(matches::run_ai))
+        .routes(routes!(models::list, models::create))
+        .routes(routes!(models::update, models::delete))
+        .routes(routes!(models::test))
+        .routes(routes!(models::catalog))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(
@@ -269,6 +278,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::plex_pin_status))
         .routes(routes!(connections::people, connections::map_person))
         .routes(routes!(connections::playlists))
+        .routes(routes!(connections::sections))
         .routes(routes!(offline::item))
         .routes(routes!(offline::playlist))
         .routes(routes!(cast::lan))

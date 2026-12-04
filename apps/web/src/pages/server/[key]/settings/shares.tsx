@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { HardDrive } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -215,15 +216,7 @@ function ShareForm({ share, onDone, onCancel }: { share?: Share; onDone: () => v
         </div>
         <div className="flex min-w-48 flex-1 flex-col gap-2">
           <Label htmlFor={`${id}-password`}>Password</Label>
-          <Input
-            id={`${id}-password`}
-            type="password"
-            value={fields.password}
-            onChange={(e) => set({ password: e.target.value })}
-            placeholder={share?.password_set ? 'Saved (hidden)' : ''}
-            autoComplete="new-password"
-            className="h-11"
-          />
+          <SecretField id={`${id}-password`} value={fields.password} onChange={(password) => set({ password })} saved={!!share?.password_set} what="share password" />
         </div>
       </div>
       {advanced && (

@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
+import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,7 +52,7 @@ export default function Page() {
         <h3 className="font-semibold">Movies (TMDB)</h3>
         <p className="text-muted-foreground">
           {settings?.tmdb_api_key_set ? (
-            'A key is saved. Paste a new one to replace it.'
+            'Movie posters and info come with your TMDB key.'
           ) : (
             <>
               Movie posters need a free TMDB key.{' '}
@@ -63,15 +64,7 @@ export default function Page() {
           )}
         </p>
         <div className="flex gap-3">
-          <Input
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            aria-label="TMDB API key"
-            placeholder={settings?.tmdb_api_key_set ? 'Saved key (hidden)' : 'Paste your key'}
-            autoComplete="off"
-            spellCheck={false}
-            className="h-11"
-          />
+          <SecretField value={key} onChange={setKey} saved={!!settings?.tmdb_api_key_set} what="TMDB API key" placeholder="Paste your key" className="flex-1" />
           <Button type="submit" className="h-11" disabled={!key.trim()}>
             Save key
           </Button>
@@ -96,7 +89,7 @@ export default function Page() {
           <Label htmlFor="omdb-key">OMDb: IMDb, Rotten Tomatoes and Metacritic scores</Label>
           <p className="text-sm text-muted-foreground">
             {settings?.omdb_api_key_set ? (
-              'A key is saved.'
+              'The free key allows 1,000 titles a day; Lithium waits a day when it runs out.'
             ) : (
               <>
                 <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener" className={linkClass}>
@@ -107,14 +100,14 @@ export default function Page() {
             )}
           </p>
           <div className="flex gap-3">
-            <Input
+            <SecretField
               id="omdb-key"
               value={extra.omdb_api_key}
-              onChange={(e) => setExtra({ ...extra, omdb_api_key: e.target.value })}
-              placeholder={settings?.omdb_api_key_set ? 'Saved key (hidden)' : 'Paste your key'}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11"
+              onChange={(omdb_api_key) => setExtra({ ...extra, omdb_api_key })}
+              saved={!!settings?.omdb_api_key_set}
+              what="OMDb API key"
+              placeholder="Paste your key"
+              className="flex-1"
             />
             <Button type="submit" variant="secondary" className="h-11" disabled={!extra.omdb_api_key.trim()}>
               Save
@@ -133,7 +126,7 @@ export default function Page() {
           <Label htmlFor="tvdb-key">TheTVDB: cast and age ratings for shows</Label>
           <p className="text-sm text-muted-foreground">
             {settings?.tvdb_api_key_set ? (
-              `A key is saved${settings.tvdb_pin_set ? ', with your PIN' : ''}.`
+              'The API key and, for most keys, your subscriber PIN.'
             ) : (
               <>
                 Needs a{' '}
@@ -145,23 +138,22 @@ export default function Page() {
             )}
           </p>
           <div className="flex flex-wrap gap-3">
-            <Input
+            <SecretField
               id="tvdb-key"
               value={extra.tvdb_api_key}
-              onChange={(e) => setExtra({ ...extra, tvdb_api_key: e.target.value })}
-              placeholder={settings?.tvdb_api_key_set ? 'Saved key (hidden)' : 'API key'}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 min-w-0 flex-1"
+              onChange={(tvdb_api_key) => setExtra({ ...extra, tvdb_api_key })}
+              saved={!!settings?.tvdb_api_key_set}
+              what="TVDB API key"
+              placeholder="API key"
+              className="min-w-48 flex-1"
             />
-            <Input
+            <SecretField
               value={extra.tvdb_pin}
-              onChange={(e) => setExtra({ ...extra, tvdb_pin: e.target.value })}
-              aria-label="TVDB subscriber PIN"
-              placeholder={settings?.tvdb_pin_set ? 'Saved PIN (hidden)' : 'PIN'}
-              autoComplete="off"
-              spellCheck={false}
-              className="h-11 w-36"
+              onChange={(tvdb_pin) => setExtra({ ...extra, tvdb_pin })}
+              saved={!!settings?.tvdb_pin_set}
+              what="TVDB subscriber PIN"
+              placeholder="PIN"
+              className="w-56"
             />
             <Button type="submit" variant="secondary" className="h-11" disabled={!extra.tvdb_api_key.trim() && !extra.tvdb_pin.trim()}>
               Save

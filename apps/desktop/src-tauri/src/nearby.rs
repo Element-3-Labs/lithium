@@ -251,12 +251,30 @@ fn lan_address() -> Option<IpAddr> {
     (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
-/// A LAN address other devices can reach: not loopback, not link-local.
+/// A LAN address other devices can reach: not loopback, not link-local. A server announces every
+/// address of its computer, virtual bridges included (Docker, OrbStack, VPNs): the one on this
+/// device's own network (same /24) comes first.
 fn pick_address(addresses: Vec<IpAddr>) -> Option<IpAddr> {
-    addresses.into_iter().find(|ip| match ip {
-        IpAddr::V4(v4) => !v4.is_loopback() && !v4.is_link_local(),
-        IpAddr::V6(_) => false,
-    })
+    pick_address_near(addresses, lan_address())
+}
+
+fn pick_address_near(addresses: Vec<IpAddr>, near: Option<IpAddr>) -> Option<IpAddr> {
+    let usable: Vec<IpAddr> = addresses
+        .into_iter()
+        .filter(|ip| match ip {
+            IpAddr::V4(v4) => !v4.is_loopback() && !v4.is_link_local(),
+            IpAddr::V6(_) => false,
+        })
+        .collect();
+    let same_network = |ip: &IpAddr| match (ip, near) {
+        (IpAddr::V4(a), Some(IpAddr::V4(b))) => a.octets()[..3] == b.octets()[..3],
+        _ => false,
+    };
+    usable
+        .iter()
+        .find(|ip| same_network(ip))
+        .or(usable.first())
+        .copied()
 }
 
 fn header(name: &str, value: &str) -> Header {
@@ -353,6 +371,26 @@ fn wait_for_answer(inner: &Inner, asked: RequestBody) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_address_on_this_network_wins_over_bridges() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let announced = vec![
+            ip("127.0.0.1"),
+            ip("192.168.107.0"),
+            ip("192.168.1.101"),
+            ip("100.96.0.2"),
+        ];
+        assert_eq!(
+            pick_address_near(announced.clone(), Some(ip("192.168.1.40"))),
+            Some(ip("192.168.1.101"))
+        );
+        assert_eq!(
+            pick_address_near(announced, None),
+            Some(ip("192.168.107.0")),
+            "else the first usable one"
+        );
+    }
+
     use super::*;
     use std::io::Write;
     use std::net::TcpStream;

@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Check } from 'lucide-react'
+import { Check, Plus } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
+import Choice from '@/components/Choice'
 import LibraryFields from '@/components/LibraryFields'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -10,21 +11,30 @@ import { api, deviceName, setToken } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
-import { activeKey } from '@/lib/servers'
+import { createHousehold, savePerson } from '@/lib/household'
+import { PlexCard } from '@/pages/server/[key]/settings/connections'
+import { activeKey, entry } from '@/lib/servers'
 import { session } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const layout = 'bare'
 
-const steps = [
-  { id: 'account', label: 'Your account' },
-  { id: 'library', label: 'First library' },
+const allSteps = [
+  { id: 'account', label: 'You' },
+  { id: 'library', label: 'Your media' },
   { id: 'tmdb', label: 'Posters' },
+  { id: 'household', label: 'Household' },
+  { id: 'plex', label: 'Plex' },
 ] as const
+type Step = (typeof allSteps)[number]['id'] | 'done'
+/** "My files on this computer": no server talk, and no household (one computer, its own). */
+const localOnly = new URLSearchParams(location.search).has('local')
+const steps = allSteps.filter((s) => !(localOnly && s.id === 'household'))
+const afterPosters: Step = localOnly ? 'plex' : 'household'
 
 export default function Setup() {
   useTitle('Set up Lithium')
-  const [step, setStep] = useState<'account' | 'library' | 'tmdb' | 'done'>(session.user.get() ? 'library' : 'account')
+  const [step, setStep] = useState<Step>(session.user.get() ? 'library' : 'account')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [account, setAccount] = useState({ display_name: '', username: '', password: '' })
@@ -69,7 +79,7 @@ export default function Setup() {
   const saveKey = (event: FormEvent) =>
     run(event, async () => {
       if (tmdbKey.trim()) await unwrap(api().PUT('/api/v1/settings/metadata', { body: { tmdb_api_key: tmdbKey.trim() } }))
-      setStep('done')
+      setStep(afterPosters)
     })
 
   const errorText = error && (
@@ -84,7 +94,7 @@ export default function Setup() {
       <p className="mb-10 text-muted-foreground">
         {step === 'done'
           ? 'Your library is being scanned. Posters appear as Lithium finds them.'
-          : 'Three short steps and your media is ready to watch. You can invite your household afterwards.'}
+          : 'A few short steps and your media is ready to watch. Everything after your account can be skipped and done later.'}
       </p>
 
       {step !== 'done' && (
@@ -105,7 +115,9 @@ export default function Setup() {
         {step === 'account' ? (
           <form className="flex flex-col gap-6" onSubmit={createAccount}>
             <h2 className="text-xl font-semibold">Create your account</h2>
-            <p className="-mt-3 text-sm text-muted-foreground">You’ll own this server. You can add the rest of the household later.</p>
+            <p className="-mt-3 text-sm text-muted-foreground">
+              {localOnly ? 'Your password lets you manage Lithium; your family won’t need it.' : 'You’ll own this server. Your family gets profiles in a moment.'}
+            </p>
             <div className="flex flex-col gap-2">
               <Label htmlFor="display-name">Your name</Label>
               <Input
@@ -151,7 +163,7 @@ export default function Setup() {
           </form>
         ) : step === 'library' ? (
           <form className="flex flex-col gap-6" onSubmit={addLibrary}>
-            <h2 className="text-xl font-semibold">Add your first library</h2>
+            <h2 className="text-xl font-semibold">{localOnly ? 'Pick a folder with your media' : 'Add your first library'}</h2>
             <LibraryFields kind={kind} onKindChange={setKind} name={name} onNameChange={setName} folders={folders} onFoldersChange={setFolders} />
             {errorText}
             <Button type="submit" size="lg" className="self-end" disabled={busy}>
@@ -174,7 +186,7 @@ export default function Setup() {
             </div>
             {errorText}
             <div className="flex justify-end gap-3">
-              <Button type="button" variant="ghost" size="lg" onClick={() => setStep('done')}>
+              <Button type="button" variant="ghost" size="lg" onClick={() => setStep(afterPosters)}>
                 Skip for now
               </Button>
               <Button type="submit" size="lg" disabled={busy || !tmdbKey.trim()}>
@@ -182,15 +194,134 @@ export default function Setup() {
               </Button>
             </div>
           </form>
+        ) : step === 'household' ? (
+          <HouseholdStep password={account.password} onDone={() => setStep('plex')} />
+        ) : step === 'plex' ? (
+          <div className="flex flex-col gap-6">
+            <h2 className="text-xl font-semibold">Bring your Plex history</h2>
+            <p className="-mt-3 text-muted-foreground">Already on Plex? Each person’s watched titles, where they stopped, playlists and ratings come along. Lithium never changes anything at Plex.</p>
+            <PlexStep />
+            <Button size="lg" className="self-end" onClick={() => setStep('done')}>
+              Continue
+            </Button>
+          </div>
         ) : (
           <div className="flex flex-col items-start gap-6">
-            <p className="text-muted-foreground">Next, you can add the rest of your household and choose which libraries they can see.</p>
-            <Button size="lg" asChild>
-              <Link to={serverPath(activeKey() ?? '', '/libraries')}>Go to my libraries</Link>
-            </Button>
+            <p className="text-muted-foreground">Home keeps a short checklist of what’s left, whenever you’re ready: your other servers, Lithium on your TV and phone, watching away from home, and downloads for offline.</p>
+            <div className="flex flex-wrap gap-3">
+              <Button size="lg" asChild>
+                <Link to="/">Start watching</Link>
+              </Button>
+              <Button size="lg" variant="secondary" asChild>
+                <Link to={serverPath(activeKey() ?? '', '/libraries')}>My libraries</Link>
+              </Button>
+            </div>
           </div>
         )}
       </section>
     </div>
   )
+}
+
+type Draft = { name: string; pin: string; age: string }
+
+/** The household: its name and the family, with a PIN and a kids limit each. This server keeps it. */
+function HouseholdStep({ password, onDone }: { password: string; onDone: () => void }) {
+  const [name, setName] = useState('Home')
+  const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none' }])
+  const [typed, setTyped] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const set = (i: number, change: Partial<Draft>) => setPeople(people.map((p, j) => (j === i ? { ...p, ...change } : p)))
+  const valid = people.every((p) => !p.pin || /^\d{4,8}$/.test(p.pin))
+
+  async function create(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      const key = activeKey()!
+      const server = entry(key)!
+      await createHousehold(name, key, password || typed, [{ key, url: server.url || location.origin, name: server.name, api: api(), user: server.user! }])
+      const libraryIds = (await unwrap(api().GET('/api/v1/libraries'))).map((l) => l.id)
+      for (const person of people.filter((p) => p.name.trim())) {
+        await savePerson({ uid: crypto.randomUUID(), name: person.name.trim(), role: 'person', max_age: person.age === 'none' ? null : Number(person.age), has_pin: false, libraries: { [key]: libraryIds } }, person.pin || undefined)
+      }
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-6" onSubmit={create}>
+      <h2 className="text-xl font-semibold">Who watches here?</h2>
+      <p className="-mt-3 text-muted-foreground">Each person gets a profile with their own history and progress. A PIN keeps a profile theirs; a kids profile only shows what suits their age.</p>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="household-name">Household name</Label>
+        <Input id="household-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="h-11 max-w-xs" />
+      </div>
+      <ul className="flex flex-col gap-3" aria-label="Family">
+        {people.map((person, i) => (
+          <li key={i} className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Name</span>
+              <Input value={person.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={60} className="h-11 w-44" aria-label={`Person ${i + 1} name`} />
+            </label>
+            <label className="flex flex-col gap-2">
+              <span className="text-sm font-medium">PIN (optional)</span>
+              <Input value={person.pin} inputMode="numeric" onChange={(e) => set(i, { pin: e.target.value.replace(/\D/g, '').slice(0, 8) })} className="h-11 w-32" aria-label={`Person ${i + 1} PIN`} aria-invalid={!!person.pin && !/^\d{4,8}$/.test(person.pin)} />
+            </label>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Kids profile</span>
+              <Choice
+                className="w-40"
+                value={person.age}
+                onChange={(age) => set(i, { age })}
+                options={[{ value: 'none', label: 'No' }, ...[6, 10, 12, 14, 16].map((age) => ({ value: String(age), label: `Up to ${age}` }))]}
+                aria-label={`Person ${i + 1} age limit`}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none' }])}>
+        <Plus /> Someone else
+      </Button>
+      {!password && (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="household-password">Your password</Label>
+          <Input id="household-password" type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required className="h-11 max-w-xs" />
+          <p className="text-sm text-muted-foreground">It opens the household: only you and your admins can change it.</p>
+        </div>
+      )}
+      {error && (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="flex justify-end gap-3">
+        <Button type="button" variant="ghost" size="lg" onClick={onDone}>
+          Skip for now
+        </Button>
+        <Button type="submit" size="lg" disabled={busy || !valid || (!password && !typed)}>
+          {busy ? 'Setting up…' : 'Set up the household'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+/** Plex sign-in, as on the server's Connections page. */
+function PlexStep() {
+  const [connection, setConnection] = useState<Schemas['AppConnection'] | undefined>()
+  const [users, setUsers] = useState<Schemas['User'][]>([])
+  const load = () => void unwrap(api().GET('/api/v1/integrations')).then((all) => setConnection(all.find((c) => c.kind === 'plex')), () => {})
+  useEffect(() => {
+    load()
+    void unwrap(api().GET('/api/v1/users')).then(setUsers, () => {})
+  }, [])
+  return <PlexCard connection={connection} users={users} onChange={load} open />
 }

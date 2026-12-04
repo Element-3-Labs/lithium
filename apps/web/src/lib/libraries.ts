@@ -1,7 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { formatEta, plural, unwrap } from '@lithium/core'
 import { type ServerEvent, useEvents } from './events'
 import { api, servers } from './servers'
+import { track } from './progress'
 import { createStore } from './store'
 
 /** A library, with the key of the server it lives on. */
@@ -108,6 +109,29 @@ export function useStreamOnly() {
 }
 
 /** What a library is busy with, for its sidebar spinner; null when idle. */
+/**
+ * Everything a library is busy with, how much is left and, once there's a pace, how long: the
+ * spinner's card. Every task is counted (finished ones as 0), so a new run starts its own pace.
+ */
+export function activityDetails(library: Library, scan?: { found: number; processed: number }): string[] {
+  const ref = libraryRef(library)
+  const { stats } = library
+  const line = (task: string, label: string, left: number, unit: string) => {
+    const eta = track(`${ref}:${task}`, left)?.eta
+    return left > 0 && `${label}: ${plural(left, unit)}${eta != null ? ` · ${formatEta(eta)}` : ' left'}`
+  }
+  const scanLeft = library.scanning && scan ? Math.max(0, scan.found - scan.processed) : 0
+  return [
+    library.scanning && (scanLeft > 0 ? line('scan', 'Scanning files', scanLeft, 'file') : 'Scanning files'),
+    !library.scanning && line('scan', '', 0, ''),
+    line('refresh', 'Refreshing info', stats.metadata_refreshing, 'title'),
+    line('fetching', 'Fetching posters and info', stats.metadata_fetching, 'title'),
+    line('artwork', 'Moving artwork', stats.artwork_moving, 'title'),
+    line('pictures', 'Generating pictures', stats.images_generating, 'video'),
+    line('genres', 'Reading genres', stats.genres_reading, 'track'),
+  ].filter((text): text is string => !!text)
+}
+
 export function activity(library: Library): string | null {
   if (library.scanning) return 'Scanning files'
   if (library.stats.metadata_refreshing > 0) return 'Refreshing info'

@@ -80,6 +80,28 @@ async fn invalid_libraries_are_rejected() {
     .await;
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
 
+    // A folder the server isn't allowed to read (macOS privacy, permissions): said plainly.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = _dir.path().join("locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let body = json!({ "name": "X", "kind": "movies", "folders": [locked] });
+        let response = call(
+            &app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&owner),
+            Some(body),
+        )
+        .await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+        let detail = json(response).await["detail"].as_str().unwrap().to_owned();
+        assert!(detail.contains("isn't allowed to read"), "{detail}");
+    }
+
     let no_folders = json!({ "name": "X", "kind": "movies", "folders": [] });
     let response = call(
         &app,

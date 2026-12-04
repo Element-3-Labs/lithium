@@ -45,3 +45,20 @@ export async function flushProgress() {
     await db.remove(p.key)
   }
 }
+
+/**
+ * Saves the progress of the copy playing on the other copies of the same title (other servers,
+ * other libraries), so it's watched and resumable from any of them. A copy that can't be reached
+ * now is kept on the device and sent later, like offline plays.
+ */
+export function mirrorProgress(copies: { server: string; item: { id: number } }[] | undefined, server: string, id: number, body: { position: number; duration: number }) {
+  // Only for the item the copies belong to (not an episode the player moved on to by itself).
+  if (!copies?.some((c) => c.server === server && c.item.id === id)) return
+  for (const copy of copies) {
+    if (copy.server === server && copy.item.id === id) continue
+    // Not `unwrap`: a refusal here (the copy gone) isn't the person's session ending.
+    api(copy.server)
+      .PUT('/api/v1/items/{id}/progress', { params: { path: { id: copy.item.id } }, body, keepalive: true })
+      .catch(() => queueProgress(copy.server, copy.item.id, body.position, body.duration))
+  }
+}

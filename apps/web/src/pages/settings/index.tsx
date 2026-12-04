@@ -13,12 +13,14 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { mediaKeys, setMediaKeys } from '@/lib/mediaSession'
+import { mediaKeys, mediaKeysAlways, setMediaKeys, setMediaKeysAlways } from '@/lib/mediaSession'
+import { isDesktop } from '@/lib/desktop'
 import { type NotificationGroup, notifications, notificationsSupported, requestNotificationPermission, setNotifications } from '@/lib/notifications'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { navSound, setNavSound } from '@/lib/navSound'
 import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
@@ -220,6 +222,18 @@ export default function Page() {
                 </span>
               </span>
               <MediaKeysSwitch />
+            </label>
+            {isDesktop && keysOn && <MediaKeysAlwaysSwitch />}
+          </section>
+          <section aria-labelledby="nav-sound-heading" className="flex flex-col gap-4 border-t pt-5">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span>
+                <span id="nav-sound-heading" className="block font-semibold">
+                  Navigation sound
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">A soft tick as you move with the arrow keys or a remote. Applies to this device.</span>
+              </span>
+              <NavSoundSwitch />
             </label>
           </section>
           <section aria-labelledby="crossfade-heading" className="flex flex-col gap-4 border-t pt-5">
@@ -527,7 +541,7 @@ function NotificationSettings() {
   const settings = notifications.use()
   if (!settings.on) return null
   return (
-    <div className="flex max-w-md flex-col gap-4">
+    <div className="flex flex-col gap-4">
       <label className="flex items-center justify-between gap-6 text-sm">
         <span className="font-medium">Show them</span>
         <Choice
@@ -557,9 +571,9 @@ function NotificationSettings() {
 function CrossfadeSettings() {
   const { seconds, albums } = crossfade.use()
   return (
-    <div className="flex max-w-md flex-col gap-4">
-      <label className="flex items-center gap-4 text-sm">
-        <span className="w-28 flex-none font-medium">{seconds ? `${seconds} seconds` : 'Off'}</span>
+    <div className="flex flex-col gap-4">
+      <label className="flex items-center justify-between gap-6 text-sm">
+        <span className="font-medium">{seconds ? `${seconds} seconds` : 'Off'}</span>
         <input
           type="range"
           min={0}
@@ -569,7 +583,7 @@ function CrossfadeSettings() {
           onChange={(e) => setCrossfade({ seconds: Number(e.target.value) })}
           aria-label="Crossfade between songs"
           aria-valuetext={seconds ? `${seconds} seconds` : 'Off'}
-          className="player-range flex-1"
+          className="player-range player-volume w-full max-w-xs"
           style={{ '--fill': `${(seconds / 12) * 100}%` } as React.CSSProperties}
         />
       </label>
@@ -620,10 +634,36 @@ function OfflineSettings() {
   )
 }
 
+/** This device's navigation sound switch. */
+function NavSoundSwitch() {
+  const on = navSound.use()
+  return <Switch checked={on} onCheckedChange={setNavSound} aria-labelledby="nav-sound-heading" />
+}
+
 /** This device's Floating UI switch (kept on the device, not the account). */
 function FloatingSwitch() {
   const on = floatingUi.use()
   return <Switch checked={on} onCheckedChange={setFloatingUi} aria-labelledby="floating-heading" />
+}
+
+/** The desktop app: the media keys go to Lithium while it's open, even when another app played last. */
+function MediaKeysAlwaysSwitch() {
+  const on = mediaKeysAlways.use()
+  const change = (next: boolean) =>
+    void setMediaKeysAlways(next).then((ok) => {
+      if (!ok) toast('Allow Lithium in System Settings → Privacy & Security → Accessibility, then turn this on again.')
+    })
+  return (
+    <label className="flex cursor-pointer items-start justify-between gap-6 pl-4">
+      <span>
+        <span id="media-keys-always-heading" className="block font-medium">
+          Always to Lithium while it’s open
+        </span>
+        <span className="mt-1 block text-sm text-muted-foreground">Even when another app played last, without pressing play first. Other apps don’t get the media keys meanwhile. macOS asks once to allow it (Accessibility).</span>
+      </span>
+      <Switch checked={on} onCheckedChange={change} aria-labelledby="media-keys-always-heading" />
+    </label>
+  )
 }
 
 /** This device's media keys switch (kept on the device, not the account). */

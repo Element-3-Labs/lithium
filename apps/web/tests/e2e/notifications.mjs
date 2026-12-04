@@ -49,7 +49,8 @@ await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?
 if ((await notes()).length) throw new Error(`notified while off: ${JSON.stringify(await notes())}`)
 
 const settings = async () => {
-  await page.getByRole('link', { name: 'Settings', exact: true }).first().click()
+  await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+  await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
   await page.getByRole('button', { name: /^Notifications/ }).click()
   await page.getByRole('switch', { name: 'Notifications', exact: true }).waitFor()
 }

@@ -374,11 +374,22 @@ pub async fn validate_folders(
                 t => t,
             };
             let path = Path::new(trimmed);
-            let readable = path.is_absolute() && path.is_dir() && std::fs::read_dir(path).is_ok();
-            if !readable {
+            if !(path.is_absolute() && path.is_dir()) {
                 return Err(ApiError::BadRequest(format!(
                     "folder {folder} must be an absolute path to an existing, readable directory"
                 )));
+            }
+            if let Err(e) = std::fs::read_dir(path) {
+                return Err(ApiError::BadRequest(
+                    if e.kind() == std::io::ErrorKind::PermissionDenied {
+                        // macOS keeps Desktop, Documents, Downloads and external drives behind a permission.
+                        format!(
+                            "Lithium isn't allowed to read {folder}. On a Mac, allow Lithium under System Settings → Privacy & Security → Files and Folders, then try again"
+                        )
+                    } else {
+                        format!("folder {folder} can't be read: {e}")
+                    },
+                ));
             }
             trimmed.to_owned()
         };

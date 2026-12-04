@@ -125,6 +125,9 @@ pub struct ItemDetail {
     /// A streaming library's title (seasons and episodes: their show's): whether a release was
     /// found to stream it. Null outside streaming libraries.
     pub stream: Option<StreamInfo>,
+    /// Music: the genres around this one's own, for an equalizer to fall back on when its own
+    /// name no style: a track's album's then its artist's, an album's artist's. Empty otherwise.
+    pub family_genres: Vec<String>,
 }
 
 /// What a streaming library's title streams from.
@@ -694,6 +697,7 @@ pub async fn get(
     .bind(id)
     .fetch_optional(&state.db)
     .await?;
+    let family_genres = family_genres(&state.db, id).await?;
     let file_name = |path: Option<String>| {
         path.map(|p| match p.strip_prefix("embedded:") {
             Some(_) => "embedded in the first track".to_owned(),
@@ -717,7 +721,29 @@ pub async fn get(
         match_alternative,
         match_saved_to: file_name(saved),
         stream,
+        family_genres,
     }))
+}
+
+/// A track's album's then artist's genres, or an album's artist's, each once (any case).
+async fn family_genres(db: &sqlx::SqlitePool, id: i64) -> Result<Vec<String>, ApiError> {
+    let rows: Vec<(i64, i64, String)> = sqlx::query_as(
+        "SELECT 0, g.key, g.value FROM items i JOIN items p ON p.id = i.parent_id, json_each(p.genres) g
+         WHERE i.id = ?1 AND i.kind IN ('track', 'album')
+         UNION ALL
+         SELECT 1, g.key, g.value FROM items i JOIN items p ON p.id = i.parent_id JOIN items r ON r.id = p.parent_id, json_each(r.genres) g
+         WHERE i.id = ?1 AND i.kind = 'track'
+         ORDER BY 1, 2",
+    )
+    .bind(id)
+    .fetch_all(db)
+    .await?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(rows
+        .into_iter()
+        .map(|(_, _, genre)| genre)
+        .filter(|genre| seen.insert(genre.to_lowercase()))
+        .collect())
 }
 
 /// Direct children of an item, by number then title.

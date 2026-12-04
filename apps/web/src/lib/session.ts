@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { mode } from './connection'
+import { isDesktop, isOwnServer, startServer } from './desktop'
 import { activeKey, api, entry, isAdminOf, legacyServer, patchServer, probeServer, putServer, servers } from './servers'
 import { createStore } from './store'
 
@@ -68,6 +69,12 @@ export async function loadSession(force = false) {
     } catch {
       // The old server is gone: nothing to migrate.
     }
+  }
+  // The desktop's own server starts with the app when this device uses it (on its last port, or a new one).
+  const own = isDesktop ? servers.get().find((s) => isOwnServer(s.url)) : undefined
+  if (own) {
+    const url = await startServer().catch(() => null)
+    if (url && url !== own.url) patchServer(own.key, { url })
   }
   const results = await Promise.all(
     servers.get().map(async (server) => {

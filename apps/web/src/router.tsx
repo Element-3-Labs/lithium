@@ -7,18 +7,19 @@ import DefaultLayout from './layouts/Default'
 import { mode } from './lib/connection'
 import { guard } from './lib/guard'
 import { routePath } from './lib/routes'
+import { household } from './lib/household'
 import { loadSession, session } from './lib/session'
 import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
 
 /** What a page module may export besides its component. */
 type PageModule = {
   default: ComponentType
-  /** `bare`: centred, without navigation (sign-in, setup, invites, profiles). */
-  layout?: 'default' | 'bare'
+  /** `bare`: centred, without navigation (sign-in, setup, invites, profiles); `none`: the page alone (the desktop's voice window). */
+  layout?: 'default' | 'bare' | 'none'
   /** Remount on query changes too, not only on path changes. */
   keyByFullPath?: boolean
 }
-type Handle = { layout: 'default' | 'bare'; keyByFullPath: boolean }
+type Handle = { layout: 'default' | 'bare' | 'none'; keyByFullPath: boolean }
 
 const modules = import.meta.glob<PageModule>('./pages/**/*.tsx')
 
@@ -66,12 +67,15 @@ function Root() {
     disconnected: mode === 'app' && list.length === 0,
     needsSetup,
     signedIn: list.some((s) => s.user),
+    app: mode === 'app',
+    household: !!household.get(),
     adminOf: (key) => isAdminOf(list.find((s) => s.key === key)),
   })
   if (redirect) return <Navigate to={redirect} replace />
 
   const handle = matches.at(-1)?.handle as Handle | undefined
   const page = <Outlet key={handle?.keyByFullPath ? location.pathname + location.search : location.pathname} />
+  if (handle?.layout === 'none') return page
   if (handle?.layout === 'bare') return <BareLayout>{page}</BareLayout>
   // A server's administration pages share its name and section links.
   return <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
@@ -95,7 +99,8 @@ router.subscribe(({ location }) => {
 setUnauthorizedHandler(async (url) => {
   const list = servers.get()
   const server = list.find((s) => s.url && url.startsWith(s.url + '/')) ?? list.find((s) => s.url === '' && url.startsWith(location.origin + '/'))
-  if (!server) return
+  // A server this device signed out of (no token): nothing expired, nothing to ask.
+  if (!server || (server.url && !server.token)) return
   patchServer(server.key, { user: null, ...(server.url ? { token: null } : {}) })
   const { pathname, search } = router.state.location
   if (pathname.startsWith('/login') || pathname.startsWith('/setup') || pathname.startsWith('/connect')) return

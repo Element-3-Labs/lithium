@@ -56,13 +56,32 @@ describe('genre presets', () => {
     expect(genrePreset(['Rap'])).toBe('hip-hop')
     expect(genrePreset(['Pop', 'Rock'])).toBe('pop')
     expect(genrePreset(['Rock', 'Pop'])).toBe('rock')
-    expect(genrePreset(['Ambient'])).toBeUndefined()
+    expect(genrePreset(['Other'])).toBeUndefined()
+  })
+  it('know compound and French genres, the last word leading', () => {
+    expect(genrePreset(['dance-pop'])).toBe('pop')
+    expect(genrePreset(['Electropop'])).toBe('pop')
+    expect(genrePreset(['New Wave'])).toBe('pop')
+    expect(genrePreset(['progressive house'])).toBe('electronic')
+    expect(genrePreset(['alternative hip hop'])).toBe('hip-hop')
+    expect(genrePreset(['drum and bass'])).toBe('electronic')
+    expect(genrePreset(['rhythm and blues'])).toBe('rnb')
+    expect(genrePreset(['Alternatif et indé'])).toBe('rock')
+    expect(genrePreset(['Comédie musicale'])).toBe('pop')
+    expect(genrePreset(['Humour'])).toBe('vocal')
+  })
+  it('fall back on the album’s and artist’s genres when the song’s own name none', () => {
+    const presets: Equalizer = { ...jazzForAll, genre_presets: true }
+    expect(equalizerChoice(presets, ['Other'], ['electro', 'dance-pop'])).toMatchObject({ id: 'electronic', why: 'genre' })
+    expect(equalizerChoice(presets, ['Rock'], ['electro'])).toMatchObject({ id: 'rock' })
+    expect(equalizerChoice(presets, ['Other'], ['Other'])).toMatchObject({ id: 'jazz', why: 'all' })
+    expect(equalizerChoice({ ...presets, styles: [{ genre: 'house', preset: 'bass-boost' }] }, ['Other'], ['house'])).toMatchObject({ id: 'bass-boost', why: 'style' })
   })
   it('apply only when ticked, after the person’s styles and before the preset for all music', () => {
     expect(curveFor(jazzForAll, ['Hard Rock'])).toMatchObject(curveOf('jazz'))
     const ticked: Equalizer = { ...jazzForAll, genre_presets: true }
     expect(curveFor(ticked, ['Hard Rock'])).toMatchObject(curveOf('rock'))
-    expect(curveFor(ticked, ['Ambient'])).toMatchObject(curveOf('jazz'))
+    expect(curveFor(ticked, ['Other'])).toMatchObject(curveOf('jazz'))
     const withStyle: Equalizer = { ...ticked, styles: [{ genre: 'Rock', preset: 'bass-boost' }] }
     expect(curveFor(withStyle, ['Hard Rock'])).toMatchObject(curveOf('bass-boost'))
   })
@@ -74,6 +93,6 @@ describe('equalizerChoice', () => {
     expect(equalizerChoice({ ...eq, enabled: false }, ['Electronic'])).toEqual({ id: 'flat', name: 'Flat', why: 'off' })
     expect(equalizerChoice(eq, ['Electronic', 'House'])).toEqual({ id: 'bass-boost', name: 'Bass boost', why: 'style', style: 'Electronic' })
     expect(equalizerChoice(eq, ['Hard Rock'])).toEqual({ id: 'rock', name: 'Rock', why: 'genre' })
-    expect(equalizerChoice(eq, ['Ambient'])).toEqual({ id: 'pop', name: 'Pop', why: 'all' })
+    expect(equalizerChoice(eq, ['Other'])).toEqual({ id: 'pop', name: 'Pop', why: 'all' })
   })
 })

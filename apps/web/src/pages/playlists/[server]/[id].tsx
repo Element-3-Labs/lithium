@@ -244,7 +244,7 @@ export default function Page() {
         {said}
       </p>
       {entries.length ? (
-        <ol ref={list} className="relative flex max-w-4xl flex-col gap-1" aria-label="Playlist">
+        <ol ref={list} data-arrival className="relative flex max-w-4xl flex-col gap-1" aria-label="Playlist">
           {entries.slice(0, shown).map((entry, index) => {
             const key = String(entry.entry_id)
             const floating = drag?.key === key

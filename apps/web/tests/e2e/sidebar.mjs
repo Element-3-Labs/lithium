@@ -1,0 +1,89 @@
+// The sidebar fits without scrolling, its icons and person menu work by mouse and keys, and
+// Settings → Sidebar arranges it for this person on every device.
+// Usage: LITHIUM_URL=http://localhost:18816 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/sidebar.mjs
+// The server has an `alex` / "a long password" owner, 8 libraries (Lib 1…Lib 8) and 8 pinned playlists.
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.LITHIUM_URL ?? 'http://localhost:18816'
+const name = process.env.BROWSER ?? 'chrome'
+const out = process.env.OUT_DIR ?? '.'
+const step = (text) => console.log(`• [${name}] ${text}`)
+const noise = /access control checks|Load failed|could not be reached/
+const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+const errors = []
+const open = async () => {
+  const page = await (await browser.newContext({ viewport: { width: 1280, height: 800 } })).newPage()
+  page.on('pageerror', (e) => noise.test(e.message) || errors.push(e.message))
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  await page.locator('nav a[href^="/libraries/"]').first().waitFor()
+  return page
+}
+const libraries = (page) => page.getByRole('navigation', { name: 'Main' }).locator('a[href^="/libraries/"]').allInnerTexts()
+
+const page = await open()
+step('fits without a scrollbar at 1280×800')
+await page.waitForTimeout(800)
+await page.screenshot({ path: `${out}/sidebar-${name}.png` })
+const overflow = await page.evaluate(() => {
+  const area = document.querySelector('nav[aria-label="Main"] > div.overflow-y-auto')
+  return area.scrollHeight - area.clientHeight
+})
+if (overflow > 0) throw new Error(`the sidebar scrolls by ${overflow}px`)
+if ((await page.getByRole('group', { name: 'Playlists' }).locator('a[href^="/playlists/"]').count()) > 3) throw new Error('more than three playlists shown')
+
+step('header icons')
+const nav = page.getByRole('navigation', { name: 'Main' })
+await nav.getByRole('link', { name: 'Discover' }).click()
+await page.waitForURL(`${base}/discover`)
+await nav.getByRole('link', { name: 'Calendar' }).click()
+await page.waitForURL(`${base}/calendar`)
+await nav.getByRole('button', { name: 'Search or jump to' }).click()
+await page.getByRole('dialog', { name: 'Search or jump to' }).waitFor()
+await page.keyboard.press('Escape')
+
+step('Up from the libraries reaches the icon row, not the logo')
+await nav.locator('a[href^="/libraries/"]').first().focus()
+await page.keyboard.press('ArrowUp')
+await page.keyboard.press('ArrowUp')
+const landed = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
+if (landed !== 'Search or jump to') throw new Error(`Up from Home reached ${landed}, not Search`)
+
+step('a page opened with the keys starts on its first item')
+await nav.getByRole('link', { name: /All playlists/ }).focus()
+await page.keyboard.press('Enter')
+await page.waitForURL(`${base}/playlists`)
+await page.waitForFunction(() => document.activeElement?.matches('main a[data-media][href^="/playlists/"]'))
+
+step('the person menu, with the keys')
+await nav.getByRole('button', { name: /profile, settings and servers/ }).focus()
+await page.keyboard.press('Enter')
+await page.getByRole('menuitem', { name: 'Settings', exact: true }).waitFor()
+await page.getByRole('menuitem', { name: 'Customize the sidebar' }).click()
+await page.waitForURL(`${base}/settings/sidebar`)
+
+step('hide a library, move another to the top')
+await page.getByRole('switch', { name: 'Show Lib 2' }).click()
+for (let i = 0; i < 8; i++) await page.getByRole('button', { name: 'Move Lib 8 up' }).click({ trial: false }).catch(() => {})
+await page.waitForTimeout(800)
+let shown = await libraries(page)
+if (shown.includes('Lib 2') || !shown[0]?.startsWith('Lib 8')) throw new Error(`sidebar: ${shown.join(', ')}`)
+await page.screenshot({ path: `${out}/sidebar-settings-${name}.png` })
+
+step('folding Playlists is kept')
+await page.getByRole('group', { name: 'Playlists' }).getByRole('button', { name: 'Playlists' }).click()
+await page.waitForTimeout(800)
+
+step('the same on another device, after a reload')
+const other = await open()
+await other.waitForTimeout(800)
+shown = await libraries(other)
+if (shown.includes('Lib 2') || !shown[0]?.startsWith('Lib 8')) throw new Error(`other device: ${shown.join(', ')}`)
+if ((await other.getByRole('group', { name: 'Playlists' }).getByRole('button', { name: 'Playlists' }).getAttribute('aria-expanded')) !== 'false') throw new Error('Playlists not folded elsewhere')
+
+if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
+console.log(`✓ [${name}] sidebar`)
+await browser.close()

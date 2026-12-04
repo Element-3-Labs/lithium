@@ -401,3 +401,19 @@ export function useFollowHousehold() {
     return () => clearInterval(timer)
   }, [])
 }
+
+/**
+ * Adds a server to the household (unlocked): the person signed in there, as its owner or an admin,
+ * becomes the unlocking person there. People get no libraries on it until they're chosen.
+ */
+export async function addServer(server: { key: string; url: string; name: string; api: ApiClient }): Promise<void> {
+  const local = household.get()
+  const open = unlocked.get()
+  if (!local || !open) throw new Error('Unlock the household with an owner or admin password first.')
+  const { token: manage } = await unwrap(server.api.POST('/api/v1/household/link', { body: { household_id: local.shared.id, person_uid: open.uid, name: deviceName() } }))
+  const { token: install } = await unwrap(createClient(server.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }))
+  await write((shared, vault) => {
+    shared.servers = [...shared.servers.filter((s) => s.key !== server.key), { key: server.key, url: server.url, name: server.name, install }]
+    vault.manage[server.key] = { ...(vault.manage[server.key] ?? {}), [open.uid]: manage }
+  })
+}

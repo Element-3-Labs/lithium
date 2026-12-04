@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- What macOS shows when a library folder sits behind its privacy protection. -->
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>Lithium plays and organizes the media in the folders you add as libraries.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>Lithium plays and organizes the media in the folders you add as libraries.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>Lithium plays and organizes the media in the folders you add as libraries.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>Lithium plays and organizes the media on the drives you add as libraries.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>Lithium plays and organizes the media on the network drives you add as libraries.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Lithium listens while you hold the voice key, to understand your command.</string>
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Lithium turns what you say into a command, on this Mac.</string>
+</dict>
+</plist>

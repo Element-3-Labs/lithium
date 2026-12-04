@@ -47,7 +47,8 @@ await page.getByRole('button', { name: 'Keep offline' }).click()
 await page.getByRole('dialog', { name: 'Quality on this device' }).getByRole('button', { name: /Original quality/ }).click()
 
 step('the Offline page lists both, until they are on this device')
-await page.getByRole('link', { name: 'Offline', exact: true }).click()
+await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+await page.getByRole('menuitem', { name: 'Offline' }).click()
 for (const title of [albumTitle, clipTitle]) {
   const row = page.locator('li', { hasText: title })
   await row.getByText(/On this device/).waitFor({ timeout: 60000 })

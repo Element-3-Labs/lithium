@@ -1,6 +1,7 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
+import { isDesktop } from './desktop'
 import { createStore } from './store'
 
 /** Media Session artwork width (px): what Now Playing and lock screens show at most. */
@@ -46,6 +47,24 @@ export function setMediaKeys(on: boolean) {
 
 type Handlers = Partial<Record<MediaSessionAction, MediaSessionActionHandler | null>>
 
+/** Seconds into a song after which "previous" restarts it rather than going back (as every player does). */
+const RESTART_AFTER = 3
+
+/** When "previous" last restarted a song: pressed again soon after, it goes back (the position may not show 0 yet). */
+let restartedAt = 0
+
+/** "Previous": the song again from its start when it has played a little, or on the first song; else (or pressed again) the one before. */
+export function previous(now: NowPlaying, at = Date.now()) {
+  const again = at - restartedAt < RESTART_AFTER * 1000
+  if (now.previous && (again || now.position <= RESTART_AFTER)) {
+    restartedAt = 0
+    now.previous()
+  } else {
+    restartedAt = at
+    now.seek(0)
+  }
+}
+
 /** The handlers a playing item gets; `null` greys a control (no next track at the queue's end). */
 export function actionHandlers(now: NowPlaying): Handlers {
   return {
@@ -55,7 +74,7 @@ export function actionHandlers(now: NowPlaying): Handlers {
     seekbackward: (details) => now.seek(Math.max(0, now.position - (details.seekOffset ?? 10))),
     seekforward: (details) => now.seek(now.position + (details.seekOffset ?? 10)),
     nexttrack: now.next ? () => now.next!() : null,
-    previoustrack: now.previous ? () => now.previous!() : null,
+    previoustrack: () => previous(now),
     stop: now.stop ? () => now.stop!() : null,
   }
 }
@@ -64,6 +83,18 @@ export function actionHandlers(now: NowPlaying): Handlers {
 export function positionState(position: number, duration: number): MediaPositionState | null {
   if (!(duration > 0) || !Number.isFinite(duration)) return null
   return { duration, position: Math.min(Math.max(0, position), duration), playbackRate: 1 }
+}
+
+/** The desktop app: the web view's handlers go through the same filter as the native ones. */
+function viaFilter(now: NowPlaying): Handlers {
+  return {
+    play: () => desktopKey(now, 'play'),
+    pause: () => desktopKey(now, 'pause'),
+    seekto: (details) => details.seekTime != null && desktopKey(now, 'seek', details.seekTime),
+    nexttrack: () => desktopKey(now, 'next'),
+    previoustrack: () => desktopKey(now, 'previous'),
+    stop: () => desktopKey(now, 'stop'),
+  }
 }
 
 const ACTIONS: MediaSessionAction[] = ['play', 'pause', 'seekto', 'seekbackward', 'seekforward', 'nexttrack', 'previoustrack', 'stop']
@@ -76,7 +107,7 @@ const BETWEEN_MS = 10_000
 /** Sets (or, with `null`, clears) the system media session's handlers and state. */
 export function applyMediaSession(session: MediaSession, now: NowPlaying | null) {
   owner++
-  setHandlers(session, now ? actionHandlers(now) : {})
+  setHandlers(session, now ? (isDesktop ? viaFilter(now) : actionHandlers(now)) : {})
   session.playbackState = now ? (now.paused ? 'paused' : 'playing') : 'none'
   const state = now && positionState(now.position, now.duration)
   try {
@@ -115,6 +146,10 @@ export function leaveMediaSession(session: MediaSession) {
  */
 export function useMediaSession(now: NowPlaying | null) {
   const on = mediaKeys.use()
+  // The desktop app reports to the Mac's Now Playing itself (its web view's media session doesn't reliably).
+  useDesktopNowPlaying(on && !!now && isDesktop ? now : null)
+  // The desktop app's web view is a Now Playing client too: it gets the same handlers, through the
+  // same one-press filter, so whichever of the two macOS sends a key to, it acts once.
   const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
   // One rendition, big enough for Now Playing and the lock screen.
   const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
@@ -152,4 +187,117 @@ function notifyPlaying(title: string, subtitle: string | null | undefined, poste
   if (key === lastPlaying.key && at - lastPlaying.at < 2000) return
   lastPlaying = { key, at }
   void notify('playback', { title, body: subtitle ?? undefined, icon: sizedSrc(poster, 96) ?? undefined, tag: 'playback' })
+}
+
+// ---------- the desktop app: the Mac's Now Playing ----------
+
+/** What plays in the desktop app, for the media keys to drive (the latest render's), and which player it is. */
+let desktopNow: { player: number; now: NowPlaying } | null = null
+let players = 0
+/** Which report is the latest: a player gone gives the keys back only if none took over since. */
+let desktopOwner = 0
+let listening = false
+
+/** The last key and when: the same one twice within this many ms is one press. */
+let lastKey = { command: '', at: 0 }
+const SAME_PRESS_MS = 300
+
+/** A media key or Now Playing control, from the desktop app. */
+export function desktopKey(now: NowPlaying, command: string, position = 0, at = Date.now()) {
+  // Play, pause and play/pause are one press for this (the web view may say "pause" when the Mac says "toggle").
+  const kind = command === 'play' || command === 'pause' ? 'toggle' : command
+  if (kind !== 'seek' && kind === lastKey.command && at - lastKey.at < SAME_PRESS_MS) return
+  lastKey = { command: kind, at }
+  if (command === 'play') return void (now.paused && now.toggle())
+  if (command === 'pause') return void (!now.paused && now.toggle())
+  if (command === 'toggle') return now.toggle()
+  if (command === 'next') return now.next?.()
+  if (command === 'previous') return previous(now, at)
+  if (command === 'stop') return now.stop?.()
+  if (command === 'seek') return now.seek(position)
+}
+
+async function nowPlaying(now: NowPlaying | null) {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('media_update', {
+    title: now?.title ?? '',
+    artist: now?.subtitle ?? '',
+    duration: now && Number.isFinite(now.duration) ? now.duration : 0,
+    position: now?.position ?? 0,
+    state: now ? (now.paused ? 'paused' : 'playing') : 'none',
+    next: !!now?.next,
+    // Always: on the first song it starts it again.
+    previous: !!now,
+  })
+}
+
+/**
+ * Tells the Mac what plays (so its media keys come to Lithium, taken back from another app each
+ * time Lithium plays) and drives the player from its keys. Kept between two songs; given back
+ * once nothing plays for a while.
+ */
+function useDesktopNowPlaying(now: NowPlaying | null) {
+  const [player] = useState(() => ++players)
+  if (now) desktopNow = { player, now }
+  const second = Math.floor(now?.position ?? 0)
+  useEffect(() => {
+    if (!now) return
+    desktopOwner++
+    if (!listening) {
+      listening = true
+      void import('@tauri-apps/api/event').then(({ listen }) =>
+        listen<{ command: string; position: number }>('media-key', ({ payload }) => desktopNow && mediaKeys.get() && desktopKey(desktopNow.now, payload.command, payload.position)),
+      )
+    }
+    void nowPlaying(now).catch(() => {})
+  }, [!!now, now?.title, now?.subtitle, now?.paused, second, now?.duration, !!now?.next, !!now?.previous])
+  useEffect(() => {
+    if (!now) return
+    return () => {
+      const mine = ++desktopOwner
+      // The next song's player may already have taken over (it renders before this one goes).
+      if (desktopNow?.player === player) desktopNow = null
+      setTimeout(() => mine === desktopOwner && void nowPlaying(null).catch(() => {}), BETWEEN_MS)
+    }
+  }, [!!now])
+}
+
+// ---------- the desktop app: the media keys always to Lithium (opt-in) ----------
+
+const ALWAYS = 'lithium-media-keys-always'
+function readAlways(): boolean {
+  try {
+    return localStorage.getItem(ALWAYS) === 'on'
+  } catch {
+    return false
+  }
+}
+/** The desktop app takes the keyboard's media keys directly while it's open (other apps don't get them). */
+export const mediaKeysAlways = createStore(readAlways())
+
+async function capture(on: boolean): Promise<boolean> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<boolean>('media_capture', { on })
+}
+
+/** Turns "always to Lithium" on or off; false when macOS doesn't allow it yet (it asks for Accessibility). */
+export async function setMediaKeysAlways(on: boolean): Promise<boolean> {
+  const taken = await capture(on && mediaKeys.get())
+  const kept = on && taken
+  mediaKeysAlways.set(kept)
+  try {
+    localStorage.setItem(ALWAYS, kept ? 'on' : 'off')
+  } catch {
+    // Storage off: applies until the app restarts.
+  }
+  return taken || !on
+}
+
+/** At start, and when the media keys are turned off or on: the desktop app takes them as chosen. */
+export function installMediaKeysAlways() {
+  if (!isDesktop) return
+  const apply = () => void capture(mediaKeysAlways.get() && mediaKeys.get()).catch(() => {})
+  apply()
+  const stop = mediaKeys.subscribe(apply)
+  return () => void stop()
 }

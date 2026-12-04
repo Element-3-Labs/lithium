@@ -965,10 +965,10 @@ impl Scanner {
                     if poster.as_deref() == Some(embedded.as_str()) && mtime == track_mtime {
                         true
                     } else {
+                        // Through the share reader too: a library on a NAS has its covers in its files.
+                        let fs = crate::share::Blocking::new(&self.shares);
                         tokio::task::spawn_blocking(move || {
-                            use lofty::prelude::TaggedFileExt;
-                            lofty::read_from_path(&track)
-                                .is_ok_and(|f| f.tags().iter().any(|t| !t.pictures().is_empty()))
+                            crate::metadata::images::has_embedded(&fs, std::path::Path::new(&track))
                         })
                         .await?
                     };

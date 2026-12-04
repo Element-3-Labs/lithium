@@ -1,3 +1,4 @@
+import { isDesktop } from '@/lib/desktop'
 import type { ReactNode } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import AdvancedToggle from '@/components/AdvancedToggle'
@@ -22,6 +23,9 @@ export function usePersonalServer() {
   return key
 }
 
+/** Settings pages that apply to one server (the others are this device's or the person's). */
+const perServerPage = (to: string) => !['/settings/servers', '/settings/household', '/settings/sidebar', '/settings/voice'].includes(to)
+
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
 export default function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
@@ -29,7 +33,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const signedIn = useServers()
   const { pathname } = useLocation()
   const [searchParams] = useSearchParams()
-  const perServer = pathname !== '/settings/servers' && pathname !== '/settings/household'
+  const perServer = perServerPage(pathname)
   const current = signedIn.find((s) => s.key === searchParams.get('server'))?.key ?? signedIn[0]?.key
   const query = perServer && signedIn.length > 1 && current ? `?server=${encodeURIComponent(current)}` : ''
   const sections = [
@@ -38,6 +42,8 @@ export default function SettingsLayout({ title, description, cards, children }: 
     ...(user?.kind === 'remote' ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
     { to: '/settings/servers', label: 'Servers' },
     { to: '/settings/household', label: 'Household' },
+    { to: '/settings/sidebar', label: 'Sidebar' },
+    ...(isDesktop ? [{ to: '/settings/voice', label: 'Voice' }] : []),
   ]
 
   return (
@@ -51,7 +57,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
           {sections.map((s) => (
             <Link
               key={s.to}
-              to={s.to === '/settings/servers' || s.to === '/settings/household' ? s.to : s.to + query}
+              to={perServerPage(s.to) ? s.to + query : s.to}
               className={cn(pill, pathname === s.to && 'bg-surface-raised text-foreground font-medium')}
               aria-current={pathname === s.to ? 'page' : undefined}
             >
@@ -76,7 +82,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
           </nav>
         )}
       </header>
-      <section className={cn(cards ? 'max-w-5xl' : 'max-w-2xl rounded-xl bg-surface p-8 sm:p-10')}>
+      <section data-arrival className={cn(cards ? 'max-w-5xl' : 'max-w-2xl rounded-xl bg-surface p-8 sm:p-10')}>
         <h2 className="text-xl font-semibold">{title}</h2>
         <p className="mt-2 mb-8 text-muted-foreground">{description}</p>
         {children}

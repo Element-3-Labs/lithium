@@ -6,7 +6,8 @@ set -e
 exe="$1"
 shift
 [ "$(basename "$exe")" = "lithium-desktop" ] || exec "$exe" "$@"
-dir="$(dirname "$exe")"
+# Absolute: `open -a` reads a relative path as an app name.
+dir="$(cd "$(dirname "$exe")" && pwd)"
 app="$dir/dev/Lithium.app"
 mac="$app/Contents/MacOS"
 mkdir -p "$mac" "$app/Contents/Resources"
@@ -25,7 +26,23 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>icon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>Lithium listens while you hold the voice key, to understand your command.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>Lithium turns what you say into a command, on this Mac.</string>
 </dict></plist>
 PLIST
 codesign --force --sign - "$app" >/dev/null 2>&1 || true
-exec "$mac/lithium-desktop" "$@"
+# Opened by Launch Services, as Finder would: the app is then its own "responsible" process, so
+# macOS asks for the microphone, speech or Desktop folder in Lithium's name. Run as a child of the
+# terminal, macOS asks the terminal instead, and kills the app for the microphone (no usage text).
+log="$dir/dev/lithium.log"
+: > "$log"
+echo "Lithium's output: $log"
+# One dev app at a time: a rebuild stops this script without a signal, leaving its app open.
+pkill -f "$mac/lithium-desktop" 2>/dev/null && sleep 0.5
+# The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
+envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
+# No cleanup on a signal: exiting normally there tells the dev tool the app was closed, and it
+# stops instead of rebuilding. The next run closes this run's app (above).
+# shellcheck disable=SC2086
+open -W -n -o "$log" --stderr "$log" $envs -a "$app" --args "$@" &
+wait $!

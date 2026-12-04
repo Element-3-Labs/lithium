@@ -6,8 +6,8 @@ import { cn } from '@/lib/utils'
  * A settings card: an icon, a name and a one-line status; opens to its settings, across both
  * columns of the grid it sits in.
  */
-export default function SettingsCard({ icon, title, status, warning, children }: { icon: ReactNode; title: string; status: ReactNode; warning?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+export default function SettingsCard({ icon, title, status, warning, defaultOpen = false, children }: { icon: ReactNode; title: string; status: ReactNode; warning?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(defaultOpen)
   const id = useId()
   return (
     <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && 'lg:col-span-2')}>

@@ -1,40 +1,47 @@
-import { ArrowDownToLine, CalendarDays, Compass, Home, Inbox, LoaderCircle, Repeat, Search, Server, Settings } from 'lucide-react'
-import { libraryIcon } from '@/lib/libraryIcons'
-import { useEffect, useState } from 'react'
+import { ArrowDownToLine, CalendarDays, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
+import { type ComponentType, type ReactNode, useEffect, useState } from 'react'
+import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
-import { catalog } from '@/lib/offline/catalog'
 import logo from '@/assets/logo.png'
-import PlaylistNav from '@/components/playlists/PlaylistNav'
 import { paletteShortcut } from '@/components/CommandPalette'
+import PlaylistNav from '@/components/playlists/PlaylistNav'
 import UserAvatar from '@/components/UserAvatar'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
-import { activity, libraryRef, useLibraries } from '@/lib/libraries'
+import { household } from '@/lib/household'
+import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
+import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
+import { catalog } from '@/lib/offline/catalog'
 import { canRequest } from '@/lib/requests'
 import { serverPath } from '@/lib/serverPaths'
 import { useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
+import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
+import { canListen, startListening, stopListening, voice } from '@/lib/voice'
 import { onTv } from '@/lib/tv'
-import { household } from '@/lib/household'
 import { cn } from '@/lib/utils'
 
-const item = 'flex items-center gap-3 rounded-md px-3 py-2.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
+const item = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
+const rowButton = 'grid h-9 flex-1 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
+const rowCurrent = 'bg-surface-raised text-primary'
+
+/** An entry of the arranged part: Home, a library, or the playlists. */
+type Entry = { id: string; render: () => ReactNode }
 
 export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user: activeUser } = useSession()
   const signedIn = useServers()
   const administered = useAdministered()
-  const { libraries } = useLibraries()
+  const { libraries, progress } = useLibraries()
   const { pathname } = useLocation()
-  const user = signedIn[0]?.user ?? null
+  const [prefs, setPrefs] = useSidebar()
+  const user = activeUser ?? signedIn[0]?.user ?? null
   const several = signedIn.length > 1
   const serverName = (key: string) => signedIn.find((s) => s.key === key)?.name ?? ''
-  /** The server whose administration is open, if any. */
-  const openKey = /^\/server\/([^/]+)/.exec(pathname)?.[1]
-  const openServer = openKey ? administered.find((s) => s.key === decodeURIComponent(openKey)) : undefined
-  /** Profiles this device can switch to (people with a PIN); the link shows only when there are some. */
+  /** Profiles this device can switch to; the menu offers it only when there are some. */
   const [canSwitch, setCanSwitch] = useState(false)
   const inHousehold = household.use() !== null
   useEffect(() => {
@@ -43,110 +50,181 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       .GET('/api/v1/profiles')
       .then(({ data }) => setCanSwitch(!!data?.length))
   }, [activeUser?.kind])
-
   const offlineRoots = catalog.use().roots.length > 0
-  const links = [
-    { to: '/', label: 'Home', icon: Home },
-    { to: '/search', label: 'Search', icon: Search },
+  const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
+
+  const headerLinks: { to: string; label: string; icon: ComponentType<{ className?: string }> }[] = [
     { to: '/discover', label: 'Discover', icon: Compass },
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
-  const bottomLinks = [
-    ...(administered.length ? [{ to: '/server', label: 'Servers', icon: Server }] : []),
-    // Once something is kept on this device: its titles, playable without a network.
-    ...(offlineRoots ? [{ to: '/offline', label: 'Offline', icon: ArrowDownToLine }] : []),
-    { to: '/settings', label: 'Settings', icon: Settings },
-  ]
-  const renderLink = (link: (typeof bottomLinks)[number]) => (
-    <div key={link.to} className="flex flex-col gap-1">
-      <Link to={link.to} className={cn(item, active(link.to) && current)} aria-current={pathname === link.to ? 'page' : undefined} onClick={onNavigate}>
-        <link.icon className={cn('size-5', active(link.to) && 'text-primary')} />
-        {link.label}
+
+  const libraryLink = (library: Library) => {
+    const Icon = libraryIcon(library)
+    const to = `/libraries/${library.server}/${library.id}`
+    return (
+      <Link key={to} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
+        <Icon className="size-5" />
+        <span className="flex-1 truncate">
+          {library.name}
+          {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
+        </span>
+        {activity(library) && (
+          <>
+            {/* On hover, everything it's busy with and how much is left; read out for screen readers. */}
+            <Tooltip.Root>
+              <Tooltip.Trigger asChild>
+                <span className="-m-1 flex-none p-1">
+                  <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
+                </span>
+              </Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content side="right" sideOffset={12} className="z-50 max-w-72 rounded-lg border border-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
+                  <p className="mb-1 font-medium">{library.name}</p>
+                  <ul className="flex flex-col gap-0.5 text-muted-foreground">
+                    {activityDetails(library, progress[libraryRef(library)]).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
+            <span className="sr-only">{activityDetails(library, progress[libraryRef(library)]).join(', ')}</span>
+          </>
+        )}
       </Link>
-      {link.to === '/server' && (
-        <div className="flex flex-col gap-1" role="group" aria-label="Servers you manage">
-          {administered.map((server) => {
-            const to = serverPath(server.key, '')
-            const here = openServer?.key === server.key
-            return (
-              <Link key={server.key} to={to} className={cn(item, 'py-2 pl-11 text-sm', here && current)} aria-current={here ? 'page' : undefined} onClick={onNavigate}>
-                <span className="truncate">{server.name || 'Unnamed server'}</span>
-              </Link>
-            )
-          })}
-        </div>
-      )}
-    </div>
-  )
-  const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
+    )
+  }
+  const entries: Entry[] = [
+    {
+      id: 'home',
+      render: () => (
+        <Link key="home" to="/" className={cn(item, active('/') && current)} aria-current={pathname === '/' ? 'page' : undefined} onClick={onNavigate}>
+          <Home className={cn('size-5', active('/') && 'text-primary')} />
+          Home
+        </Link>
+      ),
+    },
+    ...libraries.map((library) => ({ id: libraryEntry(library.server, library.id), render: () => libraryLink(library) })),
+    {
+      id: 'playlists',
+      render: () => <PlaylistNav key="playlists" onNavigate={onNavigate} open={prefs.playlists_open} onOpenChange={(open) => setPrefs({ ...prefs, playlists_open: open })} />,
+    },
+  ]
+  const { shown } = arrange(entries, prefs)
+  const listening = voice.use()?.phase === 'listening'
 
   return (
-    <nav className="flex h-full flex-col px-4 py-6" aria-label="Main">
-      <Link to="/" className="mb-6 flex items-center gap-1.5 px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
+    <Tooltip.Provider delayDuration={150}>
+    <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
+      <Link to="/" className="mb-4 flex items-center gap-1.5 self-start px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-8" />
         Lithium
       </Link>
-      {!onTv() && (
-        <button
-          type="button"
-          aria-label="Search or jump to"
-          aria-keyshortcuts={paletteShortcut() === '⌘P' ? 'Meta+P' : 'Control+P'}
-          className={cn(item, 'mb-3 w-full border border-border bg-background/40 text-left')}
-          onClick={() => {
-            onNavigate?.()
-            setPaletteOpen(true)
-          }}
-        >
-          <Search className="size-5" />
-          <span className="flex-1 truncate">Jump to…</span>
-          <kbd className="rounded border border-border px-1.5 font-sans text-xs text-muted-foreground">{paletteShortcut()}</kbd>
-        </button>
-      )}
-      {/* The logo and the bottom block stay put; when the pages, libraries and playlists don't fit, they scroll. */}
-      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto px-2 py-1">
-      {links.map(renderLink)}
 
-      {libraries.length > 0 && (
-        <>
-          {libraries.map((library) => {
-            const Icon = libraryIcon(library)
-            const to = `/libraries/${library.server}/${library.id}`
-            return (
-              <Link key={libraryRef(library)} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
-                <Icon className="size-5" />
-                <span className="flex-1 truncate">
-                  {library.name}
-                  {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
-                </span>
-                                {activity(library) && (
-                  <>
-                    <LoaderCircle className="size-4 flex-none animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-                    <span className="sr-only">{activity(library)}</span>
-                  </>
-                )}
-              </Link>
-            )
-          })}
-        </>
-      )}
-      <PlaylistNav onNavigate={onNavigate} />
+      {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
+      <div className="mb-3 flex gap-1" role="group" aria-label="Explore" data-nav-entry>
+        {onTv() ? (
+          <Link to="/search" aria-label="Search" title="Search" aria-current={active('/search') ? 'page' : undefined} className={cn(rowButton, active('/search') && rowCurrent)} onClick={onNavigate}>
+            <Search className="size-5" />
+          </Link>
+        ) : (
+          <button
+            type="button"
+            aria-label="Search or jump to"
+            title={`Search or jump to (${paletteShortcut()})`}
+            aria-keyshortcuts={paletteShortcut() === '⌘P' ? 'Meta+P' : 'Control+P'}
+            className={rowButton}
+            onClick={() => {
+              onNavigate?.()
+              setPaletteOpen(true)
+            }}
+          >
+            <Search className="size-5" />
+          </button>
+        )}
+        {canListen() && (
+          <button
+            type="button"
+            aria-label={listening ? 'Stop listening' : 'Speak a command'}
+            aria-pressed={listening}
+            title="Speak a command (hold ⌥ Space)"
+            className={cn(rowButton, listening && rowCurrent)}
+            onClick={() => (listening ? void stopListening() : startListening())}
+          >
+            <Mic className="size-5" />
+          </button>
+        )}
+        {headerLinks.map((link) => (
+          <Link
+            key={link.to}
+            to={link.to}
+            aria-label={link.label}
+            title={link.label}
+            aria-current={active(link.to) ? 'page' : undefined}
+            className={cn(rowButton, active(link.to) && rowCurrent)}
+            onClick={onNavigate}
+          >
+            <link.icon className="size-5" />
+          </Link>
+        ))}
       </div>
 
-      <div className="flex flex-col gap-1 pt-6">
-        {bottomLinks.map(renderLink)}
-        {user && (
-          <Link to="/settings" className={item} onClick={onNavigate}>
-            <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="xs" />
-            <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
-          </Link>
-        )}
-        {(canSwitch || inHousehold) && (
-          <Link to="/profiles" className={item} onClick={onNavigate}>
-            <Repeat className="size-5" /> Switch profile
-          </Link>
-        )}
-      </div>
+      {/* Home, the libraries and the playlists, as the person arranged them; they scroll only when they can't fit. */}
+      <div className="-mx-2 flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2 py-1">{shown.map((entry) => entry.render())}</div>
+
+      {user && (
+        <div className="pt-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger className={cn(item, 'w-full text-left')} aria-label={`${user.display_name}: profile, settings and servers`}>
+              <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="xs" />
+              <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
+              <ChevronsUpDown className="size-4 flex-none" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" align="start" className="w-60">
+              {(canSwitch || inHousehold) && (
+                <MenuLink to="/profiles" icon={Repeat} onNavigate={onNavigate}>
+                  Switch profile
+                </MenuLink>
+              )}
+              <MenuLink to="/settings" icon={Settings} onNavigate={onNavigate}>
+                Settings
+              </MenuLink>
+              <MenuLink to="/settings/sidebar" icon={PanelLeft} onNavigate={onNavigate}>
+                Customize the sidebar
+              </MenuLink>
+              {offlineRoots && (
+                <MenuLink to="/offline" icon={ArrowDownToLine} onNavigate={onNavigate}>
+                  Offline
+                </MenuLink>
+              )}
+              {administered.length > 0 && (
+                <>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">Servers you manage</DropdownMenuLabel>
+                  {administered.map((server) => (
+                    <MenuLink key={server.key} to={serverPath(server.key, '')} icon={Server} onNavigate={onNavigate}>
+                      {server.name || 'Unnamed server'}
+                    </MenuLink>
+                  ))}
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
     </nav>
+    </Tooltip.Provider>
+  )
+}
+
+function MenuLink({ to, icon: Icon, onNavigate, children }: { to: string; icon: ComponentType<{ className?: string }>; onNavigate?: () => void; children: ReactNode }) {
+  return (
+    <DropdownMenuItem asChild>
+      <Link to={to} onClick={onNavigate}>
+        <Icon />
+        <span className="truncate">{children}</span>
+      </Link>
+    </DropdownMenuItem>
   )
 }

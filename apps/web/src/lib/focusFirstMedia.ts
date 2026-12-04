@@ -1,5 +1,7 @@
 import { isTv } from './tv'
 
+const CONTROLS = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]'
+
 /** How long a page may take to show (or reshow) its first media before focus is left alone. */
 const WAIT_MS = 20_000
 
@@ -7,8 +9,23 @@ const WAIT_MS = 20_000
 export const keyboardOrTv = () => isTv() || document.documentElement.hasAttribute('data-keys')
 
 /**
+ * Where a page starts for keys: the first media within `[data-arrival]` when the page marks where to
+ * start (the calendar: today, or the day itself when it's empty), else that list's or form's first
+ * control; without a mark, the page's first media.
+ */
+export function arrivalTarget(main: Element): HTMLElement | null {
+  const arrival = main.querySelector<HTMLElement>('[data-arrival]')
+  return (
+    arrival?.querySelector<HTMLElement>('[data-media]') ??
+    (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
+    (arrival ? [...arrival.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => el.tabIndex >= 0 && el.offsetParent !== null) : null) ??
+    main.querySelector<HTMLElement>('[data-media]')
+  )
+}
+
+/**
  * Focuses the first media tile (`[data-media]`) in `main` once the page shows one: the first within
- * `[data-arrival]` when the page marks where to start. Slow pages
+ * `[data-arrival]` when the page marks where to start (or, without media there, its first control). Slow pages
  * (Discover) are waited for; when a page replaces its tiles (cached rows, then fresh ones) and focus
  * falls off, it goes back to the first one. It stops at the person's first key, click or tap, when
  * focus goes elsewhere (the page's heading or search field, the menu), or after a while. Returns a
@@ -29,13 +46,7 @@ export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
       // from where it was when the page opened (the menu): leave it.
       if (main.contains(active) || active !== start) return void finish()
     }
-    // A page may say where to start (the calendar: today, or the day itself when it's empty);
-    // else its first media.
-    const arrival = main.querySelector<HTMLElement>('[data-arrival]')
-    const first =
-      arrival?.querySelector<HTMLElement>('[data-media]') ??
-      (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
-      main.querySelector<HTMLElement>('[data-media]')
+    const first = arrivalTarget(main)
     if (!first) return
     first.focus({ preventScroll: true })
     placed = first

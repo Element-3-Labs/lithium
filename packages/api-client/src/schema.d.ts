@@ -1032,6 +1032,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/{id}/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A Plex connection's libraries, to choose which are read (read from Plex). */
+        get: operations["integration_sections"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{id}/sync": {
         parameters: {
             query?: never;
@@ -1703,6 +1720,44 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/matches/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Which AI model helps matching (admins). */
+        get: operations["get_matching_ai"];
+        /** Chooses the AI model that helps matching, or none (admins). */
+        put: operations["set_matching_ai"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/matches/ai/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queues the unmatched titles to be matched again with the AI model's help, even those it
+         *     already saw (admins). Needs a model chosen.
+         */
+        post: operations["run_matching_ai"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/matches/check": {
         parameters: {
             query?: never;
@@ -1883,6 +1938,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sidebar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's sidebar (the default until they arrange it). */
+        get: operations["get_my_sidebar"];
+        /** Saves the signed-in person's sidebar. */
+        put: operations["put_my_sidebar"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/refresh": {
         parameters: {
             query?: never;
@@ -1894,6 +1967,76 @@ export interface paths {
         put?: never;
         /** Refreshes the metadata of every library, keeping matches. */
         post: operations["refresh_all_metadata"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's AI models. */
+        get: operations["list_ai_models"];
+        put?: never;
+        /** Adds a model. */
+        post: operations["create_ai_model"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The models a service offers, to choose from (admins). The key isn't saved. */
+        post: operations["list_offered_ai_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Changes a model; without a new key, the saved one stays. */
+        put: operations["update_ai_model"];
+        post?: never;
+        /** Removes a model; when it helped matching, none does anymore. */
+        delete: operations["delete_ai_model"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/models/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends the model a tiny request. */
+        post: operations["test_ai_model"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3201,6 +3344,37 @@ export interface components {
              */
             already: number;
         };
+        /**
+         * @description The service a model runs on: it sets the protocol, the default address and whether a key is
+         *     needed.
+         * @enum {string}
+         */
+        AiKind: "anthropic" | "openai" | "gemini" | "mistral" | "openrouter" | "ollama" | "lmstudio" | "azure" | "openai_compatible";
+        AiModel: {
+            endpoint: string;
+            /** Format: int64 */
+            id: number;
+            /** @description Whether an API key is saved (it's never sent back). */
+            key_set: boolean;
+            kind: components["schemas"]["AiKind"];
+            /** @description The model's id at the service (a deployment name on Azure). */
+            model: string;
+            name: string;
+        };
+        AiModelInput: {
+            /** @description The API key; absent or empty keeps the saved one when changing a model. */
+            api_key?: string | null;
+            /** @description Default: the service's own address (required for Azure and other servers). */
+            endpoint?: string | null;
+            kind: components["schemas"]["AiKind"];
+            model: string;
+            name: string;
+        };
+        AiModelTest: {
+            /** @description Why it didn't answer, in the service's words. */
+            message?: string | null;
+            ok: boolean;
+        };
         AppConnection: {
             /** Format: int64 */
             id: number;
@@ -3443,6 +3617,15 @@ export interface components {
             /** @description Why it can't be added; none: it can. */
             unsupported?: string | null;
         };
+        CatalogQuery: {
+            /** @description A key being typed; without one, the saved key of `model_id`. */
+            api_key?: string | null;
+            /** @description Default: the service's own address. */
+            endpoint?: string | null;
+            kind: components["schemas"]["AiKind"];
+            /** Format: int64 */
+            model_id?: number | null;
+        };
         /** @description One site of the catalog, with the settings adding it asks for. */
         CatalogSite: components["schemas"]["CatalogEntry"] & {
             links: string[];
@@ -3651,12 +3834,27 @@ export interface components {
             year?: number | null;
         };
         DoubtfulMatches: {
+            /**
+             * Format: int64
+             * @description Matches waiting to be judged ("Look for wrong matches").
+             */
+            checking: number;
             items: components["schemas"]["DoubtfulMatch"][];
+            /**
+             * Format: int64
+             * @description Titles waiting to be matched now (new ones, an AI run).
+             */
+            matching: number;
             /**
              * Format: int64
              * @description Across all pages.
              */
             total: number;
+            /**
+             * Format: int64
+             * @description Of them, titles nothing was found for (what AI help can be asked about).
+             */
+            unmatched: number;
         };
         /** @description A download as shown to admins. */
         Download: {
@@ -4201,6 +4399,11 @@ export interface components {
         ItemDetail: components["schemas"]["Item"] & {
             /** @description Actors in billing order, then creators, directors and writers. */
             credits: components["schemas"]["CreditEntry"][];
+            /**
+             * @description Music: the genres around this one's own, for an equalizer to fall back on when its own
+             *     name no style: a track's album's then its artist's, an album's artist's. Empty otherwise.
+             */
+            family_genres: string[];
             files: components["schemas"]["MediaFile"][];
             /** @description Files next to the media this item uses (names only); null when none. */
             local_files: components["schemas"]["LocalFileNames"];
@@ -4490,6 +4693,14 @@ export interface components {
             /** @description TMDB id (movies), TVmaze id (shows) or MusicBrainz id (artists, albums). */
             provider_id: string;
         };
+        /** @description The AI model that helps matching. */
+        MatchingAi: {
+            /**
+             * Format: int64
+             * @description None: matching works without AI.
+             */
+            model_id?: number | null;
+        };
         MediaFile: {
             file_name: string;
             /** Format: int64 */
@@ -4534,6 +4745,11 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        ModelCatalog: {
+            /** @description Why the service didn't list them, in its words. */
+            error?: string | null;
+            models: components["schemas"]["Offered"][];
+        };
         MySettings: {
             on_home?: boolean | null;
             pinned?: boolean | null;
@@ -4632,6 +4848,11 @@ export interface components {
             user: string;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description A model a service offers: its id, and the name it shows. */
+        Offered: {
+            id: string;
+            name: string;
         };
         /** @description One title to keep: a movie, episode, track or video. */
         OfflineLeaf: components["schemas"]["Playable"] & {
@@ -4918,6 +5139,14 @@ export interface components {
             from: string;
             /** @description Plex's key for it (what `playlist_keys` holds). */
             key: string;
+            title: string;
+        };
+        /** @description A Plex library, to choose which ones are read. */
+        PlexSection: {
+            /** @description Plex's key for it (what `sections` holds). */
+            key: string;
+            /** @description `movie`, `show`, `artist` or `photo`. */
+            kind: string;
             title: string;
         };
         PlexSignIn: components["schemas"]["PlexPin"] & {
@@ -5379,6 +5608,14 @@ export interface components {
             /** @description `smb://host[:port]/share[/path]`, or `smb://host[:port]` to list the server's shares. */
             url: string;
             username?: string | null;
+        };
+        Sidebar: {
+            /** @description Entry ids not shown. */
+            hidden?: string[];
+            /** @description Entry ids in the person's order (`home`, `playlists`, `lib:<server key>:<id>`); others follow. */
+            order?: string[];
+            /** @description Whether the Playlists group is open. */
+            playlists_open?: boolean;
         };
         /** @description How many titles rules give, and the first ones: the smart playlist editor's live answer. */
         SmartPreview: {
@@ -8656,6 +8893,44 @@ export interface operations {
             };
         };
     };
+    integration_sections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlexSection"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     sync_integration: {
         parameters: {
             query?: never;
@@ -10480,6 +10755,113 @@ export interface operations {
             };
         };
     };
+    get_matching_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingAi"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_matching_ai: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MatchingAi"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MatchingAi"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    run_matching_ai: {
+        parameters: {
+            query?: {
+                /** @description Only this library. */
+                library?: number;
+                /** @description Page size (default 50, at most 200). */
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Checking"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     check_matches: {
         parameters: {
             query?: {
@@ -10935,6 +11317,56 @@ export interface operations {
             };
         };
     };
+    get_my_sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sidebar"];
+                };
+            };
+        };
+    };
+    put_my_sidebar: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Sidebar"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Sidebar"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     refresh_all_metadata: {
         parameters: {
             query?: {
@@ -10957,6 +11389,211 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    create_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_offered_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiModelInput"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_ai_model: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Model id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiModelTest"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

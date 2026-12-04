@@ -296,6 +296,24 @@ async fn mb_release_group(Query(q): Q) -> Response {
     axum::Json(json!({ "release-groups": groups })).into_response()
 }
 
+/// A model on Anthropic's API that knows one file: "Neo.Wakes…" is The Matrix.
+async fn ai_messages(axum::Json(body): axum::Json<Value>) -> Response {
+    let facts: Value =
+        serde_json::from_str(body["messages"][0]["content"].as_str().unwrap()).unwrap();
+    let path = facts["path"].as_str().unwrap();
+    assert!(
+        !path.contains("/tmp") && path.split('/').count() <= 3,
+        "only the end of the path: {path}"
+    );
+    let answer = if path.contains("Neo.Wakes") {
+        json!({ "title": "The Matrix", "year": 1999 })
+    } else {
+        json!({ "title": "", "year": null })
+    };
+    axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": answer.to_string() }] }))
+        .into_response()
+}
+
 async fn log_requests(
     State(mock): State<Mock>,
     uri: Uri,
@@ -330,6 +348,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         .route("/tvmaze/shows/{id}/episodes", get(tvmaze_episodes))
         .route("/img/bb.png", get(|| async { png(680, 1000) }))
         .route("/img/still.png", get(|| async { png(640, 360) }))
+        .route("/ai/v1/messages", axum::routing::post(ai_messages))
         .route("/mb/artist", get(mb_artist))
         .route("/mb/artist/{id}", get(mb_artist_by_id))
         .route("/mb/release-group", get(mb_release_group))
@@ -2301,12 +2320,14 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     assert_eq!(detail["match_alternative"]["provider_id"], "807");
     assert_eq!(f.get("/api/v1/matches").await["total"], 1);
 
-    // "Check existing matches" queues the never-judged ones and weighs them the same way.
+    // "Look for wrong matches" queues the never-judged ones and weighs them the same way,
+    // without fetching their info again.
     sqlx::query("UPDATE items SET match_confidence = NULL, match_notes = NULL, match_alternative = NULL WHERE id = ?")
         .bind(id)
         .execute(&f.state.db)
         .await
         .unwrap();
+    let fetched = f.requests("/tmdb/movie/2020");
     let response = call(
         &f.app,
         Method::POST,
@@ -2318,7 +2339,18 @@ async fn doubtful_matches_are_scored_listed_confirmed_and_fixed() {
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     assert_eq!(json(response).await["items"], 1);
     f.state.metadata.wait_idle().await;
+    assert_eq!(
+        f.requests("/tmdb/movie/2020"),
+        fetched + 1,
+        "only the candidates' runtime lookup: its info isn't fetched again"
+    );
+    let matches = f.get("/api/v1/matches").await;
+    assert_eq!(
+        (matches["checking"].as_i64(), matches["matching"].as_i64()),
+        (Some(0), Some(0))
+    );
     let detail = f.get(&format!("/api/v1/items/{id}")).await;
+    assert_eq!(detail["metadata_status"], "matched");
     assert_eq!(detail["title"], "Seven");
     assert!(
         detail["match_notes"]
@@ -2629,4 +2661,125 @@ async fn titles_with_a_poster_always_get_their_colors() {
         movie["colors"].is_object(),
         "colours from the poster: {movie}"
     );
+}
+
+#[tokio::test]
+async fn a_model_finds_what_the_file_name_hides() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let model = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/models",
+            Some(&f.token),
+            Some(json!({ "name": "Claude", "kind": "anthropic", "endpoint": format!("{}/ai", f.mock.base), "model": "claude-opus-5-5", "api_key": "sk-test" })),
+        )
+        .await,
+    )
+    .await;
+    let set = call(
+        &f.app,
+        Method::PUT,
+        "/api/v1/matches/ai",
+        Some(&f.token),
+        Some(json!({ "model_id": model["id"] })),
+    )
+    .await;
+    assert_eq!(set.status(), StatusCode::OK);
+
+    let (id, _media) = f
+        .library(
+            "movies",
+            &["Neo.Wakes.1999.1080p.mkv", "Something Else (2010).mkv"],
+        )
+        .await;
+    let movies = f.top(id).await;
+    let neo = movies
+        .iter()
+        .find(|m| m["external_ids"]["tmdb"] == "603")
+        .expect("found by the model");
+    assert_eq!(neo["metadata_status"], "matched");
+    assert_eq!(neo["title"], "The Matrix");
+    let other = movies.iter().find(|m| m["id"] != neo["id"]).unwrap();
+    assert_eq!(other["metadata_status"], "unmatched");
+    assert_eq!(f.requests("/ai/"), 2, "each title asked once");
+    let matches = f.get("/api/v1/matches").await;
+    assert_eq!(
+        (matches["unmatched"].as_i64(), matches["matching"].as_i64()),
+        (Some(1), Some(0))
+    );
+
+    // Refreshed again with the same model: not asked twice.
+    let refresh = call(
+        &f.app,
+        Method::POST,
+        &format!("/api/v1/libraries/{id}/metadata/refresh"),
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(refresh.status(), StatusCode::ACCEPTED);
+    f.settle(id).await;
+    assert_eq!(f.requests("/ai/"), 2, "not asked again");
+
+    // Asked to, it tries the unmatched ones again.
+    let run = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/matches/ai/run",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(run.status(), StatusCode::ACCEPTED);
+    assert_eq!(json(run).await["items"], 1);
+    f.settle(id).await;
+    assert_eq!(f.requests("/ai/"), 3);
+}
+
+#[tokio::test]
+async fn a_model_that_is_down_leaves_titles_unmatched() {
+    let f = fixture().await;
+    f.set_tmdb_key("test-key").await;
+    let model = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/models",
+            Some(&f.token),
+            Some(json!({ "name": "Local", "kind": "ollama", "endpoint": "http://127.0.0.1:9/v1", "model": "llama3.2" })),
+        )
+        .await,
+    )
+    .await;
+    call(
+        &f.app,
+        Method::PUT,
+        "/api/v1/matches/ai",
+        Some(&f.token),
+        Some(json!({ "model_id": model["id"] })),
+    )
+    .await;
+    let (id, _media) = f.library("movies", &["Neo.Wakes.1999.1080p.mkv"]).await;
+    assert_eq!(f.top(id).await[0]["metadata_status"], "unmatched");
+
+    // Without a model, nothing is asked and running it is refused.
+    call(
+        &f.app,
+        Method::PUT,
+        "/api/v1/matches/ai",
+        Some(&f.token),
+        Some(json!({ "model_id": null })),
+    )
+    .await;
+    let run = call(
+        &f.app,
+        Method::POST,
+        "/api/v1/matches/ai/run",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(run.status(), StatusCode::BAD_REQUEST);
 }

@@ -20,10 +20,15 @@ describe('problemMessage', () => {
 
 describe('setup checklist', () => {
   it('names the first missing step', () => {
-    expect(nextStep(setupSteps({ libraries: 0, tmdbKeySet: false, accounts: 1 }))?.id).toBe('library')
-    expect(nextStep(setupSteps({ libraries: 2, tmdbKeySet: false, accounts: 1 }))?.id).toBe('tmdb')
-    expect(nextStep(setupSteps({ libraries: 2, tmdbKeySet: true, accounts: 1 }))?.id).toBe('household')
-    expect(nextStep(setupSteps({ libraries: 2, tmdbKeySet: true, accounts: 3 }))).toBeUndefined()
+    const none = { libraries: 0, tmdbKeySet: false, household: false, householdServers: 0, devices: 1, outside: false, downloads: false, plex: false }
+    const next = (state: Partial<typeof none>) => nextStep(setupSteps({ ...none, ...state }))?.id
+    expect(next({})).toBe('library')
+    expect(next({ libraries: 2 })).toBe('tmdb')
+    expect(next({ libraries: 2, tmdbKeySet: true })).toBe('household')
+    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 1 })).toBe('servers')
+    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2 })).toBe('devices')
+    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2, devices: 3, outside: true })).toBe('downloads')
+    expect(next({ libraries: 2, tmdbKeySet: true, household: true, householdServers: 2, devices: 3, outside: true, downloads: true, plex: true })).toBeUndefined()
   })
 })
 
@@ -78,11 +83,6 @@ describe('languageName', () => {
 import { expiresIn, inviteLink } from '../src/invite'
 
 describe('invites', () => {
-  it('a pending invite counts as inviting the household', () => {
-    const base = { libraries: 1, tmdbKeySet: true, accounts: 1 }
-    expect(nextStep(setupSteps(base))?.id).toBe('household')
-    expect(nextStep(setupSteps({ ...base, invites: 1 }))).toBeUndefined()
-  })
   it('builds the join link on this server', () => {
     expect(inviteLink('http://den.local:8730/', 'inv_a-b_c')).toBe('http://den.local:8730/join/inv_a-b_c')
   })
