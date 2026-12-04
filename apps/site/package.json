@@ -6,7 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "wrangler pages dev dist",
-    "typecheck": "astro check",
+    "typecheck": "astro check && tsc -p functions",
     "test": "astro build && vitest run"
   },
   "dependencies": {

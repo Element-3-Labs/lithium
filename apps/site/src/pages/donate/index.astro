@@ -1,6 +1,175 @@
 ---
 import Base from '../../layouts/Base.astro'
+
+const presets = [5, 10, 25, 50]
 ---
-<Base title="Donate" description="Support Lithium with a donation.">
-  <h1 class="wrap pt-16 text-4xl font-semibold tracking-tight" id="board">Donate</h1>
+<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount, and appear on the supporters board if you like.">
+  <div class="wrap grid gap-12 pt-16 lg:grid-cols-[1fr_1fr] lg:gap-16">
+    <section aria-labelledby="donate-title">
+      <h1 id="donate-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Support Lithium</h1>
+      <p class="mt-5 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
+        Lithium is free and will stay free. Donations pay for development time, TVs and devices to test on, and app store fees. Give what feels right.
+      </p>
+
+      <form id="donate-form" class="panel mt-8 space-y-6" novalidate>
+        <fieldset>
+          <legend class="mb-3 font-medium">Amount</legend>
+          <div class="grid grid-cols-5 gap-2">
+            {presets.map((p) => (
+              <label class="relative">
+                <input type="radio" name="preset" value={p} checked={p === 25} class="peer sr-only" />
+                <span class="btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring">{p}</span>
+              </label>
+            ))}
+            <label class="relative">
+              <input type="radio" name="preset" value="other" class="peer sr-only" />
+              <span class="btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring">Other</span>
+            </label>
+          </div>
+          <div class="mt-3 grid grid-cols-[1fr_auto] gap-2">
+            <label class="sr-only" for="custom">Other amount</label>
+            <input id="custom" name="custom" inputmode="decimal" autocomplete="off" placeholder="Other amount" class="input" />
+            <label class="sr-only" for="currency">Currency</label>
+            <select id="currency" name="currency" class="input w-auto pr-8">
+              <option value="chf">CHF</option>
+              <option value="eur" selected>EUR</option>
+              <option value="usd">USD</option>
+            </select>
+          </div>
+        </fieldset>
+
+        <div class="space-y-2">
+          <label for="name" class="block font-medium">Display name <span class="font-normal text-muted-foreground">(optional)</span></label>
+          <input id="name" name="name" maxlength="40" autocomplete="nickname" class="input" />
+        </div>
+
+        <div class="space-y-2">
+          <label for="message" class="block font-medium">Message <span class="font-normal text-muted-foreground">(optional)</span></label>
+          <textarea id="message" name="message" maxlength="140" rows="2" class="input h-auto py-2.5"></textarea>
+        </div>
+
+        <label class="flex items-start gap-3">
+          <input type="checkbox" name="public" class="mt-1 size-4 accent-[var(--primary)]" />
+          <span>
+            Show me on the supporters board
+            <span class="block text-sm text-muted-foreground">Your display name, total and message become public. Off by default.</span>
+          </span>
+        </label>
+
+        <p id="donate-error" role="alert" class="text-sm text-danger empty:hidden"></p>
+
+        <button type="submit" class="btn btn-primary btn-lg w-full">Continue to payment</button>
+        <p class="text-center text-sm text-muted-foreground">Secure payment by Stripe. We never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a></p>
+      </form>
+    </section>
+
+    <section id="board" aria-labelledby="board-title" class="lg:pt-2">
+      <h2 id="board-title" class="text-2xl font-semibold tracking-tight">Supporters</h2>
+      <p class="mt-2 text-sm text-muted-foreground">Ranked by total given, shown in approximate Swiss francs. Thank you all.</p>
+      <p id="board-status" role="status" class="mt-6 text-sm text-muted-foreground">Loading the supporters…</p>
+      <ol id="board-list" class="mt-6 space-y-2"></ol>
+      <p id="board-anonymous" class="mt-6 text-sm text-muted-foreground"></p>
+      <noscript><p class="mt-6 text-sm text-muted-foreground">Turn on JavaScript to see the supporters board.</p></noscript>
+    </section>
+  </div>
+
+  <script>
+    type Donor = { name: string; totalChfCents: number; message: string; donations: number }
+
+    const form = document.getElementById('donate-form') as HTMLFormElement
+    const error = document.getElementById('donate-error')!
+    const custom = form.elements.namedItem('custom') as HTMLInputElement
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+
+    custom.addEventListener('input', () => {
+      ;(form.querySelector('input[name="preset"][value="other"]') as HTMLInputElement).checked = true
+      custom.removeAttribute('aria-invalid')
+    })
+
+    const amountCents = () => {
+      const preset = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement | null)?.value
+      const raw = preset === 'other' ? custom.value.trim().replace(',', '.') : preset
+      if (!raw || !/^\d+(\.\d{1,2})?$/.test(raw)) return NaN
+      return Math.round(Number(raw) * 100)
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault()
+      error.textContent = ''
+      const cents = amountCents()
+      if (!Number.isFinite(cents)) {
+        error.textContent = 'Enter an amount, like 15 or 12.50.'
+        custom.setAttribute('aria-invalid', 'true')
+        custom.focus()
+        return
+      }
+      const data = new FormData(form)
+      submit.disabled = true
+      submit.textContent = 'Opening payment…'
+      try {
+        const res = await fetch('/api/checkout', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            amount_cents: cents,
+            currency: data.get('currency'),
+            name: data.get('name'),
+            message: data.get('message'),
+            public: data.get('public') === 'on',
+          }),
+        })
+        const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
+        if (res.ok && body.url) {
+          location.assign(body.url)
+          return
+        }
+        error.textContent = body.error ?? 'Something went wrong. Please try again.'
+      } catch {
+        error.textContent = 'Couldn’t reach the payment service. Check your connection and try again.'
+      }
+      submit.disabled = false
+      submit.textContent = 'Continue to payment'
+    })
+
+    const status = document.getElementById('board-status')!
+    const list = document.getElementById('board-list')!
+    const anonymous = document.getElementById('board-anonymous')!
+    const chf = new Intl.NumberFormat('en-CH', { style: 'currency', currency: 'CHF', maximumFractionDigits: 0 })
+
+    try {
+      const res = await fetch('/api/board')
+      if (!res.ok) throw new Error(String(res.status))
+      const board = (await res.json()) as { donors: Donor[]; anonymous: number }
+      status.textContent = board.donors.length ? '' : 'No one is on the board yet. Yours could be the first name.'
+      status.classList.toggle('hidden', board.donors.length > 0)
+      board.donors.forEach((d, i) => {
+        const li = document.createElement('li')
+        li.className = 'flex items-start gap-4 rounded-xl bg-surface px-5 py-4'
+        const rank = document.createElement('span')
+        rank.className = `w-6 shrink-0 text-lg font-semibold ${i < 3 ? 'text-primary' : 'text-muted-foreground'}`
+        rank.textContent = String(i + 1)
+        const who = document.createElement('div')
+        who.className = 'min-w-0 flex-1'
+        const name = document.createElement('p')
+        name.className = 'truncate font-medium'
+        name.textContent = d.name
+        who.append(name)
+        if (d.message) {
+          const msg = document.createElement('p')
+          msg.className = 'mt-0.5 text-sm break-words text-muted-foreground'
+          msg.textContent = `“${d.message}”`
+          who.append(msg)
+        }
+        const total = document.createElement('span')
+        total.className = 'shrink-0 font-medium'
+        total.textContent = chf.format(d.totalChfCents / 100)
+        li.append(rank, who, total)
+        list.append(li)
+      })
+      if (board.anonymous) anonymous.textContent = `And ${board.anonymous} anonymous ${board.anonymous === 1 ? 'donation' : 'donations'}. Thank you too.`
+    } catch {
+      status.textContent = 'The supporters board couldn’t load right now. You can still donate.'
+      status.classList.replace('text-muted-foreground', 'text-danger')
+    }
+  </script>
 </Base>
