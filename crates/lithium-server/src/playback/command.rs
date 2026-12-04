@@ -34,8 +34,23 @@ pub fn ts_args(input: &Path, start: f64, decision: &Decision, encoders: &Encoder
 
 /// Arguments that write a whole MP4 copy of `input` to `out` (a copy kept offline on a device),
 /// moov first so it plays as it downloads; progress goes to stdout (`out_time_us=`).
-pub fn mp4_args(input: &Path, decision: &Decision, encoders: &Encoders, out: &Path) -> Vec<String> {
+/// `extra_audio`: more audio tracks kept after the decision's (other languages), the first one
+/// staying the default.
+pub fn mp4_args(
+    input: &Path,
+    decision: &Decision,
+    extra_audio: &[(i64, AudioPlan)],
+    encoders: &Encoders,
+    out: &Path,
+) -> Vec<String> {
     let mut args = stream_args(input, 0.0, decision, encoders, false);
+    for (n, (index, plan)) in extra_audio.iter().enumerate() {
+        args.extend(audio_args(n + 1, *index, plan, true));
+        args.extend([format!("-disposition:a:{}", n + 1), s("0")]);
+    }
+    if decision.audio.is_some() && !extra_audio.is_empty() {
+        args.extend([s("-disposition:a:0"), s("default")]);
+    }
     args.extend(
         [
             "-sn",
@@ -246,36 +261,42 @@ fn stream_args(
     }
 
     if let Some((index, plan)) = &decision.audio {
-        args.extend([s("-map"), format!("0:{index}")]);
         // From the start, converted audio begins at time zero, padded with silence when the track
         // starts late (some files delay it by a second): players that align first samples stay in
         // sync. Not after a seek: the filter would drop the audio before `start` that now lines up
         // with the copied video's keyframe.
-        if start <= 0.0 && !matches!(plan, AudioPlan::Copy) {
-            args.extend([s("-af"), s("aresample=async=1:first_pts=0")]);
-        }
-        match plan {
-            AudioPlan::Copy => args.extend([s("-c:a"), s("copy")]),
-            // FLAC in MP4 is still flagged experimental in FFmpeg's muxer.
-            AudioPlan::Flac { channels } => args.extend([
-                s("-c:a"),
-                s("flac"),
-                s("-ac"),
-                s(channels),
-                s("-strict"),
-                s("-2"),
-            ]),
-            AudioPlan::Aac { channels, bitrate } => {
-                args.extend([
-                    s("-c:a"),
-                    s("aac"),
-                    s("-b:a"),
-                    s(bitrate),
-                    s("-ac"),
-                    s(channels),
-                ]);
-            }
-        }
+        args.extend(audio_args(0, *index, plan, start <= 0.0));
+    }
+    args
+}
+
+/// Input audio stream `index` as output audio stream `n`, by `plan`; `pad` starts converted audio at
+/// time zero. Options name their stream (`:a:n`): a copy with several tracks mixes copied and
+/// converted ones.
+fn audio_args(n: usize, index: i64, plan: &AudioPlan, pad: bool) -> Vec<String> {
+    let mut args = vec![s("-map"), format!("0:{index}")];
+    if pad && !matches!(plan, AudioPlan::Copy) {
+        args.extend([format!("-filter:a:{n}"), s("aresample=async=1:first_pts=0")]);
+    }
+    match plan {
+        AudioPlan::Copy => args.extend([format!("-c:a:{n}"), s("copy")]),
+        // FLAC in MP4 is still flagged experimental in FFmpeg's muxer.
+        AudioPlan::Flac { channels } => args.extend([
+            format!("-c:a:{n}"),
+            s("flac"),
+            format!("-ac:a:{n}"),
+            s(channels),
+            s("-strict"),
+            s("-2"),
+        ]),
+        AudioPlan::Aac { channels, bitrate } => args.extend([
+            format!("-c:a:{n}"),
+            s("aac"),
+            format!("-b:a:{n}"),
+            s(bitrate),
+            format!("-ac:a:{n}"),
+            s(channels),
+        ]),
     }
     args
 }
@@ -457,12 +478,26 @@ mod tests {
         let args = mp4_args(
             Path::new("/m/movie.mkv"),
             &copy,
+            &[(
+                2,
+                AudioPlan::Aac {
+                    channels: 6,
+                    bitrate: 640_000,
+                },
+            )],
             &encoders(),
             Path::new("/c/1-2.part.mp4"),
         )
         .join(" ");
         assert!(args.contains("-i /m/movie.mkv"), "{args}");
         assert!(args.contains("-c:v copy"), "{args}");
+        // The first track copied and default; a second language converted, not default.
+        assert!(args.contains("-map 0:1 -c:a:0 copy"), "{args}");
+        assert!(
+            args.contains("-map 0:2 -filter:a:1 aresample=async=1:first_pts=0 -c:a:1 aac -b:a:1 640000 -ac:a:1 6 -disposition:a:1 0"),
+            "{args}"
+        );
+        assert!(args.contains("-disposition:a:0 default"), "{args}");
         assert!(
             args.ends_with("-movflags +faststart -progress pipe:1 -nostats -f mp4 /c/1-2.part.mp4"),
             "{args}"
@@ -485,7 +520,7 @@ mod tests {
         assert!(args.contains("-ss 600.000 -i /m/movie.mkv"), "{args}");
         assert!(args.contains("-map 0:0 -c:v copy -tag:v hvc1"), "{args}");
         assert!(
-            args.contains("-map 0:1 -c:a flac -ac 6 -strict -2"),
+            args.contains("-map 0:1 -c:a:0 flac -ac:a:0 6 -strict -2"),
             "{args}"
         );
         assert!(
@@ -513,12 +548,12 @@ mod tests {
         };
         let args = joined(&decision, 1440.0);
         assert!(args.contains("-noaccurate_seek -ss 1440.000 -i"), "{args}");
-        assert!(args.contains("-map 0:1 -c:a aac"), "{args}");
+        assert!(args.contains("-map 0:1 -c:a:0 aac"), "{args}");
         // From the start: no seek to adjust, and a late audio track is padded from zero.
         let from_start = joined(&decision, 0.0);
         assert!(!from_start.contains("-noaccurate_seek"), "{from_start}");
         assert!(
-            from_start.contains("-map 0:1 -af aresample=async=1:first_pts=0 -c:a aac"),
+            from_start.contains("-map 0:1 -filter:a:0 aresample=async=1:first_pts=0 -c:a:0 aac"),
             "{from_start}"
         );
     }
@@ -559,7 +594,10 @@ mod tests {
             args.contains("-force_key_frames expr:gte(t,n_forced*4)"),
             "{args}"
         );
-        assert!(args.contains("-c:a aac -b:a 192000 -ac 2"), "{args}");
+        assert!(
+            args.contains("-c:a:0 aac -b:a:0 192000 -ac:a:0 2"),
+            "{args}"
+        );
     }
 
     fn tonemapped_with(tonemap: Option<&str>) -> String {

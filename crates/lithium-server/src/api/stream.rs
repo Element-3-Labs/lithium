@@ -578,47 +578,97 @@ async fn embedded_track(
     // shortcut: cached tracks of removed files stay on disk (a few KB each); sweep them
     // like the thumbnails if it ever matters.
     let key = format!("{file_id}-{size}-{modified}-{stream}");
-    let dir = state.data_dir.join("subtitles-cache");
+    let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
+    let job = tokio::spawn(cached_vtt(
+        state.transcoder.ffmpeg.clone(),
+        subtitle_cache(state),
+        key,
+        input,
+        stream,
+    ));
+    let path = tokio::time::timeout(SUBTITLE_WAIT, job)
+        .await
+        .map_err(|_| too_slow())?
+        .map_err(|e| ApiError::Internal(e.into()))??;
+    tokio::fs::read_to_string(&path)
+        .await
+        .map_err(|e| ApiError::Internal(e.into()))
+}
+
+fn subtitle_cache(state: &AppState) -> PathBuf {
+    state.data_dir.join("subtitles-cache")
+}
+
+/// A text track kept offline as WebVTT (the cache streaming uses; `key` names it uniquely): its
+/// file when ready, else `Pending` while it's extracted (started once, in the background), or
+/// `Failed` when it can't be text.
+pub(crate) enum KeptVtt {
+    Ready(PathBuf),
+    Pending,
+    Failed,
+}
+
+pub(crate) fn kept_vtt(state: &AppState, key: String, input: &Path, stream: i64) -> KeptVtt {
+    let dir = subtitle_cache(state);
+    let path = dir.join(format!("{key}.vtt"));
+    if path.exists() {
+        return KeptVtt::Ready(path);
+    }
+    if dir.join(format!("{key}.failed")).exists() {
+        return KeptVtt::Failed;
+    }
+    let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
+    tokio::spawn(cached_vtt(
+        state.transcoder.ffmpeg.clone(),
+        dir,
+        key,
+        input,
+        stream,
+    ));
+    KeptVtt::Pending
+}
+
+/// Extracts track `stream` of `input` as WebVTT into `dir/<key>.vtt`, once (later callers wait for
+/// it and read the cache); a track that isn't text leaves `<key>.failed`.
+async fn cached_vtt(
+    ffmpeg: PathBuf,
+    dir: PathBuf,
+    key: String,
+    input: PathBuf,
+    stream: i64,
+) -> Result<PathBuf, ApiError> {
     let path = dir.join(format!("{key}.vtt"));
     let lock = {
         let mut extracting = EXTRACTING.lock().unwrap_or_else(|e| e.into_inner());
         extracting.retain(|_, lock| Arc::strong_count(lock) > 1);
-        Arc::clone(extracting.entry(key).or_default())
+        Arc::clone(extracting.entry(key.clone()).or_default())
     };
-    let ffmpeg = state.transcoder.ffmpeg.clone();
-    let input = PathBuf::from(state.shares.input(&input.to_string_lossy()));
-    let job = tokio::spawn(async move {
-        let _one = lock.lock().await;
-        if let Ok(vtt) = tokio::fs::read_to_string(&path).await {
-            return Ok(vtt);
-        }
-        let output = tokio::process::Command::new(&ffmpeg)
-            .args(command::webvtt_args(&input, 0.0, stream))
-            .kill_on_drop(true)
-            .output()
-            .await
-            .map_err(|e| ApiError::Internal(e.into()))?;
-        if !output.status.success() {
-            tracing::warn!(stream, error = %String::from_utf8_lossy(&output.stderr), "subtitle extraction failed");
-            return Err(not_text());
-        }
-        let vtt = String::from_utf8_lossy(&output.stdout).into_owned();
-        tokio::fs::create_dir_all(&dir)
-            .await
-            .map_err(anyhow::Error::from)?;
-        let tmp = path.with_extension("tmp");
-        tokio::fs::write(&tmp, &vtt)
-            .await
-            .map_err(anyhow::Error::from)?;
-        tokio::fs::rename(&tmp, &path)
-            .await
-            .map_err(anyhow::Error::from)?;
-        Ok(vtt)
-    });
-    tokio::time::timeout(SUBTITLE_WAIT, job)
+    let _one = lock.lock().await;
+    if path.exists() {
+        return Ok(path);
+    }
+    let output = tokio::process::Command::new(&ffmpeg)
+        .args(command::webvtt_args(&input, 0.0, stream))
+        .kill_on_drop(true)
+        .output()
         .await
-        .map_err(|_| too_slow())?
-        .map_err(|e| ApiError::Internal(e.into()))?
+        .map_err(|e| ApiError::Internal(e.into()))?;
+    tokio::fs::create_dir_all(&dir)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if !output.status.success() {
+        tracing::warn!(stream, error = %String::from_utf8_lossy(&output.stderr), "subtitle extraction failed");
+        let _ = tokio::fs::write(dir.join(format!("{key}.failed")), b"").await;
+        return Err(not_text());
+    }
+    let tmp = path.with_extension("tmp");
+    tokio::fs::write(&tmp, &output.stdout)
+        .await
+        .map_err(anyhow::Error::from)?;
+    tokio::fs::rename(&tmp, &path)
+        .await
+        .map_err(anyhow::Error::from)?;
+    Ok(path)
 }
 
 /// Stops a playback session.

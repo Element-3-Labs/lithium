@@ -2241,6 +2241,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/offline/items/{id}/choices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The audio languages and subtitles item `id`'s videos have, to choose what to keep. */
+        post: operations["offline_choices"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/offline/playlists/{id}": {
         parameters: {
             query?: never;
@@ -3734,6 +3751,31 @@ export interface components {
              */
             items: number;
         };
+        ChoiceAudio: {
+            /**
+             * Format: int64
+             * @description Bytes across the files, kept as the device gets it.
+             */
+            bytes: number;
+            /** @description The device can't play it: it's converted to AAC. */
+            converted: boolean;
+            /** @description The files' default track. */
+            default: boolean;
+            /** @description e.g. `DTS-HD MA 5.1`, of its first file. */
+            format: string;
+            language?: string | null;
+            /**
+             * Format: int64
+             * @description Files that have it.
+             */
+            titles: number;
+        };
+        ChoiceSubtitle: {
+            forced: boolean;
+            /** @description Only as pictures (PGS, DVD): keeping it burns it into the video. */
+            image: boolean;
+            language?: string | null;
+        };
         /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
         Connection: {
             checked_at?: string | null;
@@ -5012,8 +5054,32 @@ export interface components {
             id: string;
             name: string;
         };
+        /**
+         * @description What keeping a video offline can choose: its audio languages and subtitles across the files
+         *     it keeps, with sizes (estimates) for the dialog.
+         */
+        OfflineChoices: {
+            /** @description Audio languages, the most common first. */
+            audio: components["schemas"]["ChoiceAudio"][];
+            subtitles: components["schemas"]["ChoiceSubtitle"][];
+            /**
+             * Format: int64
+             * @description Videos the choice applies to.
+             */
+            titles: number;
+            /**
+             * Format: int64
+             * @description Bytes of their pictures at the same quality as the server.
+             */
+            video_bytes: number;
+        };
         /** @description One title to keep: a movie, episode, track or video. */
         OfflineLeaf: components["schemas"]["Playable"] & {
+            /**
+             * @description Videos: the audio tracks in the file the device keeps, in its order (the first plays by
+             *     default).
+             */
+            audio_tracks: components["schemas"]["OfflineTrack"][];
             /** @description Its copy couldn't be made: why. */
             failed?: string | null;
             /** Format: int64 */
@@ -5028,6 +5094,8 @@ export interface components {
              * @description Bytes to download.
              */
             size: number;
+            /** @description Subtitles kept next to it, as WebVTT files. Absent links while they're prepared. */
+            subtitles: components["schemas"]["OfflineSubtitle"][];
             /**
              * @description Downloads the file, resuming by byte ranges, for 24 hours without other sign-in. Absent
              *     while its copy is being made (`preparing`) or when it failed (`failed`).
@@ -5042,6 +5110,11 @@ export interface components {
         };
         /** @description What a device asks to keep. */
         OfflineRequest: {
+            /**
+             * @description Videos: the audio languages to keep (ISO 639-2), the first playing by default. Empty: the
+             *     person's language, else the file's default track (one track).
+             */
+            audio_languages?: string[];
             capabilities?: null | components["schemas"]["Capabilities"];
             /**
              * Format: int64
@@ -5049,6 +5122,22 @@ export interface components {
              */
             keep?: number | null;
             quality?: components["schemas"]["Quality"];
+            /** @description With `subtitles: chosen`: the languages kept. */
+            subtitle_languages?: string[];
+            subtitles?: components["schemas"]["Subtitles"];
+        };
+        OfflineSubtitle: {
+            forced: boolean;
+            language?: string | null;
+            /** Format: int64 */
+            size: number;
+            title?: string | null;
+            /** @description Downloads the WebVTT file (like the leaf's `url`). */
+            url: string;
+        };
+        OfflineTrack: {
+            language?: string | null;
+            title?: string | null;
         };
         OpenPerson: {
             device_name?: string | null;
@@ -5942,6 +6031,11 @@ export interface components {
             /** @description WebVTT for text subtitles, timed for this session. */
             url?: string | null;
         };
+        /**
+         * @description Which subtitles a kept video keeps.
+         * @enum {string}
+         */
+        Subtitles: "none" | "forced" | "chosen";
         SwitchProfile: {
             /** @description Defaults to the current device's name. */
             device_name?: string | null;
@@ -12261,6 +12355,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OfflineManifest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    offline_choices: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OfflineRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OfflineChoices"];
                 };
             };
             403: {

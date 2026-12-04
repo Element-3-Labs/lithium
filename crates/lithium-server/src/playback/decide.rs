@@ -381,6 +381,23 @@ fn video_fits(
     true
 }
 
+/// An extra audio track kept offline (another language): copied when the device plays it, else
+/// AAC at a high rate (it's kept, not streamed).
+pub fn offline_audio(a: &AudioStream, caps: &Capabilities) -> AudioPlan {
+    let channels = a.channels.unwrap_or(2);
+    if has(&caps.audio_codecs, &a.codec) && channels <= caps.max_audio_channels.unwrap_or(2).max(1)
+    {
+        return AudioPlan::Copy;
+    }
+    let channels = channels
+        .min(caps.max_audio_channels.unwrap_or(2).max(1))
+        .min(6);
+    AudioPlan::Aac {
+        channels,
+        bitrate: if channels > 2 { 640_000 } else { 256_000 },
+    }
+}
+
 fn audio_plan(
     a: &AudioStream,
     caps: &Capabilities,
