@@ -1,3 +1,4 @@
+import { toast } from 'sonner'
 import { isDesktop } from './desktop'
 import { setBringForward, setRecognizer, startListening, stopListening, voice } from './voice'
 
@@ -42,16 +43,25 @@ export async function installDesktopVoice() {
       let text = ''
       let finished = () => {}
       const final = new Promise<void>((resolve) => (finished = resolve))
-      const stopHearing = listen<{ text: string; final: boolean }>('voice-heard', ({ payload }) => {
+      const stopHearing = listen<{ text: string; final: boolean; error?: string | null }>('voice-heard', ({ payload }) => {
+        // Dictation off in macOS: the Speech framework needs it (System Settings → Keyboard → Dictation).
+        if (payload.error) toast.error(/dictation/i.test(payload.error) ? 'Lithium can’t understand speech while Dictation is off: turn it on in System Settings → Keyboard → Dictation.' : `Lithium couldn’t understand: ${payload.error}`)
         if (payload.text) text = payload.text
         onHeard(text)
         if (payload.final) finished()
       })
-      const started = invoke<boolean>('voice_permission').then((granted) => granted && invoke<boolean>('voice_start', { language: navigator.language }))
-      void started.then((ok) => !ok && finished())
+      const started = invoke<boolean>('voice_permission').then(async (granted) => {
+        if (!granted) throw new Error('Lithium isn’t allowed to listen. Allow it under System Settings → Privacy & Security → Microphone and Speech Recognition.')
+        if (!(await invoke<boolean>('voice_start', { language: navigator.language }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
+      })
+      void started.catch((e: Error) => {
+        toast.error(e.message)
+        voice.set(null)
+        finished()
+      })
       return {
         async stop() {
-          await started
+          if (!(await started.then(() => true, () => false))) return ''
           await invoke('voice_stop')
           await Promise.race([final, new Promise((r) => setTimeout(r, 1500))])
           void stopHearing.then((unlisten) => unlisten())

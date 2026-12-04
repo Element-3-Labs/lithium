@@ -4,7 +4,8 @@
 #import <Foundation/Foundation.h>
 #import <Speech/Speech.h>
 
-typedef void (*lithium_heard)(const char *text, bool final);
+// Words heard (partial, then final), or why recognition failed (`error`, then final).
+typedef void (*lithium_heard)(const char *text, bool final, const char *error);
 
 static AVAudioEngine *engine = nil;
 static SFSpeechAudioBufferRecognitionRequest *request = nil;
@@ -59,8 +60,8 @@ bool lithium_voice_start(const char *language, lithium_heard heard) {
     }
     task = [recognizer recognitionTaskWithRequest:request
                                     resultHandler:^(SFSpeechRecognitionResult *result, NSError *failed) {
-                                      if (result != nil) heard(result.bestTranscription.formattedString.UTF8String, result.isFinal);
-                                      else if (failed != nil) heard("", true);
+                                      if (result != nil) heard(result.bestTranscription.formattedString.UTF8String, result.isFinal, NULL);
+                                      else if (failed != nil) heard("", true, failed.localizedDescription.UTF8String);
                                     }];
     return true;
 }

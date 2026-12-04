@@ -9,12 +9,16 @@ struct Heard {
     text: String,
     #[serde(rename = "final")]
     done: bool,
+    /// Why recognition failed (e.g. "Siri and Dictation are disabled").
+    error: Option<String>,
 }
 
 /// Starts listening in `language` (BCP 47, e.g. `fr-CH`); false when it can't.
 #[tauri::command]
 pub fn voice_start(app: AppHandle, language: String) -> bool {
-    imp::start(app, &language)
+    let started = imp::start(app, &language);
+    eprintln!("voice: listening in {language}: {started}");
+    started
 }
 
 /// Stops listening; the final words follow as an event.
@@ -32,7 +36,9 @@ pub fn voice_cancel() {
 /// Asks for the microphone and speech recognition; `true` once both are granted.
 #[tauri::command]
 pub async fn voice_permission() -> bool {
-    imp::permission().await
+    let granted = imp::permission().await;
+    eprintln!("voice: microphone and speech allowed: {granted}");
+    granted
 }
 
 #[cfg(target_os = "macos")]
@@ -46,7 +52,7 @@ mod imp {
         fn lithium_voice_request(context: *mut c_void, done: extern "C" fn(*mut c_void, bool));
         fn lithium_voice_start(
             language: *const c_char,
-            heard: extern "C" fn(*const c_char, bool),
+            heard: extern "C" fn(*const c_char, bool, *const c_char),
         ) -> bool;
         fn lithium_voice_stop();
         fn lithium_voice_cancel();
@@ -55,13 +61,16 @@ mod imp {
     /// Where heard words go (the app, set at the first start).
     static APP: OnceLock<AppHandle> = OnceLock::new();
 
-    extern "C" fn heard(text: *const c_char, done: bool) {
-        // SAFETY: a NUL-terminated string from Objective-C, valid during this call.
-        let text = unsafe { CStr::from_ptr(text) }
-            .to_string_lossy()
-            .into_owned();
+    extern "C" fn heard(text: *const c_char, done: bool, error: *const c_char) {
+        // SAFETY: NUL-terminated strings from Objective-C (or a null `error`), valid during this call.
+        let read = |s: *const c_char| unsafe { CStr::from_ptr(s) }.to_string_lossy().into_owned();
+        let text = read(text);
+        let error = (!error.is_null()).then(|| read(error));
+        if let Some(error) = &error {
+            eprintln!("voice: recognition failed: {error}");
+        }
         if let Some(app) = APP.get() {
-            let _ = app.emit("voice-heard", Heard { text, done });
+            let _ = app.emit("voice-heard", Heard { text, done, error });
         }
     }
 

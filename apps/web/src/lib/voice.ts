@@ -1,6 +1,7 @@
 import { interpret, type PlayerCommand } from '@lithium/core'
 import { setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, step, stop } from './queue'
+import { isDesktop } from './desktop'
 import { createStore } from './store'
 
 /**
@@ -33,8 +34,9 @@ type BrowserRecognition = {
   abort(): void
 }
 
-/** The browser's speech recognition (Chrome, Safari), when it has one. */
+/** The browser's speech recognition (Chrome, Safari), when it has one; not in the desktop app, whose web view has an unreliable one. */
 function browserRecognizer(): Recognizer | null {
+  if (isDesktop) return null
   const Recognition = (window as unknown as { SpeechRecognition?: new () => BrowserRecognition; webkitSpeechRecognition?: new () => BrowserRecognition }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => BrowserRecognition }).webkitSpeechRecognition
   if (!Recognition) return null
   return {
@@ -72,8 +74,8 @@ export function setRecognizer(next: Recognizer | null) {
 }
 const current = () => (recognizer === undefined ? (recognizer = browserRecognizer()) : recognizer)
 
-/** Whether this device can listen (the mic button and ⌥ Space show only then). */
-export const canListen = () => !!current()
+/** Whether this device can listen (the mic button and ⌥ Space show only then); the desktop app always can. */
+export const canListen = () => isDesktop || !!current()
 
 let session: { stop(): Promise<string>; cancel(): void } | null = null
 
