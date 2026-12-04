@@ -1,3 +1,4 @@
+import { voice } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
@@ -138,6 +139,9 @@ function preferNativeHls(element: HTMLMediaElement) {
  * (direct play, direct stream or transcode), the player follows with native playback or HLS, and
  * offers audio, subtitle and quality choices. Progress is only kept for library items.
  */
+/** The music's share of its volume while a voice command is heard. */
+const DUCKED = 0.12
+
 export default function MediaPlayer(props: Props) {
   const { item, fileId, download, meta, episodes, next, markers } = props
   const latestProps = useRef(props)
@@ -681,12 +685,14 @@ export default function MediaPlayer(props: Props) {
     // Once per player: a new item or file mounts a new player.
   }, [])
 
+  // While a voice command is heard, the music steps back (as Siri does), so the words come through.
+  const listening = voice.use()?.listening ?? false
   useEffect(() => {
     if (!media.current) return
     media.current.muted = muted
     if (fadingIn.current) return
-    media.current.volume = volume
-  }, [volume, muted, session])
+    media.current.volume = listening ? volume * DUCKED : volume
+  }, [volume, muted, session, listening])
 
   // Cast mode: every change reaches the caster's remote at once.
   useEffect(() => {

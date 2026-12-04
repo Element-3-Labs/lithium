@@ -46,6 +46,9 @@ bool lithium_voice_start(const char *language, lithium_heard heard) {
     if (recognizer.supportsOnDeviceRecognition) request.requiresOnDeviceRecognition = YES;
     engine = [AVAudioEngine new];
     AVAudioInputNode *input = engine.inputNode;
+    // Voice processing, as for calls: the sound the Mac plays (the music) is cancelled from what
+    // the microphone hears, and other audio steps back. Without it (some devices), plain input.
+    [input setVoiceProcessingEnabled:YES error:nil];
     AVAudioFormat *format = [input outputFormatForBus:0];
     if (format.sampleRate == 0) return false;
     SFSpeechAudioBufferRecognitionRequest *feeding = request;
