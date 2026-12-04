@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { checkFeedback, cleanText, feedbackEmail } from '../functions/lib/feedback'
 import { buildMime } from '../functions/lib/mime'
+import { feedbackHtml } from '../functions/lib/emailHtml'
 import { verifyTurnstile } from '../functions/lib/turnstile'
 
 const feature = { kind: 'feature', title: 'Lyrics', description: 'Show lyrics\nwhile a song plays.', email: '' }
@@ -52,6 +53,23 @@ describe('feedbackEmail', () => {
   })
 })
 
+describe('feedbackHtml', () => {
+  const feature = { kind: 'feature' as const, title: '<script>alert(1)</script>', description: 'Line "one"\nLine two', email: '' }
+
+  it('escapes what visitors type and keeps their line breaks', () => {
+    const html = feedbackHtml(feature, 'abc')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;')
+    expect(html).toContain('Line &quot;one&quot;<br>Line two')
+    expect(html).toContain('Ref abc')
+  })
+
+  it('says whether the sender can be answered', () => {
+    expect(feedbackHtml(feature, 'abc')).toContain('can’t be answered')
+    expect(feedbackHtml({ ...feature, email: 'mia@example.org' }, 'abc')).toContain('to answer mia@example.org')
+  })
+})
+
 describe('buildMime', () => {
   const mail = { from: 'website@lithium.stream', to: 'devops@lithium.stream', subject: '[Feature] Lyrics', text: 'Hello é', messageId: 'abc@lithium.stream', date: new Date(0) }
 
@@ -67,6 +85,15 @@ describe('buildMime', () => {
     const raw = buildMime({ ...mail, subject: 'Hi\r\nBcc: victim@example.org', replyTo: 'a@b.co\nBcc: x@y.z' })
     expect(raw).not.toMatch(/\r\nBcc:/)
     expect(raw).toContain('Reply-To: a@b.co Bcc: x@y.z')
+  })
+
+  it('sends text and HTML as alternatives when there is HTML', () => {
+    const raw = buildMime({ ...mail, html: '<p>Hello</p>' })
+    const boundary = raw.match(/boundary="([^"]+)"/)![1]!
+    expect(raw).toContain(`--${boundary}\r\nContent-Type: text/plain; charset=utf-8`)
+    expect(raw).toContain(`--${boundary}\r\nContent-Type: text/html; charset=utf-8`)
+    expect(raw.endsWith(`--${boundary}--`)).toBe(true)
+    expect(buildMime(mail)).not.toContain('multipart')
   })
 
   it('encodes non-ASCII subjects', () => {

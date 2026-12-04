@@ -1,4 +1,5 @@
 import { clean } from './donation'
+import { feedbackHtml } from './emailHtml'
 
 export const PLATFORMS = ['Web browser', 'macOS', 'Windows', 'Linux', 'Android TV / Google TV', 'Fire TV', 'Apple TV', 'Samsung TV', 'LG TV', 'Xbox', 'Server'] as const
 export const TITLE_MAX = 120
@@ -51,13 +52,14 @@ export function checkFeedback(input: unknown): Checked {
 }
 
 /** The email the team receives. */
-export function feedbackEmail(f: Feedback, id: string): { subject: string; text: string } {
+export function feedbackEmail(f: Feedback, id: string): { subject: string; text: string; html: string } {
   const from = f.email ? `From: ${f.email}` : 'From: anonymous (no email given)'
+  const html = feedbackHtml(f, id)
   if (f.kind === 'feature') {
-    return { subject: `[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n` }
+    return { subject: `[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n`, html }
   }
   const lines = [`What happened:\n${f.what}`]
   if (f.steps) lines.push(`Steps to reproduce:\n${f.steps}`)
   lines.push(`Where: ${f.platform}${f.version ? ` · version ${f.version}` : ''}`)
-  return { subject: `[Issue] ${f.platform}: ${f.what.split('\n')[0]!.slice(0, 80)}`, text: `${lines.join('\n\n')}\n\n--\n${from}\nRef: ${id}\n` }
+  return { subject: `[Issue] ${f.platform}: ${f.what.split('\n')[0]!.slice(0, 80)}`, text: `${lines.join('\n\n')}\n\n--\n${from}\nRef: ${id}\n`, html }
 }
