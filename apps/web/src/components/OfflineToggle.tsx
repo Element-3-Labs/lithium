@@ -1,4 +1,5 @@
-import { ArrowDownToLine, CircleCheck, Languages, TriangleAlert, Trash2 } from 'lucide-react'
+import { formatEta } from '@lithium/core'
+import { ArrowDownToLine, CircleCheck, Languages, LoaderCircle, TriangleAlert, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import OfflineChoicesDialog from '@/components/OfflineChoicesDialog'
 import { Button } from '@/components/ui/button'
@@ -7,6 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { keepOffline, offlinePrefs, offlineSupported, removeOffline, rootProgress, setOfflinePrefs } from '@/lib/offline/actions'
 import { catalog, type Quality, type Root, rootKey, saveRoot, type VideoChoices } from '@/lib/offline/catalog'
 import { syncOffline } from '@/lib/offline/sync'
+import { track } from '@/lib/progress'
 
 const QUALITIES: { value: Quality; label: string; help: string }[] = [
   { value: 'original', label: 'Original quality', help: 'The best picture; the most space.' },
@@ -20,7 +22,7 @@ const QUALITIES: { value: Quality; label: string; help: string }[] = [
  * subtitles and quality; a playlist of videos asks its quality once (Settings changes it).
  */
 export default function OfflineToggle({ server, kind, id, title, video }: { server: string; kind: Root['kind']; id: number; title: string; video: boolean }) {
-  const { roots } = catalog.use()
+  const { roots, leaves } = catalog.use()
   const prefs = offlinePrefs.use()
   const [asking, setAsking] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -87,16 +89,29 @@ export default function OfflineToggle({ server, kind, id, title, video }: { serv
       </>
     )
 
-  const { ready, total, failed } = rootProgress(key)
+  const { ready, total, failed, bytes, size } = rootProgress(key)
   const done = total > 0 && ready === total
   const problem = root.error ?? failed
+  // Time left: from the bytes still to come, or, while the server still makes its copies, from
+  // how far they are (each counts as a thousand steps).
+  const preparing = leaves.filter((l) => l.roots.includes(key) && l.state === 'preparing')
+  const downloadEta = track(`offline-button:${key}:bytes`, done ? 0 : size - bytes)?.eta
+  const prepareEta = track(`offline-button:${key}:copies`, Math.round(preparing.reduce((sum, l) => sum + 1 - (l.progress ?? 0), 0) * 1000))?.eta
+  const eta = preparing.length && !bytes ? prepareEta : downloadEta
+  const left = eta != null ? ` · ${formatEta(eta)}` : ''
   return (
     <>
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="lg" variant="secondary" aria-label={`Offline: ${done ? 'on this device' : `${ready} of ${total} ready`}`}>
-          {done ? <CircleCheck className="text-success" /> : problem ? <TriangleAlert className="text-warning" /> : <ArrowDownToLine className="animate-pulse" />}
-          {done ? 'Offline' : total ? `Offline · ${ready}/${total}` : 'Preparing…'}
+        <Button size="lg" variant="secondary" aria-label={`Offline: ${done ? 'on this device' : `${ready} of ${total} ready${left}`}`}>
+          {done ? (
+            <CircleCheck className="text-success" />
+          ) : problem ? (
+            <TriangleAlert className="text-warning" />
+          ) : (
+            <LoaderCircle className="animate-spin text-primary motion-reduce:animate-none" aria-hidden />
+          )}
+          {done ? 'Offline' : total && !(preparing.length && !bytes) ? `Offline · ${ready}/${total}${left}` : `Preparing…${left}`}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
