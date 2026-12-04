@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
 import { isDesktop } from './desktop'
@@ -177,19 +177,26 @@ function notifyPlaying(title: string, subtitle: string | null | undefined, poste
 
 // ---------- the desktop app: the Mac's Now Playing ----------
 
-/** What plays in the desktop app, for the media keys to drive (the latest render's). */
-let desktopNow: NowPlaying | null = null
+/** What plays in the desktop app, for the media keys to drive (the latest render's), and which player it is. */
+let desktopNow: { player: number; now: NowPlaying } | null = null
+let players = 0
 /** Which report is the latest: a player gone gives the keys back only if none took over since. */
 let desktopOwner = 0
 let listening = false
 
+/** The last key and when: the same one twice within this many ms is one press. */
+let lastKey = { command: '', at: 0 }
+const SAME_PRESS_MS = 300
+
 /** A media key or Now Playing control, from the desktop app. */
-export function desktopKey(now: NowPlaying, command: string, position = 0) {
+export function desktopKey(now: NowPlaying, command: string, position = 0, at = Date.now()) {
+  if (command !== 'seek' && command === lastKey.command && at - lastKey.at < SAME_PRESS_MS) return
+  lastKey = { command, at }
   if (command === 'play') return void (now.paused && now.toggle())
   if (command === 'pause') return void (!now.paused && now.toggle())
   if (command === 'toggle') return now.toggle()
   if (command === 'next') return now.next?.()
-  if (command === 'previous') return previous(now)
+  if (command === 'previous') return previous(now, at)
   if (command === 'stop') return now.stop?.()
   if (command === 'seek') return now.seek(position)
 }
@@ -214,7 +221,15 @@ async function nowPlaying(now: NowPlaying | null) {
  * once nothing plays for a while.
  */
 function useDesktopNowPlaying(now: NowPlaying | null) {
-  if (now) desktopNow = now
+  const [player] = useState(() => ++players)
+  if (now) desktopNow = { player, now }
+  // The web view must not act on the keys too: without handlers, it plays or pauses the audio by
+  // itself, and one press counts twice. Its handlers do nothing; the Mac's Now Playing drives.
+  useEffect(() => {
+    if (!now || typeof navigator === 'undefined' || !('mediaSession' in navigator)) return
+    const nothing = () => {}
+    setHandlers(navigator.mediaSession, Object.fromEntries(ACTIONS.map((a) => [a, nothing])))
+  }, [!!now])
   const second = Math.floor(now?.position ?? 0)
   useEffect(() => {
     if (!now) return
@@ -222,7 +237,7 @@ function useDesktopNowPlaying(now: NowPlaying | null) {
     if (!listening) {
       listening = true
       void import('@tauri-apps/api/event').then(({ listen }) =>
-        listen<{ command: string; position: number }>('media-key', ({ payload }) => desktopNow && mediaKeys.get() && desktopKey(desktopNow, payload.command, payload.position)),
+        listen<{ command: string; position: number }>('media-key', ({ payload }) => desktopNow && mediaKeys.get() && desktopKey(desktopNow.now, payload.command, payload.position)),
       )
     }
     void nowPlaying(now).catch(() => {})
@@ -231,7 +246,8 @@ function useDesktopNowPlaying(now: NowPlaying | null) {
     if (!now) return
     return () => {
       const mine = ++desktopOwner
-      desktopNow = null
+      // The next song's player may already have taken over (it renders before this one goes).
+      if (desktopNow?.player === player) desktopNow = null
       setTimeout(() => mine === desktopOwner && void nowPlaying(null).catch(() => {}), BETWEEN_MS)
     }
   }, [!!now])
