@@ -83,3 +83,6 @@ export function interpret(said: string): Spoken {
   }
   return { kind: 'find', text: text.replace(ARTICLES, '') }
 }
+
+/** The command words, to tell a recognizer what to expect ("Play" rather than "No"). */
+export const COMMAND_WORDS: string[] = [...new Set([...PLAYER.flatMap(([, phrases]) => phrases), ...VERBS.map(([spoken]) => spoken)])]

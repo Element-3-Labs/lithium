@@ -33,7 +33,8 @@ static void finish(void) {
 }
 
 // Starts listening in `language` (e.g. "fr-CH"); false when it can't (no permission, no microphone).
-bool lithium_voice_start(const char *language, lithium_heard heard) {
+// `hints`: words to expect, one per line (commands, names in the libraries).
+bool lithium_voice_start(const char *language, const char *hints, lithium_heard heard) {
     if (task != nil) {
         [task cancel];
         finish();
@@ -43,12 +44,12 @@ bool lithium_voice_start(const char *language, lithium_heard heard) {
     if (recognizer == nil || !recognizer.isAvailable) return false;
     request = [SFSpeechAudioBufferRecognitionRequest new];
     request.shouldReportPartialResults = YES;
+    request.contextualStrings = [[NSString stringWithUTF8String:hints] componentsSeparatedByString:@"\n"];
+    request.taskHint = SFSpeechRecognitionTaskHintSearch;
     if (recognizer.supportsOnDeviceRecognition) request.requiresOnDeviceRecognition = YES;
     engine = [AVAudioEngine new];
     AVAudioInputNode *input = engine.inputNode;
-    // Voice processing, as for calls: the sound the Mac plays (the music) is cancelled from what
-    // the microphone hears, and other audio steps back. Without it (some devices), plain input.
-    [input setVoiceProcessingEnabled:YES error:nil];
+    // Not voice processing (as for calls): it made recognition worse. The music steps back instead.
     AVAudioFormat *format = [input outputFormatForBus:0];
     if (format.sampleRate == 0) return false;
     SFSpeechAudioBufferRecognitionRequest *feeding = request;

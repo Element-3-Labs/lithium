@@ -1,5 +1,9 @@
 import { toast } from 'sonner'
+import { COMMAND_WORDS } from '@lithium/core'
+import { recentTitles } from './commandPalette'
 import { isDesktop } from './desktop'
+import { libraries } from './libraries'
+import { playlists } from './playlists'
 import { setBringForward, setRecognizer, startListening, stopListening, voice } from './voice'
 
 const KEY = 'lithium-voice-shortcut'
@@ -52,7 +56,7 @@ export async function installDesktopVoice() {
       })
       const started = invoke<boolean>('voice_permission').then(async (granted) => {
         if (!granted) throw new Error('Lithium isn’t allowed to listen. Allow it under System Settings → Privacy & Security → Microphone and Speech Recognition.')
-        if (!(await invoke<boolean>('voice_start', { language: navigator.language }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
+        if (!(await invoke<boolean>('voice_start', { language: navigator.language, hints: expectedWords() }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
       })
       void started.catch((e: Error) => {
         toast.error(e.message)
@@ -91,4 +95,10 @@ export async function installDesktopVoice() {
     void invoke('voice_pill', { show: shown })
     void emitTo('voice', 'voice-pill', now)
   })
+}
+
+/** What the recognizer should expect: the commands, the libraries, playlists and recently opened titles (at most 100). */
+function expectedWords(): string[] {
+  const names = [...libraries.list.get().map((l) => l.name), ...Object.values(playlists.get()).flat().map((p) => p.name), ...recentTitles().map((t) => t.title)]
+  return [...new Set([...COMMAND_WORDS, ...names])].slice(0, 100)
 }

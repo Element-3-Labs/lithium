@@ -13,10 +13,10 @@ struct Heard {
     error: Option<String>,
 }
 
-/// Starts listening in `language` (BCP 47, e.g. `fr-CH`); false when it can't.
+/// Starts listening in `language` (BCP 47, e.g. `fr-CH`), expecting `hints` (commands, names); false when it can't.
 #[tauri::command]
-pub fn voice_start(app: AppHandle, language: String) -> bool {
-    let started = imp::start(app, &language);
+pub fn voice_start(app: AppHandle, language: String, hints: Vec<String>) -> bool {
+    let started = imp::start(app, &language, &hints);
     eprintln!("voice: listening in {language}: {started}");
     started
 }
@@ -52,6 +52,7 @@ mod imp {
         fn lithium_voice_request(context: *mut c_void, done: extern "C" fn(*mut c_void, bool));
         fn lithium_voice_start(
             language: *const c_char,
+            hints: *const c_char,
             heard: extern "C" fn(*const c_char, bool, *const c_char),
         ) -> bool;
         fn lithium_voice_stop();
@@ -74,11 +75,12 @@ mod imp {
         }
     }
 
-    pub fn start(app: AppHandle, language: &str) -> bool {
+    pub fn start(app: AppHandle, language: &str, hints: &[String]) -> bool {
         let _ = APP.set(app);
-        let language = CString::new(language.replace('\0', "")).unwrap_or_default();
-        // SAFETY: a valid C string, copied before returning; `heard` lives for the program.
-        unsafe { lithium_voice_start(language.as_ptr(), heard) }
+        let c = |s: &str| CString::new(s.replace('\0', "")).unwrap_or_default();
+        let (language, hints) = (c(language), c(&hints.join("\n")));
+        // SAFETY: valid C strings, copied before returning; `heard` lives for the program.
+        unsafe { lithium_voice_start(language.as_ptr(), hints.as_ptr(), heard) }
     }
 
     pub fn stop() {
@@ -108,7 +110,7 @@ mod imp {
 #[cfg(not(target_os = "macos"))]
 mod imp {
     use tauri::AppHandle;
-    pub fn start(_app: AppHandle, _language: &str) -> bool {
+    pub fn start(_app: AppHandle, _language: &str, _hints: &[String]) -> bool {
         false
     }
     pub fn stop() {}
