@@ -232,7 +232,7 @@ async fn plex() -> String {
         }))
         .route("/api/v2/home/users/u-sam/switch", post(|| async { axum::Json(json!({ "authToken": "sam-token" })) }))
         .route("/library/sections", get(move || async move {
-            axum::Json(json!({ "MediaContainer": { "Directory": [{ "key": "1", "type": "movie" }, { "key": "2", "type": "show" }] } }))
+            axum::Json(json!({ "MediaContainer": { "Directory": [{ "key": "1", "type": "movie", "title": "Films" }, { "key": "2", "type": "show", "title": "Series" }] } }))
         }))
         .route("/library/sections/1/all", get(move |headers: HeaderMap| async move {
             if token(&headers) == "sam-token" {
@@ -509,6 +509,19 @@ async fn plex_copies_only_the_playlists_chosen() {
     assert_eq!(
         choices,
         json!([{ "key": "p1", "title": "Road trip", "from": "Owner", "collection": false, "count": 2 }])
+    );
+
+    let sections = call(
+        &app,
+        Method::GET,
+        &format!("/api/v1/integrations/{id}/sections"),
+        Some(&owner),
+        None,
+    )
+    .await;
+    assert_eq!(
+        json(sections).await,
+        json!([{ "key": "1", "title": "Films", "kind": "movie" }, { "key": "2", "title": "Series", "kind": "show" }])
     );
 
     call(

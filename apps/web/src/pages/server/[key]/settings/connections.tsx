@@ -184,6 +184,42 @@ function PlexPlaylists({ connection, chosen, onChoose }: { connection: Connectio
   )
 }
 
+const SECTION_KINDS: Record<string, string> = { movie: 'Movies', show: 'TV shows', artist: 'Music', photo: 'Photos' }
+
+/** Which Plex libraries are read; all when none was ever chosen. */
+function PlexLibraries({ connection, chosen, onChoose }: { connection: Connection; chosen: string[] | undefined; onChoose: (keys: string[] | null) => void }) {
+  const [choices, setChoices] = useState<Schemas['PlexSection'][] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    void unwrap(api().GET('/api/v1/integrations/{id}/sections', { params: { path: { id: connection.id } } })).then(setChoices, (e: Error) => setError(e.message))
+  }, [connection.id])
+  if (error) return <p className="text-sm text-warning">{sentence(error)}</p>
+  if (!choices) return <p className="text-sm text-muted-foreground">Reading Plex’s libraries…</p>
+  const on = new Set(chosen ?? choices.map((c) => c.key))
+  // Every library again: no list, so libraries added at Plex later are read too.
+  const toggle = (key: string, checked: boolean) => {
+    const next = choices.map((c) => c.key).filter((k) => (k === key ? checked : on.has(k)))
+    onChoose(next.length === choices.length ? null : next)
+  }
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="mb-1 text-sm font-medium">Plex libraries</legend>
+      {on.size === 0 && <p className="text-sm text-muted-foreground">None chosen: nothing is read from Plex.</p>}
+      <ul className="flex flex-col gap-1">
+        {choices.map((choice) => (
+          <li key={choice.key}>
+            <label className="flex items-center gap-3 rounded-md px-2 py-1.5 text-sm hover:bg-foreground/5">
+              <input type="checkbox" className="size-4 accent-primary" checked={on.has(choice.key)} onChange={(e) => toggle(choice.key, e.target.checked)} />
+              <span className="min-w-0 flex-1 truncate">{choice.title}</span>
+              <span className="shrink-0 text-muted-foreground">{SECTION_KINDS[choice.kind] ?? choice.kind}</span>
+            </label>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  )
+}
+
 /** Plex once connected: map its people to Lithium's, and choose what comes over. */
 function PlexSettings({ connection, users, onChange }: { connection: Connection; users: Schemas['User'][]; onChange: () => void }) {
   const [people, setPeople] = useState<Schemas['ConnectionPerson'][]>([])
@@ -249,6 +285,7 @@ function PlexSettings({ connection, users, onChange }: { connection: Connection;
           ))}
         </div>
       )}
+      <PlexLibraries connection={connection} chosen={options.sections as string[] | undefined} onChoose={(keys) => void setOption('sections', keys)} />
       <div className="flex flex-col gap-2">
         <h4 className="text-sm font-medium">What comes over</h4>
         {PLEX_SYNC.map(({ key, label }) => (
