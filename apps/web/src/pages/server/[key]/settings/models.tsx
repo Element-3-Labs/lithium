@@ -28,7 +28,7 @@ const KINDS: { kind: Kind; label: string; endpoint: string; model: string; place
 ]
 const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!
 
-/** Claude's prices, in US dollars per million input and output tokens (Anthropic's list price). */
+/** List prices, in US dollars per million input and output tokens: Claude's (Anthropic) and GPT-5.5's (OpenAI, Dec 2026). */
 const KNOWN_PRICES: Record<string, [number, number]> = {
   'claude-fable-5-2': [8, 40],
   'claude-opus-5-5': [4, 20],
@@ -41,6 +41,7 @@ const KNOWN_PRICES: Record<string, [number, number]> = {
   'claude-sonnet-4-6': [3, 15],
   'claude-haiku-5-5': [0.1, 0.5],
   'claude-haiku-4-5': [1, 5],
+  'gpt-5.5': [5, 30],
 }
 /** A model on the person's own network costs nothing per token. */
 const LOCAL: Kind[] = ['ollama', 'lmstudio']
@@ -57,10 +58,16 @@ const fresh = (kind: Kind): Draft => {
   return { kind, name: k.label.replace(/ \(.*\)$/, ''), endpoint: k.endpoint, model: k.model, api_key: '', key_set: false, ...pricesFor(kind, k.model) }
 }
 const price = (typed: string) => (typed.trim() === '' ? null : Number(typed))
+/** A model's list price, when it has none of its own: free on the person's own network. */
+const listPrice = (m: Schemas['AiModel']): [number, number] | undefined => (LOCAL.includes(m.kind) ? [0, 0] : KNOWN_PRICES[m.model])
 
-/** "$1.20", "under $0.01", or the tokens when it has no prices. */
-function spent(spend: Schemas['Spend']): string {
-  if (spend.cost != null) return spend.cost > 0 && spend.cost < 0.01 ? 'under $0.01' : `$${spend.cost.toFixed(2)}`
+/**
+ * "$1.20", "under $0.01", or the tokens when its prices aren't known. Without prices of its own, a
+ * model's list price (`known`) counts.
+ */
+function spent(spend: Schemas['Spend'], known?: [number, number]): string {
+  const cost = spend.cost ?? (known ? (spend.input_tokens * known[0] + spend.output_tokens * known[1]) / 1_000_000 : null)
+  if (cost != null) return cost > 0 && cost < 0.01 ? 'under $0.01' : `$${cost.toFixed(2)}`
   const tokens = spend.input_tokens + spend.output_tokens
   return tokens >= 1_000_000 ? `${(tokens / 1_000_000).toFixed(1)}M tokens` : `${Math.round(tokens / 1000)}k tokens`
 }
@@ -170,7 +177,7 @@ export default function Page() {
                     </span>
                     <span className="text-sm text-muted-foreground">
                       {m.all_time.calls
-                        ? `Spent ${spent(m.this_month)} this month · ${spent(m.all_time)} in all · ${plural(m.all_time.calls, 'call')}`
+                        ? `Spent ${spent(m.this_month, listPrice(m))} this month · ${spent(m.all_time, listPrice(m))} in all · ${plural(m.all_time.calls, 'call')}`
                         : 'Not used yet'}
                     </span>
                     {result && (
