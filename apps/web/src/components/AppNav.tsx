@@ -117,13 +117,14 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
-      <Link to="/" className="mb-4 flex items-center gap-1.5 self-start px-1.5 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
-        <img src={logo} alt="" className="size-8" />
+      {/* The logo's left edge lines up with the entries' icons below. */}
+      <Link to="/" className="mb-5 flex items-center gap-2.5 self-start rounded-md px-2 py-1 font-logo text-2xl font-medium tracking-tight" onClick={onNavigate}>
+        <img src={logo} alt="" className="size-10" />
         Lithium
       </Link>
 
       {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
-      <div className="mb-3 flex gap-1" role="group" aria-label="Explore" data-nav-entry>
+      <div className="mb-4 flex gap-0.5 rounded-lg bg-foreground/5 p-1" role="group" aria-label="Explore" data-nav-entry>
         {onTv() ? (
           <Link to="/search" aria-label="Search" title="Search" aria-current={active('/search') ? 'page' : undefined} className={cn(rowButton, active('/search') && rowCurrent)} onClick={onNavigate}>
             <Search className="size-5" />
