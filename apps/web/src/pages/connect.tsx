@@ -9,6 +9,7 @@ import { useNav } from '@/lib/nav'
 import { normalizeAddress } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
+import { household, setUpFrom } from '@/lib/household'
 import { checkServer, probeServer, putServer, useAllServers } from '@/lib/servers'
 
 export const layout = 'bare'
@@ -26,8 +27,12 @@ export default function Connect() {
   const [code, setCode] = useState('')
   const [linkError, setLinkError] = useState('')
 
+  /** A household's master found: offered first (this device then gets the whole household). */
+  const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
+
   /** Remembers the server, then its setup (no owner yet) or its sign-in. */
-  async function add(server: { url: string; key: string; name: string; needsSetup: boolean }) {
+  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true) {
+    if (offer && server.household && !household.get()) return setMaster(server)
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
@@ -92,6 +97,8 @@ export default function Connect() {
       setBusy(null)
     }
   }
+
+  if (master) return <FromMaster server={master} onSkip={() => void add(master, false)} onDone={() => location.assign('/')} />
 
   return (
     <div className="flex w-full max-w-md flex-col gap-8 rounded-xl bg-surface p-8 sm:p-10">
@@ -174,5 +181,52 @@ export default function Connect() {
         </div>
       )}
     </div>
+  )
+}
+
+/** Sets this Lithium up from a household's master: an owner or admin signs in, and everyone comes along. */
+function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: string }; onSkip: () => void; onDone: () => void }) {
+  const [username, setUsername] = useState('')
+  const [password, setPassword] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    try {
+      await setUpFrom(server.url, username, password)
+      onDone()
+    } catch (e) {
+      setError((e as Error).message)
+      setBusy(false)
+    }
+  }
+  return (
+    <form className="flex w-full max-w-md flex-col gap-5" onSubmit={submit}>
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight">A household lives on {server.name || 'this server'}</h1>
+        <p className="mt-2 text-muted-foreground">Set this Lithium up from it: its people, their profiles and its servers come along. The owner or an admin signs in once.</p>
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="master-username">Username</Label>
+        <Input id="master-username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} required className="h-11" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="master-password">Password</Label>
+        <Input id="master-password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required className="h-11" />
+      </div>
+      {error && (
+        <p className="text-sm text-danger" role="alert">
+          {error}
+        </p>
+      )}
+      <Button type="submit" size="lg" disabled={busy}>
+        {busy ? 'Setting up…' : 'Set up from the household'}
+      </Button>
+      <Button type="button" variant="ghost" onClick={onSkip}>
+        Just add this server
+      </Button>
+    </form>
   )
 }

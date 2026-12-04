@@ -1,8 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiClient, createClient, unwrap } from '@lithium/core'
+import { useEffect } from 'react'
 import { deviceName } from './connection'
+import { useEvents } from './events'
 import { flushProgress } from './offline/progress'
-import { patchServer, putServer, servers } from './servers'
+import { putServer, removeServer, servers } from './servers'
 import { createStore } from './store'
 
 /**
@@ -218,7 +220,8 @@ export async function enter(uid: string, pin?: string): Promise<void> {
   for (const server of local.shared.servers) {
     const entry = servers.get().find((s) => s.key === server.key)
     if (entry?.token) await createClient(server.url, entry.token).POST('/api/v1/auth/logout').catch(() => {})
-    patchServer(server.key, { token: null, user: null })
+    // Servers that aren't theirs leave the device (the household keeps them for others).
+    if (!opened.some(([s]) => s.key === server.key)) removeServer(server.key)
   }
   for (const [server, session] of opened) putServer({ key: server.key, url: server.url, name: server.name, token: session.token, user: session.user })
   household.set({ ...household.get()!, current: uid })
@@ -384,4 +387,17 @@ export async function setUpFrom(url: string, username: string, password: string)
 export function leaveHousehold() {
   household.set(null)
   unlocked.set(null)
+}
+
+/** Keeps this install's household in step with its master while the app is open. */
+export function useFollowHousehold() {
+  useEvents((event) => {
+    if (event.type === 'household.changed') void sync().catch(() => {})
+  })
+  useEffect(() => {
+    if (!household.get()) return
+    void sync().catch(() => {})
+    const timer = setInterval(() => void sync().catch(() => {}), 5 * 60_000)
+    return () => clearInterval(timer)
+  }, [])
 }

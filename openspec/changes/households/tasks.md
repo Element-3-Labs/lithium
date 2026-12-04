@@ -12,10 +12,10 @@
 ## 2. Install: the household in the web and desktop app
 
 - [x] 2.1 `lib/household.ts`: local copy, create, encrypt/decrypt (household key, password-wrapped vault), sync from the master (start, `household.changed`, every 5 min), conflict retry; unit tests for the vault round trip and the retry.
-- [ ] 2.2 Pushing person changes to every server with a pending queue and retry; `servers.ts` takes its list and per-person tokens from the household; switching person switches every server; unit tests.
+- [x] 2.2 Pushing person changes to every server with a pending queue and retry; `servers.ts` takes its list and per-person tokens from the household; switching person switches every server; unit tests.
 - [x] 2.3 Device state per person: offline progress queue, remember, queue; unit test that a queued play is sent as its own person.
-- [ ] 2.4 "Who's watching?" across the household (PIN pad, password for owner/admins); first run: create a household (adopting the master server's accounts) or set up from a master found nearby; e2e `tests/e2e/household.mjs` (Chrome, WebKit).
-- [ ] 2.5 Settings → Household: people (name, photo, PIN, role, kids age), servers (add, master), person × server libraries; e2e covers a kid limited to one library on two servers; `/impeccable audit`.
+- [x] 2.4 "Who's watching?" across the household (PIN pad, password for owner/admins); first run: create a household (adopting the master server's accounts) or set up from a master found nearby; e2e `tests/e2e/household.mjs` (Chrome, WebKit).
+- [x] 2.5 Settings → Household: people (name, photo, PIN, role, kids age), servers (add, master), person × server libraries; e2e covers a kid limited to one library on two servers; `/impeccable audit`.
 
 ## 3. Friends' servers shared with a household
 
