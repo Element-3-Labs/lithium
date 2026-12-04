@@ -21,6 +21,7 @@ import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
+import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { Link } from '@/lib/nav'
 import { episodeCode } from '@/lib/overview'
 import { api, useServers } from '@/lib/servers'
@@ -51,6 +52,7 @@ const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="asp
 export default function Page() {
   useTitle('Home · Lithium')
   const { libraries, loaded } = useLibraries()
+  const [sidebar] = useSidebar()
   const signedIn = useServers()
   const sections = homeSections.use()
   const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
@@ -228,7 +230,11 @@ export default function Page() {
   const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
   const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
   const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
-  const shown = libraries.filter((library) => !sections.hiddenLibraries.includes(libraryRef(library)))
+  // Library shelves follow the sidebar: its order, without the libraries it hides.
+  const shown = arrange(
+    libraries.map((library) => ({ id: libraryEntry(library.server, library.id), library })),
+    sidebar,
+  ).shown.map((entry) => entry.library)
 
   return (
     <div className="flex flex-col gap-12">
@@ -436,7 +442,7 @@ export default function Page() {
         </div>
       )}
 
-      <HomeSettings open={settingsOpen} onOpenChange={setSettingsOpen} libraries={libraries} several={signedIn.length > 1} />
+      <HomeSettings open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   )
 }

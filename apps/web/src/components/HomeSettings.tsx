@@ -2,8 +2,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import PlaylistHomeSettings from '@/components/playlists/PlaylistHomeSettings'
 import { Switch } from '@/components/ui/switch'
 import { homeSections, PER_ROW, setHomeSections } from '@/lib/homeSections'
-import { type Library, libraryRef } from '@/lib/libraries'
-import { useServers } from '@/lib/servers'
+import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 
 const ROWS = [
@@ -15,10 +14,9 @@ const ROWS = [
   { key: 'rediscover', label: 'Rediscover', help: 'Well-rated titles you haven’t watched, new each day.' },
 ] as const
 
-/** What Home shows on this device: rows, library shelves and titles per row. */
-export default function HomeSettings({ open, onOpenChange, libraries, several }: { open: boolean; onOpenChange: (open: boolean) => void; libraries: Library[]; several: boolean }) {
+/** What Home shows on this device: rows and titles per row. Library shelves follow the sidebar. */
+export default function HomeSettings({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const sections = homeSections.use()
-  const servers = useServers()
   const row = 'flex cursor-pointer items-center justify-between gap-4 rounded-lg bg-surface px-5 py-3'
   const heading = 'mt-2 text-sm font-medium text-muted-foreground'
 
@@ -66,31 +64,13 @@ export default function HomeSettings({ open, onOpenChange, libraries, several }:
           ))}
         </ul>
 
-        {libraries.length > 0 && (
-          <>
-            <h3 className={heading}>Library shelves</h3>
-            <ul className="flex flex-col gap-2">
-              {libraries.map((library) => {
-                const ref = libraryRef(library)
-                const name = several ? `${library.name} · ${servers.find((s) => s.key === library.server)?.name ?? ''}` : library.name
-                return (
-                  <li key={ref}>
-                    <label className={row}>
-                      <span className="min-w-0 truncate font-medium">{name}</span>
-                      <Switch
-                        checked={!sections.hiddenLibraries.includes(ref)}
-                        onCheckedChange={(on) =>
-                          setHomeSections({ hiddenLibraries: on ? sections.hiddenLibraries.filter((r) => r !== ref) : [...sections.hiddenLibraries, ref] })
-                        }
-                        aria-label={name}
-                      />
-                    </label>
-                  </li>
-                )
-              })}
-            </ul>
-          </>
-        )}
+        <h3 className={heading}>Library shelves</h3>
+        <p className="text-sm text-muted-foreground">
+          In the sidebar’s order, without the libraries it hides.{' '}
+          <Link to="/settings/sidebar" className="text-primary underline underline-offset-4" onClick={() => onOpenChange(false)}>
+            Customize the sidebar
+          </Link>
+        </p>
         <PlaylistHomeSettings />
       </DialogContent>
     </Dialog>

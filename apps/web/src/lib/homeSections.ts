@@ -7,13 +7,13 @@ export type HomeKind = (typeof HOME_KINDS)[number]
 export type KindsKey = 'comingKinds' | 'topKinds' | 'recentKinds'
 
 /** Which Home rows this device shows, how many titles each row holds, and the kinds some rows keep. */
-export type HomeSections = { available: boolean; top: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; hiddenLibraries: string[]; perRow: number } & Record<KindsKey, HomeKind[]>
+export type HomeSections = { available: boolean; top: boolean; recent: boolean; next: boolean; coming: boolean; rediscover: boolean; perRow: number } & Record<KindsKey, HomeKind[]>
 
 /** The choices offered for titles per row. */
 export const PER_ROW = [10, 20, 30, 50] as const
 
 const KEY = 'lithium-home'
-const DEFAULTS: HomeSections = { available: true, top: true, recent: true, next: true, coming: true, rediscover: true, hiddenLibraries: [], perRow: 20, comingKinds: ['movie', 'show'], topKinds: [...HOME_KINDS], recentKinds: [...HOME_KINDS] }
+const DEFAULTS: HomeSections = { available: true, top: true, recent: true, next: true, coming: true, rediscover: true, perRow: 20, comingKinds: ['movie', 'show'], topKinds: [...HOME_KINDS], recentKinds: [...HOME_KINDS] }
 
 /** Saved choices over the defaults; anything unreadable falls back to them. */
 export function parseSections(raw: string | null): HomeSections {
@@ -32,7 +32,6 @@ export function parseSections(raw: string | null): HomeSections {
       next: flag('next'),
       coming: flag('coming'),
       rediscover: flag('rediscover'),
-      hiddenLibraries: Array.isArray(saved.hiddenLibraries) ? saved.hiddenLibraries.filter((r) => typeof r === 'string') : [],
       perRow: (PER_ROW as readonly number[]).includes(saved.perRow as number) ? (saved.perRow as number) : DEFAULTS.perRow,
       comingKinds: kinds('comingKinds'),
       topKinds: kinds('topKinds'),
