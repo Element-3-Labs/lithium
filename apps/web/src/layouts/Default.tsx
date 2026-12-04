@@ -81,7 +81,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
       <FocusBackdrop item={null} fallback />
       {/* Floating UI: an inset panel; in the Mac app it starts below the window buttons. */}
-      <aside className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
+      <aside data-nav-side className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
         {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
         <div data-tauri-drag-region className="absolute inset-x-0 top-0 hidden h-10 mac-app:block" />
         <AppNav />

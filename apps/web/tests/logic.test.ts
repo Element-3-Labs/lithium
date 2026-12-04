@@ -17,6 +17,16 @@ describe('spatial navigation', () => {
     const candidates = [box(320, 120), box(200, 260)]
     expect(pickNeighbor(box(200, 120), candidates, 'down')).toBe(1)
   })
+  it('goes from a wide field to the first of the choices under it', () => {
+    const field = { left: 0, top: 0, width: 600, height: 44 }
+    const choices = [0, 150, 300, 450].map((left) => ({ left, top: 80, width: 130, height: 36 }))
+    expect(pickNeighbor(field, choices, 'down')).toBe(0)
+    expect(pickNeighbor(choices[2]!, [field], 'up')).toBe(0)
+  })
+  it('stays put sideways rather than jumping to a control far above', () => {
+    const toggle = { left: 0, top: 900, width: 50, height: 30 }
+    expect(pickNeighbor(toggle, [{ left: 60, top: 0, width: 50, height: 30 }], 'right')).toBe(-1)
+  })
   it('reaches the sidebar from the first column and stops at edges', () => {
     expect(pickNeighbor(grid[0]!, [sidebar, ...grid], 'left')).toBe(0)
     expect(pickNeighbor(grid[2]!, grid, 'right')).toBe(-1)

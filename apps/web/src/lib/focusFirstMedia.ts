@@ -9,6 +9,21 @@ const WAIT_MS = 20_000
 export const keyboardOrTv = () => isTv() || document.documentElement.hasAttribute('data-keys')
 
 /**
+ * Where a page starts for keys: the first media within `[data-arrival]` when the page marks where to
+ * start (the calendar: today, or the day itself when it's empty), else that list's or form's first
+ * control; without a mark, the page's first media.
+ */
+export function arrivalTarget(main: Element): HTMLElement | null {
+  const arrival = main.querySelector<HTMLElement>('[data-arrival]')
+  return (
+    arrival?.querySelector<HTMLElement>('[data-media]') ??
+    (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
+    (arrival ? [...arrival.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => el.tabIndex >= 0 && el.offsetParent !== null) : null) ??
+    main.querySelector<HTMLElement>('[data-media]')
+  )
+}
+
+/**
  * Focuses the first media tile (`[data-media]`) in `main` once the page shows one: the first within
  * `[data-arrival]` when the page marks where to start (or, without media there, its first control). Slow pages
  * (Discover) are waited for; when a page replaces its tiles (cached rows, then fresh ones) and focus
@@ -31,15 +46,7 @@ export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
       // from where it was when the page opened (the menu): leave it.
       if (main.contains(active) || active !== start) return void finish()
     }
-    // A page may say where to start (the calendar: today, or the day itself when it's empty);
-    // else its first media.
-    const arrival = main.querySelector<HTMLElement>('[data-arrival]')
-    const first =
-      arrival?.querySelector<HTMLElement>('[data-media]') ??
-      (arrival && arrival.tabIndex >= 0 ? arrival : null) ??
-      // A list or a form that marks where it starts: its first control.
-      (arrival ? [...arrival.querySelectorAll<HTMLElement>(CONTROLS)].find((el) => el.tabIndex >= 0) : null) ??
-      main.querySelector<HTMLElement>('[data-media]')
+    const first = arrivalTarget(main)
     if (!first) return
     first.focus({ preventScroll: true })
     placed = first

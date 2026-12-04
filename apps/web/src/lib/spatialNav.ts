@@ -1,3 +1,4 @@
+import { arrivalTarget } from './focusFirstMedia'
 import { tick } from './navSound'
 export type Direction = 'up' | 'down' | 'left' | 'right'
 export type Box = { left: number; top: number; width: number; height: number }
@@ -7,21 +8,26 @@ const FOCUSABLE =
 
 /**
  * Index of the best candidate to move to from `from` in `direction`, or -1.
- * Candidates must lie in that direction; distance along the axis counts, sideways offset counts triple.
+ * Candidates must lie in that direction. Distance along the axis counts; the sideways gap between
+ * the two boxes counts triple (none when they overlap, so a wide field reaches the row under it);
+ * among equals, the one lined up with `from`'s start edge wins (the first of a row of choices).
+ * Left and Right skip what lies further up or down than across.
  */
 export function pickNeighbor(from: Box, candidates: Box[], direction: Direction): number {
   const center = (b: Box) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 })
   const origin = center(from)
+  const vertical = direction === 'up' || direction === 'down'
   let best = -1
   let bestScore = Infinity
   candidates.forEach((box, index) => {
     const c = center(box)
-    const dx = c.x - origin.x
-    const dy = c.y - origin.y
-    const [along, across] =
-      direction === 'left' ? [-dx, dy] : direction === 'right' ? [dx, dy] : direction === 'up' ? [-dy, dx] : [dy, dx]
+    const along = direction === 'left' ? origin.x - c.x : direction === 'right' ? c.x - origin.x : direction === 'up' ? origin.y - c.y : c.y - origin.y
     if (along <= 1) return
-    const score = along + Math.abs(across) * 3
+    const [start, size, fromStart, fromSize] = vertical ? [box.left, box.width, from.left, from.width] : [box.top, box.height, from.top, from.height]
+    const gap = Math.max(0, start - (fromStart + fromSize), fromStart - (start + size))
+    // Sideways, only what is roughly level: Right at a row's end doesn't jump to a control far above.
+    if (!vertical && gap > along) return
+    const score = along + gap * 3 + Math.abs(start - fromStart) * 0.1
     if (score < bestScore) {
       bestScore = score
       best = index
@@ -137,7 +143,7 @@ export function arrowsMoveOn(event: { key: string; preventDefault(): void }) {
   moveFocus(event.key === 'ArrowDown' ? 'down' : 'up')
 }
 
-/** Focuses the first media tile on screen in `main`; false when it shows none. */
+/** Focuses the first media tile on screen in `main`, else where the page starts (a settings form's first field); false when there is neither. */
 function focusFirstVisibleMedia(main: Element): boolean {
   const media = [...main.querySelectorAll<HTMLElement>('[data-media]')].filter((el) => !el.closest('[inert]'))
   const index = firstVisible(
@@ -145,7 +151,7 @@ function focusFirstVisibleMedia(main: Element): boolean {
     innerWidth,
     innerHeight,
   )
-  const first = media[index]
+  const first = media[index] ?? arrivalTarget(main)
   if (!first) return false
   first.focus({ preventScroll: true })
   first.scrollIntoView({ block: 'nearest', inline: 'nearest' })
@@ -157,9 +163,11 @@ function focusFirstVisibleMedia(main: Element): boolean {
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
   const scope = active?.closest('[role="dialog"]') ?? root.body
+  // The sidebar (`data-nav-side`) is entered sideways only: Up or Down at a page's top or bottom stays put.
+  const sideways = direction === 'left' || direction === 'right' || !!active?.closest('[data-nav-side]')
   const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     // tabindex -1 is reachable by pointer only (a tile's "⋯": its menu opens with a long press).
-    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]'),
+    (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (sideways || !el.closest('[data-nav-side]')),
   )
   if (!(active instanceof HTMLElement) || active === root.body) {
     candidates[0]?.focus()
