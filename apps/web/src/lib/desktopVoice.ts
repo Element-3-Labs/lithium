@@ -49,7 +49,8 @@ export async function installDesktopVoice() {
       const final = new Promise<void>((resolve) => (finished = resolve))
       const stopHearing = listen<{ text: string; final: boolean; error?: string | null }>('voice-heard', ({ payload }) => {
         // Dictation off in macOS: the Speech framework needs it (System Settings → Keyboard → Dictation).
-        if (payload.error) toast.error(/dictation/i.test(payload.error) ? 'Lithium can’t understand speech while Dictation is off: turn it on in System Settings → Keyboard → Dictation.' : `Lithium couldn’t understand: ${payload.error}`)
+        // "No speech detected": nothing (more) was heard; what was heard before still counts.
+        if (payload.error && !/no speech/i.test(payload.error)) toast.error(/dictation/i.test(payload.error) ? 'Lithium can’t understand speech while Dictation is off: turn it on in System Settings → Keyboard → Dictation.' : `Lithium couldn’t understand: ${payload.error}`)
         if (payload.text) text = payload.text
         onHeard(text)
         if (payload.final) finished()
@@ -66,6 +67,8 @@ export async function installDesktopVoice() {
       return {
         async stop() {
           if (!(await started.then(() => true, () => false))) return ''
+          // The last word is often still being said as the key goes up.
+          await new Promise((r) => setTimeout(r, 350))
           await invoke('voice_stop')
           await Promise.race([final, new Promise((r) => setTimeout(r, 1500))])
           void stopHearing.then((unlisten) => unlisten())
