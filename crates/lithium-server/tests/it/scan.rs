@@ -205,6 +205,48 @@ async fn music_genres_come_from_the_files_tags() {
 }
 
 #[tokio::test]
+async fn a_track_lists_its_albums_and_artists_genres_for_the_equalizer() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    write_tagged_mp3(&media.path().join("dl/track01.mp3"));
+    f.library("music", &[media.path()]).await;
+    for (kind, genres) in [
+        ("track", r#"["New Wave"]"#),
+        ("album", r#"["electro","House"]"#),
+        ("artist", r#"["dance-pop","house"]"#),
+    ] {
+        sqlx::query("UPDATE items SET genres = ? WHERE kind = ?")
+            .bind(genres)
+            .bind(kind)
+            .execute(&f.state.db)
+            .await
+            .unwrap();
+    }
+    let track: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'track'")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    let detail = f.get(&format!("/api/v1/items/{track}")).await;
+    assert_eq!(
+        detail["genres"],
+        json!(["New Wave"]),
+        "its own stay as they are"
+    );
+    assert_eq!(
+        detail["family_genres"],
+        json!(["electro", "House", "dance-pop"])
+    );
+    let artist: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'artist'")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(
+        f.get(&format!("/api/v1/items/{artist}")).await["family_genres"],
+        json!([])
+    );
+}
+
+#[tokio::test]
 async fn a_played_tracks_genre_is_read_at_once() {
     let f = fixture().await;
     let media = tempfile::tempdir().unwrap();

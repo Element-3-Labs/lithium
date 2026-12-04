@@ -4236,6 +4236,11 @@ export interface components {
         ItemDetail: components["schemas"]["Item"] & {
             /** @description Actors in billing order, then creators, directors and writers. */
             credits: components["schemas"]["CreditEntry"][];
+            /**
+             * @description Music: the genres around this one's own, for an equalizer to fall back on when its own
+             *     name no style: a track's album's then its artist's, an album's artist's. Empty otherwise.
+             */
+            family_genres: string[];
             files: components["schemas"]["MediaFile"][];
             /** @description Files next to the media this item uses (names only); null when none. */
             local_files: components["schemas"]["LocalFileNames"];

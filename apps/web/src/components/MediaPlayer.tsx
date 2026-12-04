@@ -203,7 +203,7 @@ export default function MediaPlayer(props: Props) {
   useEffect(() => {
     if (!audioElement || !server) return
     loadEqualizer(server)
-    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? []))
+    applyCurve(audioElement, curveFor(eqs[server] ?? OFF, item?.genres ?? [], item?.family_genres ?? []))
   }, [eqs, item?.id])
   /** Handed to the fader: its session stops when the fade ends, not with this player. */
   const handedOff = useRef(false)
@@ -1075,7 +1075,7 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; equalizer: Equalizer }) {
   const { item, equalizer } = props
   const genres = item.genres ?? []
-  const choice = equalizerChoice(equalizer, genres)
+  const choice = equalizerChoice(equalizer, genres, item.family_genres)
   const why = { off: '', style: `from your style “${choice.style}”`, genre: 'the genre preset', all: 'for all music' }[choice.why]
   const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
   const about = [props.subtitle, item.year].filter(Boolean).join(' · ')
@@ -1109,7 +1109,7 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
           <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Equalizer</span>
           <span>{choice.why === 'off' ? 'Off' : `${choice.name}, ${why}`}</span>
         </span>
-        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres)} />}
+        {choice.why !== 'off' && <CurveMiniature curve={curveFor(equalizer, genres, item.family_genres)} />}
       </span>
       <span className="text-muted-foreground">
         {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}

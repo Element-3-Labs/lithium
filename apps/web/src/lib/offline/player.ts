@@ -18,5 +18,6 @@ export async function localSession(server: string, itemId: number): Promise<Sche
 export function snapshotDetail(server: string, itemId: number): Schemas['ItemDetail'] | null {
   const leaf = readyLeaf(server, itemId)
   if (!leaf) return null
-  return { ...leaf.item, files: [], credits: [], local_files: { poster: null, backdrop: null }, match_notes: [], match_checked: false }
+  // shortcut: an offline song's equalizer has only its own genres; the snapshot would need its album's and artist's to fall back on them.
+  return { ...leaf.item, files: [], credits: [], local_files: { poster: null, backdrop: null }, match_notes: [], match_checked: false, family_genres: [] }
 }
