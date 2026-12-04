@@ -1,0 +1,34 @@
+title: Your library, organized
+description: Lithium recognizes your movies, shows and music, fetches posters and details, and keeps your folders tidy.
+lead: Point Lithium at the folders where your media lives. It works out what each file is, fetches posters, descriptions, cast and track lists, and turns a pile of files into a library you want to browse.
+order: 1
+sections:
+  - heading: Movies, shows, music and home videos
+    body: Create a library for each kind of media and add one or more folders to it, on this computer, on a NAS or on a network share. Lithium watches them and picks up new files on its own.
+    points:
+      - Recognizes titles, years, seasons, episodes and albums from file names
+      - Posters, backdrops, cast, ratings and track lists from TMDB, TVmaze and MusicBrainz
+      - Fix a wrong match in two clicks, or set your own artwork
+    shot: library
+    alt: A movie library shown as a grid of posters
+  - heading: A page for every title
+    body: Each movie, show and album gets a page with its artwork, summary, cast and what's left to watch. The page takes its colors from the poster, so every title feels like its own.
+    points:
+      - Seasons and episodes with what you’ve watched and where you stopped
+      - Albums and artists with their tracks, ready to play or queue
+      - People pages to find everything else an actor appears in
+    shot: title
+    alt: A movie's page with its poster, summary and cast
+  - heading: Music that sounds right
+    body: Lithium plays your music library with a queue you control and a ten-band equalizer. Lossless files stay lossless.
+    points:
+      - Play, shuffle, play next, and a queue that mixes songs and videos
+      - Playlists, including smart playlists that fill themselves from rules
+      - Equalizer presets for all your music, or by music style
+    shot: music
+    alt: An album page with its track list and the music player
+  - heading: Tidy folders, without effort
+    body: When Lithium adds a file it can rename it and put it in the right folder, so your library stays neat even if you open it in another app. Preview every rename before it happens.
+    points: []
+    shot: organize
+    alt: A preview of how files will be renamed

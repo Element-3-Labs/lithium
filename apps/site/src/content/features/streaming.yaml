@@ -1,0 +1,34 @@
+title: Plays everywhere
+description: Lithium plays your files as they are when it can, converts them when it must, and remembers where you stopped on every screen.
+lead: Press play and it plays. Lithium checks what each screen can handle and sends the original file whenever possible, so you get the full picture and sound.
+order: 2
+sections:
+  - heading: Original quality first
+    body: When a screen can play a file, Lithium sends it untouched. When it can't, Lithium converts only what's needed, live, and never lowers the resolution, drops HDR or turns lossless audio lossy unless the screen requires it.
+    points:
+      - Direct play, direct stream or full conversion, decided for each file and screen
+      - Pick a lower quality on a slow connection, from 20 Mbps down to 2 Mbps
+      - Hardware acceleration where the computer has it
+    shot: player
+    alt: The video player with its controls
+  - heading: Subtitles in your language
+    body: Lithium uses the subtitles inside the file or next to it, and can search for more in the language you choose, right from the player.
+    points:
+      - Embedded and external subtitle tracks
+      - Search and download subtitles for any file you can play
+      - Fetch subtitles automatically in the languages you pick
+    shot: subtitles
+    alt: The subtitle menu in the player
+  - heading: Pick up where you left off
+    body: Lithium remembers where each person stopped, on every device. Start a movie on the TV and finish it on your laptop.
+    points:
+      - Continue watching and Up next on Home
+      - Next episode starts on its own
+      - Cast to another screen in your home
+    shot: home
+    alt: Home with the Continue watching row
+  - heading: Take it with you
+    body: Download a movie or a season to your computer and watch it offline, on a plane or wherever the connection is poor.
+    points: []
+    shot: offline
+    alt: Downloaded titles available offline

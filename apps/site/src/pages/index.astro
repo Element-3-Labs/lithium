@@ -1,6 +1,92 @@
 ---
+import Shot from '../components/Shot.astro'
 import Base from '../layouts/Base.astro'
+import { features, platforms, replaces, repoUrl } from '../data/site'
 ---
-<Base title="Lithium" description="Lithium is a free, open-source, self-hosted media platform.">
-  <h1 class="wrap py-20 text-5xl font-semibold">Lithium</h1>
+<Base title="Lithium" description="Lithium is a free, open-source media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
+  <section class="wrap pt-16 pb-12 sm:pt-24">
+    <div class="max-w-3xl">
+      <h1 class="text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl">Your media, found, fetched and streamed.</h1>
+      <p class="mt-6 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">
+        Lithium is one free, open-source app that organizes your movies, shows and music, gets what’s missing, and plays it on every screen in your home and beyond. No account, no subscription, nothing to pay. Ever.
+      </p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a href="/download/" class="btn btn-primary btn-lg">Download Lithium</a>
+        <a href="/features/library/" class="btn btn-secondary btn-lg">See what it does</a>
+      </div>
+    </div>
+    <Shot name="home" alt="Lithium’s Home screen with rows of movies and shows" class="mt-14" eager />
+  </section>
+
+  <section class="wrap py-16" aria-labelledby="replaces">
+    <div class="grid gap-10 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+      <div>
+        <h2 id="replaces" class="text-3xl font-semibold tracking-tight">One app instead of six</h2>
+        <p class="mt-4 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">
+          A home media setup usually means a media server, three monitoring apps, an indexer proxy and a download client, each with its own settings and API keys to wire together. Lithium is all of it, in one place, with one set of users.
+        </p>
+        <a href="/compare/" class="btn btn-secondary mt-6">Compare in detail</a>
+      </div>
+      <ul class="grid gap-3 sm:grid-cols-2">
+        {replaces.map((r) => (
+          <li class="rounded-xl bg-surface px-5 py-4">
+            <p class="font-medium">{r.tool}</p>
+            <p class="text-sm text-muted-foreground">{r.job}</p>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </section>
+
+  <section class="wrap py-16" aria-labelledby="features">
+    <h2 id="features" class="text-3xl font-semibold tracking-tight">Everything your media needs</h2>
+    <ul class="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      {features.map((f) => (
+        <li>
+          <a href={`/features/${f.slug}/`} class="group flex h-full flex-col rounded-xl bg-surface p-6 transition-colors hover:bg-surface-raised">
+            <Shot name={f.slug} alt={f.title} class="mb-5 shadow-none" />
+            <h3 class="text-lg font-semibold">{f.title}</h3>
+            <p class="mt-2 text-sm leading-relaxed text-muted-foreground">{f.blurb}</p>
+            <span class="mt-auto pt-4 text-sm font-medium text-primary">Learn more</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap py-16" aria-labelledby="screens">
+    <h2 id="screens" class="text-3xl font-semibold tracking-tight">On the screens you already have</h2>
+    <p class="mt-4 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">The same app on your TV, your computer and in any browser. Built to be used from the couch with a remote, and just as comfortable with a mouse.</p>
+    <ul class="mt-8 flex flex-wrap gap-3">
+      {platforms.map((p) => <li class="rounded-full bg-surface px-4 py-2 text-sm">{p}</li>)}
+    </ul>
+  </section>
+
+  <section class="wrap py-16" aria-labelledby="free">
+    <div class="grid gap-6 lg:grid-cols-2">
+      <div class="panel">
+        <h2 id="free" class="text-2xl font-semibold tracking-tight">Free, for real</h2>
+        <p class="mt-3 leading-relaxed text-muted-foreground">
+          Every feature is free, with no premium tier and no account to create. Lithium is open source under the AGPL-3.0, so anyone can read the code, check what it does and improve it.
+        </p>
+        <a href={repoUrl} class="btn btn-secondary mt-6">Read the source</a>
+      </div>
+      <div class="panel">
+        <h2 class="text-2xl font-semibold tracking-tight">Yours, and only yours</h2>
+        <p class="mt-3 leading-relaxed text-muted-foreground">
+          Lithium runs on your computer or your own server. There is no Lithium cloud: your library, your watch history and your friends stay between your devices, connected directly to each other.
+        </p>
+        <a href="/features/sharing/" class="btn btn-secondary mt-6">How sharing works</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap py-16 text-center" aria-labelledby="support">
+    <h2 id="support" class="text-3xl font-semibold tracking-tight">Lithium is free. You can help keep it that way.</h2>
+    <p class="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, test devices and store fees. Give what you like, and put your name on the supporters board if you want to.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a href="/donate/" class="btn btn-primary btn-lg">Donate</a>
+      <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
+    </div>
+  </section>
 </Base>

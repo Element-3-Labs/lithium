@@ -7,10 +7,10 @@
 
 ## 2. Content pages
 
-- [ ] 2.1 Landing page `/` (hero, free & open source, "one app instead of six", feature grid, platforms, download and donate CTAs) with placeholder images; verify every feature tile links to an existing route in the build output
-- [ ] 2.2 Feature pages `/features/{library,streaming,automation,sharing,apps}` from a Markdown content collection; verify build and that no page names a tracker, indexer or debrid service (grep check in a vitest test over `src/content`)
-- [ ] 2.3 `/compare` capability table and `/download` with `src/data/downloads.ts` placeholders shown as "Coming soon"; verify no download button has a working `href` while its link is empty
-- [ ] 2.4 Legal pages `/privacy`, `/terms`, `/cookies`, `/legal`, `/credits` and a `404`; verify footer links resolve in the build output
+- [x] 2.1 Landing page `/` (hero, free & open source, "one app instead of six", feature grid, platforms, download and donate CTAs) with placeholder images; verify every feature tile links to an existing route in the build output
+- [x] 2.2 Feature pages `/features/{library,streaming,automation,sharing,apps}` from a Markdown content collection; verify build and that no page names a tracker, indexer or debrid service (grep check in a vitest test over `src/content`)
+- [x] 2.3 `/compare` capability table and `/download` with `src/data/downloads.ts` placeholders shown as "Coming soon"; verify no download button has a working `href` while its link is empty
+- [x] 2.4 Legal pages `/privacy`, `/terms`, `/cookies`, `/legal`, `/credits` and a `404`; verify footer links resolve in the build output
 
 ## 3. Cookie banner
 

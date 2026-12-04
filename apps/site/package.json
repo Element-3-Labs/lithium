@@ -7,7 +7,7 @@
     "build": "astro build",
     "preview": "wrangler pages dev dist",
     "typecheck": "astro check",
-    "test": "vitest run"
+    "test": "astro build && vitest run"
   },
   "dependencies": {
     "@fontsource/space-grotesk": "5"
