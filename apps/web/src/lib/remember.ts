@@ -59,7 +59,7 @@ export const isApp = () => isDesktop || isTv() || !!nativePlayer
 
 const PAGE = 'lithium-last-page'
 /** Pages not worth coming back to. */
-const PASSING = /^\/(login|setup|join|connect|profiles)(\/|$)/
+const PASSING = /^\/(login|setup|join|connect|profiles|voice)(\/|$)/
 
 /** Apps reopen on the page they were on; every page is noted as it opens. */
 export function installPageMemory(router: ReturnType<typeof createBrowserRouter>) {
