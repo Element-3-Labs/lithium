@@ -1,4 +1,4 @@
-import { voice } from '@/lib/voice'
+import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
@@ -496,6 +496,15 @@ export default function MediaPlayer(props: Props) {
     if (element.paused) element.play().catch(() => {})
     else element.pause()
   }
+  // A volume change asked by voice ("plus fort", "mute"): this player applies it.
+  const asked = voiceVolume.use()
+  useEffect(() => {
+    if (!asked) return
+    if (asked.mute) {
+      setMuted(true)
+      remember('lithium-muted', true)
+    } else if (asked.by) changeVolume(volumeRef.current + asked.by)
+  }, [asked?.at])
   function toggleMute() {
     setMuted(!muted)
     remember('lithium-muted', !muted)

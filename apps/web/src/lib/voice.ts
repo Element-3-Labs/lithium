@@ -1,7 +1,7 @@
 import { type HereAction, interpret, type PlayerCommand } from '@lithium/core'
 import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
-import { playerToggle, queue, resume, shuffleQueue, step, stop } from './queue'
+import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 
@@ -163,6 +163,9 @@ function actHere(action: HereAction) {
   voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
 }
 
+/** A volume change asked by voice, for the player to apply (with when, so the same change twice counts). */
+export const voiceVolume = createStore<{ by?: number; mute?: boolean; at: number } | null>(null)
+
 const PLAYER: Record<PlayerCommand, () => string> = {
   pause: () => {
     if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
@@ -174,6 +177,12 @@ const PLAYER: Record<PlayerCommand, () => string> = {
     stop()
     return 'Stopped'
   },
+  'repeat-all': () => (queue.get() ? (setRepeat('all'), 'Repeat all') : 'Nothing playing'),
+  'repeat-one': () => (queue.get() ? (setRepeat('one'), 'Repeat this song') : 'Nothing playing'),
+  'repeat-off': () => (queue.get() ? (setRepeat('off'), 'Repeat off') : 'Nothing playing'),
+  louder: () => (voiceVolume.set({ by: 0.15, at: Date.now() }), 'Louder'),
+  softer: () => (voiceVolume.set({ by: -0.15, at: Date.now() }), 'Softer'),
+  mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), 'Muted'),
 }
 
 /** Acts on spoken words: the player at once, else the quick finder. */
