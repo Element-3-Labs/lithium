@@ -1,0 +1,100 @@
+---
+import '../styles/site.css'
+import logo from '../assets/logo.png'
+import { Image } from 'astro:assets'
+import CookieBanner from '../components/CookieBanner.astro'
+import { nav, repoUrl } from '../data/site'
+
+interface Props { title: string; description: string }
+const { title, description } = Astro.props
+const path = Astro.url.pathname
+const current = (href: string) => (href.startsWith('/features/') ? path.startsWith('/features/') : path.startsWith(href))
+const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#141518" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+  </head>
+  <body class="flex min-h-dvh flex-col">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2">Skip to content</a>
+    <header class="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+      <div class="wrap flex h-16 items-center gap-6">
+        <a href="/" class="flex items-center gap-2 font-logo text-xl font-medium tracking-tight">
+          <Image src={logo} alt="" width={32} height={32} class="size-8" />
+          Lithium
+        </a>
+        <nav aria-label="Main" class="ml-auto hidden items-center gap-1 md:flex">
+          {nav.map((n) => (
+            <a href={n.href} class:list={['btn btn-ghost', current(n.href) ? 'text-foreground' : 'text-muted-foreground']} aria-current={current(n.href) ? 'page' : undefined}>{n.label}</a>
+          ))}
+          <a href="/donate/" class="btn btn-primary ml-2" aria-current={path.startsWith('/donate') ? 'page' : undefined}>Donate</a>
+        </nav>
+        <button type="button" class="btn btn-ghost ml-auto px-3 md:hidden" aria-expanded="false" aria-controls="mobile-nav" id="menu-button">Menu</button>
+      </div>
+      <nav id="mobile-nav" aria-label="Main" class="wrap hidden flex-col gap-1 pb-4 md:hidden">
+        {nav.map((n) => <a href={n.href} class="btn btn-ghost justify-start" aria-current={current(n.href) ? 'page' : undefined}>{n.label}</a>)}
+        <a href="/donate/" class="btn btn-primary">Donate</a>
+      </nav>
+    </header>
+
+    <main id="main" class="flex-1">
+      <slot />
+    </main>
+
+    <footer class="mt-24 border-t bg-surface/40">
+      <div class="wrap grid gap-10 py-12 text-sm sm:grid-cols-2 lg:grid-cols-4">
+        <div class="space-y-3">
+          <p class="font-logo text-lg font-medium">Lithium</p>
+          <p class="text-muted-foreground">Free and open source under the AGPL-3.0. No account, no subscription, no tracking.</p>
+        </div>
+        <nav aria-label="Product" class="flex flex-col gap-2">
+          <p class="text-muted-foreground">Product</p>
+          <a href="/features/library/" class="hover:text-primary">Features</a>
+          <a href="/compare/" class="hover:text-primary">Compare</a>
+          <a href="/download/" class="hover:text-primary">Download</a>
+          <a href="/donate/" class="hover:text-primary">Donate</a>
+        </nav>
+        <nav aria-label="Project" class="flex flex-col gap-2">
+          <p class="text-muted-foreground">Project</p>
+          <a href={repoUrl} class="hover:text-primary">Source code</a>
+          <a href={`${repoUrl}/issues`} class="hover:text-primary">Report a problem</a>
+          <a href="/credits/" class="hover:text-primary">Credits</a>
+        </nav>
+        <nav aria-label="Legal" class="flex flex-col items-start gap-2">
+          <p class="text-muted-foreground">Legal</p>
+          <a href="/privacy/" class="hover:text-primary">Privacy</a>
+          <a href="/terms/" class="hover:text-primary">Terms</a>
+          <a href="/cookies/" class="hover:text-primary">Cookies</a>
+          <a href="/legal/" class="hover:text-primary">Legal notice</a>
+          <button type="button" id="cookie-settings" class="hover:text-primary">Cookie settings</button>
+        </nav>
+      </div>
+      <p class="wrap pb-10 text-xs text-muted-foreground">Screenshots show public-domain and openly licensed works. See <a href="/credits/" class="underline underline-offset-2">credits</a>.</p>
+    </footer>
+
+    <CookieBanner />
+
+    <script>
+      const button = document.getElementById('menu-button')!
+      const menu = document.getElementById('mobile-nav')!
+      button.addEventListener('click', () => {
+        const open = button.getAttribute('aria-expanded') !== 'true'
+        button.setAttribute('aria-expanded', String(open))
+        menu.classList.toggle('hidden', !open)
+        menu.classList.toggle('flex', open)
+      })
+    </script>
+  </body>
+</html>

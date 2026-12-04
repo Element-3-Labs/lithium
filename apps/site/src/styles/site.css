@@ -1,0 +1,90 @@
+@import "tailwindcss";
+@import "@fontsource/space-grotesk/500.css";
+
+/*
+ * shortcut: tokens copied from apps/web/src/styles.css (DESIGN.md), not shared;
+ * move them to packages/tokens if a third consumer appears.
+ */
+:root {
+  --background: #141518;
+  --surface: #1f2023;
+  --surface-raised: #27282a;
+  --border: #2b2c2f;
+  --foreground: #ececec;
+  --muted-foreground: #a3a7b0;
+  --primary: #e5a00d;
+  --primary-foreground: #1a1300;
+  --ring: #e5a00d;
+  --info: #5aa9ff;
+  --warning: #f0b23e;
+  --danger: #ff6b5e;
+  --success: #46c37b;
+  --radius: 0.5rem;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-info: var(--info);
+  --color-danger: var(--danger);
+  --color-success: var(--success);
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 4px);
+  --radius-xl: calc(var(--radius) + 8px);
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-logo: "Space Grotesk", var(--font-sans);
+}
+
+@layer base {
+  * { @apply border-border; }
+  html { color-scheme: dark; scroll-padding-top: 5rem; }
+  ::selection { background: color-mix(in oklab, var(--primary) 45%, transparent); color: var(--foreground); }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+  :focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; border-radius: var(--radius-sm); }
+  h1, h2, h3 { text-wrap: balance; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+  }
+}
+
+@layer components {
+  .wrap { @apply mx-auto w-full max-w-[1200px] px-5 sm:px-10 lg:px-14; }
+  .btn {
+    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md px-5 text-sm font-medium whitespace-nowrap transition-colors;
+  }
+  .btn-lg { @apply h-12 px-7 text-base; }
+  .btn-primary { @apply bg-primary text-primary-foreground hover:bg-primary/90; }
+  .btn-secondary { @apply bg-surface-raised text-foreground hover:bg-surface-raised/80; }
+  .btn-ghost { @apply text-foreground hover:bg-surface-raised; }
+  .btn[aria-disabled="true"] { @apply pointer-events-none opacity-50; }
+  .panel { @apply rounded-xl bg-surface p-6 sm:p-8; }
+  .input {
+    @apply h-11 w-full rounded-md border border-border bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground;
+  }
+  .input[aria-invalid="true"] { @apply border-danger; }
+  /* Long-form pages (features, legal) rendered from Markdown. */
+  .prose { @apply max-w-[68ch] text-base leading-relaxed; }
+  .prose h2 { @apply mt-12 mb-4 text-2xl font-semibold tracking-tight; }
+  .prose h3 { @apply mt-8 mb-2 text-lg font-semibold; }
+  .prose p, .prose ul, .prose ol { @apply mb-4 text-foreground/90; }
+  .prose ul { @apply list-disc pl-6; }
+  .prose ol { @apply list-decimal pl-6; }
+  .prose li { @apply mb-1.5; }
+  .prose a { @apply text-primary underline underline-offset-2; }
+  .prose strong { @apply font-semibold text-foreground; }
+  .prose code { @apply rounded-sm bg-surface-raised px-1.5 py-0.5 text-sm; }
+  .prose table { @apply mb-6 w-full text-sm; }
+  .prose th { @apply border-b border-border py-2 pr-4 text-left font-medium; }
+  .prose td { @apply border-b border-border py-2 pr-4 align-top text-foreground/90; }
+}
