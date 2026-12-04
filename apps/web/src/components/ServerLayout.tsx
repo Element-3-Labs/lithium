@@ -18,6 +18,7 @@ export const SECTIONS = [
   { path: '/users', label: 'Users' },
   { path: '/settings/server', label: 'Server' },
   { path: '/settings/metadata', label: 'Posters and info' },
+  { path: '/settings/models', label: 'AI models' },
   { path: '/settings/indexers', label: 'Indexers' },
   { path: '/settings/quality', label: 'Release rules' },
   { path: '/settings/downloads', label: 'Download settings' },

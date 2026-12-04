@@ -1,0 +1,195 @@
+import type { Schemas } from '@lithium/api-client'
+import { unwrap } from '@lithium/core'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import Choice from '@/components/Choice'
+import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { api } from '@/lib/connection'
+import { useTitle } from '@/lib/head'
+
+type Model = Schemas['AiModel']
+type Kind = Model['kind']
+
+/** Each service: its name, where it answers (blank: the person's own address), a model to start from, and whether it needs a key. */
+const KINDS: { kind: Kind; label: string; endpoint: string; model: string; placeholder: string; key: boolean }[] = [
+  { kind: 'anthropic', label: 'Anthropic Claude', endpoint: 'https://api.anthropic.com', model: 'claude-opus-5-5', placeholder: 'claude-opus-5-5', key: true },
+  { kind: 'openai', label: 'OpenAI', endpoint: 'https://api.openai.com/v1', model: '', placeholder: 'The model’s id, as OpenAI names it', key: true },
+  { kind: 'gemini', label: 'Google Gemini', endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai', model: '', placeholder: 'The model’s id, as Google names it', key: true },
+  { kind: 'mistral', label: 'Mistral', endpoint: 'https://api.mistral.ai/v1', model: '', placeholder: 'mistral-small-latest', key: true },
+  { kind: 'openrouter', label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1', model: '', placeholder: 'provider/model', key: true },
+  { kind: 'ollama', label: 'Ollama (on your network)', endpoint: 'http://localhost:11434/v1', model: '', placeholder: 'llama3.2', key: false },
+  { kind: 'lmstudio', label: 'LM Studio (on your network)', endpoint: 'http://localhost:1234/v1', model: '', placeholder: 'The loaded model’s id', key: false },
+  { kind: 'azure', label: 'Azure OpenAI', endpoint: '', model: '', placeholder: 'Your deployment’s name', key: true },
+  { kind: 'openai_compatible', label: 'Other (OpenAI-compatible)', endpoint: '', model: '', placeholder: 'The model’s id', key: false },
+]
+const kindOf = (kind: Kind) => KINDS.find((k) => k.kind === kind)!
+
+type Draft = { id?: number; kind: Kind; name: string; endpoint: string; model: string; api_key: string; key_set: boolean }
+const fresh = (kind: Kind): Draft => {
+  const k = kindOf(kind)
+  return { kind, name: k.label.replace(/ \(.*\)$/, ''), endpoint: k.endpoint, model: k.model, api_key: '', key_set: false }
+}
+
+/** Server settings → AI models: the services Lithium may ask to recognize what file names hide. */
+export default function Page() {
+  useTitle('AI models · Lithium')
+  const [models, setModels] = useState<Model[] | null>(null)
+  const [draft, setDraft] = useState<Draft | null>(null)
+  const [tests, setTests] = useState<Record<number, Schemas['AiModelTest'] | 'testing'>>({})
+  const [saving, setSaving] = useState(false)
+
+  const load = () => void unwrap(api().GET('/api/v1/models')).then(setModels)
+  useEffect(load, [])
+
+  async function save() {
+    if (!draft) return
+    setSaving(true)
+    const body = { name: draft.name, kind: draft.kind, endpoint: draft.endpoint || null, model: draft.model, api_key: draft.api_key || null }
+    try {
+      if (draft.id == null) await unwrap(api().POST('/api/v1/models', { body }))
+      else await unwrap(api().PUT('/api/v1/models/{id}', { params: { path: { id: draft.id } }, body }))
+      setDraft(null)
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function test(id: number) {
+    setTests((t) => ({ ...t, [id]: 'testing' }))
+    try {
+      const result = await unwrap(api().POST('/api/v1/models/{id}/test', { params: { path: { id } } }))
+      setTests((t) => ({ ...t, [id]: result }))
+    } catch (e) {
+      setTests((t) => ({ ...t, [id]: { ok: false, message: (e as Error).message } }))
+    }
+  }
+
+  async function remove(model: Model) {
+    try {
+      await unwrap(api().DELETE('/api/v1/models/{id}', { params: { path: { id: model.id } } }))
+      load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  const kind = draft ? kindOf(draft.kind) : null
+  return (
+    <ServerSettingsLayout
+      title="AI models"
+      description="Models Lithium can ask to recognize titles its providers don’t find from the file name. Only the end of those files’ paths goes to the model’s service; a model on your network keeps them at home. Choose the one that helps in Matches."
+    >
+      <div className="flex flex-col gap-6">
+        {models?.length === 0 && !draft && <p className="text-muted-foreground">No model yet.</p>}
+        {models && models.length > 0 && (
+          <ul className="flex flex-col gap-3">
+            {models.map((m) => {
+              const result = tests[m.id]
+              return (
+                <li key={m.id} className="flex flex-wrap items-center gap-4 rounded-lg bg-surface-raised p-4">
+                  <div className="flex min-w-0 flex-1 flex-col">
+                    <span className="font-medium">{m.name}</span>
+                    <span className="truncate text-sm text-muted-foreground">
+                      {kindOf(m.kind).label} · {m.model}
+                    </span>
+                    {result && (
+                      <span role="status" className={result === 'testing' ? 'text-sm text-muted-foreground' : result.ok ? 'text-sm text-success' : 'text-sm text-danger'}>
+                        {result === 'testing' ? 'Asking…' : result.ok ? 'It answers.' : result.message}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button variant="secondary" disabled={result === 'testing'} onClick={() => void test(m.id)}>
+                      Test
+                    </Button>
+                    <Button variant="secondary" onClick={() => setDraft({ id: m.id, kind: m.kind, name: m.name, endpoint: m.endpoint, model: m.model, api_key: '', key_set: m.key_set })}>
+                      Edit
+                    </Button>
+                    <Button variant="ghost" onClick={() => void remove(m)}>
+                      Remove
+                    </Button>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+
+        {draft && kind ? (
+          <form
+            className="flex flex-col gap-5 rounded-lg border border-border p-5"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void save()
+            }}
+          >
+            <h3 className="font-semibold">{draft.id == null ? 'Add a model' : `Edit ${draft.name}`}</h3>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="model-kind">Service</Label>
+              <Choice
+                id="model-kind"
+                value={draft.kind}
+                options={KINDS.map((k) => ({ value: k.kind, label: k.label }))}
+                onChange={(value) => setDraft(draft.id == null ? fresh(value as Kind) : { ...draft, kind: value as Kind, endpoint: kindOf(value as Kind).endpoint })}
+                className="sm:w-full"
+              />
+            </div>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="model-name">Name</Label>
+                <Input id="model-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required className="h-11" />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="model-id">Model</Label>
+                <Input id="model-id" value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} placeholder={kind.placeholder} required spellCheck={false} className="h-11 font-mono text-sm" />
+              </div>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="model-endpoint">Address</Label>
+              <Input
+                id="model-endpoint"
+                value={draft.endpoint}
+                onChange={(e) => setDraft({ ...draft, endpoint: e.target.value })}
+                placeholder={draft.kind === 'azure' ? 'https://your-resource.openai.azure.com' : 'http://…/v1'}
+                required={!kind.endpoint}
+                spellCheck={false}
+                className="h-11 font-mono text-sm"
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="model-key">API key{kind.key ? '' : ' (if it asks for one)'}</Label>
+              <Input
+                id="model-key"
+                type="password"
+                autoComplete="off"
+                value={draft.api_key}
+                onChange={(e) => setDraft({ ...draft, api_key: e.target.value })}
+                placeholder={draft.key_set ? 'Saved. Leave empty to keep it.' : ''}
+                required={kind.key && !draft.key_set}
+                className="h-11"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="submit" disabled={saving}>
+                {draft.id == null ? 'Add' : 'Save'}
+              </Button>
+              <Button type="button" variant="ghost" onClick={() => setDraft(null)}>
+                Cancel
+              </Button>
+            </div>
+          </form>
+        ) : (
+          <Button className="self-start" onClick={() => setDraft(fresh('anthropic'))}>
+            Add a model
+          </Button>
+        )}
+      </div>
+    </ServerSettingsLayout>
+  )
+}

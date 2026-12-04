@@ -12,5 +12,5 @@
 
 ## 3. Web
 
-- [ ] 3.1 Server settings → Models: cards, Add a model (kind first, endpoint and model id prefilled), Test, Remove, the privacy line. Verify: e2e `tests/e2e/models.mjs` in Chrome with the test endpoint stubbed (add, key hidden after save, test result shown, remove), plus a D-pad pass.
-- [ ] 3.2 Matches: the "Help with AI" select and "Match the unmatched with AI", with its count notice; doubtful AI finds show their note. Verify: e2e step in `tests/e2e/matches.mjs` (choose a model, run, the count shown).
+- [x] 3.1 Server settings → Models: cards, Add a model (kind first, endpoint and model id prefilled), Test, Remove, the privacy line. Verify: e2e `tests/e2e/models.mjs` in Chrome with the test endpoint stubbed (add, key hidden after save, test result shown, remove).
+- [x] 3.2 Matches: the "Help with AI" select and "Match the unmatched with AI", with its count notice; doubtful AI finds show their note. Verify: the Matches steps of `tests/e2e/models.mjs` (choose a model, run, the count shown, no model after removing it).

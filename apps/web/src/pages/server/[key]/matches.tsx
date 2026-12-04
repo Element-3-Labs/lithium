@@ -13,7 +13,9 @@ import { fixSaved } from '@/lib/fixSaved'
 import { useTitle } from '@/lib/head'
 import { ServerImg, sizedSrc } from '@/lib/image'
 import { useLibraries } from '@/lib/libraries'
+import Choice from '@/components/Choice'
 import { Link } from '@/lib/nav'
+import { serverPath } from '@/lib/serverPaths'
 import { useServerKey } from '@/lib/serverPaths'
 
 type Doubtful = Schemas['DoubtfulMatch']
@@ -82,6 +84,33 @@ export default function Page() {
     }
   }
 
+  // The AI models, and the one that helps matching.
+  const [models, setModels] = useState<Schemas['AiModel'][]>([])
+  const [helper, setHelper] = useState<number | null>(null)
+  useEffect(() => {
+    void unwrap(api().GET('/api/v1/models')).then(setModels)
+    void unwrap(api().GET('/api/v1/matches/ai')).then((ai) => setHelper(ai.model_id ?? null))
+  }, [])
+
+  async function chooseHelper(value: string) {
+    const model_id = value ? Number(value) : null
+    try {
+      await unwrap(api().PUT('/api/v1/matches/ai', { body: { model_id } }))
+      setHelper(model_id)
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
+  async function matchWithAi() {
+    try {
+      const { items: queued } = await unwrap(api().POST('/api/v1/matches/ai/run', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
+      toast(queued ? `Matching ${plural(queued, 'unmatched title')} with AI in the background. Found ones leave this list.` : 'No unmatched title to match.')
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+
   async function checkExisting() {
     try {
       const { items: queued } = await unwrap(api().POST('/api/v1/matches/check', { params: { query: { library: library === 'all' ? undefined : Number(library) } } }))
@@ -119,6 +148,23 @@ export default function Page() {
         {total > 0 && (
           <Button size="lg" onClick={() => setWalkAt(0)}>
             Fix one by one
+          </Button>
+        )}
+        {models.length > 0 ? (
+          <Choice
+            value={helper == null ? '' : String(helper)}
+            options={[{ value: '', label: 'No AI help' }, ...models.map((m) => ({ value: String(m.id), label: `AI: ${m.name}` }))]}
+            onChange={(value) => void chooseHelper(value)}
+            aria-label="AI model that helps matching"
+          />
+        ) : (
+          <Link to={serverPath(key, '/settings/models')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Let an AI model help
+          </Link>
+        )}
+        {helper != null && (
+          <Button variant="secondary" size="lg" onClick={() => void matchWithAi()}>
+            Match the unmatched with AI
           </Button>
         )}
         <Button variant="secondary" size="lg" onClick={() => void checkExisting()}>

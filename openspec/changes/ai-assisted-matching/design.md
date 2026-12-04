@@ -56,7 +56,7 @@ In `match_item`, at the `scoring::pick == None` branch, for movie, show, artist 
 
 ## Risks / Trade-offs
 - **[Cost]** Large libraries with many unmatched titles cause one call each. → At most once per title and model. Low effort and a tiny answer. The run button says how many it queued before anyone has to look at a bill.
-- **[Privacy]** File paths go to a third-party service. → Off by default. The page says so. Only the relative path is sent. Local kinds keep it at home.
+- **[Privacy]** File paths go to a third-party service. → Off by default. The page says so. Only a file's last two folders and its name are sent. Local kinds keep it at home.
 - **[Wrong matches]** The model can be wrong. → It never chooses the entry: the provider and scoring still have to agree, and doubtful picks are flagged and listed for review.
 - **[Rate limits, slow local models]** → Calls run in the metadata agent, one at a time like provider calls, with a 60 s timeout. Errors leave the title unmatched and are logged, never failing a scan.
 - **[API drift]** → The three request builders are small, isolated and covered by tests against recorded responses.
