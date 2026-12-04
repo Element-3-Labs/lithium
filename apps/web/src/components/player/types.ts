@@ -1,4 +1,5 @@
-export type PlayerMeta = { title: string; subtitle?: string; poster?: string | null; overview?: string | null }
+/** `album` and `artist` (music): their names and pages, linked from the music bar. */
+export type PlayerMeta = { title: string; subtitle?: string; poster?: string | null; overview?: string | null; album?: { name: string; to: string }; artist?: { name: string; to: string } }
 
 export type PlayerEpisode = { ref: string; label: string; title: string; watched: boolean; progress: number; poster?: string | null; server: string }
 

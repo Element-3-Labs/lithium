@@ -208,7 +208,13 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       fileId={detail.files[0]?.id}
       streams={!detail.files[0] && !!detail.stream}
       server={entry.server}
-      meta={{ title: detail.title, subtitle: entryLine(entry), poster: entryPoster(entry) }}
+      meta={{
+        title: detail.title,
+        subtitle: entryLine(entry),
+        poster: entryPoster(entry),
+        album: entry.albumId != null && entry.album ? { name: entry.album, to: `/title/s-${entry.server}-${entry.albumId}` } : undefined,
+        artist: entry.artistId != null && entry.artist ? { name: entry.artist, to: `/title/s-${entry.server}-${entry.artistId}` } : undefined,
+      }}
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
       previous={previousIndex(state) == null ? undefined : () => step(-1)}
       onEnded={ended}

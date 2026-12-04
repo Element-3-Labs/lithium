@@ -90,6 +90,18 @@ async function run(name) {
   await page.keyboard.press('Shift+Tab')
   await card.waitFor({ state: 'visible', timeout: 3000 })
 
+  step('the bar’s title opens the album, the artist its page')
+  const titleLink = bar.locator('a[aria-describedby]')
+  const album = await titleLink.getAttribute('href')
+  if (!/^\/title\/s-/.test(album ?? '')) throw new Error(`the title doesn’t link to the album: ${album}`)
+  await titleLink.click()
+  await page.waitForURL((url) => url.pathname === album)
+  const links = bar.locator('a:not([aria-describedby]):not([aria-hidden])')
+  const artist = await links.first().getAttribute('href')
+  if (artist === album) throw new Error('the artist links to the album')
+  await links.first().click()
+  await page.waitForURL((url) => url.pathname === artist)
+
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   console.log(`✓ [${name}] equalizer`)
   await browser.close()

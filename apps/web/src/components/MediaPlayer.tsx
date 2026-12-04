@@ -4,7 +4,7 @@ import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithi
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type ComponentProps, type CSSProperties, Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import Controls from '@/components/player/Controls'
 import EpisodeList from '@/components/player/EpisodeList'
@@ -31,6 +31,7 @@ import { ServerImg } from '@/lib/image'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
+import { Link } from '@/lib/nav'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { claimNextUp, keepPlayed, peekNextUp } from '@/lib/nextUp'
@@ -790,15 +791,33 @@ export default function MediaPlayer(props: Props) {
         <AudioSlot element={audioElement!} media={mediaProps} />
         <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
           {/* The song, and on hover or focus its card: details, sound, equalizer, plays. */}
-          <div tabIndex={0} aria-describedby={songCardId} className="group/song relative flex min-w-0 items-center gap-3 rounded-md outline-none focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-[var(--ring)] focus-visible:outline-solid sm:w-64 sm:flex-none">
+          {/* The cover and the title open the album, the names their pages. */}
+          <div className="group/song relative flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
             {/* A note under the cover: what shows when the album has none (or it can't load). */}
-            <span className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
+            <MaybeLink to={meta?.album?.to} tabIndex={-1} aria-hidden className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
               <Music className="size-5 text-muted-foreground" aria-hidden="true" />
               {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
-            </span>
+            </MaybeLink>
             <span className="min-w-0">
-              <span className="block truncate font-medium">{title}</span>
-              {meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>}
+              <MaybeLink to={meta?.album?.to} aria-describedby={songCardId} className="block truncate rounded-sm font-medium hover:underline">
+                {title}
+              </MaybeLink>
+              {meta?.artist || meta?.album ? (
+                <span className="block truncate text-sm text-muted-foreground">
+                  {[meta.artist, meta.album]
+                    .filter((part) => !!part)
+                    .map((part, index) => (
+                      <Fragment key={part.to}>
+                        {index > 0 && ' · '}
+                        <Link to={part.to} className="rounded-sm hover:text-foreground hover:underline">
+                          {part.name}
+                        </Link>
+                      </Fragment>
+                    ))}
+                </span>
+              ) : (
+                meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>
+              )}
             </span>
             {item && (
               <SongCard
@@ -1083,7 +1102,7 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
     <span
       id={props.id}
       role="tooltip"
-      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-focus-visible/song:visible group-focus-visible/song:opacity-100"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-has-[:focus-visible]/song:visible group-has-[:focus-visible]/song:opacity-100"
     >
       <span className="flex items-center gap-3">
         <span className="relative grid size-20 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
@@ -1118,3 +1137,7 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
   )
 }
 
+/** A link when there's somewhere to go, else the same content as plain text. */
+function MaybeLink({ to, ...props }: { to?: string } & Omit<ComponentProps<typeof Link>, 'to'>) {
+  return to ? <Link to={to} {...props} /> : <span className={props.className}>{props.children}</span>
+}
