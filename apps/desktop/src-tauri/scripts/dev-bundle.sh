@@ -37,6 +37,8 @@ log="$dir/dev/lithium.log"
 : > "$log"
 # The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
 envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
+# One dev app at a time: a rebuild doesn't always stop the previous run's app.
+pkill -f "$mac/lithium-desktop" 2>/dev/null && sleep 0.5
 before=$(pgrep -f "$mac/lithium-desktop" | tr '\n' ' ')
 # shellcheck disable=SC2086
 open -W -n -o "$log" --stderr "$log" $envs -a "$app" --args "$@" &
