@@ -173,7 +173,8 @@ pub async fn present(
             continue;
         }
         let sql = format!(
-            "SELECT EXISTS (SELECT 1 FROM items i WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible})",
+            // Titles (top level): what the provider-id indexes cover.
+            "SELECT EXISTS (SELECT 1 FROM items i WHERE ({}) AND i.parent_id IS NULL AND (?1 IS NULL OR i.kind = ?1) AND {visible})",
             any_id(&ids, 2)
         );
         let mut statement = sqlx::query_scalar::<_, bool>(&sql).bind(&title.kind);
@@ -237,7 +238,7 @@ pub async fn presence(
              FROM items i JOIN libraries l ON l.id = i.library_id
              LEFT JOIN availability a ON a.item_id = i.id
              LEFT JOIN user_item_state s ON s.item_id = i.id AND s.user_id = {user}
-             WHERE ({}) AND (?1 IS NULL OR i.kind = ?1) AND {visible}",
+             WHERE ({}) AND i.parent_id IS NULL AND (?1 IS NULL OR i.kind = ?1) AND {visible}",
             any_id(&ids, 2),
             user = current.user.id,
             watched = crate::api::items::watched_sql(&current.user.id.to_string()),
