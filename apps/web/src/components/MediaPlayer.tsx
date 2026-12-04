@@ -16,6 +16,7 @@ import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
 import UpNext from '@/components/player/UpNext'
 import SubtitleSearch from '@/components/SubtitleSearch'
+import TileBadge from '@/components/TileBadge'
 import { Button } from '@/components/ui/button'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
 import { browserCapabilities } from '@/lib/capabilities'
@@ -885,6 +886,7 @@ export default function MediaPlayer(props: Props) {
                 poster={poster}
                 server={server ?? undefined}
                 converted={!!session && session.method !== 'direct'}
+                offline={session?.session_id === LOCAL_SESSION}
                 equalizer={eqs[server ?? ''] ?? OFF}
               />
             )}
@@ -1148,7 +1150,7 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 }
 
 /** The playing song's card on the music bar: what it is, its genres and sound, its equalizer, and how often it was played. */
-function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; equalizer: Equalizer }) {
+function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; /** Played from this device's copy. */ offline: boolean; equalizer: Equalizer }) {
   const { item, equalizer } = props
   const genres = item.genres ?? []
   const choice = equalizerChoice(equalizer, genres, item.family_genres)
@@ -1176,7 +1178,10 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
         <span>{genres.length ? genres.join(' · ') : 'No genre yet'}</span>
       </span>
       <span className="flex flex-col gap-0.5">
-        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Sound</span>
+        <span className="flex items-center justify-between gap-3">
+          <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Sound</span>
+          {props.offline && <TileBadge state="offline" inline />}
+        </span>
         {quality && <span>{quality}</span>}
         <span className="text-muted-foreground">{props.converted ? 'Converted for this device' : 'The original file'}</span>
       </span>
