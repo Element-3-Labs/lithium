@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { plural, unwrap } from '@lithium/core'
 import { Check, LoaderCircle, Sparkles } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import FixMatchDialog from '@/components/FixMatchDialog'
 import LoadMore from '@/components/LoadMore'
@@ -16,6 +16,7 @@ import { useLibraries } from '@/lib/libraries'
 import Choice from '@/components/Choice'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
+import { type Sample, secondsLeft, timeLeftLabel } from '@/lib/timeLeft'
 import { useServerKey } from '@/lib/serverPaths'
 
 type Doubtful = Schemas['DoubtfulMatch']
@@ -32,6 +33,12 @@ export default function Page() {
   const [total, setTotal] = useState(0)
   /** Titles nothing was found for; titles being matched now (new ones, an AI run); matches being judged. */
   const [counts, setCounts] = useState({ unmatched: 0, matching: 0, checking: 0 })
+  /** The counts as they went down, for a time left. */
+  const pace = useRef<{ matching: Sample[]; checking: Sample[] }>({ matching: [], checking: [] })
+  const left = (which: 'matching' | 'checking') => {
+    const seconds = secondsLeft(pace.current[which])
+    return seconds == null ? '' : ` · ${timeLeftLabel(seconds)}`
+  }
   /** Going through the list one by one: the title shown (a fixed one leaves the list, so the next takes its place). */
   const [walkAt, setWalkAt] = useState<number | null>(null)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -56,9 +63,18 @@ export default function Page() {
     setItems((current) => (append && current ? [...current, ...page.items] : page.items))
     setTotal(page.total)
     setCounts({ unmatched: page.unmatched, matching: page.matching, checking: page.checking })
+    const at = Date.now()
+    for (const which of ['matching', 'checking'] as const) {
+      // Done, or more queued than before (a new run): the pace starts again.
+      const samples = pace.current[which]
+      if (!page[which] || page[which] > (samples.at(-1)?.left ?? Infinity)) samples.length = 0
+      if (page[which]) samples.push({ at, left: page[which] })
+    }
   }
 
   useEffect(() => {
+    // Another library counts other titles: its pace is its own.
+    pace.current = { matching: [], checking: [] }
     void load()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [library])
@@ -180,7 +196,7 @@ export default function Page() {
           {counts.checking > 0 ? (
             <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
               <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
-              Checking {plural(counts.checking, 'match', 'matches')}…
+              Checking {plural(counts.checking, 'match', 'matches')}…{left('checking')}
             </p>
           ) : (
             <Button
@@ -216,7 +232,7 @@ export default function Page() {
             {counts.matching > 0 && (
               <p className="flex items-center gap-2 text-sm" role="status">
                 <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden />
-                Matching… {plural(counts.matching, 'title')} left
+                Matching… {plural(counts.matching, 'title')} left{left('matching')}
               </p>
             )}
           </div>
