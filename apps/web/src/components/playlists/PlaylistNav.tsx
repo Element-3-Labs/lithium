@@ -1,6 +1,6 @@
-import { ChevronDown, Plus } from 'lucide-react'
+import { ChevronDown, Library, ListMusic, Plus } from 'lucide-react'
 import { useLocation } from 'react-router'
-import PlaylistCover from '@/components/playlists/PlaylistCover'
+import PlaylistCover, { PLAYLIST_ICONS } from '@/components/playlists/PlaylistCover'
 import PlaylistMenu from '@/components/playlists/PlaylistMenu'
 import { Link } from '@/lib/nav'
 import { playlistPath, usePlaylists } from '@/lib/playlists'
@@ -44,9 +44,10 @@ export default function PlaylistNav({ onNavigate, open = true, onOpenChange }: {
         const to = playlistPath(server.key, playlist.id)
         return (
           <PlaylistMenu key={to} server={server.key} playlist={playlist}>
-          <Link to={to} className={cn(row, 'py-1 pl-4', pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
-            <PlaylistCover server={server.key} covers={playlist.covers} kind={playlist.kind} className="size-6 flex-none rounded" />
-            <span className="min-w-0 flex-1 truncate text-sm">
+          <Link to={to} className={cn(row, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
+            {/* On the libraries' grid: its covers in an icon's place, else its kind's icon. */}
+            {playlist.covers.length ? <PlaylistCover server={server.key} covers={playlist.covers} kind={playlist.kind} className="size-5 flex-none rounded-[4px]" /> : <KindIcon kind={playlist.kind} />}
+            <span className="min-w-0 flex-1 truncate">
               {playlist.name}
               {several && <span className="text-muted-foreground"> · {server.name}</span>}
             </span>
@@ -57,10 +58,16 @@ export default function PlaylistNav({ onNavigate, open = true, onOpenChange }: {
         )
       })}
       {open && (
-        <Link to="/playlists" className={cn(row, 'py-1 pl-4 text-sm', pathname === '/playlists' && current)} aria-current={pathname === '/playlists' ? 'page' : undefined} onClick={onNavigate}>
+        <Link to="/playlists" className={cn(row, pathname === '/playlists' && current)} aria-current={pathname === '/playlists' ? 'page' : undefined} onClick={onNavigate}>
+          <Library className="size-5 flex-none" aria-hidden />
           {pinned.length > SHOWN ? `All playlists · ${pinned.length - SHOWN} more` : 'All playlists'}
         </Link>
       )}
     </div>
   )
+}
+
+function KindIcon({ kind }: { kind: string }) {
+  const Icon = PLAYLIST_ICONS[kind as keyof typeof PLAYLIST_ICONS] ?? ListMusic
+  return <Icon className="size-5 flex-none" aria-hidden />
 }
