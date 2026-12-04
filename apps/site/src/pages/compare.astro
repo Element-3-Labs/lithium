@@ -1,67 +1,159 @@
 ---
+import Icon from '../components/Icon.astro'
 import Base from '../layouts/Base.astro'
 
-// Capabilities only: no speed, quality or popularity claims (PRODUCT.md, Evidence on Hand).
-const rows: { job: string; today: string; lithium: string }[] = [
-  { job: 'Organize and stream movies, shows and music', today: 'Plex, Jellyfin or Emby', lithium: 'Built in' },
-  { job: 'Follow shows and get new episodes', today: 'Sonarr', lithium: 'Built in' },
-  { job: 'Follow movies and get them on release', today: 'Radarr', lithium: 'Built in' },
-  { job: 'Follow artists and get new albums', today: 'Lidarr', lithium: 'Built in' },
-  { job: 'Search your sources from one place', today: 'An indexer proxy', lithium: 'Built in' },
-  { job: 'Download', today: 'A torrent client', lithium: 'Built in, or use your own client' },
-  { job: 'Requests from family and friends', today: 'A request app', lithium: 'Built in' },
-  { job: 'Subtitles in your language', today: 'A subtitle app', lithium: 'Built in' },
-  { job: 'Remote access', today: 'Router port forwarding or a vendor relay', lithium: 'Direct and encrypted, no router setup' },
-  { job: 'Accounts', today: 'A vendor account for remote access', lithium: 'None needed' },
-  { job: 'Price', today: 'Free, or a paid pass for some features', lithium: 'Free, every feature' },
-  { job: 'Source code', today: 'Varies', lithium: 'Open source (AGPL-3.0)' },
+// Each tool is checked only for the job it exists to do: no claims about their other features,
+// and no speed, quality or popularity claims (PRODUCT.md, Evidence on Hand).
+const tools = [
+  { name: 'Media server', examples: 'Plex, Jellyfin, Emby' },
+  { name: 'Monitoring apps', examples: 'Sonarr, Radarr, Lidarr' },
+  { name: 'Indexer proxy', examples: 'One app per source list' },
+  { name: 'Download client', examples: 'A torrent client' },
 ]
+const rows: { job: string; by: number[] }[] = [
+  { job: 'Organize movies, shows and music with posters and details', by: [0] },
+  { job: 'Stream to TVs, computers and browsers', by: [0] },
+  { job: 'Resume where you stopped, on any device', by: [0] },
+  { job: 'Follow shows and get new episodes', by: [1] },
+  { job: 'Follow movies and get them on release', by: [1] },
+  { job: 'Follow artists and get new albums', by: [1] },
+  { job: 'Quality profiles and upgrades', by: [1] },
+  { job: 'Search all your sources at once', by: [2] },
+  { job: 'Download and seed', by: [3] },
+]
+const lithiumOnly = [
+  { title: 'One set of users', text: 'People, profiles and permissions live in one place. No second account for requests or monitoring.' },
+  { title: 'No API keys to wire', text: 'Nothing to connect between apps, because there is only one. Settings never need to agree with each other.' },
+  { title: 'Watch while it downloads', text: 'A video can start playing from the built-in engine before the download is done.' },
+  { title: 'Remote access without setup', text: 'Devices connect directly and encrypted. No port forwarding, no account with anyone.' },
+]
+const today = ['Install and update six apps', 'Copy API keys between them', 'Keep folders and paths matching', 'Separate users in each app']
+const lithium = ['Install one app', 'Nothing to connect', 'One library, one set of folders', 'One set of users everywhere']
 ---
 <Base title="Compare" description="What you run today for a home media setup, and what Lithium does in its place.">
-  <header class="wrap pt-16 pb-8">
-    <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">One system instead of a stack</h1>
-    <p class="mt-5 max-w-[62ch] text-lg leading-relaxed text-muted-foreground">
-      Plex, Jellyfin, Sonarr, Radarr and Lidarr are great tools. Together they also mean several apps to install, update and connect with API keys. Lithium does the same jobs as one app, with one set of users and one place for settings.
+  <header class="wrap pt-16 pb-12 text-center">
+    <h1 class="mx-auto max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">Six apps, or one</h1>
+    <p class="mx-auto mt-6 max-w-[60ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
+      Plex, Jellyfin, Sonarr, Radarr and Lidarr are great tools. Together they also mean several apps to install, update and connect. Lithium does the same jobs as one app.
     </p>
   </header>
 
-  <section class="wrap" aria-labelledby="table">
-    <h2 id="table" class="sr-only">Comparison</h2>
-    <div class="overflow-x-auto rounded-xl bg-surface">
-      <table class="w-full min-w-[36rem] text-left text-sm">
+  <section class="wrap" aria-labelledby="before-after">
+    <h2 id="before-after" class="sr-only">Before and after</h2>
+    <div class="grid gap-4 md:grid-cols-2">
+      <div class="panel">
+        <p class="text-sm text-muted-foreground">Today</p>
+        <p class="mt-1 text-2xl font-semibold tracking-tight">A stack to maintain</p>
+        <ul class="mt-6 space-y-3">
+          {today.map((t) => (
+            <li class="flex items-center gap-3 text-muted-foreground">
+              <span class="grid size-6 shrink-0 place-items-center rounded-full bg-surface-raised"><Icon name="x" class="size-3.5" /></span>{t}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div class="panel ring-1 ring-primary/50">
+        <p class="text-sm text-primary">With Lithium</p>
+        <p class="mt-1 text-2xl font-semibold tracking-tight">One app that does it all</p>
+        <ul class="mt-6 space-y-3">
+          {lithium.map((t) => (
+            <li class="flex items-center gap-3">
+              <span class="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-3.5" /></span>{t}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap pt-20" aria-labelledby="table">
+    <h2 id="table" class="text-3xl font-semibold tracking-tight sm:text-4xl">Who does what</h2>
+    <p class="mt-3 max-w-[60ch] text-muted-foreground">Each tool is marked for the job it exists to do. Lithium does all of them.</p>
+    <div class="relative mt-8 hidden overflow-x-auto rounded-xl bg-surface ring-1 ring-border md:block">
+      <table class="w-full min-w-[46rem] border-collapse text-left text-sm">
         <thead>
           <tr class="border-b">
-            <th scope="col" class="px-5 py-4 font-medium">What you need</th>
-            <th scope="col" class="px-5 py-4 font-medium text-muted-foreground">Usually done with</th>
-            <th scope="col" class="px-5 py-4 font-medium">With Lithium</th>
+            <th scope="col" class="sticky left-0 z-10 bg-surface px-5 py-5 align-bottom font-medium text-muted-foreground">What you need</th>
+            {tools.map((t) => (
+              <th scope="col" class="px-3 py-5 text-center align-bottom font-medium">
+                {t.name}
+                <span class="mt-1 block text-xs font-normal text-muted-foreground">{t.examples}</span>
+              </th>
+            ))}
+            <th scope="col" class="bg-primary/10 px-4 py-5 text-center align-bottom">
+              <span class="flex items-center justify-center gap-2 font-logo text-base font-medium"><img src="/favicon.png" alt="" width="20" height="20" class="size-5" />Lithium</span>
+              <span class="mt-1 block text-xs font-normal text-muted-foreground">Free, one app</span>
+            </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((r) => (
             <tr class="border-b last:border-0">
-              <th scope="row" class="px-5 py-4 font-normal">{r.job}</th>
-              <td class="px-5 py-4 text-muted-foreground">{r.today}</td>
-              <td class="px-5 py-4">{r.lithium}</td>
+              <th scope="row" class="sticky left-0 z-10 bg-surface px-5 py-4 font-normal">{r.job}</th>
+              {tools.map((_, i) => (
+                <td class="px-3 py-4 text-center">
+                  {r.by.includes(i) ? (
+                    <span class="inline-grid size-7 place-items-center rounded-full bg-surface-raised text-foreground"><Icon name="check" class="size-4" /><span class="sr-only">Yes</span></span>
+                  ) : (
+                    <span class="text-muted-foreground/50" aria-hidden="true">–</span><span class="sr-only">No</span>
+                  )}
+                </td>
+              ))}
+              <td class="bg-primary/10 px-4 py-4 text-center">
+                <span class="inline-grid size-7 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-4" /><span class="sr-only">Yes</span></span>
+              </td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+    <!-- Phones: one row per need, with the tool usually used for it. -->
+    <ul class="mt-8 divide-y divide-border overflow-hidden rounded-xl bg-surface ring-1 ring-border md:hidden">
+      {rows.map((r) => (
+        <li class="flex items-center gap-4 px-5 py-4">
+          <div class="min-w-0 flex-1">
+            <p>{r.job}</p>
+            <p class="mt-1 text-sm text-muted-foreground">Usually: {r.by.map((i) => tools[i]!.name.toLowerCase()).join(', ')}</p>
+          </div>
+          <span class="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-4" /><span class="sr-only">Lithium does this</span></span>
+        </li>
+      ))}
+    </ul>
     <p class="mt-4 text-sm text-muted-foreground">Product names belong to their owners. Lithium isn’t affiliated with any of them.</p>
   </section>
 
-  <section class="wrap grid gap-6 pt-16 lg:grid-cols-2">
+  <section class="wrap pt-20" aria-labelledby="one-system">
+    <h2 id="one-system" class="text-3xl font-semibold tracking-tight sm:text-4xl">What one system gives you</h2>
+    <ul class="mt-8 grid gap-4 sm:grid-cols-2">
+      {lithiumOnly.map((f) => (
+        <li class="panel flex gap-4">
+          <span class="grid size-10 shrink-0 place-items-center rounded-full bg-primary/15 text-primary"><Icon name="check" class="size-5" /></span>
+          <div>
+            <h3 class="text-lg font-semibold">{f.title}</h3>
+            <p class="mt-1.5 leading-relaxed text-muted-foreground">{f.text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </section>
+
+  <section class="wrap grid gap-4 pt-20 lg:grid-cols-2" aria-label="Switching">
     <div class="panel">
       <h2 class="text-2xl font-semibold tracking-tight">Coming from Plex or Jellyfin?</h2>
       <p class="mt-3 leading-relaxed text-muted-foreground">Point Lithium at the folders you already use. It reads the same file and folder names, so your library shows up as it is, with nothing to move or rename.</p>
     </div>
     <div class="panel">
       <h2 class="text-2xl font-semibold tracking-tight">Coming from Sonarr or Radarr?</h2>
-      <p class="mt-3 leading-relaxed text-muted-foreground">Quality profiles, wanted lists, a calendar and release decisions all work the way you expect, with the details behind the Advanced switch until you need them.</p>
+      <p class="mt-3 leading-relaxed text-muted-foreground">Quality profiles, wanted lists, a calendar and release decisions work the way you expect, with the details behind the Advanced switch until you need them.</p>
     </div>
   </section>
 
-  <section class="wrap pt-16 text-center">
-    <a href="/download/" class="btn btn-primary btn-lg">Download Lithium</a>
+  <section class="wrap pt-20 text-center">
+    <h2 class="text-3xl font-semibold tracking-tight">Try it on your own library</h2>
+    <p class="mx-auto mt-3 max-w-[50ch] text-muted-foreground">Free, with no account. It reads your folders without changing them.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a href="/download/" class="btn btn-primary btn-lg"><Icon name="download" class="size-5" />Download Lithium</a>
+      <a href="/features/library/" class="btn btn-secondary btn-lg">See the features</a>
+    </div>
   </section>
 </Base>
