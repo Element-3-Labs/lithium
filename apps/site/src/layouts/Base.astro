@@ -128,6 +128,14 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
     <CookieBanner />
 
     <script>
+      import Lenis from 'lenis'
+      import 'lenis/dist/lenis.css'
+
+      // Smooth scrolling, except for people who ask for less motion. Anchor links honor the page's scroll-padding (below the floating header).
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        new Lenis({ autoRaf: true, anchors: true })
+      }
+
       // The Media menu: a disclosure. Escape or a click outside closes it, focus returns to its button.
       const mediaMenu = document.getElementById('media-menu')!
       const mediaButton = mediaMenu.querySelector('button')!

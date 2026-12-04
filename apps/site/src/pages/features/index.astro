@@ -23,7 +23,7 @@ const total = catalog.reduce((n, g) => n + g.features.length, 0)
   </header>
 
   {catalog.map((g) => (
-    <section id={g.id} class="wrap scroll-mt-24 pt-14" data-group aria-labelledby={`${g.id}-title`}>
+    <section id={g.id} class="wrap pt-14" data-group aria-labelledby={`${g.id}-title`}>
       <h2 id={`${g.id}-title`} class="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
         <span class="grid size-10 place-items-center rounded-lg bg-primary/15 text-primary"><Icon name={g.icon} /></span>
         {g.title}

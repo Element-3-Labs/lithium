@@ -10,7 +10,8 @@
     "test": "astro build && vitest run"
   },
   "dependencies": {
-    "@fontsource/space-grotesk": "5"
+    "@fontsource/space-grotesk": "5",
+    "lenis": "1.3.27"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
