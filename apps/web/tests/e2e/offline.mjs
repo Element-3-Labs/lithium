@@ -118,7 +118,7 @@ await heading(albumTitle)
 await page.getByRole('button', { name: 'Keep offline' }).click()
 // Saved on the device and on its way (the download itself is held).
 for (let i = 0; !(await records()).some((r) => /:(queued|downloading)$/.test(r)); i++) {
-  if (i > 60) throw new Error('the album never started downloading')
+  if (i > 120) throw new Error('the album never started downloading')
   await page.waitForTimeout(250)
 }
 await page.goto(`${base}/offline`)

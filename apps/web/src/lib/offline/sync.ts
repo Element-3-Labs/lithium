@@ -101,6 +101,11 @@ async function runOnce() {
       await saveLeaf(leaf)
     }
   }
+  // A copy said ready but not whole on the device (cut short, or gone) is fetched again.
+  for (const leaf of catalog.get().leaves.filter((l) => l.state === 'ready')) {
+    const bytes = await store.bytes(fileOf(leaf))
+    if (bytes !== leaf.item.size) await saveLeaf({ ...leaf, state: 'queued', bytes: Math.min(bytes, leaf.item.size) })
+  }
   // One download at a time: offline copies are big, and playback comes first. Each is looked up
   // again first: one removed meanwhile (or finished by another run) is skipped.
   for (const key of catalog.get().leaves.filter((l) => l.state === 'queued' || l.state === 'downloading').map((l) => l.key)) {

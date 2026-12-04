@@ -238,6 +238,8 @@ export default function MediaPlayer(props: Props) {
   const capabilities = useRef<Capabilities | null>(null)
   /** The original file failed to decode once: conversions from then on. */
   const convertInstead = useRef(false)
+  /** This device's copy didn't play here: the server's file instead, from where it stopped. */
+  const skipLocal = useRef(false)
   /** Last session told to stop, so closing and unmounting stop it only once. */
   const stopped = useRef<string | null>(null)
   /** Bumped by every open and by unmounting: an open that finishes after a newer one stops its session. */
@@ -276,7 +278,7 @@ export default function MediaPlayer(props: Props) {
       // Its element is this player's in any case (held until claimed: see `onePlaying`).
       if (prepared) claimNextUp(prepared.key)
       // A title kept on this device plays from its copy, online or not.
-      const local = ready ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
+      const local = ready || skipLocal.current ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
       current = ready ? ready.session : local ?? await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
@@ -386,6 +388,12 @@ export default function MediaPlayer(props: Props) {
     // The original file didn't decode here (a format this browser says it plays, but can't):
     // once, ask for it converted instead, from where it stopped.
     const { method, session_id } = sessionRef.current
+    // The copy kept on this device didn't play: the server has it, from where it stopped.
+    if (session_id === LOCAL_SESSION && !skipLocal.current && navigator.onLine) {
+      skipLocal.current = true
+      void open(positionRef.current)
+      return
+    }
     if (method === 'direct' && session_id !== LOCAL_SESSION && !convertInstead.current && capabilities.current) {
       convertInstead.current = true
       capabilities.current = { ...capabilities.current, containers: [] }

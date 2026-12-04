@@ -5,8 +5,13 @@
 export interface OfflineStore {
   /** Downloads `url` into `name`, resuming what's there; reports the bytes held so far. */
   put(name: string, url: string, size: number, onBytes: (bytes: number) => void, signal?: AbortSignal): Promise<void>
-  /** A URL the player plays the file from, or null when it isn't there. */
-  url(name: string): Promise<string | null>
+  /**
+   * A URL the player plays the file from, typed as `type` (WebKit won't play media of no type);
+   * null when it isn't there whole (not `size` bytes).
+   */
+  url(name: string, size: number, type: string): Promise<string | null>
+  /** Bytes of the file on the device (0 when it isn't there). */
+  bytes(name: string): Promise<number>
   remove(name: string): Promise<void>
   /** Bytes used by offline files, and bytes still free for them (null: unknown). */
   usage(): Promise<{ used: number; free: number | null }>
@@ -74,12 +79,21 @@ export class OpfsStore implements OfflineStore {
     if (held !== size) throw new Error('the download stopped early')
   }
 
-  async url(name: string) {
+  async url(name: string, size: number, type: string) {
     try {
       const file = await (await (await this.dir()).getFileHandle(name)).getFile()
-      return file.size ? URL.createObjectURL(file) : null
+      if (file.size !== size) return null
+      return URL.createObjectURL(type ? file.slice(0, file.size, type) : file)
     } catch {
       return null
+    }
+  }
+
+  async bytes(name: string) {
+    try {
+      return (await (await (await this.dir()).getFileHandle(name)).getFile()).size
+    } catch {
+      return 0
     }
   }
 
