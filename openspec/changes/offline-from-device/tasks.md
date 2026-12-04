@@ -7,12 +7,12 @@
 
 ## 2. Web
 - [x] 2.1 `NativeStore`, chosen in the Tauri app; the old OPFS folder cleared once
-- [x] 2.2 `pickSource` in `@lithium/core` with tests; `copy` from the manifest
+- [x] 2.2 Kept titles always play from the device (no source rule)
 - [x] 2.3 Player: the source choice, and the switch to the device copy on connection loss (offline event, network error, stall while unreachable)
 
 ## 3. Server
-- [x] 3.1 `OfflineLeaf.copy`; test; api-client regenerated
-- [ ] 3.2 Spike: hi-res FLAC, FLAC with a cover, ALAC, MP3 and MP4 from the local server in the desktop app; capabilities follow the result
+- [x] 3.1 Music kept as the original file in any format; test; the local server types files by their first bytes
+- [ ] 3.2 Manual: hi-res FLAC, FLAC with a cover, ALAC, MP3 from the local server in the desktop app
 
 ## 4. Phones
 - [ ] 4.1 Tauri iOS and Android projects: background audio, local networking to 127.0.0.1; desktop-only commands (server, voice, media keys) left out on mobile

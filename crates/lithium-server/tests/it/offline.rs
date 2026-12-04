@@ -68,8 +68,6 @@ async fn manifests_list_what_the_device_may_keep() {
     assert_eq!(ids, episodes);
     assert!(leaves[0]["title"].as_str().is_some());
     assert_eq!(leaves[0]["size"], 9);
-    // The original file: the device's copy is as good as the server's.
-    assert_eq!(leaves[0]["copy"], false);
     assert!(
         leaves[0]["version"]
             .as_str()
@@ -202,7 +200,6 @@ async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
     let url = leaf["url"].as_str().expect("the copy is ready");
-    assert_eq!(leaf["copy"], true, "a conversion, not the original");
     let response = crate::media_downloads::raw(&app, Method::GET, url, None, &[]).await;
     assert_eq!(response.status(), StatusCode::OK);
     let disposition = response.headers()["content-disposition"]
@@ -232,6 +229,47 @@ async fn a_device_that_cant_play_the_file_gets_a_copy_made_once() {
         .clone();
     assert_eq!(run["outcome"], "done");
     assert!(run["by"].is_string(), "{run}");
+}
+
+#[tokio::test]
+async fn music_is_kept_as_its_original_file() {
+    let music = tempfile::tempdir().unwrap();
+    let album = music.path().join("Kings of Leon/Only by the Night");
+    std::fs::create_dir_all(&album).unwrap();
+    std::fs::write(album.join("04 - Sex on Fire.flac"), "flac bytes").unwrap();
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let library = common::create_library(&app, &owner, "music", music.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    state.scanner.wait_idle(library).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/server",
+        Some(&owner),
+        Some(json!({ "downloads": true })),
+    )
+    .await;
+    let track: i64 = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'track'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    // A device that says it can't play FLAC still gets the FLAC itself, never a conversion.
+    let body = json!({ "capabilities": { "containers": ["mp4"], "video_codecs": ["h264"], "audio_codecs": ["aac"], "hls": true } });
+    let uri = format!("/api/v1/offline/items/{track}");
+    let manifest = json(call(&app, Method::POST, &uri, Some(&owner), Some(body)).await).await;
+    let leaf = &manifest["leaves"][0];
+    assert!(leaf["preparing"].is_null(), "{leaf}");
+    assert_eq!(leaf["size"], 10);
+    let url = leaf["url"].as_str().expect("the original's link");
+    let response = crate::media_downloads::raw(&app, Method::GET, url, None, &[]).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(&bytes[..], b"flac bytes");
 }
 
 #[tokio::test]

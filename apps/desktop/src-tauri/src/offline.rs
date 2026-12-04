@@ -333,7 +333,8 @@ fn serve(url: &str, range: Option<&str>, dir: &Path, secret: &str) -> Result<Ser
             t.chars()
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, '/' | '-' | '+' | '.'))
         })
-        .unwrap_or_else(|| "application/octet-stream".into());
+        .filter(|t| !t.is_empty())
+        .unwrap_or_else(|| sniff(&mut file).into());
     let (status, start, end) = match range.map(|r| byte_range(r, total)) {
         None => (200, 0, total),
         Some(Some((start, end))) => (206, start, end),
@@ -348,6 +349,27 @@ fn serve(url: &str, range: Option<&str>, dir: &Path, secret: &str) -> Result<Ser
         total,
         kind,
     })
+}
+
+/// A media type from the file's first bytes, for a file the page didn't name a type for: players
+/// (WebKit's) won't play media of no type. Kept files are originals, in any format.
+fn sniff(file: &mut File) -> &'static str {
+    let mut head = [0u8; 12];
+    let n = file.read(&mut head).unwrap_or(0);
+    let _ = file.seek(SeekFrom::Start(0));
+    match &head[..n] {
+        [b'f', b'L', b'a', b'C', ..] => "audio/flac",
+        [b'I', b'D', b'3', ..] => "audio/mpeg",
+        // ADTS AAC (layer bits 00), else an MPEG audio frame.
+        [0xFF, b, ..] if b & 0xF6 == 0xF0 => "audio/aac",
+        [0xFF, b, ..] if b & 0xE0 == 0xE0 => "audio/mpeg",
+        [b'O', b'g', b'g', b'S', ..] => "audio/ogg",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'A', b'V', b'E'] => "audio/wav",
+        [b'F', b'O', b'R', b'M', ..] => "audio/aiff",
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => "video/mp4",
+        [0x1A, 0x45, 0xDF, 0xA3, ..] => "video/webm",
+        _ => "application/octet-stream",
+    }
 }
 
 /// A `Range: bytes=…` header as `[start, end)` within `total` bytes; None when unsatisfiable.
@@ -398,6 +420,29 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("song.flac"), b"0123456789").unwrap();
         dir
+    }
+
+    #[test]
+    fn a_file_with_no_type_is_known_by_its_first_bytes() {
+        let dir =
+            std::env::temp_dir().join(format!("lithium-offline-sniff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for (bytes, kind) in [
+            (&b"fLaC\0\0\0\x22"[..], "audio/flac"),
+            (b"ID3\x04\0\0", "audio/mpeg"),
+            (b"\xFF\xFB\x90\x00", "audio/mpeg"),
+            (b"\xFF\xF1\x50\x80", "audio/aac"),
+            (b"OggS\0\x02", "audio/ogg"),
+            (b"RIFF\x24\0\0\0WAVEfmt ", "audio/wav"),
+            (b"\0\0\0\x20ftypM4A ", "video/mp4"),
+        ] {
+            std::fs::write(dir.join("kept"), bytes).unwrap();
+            let served = serve("/s/kept", None, &dir, "s").ok().unwrap();
+            assert_eq!(served.kind, kind);
+            // Read from the start all the same.
+            assert_eq!(body(served), bytes);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn body(served: Served) -> Vec<u8> {

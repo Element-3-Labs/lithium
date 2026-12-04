@@ -17,11 +17,11 @@ The offline feature (change `offline`) keeps copies in OPFS and plays them as `b
   - *Cancelling:* `offline_cancel` sets a flag per name.
   - Download URLs carry their own signature, so no credentials pass to Rust.
 - **The web side** gets `NativeStore implements OfflineStore`. `sync.ts` and `catalog.ts` don't change. The old OPFS folder is cleared once: its "ready" leaves are re-queued by the completeness check (a ready leaf whose file isn't whole downloads again).
-- **The source rule** is a pure function, `pickSource({ kept, copy, online })`, in `@lithium/core`, so the Apple TV app can reuse it.
+- **Kept titles always play locally.** Tracks skip the server's playback decision: their manifest link is the original file. The local server names a file's type from the page (`?type=`), else from its first bytes.
 - **The switch** happens in `MediaPlayer`. It keeps the element, sets `src` to the local URL, seeks to the saved time, and plays again if it was playing. After the switch, the session is local (progress goes through `queueProgress`).
 
 ## Risks / Trade-offs
 - **A port open on loopback:** any local process could connect, which the per-launch secret covers.
-- **Hi-res audio:** AVFoundation might still refuse some FLACs over HTTP. A spike in the app checks it; the server then converts above a sample rate the capabilities name.
+- **Formats a player can't decode** (for example WMA or APE in WebKit) are kept as they are and won't play there.
 - **Tauri mobile is younger than Capacitor.** The phone build may need platform tweaks: background audio and cleartext to `127.0.0.1`.
 - **Moving the existing copies** downloads them again once.

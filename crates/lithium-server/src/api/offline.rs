@@ -58,9 +58,6 @@ pub struct OfflineLeaf {
     pub preparing: Option<f64>,
     /// Its copy couldn't be made: why.
     pub failed: Option<String>,
-    /// The device gets a conversion, not the original: the server's version is better, so the
-    /// device plays it while the server can be reached.
-    pub copy: bool,
 }
 
 /// What a title or playlist kept offline holds, in its order.
@@ -208,10 +205,14 @@ async fn manifest(
             url: None,
             preparing: None,
             failed: None,
-            copy: false,
         };
-        let source = source(state, current, file_id, modified, request, label).await?;
-        leaf.copy = matches!(source, Source::Copy(_));
+        // Music is kept as its original file (the FLAC as it is), never converted: the app's
+        // local server hands it to the player as this server would.
+        let source = if leaf.item.item.kind == crate::library::ItemKind::Track {
+            Source::File
+        } else {
+            source(state, current, file_id, modified, request, label).await?
+        };
         match source {
             Source::File => leaf.url = Some(link(state, name, path)),
             Source::Copy(Copy::Ready(copy, copy_size)) => {

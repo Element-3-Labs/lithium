@@ -174,13 +174,3 @@ describe('calendar days', () => {
     expect(weekStart('2026-12-06')).toBe('2026-11-30')
   })
 })
-
-describe('keptSource', () => {
-  it('plays the original from the device, a conversion from the server while it can be reached', async () => {
-    const { keptSource } = await import('../src/playback')
-    expect(keptSource(false, true)).toBe('device')
-    expect(keptSource(false, false)).toBe('device')
-    expect(keptSource(true, true)).toBe('server')
-    expect(keptSource(true, false)).toBe('device')
-  })
-})

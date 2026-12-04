@@ -241,7 +241,7 @@ export default function MediaPlayer(props: Props) {
   const convertInstead = useRef(false)
   /** This device's copy didn't play here: the server's file instead, from where it stopped. */
   const skipLocal = useRef(false)
-  /** The server was lost mid-play (a tunnel): this device's copy plays on, until the title ends. */
+  /** The server was lost mid-play (a tunnel) while its copy finished downloading: the copy plays on. */
   const lostServer = useRef(false)
   /** Playback waiting for data from the server: checked after a few seconds (see `onWaiting`). */
   const stall = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -283,11 +283,9 @@ export default function MediaPlayer(props: Props) {
       const ready = prepared && !previous && at === 0 ? prepared : null
       // Its element is this player's in any case (held until claimed: see `onePlaying`).
       if (prepared) claimNextUp(prepared.key)
-      // A title kept on this device plays from its copy, unless the server has better (a copy
-      // that's a conversion) and can be reached.
-      const keeps = !ready && !skipLocal.current && !cast && !dl && !streams && streamed
-      const local = keeps ? await localSession(server ?? activeKey() ?? '', streamed.id, navigator.onLine && !lostServer.current) : null
-      const fromServer = () => unwrap(
+      // A title kept on this device always plays from its copy (the app's local server), online or not.
+      const local = ready || skipLocal.current ? null : !cast && !dl && !streams && streamed ? await localSession(server ?? activeKey() ?? '', streamed.id) : null
+      current = ready ? ready.session : local ?? await unwrap(
         cast
           ? api(server).POST('/api/v1/cast/grants/{grant}/playback', { params: { path: { grant: cast.grant } }, body })
           : dl
@@ -296,16 +294,6 @@ export default function MediaPlayer(props: Props) {
               ? api(server).POST('/api/v1/items/{id}/playback', { params: { path: { id: streamed.id } }, body })
               : api(server).POST('/api/v1/files/{id}/playback', { params: { path: { id: id ?? 0 } }, body }),
       )
-      current =
-        ready?.session ??
-        local ??
-        (await fromServer().catch(async (e) => {
-          // The server can't be reached after all: this device's copy, when it has one.
-          const kept = keeps && unreachable(e) ? await localSession(server ?? activeKey() ?? '', streamed.id, false) : null
-          if (!kept) throw e
-          lostServer.current = true
-          return kept
-        }))
     } catch (e) {
       if (run !== generation.current) return null
       setError((e as Error).message)

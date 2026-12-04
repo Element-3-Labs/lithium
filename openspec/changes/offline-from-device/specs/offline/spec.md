@@ -22,24 +22,22 @@ The native app SHALL serve its offline files to its own player over HTTP on `127
 - **WHEN** a request reaches the local server without the launch's secret
 - **THEN** it gets `403` and no file content
 
-### Requirement: Choosing the source
-When a title is kept on the device, the player SHALL play:
-- the device's copy, online or not, when it is the original file;
-- the server's version while a server is reachable, when the device's copy is a conversion;
-- the device's copy otherwise.
+### Requirement: Playing kept titles from the device
+A title with a ready copy on the device SHALL always play from that copy, through the app's local media server, online or not; no server session starts.
 
-The offline manifest SHALL mark each converted copy (`copy: true`).
+#### Scenario: An album kept, with the server reachable
+- **WHEN** a person plays a track kept offline while the server can be reached
+- **THEN** it plays from the device, and the server sees no playback session
 
-#### Scenario: An album kept as the original FLAC
-- **WHEN** a person plays a track kept offline as its original file, with the server reachable
-- **THEN** it plays from the device, and no server session starts
+### Requirement: Music kept as its original file
+Music SHALL be kept as its original file, whatever its format (FLAC at any bit depth and sample rate, MP3, AAC, ALAC, Ogg, WAV…), and never converted. The local media server SHALL serve it with its media type: the one the page names, else the one its first bytes show.
 
-#### Scenario: A movie kept at 720p
-- **WHEN** a person plays a movie kept as a 720p conversion, with the server reachable
-- **THEN** it plays from the server at its full quality
+#### Scenario: A 24-bit/96 kHz FLAC
+- **WHEN** a person keeps an album of 24-bit/96 kHz FLAC files on a device whose player says it can't play FLAC
+- **THEN** the device downloads the FLAC files themselves, byte for byte, and the local server serves them as `audio/flac`
 
 ### Requirement: Switching on connection loss
-While a title plays from the server and a ready copy is on the device, losing the connection SHALL move playback to the device's copy at the same position, keeping it playing or paused, with no error shown. A connection is lost when:
+While a title plays from the server (its copy became ready on the device only after it started), losing the connection SHALL move playback to the device's copy at the same position, keeping it playing or paused, with no error shown. A connection is lost when:
 - the device reports going offline;
 - the player reports a network error;
 - playback stalls for more than 3 seconds while the server can't be reached.
@@ -47,7 +45,7 @@ While a title plays from the server and a ready copy is on the device, losing th
 Progress made after the switch SHALL be kept and sent as progress made offline.
 
 #### Scenario: Through a tunnel
-- **WHEN** a movie kept at 720p plays from the server at 41:10 and the network drops
+- **WHEN** a movie plays from the server, its copy finishes downloading meanwhile, and at 41:10 the network drops
 - **THEN** playback goes on from the device's copy at about 41:10, without stopping on an error
 
 ### Requirement: Phone apps

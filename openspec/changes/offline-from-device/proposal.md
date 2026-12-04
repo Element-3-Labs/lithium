@@ -10,11 +10,9 @@ Offline copies are kept in the web view's private storage (OPFS) and played from
 ## What Changes
 - **A native offline store** in the Tauri app: plain files in the app's data folder, limited only by free disk space, downloaded by the app (resumed after interruptions).
 - **A small local media server** in the app serves those files on `127.0.0.1`, with byte ranges and a per-launch secret. Players read local copies the way they read the Lithium server.
-- **Choosing the source:**
-  - the original kept on the device plays locally, online or not;
-  - a converted copy plays from the server while it's reachable, and locally otherwise.
+- **Kept titles always play from the device**, through the local media server, online or not.
+- **Music is kept as its original file** in any format (FLAC, MP3, AAC, ALAC, Ogg, WAV…), never converted.
 - **A seamless switch:** playing from the server, losing the connection moves playback to the device copy at the same position, without stopping.
-- **The manifest says which copies are conversions** (`copy`).
 - **Phones run the same Tauri app** (iOS and Android), with the same offline store and switch. This replaces the planned React Native phone app.
 
 ## Capabilities
