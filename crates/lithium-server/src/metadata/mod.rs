@@ -213,6 +213,17 @@ impl Http {
 
 // ---- settings ----
 
+/// Items the matching loop takes: pending, or failed an hour ago; movies only with a TMDB key
+/// (or an NFO); none a running scan of its library added. Binds: has a TMDB key, scans (JSON).
+const TO_MATCH: &str = "(metadata_status = 'pending'
+        OR (metadata_status = 'failed'
+            AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
+    AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
+    AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
+    AND NOT EXISTS (SELECT 1 FROM json_each(?) s
+        WHERE CAST(s.key AS INTEGER) = items.library_id
+          AND CAST(strftime('%s', items.added_at) AS INTEGER) >= s.value)";
+
 /// What a model helping matching is told; the item's facts follow as JSON.
 const AI_MATCHING_PROMPT: &str = "You identify films, TV shows and music from the paths of their files in a media \
 library. Given the facts as JSON, answer with what the item most likely is, as it is published: its best-known \
@@ -459,19 +470,12 @@ impl Agent {
         let mut processed = 0usize;
         loop {
             let scanning = json!(*self.scanning.lock().expect("scanning lock")).to_string();
-            let batch: Vec<Work> = sqlx::query_as(
+            let batch: Vec<Work> = sqlx::query_as(&format!(
                 "SELECT id, library_id, kind, title, year, index_number, parent_id, provider_id, local_nfo, match_check FROM items
-                 WHERE (metadata_status = 'pending'
-                        OR (metadata_status = 'failed'
-                            AND metadata_updated_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-1 hour')))
-                   AND kind IN ('movie', 'show', 'season', 'episode', 'artist', 'album')
-                   AND (kind != 'movie' OR ? OR local_nfo IS NOT NULL)
-                   AND NOT EXISTS (SELECT 1 FROM json_each(?) s
-                       WHERE CAST(s.key AS INTEGER) = items.library_id
-                         AND CAST(strftime('%s', items.added_at) AS INTEGER) >= s.value)
+                 WHERE {TO_MATCH}
                  ORDER BY CASE kind WHEN 'album' THEN 1 WHEN 'season' THEN 2 WHEN 'episode' THEN 2 ELSE 0 END, id
-                 LIMIT ?",
-            )
+                 LIMIT ?"
+            ))
             .bind(settings.tmdb_key.is_some())
             .bind(scanning)
             .bind(BATCH)
@@ -524,6 +528,13 @@ impl Agent {
         self.finish().await
     }
 
+    /// Whether work was queued during this run (an AI run, a scan): the details and artwork
+    /// passes give way, and the next run matches it first. Only an outside request counts, so
+    /// what these passes queue themselves never holds them up.
+    pub(super) fn others_waiting(&self) -> bool {
+        self.state.lock().expect("agent lock").1
+    }
+
     /// Fetches details (scores, cast and crew, rating, runtime…) for matched movies and shows.
     /// Failures are retried on the next run; manual ratings are left alone.
     async fn details(&self, settings: &ProviderSettings) -> Result<()> {
@@ -533,6 +544,9 @@ impl Agent {
         let region = ratings::region(&settings.language);
         let mut done = 0usize;
         loop {
+            if self.others_waiting() {
+                return Ok(());
+            }
             let batch: Vec<DetailsWork> = sqlx::query_as(
                 "SELECT id, library_id, kind, external_ids, provider_id, local_nfo FROM items
                  WHERE details_status = 'pending' AND metadata_status IN ('matched', 'local')
