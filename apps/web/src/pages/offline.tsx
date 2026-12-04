@@ -106,7 +106,7 @@ export default function Page() {
               <Button size="icon" variant="ghost" aria-label={`Play ${root.title}`} disabled={!ready} onClick={() => play(root)}>
                 <Play className="fill-current" />
               </Button>
-              <Button size="icon" variant="ghost" aria-label={`Remove ${root.title} from this device`} onClick={() => void removeOffline(root.key)}>
+              <Button size="icon" variant="ghost" aria-label={`Remove ${root.title} from this device`} onClick={() => void removeOffline(root.key).then(() => offlineStore()?.usage().then(setUsage, () => {}))}>
                 <Trash2 />
               </Button>
             </li>

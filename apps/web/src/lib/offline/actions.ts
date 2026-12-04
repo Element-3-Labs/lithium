@@ -1,7 +1,7 @@
 import { createStore } from '@/lib/store'
 import { catalog, dropLeaf, dropRoot, offlineReady, type Quality, type Root, rootKey, saveLeaf, saveRoot } from './catalog'
 import { offlineStore } from './store'
-import { fileOf, plan, syncOffline } from './sync'
+import { fileOf, plan, stopDownloads, syncOffline } from './sync'
 
 /** This device's offline choices: the quality of videos (null until asked once) and how many unwatched episodes a show keeps (null: all). */
 type Prefs = { quality: Quality | null; keep: number | null }
@@ -45,12 +45,15 @@ export async function removeOffline(key: string) {
   const root = catalog.get().roots.find((r) => r.key === key)
   if (!root) return
   const { forget, release } = plan(root, { leaves: [] }, catalog.get().leaves)
+  // Out of the catalog first (a download under way then writes nothing back), then the download
+  // under way stops and lets go of its file, which goes with the others.
+  await dropRoot(key)
+  for (const leaf of forget) await dropLeaf(leaf.key)
+  await stopDownloads(forget.map((l) => l.key))
   for (const leaf of forget) {
     await offlineStore()?.remove(fileOf(leaf))
-    await dropLeaf(leaf.key)
   }
   for (const leaf of release) await saveLeaf(leaf)
-  await dropRoot(key)
 }
 
 /** How far a root is: its leaves ready, all, and bytes held of the total. */

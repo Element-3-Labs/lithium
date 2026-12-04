@@ -85,6 +85,8 @@ async function runOnce() {
       await saveRoot({ ...root, error: (e as Error).message })
       continue
     }
+    // Removed meanwhile ("Remove from this device"): nothing of it comes back.
+    if (!catalog.get().roots.some((r) => r.key === root.key)) continue
     if (root.error) await saveRoot({ ...root, error: null })
     const { leaves, forget, release } = plan(root, manifest, catalog.get().leaves)
     for (const leaf of forget) {
@@ -99,14 +101,43 @@ async function runOnce() {
       await saveLeaf(leaf)
     }
   }
-  // One download at a time: offline copies are big, and playback comes first.
-  for (const leaf of catalog.get().leaves.filter((l) => l.state === 'queued' || l.state === 'downloading')) await download(leaf)
+  // One download at a time: offline copies are big, and playback comes first. Each is looked up
+  // again first: one removed meanwhile (or finished by another run) is skipped.
+  for (const key of catalog.get().leaves.filter((l) => l.state === 'queued' || l.state === 'downloading').map((l) => l.key)) {
+    const leaf = held(key)
+    if (leaf && (leaf.state === 'queued' || leaf.state === 'downloading')) await download(leaf)
+  }
   // Copies still being made on the server: look again soon.
   clearTimeout(retry)
   if (catalog.get().leaves.some((l) => l.state === 'preparing')) retry = setTimeout(() => void syncOffline(), 15_000)
 }
 
+/** A leaf still kept on this device. */
+const held = (key: string) => catalog.get().leaves.find((l) => l.key === key)
+
+/** The download under way: its leaf, how to stop it, and when it has let go of its file. */
+let inFlight: { key: string; stop: AbortController; done: Promise<void> } | null = null
+
+/** Stops the download of one of these leaves, if one is under way, and waits until it lets go of its file. */
+export async function stopDownloads(keys: string[]) {
+  const now = inFlight
+  if (!now || !keys.includes(now.key)) return
+  now.stop.abort()
+  await now.done
+}
+
 async function download(leaf: Leaf) {
+  const stop = new AbortController()
+  const done = fetchLeaf(leaf, stop.signal)
+  inFlight = { key: leaf.key, stop, done: done.catch(() => {}) }
+  try {
+    await done
+  } finally {
+    if (inFlight?.key === leaf.key) inFlight = null
+  }
+}
+
+async function fetchLeaf(leaf: Leaf, signal: AbortSignal) {
   const store = offlineStore()!
   const url = leaf.item.url
   if (!url) return
@@ -117,18 +148,28 @@ async function download(leaf: Leaf) {
   await saveLeaf(current)
   let saved = Date.now()
   try {
-    await store.put(fileOf(leaf), absolute(url, leaf.server), leaf.item.size, (bytes) => {
-      current = { ...current, bytes }
-      // The page follows each chunk; IndexedDB every few seconds.
-      catalog.set((c) => ({ ...c, leaves: c.leaves.map((l) => (l.key === current.key ? current : l)) }))
-      if (Date.now() - saved > 3000) {
-        saved = Date.now()
-        void saveLeaf(current)
-      }
-    })
-    await saveLeaf({ ...current, bytes: leaf.item.size, state: 'ready' })
+    await store.put(
+      fileOf(leaf),
+      absolute(url, leaf.server),
+      leaf.item.size,
+      (bytes) => {
+        // Removed while it downloads: nothing is written back.
+        if (!held(leaf.key)) return
+        current = { ...current, bytes }
+        // The page follows it; IndexedDB every few seconds.
+        catalog.set((c) => ({ ...c, leaves: c.leaves.map((l) => (l.key === current.key ? current : l)) }))
+        if (Date.now() - saved > 3000) {
+          saved = Date.now()
+          void saveLeaf(current)
+        }
+      },
+      signal,
+    )
+    if (held(leaf.key)) await saveLeaf({ ...current, bytes: leaf.item.size, state: 'ready' })
   } catch (e) {
-    // Bytes stay: the next run resumes from them.
-    await saveLeaf({ ...current, state: 'queued', error: (e as Error).message })
+    // Stopped because it was removed: its file goes with it. Otherwise the bytes stay, and the
+    // next run resumes from them.
+    if (!held(leaf.key)) return
+    await saveLeaf({ ...current, state: 'queued', error: signal.aborted ? null : (e as Error).message })
   }
 }

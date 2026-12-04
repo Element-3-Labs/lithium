@@ -12,6 +12,9 @@ export interface OfflineStore {
   usage(): Promise<{ used: number; free: number | null }>
 }
 
+/** How much is gathered before each write to disk. */
+const WRITE_BLOCK = 8 * 1024 * 1024
+
 /** The browser's origin private file system: files the page writes and reads, kept on disk. */
 export class OpfsStore implements OfflineStore {
   private dir(): Promise<FileSystemDirectoryHandle> {
@@ -34,13 +37,37 @@ export class OpfsStore implements OfflineStore {
     try {
       await writer.seek(held)
       const reader = response.body.getReader()
+      // The network gives small chunks: they're written a few megabytes at a time, and the page
+      // hears of them a few times a second, not for every chunk.
+      let pending: Uint8Array[] = []
+      let pendingBytes = 0
+      let told = 0
+      const flush = async () => {
+        if (!pendingBytes) return
+        const block = new Uint8Array(pendingBytes)
+        let at = 0
+        for (const chunk of pending) {
+          block.set(chunk, at)
+          at += chunk.byteLength
+        }
+        await writer.write(block)
+        held += pendingBytes
+        pending = []
+        pendingBytes = 0
+        onBytes(held)
+      }
       for (;;) {
         const { done, value } = await reader.read()
         if (done) break
-        await writer.write(value)
-        held += value.byteLength
-        onBytes(held)
+        pending.push(value)
+        pendingBytes += value.byteLength
+        if (pendingBytes >= WRITE_BLOCK) await flush()
+        else if (Date.now() - told > 250) {
+          told = Date.now()
+          onBytes(held + pendingBytes)
+        }
       }
+      await flush()
     } finally {
       await writer.close()
     }

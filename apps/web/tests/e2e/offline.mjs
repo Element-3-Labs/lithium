@@ -89,6 +89,64 @@ step('Remove from this device empties it')
 await page.locator('li', { hasText: clipTitle }).getByRole('button', { name: `Remove ${clipTitle} from this device` }).click()
 await page.locator('li', { hasText: clipTitle }).waitFor({ state: 'detached' })
 
+step('removed while it downloads, then kept again: no leftovers, the same count')
+const albumRow = () => page.locator('li', { hasText: albumTitle })
+const albumCount = Number((await albumRow().getByText(/On this device/).textContent()).match(/(\d+) titles?/)?.[1] ?? 1)
+await albumRow().getByRole('button', { name: `Remove ${albumTitle} from this device` }).click()
+await albumRow().waitFor({ state: 'detached' })
+const albumPage = `${base}/title/mb-${sql(`SELECT json_extract(external_ids, '$.musicbrainz') FROM items WHERE id = ${album}`)}`
+/** The device's offline records: `key:state`. */
+const records = () =>
+  page.evaluate(
+    () =>
+      new Promise((resolve) => {
+        const open = indexedDB.open('lithium-offline', 1)
+        open.onsuccess = () => {
+          const all = open.result.transaction('records').objectStore('records').getAll()
+          all.onsuccess = () => resolve(all.result.filter((v) => v.state).map((v) => `${v.key}:${v.state}`))
+        }
+      }),
+  )
+// Downloads held back, so the removal lands while one runs.
+const hold = async (route) => {
+  await new Promise((r) => setTimeout(r, 8000))
+  await route.continue().catch(() => {})
+}
+await page.route(/\/api\/v1\/download\//, hold)
+await page.goto(albumPage)
+await heading(albumTitle)
+await page.getByRole('button', { name: 'Keep offline' }).click()
+// Saved on the device and on its way (the download itself is held).
+for (let i = 0; !(await records()).some((r) => /:(queued|downloading)$/.test(r)); i++) {
+  if (i > 60) throw new Error('the album never started downloading')
+  await page.waitForTimeout(250)
+}
+await page.goto(`${base}/offline`)
+await albumRow().getByText(/Downloading/).waitFor()
+await albumRow().getByRole('button', { name: `Remove ${albumTitle} from this device` }).click()
+await albumRow().waitFor({ state: 'detached' })
+// Past the held download: the stopped run wrote nothing back.
+await page.waitForTimeout(9000)
+if (await albumRow().count()) throw new Error('the removed album came back')
+const left = await records()
+if (left.length) throw new Error(`records left after removing: ${left.join(', ')}`)
+await page.unroute(/\/api\/v1\/download\//, hold)
+await page.goto(albumPage)
+await heading(albumTitle)
+await page.getByRole('button', { name: 'Keep offline' }).click()
+// Every title of it on the device again.
+for (let i = 0; ; i++) {
+  const now = await records()
+  if (now.length === albumCount && now.every((r) => r.endsWith(':ready'))) break
+  if (i > 120) throw new Error(`not kept again: ${now.join(', ')}`)
+  await page.waitForTimeout(500)
+}
+await page.goto(`${base}/offline`)
+const status = albumRow().getByText(/On this device/)
+await status.waitFor({ timeout: 60000 })
+const again = Number((await status.textContent()).match(/(\d+) titles?/)?.[1] ?? 1)
+if (again !== albumCount) throw new Error(`kept again with ${again} titles instead of ${albumCount}`)
+
 if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
 console.log('✓ [chrome] offline')
 await browser.close()
