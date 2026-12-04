@@ -109,13 +109,19 @@ export async function stopListening(act = true) {
     return
   }
   voice.set((now) => ({ phase: 'working', heard: now?.heard ?? '' }))
+  // A command that never says it's done (a search that doesn't answer, an action that hangs):
+  // the pill doesn't stay, from the moment the person stops speaking.
+  clearTimeout(clearing)
+  clearing = setTimeout(() => voice.set(null), 15_000)
   const heard = (await listening.stop()).trim()
   if (!heard) return voice.set(null)
   voice.set({ phase: 'working', heard })
-  // A command that never says it's done (a search that doesn't answer): the pill doesn't stay.
-  clearTimeout(clearing)
-  clearing = setTimeout(() => voice.set(null), 15_000)
-  actOnSpeech(heard)
+  try {
+    actOnSpeech(heard)
+  } catch (e) {
+    voiceDone('That didn’t work')
+    toast.error((e as Error).message)
+  }
 }
 
 /** The open page's actions (a title's page offers play, shuffle, queue, Favorites…). */
@@ -134,21 +140,28 @@ const HERE_MATCH: Record<HereAction, (item: { id: string; label: string }) => bo
   download: (i) => /^(download|keep offline)$/i.test(i.label),
 }
 
-/** What "play" and "shuffle" do where the page offers nothing: the music. */
-const ELSEWHERE: Partial<Record<HereAction, () => void>> = {
+/** What "play" and "shuffle" do where the page offers nothing: the music. What they say back. */
+const ELSEWHERE: Partial<Record<HereAction, () => string>> = {
   play: () => {
     const state = queue.get()
-    if (state?.paused) (playerToggle.current ?? resume)()
+    if (!state) return 'Nothing to play here'
+    if (state.paused) (playerToggle.current ?? resume)()
+    return 'Playing'
   },
-  shuffle: () => shuffleQueue(),
+  shuffle: () => (queue.get() ? (shuffleQueue(), 'Queue shuffled') : 'Nothing to shuffle here'),
 }
+
+/** How long a page's action may take before the pill says so and goes. */
+const ACTION_MS = 6000
 
 /** A command said alone: on the open page's title ("play" on an artist's page plays it), else the music. */
 function actHere(action: HereAction) {
   const found = pageActions().find(HERE_MATCH[action])
   if (found?.run) {
-    return void Promise.resolve(found.run()).then(
-      () => voiceDone(found.label),
+    const run = found.run
+    const late = new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), ACTION_MS))
+    return void Promise.race([Promise.resolve().then(run), late]).then(
+      (outcome) => voiceDone(outcome === 'late' ? `Still working on “${found.label}”` : found.label),
       (e: Error) => {
         voiceDone('That didn’t work')
         toast.error(e.message)
@@ -156,10 +169,7 @@ function actHere(action: HereAction) {
     )
   }
   const elsewhere = ELSEWHERE[action]
-  if (elsewhere) {
-    elsewhere()
-    return voiceDone(action === 'play' ? 'Playing' : 'Queue shuffled')
-  }
+  if (elsewhere) return voiceDone(elsewhere())
   voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
 }
 
