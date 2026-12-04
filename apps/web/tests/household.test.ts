@@ -1,5 +1,6 @@
+import { createClient } from '@lithium/core'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { type Blob, type Shared, type Vault, household, newKey, sealBlob, unlockBlob, unseal, unlocked, write } from '../src/lib/household'
+import { addServer, type Blob, type Shared, type Vault, household, newKey, sealBlob, unlockBlob, unseal, unlocked, write } from '../src/lib/household'
 
 const ROUNDS = 1000 // the real 600k is slow in tests
 const shared: Shared = { id: 'h', name: 'Home', master: 'm', people: [], servers: [{ key: 'm', url: 'http://master', name: 'Master', install: 'lih_install' }] }
@@ -53,5 +54,39 @@ describe('writing to the master', () => {
     expect(saved.name).toBe('Renamed')
     expect(saved.people.map((p) => p.name)).toEqual(['Kid'])
     expect(household.get()?.version).toBe(5)
+  })
+})
+
+describe('adding a server', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    household.set(null)
+    unlocked.set(null)
+  })
+
+  it('links it, and keeps its tokens in the household', async () => {
+    const keys = { household: newKey(), vault: newKey() }
+    let stored = { version: 1, config: JSON.stringify(await sealBlob(keys, shared, vault, [], ROUNDS)) }
+    const linked: unknown[] = []
+    vi.stubGlobal('fetch', async (request: Request) => {
+      const path = new URL(request.url).pathname
+      if (path.endsWith('/household/link')) {
+        linked.push(await request.json())
+        return Response.json({ token: 'lih_nas_manage' })
+      }
+      if (path.endsWith('/household/installs')) return Response.json({ token: 'lih_nas_install' })
+      if (request.method === 'GET') return Response.json(stored)
+      const body = (await request.json()) as { base_version: number; config: string }
+      stored = { version: body.base_version + 1, config: body.config }
+      return Response.json(stored)
+    })
+    household.set({ household: keys.household, version: 1, shared, current: 'owner' })
+    unlocked.set({ uid: 'owner', keys, vault })
+    await addServer({ key: 'nas', url: 'http://nas', name: 'NAS', api: createClient('http://nas', 'lit_owner') })
+    expect(linked).toEqual([expect.objectContaining({ household_id: 'h', person_uid: 'owner' })])
+    const blob = JSON.parse(stored.config) as Blob
+    const saved = await unseal<Shared>(keys.household, blob.shared)
+    expect(saved.servers.map((s) => [s.key, s.install])).toEqual([['m', 'lih_install'], ['nas', 'lih_nas_install']])
+    expect((await unseal<Vault>(keys.vault, blob.vault)).manage.nas).toEqual({ owner: 'lih_nas_manage' })
   })
 })

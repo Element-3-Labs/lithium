@@ -9,8 +9,9 @@ import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTitle } from '@/lib/head'
-import { createHousehold, household, leaveHousehold, type Person, removePerson, savePerson, unlock, unlocked } from '@/lib/household'
+import { addServer, createHousehold, household, leaveHousehold, type Person, removePerson, savePerson, unlock, unlocked } from '@/lib/household'
 import { api } from '@/lib/servers'
+import { Link } from '@/lib/nav'
 import { useAdministered } from '@/lib/session'
 
 const roleLabel = { owner: 'Owner', admin: 'Admin', person: 'Person' }
@@ -151,9 +152,7 @@ function People() {
       >
         <Plus /> Add someone
       </Button>
-      <div className="border-t pt-5 text-sm text-muted-foreground">
-        Servers: {local.shared.servers.map((s) => s.name + (s.key === local.shared.master ? ' (master)' : '')).join(', ')}
-      </div>
+      <Servers />
       <Button variant="ghost" className="self-start" onClick={() => unlocked.set(null)}>
         Lock
       </Button>
@@ -275,5 +274,52 @@ function Editor({ person, libraries, onDone }: { person: Person; libraries: Reco
         )}
       </div>
     </form>
+  )
+}
+
+/** The household's servers, and the ones this device manages that could join it. */
+function Servers() {
+  const local = household.use()!
+  const administered = useAdministered()
+  const [busy, setBusy] = useState<string | null>(null)
+  const outside = administered.filter((s) => !local.shared.servers.some((h) => h.key === s.key))
+  async function add(key: string) {
+    const server = outside.find((s) => s.key === key)!
+    setBusy(key)
+    try {
+      await addServer({ key, url: server.url || location.origin, name: server.name, api: api(key) })
+      toast.success(`${server.name} is now part of the household. Choose who gets which of its libraries.`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setBusy(null)
+    }
+  }
+  return (
+    <section className="flex flex-col gap-3 border-t pt-5" aria-labelledby="household-servers">
+      <h3 id="household-servers" className="font-semibold">
+        Servers
+      </h3>
+      <ul className="flex flex-col gap-1 text-sm">
+        {local.shared.servers.map((s) => (
+          <li key={s.key}>
+            {s.name}
+            {s.key === local.shared.master && <span className="text-muted-foreground"> · keeps the household</span>}
+          </li>
+        ))}
+      </ul>
+      {outside.map((s) => (
+        <Button key={s.key} variant="secondary" size="sm" className="self-start" disabled={!!busy} onClick={() => void add(s.key)}>
+          <Plus /> {busy === s.key ? 'Adding…' : `Add ${s.name || 'this server'}`}
+        </Button>
+      ))}
+      <p className="text-sm text-muted-foreground">
+        To add another server you own or manage, first sign in to it in{' '}
+        <Link to="/settings/servers" className="underline underline-offset-4">
+          Servers
+        </Link>
+        .
+      </p>
+    </section>
   )
 }
