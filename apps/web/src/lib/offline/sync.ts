@@ -38,10 +38,19 @@ export function plan(root: Root, manifest: Manifest, held: Leaf[]): { leaves: Le
 /** The device's file of a leaf. */
 export const fileOf = (leaf: Leaf) => fileName(leaf.server, leaf.item.id, leaf.item.version)
 
+type KeptSubtitle = Schemas['OfflineSubtitle']
+/** The device's file of one of a leaf's subtitles (by language: kept when the choice changes). */
+export const subtitleOf = (leaf: Leaf, s: KeptSubtitle) => `${fileOf(leaf)}.${(s.language ?? 'und').replace(/\W/g, '_')}${s.forced ? '.forced' : ''}.vtt`
+/** All of a leaf's files on the device: the video and its subtitles. */
+export const filesOf = (leaf: Leaf) => [fileOf(leaf), ...(leaf.item.subtitles ?? []).map((s) => subtitleOf(leaf, s))]
+
 async function manifestOf(root: Root): Promise<Manifest> {
   const body = {
     quality: root.quality,
     keep: root.keep ?? undefined,
+    audio_languages: root.choices?.audio ?? [],
+    subtitles: root.choices?.subtitles ?? 'none',
+    subtitle_languages: root.choices?.subtitleLanguages ?? [],
     // Files this player can't play come as copies made for it.
     capabilities: browserCapabilities(),
   }
@@ -90,14 +99,18 @@ async function runOnce() {
     if (root.error) await saveRoot({ ...root, error: null })
     const { leaves, forget, release } = plan(root, manifest, catalog.get().leaves)
     for (const leaf of forget) {
-      await store.remove(fileOf(leaf))
+      for (const name of filesOf(leaf)) await store.remove(name)
       await dropLeaf(leaf.key)
     }
     for (const leaf of release) await saveLeaf(leaf)
     for (const leaf of leaves) {
       const had = catalog.get().leaves.find((l) => l.key === leaf.key)
-      // A changed file: the old one goes.
-      if (had && had.item.version !== leaf.item.version) await store.remove(fileOf(had))
+      // A changed file: the old one goes, with its subtitles; subtitles no longer chosen go too.
+      if (had && had.item.version !== leaf.item.version) for (const name of filesOf(had)) await store.remove(name)
+      else if (had) {
+        const kept = new Set(filesOf(leaf))
+        for (const name of filesOf(had)) if (!kept.has(name)) await store.remove(name)
+      }
       await saveLeaf(leaf)
     }
   }
@@ -105,6 +118,13 @@ async function runOnce() {
   for (const leaf of catalog.get().leaves.filter((l) => l.state === 'ready')) {
     const bytes = await store.bytes(fileOf(leaf))
     if (bytes !== leaf.item.size) await saveLeaf({ ...leaf, state: 'queued', bytes: Math.min(bytes, leaf.item.size) })
+  }
+  // Subtitles first (small): each video's, once it has its file to go with.
+  for (const leaf of catalog.get().leaves.filter((l) => l.state !== 'failed' && l.item.url)) {
+    for (const s of leaf.item.subtitles ?? []) {
+      if ((await store.bytes(subtitleOf(leaf, s))) === s.size) continue
+      await store.put(subtitleOf(leaf, s), absolute(s.url, leaf.server), s.size, () => {}).catch(() => {})
+    }
   }
   // One download at a time: offline copies are big, and playback comes first. Each is looked up
   // again first: one removed meanwhile (or finished by another run) is skipped.

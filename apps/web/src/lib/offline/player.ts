@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { readyLeaf } from './catalog'
 import { offlineStore } from './store'
-import { fileOf } from './sync'
+import { fileOf, subtitleOf } from './sync'
 
 /** A song's media type by its codec; videos kept are MP4 (copies, or originals the device plays). */
 const AUDIO_TYPES: Record<string, string> = {
@@ -25,8 +25,15 @@ export async function localSession(server: string, itemId: number): Promise<Sche
   const leaf = readyLeaf(server, itemId)
   // Only a whole copy: one cut short (or gone) plays from the server, and the next sync fetches it again.
   const url = leaf ? await offlineStore()?.url(fileOf(leaf), leaf.item.size, typeOf(leaf.item)) : null
-  if (!url) return null
-  return { session_id: LOCAL_SESSION, method: 'direct', url, start: 0, duration: null, audio_stream: null, audio_tracks: [], subtitle_tracks: [], reasons: ['Played from this device.'] }
+  if (!url || !leaf) return null
+  // Its audio languages (switched in the file where the web view can) and the subtitles that are whole.
+  const audio_tracks = (leaf.item.audio_tracks ?? []).map((t, index) => ({ index, default: index === 0, language: t.language, title: t.title, name: t.title ?? t.language ?? `Track ${index + 1}` }))
+  const subtitle_tracks = []
+  for (const [index, s] of (leaf.item.subtitles ?? []).entries()) {
+    const at = await offlineStore()?.url(subtitleOf(leaf, s), s.size, 'text/vtt')
+    if (at) subtitle_tracks.push({ index, default: false, external: true, forced: s.forced, image: false, language: s.language, title: s.title, url: at })
+  }
+  return { session_id: LOCAL_SESSION, method: 'direct', url, start: 0, duration: null, audio_stream: audio_tracks.length ? 0 : null, audio_tracks, subtitle_tracks, reasons: ['Played from this device.'] }
 }
 
 /** An item's details from the snapshot this device keeps, for the player when the server can't be reached. */

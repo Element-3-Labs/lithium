@@ -696,11 +696,13 @@ pub async fn choices(
                 None => out.audio.push(ChoiceAudio {
                     language: a.language.clone(),
                     format: [
-                        Some(
-                            a.profile
-                                .clone()
-                                .unwrap_or_else(|| decide::codec_name(&a.codec)),
-                        ),
+                        // The profile names the format for DTS, TrueHD and E-AC-3 (Atmos); else the codec.
+                        Some(match &a.profile {
+                            Some(p) if matches!(a.codec.as_str(), "dts" | "truehd" | "eac3") => {
+                                p.clone()
+                            }
+                            _ => decide::codec_name(&a.codec),
+                        }),
                         Some(match channels {
                             1 => "Mono".into(),
                             2 => "Stereo".into(),

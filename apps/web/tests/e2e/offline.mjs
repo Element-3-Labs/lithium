@@ -39,12 +39,15 @@ await page.goto(`${base}/title/mb-${sql(`SELECT json_extract(external_ids, '$.mu
 await heading(albumTitle)
 await page.getByRole('button', { name: 'Keep offline' }).click()
 
-step('a clip: the quality is asked once, then it downloads')
+step('a clip: its languages, subtitles and quality are asked, then it downloads')
 await page.getByRole('link', { name: 'Clips', exact: true }).click()
 await page.locator('main a[href^="/title/"]', { hasText: clipTitle }).first().click()
 await heading(clipTitle)
 await page.getByRole('button', { name: 'Keep offline' }).click()
-await page.getByRole('dialog', { name: 'Quality on this device' }).getByRole('button', { name: /Original quality/ }).click()
+const choices = page.getByRole('dialog', { name: `Keep “${clipTitle}” offline` })
+await choices.getByRole('group', { name: 'Audio' }).getByRole('checkbox').first().waitFor()
+await page.screenshot({ path: `${out}/offline-choices.png` })
+await choices.getByRole('button', { name: 'Keep offline' }).click()
 
 step('the Offline page lists both, until they are on this device')
 await page.getByRole('button', { name: /profile, settings and servers/ }).click()
@@ -94,6 +97,13 @@ const albumRow = () => page.locator('li', { hasText: albumTitle })
 const albumCount = Number((await albumRow().getByText(/On this device/).textContent()).match(/(\d+) titles?/)?.[1] ?? 1)
 await albumRow().getByRole('button', { name: `Remove ${albumTitle} from this device` }).click()
 await albumRow().waitFor({ state: 'detached' })
+/** The files in this browser's offline storage. */
+const opfs = () => page.evaluate(async () => { const d = await (await navigator.storage.getDirectory()).getDirectoryHandle('offline', { create: true }); const out = []; for await (const [n] of d) out.push(n); return out })
+// Its files go once the removal finishes (leaving the page earlier would cut it short).
+for (let i = 0; (await opfs()).length; i++) {
+  if (i > 40) throw new Error(`files left after removal: ${await opfs()}`)
+  await page.waitForTimeout(250)
+}
 const albumPage = `${base}/title/mb-${sql(`SELECT json_extract(external_ids, '$.musicbrainz') FROM items WHERE id = ${album}`)}`
 /** The device's offline records: `key:state`. */
 const records = () =>
@@ -118,7 +128,7 @@ await heading(albumTitle)
 await page.getByRole('button', { name: 'Keep offline' }).click()
 // Saved on the device and on its way (the download itself is held).
 for (let i = 0; !(await records()).some((r) => /:(queued|downloading)$/.test(r)); i++) {
-  if (i > 120) throw new Error('the album never started downloading')
+  if (i > 120) throw new Error(`the album never started downloading: ${await records()}`)
   await page.waitForTimeout(250)
 }
 await page.goto(`${base}/offline`)

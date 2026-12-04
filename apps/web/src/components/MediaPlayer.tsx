@@ -583,6 +583,12 @@ export default function MediaPlayer(props: Props) {
   function chooseAudio(index: number) {
     if (index === audioRef.current) return
     setAudioStream(index)
+    // This device's copy holds its languages: switched in place where the web view can (WebKit).
+    const tracks = (media.current as (HTMLMediaElement & { audioTracks?: ArrayLike<{ enabled: boolean }> }) | null)?.audioTracks
+    if (sessionRef.current?.session_id === LOCAL_SESSION) {
+      if (tracks) for (let i = 0; i < tracks.length; i++) tracks[i]!.enabled = i === index
+      return
+    }
     void open(positionRef.current)
   }
   function chooseSubtitle(index: number | null) {
@@ -822,7 +828,7 @@ export default function MediaPlayer(props: Props) {
     },
     onError: onMediaError,
     children: textSubtitle?.url && (
-      <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default />
+      <track key={`${session?.session_id}-${textSubtitle.index}`} kind="subtitles" src={session?.session_id === LOCAL_SESSION ? textSubtitle.url : absolute(textSubtitle.url, server)} srcLang={textSubtitle.language ?? undefined} label="Subtitles" default />
     ),
   }
 

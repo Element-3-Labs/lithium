@@ -1,10 +1,13 @@
 import { createStore } from '@/lib/store'
-import { catalog, dropLeaf, dropRoot, offlineReady, type Quality, type Root, rootKey, saveLeaf, saveRoot } from './catalog'
+import { catalog, dropLeaf, dropRoot, offlineReady, type Quality, type Root, rootKey, saveLeaf, saveRoot, type VideoChoices } from './catalog'
 import { offlineStore } from './store'
-import { fileOf, plan, stopDownloads, syncOffline } from './sync'
+import { filesOf, plan, stopDownloads, syncOffline } from './sync'
 
-/** This device's offline choices: the quality of videos (null until asked once) and how many unwatched episodes a show keeps (null: all). */
-type Prefs = { quality: Quality | null; keep: number | null }
+/**
+ * This device's offline choices: the quality of videos (null until asked once), how many unwatched
+ * episodes a show keeps (null: all), and the last languages and subtitles chosen for a video.
+ */
+type Prefs = { quality: Quality | null; keep: number | null; choices: VideoChoices | null }
 const KEY = 'lithium-offline'
 
 function read(): Prefs {
@@ -13,9 +16,10 @@ function read(): Prefs {
     return {
       quality: saved.quality === 'original' || saved.quality === '1080p' || saved.quality === '720p' ? saved.quality : null,
       keep: saved.keep === null || (typeof saved.keep === 'number' && saved.keep > 0) ? saved.keep : 5,
+      choices: saved.choices && Array.isArray(saved.choices.audio) ? saved.choices : null,
     }
   } catch {
-    return { quality: null, keep: 5 }
+    return { quality: null, keep: 5, choices: null }
   }
 }
 
@@ -34,9 +38,9 @@ export function setOfflinePrefs(change: Partial<Prefs>) {
 export const offlineSupported = () => offlineStore() !== null
 
 /** Keeps a title or playlist on this device, and starts downloading it. */
-export async function keepOffline(server: string, kind: Root['kind'], id: number, title: string, quality: Quality) {
+export async function keepOffline(server: string, kind: Root['kind'], id: number, title: string, quality: Quality, choices: VideoChoices | null = offlinePrefs.get().choices) {
   const key = rootKey(server, kind, id)
-  await saveRoot({ key, server, kind, id, title, quality, keep: offlinePrefs.get().keep, error: null })
+  await saveRoot({ key, server, kind, id, title, quality, keep: offlinePrefs.get().keep, choices, error: null })
   void syncOffline()
 }
 
@@ -50,9 +54,7 @@ export async function removeOffline(key: string) {
   await dropRoot(key)
   for (const leaf of forget) await dropLeaf(leaf.key)
   await stopDownloads(forget.map((l) => l.key))
-  for (const leaf of forget) {
-    await offlineStore()?.remove(fileOf(leaf))
-  }
+  for (const leaf of forget) for (const name of filesOf(leaf)) await offlineStore()?.remove(name)
   for (const leaf of release) await saveLeaf(leaf)
 }
 

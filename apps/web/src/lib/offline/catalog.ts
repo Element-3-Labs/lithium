@@ -4,6 +4,9 @@ import * as db from './db'
 
 export type Quality = 'original' | '1080p' | '720p'
 
+/** What a video keeps: its audio languages (the first plays by default) and subtitles. */
+export type VideoChoices = { audio: string[]; subtitles: 'none' | 'forced' | 'chosen'; subtitleLanguages: string[] }
+
 /** A title or playlist kept offline on this device. */
 export type Root = {
   /** `root <server> <item|playlist> <id>` */
@@ -15,6 +18,8 @@ export type Root = {
   quality: Quality
   /** Shows: the next this many unwatched episodes; null: all. */
   keep: number | null
+  /** Videos: the languages and subtitles kept (absent: one audio track, no subtitles). */
+  choices?: VideoChoices | null
   /** The last sync's problem with it, shown on the Offline page. */
   error: string | null
 }
