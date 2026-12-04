@@ -59,7 +59,11 @@ export default function SetupBanner({ server }: { server: string }) {
     // Once per server.
   }, [server])
 
-  const steps = setupSteps({ ...state, libraries: libraries.length, household: !!local, householdServers: local?.shared.servers.length ?? 0 })
+  // This computer only: no household or other servers until it's shared.
+  const alone = isDesktop && localOnly()
+  const steps = setupSteps({ ...state, libraries: libraries.length, household: !!local, householdServers: local?.shared.servers.length ?? 0 }).filter(
+    (step) => !(alone && (step.id === 'household' || step.id === 'servers')),
+  )
   const next = nextStep(steps)
   const action = ACTIONS[next?.id ?? 'owner']
   const to = action.to === '/setup' ? `/setup?server=${encodeURIComponent(server)}` : action.server ? serverPath(server, action.to) : action.to

@@ -19,16 +19,18 @@ import { cn } from '@/lib/utils'
 
 export const layout = 'bare'
 
-const steps = [
+const allSteps = [
   { id: 'account', label: 'You' },
   { id: 'library', label: 'Your media' },
   { id: 'tmdb', label: 'Posters' },
   { id: 'household', label: 'Household' },
   { id: 'plex', label: 'Plex' },
 ] as const
-type Step = (typeof steps)[number]['id'] | 'done'
-/** "My files on this computer": no server talk. */
+type Step = (typeof allSteps)[number]['id'] | 'done'
+/** "My files on this computer": no server talk, and no household (one computer, its own). */
 const localOnly = new URLSearchParams(location.search).has('local')
+const steps = allSteps.filter((s) => !(localOnly && s.id === 'household'))
+const afterPosters: Step = localOnly ? 'plex' : 'household'
 
 export default function Setup() {
   useTitle('Set up Lithium')
@@ -77,7 +79,7 @@ export default function Setup() {
   const saveKey = (event: FormEvent) =>
     run(event, async () => {
       if (tmdbKey.trim()) await unwrap(api().PUT('/api/v1/settings/metadata', { body: { tmdb_api_key: tmdbKey.trim() } }))
-      setStep('household')
+      setStep(afterPosters)
     })
 
   const errorText = error && (
@@ -184,7 +186,7 @@ export default function Setup() {
             </div>
             {errorText}
             <div className="flex justify-end gap-3">
-              <Button type="button" variant="ghost" size="lg" onClick={() => setStep('household')}>
+              <Button type="button" variant="ghost" size="lg" onClick={() => setStep(afterPosters)}>
                 Skip for now
               </Button>
               <Button type="submit" size="lg" disabled={busy || !tmdbKey.trim()}>
