@@ -242,6 +242,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(models::list, models::create))
         .routes(routes!(models::update, models::delete))
         .routes(routes!(models::test))
+        .routes(routes!(models::catalog))
         .routes(routes!(items::set_rating, items::reset_rating))
         .routes(routes!(settings::get_metadata, settings::update_metadata))
         .routes(routes!(

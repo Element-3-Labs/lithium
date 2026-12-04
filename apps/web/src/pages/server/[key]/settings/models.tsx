@@ -40,6 +40,28 @@ export default function Page() {
   const [draft, setDraft] = useState<Draft | null>(null)
   const [tests, setTests] = useState<Record<number, Schemas['AiModelTest'] | 'testing'>>({})
   const [saving, setSaving] = useState(false)
+  /** The models the draft's service offers, looked up as its address and key are entered. */
+  const [catalog, setCatalog] = useState<{ models: Schemas['Offered'][]; error: string | null; loading: boolean } | null>(null)
+  /** Typing the model's id by hand instead of choosing it. */
+  const [custom, setCustom] = useState(false)
+
+  const lookup = draft && { kind: draft.kind, endpoint: draft.endpoint, api_key: draft.api_key, model_id: draft.id ?? null }
+  const lookupKey = JSON.stringify(lookup)
+  useEffect(() => {
+    if (!lookup) return setCatalog(null)
+    setCatalog((c) => ({ models: c?.models ?? [], error: null, loading: true }))
+    let current = true
+    const timer = setTimeout(() => {
+      void unwrap(api().POST('/api/v1/models/catalog', { body: { ...lookup, endpoint: lookup.endpoint || null, api_key: lookup.api_key || null } }))
+        .then((found) => current && setCatalog({ models: found.models, error: found.error ?? null, loading: false }))
+        .catch((e: Error) => current && setCatalog({ models: [], error: e.message, loading: false }))
+    }, 500)
+    return () => {
+      current = false
+      clearTimeout(timer)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lookupKey])
 
   const load = () => void unwrap(api().GET('/api/v1/models')).then(setModels)
   useEffect(load, [])
@@ -136,7 +158,10 @@ export default function Page() {
                 id="model-kind"
                 value={draft.kind}
                 options={KINDS.map((k) => ({ value: k.kind, label: k.label }))}
-                onChange={(value) => setDraft(draft.id == null ? fresh(value as Kind) : { ...draft, kind: value as Kind, endpoint: kindOf(value as Kind).endpoint })}
+                onChange={(value) => {
+                  setCustom(false)
+                  setDraft(draft.id == null ? fresh(value as Kind) : { ...draft, kind: value as Kind, endpoint: kindOf(value as Kind).endpoint })
+                }}
                 className="sm:w-full"
               />
             </div>
@@ -145,10 +170,7 @@ export default function Page() {
                 <Label htmlFor="model-name">Name</Label>
                 <Input id="model-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} required className="h-11" />
               </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="model-id">Model</Label>
-                <Input id="model-id" value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })} placeholder={kind.placeholder} required spellCheck={false} className="h-11 font-mono text-sm" />
-              </div>
+              <ModelField draft={draft} placeholder={kind.placeholder} catalog={catalog} custom={custom} setCustom={setCustom} onChange={(model) => setDraft({ ...draft, model })} />
             </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="model-endpoint">Address</Label>
@@ -193,3 +215,62 @@ export default function Page() {
     </ServerSettingsLayout>
   )
 }
+
+/** The model: chosen from what the service offers, or typed by hand ("Custom…", or when it can't list them). */
+function ModelField({
+  draft,
+  placeholder,
+  catalog,
+  custom,
+  setCustom,
+  onChange,
+}: {
+  draft: Draft
+  placeholder: string
+  catalog: { models: Schemas['Offered'][]; error: string | null; loading: boolean } | null
+  custom: boolean
+  setCustom: (custom: boolean) => void
+  onChange: (model: string) => void
+}) {
+  const listed = catalog?.models ?? []
+  // A model saved by hand that the service doesn't list stays typed.
+  const choosing = listed.length > 0 && !custom && (!draft.model || listed.some((m) => m.id === draft.model))
+  const hint = catalog?.loading ? 'Looking up its models…' : catalog?.error ? `${catalog.error[0]!.toUpperCase()}${catalog.error.slice(1)}. Type the model’s id.` : null
+  return (
+    <div className="flex flex-col gap-2">
+      <Label htmlFor="model-id">Model</Label>
+      {choosing ? (
+        <Choice
+          id="model-id"
+          value={draft.model}
+          placeholder="Choose a model"
+          required
+          options={[...listed.map((m) => ({ value: m.id, label: m.name === m.id ? m.id : `${m.name} (${m.id})` })), { value: CUSTOM, label: 'Custom…' }]}
+          onChange={(value) => (value === CUSTOM ? setCustom(true) : onChange(value))}
+          className="sm:w-full"
+        />
+      ) : (
+        <Input id="model-id" value={draft.model} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} required spellCheck={false} className="h-11 font-mono text-sm" />
+      )}
+      {!choosing && listed.length > 0 && (
+        <button
+          type="button"
+          className="self-start text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
+          onClick={() => {
+            setCustom(false)
+            onChange('')
+          }}
+        >
+          Choose from its {listed.length} models
+        </button>
+      )}
+      {!choosing && hint && (
+        <p className="text-sm text-muted-foreground" role="status">
+          {hint}
+        </p>
+      )}
+    </div>
+  )
+}
+
+const CUSTOM = '__custom'

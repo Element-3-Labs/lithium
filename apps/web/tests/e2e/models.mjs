@@ -25,13 +25,33 @@ async function run(name) {
   const server = (path) => `${base}/server/${encodeURIComponent(key)}${path}`
 
   step('add a Claude model: the service fills in its address and model; the key is never shown again')
+  // The service's model list, as Anthropic would give it for a good key.
+  await page.route(/\/api\/v1\/models\/catalog/, (route) => {
+    const keyed = route.request().postDataJSON().api_key
+    route.fulfill({
+      json: keyed
+        ? { models: [{ id: 'claude-opus-5-5', name: 'Claude Opus 5.5' }, { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' }], error: null }
+        : { models: [], error: 'enter the API key to see its models' },
+    })
+  })
   await page.goto(server('/settings/models'))
   await page.getByRole('button', { name: 'Add a model' }).click()
-  if ((await page.getByLabel('Model').inputValue()) !== 'claude-opus-5-5') throw new Error('Claude’s model not prefilled')
   if ((await page.getByLabel('Address').inputValue()) !== 'https://api.anthropic.com') throw new Error('address not prefilled')
+  await page.getByText('Enter the API key to see its models').waitFor()
   await page.getByLabel(/^API key/).fill('sk-e2e-secret')
+
+  step('its models are listed; Custom… types one by hand')
+  const model = page.getByRole('combobox', { name: 'Model' })
+  await model.waitFor()
+  if (!(await model.textContent()).includes('Claude Opus 5.5')) throw new Error('Claude Opus not chosen to start')
+  await model.click()
+  await page.getByRole('option', { name: 'Custom…' }).click()
+  await page.getByRole('textbox', { name: 'Model' }).fill('claude-something')
+  await page.getByRole('button', { name: /Choose from its 2 models/ }).click()
+  await model.click()
+  await page.getByRole('option', { name: /Claude Haiku 5\.5/ }).click()
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  const card = page.getByRole('listitem').filter({ hasText: 'Anthropic Claude · claude-opus-5-5' })
+  const card = page.getByRole('listitem').filter({ hasText: 'Anthropic Claude · claude-haiku-5-5' })
   await card.waitFor()
   if ((await page.content()).includes('sk-e2e-secret')) throw new Error('the key is on the page')
 

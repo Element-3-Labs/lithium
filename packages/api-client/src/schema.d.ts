@@ -1991,6 +1991,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/models/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The models a service offers, to choose from (admins). The key isn't saved. */
+        post: operations["list_offered_ai_models"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/models/{id}": {
         parameters: {
             query?: never;
@@ -3600,6 +3617,15 @@ export interface components {
             /** @description Why it can't be added; none: it can. */
             unsupported?: string | null;
         };
+        CatalogQuery: {
+            /** @description A key being typed; without one, the saved key of `model_id`. */
+            api_key?: string | null;
+            /** @description Default: the service's own address. */
+            endpoint?: string | null;
+            kind: components["schemas"]["AiKind"];
+            /** Format: int64 */
+            model_id?: number | null;
+        };
         /** @description One site of the catalog, with the settings adding it asks for. */
         CatalogSite: components["schemas"]["CatalogEntry"] & {
             links: string[];
@@ -4704,6 +4730,11 @@ export interface components {
         };
         /** @enum {string} */
         Method: "direct" | "remux" | "transcode";
+        ModelCatalog: {
+            /** @description Why the service didn't list them, in its words. */
+            error?: string | null;
+            models: components["schemas"]["Offered"][];
+        };
         MySettings: {
             on_home?: boolean | null;
             pinned?: boolean | null;
@@ -4802,6 +4833,11 @@ export interface components {
             user: string;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description A model a service offers: its id, and the name it shows. */
+        Offered: {
+            id: string;
+            name: string;
         };
         /** @description One title to keep: a movie, episode, track or video. */
         OfflineLeaf: components["schemas"]["Playable"] & {
@@ -11393,6 +11429,45 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AiModel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_offered_ai_models: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogQuery"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelCatalog"];
                 };
             };
             400: {

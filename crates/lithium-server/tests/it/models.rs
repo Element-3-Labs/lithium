@@ -34,6 +34,30 @@ async fn stub() -> String {
             }),
         )
         .route(
+            "/anthropic/v1/models",
+            axum::routing::get(|headers: HeaderMap| async move {
+                if headers.get("x-api-key").and_then(|k| k.to_str().ok()) != Some("sk-good") {
+                    return (StatusCode::UNAUTHORIZED, axum::Json(json!({ "error": { "message": "invalid x-api-key" } }))).into_response();
+                }
+                axum::Json(json!({ "data": [
+                    { "id": "claude-opus-5-5", "display_name": "Claude Opus 5.5" },
+                    { "id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5" },
+                ] }))
+                .into_response()
+            }),
+        )
+        .route(
+            "/old/models",
+            axum::routing::get(|| async {
+                axum::Json(json!({ "data": [
+                    { "id": "text-embedding-3-small" },
+                    { "id": "zeta-chat" },
+                    { "id": "alpha-chat" },
+                    { "id": "whisper-1" },
+                ] }))
+            }),
+        )
+        .route(
             "/refusing/v1/messages",
             post(|| async { axum::Json(json!({ "stop_reason": "refusal", "content": [] })) }),
         );
@@ -213,4 +237,62 @@ async fn testing_a_model_reports_what_the_service_says() {
         down["message"].as_str().unwrap().contains("can't reach"),
         "{down}"
     );
+}
+
+#[tokio::test]
+async fn a_service_lists_the_models_it_offers() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let token = setup_owner(&app).await;
+    let base = stub().await;
+    let catalog = |body: Value| {
+        let app = app.clone();
+        let token = token.clone();
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::POST,
+                    "/api/v1/models/catalog",
+                    Some(&token),
+                    Some(body),
+                )
+                .await,
+            )
+            .await
+        }
+    };
+    // Claude's, in its order, with their names.
+    let claude = catalog(json!({ "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "api_key": "sk-good" })).await;
+    assert_eq!(
+        claude,
+        json!({ "models": [{ "id": "claude-opus-5-5", "name": "Claude Opus 5.5" }, { "id": "claude-haiku-5-5", "name": "Claude Haiku 5.5" }], "error": null })
+    );
+    // A saved model's key works too; a wrong key says why.
+    let saved = json(call(&app, Method::POST, "/api/v1/models", Some(&token), Some(json!({ "name": "C", "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model": "claude-opus-5-5", "api_key": "sk-good" }))).await).await;
+    let by_saved_key = catalog(json!({ "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "model_id": saved["id"] })).await;
+    assert_eq!(by_saved_key["models"].as_array().unwrap().len(), 2);
+    let wrong = catalog(json!({ "kind": "anthropic", "endpoint": format!("{base}/anthropic"), "api_key": "sk-nope" })).await;
+    assert!(
+        wrong["error"]
+            .as_str()
+            .unwrap()
+            .contains("invalid x-api-key"),
+        "{wrong}"
+    );
+    // OpenAI-style: only chat models, in order.
+    let other =
+        catalog(json!({ "kind": "openai_compatible", "endpoint": format!("{base}/old") })).await;
+    assert_eq!(
+        other["models"],
+        json!([{ "id": "alpha-chat", "name": "alpha-chat" }, { "id": "zeta-chat", "name": "zeta-chat" }])
+    );
+    // No key yet, or Azure: typed by hand.
+    let keyless = catalog(json!({ "kind": "openai" })).await;
+    assert_eq!(keyless["error"], "enter the API key to see its models");
+    let azure = catalog(
+        json!({ "kind": "azure", "endpoint": "https://x.openai.azure.com", "api_key": "k" }),
+    )
+    .await;
+    assert!(azure["error"].as_str().unwrap().contains("Azure"));
 }

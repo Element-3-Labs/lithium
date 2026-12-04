@@ -248,3 +248,83 @@ pub async fn test(
         },
     ))
 }
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct CatalogQuery {
+    pub kind: AiKind,
+    /// Default: the service's own address.
+    pub endpoint: Option<String>,
+    /// A key being typed; without one, the saved key of `model_id`.
+    pub api_key: Option<String>,
+    pub model_id: Option<i64>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModelCatalog {
+    pub models: Vec<ai::Offered>,
+    /// Why the service didn't list them, in its words.
+    pub error: Option<String>,
+}
+
+/// The models a service offers, to choose from (admins). The key isn't saved.
+#[utoipa::path(post, path = "/models/catalog", operation_id = "list_offered_ai_models", tag = "settings",
+    request_body = CatalogQuery,
+    responses((status = 200, body = ModelCatalog), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn catalog(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<CatalogQuery>,
+) -> Result<Json<ModelCatalog>, ApiError> {
+    current.require_admin()?;
+    let endpoint = match body
+        .endpoint
+        .as_deref()
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+    {
+        Some(endpoint) => checked_endpoint(endpoint)?,
+        None => body
+            .kind
+            .default_endpoint()
+            .ok_or_else(|| ApiError::BadRequest("this service needs its address".into()))?
+            .to_owned(),
+    };
+    let typed = body
+        .api_key
+        .as_deref()
+        .map(str::trim)
+        .filter(|k| !k.is_empty())
+        .map(str::to_owned);
+    let key = match (typed, body.model_id) {
+        (Some(key), _) => Some(key),
+        (None, Some(id)) => ai::load(&state.db, &state.shares.secrets, id)
+            .await
+            .map_err(|e| ApiError::BadRequest(e.to_string()))?
+            .and_then(|m| m.key),
+        (None, None) => None,
+    };
+    if key.is_none() && body.kind.needs_key() {
+        return Ok(Json(ModelCatalog {
+            models: Vec::new(),
+            error: Some("enter the API key to see its models".into()),
+        }));
+    }
+    let service = ai::Model {
+        kind: body.kind,
+        endpoint,
+        model: String::new(),
+        key,
+    };
+    Ok(Json(
+        match ai::offered(&state.metadata.http.client, &service).await {
+            Ok(models) => ModelCatalog {
+                models,
+                error: None,
+            },
+            Err(e) => ModelCatalog {
+                models: Vec::new(),
+                error: Some(e.0),
+            },
+        },
+    ))
+}

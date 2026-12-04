@@ -195,27 +195,12 @@ async fn send(
             }
         }
     };
-    let response = request.timeout(TIMEOUT).send().await.map_err(|e| {
-        Failure::Other(if e.is_timeout() {
-            "no answer within 60 seconds".into()
-        } else if e.is_connect() {
-            format!("can't reach {endpoint}")
-        } else {
-            e.to_string()
-        })
-    })?;
-    let status = response.status();
-    let body: Value = response.json().await.unwrap_or(Value::Null);
+    let (status, body) = call(request, endpoint).await.map_err(Failure::Other)?;
     if !status.is_success() {
         if status == reqwest::StatusCode::BAD_REQUEST && schema.is_some() {
             return Err(Failure::Format);
         }
-        let message = body["error"]["message"]
-            .as_str()
-            .or_else(|| body["error"].as_str())
-            .or_else(|| body["message"].as_str())
-            .unwrap_or_else(|| status.canonical_reason().unwrap_or("error"));
-        return Err(Failure::Other(format!("{} — {message}", status.as_u16())));
+        return Err(Failure::Other(service_error(status, &body)));
     }
     let text = match model.kind {
         AiKind::Anthropic => {
@@ -235,6 +220,108 @@ async fn send(
     };
     let text = text.ok_or_else(|| Failure::Other("the answer had no text".into()))?;
     json_in(text).ok_or_else(|| Failure::Other("the answer wasn't JSON".into()))
+}
+
+/// Sends `request` and reads its JSON body (null when it has none); a request that gets no
+/// answer is said plainly.
+async fn call(
+    request: reqwest::RequestBuilder,
+    endpoint: &str,
+) -> Result<(reqwest::StatusCode, Value), String> {
+    let response = request.timeout(TIMEOUT).send().await.map_err(|e| {
+        if e.is_timeout() {
+            "no answer within 60 seconds".to_owned()
+        } else if e.is_connect() {
+            format!("can't reach {endpoint}")
+        } else {
+            e.to_string()
+        }
+    })?;
+    let status = response.status();
+    Ok((status, response.json().await.unwrap_or(Value::Null)))
+}
+
+/// A service's error in its own words, with its status.
+fn service_error(status: reqwest::StatusCode, body: &Value) -> String {
+    let message = body["error"]["message"]
+        .as_str()
+        .or_else(|| body["error"].as_str())
+        .or_else(|| body["message"].as_str())
+        .unwrap_or_else(|| status.canonical_reason().unwrap_or("error"));
+    format!("{} — {message}", status.as_u16())
+}
+
+/// A model a service offers: its id, and the name it shows.
+#[derive(Debug, Clone, Serialize, ToSchema, PartialEq)]
+pub struct Offered {
+    pub id: String,
+    pub name: String,
+}
+
+/// The models `service` offers (its `model` field unused), newest first where the service says.
+/// Only models that chat: embeddings, speech, images and moderation are left out.
+pub async fn offered(client: &reqwest::Client, service: &Model) -> Result<Vec<Offered>, AiError> {
+    let endpoint = service.endpoint.trim_end_matches('/');
+    let key = service.key.as_deref().unwrap_or_default();
+    let request = match service.kind {
+        AiKind::Azure => {
+            return Err(AiError(
+                "Azure lists its deployments in its portal: enter yours by hand".into(),
+            ));
+        }
+        AiKind::Anthropic => client
+            .get(format!("{endpoint}/v1/models"))
+            .query(&[("limit", "100")])
+            .header("x-api-key", key)
+            .header("anthropic-version", ANTHROPIC_VERSION),
+        _ if key.is_empty() => client.get(format!("{endpoint}/models")),
+        _ => client.get(format!("{endpoint}/models")).bearer_auth(key),
+    };
+    let scrub = |message: String| match service.key.as_deref().filter(|k| !k.is_empty()) {
+        Some(key) => AiError(message.replace(key, "…")),
+        None => AiError(message),
+    };
+    let (status, body) = call(request, endpoint).await.map_err(scrub)?;
+    if !status.is_success() {
+        return Err(scrub(service_error(status, &body)));
+    }
+    let not_chat = [
+        "embed",
+        "tts",
+        "whisper",
+        "dall-e",
+        "moderation",
+        "transcribe",
+        "realtime",
+        "image",
+        "audio",
+        "rerank",
+    ];
+    let mut models: Vec<Offered> = body["data"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| {
+            // Gemini names them "models/gemini-…"; its chat endpoint takes the bare id.
+            let id = m["id"].as_str()?.trim_start_matches("models/").to_owned();
+            let name = m["display_name"]
+                .as_str()
+                .or_else(|| m["name"].as_str())
+                .unwrap_or(&id)
+                .to_owned();
+            Some(Offered { id, name })
+        })
+        .filter(|m| {
+            !not_chat
+                .iter()
+                .any(|word| m.id.to_lowercase().contains(word))
+        })
+        .collect();
+    if service.kind != AiKind::Anthropic {
+        models.sort_by(|a, b| a.id.cmp(&b.id));
+    }
+    models.dedup_by(|a, b| a.id == b.id);
+    Ok(models)
 }
 
 /// An OpenAI-style chat request, with structured output when `schema` is given.
