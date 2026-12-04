@@ -142,9 +142,12 @@ type Chain = { preamp: GainNode; filters: BiquadFilterNode[]; level: GainNode }
 let context: AudioContext | null = null
 const chains = new WeakMap<HTMLMediaElement, Chain>()
 
-/** Resumes the audio context from a click or a key (browsers start it suspended). */
+/**
+ * Resumes the audio context: browsers start it suspended, and WebKit interrupts it when the Mac
+ * sleeps or the output changes. Routed music would then play in silence.
+ */
 export function wakeAudio() {
-  if (context?.state === 'suspended') void context.resume()
+  if (context && context.state !== 'running' && context.state !== 'closed') void context.resume().catch(() => {})
 }
 
 /** Whether `element` goes through an equalizer (then native HLS is avoided: Safari gives Web Audio silence from it). */
@@ -161,7 +164,14 @@ export function applyCurve(element: HTMLMediaElement, curve: Curve) {
     if (typeof AudioContext === 'undefined') return
     // Playing Safari's own HLS: routed, it would go silent. Its next song gets the curve.
     if (element.currentSrc.includes('.m3u8')) return
-    context ??= new AudioContext()
+    if (!context) {
+      context = new AudioContext()
+      // Interrupted (sleep, another output): back as soon as the system lets it; when it refuses,
+      // the state doesn't change, so this doesn't loop.
+      context.addEventListener('statechange', wakeAudio)
+    }
+    // Whatever starts it (a click, a media key, the next song), playing wakes the audio.
+    element.addEventListener('play', wakeAudio)
     const source = context.createMediaElementSource(element)
     const preamp = context.createGain()
     const filters = BANDS.map((frequency, i) => {
