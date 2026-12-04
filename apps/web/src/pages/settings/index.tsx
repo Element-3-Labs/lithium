@@ -20,6 +20,7 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { navSound, setNavSound } from '@/lib/navSound'
 import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { isTv } from '@/lib/tv'
 import Choice from '@/components/Choice'
@@ -223,6 +224,17 @@ export default function Page() {
               <MediaKeysSwitch />
             </label>
             {isDesktop && keysOn && <MediaKeysAlwaysSwitch />}
+          </section>
+          <section aria-labelledby="nav-sound-heading" className="flex flex-col gap-4 border-t pt-5">
+            <label className="flex cursor-pointer items-start justify-between gap-6">
+              <span>
+                <span id="nav-sound-heading" className="block font-semibold">
+                  Navigation sound
+                </span>
+                <span className="mt-1 block text-sm text-muted-foreground">A soft tick as you move with the arrow keys or a remote. Applies to this device.</span>
+              </span>
+              <NavSoundSwitch />
+            </label>
           </section>
           <section aria-labelledby="crossfade-heading" className="flex flex-col gap-4 border-t pt-5">
             <div>
@@ -620,6 +632,12 @@ function OfflineSettings() {
       </label>
     </div>
   )
+}
+
+/** This device's navigation sound switch. */
+function NavSoundSwitch() {
+  const on = navSound.use()
+  return <Switch checked={on} onCheckedChange={setNavSound} aria-labelledby="nav-sound-heading" />
 }
 
 /** This device's Floating UI switch (kept on the device, not the account). */

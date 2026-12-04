@@ -1,3 +1,4 @@
+import { tick } from './navSound'
 export type Direction = 'up' | 'down' | 'left' | 'right'
 export type Box = { left: number; top: number; width: number; height: number }
 
@@ -148,6 +149,7 @@ function focusFirstVisibleMedia(main: Element): boolean {
   if (!first) return false
   first.focus({ preventScroll: true })
   first.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  tick()
   return true
 }
 
@@ -173,5 +175,6 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches
   next.focus({ preventScroll: true })
   next.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: smooth ? 'smooth' : 'auto' })
+  tick()
   return true
 }
