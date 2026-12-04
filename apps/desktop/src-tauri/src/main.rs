@@ -12,6 +12,7 @@ use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
 
 mod download;
+mod media;
 mod nearby;
 mod notify;
 mod voice;
@@ -260,6 +261,7 @@ fn main() {
     builder
         .manage(Server::default())
         .setup(|app| {
+            media::install(app.handle());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
             let handle = app.handle().clone();
@@ -295,7 +297,8 @@ fn main() {
             voice::voice_cancel,
             voice::voice_permission,
             voice::voice_shortcut,
-            voice::voice_pill
+            voice::voice_pill,
+            media::media_update
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

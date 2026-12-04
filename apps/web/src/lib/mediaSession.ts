@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
+import { isDesktop } from './desktop'
 import { createStore } from './store'
 
 /** Media Session artwork width (px): what Now Playing and lock screens show at most. */
@@ -115,7 +116,9 @@ export function leaveMediaSession(session: MediaSession) {
  */
 export function useMediaSession(now: NowPlaying | null) {
   const on = mediaKeys.use()
-  const active = on && !!now && typeof navigator !== 'undefined' && 'mediaSession' in navigator
+  // The desktop app reports to the Mac's Now Playing itself (its web view's media session doesn't reliably).
+  useDesktopNowPlaying(on && !!now && isDesktop ? now : null)
+  const active = on && !!now && !isDesktop && typeof navigator !== 'undefined' && 'mediaSession' in navigator
   // One rendition, big enough for Now Playing and the lock screen.
   const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   const title = now?.title
@@ -152,4 +155,65 @@ function notifyPlaying(title: string, subtitle: string | null | undefined, poste
   if (key === lastPlaying.key && at - lastPlaying.at < 2000) return
   lastPlaying = { key, at }
   void notify('playback', { title, body: subtitle ?? undefined, icon: sizedSrc(poster, 96) ?? undefined, tag: 'playback' })
+}
+
+// ---------- the desktop app: the Mac's Now Playing ----------
+
+/** What plays in the desktop app, for the media keys to drive (the latest render's). */
+let desktopNow: NowPlaying | null = null
+/** Which report is the latest: a player gone gives the keys back only if none took over since. */
+let desktopOwner = 0
+let listening = false
+
+/** A media key or Now Playing control, from the desktop app. */
+export function desktopKey(now: NowPlaying, command: string, position = 0) {
+  if (command === 'play') return void (now.paused && now.toggle())
+  if (command === 'pause') return void (!now.paused && now.toggle())
+  if (command === 'toggle') return now.toggle()
+  if (command === 'next') return now.next?.()
+  if (command === 'previous') return now.previous?.()
+  if (command === 'stop') return now.stop?.()
+  if (command === 'seek') return now.seek(position)
+}
+
+async function nowPlaying(now: NowPlaying | null) {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('media_update', {
+    title: now?.title ?? '',
+    artist: now?.subtitle ?? '',
+    duration: now && Number.isFinite(now.duration) ? now.duration : 0,
+    position: now?.position ?? 0,
+    state: now ? (now.paused ? 'paused' : 'playing') : 'none',
+    next: !!now?.next,
+    previous: !!now?.previous,
+  })
+}
+
+/**
+ * Tells the Mac what plays (so its media keys come to Lithium, taken back from another app each
+ * time Lithium plays) and drives the player from its keys. Kept between two songs; given back
+ * once nothing plays for a while.
+ */
+function useDesktopNowPlaying(now: NowPlaying | null) {
+  if (now) desktopNow = now
+  const second = Math.floor(now?.position ?? 0)
+  useEffect(() => {
+    if (!now) return
+    desktopOwner++
+    if (!listening) {
+      listening = true
+      void import('@tauri-apps/api/event').then(({ listen }) =>
+        listen<{ command: string; position: number }>('media-key', ({ payload }) => desktopNow && mediaKeys.get() && desktopKey(desktopNow, payload.command, payload.position)),
+      )
+    }
+    void nowPlaying(now).catch(() => {})
+  }, [!!now, now?.title, now?.subtitle, now?.paused, second, now?.duration, !!now?.next, !!now?.previous])
+  useEffect(() => {
+    if (!now) return
+    return () => {
+      const mine = ++desktopOwner
+      desktopNow = null
+      setTimeout(() => mine === desktopOwner && void nowPlaying(null).catch(() => {}), BETWEEN_MS)
+    }
+  }, [!!now])
 }

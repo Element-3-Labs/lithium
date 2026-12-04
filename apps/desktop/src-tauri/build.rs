@@ -11,6 +11,12 @@ fn main() {
             .file("src/macos/voice.m")
             .flag("-fobjc-arc")
             .compile("lithium_voice");
+        println!("cargo:rerun-if-changed=src/macos/nowplaying.m");
+        cc::Build::new()
+            .file("src/macos/nowplaying.m")
+            .flag("-fobjc-arc")
+            .compile("lithium_nowplaying");
+        println!("cargo:rustc-link-lib=framework=MediaPlayer");
         println!("cargo:rustc-link-lib=framework=Speech");
         println!("cargo:rustc-link-lib=framework=AVFoundation");
         println!("cargo:rustc-link-lib=framework=UserNotifications");
