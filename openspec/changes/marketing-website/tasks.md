@@ -18,7 +18,7 @@
 
 ## 4. Donations
 
-- [ ] 4.1 `functions/lib/` validation, Stripe signature verification and board ranking with vitest tests (amount bounds, currency allowlist, control chars, valid/tampered/stale signatures, grouping, ordering, hidden, anonymous count); verify `pnpm --filter site test` passes
+- [x] 4.1 `functions/lib/` validation, Stripe signature verification and board ranking with vitest tests (amount bounds, currency allowlist, control chars, valid/tampered/stale signatures, grouping, ordering, hidden, anonymous count); verify `pnpm --filter site test` passes
 - [ ] 4.2 D1 migration, `wrangler.toml`, `functions/api/checkout.ts`, `stripe-webhook.ts`, `board.ts`; verify with `wrangler pages dev` + Stripe test mode + `stripe listen`: a public and an anonymous donation, a replayed webhook counted once
 - [ ] 4.3 `/donate` form and board UI, `/donate/thanks`; verify keyboard-only submission, inline `400` errors, and the "board could not load" state with the function stopped
 - [ ] 4.4 `apps/site/README.md`: Cloudflare/Stripe setup, secrets, migrations, hiding a donation; verify the documented commands run against local D1
