@@ -48,8 +48,8 @@ export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; re
  * A client for `server` (`''` = this page's own server, authenticated by its session cookie),
  * or another origin with a bearer `token` (apps: cookies never cross origins).
  */
-export function createClient(server: string, token?: string | null): ApiClient {
-  return createApiClient(server, (input, init) => fetch(input, init), token ?? undefined)
+export function createClient(server: string, token?: string | null, fetchImpl: typeof fetch = (input, init) => fetch(input, init)): ApiClient {
+  return createApiClient(server, fetchImpl, token ?? undefined)
 }
 
 export type { ApiClient }

@@ -8,7 +8,7 @@ import { mode } from './lib/connection'
 import { guard } from './lib/guard'
 import { routePath } from './lib/routes'
 import { loadSession, session } from './lib/session'
-import { isAdminOf, patchServer, servers, setActive } from './lib/servers'
+import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
 
 /** What a page module may export besides its component. */
 type PageModule = {
@@ -82,6 +82,14 @@ function Root() {
 const fromFiles = location.protocol === 'file:' || location.pathname.endsWith('/index.html')
 const createRouter = fromFiles ? createHashRouter : createBrowserRouter
 export const router = createRouter([{ element: <Root />, children: pages, HydrateFallback: () => null }])
+
+// Leaving a page cancels its own reads (a page's filters, in its query, keep them).
+let shownPath = router.state.location.pathname
+router.subscribe(({ location }) => {
+  if (location.pathname === shownPath) return
+  shownPath = location.pathname
+  leavePage()
+})
 
 // A refused session (expired or revoked) signs out of that server only, and asks to sign in to it again.
 setUnauthorizedHandler(async (url) => {

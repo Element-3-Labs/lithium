@@ -67,6 +67,29 @@ export function legacyServer(): { url: string; token: string | null } | null {
   return { url, token }
 }
 
+// ---------- a page's reads end with the page ----------
+
+/** Reads only a page uses, some slow (home rows, grids, search, stats): leaving the page cancels them. */
+const PAGE_READS = /\/api\/v1\/(home|items\/presence|items\/present|calendar(\/discover)?|discover\/search|search(\/everything)?|libraries\/\d+\/items(\/index)?|stats(\/[a-z]+)?)$/
+let page = new AbortController()
+
+/** Cancels the reads of the page being left, so they don't hold the server's connections (a browser opens 6 at most). */
+export function leavePage() {
+  page.abort()
+  page = new AbortController()
+}
+
+/** Whether `url` is one of a page's own reads. */
+export const isPageRead = (url: string) => PAGE_READS.test(new URL(url, location.origin).pathname)
+
+/** Fetch with page reads tied to the page: a cancelled one never settles (nothing is left to show it). */
+export const pageFetch: typeof fetch = (input, init) => {
+  const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
+  if (!isPageRead(url)) return fetch(input, init)
+  const signal = page.signal
+  return fetch(input, { ...init, signal }).catch((e: unknown) => (signal.aborted ? new Promise<Response>(() => {}) : Promise.reject(e)))
+}
+
 const clients = new Map<string, ApiClient>()
 let active: string | null = null
 
@@ -93,7 +116,7 @@ export function api(key?: string | null): ApiClient {
   const id = server?.key ?? ''
   let client = clients.get(id)
   if (!client) {
-    client = createClient(server?.url ?? '', server?.token ?? null)
+    client = createClient(server?.url ?? '', server?.token ?? null, pageFetch)
     clients.set(id, client)
   }
   return client
