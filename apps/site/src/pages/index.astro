@@ -1,11 +1,8 @@
 ---
-import { Image } from 'astro:assets'
 import Shot from '../components/Shot.astro'
 import Base from '../layouts/Base.astro'
 import { platforms, replaces, repoUrl } from '../data/site'
-import { shot } from '../lib/shots'
 
-const glow = shot('player')
 const check = 'M6.3 11.3 3 8l1.1-1.1 2.2 2.2 5.6-5.6L13 4.6z'
 
 const highlights = [
@@ -30,12 +27,7 @@ const highlights = [
 ]
 ---
 <Base title="Lithium" description="Lithium is a free, open-source media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
-  <section class="relative isolate overflow-hidden">
-    {glow && (
-      <div aria-hidden="true" class="absolute inset-x-0 -top-24 -z-10 h-[80vh] opacity-25 blur-3xl saturate-150 [mask-image:linear-gradient(to_bottom,black,transparent)]">
-        <Image src={glow} alt="" widths={[640]} sizes="640px" class="h-full w-full object-cover" />
-      </div>
-    )}
+  <section>
     <div class="wrap pt-16 text-center sm:pt-24">
       <h1 class="mx-auto max-w-4xl text-[2.6rem] leading-[1.02] font-semibold tracking-tight sm:text-7xl">Your movies, shows and music. One free app.</h1>
       <p class="mx-auto mt-6 max-w-[58ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">

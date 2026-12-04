@@ -1,5 +1,4 @@
 ---
-import { Image } from 'astro:assets'
 import { getCollection } from 'astro:content'
 import Icon from '../../components/Icon.astro'
 import Shot from '../../components/Shot.astro'
@@ -17,13 +16,8 @@ const shown = sections.filter((s) => s.shot && shot(s.shot))
 const more = sections.filter((s) => !shown.includes(s))
 const backdrop = shown[0]?.shot ? shot(shown[0].shot) : undefined
 ---
-<Base title={title} description={description}>
-  <div class="relative isolate overflow-hidden">
-    {backdrop && (
-      <div aria-hidden="true" class="backdrop">
-        <Image src={backdrop} alt="" widths={[640]} sizes="640px" class="h-full w-full scale-110 object-cover blur-2xl saturate-150" />
-      </div>
-    )}
+<Base title={title} description={description} backdrop={backdrop}>
+  <div>
     <div class="wrap pt-6">
       <nav aria-label="Features" class="-mx-1 flex gap-1 overflow-x-auto p-1">
         {all.map((f) => (

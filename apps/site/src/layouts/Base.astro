@@ -2,13 +2,19 @@
 import '../styles/site.css'
 import background from '../assets/background.jpg'
 import logo from '../assets/logo.png'
+import type { ImageMetadata } from 'astro'
 import { Image } from 'astro:assets'
 import CookieBanner from '../components/CookieBanner.astro'
 import Icon from '../components/Icon.astro'
 import { nav, repoUrl } from '../data/site'
 
-interface Props { title: string; description: string }
-const { title, description } = Astro.props
+interface Props {
+  title: string
+  description: string
+  /** The page's own artwork, shown blurred in place of the default backdrop (the app's useArtworkTheme). */
+  backdrop?: ImageMetadata
+}
+const { title, description, backdrop } = Astro.props
 const path = Astro.url.pathname
 const current = (href: string) => (href.startsWith('/features/') ? path.startsWith('/features/') : path.startsWith(href))
 const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
@@ -32,9 +38,13 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
   <body class="relative flex min-h-dvh flex-col bg-background">
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-5 focus:left-5 focus:z-[60] focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2">Skip to content</a>
 
-    <!-- The app's default backdrop (FocusBackdrop's fallback): top right, 70vh, at 30%, faded into the ground. -->
-    <div aria-hidden="true" class="backdrop pointer-events-none absolute top-0 right-0 -z-20 h-[70vh] w-full opacity-30 lg:w-[70%]">
-      <Image src={background} alt="" widths={[1600]} sizes="70vw" class="h-full w-full object-cover" />
+    <!-- One backdrop per page, as in the app (FocusBackdrop): top right, 70vh, at 30%, faded into the ground. -->
+    <div aria-hidden="true" class="backdrop">
+      {backdrop ? (
+        <Image src={backdrop} alt="" widths={[640]} sizes="640px" class="h-full w-full scale-110 object-cover blur-2xl saturate-150" />
+      ) : (
+        <Image src={background} alt="" widths={[1600]} sizes="70vw" class="h-full w-full object-cover" />
+      )}
     </div>
 
     <header class="fixed inset-x-3 top-3 z-50">
