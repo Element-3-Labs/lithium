@@ -527,7 +527,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Where a download's files will go in its library, as the import will name them; 400 with why
+         *     when it can't be told yet (no library chosen, its files not known yet).
+         */
+        get: operations["get_download_import_plan"];
         /**
          * Sets, changes or clears (`null`) where a download's files go, until they are imported.
          *     A finished download is imported right away.
@@ -4752,6 +4756,16 @@ export interface components {
             /** Format: int64 */
             library_id?: number | null;
         };
+        /** @description Where a download's files will go, each relative to its library's folder. */
+        ImportPlan: {
+            /** @description Each media file's path below the library folder, e.g. `Dune (2021)/Dune (2021).mkv`. */
+            files: string[];
+            library: string;
+            /** Format: int64 */
+            library_id: number;
+            /** @description Whether the library renames downloads with its naming (else files keep their names). */
+            renamed: boolean;
+        };
         ImportRequest: {
             items: components["schemas"]["ImportChoice"][];
             /** @description Search the titles right away (off: monitoring finds them on its rounds). */
@@ -8349,6 +8363,44 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_download_import_plan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPlan"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
             404: {
                 headers: {

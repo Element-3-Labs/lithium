@@ -539,6 +539,28 @@ pub async fn import(
     Ok(StatusCode::ACCEPTED)
 }
 
+/// Where a download's files will go in its library, as the import will name them; 400 with why
+/// when it can't be told yet (no library chosen, its files not known yet).
+#[utoipa::path(operation_id = "get_download_import_plan", get, path = "/downloads/{id}/destination", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 200, body = crate::acquire::import::ImportPlan), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn import_plan(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<crate::acquire::import::ImportPlan>, ApiError> {
+    current.require_admin()?;
+    sqlx::query_scalar::<_, i64>("SELECT id FROM downloads WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    crate::acquire::import::plan_of(&state, id)
+        .await
+        .map(Json)
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct DownloadPlayback {
     /// Index from `GET /downloads/{id}/files`; the largest video when absent.

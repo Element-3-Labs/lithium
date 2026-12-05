@@ -5,6 +5,7 @@ import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
+import DownloadPlan, { sharedFolder, usePlan } from '@/components/DownloadPlan'
 import MediaPlayer from '@/components/MediaPlayer'
 import {
   AlertDialog,
@@ -459,6 +460,7 @@ export default function Downloads() {
                           <Play />
                         </Button>
                       ) : null}
+                      <DownloadPlan download={d} />
                       <DownloadDetails download={d} />
                       <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -502,7 +504,7 @@ export default function Downloads() {
                         <span className="text-success">Added to {destination(d) || 'your library'}</span>
                       ) : (
                         <span>
-                          {d.completed_at ? 'Adding to' : 'Goes to'} {destination(d)}
+                          {d.completed_at ? 'Adding to' : 'Goes to'} <PlannedFolder d={d} />
                           {!d.completed_at && (
                             <Button variant="link" size="sm" className="h-auto px-1.5" onClick={() => setPlacing(d)}>
                               Change
@@ -574,6 +576,19 @@ export default function Downloads() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+/** Where the files go: the library and their folder in it, once known; else the library and title. */
+function PlannedFolder({ d }: { d: Schemas['Download'] }) {
+  const { plan } = usePlan(d)
+  if (!plan) return <>{destination(d)}</>
+  const folder = sharedFolder(plan.files)
+  return (
+    <>
+      {plan.library}
+      {folder && <span className="font-mono text-xs"> / {folder}</span>}
+    </>
   )
 }
 

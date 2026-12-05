@@ -118,6 +118,48 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     if download.completed_at.is_none() {
         bail!("the download hasn't finished");
     }
+    let Layout {
+        wanted,
+        library,
+        files,
+        ..
+    } = layout(state, download_id, &download).await?;
+    let mut imported_videos = Vec::new();
+    for (planned, dir, stem) in &files {
+        let video_name = file_name(&planned.video, stem.as_deref(), &planned.video);
+        let video = transfer(
+            state,
+            &wanted,
+            download_id,
+            planned,
+            &planned.video,
+            dir,
+            &video_name,
+        )
+        .await?;
+        for subtitle in &planned.subtitles {
+            // An album's covers keep their names (cover.jpg); subtitles follow their video's.
+            let stem = stem.as_deref().filter(|_| wanted.kind != "album");
+            let name = file_name(subtitle, stem, &planned.video);
+            transfer(state, &wanted, download_id, planned, subtitle, dir, &name).await?;
+        }
+        imported_videos.push((planned.episode, video));
+    }
+    finish(state, &wanted, &library, imported_videos).await
+}
+
+/// Where a download's files go: its title, its library, and each media file with the folder and
+/// name (without extension; None: its own) it takes there.
+struct Layout {
+    wanted: Wanted,
+    library: LibraryRow,
+    folders: Vec<String>,
+    files: Vec<(Planned, PathBuf, Option<String>)>,
+}
+
+/// Where a download's files go and how they're named, as the import will do it (they don't have
+/// to be downloaded yet: an album's track tags are then read from the names only).
+async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> Result<Layout> {
     let mut wanted = match download.wanted_id {
         Some(id) => monitor::find(&state.db, id).await?,
         None => None,
@@ -145,7 +187,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     }
     let targeted: BTreeSet<(i64, i64)> = if wanted.kind == "show" {
         let season = download.season.context("the download names no season")?;
-        let episodes = download.episodes.map(|e| e.0).unwrap_or_default();
+        let episodes = download.episodes.clone().map(|e| e.0).unwrap_or_default();
         if episodes.is_empty() {
             sqlx::query_scalar(
                 "SELECT episode FROM wanted_episodes WHERE wanted_id = ? AND season = ?",
@@ -179,8 +221,8 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     .filter_map(|(s, e, t)| Some(((s, e), t?)))
     .collect();
 
-    let mut imported_videos = Vec::new();
-    for (position, planned) in plan.iter().enumerate() {
+    let mut laid_out = Vec::new();
+    for (position, planned) in plan.into_iter().enumerate() {
         let (dir, stem) = if library.rename_imports {
             let template = if wanted.kind == "album" {
                 &settings.track_template
@@ -248,26 +290,70 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
                 None,
             )
         };
-        let video_name = file_name(&planned.video, stem.as_deref(), &planned.video);
-        let video = transfer(
-            state,
-            &wanted,
-            download_id,
-            planned,
-            &planned.video,
-            &dir,
-            &video_name,
-        )
-        .await?;
-        for subtitle in &planned.subtitles {
-            // An album's covers keep their names (cover.jpg); subtitles follow their video's.
-            let stem = stem.as_deref().filter(|_| wanted.kind != "album");
-            let name = file_name(subtitle, stem, &planned.video);
-            transfer(state, &wanted, download_id, planned, subtitle, &dir, &name).await?;
-        }
-        imported_videos.push((planned.episode, video));
+        laid_out.push((planned, dir, stem));
     }
+    Ok(Layout {
+        wanted,
+        library,
+        folders,
+        files: laid_out,
+    })
+}
 
+/// Where a download's files will go, each relative to its library's folder.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+pub struct ImportPlan {
+    pub library_id: i64,
+    pub library: String,
+    /// Each media file's path below the library folder, e.g. `Dune (2021)/Dune (2021).mkv`.
+    pub files: Vec<String>,
+    /// Whether the library renames downloads with its naming (else files keep their names).
+    pub renamed: bool,
+}
+
+/// Where download `download_id`'s files will go when it's imported.
+pub async fn plan_of(state: &AppState, download_id: i64) -> Result<ImportPlan> {
+    let download: DownloadRow = sqlx::query_as(
+        "SELECT wanted_id, season, episodes, completed_at, library_id FROM downloads WHERE id = ?",
+    )
+    .bind(download_id)
+    .fetch_optional(&state.db)
+    .await?
+    .context("no such download")?;
+    let layout = layout(state, download_id, &download).await?;
+    let library: String = sqlx::query_scalar("SELECT name FROM libraries WHERE id = ?")
+        .bind(layout.wanted.library_id)
+        .fetch_one(&state.db)
+        .await?;
+    let files = layout
+        .files
+        .iter()
+        .map(|(planned, dir, stem)| {
+            let path = dir.join(file_name(&planned.video, stem.as_deref(), &planned.video));
+            let relative = layout
+                .folders
+                .iter()
+                .find_map(|root| path.strip_prefix(root).ok())
+                .unwrap_or(&path);
+            relative.to_string_lossy().into_owned()
+        })
+        .collect();
+    Ok(ImportPlan {
+        library_id: layout.wanted.library_id,
+        library,
+        files,
+        renamed: layout.library.rename_imports,
+    })
+}
+
+/// After the files are in: older copies replaced, the folders indexed, the title matched,
+/// subtitles fetched.
+async fn finish(
+    state: &AppState,
+    wanted: &Wanted,
+    library: &LibraryRow,
+    imported_videos: Vec<(Option<(i64, i64)>, PathBuf)>,
+) -> Result<()> {
     // Only the folders this import touched are indexed: no library scan.
     let mut touched: Vec<PathBuf> = imported_videos
         .iter()
@@ -276,7 +362,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     // shortcut: albums are never replaced, as lossy tracks don't tell their quality (see monitor::album_quality).
     if library.replace_upgrades && wanted.kind != "album" {
         for (episode, video) in &imported_videos {
-            let removed = remove_older(state, &wanted, *episode, video).await?;
+            let removed = remove_older(state, wanted, *episode, video).await?;
             touched.extend(
                 removed
                     .iter()
@@ -286,7 +372,7 @@ async fn run(state: &AppState, download_id: i64) -> Result<()> {
     }
 
     state.scanner.scan_dirs(wanted.library_id, touched).await?;
-    match_item(state, &wanted, &imported_videos[0].1).await?;
+    match_item(state, wanted, &imported_videos[0].1).await?;
     for (_, video) in imported_videos.iter().filter(|_| wanted.kind != "album") {
         if let Err(e) = fetch_subtitles(state, video).await {
             warn!(video = %video.display(), error = format!("{e:#}"), "automatic subtitles failed");

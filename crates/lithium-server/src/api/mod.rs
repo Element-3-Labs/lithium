@@ -318,7 +318,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         )
         .routes(routes!(downloads::remove))
         .routes(routes!(downloads::import))
-        .routes(routes!(downloads::set_destination))
+        .routes(routes!(downloads::set_destination, downloads::import_plan))
         .routes(routes!(downloads::files))
         .routes(routes!(downloads::choose_files))
         .routes(routes!(downloads::details))

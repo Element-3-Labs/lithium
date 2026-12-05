@@ -833,6 +833,22 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     let downloads = f._data.path().join("downloads");
     let before = snapshot(&downloads);
 
+    // Before the import: where it goes, below the library folder, its name kept.
+    let (status, plan) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/downloads/{id}/destination"),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{plan}");
+    assert_eq!(plan["library_id"], f.movies);
+    assert_eq!(plan["renamed"], false);
+    assert_eq!(
+        plan["files"],
+        json!([format!("The Matrix (1999)/{name}.mkv")])
+    );
+
     let download = f.import(id).await;
     assert!(download["import_error"].is_null(), "{download}");
     assert!(download["imported_at"].is_string());
@@ -873,6 +889,18 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
             &[(&format!("{better}.mkv"), "the movie, in 4K")],
         )
         .await;
+    let (_, plan) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/downloads/{id}/destination"),
+            None,
+        )
+        .await;
+    assert_eq!(plan["renamed"], true);
+    assert_eq!(
+        plan["files"],
+        json!(["The Matrix (1999)/The Matrix (1999) - WEB-DL 2160p.mkv"])
+    );
     let download = f.import(id).await;
     assert!(download["import_error"].is_null(), "{download}");
     assert_eq!(
