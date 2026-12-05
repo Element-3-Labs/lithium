@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
+import { formatBytes, formatEta, formatRuntime, formatSpeed, unwrap } from '@lithium/core'
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -109,7 +109,7 @@ export default function Downloads() {
   /** The download whose library is being chosen. */
   const [placing, setPlacing] = useState<Schemas['Download'] | null>(null)
   /** What's playing, and the videos to pick from when a download has several. */
-  const [playing, setPlaying] = useState<{ id: number; title: string; file: number } | null>(null)
+  const [playing, setPlaying] = useState<{ id: number; title: string; file: number; audio: boolean; poster?: string | null } | null>(null)
   const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('added')
@@ -236,10 +236,11 @@ export default function Downloads() {
   async function play(download: Schemas['Download']) {
     try {
       const files = await unwrap(api().GET('/api/v1/downloads/{id}/files', { params: { path: { id: download.id } } }))
-      const videos = files.filter((f) => f.video)
-      if (!videos.length) return toast.error('This download has no video to play.')
-      if (videos.length === 1) return watch(download, videos[0]!)
-      setChoosing({ download, videos: videos.sort((a, b) => a.name.localeCompare(b.name)) })
+      const playable = files.filter((f) => f.video || f.audio)
+      if (!playable.length) return toast.error('This download has nothing to play.')
+      if (playable.length === 1) return watch(download, playable[0]!)
+      // Tracks in order: their names start with their number.
+      setChoosing({ download, videos: playable.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })) })
     } catch (e) {
       toast.error((e as Error).message)
     }
@@ -247,7 +248,7 @@ export default function Downloads() {
 
   function watch(download: Schemas['Download'], file: Schemas['TorrentFile']) {
     setChoosing(null)
-    setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index })
+    setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index, audio: file.audio, poster: download.poster_url })
   }
 
   /** Runs an action, then shows the list as it is; a failure says why. */
@@ -475,6 +476,7 @@ export default function Downloads() {
                         {d.state === 'failed' && d.error && ` · ${d.error}`}
                         {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
                       </span>
+                      {d.stalled_minutes != null && <span className="text-warning">No peers for {formatRuntime(d.stalled_minutes)}</span>}
                       <Stats d={d} />
                       {!d.wanted_id ? (
                         // No library chosen: a choice to make, not a failure (an old import error is ignored).
@@ -552,7 +554,7 @@ export default function Downloads() {
       />
       <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
 
-      {playing && <MediaPlayer download={playing} onClose={() => setPlaying(null)} />}
+      {playing && <MediaPlayer key={`${playing.id}-${playing.file}`} download={playing} meta={{ title: playing.title, poster: playing.poster }} onClose={() => setPlaying(null)} />}
 
       <AlertDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
         <AlertDialogContent className="p-8">

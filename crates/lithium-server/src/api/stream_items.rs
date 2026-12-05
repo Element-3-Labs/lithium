@@ -546,6 +546,7 @@ mod tests {
             name: name.into(),
             size,
             video: crate::acquire::streaming::is_video(name, size),
+            audio: crate::acquire::streaming::is_audio(name, size),
         }
     }
 

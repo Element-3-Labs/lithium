@@ -180,6 +180,11 @@ async fn serve(
     }
 }
 
+/// Whether a torrent file is music the player can be given.
+pub fn is_audio(name: &str, size: u64) -> bool {
+    parse::is_media(LibraryKind::Music, Path::new(name), size)
+}
+
 /// Whether a torrent file is a video the player can be given (samples excluded).
 pub fn is_video(name: &str, size: u64) -> bool {
     parse::is_media(LibraryKind::Movies, Path::new(name), size)

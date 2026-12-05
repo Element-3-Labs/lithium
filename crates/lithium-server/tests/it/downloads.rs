@@ -1371,3 +1371,71 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
     state.torrents.tick().await.unwrap();
     assert_eq!(list(&app, &owner).await["speed_limited"], true);
 }
+
+#[tokio::test]
+async fn marks_stalled_downloads_and_plays_music() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_session, _, torrent, _) =
+        seed_file(seed_dir.path(), "01 - Track.flac", b"fLaC".repeat(100_000)).await;
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let request = axum::http::Request::builder()
+        .method(Method::POST)
+        .uri("/api/v1/downloads/torrent")
+        .header("authorization", format!("Bearer {owner}"))
+        .header("content-type", "application/x-bittorrent")
+        .body(axum::body::Body::from(torrent))
+        .unwrap();
+    let response = tower::ServiceExt::oneshot(app.clone(), request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let id = json(response).await["id"].as_i64().unwrap();
+
+    // Music is something to play.
+    let files = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("/api/v1/downloads/{id}/files"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(files[0]["audio"], true, "{files}");
+    assert_eq!(files[0]["video"], false);
+    assert_eq!(list(&app, &owner).await["downloads"][0]["playable"], true);
+
+    // No peer for 40 minutes: stalled. Paused, it isn't.
+    let stalled = || async { list(&app, &owner).await["downloads"][0]["stalled_minutes"].clone() };
+    state.torrents.tick().await.unwrap();
+    assert!(stalled().await.is_null(), "just added");
+    sqlx::query("UPDATE downloads SET stalled_since = datetime('now', '-40 minutes') WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let mut events = state.events.subscribe();
+    state.torrents.tick().await.unwrap();
+    assert!(stalled().await.as_i64().unwrap() >= 40);
+    let mut announced = false;
+    while let Ok(event) = events.try_recv() {
+        announced |= event.contains("\"download.stalled\"");
+    }
+    assert!(announced, "download.stalled published");
+    let status = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/downloads/{id}/pause"),
+        Some(&owner),
+        None,
+    )
+    .await
+    .status();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    state.torrents.tick().await.unwrap();
+    assert!(stalled().await.is_null());
+}
