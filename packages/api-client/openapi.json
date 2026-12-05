@@ -16813,7 +16813,6 @@
           "library_id",
           "library",
           "files",
-          "renamed",
           "folder",
           "guessed"
         ],
@@ -16839,10 +16838,6 @@
           "library_id": {
             "type": "integer",
             "format": "int64"
-          },
-          "renamed": {
-            "type": "boolean",
-            "description": "Whether the library renames downloads with its naming (else files keep their names)."
           }
         }
       },
@@ -17988,7 +17983,6 @@
           "scanning",
           "artwork_storage",
           "write_nfo",
-          "rename_imports",
           "replace_upgrades",
           "allow_downloads",
           "stats"
@@ -18097,10 +18091,6 @@
             ],
             "format": "int64",
             "description": "Quality profile used for this library's titles by default."
-          },
-          "rename_imports": {
-            "type": "boolean",
-            "description": "Name imported downloads with the templates instead of keeping release names."
           },
           "replace_upgrades": {
             "type": "boolean",
@@ -23382,13 +23372,6 @@
             ],
             "format": "int64",
             "description": "Quality profile used for this library's titles by default."
-          },
-          "rename_imports": {
-            "type": [
-              "boolean",
-              "null"
-            ],
-            "description": "Name imported downloads with the templates."
           },
           "replace_upgrades": {
             "type": [
