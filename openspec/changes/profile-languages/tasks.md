@@ -15,4 +15,4 @@
 - [x] 4.1 `SpeechPlugin.speak` on TextToSpeech; `speak.ts` uses it on Android. Verify: APK builds; emulator `Speech.speak` resolves.
 
 ## 5. Wrap-up
-- [ ] 5.1 Full checks; servers and emulator stopped.
+- [x] 5.1 Full checks; servers and emulator stopped.
