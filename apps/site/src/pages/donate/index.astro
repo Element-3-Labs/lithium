@@ -77,6 +77,7 @@ const presets = [5, 10, 25, 50]
   </div>
 
   <script>
+    import { track } from '../../lib/track'
     type Donor = { name: string; totalUsdCents: number | null; message: string; donations: number }
 
     const form = document.getElementById('donate-form') as HTMLFormElement
@@ -132,6 +133,7 @@ const presets = [5, 10, 25, 50]
         })
         const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
         if (res.ok && body.url) {
+          track('donate_started', { amount: cents / 100, preset: data.get('preset') !== 'other' }, true)
           location.assign(body.url)
           return
         }

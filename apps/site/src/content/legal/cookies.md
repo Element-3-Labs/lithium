@@ -6,17 +6,19 @@ updated: 2026-12-05
 
 ## In short
 
-Unless you choose **Accept**, this website sets no cookies and loads no analytics. The Lithium apps and server have no analytics at all.
+This website sets no cookies. Unless you choose **Accept**, it loads no analytics; with Accept, PostHog keeps an identifier in your browser's local storage to count visits. The Lithium apps and server have no analytics at all.
 
 ## What we store in your browser
 
 | Name | Where | Purpose | Kept |
 |---|---|---|---|
 | `lithium-consent` | Local storage | Remembers whether you accepted or declined optional features, so we don't ask again | Until you clear it |
+| `lithium-docs` | Local and session storage | The server address and platform you entered in the docs (local storage), and the API token (session storage, forgotten when you close the tab). Never sent anywhere | Until you clear it, or press Reset |
+| `ph_…_posthog` | Local storage, only after **Accept** | A random identifier that tells visits apart for visit counts | Until you choose Decline or clear it |
 
 ## Optional features
 
-If you choose **Accept**, the site loads analytics that count visits and pages viewed, so we can see what's useful. They may store an identifier in your browser to tell visits apart. They are never used for advertising or sold. If you choose **Decline**, they don't load.
+Visit counts load only after you choose **Accept**. They're processed by [PostHog](https://posthog.com/privacy) in the European Union, as described in the [privacy policy](/privacy/), and are never used for advertising or sold. Choosing **Decline**, now or later, stops them and deletes PostHog's identifier from your browser.
 
 ## Stripe
 

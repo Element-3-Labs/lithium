@@ -12,4 +12,8 @@ import Base from '../../layouts/Base.astro'
       <a href="/" class="btn btn-secondary btn-lg">Back to Lithium</a>
     </div>
   </section>
+  <script>
+    import { track } from '../../lib/track'
+    track('donate_completed')
+  </script>
 </Base>

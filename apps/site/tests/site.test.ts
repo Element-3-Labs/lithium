@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { downloads, releaseLinks } from '../src/data/downloads'
 import { textHtml, typeOf } from '../src/lib/openapi'
 import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
+import { releaseAsset } from '../src/lib/releaseAsset'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -42,6 +43,26 @@ describe('release links', () => {
     expect(links.Windows).toBeUndefined()
     expect(links.Linux!.href).toMatch(/Lithium_0\.2\.0_amd64\.deb$/)
     expect(links.Linux!.alt).toBeUndefined()
+  })
+})
+
+describe('analytics', () => {
+  it('knows every installer the download page links, so its clicks count by platform', () => {
+    const links = releaseLinks('0.2.0')!
+    const hrefs = [links.macOS!.href, links.macOS!.alt!.href, links.Windows!.href, links.Linux!.href, links.Linux!.alt!.href]
+    expect(hrefs.map((h) => releaseAsset(h.split('/').pop()!)?.platform)).toEqual(['macos', 'macos', 'windows', 'linux', 'linux'])
+    expect(releaseAsset('Lithium_0.2.0_aarch64.dmg')).toEqual({ app: 'desktop', platform: 'macos', arch: 'arm64', format: 'dmg', version: '0.2.0' })
+    expect(releaseAsset('lithium-server-0.2.0-aarch64-unknown-linux-gnu.tar.gz')).toMatchObject({ app: 'server', platform: 'linux', arch: 'arm64' })
+    expect(releaseAsset('Lithium_0.2.0_x64_en-US.msi.sig')).toBeNull()
+  })
+
+  it('loads PostHog only from the consent-gated script', () => {
+    for (const page of files('dist').filter((f) => f.endsWith('.html'))) {
+      const html = readFileSync(page, 'utf8')
+      const gated = [...html.matchAll(/<script type="text\/plain" data-consent[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]).join('')
+      expect(gated, page).toContain('posthog.init')
+      expect(html.replace(gated, ''), page).not.toMatch(/posthog\.init|i\.posthog\.com/)
+    }
   })
 })
 

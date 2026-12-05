@@ -84,6 +84,8 @@ const field = 'block text-sm font-medium'
 </dialog>
 
 <script>
+  import { track } from '../lib/track'
+
   type Turnstile = {
     render: (el: HTMLElement, o: { sitekey: string; theme: string; appearance: string; callback: (token: string) => void; 'expired-callback': () => void }) => string
     reset: (id: string) => void
@@ -149,6 +151,7 @@ const field = 'block text-sm font-medium'
     done.classList.add('hidden')
     show(clicked.dataset.feedback === 'issue' ? 'issue' : 'feature')
     dialog.showModal()
+    track('feedback_opened', { kind, location: location.pathname })
     try {
       await loadTurnstile()
       const local = ['localhost', '127.0.0.1'].includes(location.hostname)
@@ -192,6 +195,7 @@ const field = 'block text-sm font-medium'
         body: JSON.stringify({ ...data, kind, turnstile: check }),
       })
       const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean }
+      track('feedback_sent', { kind, ok: res.ok })
       if (res.ok) {
         form.classList.add('hidden')
         done.classList.remove('hidden')

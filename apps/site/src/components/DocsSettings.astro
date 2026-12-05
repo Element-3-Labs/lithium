@@ -33,6 +33,7 @@ import Icon from './Icon.astro'
 </details>
 
 <script>
+  import { track } from '../lib/track'
   import { NAMES, detectPlatform, normalizeServer, values, type Settings } from '../lib/docsVars'
 
   const KEY = 'lithium-docs'
@@ -93,6 +94,10 @@ import Icon from './Icon.astro'
       settings = { ...settings, token: token.value.trim() || undefined }
       save(settings)
       apply()
+    })
+    // Counts that the panel is used: only the platform, never the address or the token.
+    server.addEventListener('change', () => {
+      if (settings.server) track('docs_server_set', { platform: platform.value })
     })
     platform.addEventListener('change', () => {
       settings = { ...settings, platform: platform.value }
