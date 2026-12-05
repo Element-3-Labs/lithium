@@ -107,6 +107,8 @@ export default function Downloads() {
   const asking = adding[0]
   const dropped = droppedTorrents.use()
   const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
+  /** "Remove completed" asks first: seeding ones stop before their seed goal. */
+  const [clearing, setClearing] = useState(false)
   const [deleteFiles, setDeleteFiles] = useState(false)
   /** The download whose library is being chosen. */
   const [placing, setPlacing] = useState<Schemas['Download'] | null>(null)
@@ -266,10 +268,12 @@ export default function Downloads() {
   const recheck = (d: Schemas['Download']) => run(() => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))))
   const move = (d: Schemas['Download'], by: number) => run(() => unwrap(api().PUT('/api/v1/downloads/{id}/position', { ...path(d), body: { position: Math.max(0, (d.queue_position ?? 0) + by) } })))
   const limitSpeed = (on: boolean) => run(() => unwrap(api().PUT('/api/v1/settings/downloads', { body: { speed_limited: on } })))
+  const completed = downloads.filter((d) => d.completed_at)
+  const stillSeeding = completed.filter((d) => d.state === 'seeding').length
   const removeFinished = () =>
     run(async () => {
       const { removed } = await unwrap(api().POST('/api/v1/downloads/remove-finished'))
-      toast.success(removed ? `Removed ${removed} finished ${removed === 1 ? 'download' : 'downloads'}; their files stay.` : 'Nothing has finished.')
+      toast.success(removed ? `Removed ${removed} completed ${removed === 1 ? 'download' : 'downloads'}; their files stay.` : 'Nothing has completed.')
     })
 
   /** A download's actions, for its ⋯ menu and its right-click menu. */
@@ -418,12 +422,13 @@ export default function Downloads() {
               <DropdownMenuItem onSelect={() => void run(() => unwrap(api().POST('/api/v1/downloads/resume-all')))}>
                 <Play /> Resume all
               </DropdownMenuItem>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={() => void removeFinished()}>
-                <Trash2 /> Remove finished (keep files)
-              </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          {completed.length > 0 && (
+            <Button variant="secondary" className="h-9" onClick={() => setClearing(true)}>
+              <Trash2 /> Remove completed
+            </Button>
+          )}
         </div>
       )}
 
@@ -558,6 +563,24 @@ export default function Downloads() {
       <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
 
       {playing && <MediaPlayer key={`${playing.id}-${playing.file}`} download={playing} meta={{ title: playing.title, poster: playing.poster }} onClose={() => setPlaying(null)} />}
+
+      <AlertDialog open={clearing} onOpenChange={setClearing}>
+        <AlertDialogContent className="p-8">
+          <AlertDialogHeader>
+            <AlertDialogTitle>Remove {completed.length === 1 ? 'the completed download' : `all ${completed.length} completed downloads`}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {stillSeeding ? `${stillSeeding} still ${stillSeeding === 1 ? 'shares' : 'share'}: ${stillSeeding === 1 ? 'it stops' : 'they stop'} now, even if the seed goal (ratio or time) isn’t reached yet. ` : ''}
+              They leave Downloads; their files, and what’s in your libraries, stay.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Keep them</AlertDialogCancel>
+            <AlertDialogAction className="bg-danger text-destructive-foreground hover:bg-danger/90" onClick={() => void removeFinished()}>
+              Remove completed
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
         <AlertDialogContent className="p-8">
