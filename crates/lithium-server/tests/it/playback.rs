@@ -409,3 +409,61 @@ async fn continue_watching_lists_started_items() {
     let (_, kid) = create_user(&f.app, &f.token, "kid", "user").await;
     assert_eq!(f.get_as(&kid, "/api/v1/me/continue").await, json!([]));
 }
+
+#[tokio::test]
+async fn episodes_carry_their_show_for_rows() {
+    let f = fixture().await;
+    f.write("Severance/Season 2/Severance - S02E03.mkv", b"x");
+    f.library("shows").await;
+    let (episode, season, show): (i64, i64, i64) = sqlx::query_as(
+        "SELECT e.id, s.id, s.parent_id FROM items e JOIN items s ON s.id = e.parent_id WHERE e.kind = 'episode'",
+    )
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    let item = async |id: i64| f.get_as(&f.token, &format!("/api/v1/items/{id}")).await;
+
+    // No pictures yet: the show's name and the season, no poster to show.
+    let got = item(episode).await;
+    assert_eq!(
+        (got["show_title"].as_str(), got["season_number"].as_i64()),
+        (Some("Severance"), Some(2))
+    );
+    assert!(got["show_poster_url"].is_null(), "{got}");
+
+    // The show's poster, for the episode and for its season without one.
+    sqlx::query("UPDATE items SET poster_remote = 'https://img.example/show.jpg' WHERE id = ?")
+        .bind(show)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let shows = format!("/api/v1/items/{show}/images/poster");
+    assert!(
+        item(episode).await["show_poster_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&shows)
+    );
+    assert!(
+        item(season).await["poster_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&shows)
+    );
+
+    // The season's own poster first.
+    sqlx::query("UPDATE items SET poster_remote = 'https://img.example/season.jpg' WHERE id = ?")
+        .bind(season)
+        .execute(&f.state.db)
+        .await
+        .unwrap();
+    let seasons = format!("/api/v1/items/{season}/images/poster");
+    assert!(
+        item(episode).await["show_poster_url"]
+            .as_str()
+            .unwrap()
+            .starts_with(&seasons)
+    );
+    // Movies and the rest have no show.
+    assert!(item(show).await["show_title"].is_null());
+}

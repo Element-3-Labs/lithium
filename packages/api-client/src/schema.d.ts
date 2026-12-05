@@ -4583,6 +4583,14 @@ export interface components {
             sample_rate?: number | null;
             /** @description Scores by source (TMDB, TVmaze, IMDb, Rotten Tomatoes, Metacritic). */
             scores: components["schemas"]["Score"][];
+            /** Format: int64 */
+            season_number?: number | null;
+            show_poster_url?: string | null;
+            /**
+             * @description An episode's show, as rows show it: the show's title, the season's number, and the
+             *     season's poster (else the show's). Null for everything else.
+             */
+            show_title?: string | null;
             /**
              * @description A streaming library's movie or show: `pending` while its first check runs, then
              *     `available` or `unavailable`. Null for everything else, and when the person has their own

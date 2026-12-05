@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import type { ReactNode } from 'react'
-import { plural } from '@lithium/core'
+import { episodeCode, plural } from '@lithium/core'
 import { Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
@@ -43,7 +43,12 @@ export default function PosterTile({
 }) {
   // A song has no page of its own: its tile opens the album.
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${server}-${item.parent_id}` : titleRef(item, server))
-  const shape = ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
+  // An episode shows as its show: the season's poster (else the show's), the show's name, and
+  // which episode underneath.
+  const asShow = item.kind === 'episode' && !!item.show_title
+  const poster = asShow ? item.show_poster_url : item.poster_url
+  const name = asShow ? item.show_title! : item.title
+  const shape = ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
   const Fallback = FALLBACK[item.kind]
   /** Resume progress 0–100, when a player reported the duration. */
   const { position, duration, watched } = item
@@ -51,7 +56,15 @@ export default function PosterTile({
   const marks = !isMusic(item.kind)
   const progress = marks && showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
   const { named, claim } = useHeroTile(ref)
-  const caption = subtitle ?? (item.year ? String(item.year) : item.child_count ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item') : '')
+  const caption =
+    subtitle ??
+    (asShow
+      ? [episodeCode(item.season_number, item.index_number), item.title].filter(Boolean).join(' · ')
+      : item.year
+        ? String(item.year)
+        : item.child_count
+          ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item')
+          : '')
   const actions = useItemActions(item, server, ref)
   const streamOnly = useStreamOnly()
   // A streaming library's title, unless the person has their own copy (the server says, by its
@@ -81,13 +94,13 @@ export default function PosterTile({
         )}
         style={named ? { viewTransitionName: 'poster' } : undefined}
       >
-        {item.poster_url ? (
-          <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" loading="lazy" />
+        {poster ? (
+          <ServerImg server={server} src={poster} width="fill" alt={name} className="size-full object-cover" loading="lazy" />
         ) : (
           <div className="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
             <span className="flex flex-col items-center gap-3">
               <Fallback className="size-8 opacity-60" />
-              {item.title}
+              {name}
             </span>
           </div>
         )}
@@ -112,7 +125,7 @@ export default function PosterTile({
         )}
       </div>
       <div className="min-w-0 px-0.5">
-        <p className="truncate font-medium">{item.title}</p>
+        <p className="truncate font-medium">{name}</p>
         {caption && <p className="truncate text-sm text-muted-foreground">{caption}</p>}
       </div>
     </Link>

@@ -93,6 +93,14 @@ pub struct Item {
     /// copy of the title in a library they can see (the stream isn't the only way to play it).
     #[sqlx(default)]
     pub stream_state: Option<String>,
+    /// An episode's show, as rows show it: the show's title, the season's number, and the
+    /// season's poster (else the show's). Null for everything else.
+    #[sqlx(default)]
+    pub show_title: Option<String>,
+    #[sqlx(default)]
+    pub season_number: Option<i64>,
+    #[sqlx(default)]
+    pub show_poster_url: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -344,8 +352,8 @@ pub(crate) const NEWEST: &str =
      WHERE c.parent_id = i.id), i.added_at)";
 
 /// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
-/// its newest album (MusicBrainz has no artist images); an episode, a frame of its newest file
-/// (made on request, see [`image_file`]).
+/// its newest album (MusicBrainz has no artist images); a season, its show's poster; an episode,
+/// a frame of its newest file (made on request, see [`image_file`]).
 pub(crate) fn poster_url(i: &str) -> String {
     format!(
         "coalesce(
@@ -356,6 +364,9 @@ pub(crate) fn poster_url(i: &str) -> String {
                 FROM items a
                 WHERE a.parent_id = {i}.id AND coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL
                 ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
+            CASE WHEN {i}.kind = 'season' THEN (
+                SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
+                FROM items g WHERE g.id = {i}.parent_id AND coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL) END,
             CASE WHEN {i}.kind = 'episode' THEN (
                 SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
                 FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END)"
@@ -430,6 +441,9 @@ fn item_columns() -> String {
     i.content_rating, i.min_age, i.rating_source, i.runtime, i.tagline, i.studios, i.scores,
     (SELECT a.state FROM availability a WHERE a.item_id = i.id AND NOT {OWN_COPY}) AS stream_state,
     {} AS poster_url,
+    CASE WHEN i.kind = 'episode' THEN (SELECT g.title FROM items p JOIN items g ON g.id = p.parent_id WHERE p.id = i.parent_id) END AS show_title,
+    CASE WHEN i.kind = 'episode' THEN (SELECT p.index_number FROM items p WHERE p.id = i.parent_id) END AS season_number,
+    CASE WHEN i.kind = 'episode' THEN (SELECT {} FROM items p WHERE p.id = i.parent_id) END AS show_poster_url,
     CASE WHEN coalesce(i.local_backdrop, i.backdrop, i.backdrop_remote) IS NOT NULL
          THEN '/api/v1/items/' || i.id || '/images/backdrop?v=' || i.local_mtime || '-' || coalesce(i.metadata_updated_at, '') END AS backdrop_url,
     CASE WHEN i.kind = 'episode' THEN coalesce(
@@ -446,6 +460,7 @@ fn item_columns() -> String {
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
     CASE WHEN i.kind IN ('show', 'season', 'artist', 'album') THEN (SELECT count(*) {}) END AS unwatched_count",
         poster_url("i"),
+        poster_url("p"),
         watched_sql("?1"),
         unwatched_under!(),
     )
