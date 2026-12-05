@@ -8,16 +8,17 @@ import { serverPath } from './serverPaths'
 import { isAdminOf, type ServerEntry } from './servers'
 import { createStore } from './store'
 
-/** Whether the command palette is open (Cmd/Ctrl+P, or the sidebar's entry). */
-export const paletteOpen = createStore(false)
+/** Which palette is open: Find (Cmd/Ctrl+P, or the sidebar's entry), Actions (Cmd/Ctrl+Shift+P), or none. */
+export type PaletteMode = 'find' | 'actions'
+export const paletteOpen = createStore<false | PaletteMode>(false)
 
 /** What had focus when the palette opened: it gets it back on close. */
 let returnFocus: Element | null = null
 
-/** Opens the palette (remembering where focus was), or closes it. */
-export function setPaletteOpen(open: boolean) {
+/** Opens a palette (remembering where focus was), or closes it. */
+export function setPaletteOpen(open: boolean, mode: PaletteMode = 'find') {
   if (open && !paletteOpen.get()) returnFocus = document.activeElement
-  paletteOpen.set(open)
+  paletteOpen.set(open && mode)
 }
 
 /** What had focus before the palette: a dialog opened from it gives focus back there. */

@@ -13,6 +13,7 @@ import {
   type PaletteAction,
   type PaletteContext,
   type PaletteItem,
+  type PaletteMode,
   paletteCommands,
   paletteOpen,
   clearMatch,
@@ -45,6 +46,9 @@ export const isMac = () => /Mac|iPhone|iPad/.test(navigator.platform || navigato
 /** The shortcut as shown: ⌘P on a Mac, Ctrl P elsewhere. */
 export const paletteShortcut = () => (isMac() ? '⌘P' : 'Ctrl P')
 
+/** The actions palette's shortcut: ⇧⌘P on a Mac, Ctrl Shift P elsewhere. */
+export const actionsShortcut = () => (isMac() ? '⇧⌘P' : 'Ctrl Shift P')
+
 /** Results asked of each server while typing. */
 const RESULTS_PER_SERVER = 8
 /** Each result group shows at most this many. */
@@ -71,18 +75,22 @@ type Row = PaletteItem & {
 /** A title whose actions are listed: loading them (a recent title), or gone from the server. */
 type Subject = { title: string; actions: MenuAction[]; state?: 'loading' | 'gone' }
 
-/** Cmd/Ctrl+P opens and closes the palette, over the player too; never on a TV. */
+/**
+ * Cmd/Ctrl+P opens Find, with Shift the actions; a palette's own shortcut closes it, the other's
+ * switches. Over the player too; never on a TV.
+ */
 function useShortcut() {
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key.toLowerCase() !== 'p' || event.shiftKey || event.altKey) return
+      if (event.key.toLowerCase() !== 'p' || event.altKey) return
       const mac = isMac()
       if (mac ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return
       if (onTv()) return
-      // Before the browser's print dialog, even from a text field.
+      // Before the browser's print dialog (or private window), even from a text field.
       event.preventDefault()
       event.stopPropagation()
-      setPaletteOpen(!paletteOpen.get())
+      const mode: PaletteMode = event.shiftKey ? 'actions' : 'find'
+      setPaletteOpen(paletteOpen.get() !== mode, mode)
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
@@ -92,7 +100,8 @@ function useShortcut() {
 /** The command palette: mounted once in the layout, open with Cmd/Ctrl+P or the sidebar's entry. */
 export default function CommandPalette() {
   useShortcut()
-  const open = paletteOpen.use()
+  const mode = paletteOpen.use()
+  const open = !!mode
   /** A result whose actions are listed (→), closed by ← or Esc before the palette is. */
   const [subject, setSubject] = useState<Subject | null>(null)
   const [asking, setAsking] = useState<{ servers: ServerEntry[]; kind: RequestKind; candidate: Schemas['RequestCandidate'] } | null>(null)
@@ -117,9 +126,11 @@ export default function CommandPalette() {
             restorePaletteFocus()
           }}
         >
-          <DialogTitle className="sr-only">Search or jump to</DialogTitle>
-          <DialogDescription className="sr-only">Type a title, a page or an action, or a verb like “play”. Arrows move, Enter opens, → shows a title’s actions.</DialogDescription>
-          {open && <Palette subject={subject} setSubject={setSubject} ask={setAsking} />}
+          <DialogTitle className="sr-only">{mode === 'actions' ? 'Actions' : 'Search or jump to'}</DialogTitle>
+          <DialogDescription className="sr-only">
+            {mode === 'actions' ? 'Type an action. Arrows move, Enter runs.' : 'Type a title, a person or a page, or a verb like “play”. Arrows move, Enter opens, → shows a title’s actions.'}
+          </DialogDescription>
+          {mode && <Palette key={mode} mode={mode} subject={subject} setSubject={setSubject} ask={setAsking} />}
         </DialogContent>
       </Dialog>
       {asking && <RequestDialog servers={asking.servers} kind={asking.kind} candidate={asking.candidate} onClose={() => setAsking(null)} onSent={() => setAsking(null)} />}
@@ -155,10 +166,12 @@ function verbAction(verb: Verb, menu: MenuAction[]): MenuAction | undefined {
 const groupOf = (kind: string) => (kind === 'album' || kind === 'track' ? 'Albums & tracks' : kind === 'season' || kind === 'episode' ? 'Episodes' : 'Titles')
 
 function Palette({
+  mode,
   subject,
   setSubject,
   ask,
 }: {
+  mode: PaletteMode
   subject: Subject | null
   setSubject: (subject: Subject | null) => void
   ask: (asking: { servers: ServerEntry[]; kind: RequestKind; candidate: Schemas['RequestCandidate'] }) => void
@@ -202,8 +215,10 @@ function Palette({
   }, [user?.kind, user?.id])
 
   const q = query.trim()
-  const verb = parseVerb(q)
-  const searched = verb?.rest ?? q
+  const finding = mode === 'find'
+  const verb = finding ? parseVerb(q) : null
+  // The actions palette asks no server.
+  const searched = finding ? (verb?.rest ?? q) : ''
 
   // Everything on every signed-in server, once typing pauses; only the latest text's answer counts.
   useEffect(() => {
@@ -299,11 +314,16 @@ function Palette({
 
   const items = useMemo<Row[]>(() => {
     if (subject) return subject.actions.map((a, i) => ({ id: `sub:${i}:${a.label}`, group: `‹ ${subject.title}`, label: a.label, icon: a.icon, run: a.onSelect }))
+    if (!finding) {
+      // What's open first, then what can be done from anywhere.
+      const all = [...contextual, ...actions(context), ...switchProfiles]
+      return q ? filterItems(q, all, all.length) : all
+    }
     if (!q) {
       const recent = recentTitles().map((t): Row => ({ id: `recent:${t.ref}`, group: 'Recent', label: t.title, hint: t.hint, poster: t.poster, server: t.server, to: `/title/${t.ref}`, lazy: t.id == null ? undefined : { server: t.server, id: t.id, ref: t.ref } }))
       // Before typing: what's open, then the everyday places (views and administration show once typed).
       const everyday = places(context).filter((p) => !p.hint?.startsWith('Admin') && !p.id.startsWith('view:'))
-      return [...contextual, ...recent, ...everyday.slice(0, 8), ...actions(context)]
+      return [...recent, ...everyday.slice(0, 8)]
     }
     if (verb && verb.verb !== 'request' && verb.verb !== 'open') {
       // "play muse": the titles that can take it, as ready commands.
@@ -312,23 +332,21 @@ function Palette({
         const action = verbAction(verb.verb, menuOf(row.subject))
         return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined }] : []
       })
-      return [...commands.slice(0, PER_GROUP), ...filterItems(q, contextual, PER_GROUP)]
+      return commands.slice(0, PER_GROUP)
     }
     const searchRow: Row = { id: 'search', group: 'Search', label: `Search for “${searched}”`, icon: Search, to: `/search?q=${encodeURIComponent(searched)}` }
     const byGroup = (group: string) => found.filter((r) => r.group === group).slice(0, PER_GROUP)
     return [
-      ...filterItems(q, contextual, PER_GROUP),
       ...byGroup('Titles'),
       ...byGroup('Albums & tracks'),
       ...byGroup('Episodes'),
       ...byGroup('People'),
       ...filterItems(q, places(context), PER_GROUP),
-      ...filterItems(q, [...actions(context), ...switchProfiles], PER_GROUP),
       ...requests,
       searchRow,
     ]
     // `context` is rebuilt each render from the stores read above.
-  }, [q, found, requests, subject, registered, signedIn, libraries, lists, advanced, profiles, music?.paused, !!music])
+  }, [mode, q, found, requests, subject, registered, signedIn, libraries, lists, advanced, profiles, music?.paused, !!music])
 
   // A new text, or entering or leaving a title's actions, selects the first row; results arriving keep it.
   useEffect(() => setSelectedId(null), [q, subject])
@@ -460,8 +478,8 @@ function Palette({
           aria-controls="palette-list"
           aria-autocomplete="list"
           aria-activedescendant={items.length ? optionId(selected) : undefined}
-          aria-label="Search or jump to"
-          placeholder={subject ? `What to do with ${subject.title}` : 'Search titles, pages and actions, or “play …”'}
+          aria-label={finding ? 'Search or jump to' : 'Actions'}
+          placeholder={subject ? `What to do with ${subject.title}` : finding ? 'Search titles, artists, people and pages, or “play …”' : 'Actions for what’s open'}
           // No autocorrect bubble or spelling marks: it's a search box, not prose.
           autoComplete="off"
           autoCorrect="off"
@@ -537,7 +555,13 @@ function Palette({
         {items.length === 1 ? '1 result' : `${items.length} results`}
       </p>
       <p className="hidden border-t border-border px-4 py-2 text-xs text-muted-foreground sm:block">
-        {subject ? '↑ ↓ to move · Enter to run · ← or Esc to go back' : items[selected]?.subject || items[selected]?.lazy ? '↑ ↓ to move · Enter to open · → for its actions' : '↑ ↓ to move · Enter to open · try “play …”'}
+        {subject
+          ? '↑ ↓ to move · Enter to run · ← or Esc to go back'
+          : !finding
+            ? `↑ ↓ to move · Enter to run · ${paletteShortcut()} to find`
+            : items[selected]?.subject || items[selected]?.lazy
+              ? `↑ ↓ to move · Enter to open · → for its actions · ${actionsShortcut()} for actions`
+              : `↑ ↓ to move · Enter to open · try “play …” · ${actionsShortcut()} for actions`}
       </p>
     </div>
   )

@@ -1,4 +1,4 @@
-// The command palette: Cmd/Ctrl+P, titles, places, keyboard, Recent, the Search row, TV mode.
+// The command palettes: Cmd/Ctrl+P finds (titles, places, keyboard, Recent, the Search row), with Shift the actions; TV mode.
 // Usage: BASE_URL=http://localhost:18890 TITLE="Test Pattern" ALBUM="Origin of Symmetry" BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/palette.mjs
 // The server has a movie titled TITLE and the owner `alex` ("a long password").
 import { mkdirSync } from 'node:fs'
@@ -23,14 +23,15 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
-  const palette = page.getByRole('dialog', { name: 'Search or jump to' })
+  const palette = page.getByRole('dialog', { name: /^(Search or jump to|Actions)$/ })
   const input = palette.getByRole('combobox')
-  const open = async () => {
-    // The layout (and the shortcut) is there once the sidebar's entry is.
-    await page.getByRole('button', { name: 'Search or jump to' }).waitFor()
-    await page.keyboard.press(`${mod}+p`)
-    await input.waitFor()
+  const open = async (actions = false) => {
+    // The layout (and the shortcut) is there once the sidebar's entry is; an open palette hides it.
+    if (!(await palette.count())) await page.getByRole('button', { name: 'Search or jump to' }).waitFor()
+    await page.keyboard.press(actions ? `${mod}+Shift+p` : `${mod}+p`)
+    await page.getByRole('combobox', { name: actions ? 'Actions' : 'Search or jump to' }).waitFor()
   }
+  const openActions = () => open(true)
 
   step('Cmd/Ctrl+P opens it from a text field; Esc closes it and gives focus back')
   await page.goto(`${base}/search`)
@@ -71,6 +72,20 @@ try {
   await palette.getByRole('option', { name: /Download settings/ }).click()
   await page.waitForURL(/\/settings\/downloads$/)
 
+  step('Find has no actions; Shift switches to the actions, its shortcut again closes them')
+  await open()
+  await palette.getByRole('group', { name: 'Recent' }).waitFor()
+  if (await palette.getByRole('group', { name: 'Actions' }).count()) throw new Error('Find lists actions')
+  await input.fill('sign out')
+  await palette.getByRole('option', { name: /^Search for/ }).waitFor()
+  if (await palette.getByRole('option', { name: 'Sign out', exact: true }).count()) throw new Error('Find offers Sign out')
+  await openActions()
+  await palette.getByRole('group', { name: 'Actions' }).getByRole('option', { name: 'Sign out' }).waitFor()
+  if ((await input.inputValue()) !== '') throw new Error('the actions palette kept the text')
+  await page.screenshot({ path: `${out}/palette-${engine}-global-actions.png` })
+  await page.keyboard.press(`${mod}+Shift+p`)
+  await palette.waitFor({ state: 'detached' })
+
   step('the last row opens the Search page with the text')
   await open()
   await input.fill('zzz nothing')
@@ -79,8 +94,8 @@ try {
 
   if (album) {
     const bar = page.getByRole('region', { name: /^Now playing: / })
-    const run = async (text, row) => {
-      await open()
+    const run = async (text, row, actions = false) => {
+      await open(actions)
       await input.fill(text)
       const option = palette.getByRole('option', { name: row })
       await option.waitFor()
@@ -94,7 +109,7 @@ try {
     }, album)
     await page.goto(`${base}/items/${albumId}`)
     await page.getByRole('heading', { name: album }).waitFor()
-    await open()
+    await openActions()
     await palette.getByRole('group', { name: album }).getByRole('option', { name: `Shuffle ${album}` }).click()
     await bar.waitFor()
 
@@ -112,7 +127,7 @@ try {
 
     step('"Next track" from the palette moves on')
     const before = await bar.getAttribute('aria-label')
-    await run('next tr', 'Next track')
+    await run('next tr', 'Next track', true)
     await page.waitForFunction((was) => document.querySelector('[role=region][aria-label^="Now playing: "]')?.getAttribute('aria-label') !== was, before)
 
     step('"play <album>" from Home plays it; → on a result lists its actions')
@@ -140,15 +155,15 @@ try {
     await page.goto(`${base}/`)
     await run(title.slice(0, 4).toLowerCase(), new RegExp(title))
     await page.getByRole('heading', { name: title }).waitFor()
-    await page.getByRole('button', { name: /^(Resume|Play)/ }).first().click()
+    await page.getByRole('button', { name: /^(Resume|Play)( |$)/ }).first().click()
     const player = page.getByRole('dialog', { name: /^Playing / })
     await player.waitFor()
     // Subtitles on from the palette first (the movie's aren't on by default)…
-    await open()
+    await openActions()
     await palette.getByRole('option', { name: /^Subtitles: (?!Off)/ }).first().click()
     await page.waitForFunction(() => [...(document.querySelector('video')?.textTracks ?? [])].some((t) => t.mode === 'showing'), null, { timeout: 15_000 })
     // …then off.
-    await open()
+    await openActions()
     await page.screenshot({ path: `${out}/palette-${engine}-player.png` })
     await palette.getByRole('option', { name: 'Subtitles: Off' }).click()
     await palette.waitFor({ state: 'detached' })
