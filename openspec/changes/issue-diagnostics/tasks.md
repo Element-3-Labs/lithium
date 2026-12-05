@@ -7,8 +7,8 @@
 
 ## 2. Site
 
-- [ ] 2.1 `checkFeedback` accepts `diagnostics` on app issues (256 KB cap), `buildMime` attachments, `diagnostics.json` attached and a summary in the text and HTML bodies. Verify: tests for the cap, website path ignoring it, MIME structure, summary.
-- [ ] 2.2 Privacy policy: what the report contains, that it is shown and can be switched off. Verify: site build.
+- [x] 2.1 `checkFeedback` accepts `diagnostics` on app issues (256 KB cap), `buildMime` attachments, `diagnostics.json` attached and a summary in the text and HTML bodies. Verify: tests for the cap, website path ignoring it, MIME structure, summary.
+- [x] 2.2 Privacy policy: what the report contains, that it is shown and can be switched off. Verify: site build.
 
 ## 3. App
 
