@@ -1,0 +1,10 @@
+---
+// A value from "Your server" outside Markdown (Markdown writes `{{name}}`; see fillHtml).
+import { type Name, values } from '../lib/docsVars'
+
+interface Props {
+  name: Name
+}
+const { name } = Astro.props
+---
+<span data-var={name} class="var">{values({}, import.meta.env.PUBLIC_LITHIUM_VERSION)[name]}</span>

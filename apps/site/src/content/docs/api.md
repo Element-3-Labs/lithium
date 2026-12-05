@@ -7,16 +7,16 @@ order: 1
 
 Every Lithium app uses the same HTTP API, and so can your scripts. Anything you can do in the app, the API does too, with the same permissions.
 
-- **Base URL:** `http://<server>:8730/api/v1`
+- **Base URL:** `{{server}}/api/v1`
 - **Format:** JSON in and out.
-- **Description:** an OpenAPI 3.1 document at `/api/v1/openapi.json`, also shown as the [API reference](/docs/api/reference/).
+- **Description:** an OpenAPI 3.1 document at `{{server}}/api/v1/openapi.json`, also shown as the [API reference](/docs/api/reference/).
 
 ## Authentication
 
 Each request carries a token in the `Authorization` header:
 
 ```sh
-curl -H "Authorization: Bearer $LITHIUM_TOKEN" http://localhost:8730/api/v1/libraries
+curl -H "Authorization: Bearer {{token}}" {{server}}/api/v1/libraries
 ```
 
 There are two kinds of token:
@@ -27,7 +27,7 @@ There are two kinds of token:
 A device token comes from signing in:
 
 ```sh
-curl -X POST http://localhost:8730/api/v1/auth/login \
+curl -X POST {{server}}/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d '{"username": "alex", "password": "…", "device_name": "My script"}'
 ```
@@ -65,8 +65,8 @@ Errors are [problem details](https://www.rfc-editor.org/rfc/rfc9457) with the ty
 Long lists take `limit` and `offset`, and answer with the page and the total:
 
 ```sh
-curl -H "Authorization: Bearer $LITHIUM_TOKEN" \
-  "http://localhost:8730/api/v1/libraries/3/items?limit=50&offset=100&sort=added"
+curl -H "Authorization: Bearer {{token}}" \
+  "{{server}}/api/v1/libraries/3/items?limit=50&offset=100&sort=added"
 ```
 
 ```json
@@ -109,7 +109,7 @@ Ignore types you don't know: new ones are added over time.
 WebSocket clients can't always set headers, so the token travels as a subprotocol. Offer `lithium` and `bearer.<token>`:
 
 ```js
-const ws = new WebSocket('ws://localhost:8730/api/v1/events', ['lithium', `bearer.${token}`])
+const ws = new WebSocket('{{ws}}/api/v1/events', ['lithium', `bearer.${token}`])
 ws.onmessage = (e) => {
   const { type, data } = JSON.parse(e.data)
   if (type === 'download.progress') console.log(data)
@@ -126,9 +126,9 @@ Feed it to any OpenAPI tool to generate a client. Lithium's own apps use [openap
 
 ```ts
 import createClient from 'openapi-fetch'
-import type { paths } from './schema' // npx openapi-typescript http://localhost:8730/api/v1/openapi.json -o schema.d.ts
+import type { paths } from './schema' // npx openapi-typescript {{server}}/api/v1/openapi.json -o schema.d.ts
 
-const api = createClient<paths>({ baseUrl: 'http://localhost:8730', headers: { Authorization: `Bearer ${token}` } })
+const api = createClient<paths>({ baseUrl: '{{server}}', headers: { Authorization: `Bearer ${token}` } })
 const { data } = await api.GET('/api/v1/search', { params: { query: { q: 'sintel' } } })
 ```
 

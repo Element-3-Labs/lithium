@@ -161,7 +161,7 @@ export default function Page() {
 
       <p className="mt-10 text-sm text-muted-foreground">
         Every tool, the API and what each level allows:{' '}
-        <a href="https://lithium.stream/docs/mcp/" target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
+        <a href={`https://lithium.stream/docs/mcp/#server=${encodeURIComponent(serverUrl(key))}`} target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
           the documentation
         </a>
         .

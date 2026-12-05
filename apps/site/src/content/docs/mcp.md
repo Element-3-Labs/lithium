@@ -17,13 +17,13 @@ The agent acts as you, within the [scope of its token](/docs/tokens/). It can do
 ## Connect an agent
 
 1. In the app, open **Settings → Agents & API** and make a token. **Control** suits most agents. Pick **Read** if it should only look, and **Full** only if it should manage the server.
-2. The page then shows how to connect, with your server's address and the token filled in.
+2. The page then shows how to connect, with your server's address and the token filled in. The commands below use the values in **Your server**, at the top of this page.
 
 ### Claude Code
 
 ```sh
-claude mcp add --transport http lithium http://<server>:8730/mcp \
-  --header "Authorization: Bearer lit_…"
+claude mcp add --transport http lithium {{server}}/mcp \
+  --header "Authorization: Bearer {{token}}"
 ```
 
 ### Other clients
@@ -35,8 +35,8 @@ Clients that take a JSON configuration (Claude Desktop, Cursor and others) use t
   "mcpServers": {
     "lithium": {
       "type": "http",
-      "url": "http://<server>:8730/mcp",
-      "headers": { "Authorization": "Bearer lit_…" }
+      "url": "{{server}}/mcp",
+      "headers": { "Authorization": "Bearer {{token}}" }
     }
   }
 }

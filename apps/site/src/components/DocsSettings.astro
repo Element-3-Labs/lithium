@@ -1,0 +1,114 @@
+---
+import { PLATFORMS } from '../lib/docsVars'
+import Icon from './Icon.astro'
+---
+<details class="docs-settings group mt-8 max-w-[68ch] rounded-xl bg-surface" data-docs-settings>
+  <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-5 py-3.5 text-sm">
+    <Icon name="server" class="size-4 shrink-0 text-primary" />
+    <span class="min-w-0 flex-1 truncate">Your server: <span data-var="server" class="font-mono text-foreground">http://localhost:8730</span></span>
+    <span class="text-primary">Change</span>
+    <Icon name="chevron" class="size-4 shrink-0 transition-transform group-open:rotate-180" />
+  </summary>
+  <div class="grid gap-5 border-t border-border px-5 pt-5 pb-5 sm:grid-cols-2">
+    <div class="flex flex-col gap-1.5 sm:col-span-2">
+      <label for="docs-server" class="text-sm font-medium">Server address</label>
+      <input id="docs-server" name="server" class="input font-mono" inputmode="url" autocomplete="off" spellcheck="false" placeholder="http://localhost:8730" aria-describedby="docs-server-hint" />
+      <p id="docs-server-hint" class="text-xs text-muted-foreground" data-hint>An address like 192.168.1.10, or https://media.example.com.</p>
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label for="docs-token" class="text-sm font-medium">API token <span class="font-normal text-muted-foreground">(optional)</span></label>
+      <input id="docs-token" name="token" type="password" class="input font-mono" autocomplete="off" spellcheck="false" placeholder="lit_…" />
+    </div>
+    <div class="flex flex-col gap-1.5">
+      <label for="docs-platform" class="text-sm font-medium">Server platform</label>
+      <select id="docs-platform" name="platform" class="input">
+        {PLATFORMS.map((p) => <option value={p.triple}>{p.label}</option>)}
+      </select>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+      <p class="text-xs text-muted-foreground">Kept in this browser. The token is forgotten when you close this tab, and nothing is sent anywhere.</p>
+      <button type="button" class="btn btn-ghost h-9 px-3" data-reset>Reset</button>
+    </div>
+  </div>
+</details>
+
+<script>
+  import { NAMES, detectPlatform, normalizeServer, values, type Settings } from '../lib/docsVars'
+
+  const KEY = 'lithium-docs'
+  const version = import.meta.env.PUBLIC_LITHIUM_VERSION as string | undefined
+
+  const read = (): Settings => {
+    let saved: Settings = {}
+    try {
+      saved = JSON.parse(localStorage.getItem(KEY) ?? '{}')
+    } catch {}
+    return { server: saved.server, platform: saved.platform ?? detectPlatform(navigator.userAgent), token: sessionStorage.getItem(KEY) ?? undefined }
+  }
+  const save = (s: Settings) => {
+    localStorage.setItem(KEY, JSON.stringify({ server: s.server, platform: s.platform }))
+    if (s.token) sessionStorage.setItem(KEY, s.token)
+    else sessionStorage.removeItem(KEY)
+  }
+
+  // A link from the app: #server=<address>. Fragments never reach the website.
+  const fragment = new URLSearchParams(location.hash.slice(1)).get('server')
+  if (fragment !== null) {
+    const server = normalizeServer(fragment)
+    if (server) save({ ...read(), server })
+    history.replaceState(null, '', location.pathname + location.search)
+  }
+
+  let settings = read()
+  const apply = () => {
+    const v = values(settings, version)
+    for (const name of NAMES) for (const el of document.querySelectorAll<HTMLElement>(`[data-var="${name}"]`)) el.textContent = v[name]
+  }
+
+  const panel = document.querySelector<HTMLDetailsElement>('[data-docs-settings]')
+  if (panel) {
+    const server = panel.querySelector<HTMLInputElement>('[name=server]')!
+    const token = panel.querySelector<HTMLInputElement>('[name=token]')!
+    const platform = panel.querySelector<HTMLSelectElement>('[name=platform]')!
+    const hint = panel.querySelector<HTMLElement>('[data-hint]')!
+    const hintText = hint.textContent
+    const fill = () => {
+      server.value = settings.server ?? ''
+      token.value = settings.token ?? ''
+      platform.value = settings.platform ?? ''
+    }
+    fill()
+    server.addEventListener('input', () => {
+      const typed = server.value.trim()
+      const valid = !typed || normalizeServer(typed)
+      server.setAttribute('aria-invalid', String(!valid))
+      hint.textContent = valid ? hintText : 'Not an address: use http:// or https://, a host name or an IP address.'
+      hint.classList.toggle('text-danger', !valid)
+      if (!valid) return
+      settings = { ...settings, server: typed ? normalizeServer(typed)! : undefined }
+      save(settings)
+      apply()
+    })
+    token.addEventListener('input', () => {
+      settings = { ...settings, token: token.value.trim() || undefined }
+      save(settings)
+      apply()
+    })
+    platform.addEventListener('change', () => {
+      settings = { ...settings, platform: platform.value }
+      save(settings)
+      apply()
+    })
+    panel.querySelector('[data-reset]')!.addEventListener('click', () => {
+      localStorage.removeItem(KEY)
+      sessionStorage.removeItem(KEY)
+      settings = read()
+      fill()
+      server.removeAttribute('aria-invalid')
+      hint.textContent = hintText
+      hint.classList.remove('text-danger')
+      apply()
+    })
+  }
+  apply()
+</script>

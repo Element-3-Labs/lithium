@@ -21,7 +21,7 @@ The torrent engine asks your router to forward its port (UPnP). If the router sa
 
 The server announces itself as `_lithium._tcp` over mDNS, the protocol printers and AirPlay speakers use. Apps on the same network list it without typing an address.
 
-Turn it off with `--discovery false`. Apps can then still connect by address: `http://<address>:8730`.
+Turn it off with `--discovery false`. Apps can then still connect by address: `{{server}}`.
 
 The server also finds smart TVs, game consoles and Kodi on the network (DLNA, over SSDP), so you can cast to them.
 
@@ -41,14 +41,14 @@ How it works:
 A server can also be found by a domain you own, proven with a DNS record. No Lithium service is involved:
 
 ```
-_lithium.den.example.com  TXT  "lithium=1 key=<your server key>"
+_lithium.{{host}}  TXT  "lithium=1 key=<your server key>"
 ```
 
 The **Server** settings show the exact record to add, and whether it checks out. The name only points to the key, and the key is what's verified. A hijacked DNS record can at worst send someone to a server that isn't yours, and the connection then fails visibly.
 
 ## Household and friends
 
-- **Household:** an invite link (`https://<server>/join/<code>`) opens a page where the person creates an account on your server.
+- **Household:** an invite link (`{{server}}/join/<code>`) opens a page where the person creates an account on your server.
 - **Friends with their own server:** a friend invite (`lithium://join/<server key or name>/<code>`) is pasted into the friend's own server. Their server connects to yours by key, and both sides prove who they are in the encrypted handshake. Your server then makes a *remote account* for the friend, limited to the libraries you chose. Their apps show your libraries next to theirs, streaming from your server directly.
 
 Invites are single-use and expire (1 to 30 days, 7 by default). Pending ones can be revoked. Removing a friend's account cuts their access at once.

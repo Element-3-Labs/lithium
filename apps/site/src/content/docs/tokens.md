@@ -83,7 +83,7 @@ Device tokens (apps signed in) are separate: they're in **Settings → Devices**
 Send it in the `Authorization` header:
 
 ```sh
-curl -H "Authorization: Bearer lit_…" http://localhost:8730/api/v1/me
+curl -H "Authorization: Bearer {{token}}" {{server}}/api/v1/me
 ```
 
 See [REST API](/docs/api/) for the rest, or connect an agent with [Agents & MCP](/docs/mcp/).

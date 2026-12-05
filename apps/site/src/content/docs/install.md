@@ -35,12 +35,14 @@ Each release has a server archive per platform, on the [releases page](https://g
 Each archive holds the server, Lithium's own FFmpeg and ffprobe, the web app (`web/`) and the licenses. Unpack it anywhere and start the server:
 
 ```sh
-tar -xzf lithium-server-<version>-x86_64-unknown-linux-gnu.tar.gz
-cd lithium-server-<version>-x86_64-unknown-linux-gnu
+tar -xzf {{archive}}.tar.gz
+cd {{archive}}
 ./lithium-server
 ```
 
-Then open `http://<the server's address>:8730` in a browser. The first visit creates the owner account, then walks you through adding libraries.
+On Windows, unzip `{{archive}}.zip` and run `lithium-server.exe` from it.
+
+Then open `{{server}}` in a browser. The first visit creates the owner account, then walks you through adding libraries.
 
 To change the port, the data folder or anything else, see [Configuration](/docs/configuration/).
 

@@ -93,6 +93,8 @@
   .prose pre code { @apply bg-transparent p-0; }
   .prose td code, .prose th code { @apply whitespace-nowrap; }
   .prose h2 + h3 { @apply mt-4; }
+  /* A value from "Your server" (DocsSettings): marked so readers see what changes with theirs. */
+  .var { text-decoration: underline dotted color-mix(in oklab, var(--primary) 70%, transparent); text-underline-offset: 3px; }
   /* Generated API reference. */
   .ref-text code { @apply rounded-sm bg-surface-raised px-1 py-0.5 font-mono text-[0.85em]; }
   .ref-text a { @apply text-primary underline underline-offset-2; }
