@@ -6,3 +6,4 @@
 ## 2. Web
 
 - [x] 2.1 The folder in each row; a files button listing every file's path; e2e `download-plan.mjs`
+- [x] 2.2 A magnet whose files aren't known yet: a guessed plan, marked as such

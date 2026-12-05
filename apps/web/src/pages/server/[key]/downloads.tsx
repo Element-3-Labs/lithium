@@ -5,7 +5,7 @@ import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
-import DownloadPlan, { sharedFolder, usePlan } from '@/components/DownloadPlan'
+import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
 import MediaPlayer from '@/components/MediaPlayer'
 import {
   AlertDialog,
@@ -583,11 +583,10 @@ export default function Downloads() {
 function PlannedFolder({ d }: { d: Schemas['Download'] }) {
   const { plan } = usePlan(d)
   if (!plan) return <>{destination(d)}</>
-  const folder = sharedFolder(plan.files)
   return (
     <>
       {plan.library}
-      {folder && <span className="font-mono text-xs"> / {folder}</span>}
+      {plan.folder && <span className="font-mono text-xs"> / {plan.folder}</span>}
     </>
   )
 }

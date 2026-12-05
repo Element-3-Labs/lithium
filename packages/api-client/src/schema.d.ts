@@ -4760,6 +4760,13 @@ export interface components {
         ImportPlan: {
             /** @description Each media file's path below the library folder, e.g. `Dune (2021)/Dune (2021).mkv`. */
             files: string[];
+            /** @description The folder the files share below the library folder ('' at its top). */
+            folder: string;
+            /**
+             * @description The torrent's files aren't known yet (a magnet waiting for a peer): the folder is right,
+             *     the names are guessed from the release; an album's tracks aren't listed.
+             */
+            guessed: boolean;
             library: string;
             /** Format: int64 */
             library_id: number;

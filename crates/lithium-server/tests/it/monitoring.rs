@@ -921,6 +921,65 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     );
 }
 
+/// A magnet still waiting for a peer: its files aren't known, so where they go is guessed.
+#[tokio::test]
+async fn unknown_files_are_guessed_from_the_release() {
+    let f = fixture(true).await;
+    let queued = |wanted: &Value, release: &str, season: Option<i64>| {
+        sqlx::query_scalar::<_, i64>(
+            "INSERT INTO downloads (info_hash, name, release_title, source, state, added_at, wanted_id, season)
+             VALUES (lower(hex(randomblob(20))), 'magnet name', ?, 'magnet:', 'queued', '2026-01-01', ?, ?) RETURNING id",
+        )
+        .bind(release.to_owned())
+        .bind(wanted["id"].as_i64())
+        .bind(season)
+        .fetch_one(&f.state.db)
+    };
+    let plan = |id: i64| format!("/api/v1/downloads/{id}/destination");
+
+    let (_, movie) = f
+        .add(json!({ "library_id": f.movies, "kind": "movie", "provider_id": "603", "search": false }))
+        .await;
+    let id = queued(&movie, "The.Matrix.1999.1080p.BluRay.x264-GRP", None)
+        .await
+        .unwrap();
+    let (status, guess) = f.send(Method::GET, &plan(id), None).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    assert_eq!(guess["guessed"], true);
+    assert_eq!(guess["folder"], "The Matrix (1999)");
+    assert_eq!(
+        guess["files"],
+        json!(["The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv"])
+    );
+
+    // A season pack: one file per wanted episode of the season, in its season folder.
+    let (_, show) = f
+        .add(
+            json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
+        )
+        .await;
+    let id = queued(&show, "Breaking.Bad.S01.1080p.WEB", Some(1))
+        .await
+        .unwrap();
+    let (status, guess) = f.send(Method::GET, &plan(id), None).await;
+    assert_eq!(status, StatusCode::OK, "{guess}");
+    assert_eq!(guess["guessed"], true);
+    assert_eq!(guess["folder"], "Breaking Bad/Season 01", "{guess}");
+    let episodes: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM wanted_episodes WHERE wanted_id = ? AND season = 1",
+    )
+    .bind(show["id"].as_i64())
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap();
+    assert!(episodes > 0);
+    assert_eq!(
+        guess["files"].as_array().unwrap().len() as i64,
+        episodes,
+        "{guess}"
+    );
+}
+
 #[tokio::test]
 async fn imports_fetch_subtitles_in_automatic_languages() {
     let f = fixture(true).await;

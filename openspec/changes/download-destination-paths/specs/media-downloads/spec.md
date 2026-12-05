@@ -14,3 +14,7 @@ For a download with a library to go to, admins SHALL see, before it's imported, 
 #### Scenario: On the Downloads page
 - **WHEN** an admin opens a download's files button
 - **THEN** every file's path in the library is listed, and the row says the folder they share
+
+#### Scenario: Files not known yet
+- **WHEN** a magnet still waits for a peer to send its files' list
+- **THEN** the folder is shown as the import will use it, the names are guessed from the release (one per wanted episode for a season pack, none for an album), and the plan says it's a guess

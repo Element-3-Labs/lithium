@@ -85,6 +85,8 @@ struct DownloadRow {
     episodes: Option<DbJson<Vec<i64>>>,
     completed_at: Option<String>,
     library_id: Option<i64>,
+    /// The release's name, else the torrent's.
+    release: String,
 }
 
 #[derive(sqlx::FromRow)]
@@ -109,7 +111,7 @@ struct Planned {
 
 async fn run(state: &AppState, download_id: i64) -> Result<()> {
     let download: DownloadRow = sqlx::query_as(
-        "SELECT wanted_id, season, episodes, completed_at, library_id FROM downloads WHERE id = ?",
+        "SELECT wanted_id, season, episodes, completed_at, library_id, coalesce(release_title, name) AS release FROM downloads WHERE id = ?",
     )
     .bind(download_id)
     .fetch_optional(&state.db)
@@ -155,6 +157,10 @@ struct Layout {
     library: LibraryRow,
     folders: Vec<String>,
     files: Vec<(Planned, PathBuf, Option<String>)>,
+    /// The torrent's files aren't known yet (a magnet waiting for a peer): `files` are stand-ins
+    /// named after the release, or none for an album (then `album_folder`).
+    guessed: bool,
+    album_folder: Option<PathBuf>,
 }
 
 /// Where a download's files go and how they're named, as the import will do it (they don't have
@@ -181,8 +187,9 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
             .await?;
     let first_folder = folders.first().context("the library has no folder")?;
 
-    let files = state.torrents.files(download_id).await?;
-    if files.is_empty() {
+    let mut files = state.torrents.files(download_id).await?;
+    let guessed = files.is_empty();
+    if guessed && download.completed_at.is_some() {
         bail!("the downloaded files can't be found");
     }
     let targeted: BTreeSet<(i64, i64)> = if wanted.kind == "show" {
@@ -205,6 +212,36 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
     } else {
         BTreeSet::new()
     };
+    if guessed {
+        // A magnet's files are known once a peer sends them: stand-ins named after the release.
+        // shortcut: assumes .mkv videos and can't guess an album's tracks.
+        const SIZE: u64 = 2 << 30;
+        files = match wanted.kind.as_str() {
+            "album" => {
+                let folder = destination(state, &wanted, None, Path::new(first_folder)).await?;
+                return Ok(Layout {
+                    wanted,
+                    library,
+                    folders,
+                    files: vec![],
+                    guessed,
+                    album_folder: Some(folder),
+                });
+            }
+            "show" => targeted
+                .iter()
+                .map(|(s, e)| {
+                    let name =
+                        format!("{} S{s:02}E{e:02} - {}.mkv", wanted.title, download.release);
+                    (PathBuf::from(sanitize(&name)), SIZE)
+                })
+                .collect(),
+            _ => vec![(
+                PathBuf::from(sanitize(&format!("{}.mkv", download.release))),
+                SIZE,
+            )],
+        };
+    }
     let plan = plan(library.kind, &wanted.kind, &files, &targeted);
     if plan.is_empty() {
         bail!("no media file in the download matches what was wanted");
@@ -297,6 +334,8 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
         library,
         folders,
         files: laid_out,
+        guessed,
+        album_folder: None,
     })
 }
 
@@ -309,12 +348,17 @@ pub struct ImportPlan {
     pub files: Vec<String>,
     /// Whether the library renames downloads with its naming (else files keep their names).
     pub renamed: bool,
+    /// The folder the files share below the library folder ('' at its top).
+    pub folder: String,
+    /// The torrent's files aren't known yet (a magnet waiting for a peer): the folder is right,
+    /// the names are guessed from the release; an album's tracks aren't listed.
+    pub guessed: bool,
 }
 
 /// Where download `download_id`'s files will go when it's imported.
 pub async fn plan_of(state: &AppState, download_id: i64) -> Result<ImportPlan> {
     let download: DownloadRow = sqlx::query_as(
-        "SELECT wanted_id, season, episodes, completed_at, library_id FROM downloads WHERE id = ?",
+        "SELECT wanted_id, season, episodes, completed_at, library_id, coalesce(release_title, name) AS release FROM downloads WHERE id = ?",
     )
     .bind(download_id)
     .fetch_optional(&state.db)
@@ -325,25 +369,57 @@ pub async fn plan_of(state: &AppState, download_id: i64) -> Result<ImportPlan> {
         .bind(layout.wanted.library_id)
         .fetch_one(&state.db)
         .await?;
-    let files = layout
+    let relative = |path: &Path| -> PathBuf {
+        layout
+            .folders
+            .iter()
+            .find_map(|root| path.strip_prefix(root).ok())
+            .unwrap_or(path)
+            .to_path_buf()
+    };
+    let paths: Vec<PathBuf> = layout
         .files
         .iter()
         .map(|(planned, dir, stem)| {
-            let path = dir.join(file_name(&planned.video, stem.as_deref(), &planned.video));
-            let relative = layout
-                .folders
-                .iter()
-                .find_map(|root| path.strip_prefix(root).ok())
-                .unwrap_or(&path);
-            relative.to_string_lossy().into_owned()
+            relative(&dir.join(file_name(&planned.video, stem.as_deref(), &planned.video)))
         })
         .collect();
+    let folder = match &layout.album_folder {
+        Some(folder) => relative(folder),
+        None => shared_folder(&paths),
+    };
     Ok(ImportPlan {
         library_id: layout.wanted.library_id,
         library,
-        files,
+        files: paths
+            .iter()
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect(),
         renamed: layout.library.rename_imports,
+        folder: folder.to_string_lossy().into_owned(),
+        guessed: layout.guessed,
     })
+}
+
+/// The folder all `paths` share (empty when none, or at the top).
+fn shared_folder(paths: &[PathBuf]) -> PathBuf {
+    let mut shared: Option<Vec<Component>> = None;
+    for path in paths {
+        let parts: Vec<Component> = path
+            .parent()
+            .map(|p| p.components().collect())
+            .unwrap_or_default();
+        shared = Some(match shared {
+            None => parts,
+            Some(before) => before
+                .into_iter()
+                .zip(parts)
+                .take_while(|(a, b)| a == b)
+                .map(|(a, _)| a)
+                .collect(),
+        });
+    }
+    shared.unwrap_or_default().iter().collect()
 }
 
 /// After the files are in: older copies replaced, the folders indexed, the title matched,

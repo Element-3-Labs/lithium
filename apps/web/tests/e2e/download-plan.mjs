@@ -34,6 +34,7 @@ async function run(name) {
         downloads: [
           download(1, { release_title: 'Breaking.Bad.S01.1080p', wanted_id: 5, wanted_title: 'Breaking Bad', library_name: 'Séries TV', season: 1 }),
           download(2, { release_title: 'Some.Linux.iso' }),
+          download(3, { release_title: 'A.Concert.2008.1080p', wanted_id: 9, wanted_title: 'A Concert', library_name: 'Films', state: 'queued', size: null, progress: 0 }),
         ],
         engine_error: null, free_space: 1e12, speed_limited: false, low_disk: false, schedule: null,
         port: { port: 6881, state: 'open', score: 100, term: '' },
@@ -41,7 +42,11 @@ async function run(name) {
     }),
   )
   await page.route(/\/api\/v1\/downloads\/1\/destination$/, (route) =>
-    route.fulfill({ json: { library_id: 6, library: 'Séries TV', renamed: true, files: ['Breaking Bad/Season 01/Breaking Bad - S01E01.mkv', 'Breaking Bad/Season 01/Breaking Bad - S01E02.mkv'] } }),
+    route.fulfill({ json: { library_id: 6, library: 'Séries TV', renamed: true, guessed: false, folder: 'Breaking Bad/Season 01', files: ['Breaking Bad/Season 01/Breaking Bad - S01E01.mkv', 'Breaking Bad/Season 01/Breaking Bad - S01E02.mkv'] } }),
+  )
+
+  await page.route(/\/api\/v1\/downloads\/3\/destination$/, (route) =>
+    route.fulfill({ json: { library_id: 4, library: 'Films', renamed: false, guessed: true, folder: 'A Concert (2008)', files: ['A Concert (2008)/A.Concert.2008.1080p.mkv'] } }),
   )
 
   step('a download going to a library says its folder there')
@@ -55,6 +60,13 @@ async function run(name) {
   await popover.getByText('In Séries TV').waitFor()
   await popover.getByText('Breaking Bad/Season 01/Breaking Bad - S01E02.mkv').waitFor()
   await popover.getByText('Named with the library’s naming.').waitFor()
+  await page.keyboard.press('Escape')
+
+  step('a magnet waiting for a peer: the plan is a guess, and says so')
+  await page.getByRole('button', { name: 'Where the files of Download 3 go' }).click()
+  const guess = page.getByRole('dialog', { name: 'Where the files of Download 3 go' })
+  await guess.getByText(/^A guess: the torrent’s files aren’t known/).waitFor()
+  await guess.getByText('A Concert (2008)/A.Concert.2008.1080p.mkv').waitFor()
   await page.screenshot({ path: `${out}/download-plan-${name}.png` })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)

@@ -35,19 +35,6 @@ export function usePlan(d: Download): { plan: Plan | null; error: string } {
   return state
 }
 
-/** The folder all of a plan's files share, below the library folder ('' when at its top). */
-export function sharedFolder(files: string[]): string {
-  const folders = files.map((f) => f.split('/').slice(0, -1))
-  if (!folders.length) return ''
-  let shared = folders[0]!
-  for (const parts of folders.slice(1)) {
-    let n = 0
-    while (n < shared.length && shared[n] === parts[n]) n++
-    shared = shared.slice(0, n)
-  }
-  return shared.join('/')
-}
-
 /** A files button: where each of the download's files will be stored in its library. */
 export default function DownloadPlan({ download }: { download: Download }) {
   const { plan, error } = usePlan(download)
@@ -65,7 +52,9 @@ export default function DownloadPlan({ download }: { download: Download }) {
             <div>
               <h3 className="font-medium">In {plan.library}</h3>
               <p className="text-muted-foreground">{plan.renamed ? 'Named with the library’s naming.' : 'Renaming is off for this library: files keep their names.'}</p>
+              {plan.guessed && <p className="mt-1 text-warning">A guess: the torrent’s files aren’t known until a peer sends them. The folder is right; the names come from the release.</p>}
             </div>
+            {plan.guessed && !plan.files.length && <p className="font-mono text-xs break-all">{plan.folder}/</p>}
             <ul className="flex max-h-72 flex-col gap-1 overflow-y-auto">
               {plan.files.map((path) => (
                 <li key={path} className="font-mono text-xs break-all">
