@@ -981,7 +981,7 @@ async fn unknown_files_are_guessed_from_the_release() {
     let (status, guess) = f.send(Method::GET, &plan(id), None).await;
     assert_eq!(status, StatusCode::OK, "{guess}");
     assert_eq!(guess["guessed"], true);
-    assert_eq!(guess["folder"], "Breaking Bad/01", "{guess}");
+    assert_eq!(guess["folder"], "Breaking Bad/Season 01", "{guess}");
     let episodes: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM wanted_episodes WHERE wanted_id = ? AND season = 1",
     )
@@ -1038,7 +1038,7 @@ async fn packs_import_targeted_episodes_without_overwriting() {
         )
         .await;
     // Where the naming puts episode 2: the owner already has a file there.
-    let season = f.folder("shows").join("Breaking Bad").join("01");
+    let season = f.folder("shows").join("Breaking Bad").join("Season 01");
     std::fs::create_dir_all(&season).unwrap();
     std::fs::write(season.join("E02 Cat's in the Bag.mkv"), "the owner's file").unwrap();
     let id = f
@@ -1343,7 +1343,7 @@ async fn downloads_go_to_the_library_and_title_chosen() {
     assert!(download["imported_at"].is_string(), "{download}");
     let imported = kids
         .join("Breaking Bad")
-        .join("01")
+        .join("Season 01")
         .join("E02 Cat's in the Bag.mkv");
     assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
     assert_eq!(

@@ -45,7 +45,7 @@ pub const SETTING_REMOVE_WHEN_DONE: &str = "torrent_remove_when_done";
 pub const DEFAULT_MOVIE_TEMPLATE: &str =
     "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}";
 pub const DEFAULT_EPISODE_TEMPLATE: &str =
-    "{show.title}/{season.number}/E{episode.number} {episode.title}";
+    "{show.title}/Season {season.number}/E{episode.number} {episode.title}";
 pub const DEFAULT_TRACK_TEMPLATE: &str =
     "{artist.name}/{album.title} ({album.year})/{track.number} {track.title}";
 

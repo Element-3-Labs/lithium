@@ -472,7 +472,7 @@ mod tests {
     fn templates_fill_and_tidy() {
         assert_eq!(
             render(super::super::torrents::DEFAULT_EPISODE_TEMPLATE, &episode()),
-            ["Breaking Bad", "01", "E02 Cat's in the Bag"]
+            ["Breaking Bad", "Season 01", "E02 Cat's in the Bag"]
         );
         assert_eq!(
             render(
