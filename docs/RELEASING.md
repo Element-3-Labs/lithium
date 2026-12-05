@@ -1,6 +1,7 @@
 # Releasing Lithium
 
-Pushing to **`env/production`** releases and deploys; work happens on `main`.
+Work happens on `main`. **Deploying is force-pushing `main` into `env/production`**
+(`git push --force origin main:env/production`): that push releases and deploys.
 
 | Workflow | Runs | Makes |
 |---|---|---|
@@ -59,7 +60,8 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
 
 1. On `main`, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
    `apps/desktop/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`). Commit.
-2. Bring `env/production` to it: `git push origin main:env/production`.
+2. Deploy: force-push `main` into `env/production`: `git push --force origin main:env/production`.
+   That's the only way to deploy: `env/production` is always a copy of `main`, never committed on.
 3. **lithium-production** runs: tests → builds → release "Lithium 0.2.0" published (with
    `latest.json`) → website deployed with links to it. Installed apps see the update at their next
    start and offer to install it.

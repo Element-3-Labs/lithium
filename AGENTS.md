@@ -12,7 +12,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 
 ## Workflow
 1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
-2. **Branches**: work lands on `main`. `env/production` is what's released: a push to it runs every test, builds every app, publishes the release and deploys the website, each step only if the ones before passed (`docs/RELEASING.md`). Only push to it on purpose.
+2. **Branches and deploying**: work lands on `main`. `env/production` is what's released: a push to it runs every test, builds every app, publishes the release and deploys the website, each step only if the ones before passed (`docs/RELEASING.md`). **To deploy, force-push `main` into it: `git push --force origin main:env/production`.** Nothing is committed on `env/production` itself; deploy only when asked to.
 3. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
 4. **Checks**, by when (server tests run with `cargo nextest`: `cargo install cargo-nextest --locked`):
 
