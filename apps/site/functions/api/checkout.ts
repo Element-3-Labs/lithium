@@ -1,4 +1,5 @@
 import { checkDonation } from '../lib/donation'
+import { LOGO_URL } from '../lib/emailHtml'
 import { type Env, json } from '../lib/env'
 
 // Creates a Stripe Checkout session for the donation and returns its URL.
@@ -23,6 +24,13 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     'line_items[0][price_data][product_data][name]': 'Donation to Lithium',
     success_url: `${origin}/donate/thanks/`,
     cancel_url: `${origin}/donate/`,
+    // Donations are in USD only: no offer to pay in the visitor's local currency.
+    'adaptive_pricing[enabled]': 'false',
+    // Lithium's name, icon and color, whatever the Stripe account's own branding says.
+    'branding_settings[display_name]': 'Lithium',
+    'branding_settings[icon][type]': 'url',
+    'branding_settings[icon][url]': LOGO_URL,
+    'branding_settings[button_color]': '#e5a00d',
     'metadata[name]': d.name,
     'metadata[message]': d.message,
     'metadata[public]': String(d.public),
