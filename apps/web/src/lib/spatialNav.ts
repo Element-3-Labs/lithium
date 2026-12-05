@@ -80,10 +80,18 @@ export function installSpatialNav(root: Document = document) {
   const html = root.documentElement
   /** Whether keyboard mode was already on before this key: else the person starts using keys now. */
   let wasKeys = false
+  /** Down was held until it jumped to the player bar: its repeats go nowhere (not even the bar's volume). */
+  let jumped = false
   root.addEventListener('pointerdown', () => html.removeAttribute('data-keys'), true)
   root.addEventListener(
     'keydown',
     (event) => {
+      if (!event.repeat) jumped = false
+      else if (jumped && event.key === 'ArrowDown') {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
       wasKeys = html.hasAttribute('data-keys')
       if (event.key === 'Tab' || KEYS[event.key]) html.setAttribute('data-keys', '')
     },
@@ -119,6 +127,7 @@ export function installSpatialNav(root: Document = document) {
     },
     true,
   )
+  let downAt = 0
   root.addEventListener('keydown', (event) => {
     const direction = KEYS[event.key]
     if (!direction || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey) return
@@ -127,6 +136,16 @@ export function installSpatialNav(root: Document = document) {
     const horizontal = direction === 'left' || direction === 'right'
     if ((isTextEntry(active) && horizontal) || isRange(active)) return
     if (active?.closest('[role="menu"], [role="listbox"], [role="slider"], [role="tablist"], video, audio')) return
+    // Holding Down jumps to the player bar; its key repeats don't scroll on meanwhile.
+    const bar = root.querySelector(PLAYER_BAR)
+    if (direction === 'down' && bar && !bar.contains(active) && !active?.closest('[role="dialog"]')) {
+      if (!event.repeat) downAt = performance.now()
+      else {
+        event.preventDefault()
+        if (performance.now() - downAt >= HOLD_MS) jumped = focusBar(bar)
+        return
+      }
+    }
     // Starting with keys (nothing focused, or after the mouse, outside the page's media): the first
     // media on screen, not the sidebar.
     const main = root.querySelector('main')
@@ -159,6 +178,20 @@ function focusFirstVisibleMedia(main: Element): boolean {
   return true
 }
 
+/** The music or preview bar docked at the bottom. */
+const PLAYER_BAR = '[role="region"][aria-label^="Now playing"]'
+/** How long Down is held before it jumps to the player bar. */
+export const HOLD_MS = 500
+
+/** Focuses the bar's Play/Pause button (else its first control); false when it has none. */
+function focusBar(bar: Element): boolean {
+  const target = bar.querySelector<HTMLElement>('button[aria-label^="Play"]:not([disabled]), button[aria-label^="Pause"]:not([disabled])') ?? bar.querySelector<HTMLElement>(FOCUSABLE)
+  if (!target) return false
+  target.focus({ preventScroll: true })
+  tick()
+  return true
+}
+
 /** Moves focus to the nearest focusable element in `direction`; false when there is none. */
 export function moveFocus(direction: Direction, root: Document = document): boolean {
   const active = root.activeElement
@@ -173,7 +206,14 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     candidates[0]?.focus()
     return !!candidates[0]
   }
-  const index = pickNeighbor(active.getBoundingClientRect(), candidates.map((el) => el.getBoundingClientRect()), direction)
+  const from = active.getBoundingClientRect()
+  // From the page, the player bar comes last: the rows under it first (they scroll up), the bar once nothing is left.
+  const inBar = (el: Element) => !!el.closest(PLAYER_BAR)
+  // In the bar, only Up leaves it: the other arrows move between its controls.
+  const page = !inBar(active) ? candidates.filter((el) => !inBar(el)) : direction === 'up' ? candidates : candidates.filter(inBar)
+  let index = pickNeighbor(from, page.map((el) => el.getBoundingClientRect()), direction)
+  if (index >= 0) index = candidates.indexOf(page[index]!)
+  else if (!inBar(active)) index = pickNeighbor(from, candidates.map((el) => el.getBoundingClientRect()), direction)
   if (index < 0) return false
   let next = candidates[index]!
   // A group marked `data-nav-entry` (the sidebar's icon row) is entered at its first element, from any side.
