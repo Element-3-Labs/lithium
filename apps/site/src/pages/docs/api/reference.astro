@@ -1,5 +1,6 @@
 ---
 import DocsLayout from '../../../components/DocsLayout.astro'
+import Var from '../../../components/Var.astro'
 import { groups, readDocument, textHtml } from '../../../lib/openapi'
 
 const doc = readDocument()
@@ -15,7 +16,7 @@ const method: Record<string, string> = {
 ---
 <DocsLayout title="API reference" description={`Every operation of the Lithium ${doc.info.version} API, generated from the server's OpenAPI document.`} wide>
   <p class="ref-text max-w-[72ch] leading-relaxed text-foreground/90">
-    {count} operations, grouped by area. Paths include <code>/api/v1</code>. Every operation needs a token (see <a href="/docs/api/#authentication">Authentication</a>) unless it's marked <strong>Public</strong>, and a token's <a href="/docs/tokens/#scopes">scope</a> may narrow what it can call. The same document is served by every server at <code>/api/v1/openapi.json</code>.
+    {count} operations, grouped by area. Paths include <code>/api/v1</code>. Every operation needs a token (see <a href="/docs/api/#authentication">Authentication</a>) unless it's marked <strong>Public</strong>, and a token's <a href="/docs/tokens/#scopes">scope</a> may narrow what it can call. Your server serves the same document at <code><Var name="server" />/api/v1/openapi.json</code>.
   </p>
 
   <nav aria-label="Areas" class="mt-8 flex flex-wrap gap-2">

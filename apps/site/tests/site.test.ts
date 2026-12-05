@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { downloads, releaseLinks } from '../src/data/downloads'
 import { textHtml, typeOf } from '../src/lib/openapi'
+import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -127,5 +128,46 @@ describe('API reference rendering', () => {
 
   it('escapes doc text before adding code spans', () => {
     expect(textHtml('Use `<b>` & "x"\n\nNext')).toBe('<p>Use <code>&lt;b&gt;</code> &amp; &quot;x&quot;</p><p>Next</p>')
+  })
+})
+
+describe('"Your server" in the docs', () => {
+  it('reads an address as an origin, or refuses it', () => {
+    expect(normalizeServer('192.168.1.10')).toBe('http://192.168.1.10:8730')
+    expect(normalizeServer('nas.local:9000')).toBe('http://nas.local:9000')
+    expect(normalizeServer('https://media.example.com/some/path/')).toBe('https://media.example.com')
+    expect(normalizeServer('http://localhost:8730')).toBe('http://localhost:8730')
+    expect(normalizeServer('localhost:9000')).toBe('http://localhost:9000')
+    expect(normalizeServer('ftp://x')).toBeNull()
+    expect(normalizeServer('mailto:a@b.c')).toBeNull()
+    expect(normalizeServer('javascript:alert(1)')).toBeNull()
+    expect(normalizeServer('  ')).toBeNull()
+  })
+
+  it('derives every value, with defaults', () => {
+    expect(values({})).toEqual({ server: 'http://localhost:8730', ws: 'ws://localhost:8730', host: 'den.example.com', token: 'lit_…', archive: 'lithium-server-<version>-x86_64-unknown-linux-gnu' })
+    const v = values({ server: 'https://media.example.com', token: ' lit_x ', platform: 'aarch64-apple-darwin' }, '0.2.0')
+    expect(v).toEqual({ server: 'https://media.example.com', ws: 'wss://media.example.com', host: 'media.example.com', token: 'lit_x', archive: 'lithium-server-0.2.0-aarch64-apple-darwin' })
+    expect(values({ server: '192.168.1.10' }).host).toBe('den.example.com')
+    expect(values({ server: 'not a url at all' }).server).toBe('http://localhost:8730')
+  })
+
+  it('starts with the visitor\'s platform', () => {
+    expect(detectPlatform('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('aarch64-apple-darwin')
+    expect(detectPlatform('Mozilla/5.0 (Windows NT 10.0; Win64; x64)')).toBe('x86_64-pc-windows-msvc')
+    expect(detectPlatform('Mozilla/5.0 (X11; Linux x86_64)')).toBe('x86_64-unknown-linux-gnu')
+  })
+
+  it('fills placeholders with escaped spans', () => {
+    expect(fillHtml('<code>{{archive}}</code>', values({}))).toBe('<code><span data-var="archive" class="var">lithium-server-&lt;version&gt;-x86_64-unknown-linux-gnu</span></code>')
+  })
+
+  it('uses only known placeholders, and leaves none in the built pages', () => {
+    for (const file of files('src/content/docs')) {
+      for (const [, name] of readFileSync(file, 'utf8').matchAll(/\{\{(\w+)\}\}/g)) expect(NAMES as readonly string[], `${file}: ${name}`).toContain(name)
+    }
+    for (const page of files('dist/docs').filter((f) => f.endsWith('.html'))) expect(readFileSync(page, 'utf8'), page).not.toMatch(/\{\{\w+\}\}/)
+    expect(readFileSync('dist/docs/mcp/index.html', 'utf8')).toContain('data-var="token"')
+    expect(readFileSync('dist/docs/api/index.html', 'utf8')).toContain('data-var="ws"')
   })
 })
