@@ -3,6 +3,7 @@
 //! written to them, and nothing they brought is removed when it leaves them.
 
 pub mod arr;
+pub mod placement;
 pub mod plex;
 
 use std::collections::HashSet;

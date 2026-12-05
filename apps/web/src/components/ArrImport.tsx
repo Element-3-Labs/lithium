@@ -32,17 +32,43 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
   /** Only the titles missing everywhere (they join Wanted); the others are hidden and not imported. */
   const [onlyMissing, setOnlyMissing] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [models, setModels] = useState<Schemas['AiModel'][]>([])
+  const [model, setModel] = useState('')
+  const [placing, setPlacing] = useState(false)
   const first = libraries[0] ? String(libraries[0].id) : ''
   const libraryName = (id: number | null | undefined) => libraries.find((l) => l.id === id)?.name ?? 'a library'
+
+  /** Each wanted title in the library the server finds likeliest (its genres and studio), else the first. */
+  const suggested = (list: Row[]) => Object.fromEntries(list.filter((r) => r.state === 'want').map((r) => [r.key, String(r.suggested_library_id ?? first)]))
+
+  /** Asks the chosen AI model where each wanted title goes. */
+  async function place() {
+    setPlacing(true)
+    try {
+      const placed = await unwrap(client.POST('/api/v1/integrations/{id}/import/placement', { params: { path: { id: connection.id } }, body: { model_id: Number(model) } }))
+      setInto({ ...into, ...Object.fromEntries(placed.map((p) => [p.key, String(p.library_id)])) })
+      toast(`${models.find((m) => String(m.id) === model)?.name ?? 'The model'} placed ${placed.length} of ${wanted.length} titles.`)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setPlacing(false)
+    }
+  }
 
   useEffect(() => {
     unwrap(client.GET('/api/v1/integrations/{id}/import', { params: { path: { id: connection.id } } }))
       .then((list) => {
         setRows(list)
         setChosen(new Set(list.filter((r) => r.state === 'monitor' || (r.state === 'want' && first)).map((r) => r.key)))
-        setInto(Object.fromEntries(list.filter((r) => r.state === 'want').map((r) => [r.key, first])))
+        setInto(suggested(list))
       })
       .catch((e: Error) => setError(e.message))
+    unwrap(client.GET('/api/v1/models'))
+      .then((list) => {
+        setModels(list)
+        setModel(list[0] ? String(list[0].id) : '')
+      })
+      .catch(() => {})
     // Loads once per dialog.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -115,14 +141,28 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
             {libraries.length ? (
               <Choice
                 value=""
-                onChange={(id) => setInto(Object.fromEntries(wanted.map((r) => [r.key, id])))}
-                options={libraries.map((l) => ({ value: String(l.id), label: l.name }))}
+                onChange={(id) => setInto(id === 'best' ? suggested(wanted) : Object.fromEntries(wanted.map((r) => [r.key, id])))}
+                options={[{ value: 'best', label: 'Best match for each' }, ...libraries.map((l) => ({ value: String(l.id), label: l.name }))]}
                 placeholder="Choose for all"
                 aria-label="Put new titles in"
               />
             ) : (
               <span className="text-sm text-warning">Add a library of this kind first.</span>
             )}
+          </div>
+        )}
+        {wanted.length > 0 && libraries.length > 1 && models.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <span>
+              <span className="block text-sm font-medium">Let an AI model choose</span>
+              <span className="block text-sm text-muted-foreground">From each library’s name and titles.</span>
+            </span>
+            <span className="flex gap-2">
+              {models.length > 1 && <Choice value={model} onChange={setModel} options={models.map((m) => ({ value: String(m.id), label: m.name }))} aria-label="AI model" />}
+              <Button variant="secondary" onClick={() => void place()} disabled={placing}>
+                {placing ? 'Asking…' : models.length > 1 ? 'Ask' : `Ask ${models[0]!.name}`}
+              </Button>
+            </span>
           </div>
         )}
         {onlyMissing && rows && rows.length > 0 && !wanted.length && <p className="text-sm text-muted-foreground">Nothing missing: your libraries have every title {appName} monitors.</p>}

@@ -5,6 +5,7 @@
 // The server has an `alex` / "a long password" owner account and no connection. Radarr's answers
 // (the import list and result, the monitored artists) are stubbed in the browser.
 import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
 import { chromium, webkit } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
@@ -28,19 +29,21 @@ async function run(name) {
   const key = (await (await fetch(`${base}/api/v1/health`)).json()).public_key
   const server = (path) => `${base}/server/${encodeURIComponent(key)}${path}`
 
-  step('a movies library and a Radarr connection')
-  const { films, radarr } = await page.evaluate(async (folder) => {
+  step('two movies libraries and a Radarr connection')
+  mkdirSync(join(folder, 'docs'), { recursive: true })
+  const { films, docs, radarr } = await page.evaluate(async (folder) => {
     const post = async (path, body) => (await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json()
     const libraries = await (await fetch('/api/v1/libraries')).json()
     const films = libraries.find((l) => l.name === 'Import films') ?? (await post('/api/v1/libraries', { name: 'Import films', kind: 'movies', folders: [folder] }))
+    const docs = libraries.find((l) => l.name === 'Import docs') ?? (await post('/api/v1/libraries', { name: 'Import docs', kind: 'movies', folders: [`${folder}/docs`] }))
     const connections = await (await fetch('/api/v1/integrations')).json()
     const radarr = connections.find((c) => c.kind === 'radarr') ?? (await post('/api/v1/integrations', { kind: 'radarr', url: 'http://127.0.0.1:9', secret: 'e2e' }))
-    return { films: films.id, radarr: radarr.id }
+    return { films: films.id, docs: docs.id, radarr: radarr.id }
   }, folder)
 
   const rows = [
     { key: 1, kind: 'movie', title: 'Buzz Lightyear of Star Command: The Adventure Begins Again and Again', year: 2000, poster: null, state: 'monitor', item_id: 7, library_id: films },
-    { key: 2, kind: 'movie', title: 'Dune', year: 2021, poster: null, state: 'want', item_id: null, library_id: null },
+    { key: 2, kind: 'movie', title: 'Dune', year: 2021, poster: null, state: 'want', item_id: null, library_id: null, suggested_library_id: docs },
     { key: 3, kind: 'movie', title: 'Heat', year: 1995, poster: null, state: 'monitored', item_id: 8, library_id: films },
     { key: 4, kind: 'movie', title: 'Alien', year: 1979, poster: null, state: 'elsewhere', item_id: null, library_id: null },
   ]
@@ -50,6 +53,10 @@ async function run(name) {
     posted = route.request().postDataJSON()
     route.fulfill({ json: { counts: { monitored: 1, added: 1 }, unmatched: [] } })
   })
+
+  // One AI model, which puts Dune in the films library.
+  await page.route(/\/api\/v1\/models$/, (route) => route.fulfill({ json: [{ id: 1, name: 'Claude', kind: 'anthropic', model: 'claude-opus-5-5', endpoint: '', key_set: true }] }))
+  await page.route(new RegExp(`/api/v1/integrations/${radarr}/import/placement$`), (route) => route.fulfill({ json: [{ key: 2, library_id: films }] }))
 
   step('the Radarr card: no library, no Sync now, an Import… button')
   await page.goto(server('/settings/connections'))
@@ -71,7 +78,12 @@ async function run(name) {
   await dialog.getByText(/In Radarr’s files, not in a library/).waitFor()
   if (!(await dialog.getByRole('checkbox', { name: 'Import Heat' }).isDisabled())) throw new Error('an already monitored row can be chosen')
   if (!(await dialog.getByRole('checkbox', { name: 'Import Alien' }).isDisabled())) throw new Error('an elsewhere row can be chosen')
-  await dialog.getByRole('combobox', { name: 'Library for Dune' }).waitFor()
+  step('Dune starts in its likeliest library; the AI model moves it')
+  const duneLibrary = dialog.getByRole('combobox', { name: 'Library for Dune' })
+  if (!(await duneLibrary.textContent()).includes('Import docs')) throw new Error('Dune isn’t in its suggested library')
+  await dialog.getByRole('button', { name: 'Ask Claude' }).click()
+  await page.getByText('Claude placed 1 of 1 titles.').waitFor()
+  if (!(await duneLibrary.textContent()).includes('Import films')) throw new Error('the AI model’s choice isn’t applied')
   step('Select none clears every row, Select all picks them again')
   await dialog.getByRole('checkbox', { name: 'Select none' }).click()
   await dialog.getByRole('button', { name: 'Import 0' }).waitFor()

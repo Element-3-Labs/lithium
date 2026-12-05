@@ -1273,6 +1273,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/integrations/{id}/import/placement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Asks an AI model which library each title the import would add to the wanted list goes in,
+         *     from the libraries' names, genres and titles. Nothing is imported.
+         */
+        post: operations["integration_import_placement"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{id}/people": {
         parameters: {
             query?: never;
@@ -4759,6 +4779,11 @@ export interface components {
             /** @description Its poster as the app found it online. */
             poster?: string | null;
             state: components["schemas"]["ImportState"];
+            /**
+             * Format: int64
+             * @description A wanted title's likeliest library: the one whose titles share most of its genres and studio.
+             */
+            suggested_library_id?: number | null;
             title: string;
             /** Format: int64 */
             year?: number | null;
@@ -5734,6 +5759,20 @@ export interface components {
             /** @description Character played (actors); empty otherwise. */
             character: string;
             role: components["schemas"]["CreditRole"];
+        };
+        /** @description Where an AI model puts a wanted title. */
+        Placement: {
+            /** Format: int64 */
+            key: number;
+            /** Format: int64 */
+            library_id: number;
+        };
+        PlacementRequest: {
+            /**
+             * Format: int64
+             * @description The AI model to ask.
+             */
+            model_id: number;
         };
         /** @description A track or video to queue, with the album and artist it belongs to. */
         Playable: components["schemas"]["Item"] & {
@@ -10236,6 +10275,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SyncResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    integration_import_placement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlacementRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Placement"][];
                 };
             };
             400: {

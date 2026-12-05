@@ -18,3 +18,14 @@ Radarr, Sonarr and Lidarr connections SHALL NOT sync on their own. An admin SHAL
 #### Scenario: No sync
 - **WHEN** an hour passes with an *arr connection saved
 - **THEN** nothing is added to Wanted by it
+
+### Requirement: Choosing each imported title's library
+The import list SHALL suggest, for each title that would join Wanted, the library (not a streaming one) whose titles most often share its genres and studio or network, weighed by the libraries' sizes. The dialog SHALL start each such title in its suggested library, and SHALL offer to show only missing titles and to select all or none. When the server has AI models, an admin SHALL be able to ask one to choose each wanted title's library from the libraries' names, common genres and example titles; choices naming a library or title not offered SHALL be ignored, and nothing SHALL be imported until the admin imports.
+
+#### Scenario: A documentary
+- **WHEN** a wanted movie's genres are Documentary and one movies library holds the documentaries
+- **THEN** its row suggests that library
+
+#### Scenario: An AI model places the titles
+- **WHEN** the admin asks an AI model
+- **THEN** each wanted title it placed moves to the library it chose, and the others keep theirs

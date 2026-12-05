@@ -35,7 +35,20 @@ async fn arr(movies: Value, series: Value, artists: Value) -> String {
         .route("/api/v1/qualityprofile", get(guarded(profiles)))
         .route("/api/v3/movie", get(guarded(movies)))
         .route("/api/v3/series", get(guarded(series)))
-        .route("/api/v1/artist", get(guarded(artists)));
+        .route("/api/v1/artist", get(guarded(artists)))
+        .route(
+            "/ai/v1/messages",
+            axum::routing::post(|axum::Json(body): axum::Json<Value>| async move {
+                let content = &body["messages"][0]["content"];
+                let text = content.as_str().or(content[0]["text"].as_str()).unwrap();
+                let facts: Value = serde_json::from_str(text).unwrap();
+                let docs = facts["libraries"].as_array().unwrap().iter().find(|l| l["name"] == "Docs").unwrap()["id"].clone();
+                let mut choices: Vec<Value> = facts["titles"].as_array().unwrap().iter().map(|t| json!({ "key": t["key"], "library_id": docs })).collect();
+                choices.push(json!({ "key": 999, "library_id": docs }));
+                let answer = json!({ "choices": choices }).to_string();
+                axum::Json(json!({ "stop_reason": "end_turn", "content": [{ "type": "text", "text": answer }], "usage": { "input_tokens": 10, "output_tokens": 5 } }))
+            }),
+        );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, app).into_future());
@@ -76,6 +89,10 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
     let [movies, shows, music] = libraries[..] else {
         unreachable!()
     };
+    // Their first scans (of empty folders) would remove the items put in below.
+    for library in [movies, shows, music] {
+        state.scanner.wait_idle(library).await;
+    }
     let matrix: i64 = sqlx::query_scalar(
         "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
          VALUES (?, 'movie', 'The Matrix', 'Matrix', 'movie:matrix', '2026-01-01T00:00:00Z', '{\"tmdb\":\"603\"}') RETURNING id",
@@ -85,6 +102,37 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
     .await
     .unwrap();
 
+    sqlx::query("UPDATE items SET genres = '[\"Action\",\"Science Fiction\"]' WHERE id = ?")
+        .bind(matrix)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    let docs: i64 = sqlx::query_scalar("INSERT INTO libraries (name, kind, created_at, last_scan_at) VALUES ('Docs', 'movies', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    // Libraries made here aren't scanned, and matched titles aren't looked up again: they stay put.
+    let action: i64 = sqlx::query_scalar("INSERT INTO libraries (name, kind, created_at, last_scan_at) VALUES ('Action', 'movies', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z') RETURNING id")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    for (library, title, genres) in [
+        (docs, "Planet Earth", "Documentary"),
+        (action, "Heat", "Action"),
+    ] {
+        sqlx::query(
+            "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids, genres, metadata_status, details_status)
+             VALUES (?, 'movie', ?, ?, ?, '2026-01-01T00:00:00Z', '{}', json_array(?), 'matched', 'done')",
+        )
+        .bind(library)
+        .bind(title)
+        .bind(title)
+        .bind(format!("movie:{title}"))
+        .bind(genres)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    }
     // A streaming library's copy of Elsewhere doesn't make it "in a library".
     let stream: i64 = sqlx::query_scalar("INSERT INTO libraries (name, kind, source, created_at) VALUES ('Stream', 'movies', 'indexers', '2026-01-01T00:00:00Z') RETURNING id")
         .fetch_one(&state.db)
@@ -103,9 +151,10 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
         json!([
             { "id": 1, "title": "The Matrix", "year": 1999, "tmdbId": 603, "monitored": true, "hasFile": true, "qualityProfileId": 4,
               "images": [{ "coverType": "poster", "remoteUrl": "https://img/matrix.jpg" }] },
-            { "id": 2, "title": "Unknown", "year": 2020, "tmdbId": 424242, "monitored": true, "hasFile": false, "qualityProfileId": 7 },
+            { "id": 2, "title": "Unknown", "year": 2020, "tmdbId": 424242, "monitored": true, "hasFile": false, "qualityProfileId": 7, "genres": ["Documentary"] },
             { "id": 3, "title": "Ignored", "year": 2001, "tmdbId": 604, "monitored": false },
             { "id": 4, "title": "Elsewhere", "year": 2010, "tmdbId": 777, "monitored": true, "hasFile": true },
+            { "id": 6, "title": "Plain", "year": 2011, "tmdbId": 778, "monitored": true, "hasFile": false, "genres": ["Action"] },
         ]),
         json!([{ "id": 9, "title": "Breaking Bad", "tvdbId": 81189, "monitored": true, "qualityProfileId": 7,
                  "statistics": { "episodeFileCount": 0 },
@@ -174,8 +223,28 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
         .collect();
     assert_eq!(
         states,
-        [(1, "monitor"), (2, "want"), (4, "elsewhere")],
+        [(1, "monitor"), (2, "want"), (4, "elsewhere"), (6, "want")],
         "{list}"
+    );
+    // Each wanted title's likeliest library, by its genres.
+    assert_eq!(list[1]["suggested_library_id"], docs);
+    assert_eq!(list[3]["suggested_library_id"], action);
+    assert_eq!(list[0]["suggested_library_id"], Value::Null);
+
+    // An AI model places them instead (this one puts everything in Docs, and a key not asked about).
+    let model = json(call(&app, Method::POST, "/api/v1/models", Some(&owner),
+        Some(json!({ "name": "AI", "kind": "anthropic", "endpoint": format!("{url}/ai"), "model": "m", "api_key": "k" }))).await).await;
+    let (status, placed) = post(
+        &app,
+        &owner,
+        &format!("{list_path}/placement"),
+        json!({ "model_id": model["id"] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{placed}");
+    assert_eq!(
+        placed,
+        json!([{ "key": 2, "library_id": docs }, { "key": 6, "library_id": docs }])
     );
     assert_eq!(list[0]["item_id"], matrix);
     assert_eq!(list[0]["library_id"], movies);

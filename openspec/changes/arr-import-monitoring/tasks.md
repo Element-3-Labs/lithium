@@ -15,3 +15,8 @@
 - [x] 3.2 Import dialog on *arr cards; the card loses library, search and Sync now
 - [x] 3.3 Monitored artists on the Wanted page
 - [x] 3.4 e2e `arr-import.mjs`; regenerate the API client
+
+## 4. Library placement
+
+- [x] 4.1 `connections/placement.rs`: libraries' genre and studio profiles, naive Bayes suggestion, AI placement; `suggested_library_id` on import rows, `POST /integrations/{id}/import/placement`
+- [x] 4.2 Dialog: Only missing, Select all/none, suggested libraries, "Let an AI model choose"

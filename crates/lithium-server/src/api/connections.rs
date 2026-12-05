@@ -10,7 +10,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
-use crate::connections::arr::{self, ImportChoice, ImportRow};
+use crate::connections::arr::{self, ImportChoice, ImportRow, Placement};
 use crate::connections::{self, AppKind, SyncResult};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
@@ -324,6 +324,29 @@ pub async fn import_list(
             .await
             .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?,
     ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PlacementRequest {
+    /// The AI model to ask.
+    pub model_id: i64,
+}
+
+/// Asks an AI model which library each title the import would add to the wanted list goes in,
+/// from the libraries' names, genres and titles. Nothing is imported.
+#[utoipa::path(post, path = "/integrations/{id}/import/placement", operation_id = "integration_import_placement", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    request_body = PlacementRequest,
+    responses((status = 200, body = Vec<Placement>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn import_placement(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<PlacementRequest>,
+) -> Result<Json<Vec<Placement>>, ApiError> {
+    current.require_admin()?;
+    let connection = arr_connection(&state, id).await?;
+    Ok(Json(arr::place(&state, &connection, body.model_id).await?))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

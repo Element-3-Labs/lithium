@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::types::Json as DbJson;
 use utoipa::ToSchema;
 
-use super::{AppKind, Connection, SyncResult, client};
+use super::{AppKind, Connection, SyncResult, client, placement};
 use crate::AppState;
 use crate::acquire::monitor::Job;
 use crate::api::monitoring::follow_artist;
@@ -113,6 +113,41 @@ struct Record {
     seasons: Vec<Season>,
     #[serde(default)]
     images: Vec<Image>,
+    #[serde(default)]
+    genres: Vec<String>,
+    /// Radarr: the studio; Sonarr: the network.
+    studio: Option<String>,
+    network: Option<String>,
+    /// Sonarr: `anime`, `daily` or `standard`.
+    series_type: Option<String>,
+    original_language: Option<Language>,
+}
+
+#[derive(Deserialize)]
+struct Language {
+    name: Option<String>,
+}
+
+impl Record {
+    /// Its genres and studio or network, as the libraries' titles are compared.
+    fn features(&self) -> Vec<String> {
+        let mut names = self.genres.clone();
+        names.extend(self.studio.clone());
+        names.extend(self.network.clone());
+        placement::features(&names)
+    }
+
+    /// What an AI model reads to choose its library.
+    fn facts(&self, title: &str) -> serde_json::Value {
+        serde_json::json!({
+            "title": title,
+            "year": self.year.filter(|y| *y > 0),
+            "genres": self.genres,
+            "studio_or_network": self.studio.as_ref().or(self.network.as_ref()),
+            "original_language": self.original_language.as_ref().and_then(|l| l.name.as_ref()),
+            "anime": self.series_type.as_deref() == Some("anime"),
+        })
+    }
 }
 
 /// What importing a title does.
@@ -145,6 +180,8 @@ pub struct ImportRow {
     pub item_id: Option<i64>,
     /// That item's library.
     pub library_id: Option<i64>,
+    /// A wanted title's likeliest library: the one whose titles share most of its genres and studio.
+    pub suggested_library_id: Option<i64>,
 }
 
 struct Candidate {
@@ -233,6 +270,9 @@ async fn candidates(state: &AppState, connection: &Connection) -> Result<Vec<Can
         AppKind::Plex => bail!("not an *arr app"),
     };
     let records: Vec<Record> = get(connection, records_path(connection.kind)).await?;
+    let libraries = placement::libraries(state, kind)
+        .await
+        .map_err(|e| anyhow!("{e}"))?;
     let mut out = Vec::new();
     for record in records.into_iter().filter(|r| r.monitored) {
         let item = library_item(state, kind, &record).await?;
@@ -271,6 +311,9 @@ async fn candidates(state: &AppState, connection: &Connection) -> Result<Vec<Can
             state,
             item_id: item.as_ref().map(|(id, _, _)| *id),
             library_id: item.as_ref().map(|(_, library, _)| *library),
+            suggested_library_id: (state == ImportState::Want)
+                .then(|| placement::best(&libraries, &record.features()))
+                .flatten(),
         };
         out.push(Candidate {
             row,
@@ -288,6 +331,43 @@ pub async fn import_list(state: &AppState, connection: &Connection) -> Result<Ve
         .into_iter()
         .map(|c| c.row)
         .collect())
+}
+
+/// Where an AI model puts a wanted title.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Placement {
+    pub key: i64,
+    pub library_id: i64,
+}
+
+/// Asks AI model `model_id` which library each wanted title of the app goes in.
+pub async fn place(
+    state: &AppState,
+    connection: &Connection,
+    model_id: i64,
+) -> Result<Vec<Placement>, ApiError> {
+    let candidates = candidates(state, connection)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    let titles: Vec<(i64, serde_json::Value)> = candidates
+        .iter()
+        .filter(|c| c.row.state == ImportState::Want)
+        .map(|c| (c.row.key, c.record.facts(&c.row.title)))
+        .collect();
+    let Some(first) = candidates.first() else {
+        return Ok(vec![]);
+    };
+    let libraries = placement::libraries(state, &first.row.kind).await?;
+    if titles.is_empty() || libraries.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut placed: Vec<Placement> = placement::ask(state, model_id, &libraries, &titles)
+        .await?
+        .into_iter()
+        .map(|(key, library_id)| Placement { key, library_id })
+        .collect();
+    placed.sort_by_key(|p| p.key);
+    Ok(placed)
 }
 
 /// A title to import: `library_id` is where a wanted one goes.

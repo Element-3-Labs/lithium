@@ -286,6 +286,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::test))
         .routes(routes!(connections::sync))
         .routes(routes!(connections::import_list, connections::import))
+        .routes(routes!(connections::import_placement))
         .routes(routes!(connections::plex_pin))
         .routes(routes!(connections::plex_pin_status))
         .routes(routes!(connections::people, connections::map_person))
