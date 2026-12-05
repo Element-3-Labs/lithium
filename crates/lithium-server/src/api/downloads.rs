@@ -235,12 +235,75 @@ pub async fn add(
 /// The largest `.torrent` file an upload takes.
 pub const MAX_TORRENT: usize = 10 * 1024 * 1024;
 
-/// Starts a download from an uploaded `.torrent` file (its raw bytes, up to 10 MB).
-#[utoipa::path(operation_id = "upload_torrent", post, path = "/downloads/torrent", tag = "acquisition",
+/// What an uploaded `.torrent` file is, before it is added.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TorrentInfo {
+    /// The torrent's name, usually the release name.
+    pub name: String,
+    pub info_hash: String,
+}
+
+/// Reads an uploaded `.torrent` file (raw bytes, up to 10 MB) without adding it, so its library can
+/// be chosen first.
+#[utoipa::path(operation_id = "inspect_torrent", post, path = "/downloads/torrent/inspect", tag = "acquisition",
+    request_body(content = Vec<u8>, content_type = "application/x-bittorrent", description = "A .torrent file"),
+    responses(
+        (status = 200, body = TorrentInfo),
+        (status = 400, description = "Not a torrent file", body = crate::error::Problem),
+        (status = 409, description = "Already in the downloads", body = crate::error::Problem),
+        (status = 413, description = "Larger than 10 MB", body = crate::error::Problem),
+    ))]
+pub async fn inspect(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Json<TorrentInfo>, ApiError> {
+    current.require_admin()?;
+    let bytes = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
+    let parsed = librqbit::torrent_from_bytes(&bytes)
+        .map_err(|e| ApiError::BadRequest(format!("not a torrent file: {e}")))?;
+    let info_hash = parsed.info_hash.as_string();
+    let present: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM downloads WHERE info_hash = ?)")
+            .bind(&info_hash)
+            .fetch_one(&state.db)
+            .await?;
+    if present {
+        return Err(adding(AddError::Duplicate));
+    }
+    let name = parsed
+        .info
+        .data
+        .name
+        .as_ref()
+        .map(|n| String::from_utf8_lossy(n.as_ref()).into_owned())
+        .unwrap_or_else(|| info_hash.clone());
+    Ok(Json(TorrentInfo { name, info_hash }))
+}
+
+/// Where an uploaded torrent's files go (all optional: none adds it without a library).
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct UploadQuery {
+    /// The library the files go to, with `kind` and `provider_id`.
+    pub library_id: Option<i64>,
+    /// `movie`, `show` or `album`.
+    pub kind: Option<String>,
+    /// The TMDB, TVmaze or MusicBrainz id.
+    pub provider_id: Option<String>,
+    /// Shows: the season.
+    pub season: Option<i64>,
+    /// Shows: episode numbers, comma-separated; leave out with a season for a season pack.
+    pub episodes: Option<String>,
+}
+
+/// Starts a download from an uploaded `.torrent` file (its raw bytes, up to 10 MB), into a library
+/// when the query names one.
+#[utoipa::path(operation_id = "upload_torrent", post, path = "/downloads/torrent", tag = "acquisition", params(UploadQuery),
     request_body(content = Vec<u8>, content_type = "application/x-bittorrent", description = "A .torrent file"),
     responses(
         (status = 201, body = Download),
-        (status = 400, description = "Not a torrent file", body = crate::error::Problem),
+        (status = 400, description = "Not a torrent file, or a wrong destination", body = crate::error::Problem),
         (status = 409, description = "Already downloading", body = crate::error::Problem),
         (status = 413, description = "Larger than 10 MB", body = crate::error::Problem),
         (status = 503, description = "The engine can't run", body = crate::error::Problem),
@@ -248,19 +311,48 @@ pub const MAX_TORRENT: usize = 10 * 1024 * 1024;
 pub async fn upload(
     State(state): State<AppState>,
     current: CurrentUser,
+    ApiQuery(query): ApiQuery<UploadQuery>,
     body: Result<Bytes, BytesRejection>,
 ) -> Result<(StatusCode, Json<Download>), ApiError> {
     current.require_admin()?;
     let bytes = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
+    // A magnet, so a restart can re-add it before the engine has the file.
+    let source = torrents::magnet_of(&bytes).map_err(adding)?;
+    let title = match (query.kind, query.provider_id) {
+        (Some(kind), Some(provider_id)) => Some(DownloadTitle { kind, provider_id }),
+        (None, None) => None,
+        _ => {
+            return Err(ApiError::BadRequest(
+                "give both kind and provider_id".into(),
+            ));
+        }
+    };
+    let episodes = query
+        .episodes
+        .as_deref()
+        .unwrap_or("")
+        .split(',')
+        .map(str::trim)
+        .filter(|e| !e.is_empty())
+        .map(|e| e.parse::<i64>())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| ApiError::BadRequest("episodes must be numbers, like 1,2".into()))?;
+    // After the file parses, so a bad file doesn't leave a new wanted entry behind.
+    let destination =
+        resolve_destination(&state, query.library_id, None, title.as_ref(), query.season).await?;
     let new = NewDownload {
-        // A magnet, so a restart can re-add it before the engine has the file.
-        source: torrents::magnet_of(&bytes).map_err(adding)?,
+        source,
         torrent: Some(bytes),
         release_title: None,
         indexer_id: None,
         size: None,
         guid: None,
-        target: None,
+        target: destination.map(|(wanted_id, library_id)| Target {
+            wanted_id,
+            season: query.season,
+            episodes,
+            library_id,
+        }),
         stream_for: None,
     };
     let download = state.torrents.add(new).await.map_err(adding)?;

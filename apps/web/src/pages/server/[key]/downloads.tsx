@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
 import { FileUp, Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
-import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -24,6 +24,7 @@ import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
+import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
 const stateLabel: Record<string, string> = {
@@ -38,14 +39,31 @@ const stateLabel: Record<string, string> = {
 /** "TV Shows · Firefly" for a download that has a destination. */
 const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
 
+/** A torrent waiting for its library to be chosen: nothing downloads before that. */
+type Adding = { id: number; name: string; link?: string; file?: File }
+let nextAdding = 0
+
+/** What a link is called before it's fetched: a magnet's name, else the URL's file name. */
+function linkName(link: string): string {
+  try {
+    if (link.startsWith('magnet:')) return new URLSearchParams(link.slice(link.indexOf('?') + 1)).get('dn') ?? link
+    const url = new URL(link)
+    return decodeURIComponent(url.pathname.split('/').pop() || url.hostname)
+  } catch {
+    return link
+  }
+}
+
 export default function Downloads() {
   const key = useServerKey()
   useTitle('Downloads · Lithium')
   const [view, setView] = useState<Schemas['Downloads'] | null>(null)
   const [magnet, setMagnet] = useState('')
   const torrentFile = useRef<HTMLInputElement>(null)
-  /** A file is dragged over the page. */
-  const [dropping, setDropping] = useState(false)
+  /** Torrents waiting for their library, the first one asked about. */
+  const [adding, setAdding] = useState<Adding[]>([])
+  const asking = adding[0]
+  const dropped = droppedTorrents.use()
   const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
   const [deleteFiles, setDeleteFiles] = useState(false)
   /** The download whose library is being chosen. */
@@ -68,47 +86,75 @@ export default function Downloads() {
     timer.current = setTimeout(() => void load(), 300)
   })
 
-  async function add(e: FormEvent) {
+  // Files dropped anywhere in the app (see TorrentDrop).
+  useEffect(() => {
+    // Taken from the store, not `dropped`: a second run (React's StrictMode) finds nothing left.
+    const files = droppedTorrents.get()
+    if (!files.length) return
+    droppedTorrents.set([])
+    for (const file of files) void read(file)
+  }, [dropped])
+
+  const ask = (item: Omit<Adding, 'id'>) => setAdding((waiting) => [...waiting, { ...item, id: ++nextAdding }])
+
+  function add(e: FormEvent) {
     e.preventDefault()
-    try {
-      const added = await unwrap(api().POST('/api/v1/downloads', { body: { link: magnet.trim() } }))
-      setMagnet('')
-      await load()
-      setPlacing(added)
-    } catch (e) {
-      toast.error((e as Error).message)
-    }
+    const link = magnet.trim()
+    ask({ name: linkName(link), link })
+    setMagnet('')
   }
 
-  async function upload(file: File) {
+  /** Reads a .torrent file's name (and refuses a bad file or a duplicate) before asking where it goes. */
+  async function read(file: File) {
     try {
       // The raw file is the body (application/x-bittorrent), not JSON.
-      const added = await unwrap(
-        api().POST('/api/v1/downloads/torrent', {
+      const info = await unwrap(
+        api().POST('/api/v1/downloads/torrent/inspect', {
           body: file as unknown as number[],
           bodySerializer: (body) => body as unknown as File,
           headers: { 'Content-Type': 'application/x-bittorrent' },
         }),
       )
-      await load()
-      setPlacing(added)
+      ask({ name: info.name, file })
     } catch (e) {
-      toast.error((e as Error).message)
+      toast.error(`${file.name}: ${(e as Error).message}`)
     } finally {
       if (torrentFile.current) torrentFile.current.value = ''
     }
   }
 
-  const dragsFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
-
-  function drop(e: DragEvent) {
-    if (!dragsFiles(e)) return
-    e.preventDefault()
-    setDropping(false)
-    const files = [...e.dataTransfer.files]
-    const torrents = files.filter((f) => f.name.toLowerCase().endsWith('.torrent'))
-    if (!torrents.length) return toast.error('Drop a .torrent file.')
-    for (const file of torrents) void upload(file)
+  /** Starts the download asked about, into `destination` (null: without a library). */
+  async function start(destination: Schemas['Destination'] | null) {
+    const item = asking
+    setAdding((waiting) => waiting.slice(1))
+    if (!item) return
+    try {
+      if (item.file) {
+        await unwrap(
+          api().POST('/api/v1/downloads/torrent', {
+            params: {
+              query: destination
+                ? {
+                    library_id: destination.library_id,
+                    kind: destination.title.kind,
+                    provider_id: destination.title.provider_id,
+                    season: destination.season ?? undefined,
+                    episodes: destination.episodes?.join(',') || undefined,
+                  }
+                : {},
+            },
+            body: item.file as unknown as number[],
+            bodySerializer: (body) => body as unknown as File,
+            headers: { 'Content-Type': 'application/x-bittorrent' },
+          }),
+        )
+      } else if (item.link) {
+        await unwrap(api().POST('/api/v1/downloads', { body: { link: item.link, ...destination } }))
+      }
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
   }
 
   async function place(chosen: Schemas['Destination'] | null) {
@@ -134,14 +180,14 @@ export default function Downloads() {
       const files = await unwrap(api().GET('/api/v1/downloads/{id}/files', { params: { path: { id: download.id } } }))
       const videos = files.filter((f) => f.video)
       if (!videos.length) return toast.error('This download has no video to play.')
-      if (videos.length === 1) return start(download, videos[0]!)
+      if (videos.length === 1) return watch(download, videos[0]!)
       setChoosing({ download, videos: videos.sort((a, b) => a.name.localeCompare(b.name)) })
     } catch (e) {
       toast.error((e as Error).message)
     }
   }
 
-  function start(download: Schemas['Download'], file: Schemas['TorrentFile']) {
+  function watch(download: Schemas['Download'], file: Schemas['TorrentFile']) {
     setChoosing(null)
     setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index })
   }
@@ -159,24 +205,7 @@ export default function Downloads() {
   }
 
   return (
-    <div
-      className="relative flex flex-col gap-10"
-      onDragOver={(e) => {
-        if (!dragsFiles(e)) return
-        e.preventDefault()
-        e.dataTransfer.dropEffect = 'copy'
-        setDropping(true)
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false)
-      }}
-      onDrop={drop}
-    >
-      {dropping && (
-        <div className="pointer-events-none absolute -inset-4 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/85" aria-hidden="true">
-          <p className="flex items-center gap-2 text-lg font-medium"><FileUp className="size-5 text-primary" /> Drop .torrent files to add them</p>
-        </div>
-      )}
+    <div className="flex flex-col gap-10">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Downloads</h2>
@@ -207,7 +236,7 @@ export default function Downloads() {
           aria-hidden="true"
           onChange={(event) => {
             const file = event.target.files?.[0]
-            if (file) void upload(file)
+            if (file) void read(file)
           }}
         />
         <Button type="button" variant="secondary" className="h-11" onClick={() => torrentFile.current?.click()}>
@@ -300,7 +329,7 @@ export default function Downloads() {
           <ul className="flex flex-col gap-1">
             {choosing?.videos.map((f) => (
               <li key={f.index}>
-                <button type="button" className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-foreground/10 focus-visible:bg-surface-raised" onClick={() => start(choosing.download, f)}>
+                <button type="button" className="flex w-full items-center justify-between gap-4 rounded-md px-3 py-2 text-left hover:bg-foreground/10 focus-visible:bg-surface-raised" onClick={() => watch(choosing.download, f)}>
                   <span className="min-w-0 break-all">{f.name.split('/').pop()}</span>
                   <span className="shrink-0 text-sm text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
                 </button>
@@ -310,6 +339,15 @@ export default function Downloads() {
         </DialogContent>
       </Dialog>
 
+      <DownloadDestinationDialog
+        key={asking?.id}
+        open={!!asking}
+        onOpenChange={(v) => !v && setAdding((waiting) => waiting.slice(1))}
+        name={asking?.name ?? ''}
+        skipLabel="Download without adding"
+        confirmLabel="Download"
+        onChoose={(d) => void start(d)}
+      />
       <DownloadDestinationDialog open={!!placing} onOpenChange={(v) => !v && setPlacing(null)} name={placing?.release_title ?? placing?.name ?? ''} skipLabel="Not now" onChoose={(d) => void place(d)} />
 
       {playing && <MediaPlayer download={playing} onClose={() => setPlaying(null)} />}

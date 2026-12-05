@@ -404,8 +404,31 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Starts a download from an uploaded `.torrent` file (its raw bytes, up to 10 MB). */
+        /**
+         * Starts a download from an uploaded `.torrent` file (its raw bytes, up to 10 MB), into a library
+         *     when the query names one.
+         */
         post: operations["upload_torrent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/torrent/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reads an uploaded `.torrent` file (raw bytes, up to 10 MB) without adding it, so its library can
+         *     be chosen first.
+         */
+        post: operations["inspect_torrent"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6366,6 +6389,12 @@ export interface components {
             /** @description A video the player can be given (samples excluded). */
             video: boolean;
         };
+        /** @description What an uploaded `.torrent` file is, before it is added. */
+        TorrentInfo: {
+            info_hash: string;
+            /** @description The torrent's name, usually the release name. */
+            name: string;
+        };
         TranscodingStatus: {
             encoders: components["schemas"]["Encoders"];
             sessions: components["schemas"]["SessionInfo"][];
@@ -7560,7 +7589,18 @@ export interface operations {
     };
     upload_torrent: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The library the files go to, with `kind` and `provider_id`. */
+                library_id?: number;
+                /** @description `movie`, `show` or `album`. */
+                kind?: string;
+                /** @description The TMDB, TVmaze or MusicBrainz id. */
+                provider_id?: string;
+                /** @description Shows: the season. */
+                season?: number;
+                /** @description Shows: episode numbers, comma-separated; leave out with a season for a season pack. */
+                episodes?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -7580,7 +7620,7 @@ export interface operations {
                     "application/json": components["schemas"]["Download"];
                 };
             };
-            /** @description Not a torrent file */
+            /** @description Not a torrent file, or a wrong destination */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -7609,6 +7649,57 @@ export interface operations {
             };
             /** @description The engine can't run */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    inspect_torrent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** @description A .torrent file */
+        requestBody: {
+            content: {
+                "application/x-bittorrent": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TorrentInfo"];
+                };
+            };
+            /** @description Not a torrent file */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Already in the downloads */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Larger than 10 MB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

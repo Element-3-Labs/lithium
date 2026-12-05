@@ -308,6 +308,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(downloads::upload))
+                .routes(routes!(downloads::inspect))
                 .layer(DefaultBodyLimit::max(downloads::MAX_TORRENT)),
         )
         .routes(routes!(downloads::remove))

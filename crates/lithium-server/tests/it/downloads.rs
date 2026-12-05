@@ -793,16 +793,53 @@ async fn adds_an_uploaded_torrent_file() {
     let (_seeder, peer, torrent, _content) = seeder(seed_dir.path()).await;
     let (app, state, _data, _downloads) = app_with_engine(peer).await;
     let owner = setup_owner(&app).await;
-    let upload = |bytes: Vec<u8>| {
+    let post = |uri: &'static str, bytes: Vec<u8>| {
         let request = axum::http::Request::builder()
             .method(Method::POST)
-            .uri("/api/v1/downloads/torrent")
+            .uri(uri)
             .header("authorization", format!("Bearer {owner}"))
             .header("content-type", "application/x-bittorrent")
             .body(axum::body::Body::from(bytes))
             .unwrap();
         tower::ServiceExt::oneshot(app.clone(), request)
     };
+
+    let upload = |bytes: Vec<u8>| post("/api/v1/downloads/torrent", bytes);
+    let inspect = |bytes: Vec<u8>| post("/api/v1/downloads/torrent/inspect", bytes);
+
+    // Read first, so its library can be chosen before anything downloads.
+    let response = inspect(torrent.clone()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        json(response).await["name"],
+        "Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv"
+    );
+    assert_eq!(
+        list(&app, &owner).await["downloads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
+    assert_eq!(
+        inspect(b"not a torrent".to_vec()).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    // Half a destination is refused, and adds nothing.
+    assert_eq!(
+        post("/api/v1/downloads/torrent?kind=movie", torrent.clone())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        list(&app, &owner).await["downloads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        0
+    );
 
     let response = upload(torrent.clone()).await.unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
@@ -816,7 +853,11 @@ async fn adds_an_uploaded_torrent_file() {
         .unwrap();
     assert!(source.starts_with("magnet:?xt=urn:btih:"), "{source}");
     assert_eq!(
-        upload(torrent).await.unwrap().status(),
+        upload(torrent.clone()).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        inspect(torrent).await.unwrap().status(),
         StatusCode::CONFLICT
     );
     assert_eq!(
