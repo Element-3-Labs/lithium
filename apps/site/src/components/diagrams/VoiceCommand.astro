@@ -1,0 +1,29 @@
+---
+// A voice command: hold the key, say it, Lithium runs it (or offers the choices).
+const steps = [
+  { k: 'Hold ⌥ Space', t: 'or press the mic' },
+  { k: '“play Sintel”', t: 'the pill shows what it hears', heard: true },
+  { k: 'Playing Sintel', t: 'a clear match runs at once', done: true },
+]
+const more = ['“pause”', '“next”', '“louder”', '“shuffle”', '“mark watched”', '“joue Sintel”']
+---
+<figure class="diagram" role="img" aria-label="Hold Option Space or press the mic, say play Sintel, and Lithium plays it. Other commands include pause, next, louder, shuffle and mark watched, in English or French.">
+  <ol class="grid gap-3 sm:grid-cols-3">
+    {steps.map((s, i) => (
+      <li class:list={['relative rounded-lg p-4', s.done ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+        <p class="text-xs text-muted-foreground">Step {i + 1}</p>
+        {s.heard ? (
+          <p class="mt-2 inline-flex items-center gap-2 rounded-full bg-background px-3 py-1.5 text-sm font-medium ring-1 ring-border">
+            <span class="flex h-3 items-end gap-0.5" aria-hidden="true">{[2, 3, 1.5, 2.5].map((h) => <span class="w-0.5 rounded-full bg-primary" style={`height:${h * 4}px`}></span>)}</span>
+            {s.k}
+          </p>
+        ) : (
+          <p class="mt-2 font-medium">{s.k}</p>
+        )}
+        <p class="mt-1.5 text-sm text-muted-foreground">{s.t}</p>
+      </li>
+    ))}
+  </ol>
+  <p class="mt-6 text-sm text-muted-foreground">Also understood</p>
+  <ul class="mt-2 flex flex-wrap gap-2">{more.map((m) => <li class="chip">{m}</li>)}</ul>
+</figure>

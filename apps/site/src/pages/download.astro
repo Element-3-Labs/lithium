@@ -1,0 +1,48 @@
+---
+import Icon from '../components/Icon.astro'
+import Base from '../layouts/Base.astro'
+import { downloads } from '../data/downloads'
+import { repoUrl } from '../data/site'
+
+const groups = [
+  { kind: 'desktop', icon: 'laptop', title: 'Computers', text: 'The desktop app can run your server too.' },
+  { kind: 'tv', icon: 'apps', title: 'TVs and streaming boxes', text: 'Watch on the big screen with your remote.' },
+  { kind: 'server', icon: 'server', title: 'Server only', text: 'For a NAS or a computer that stays on.' },
+] as const
+---
+<Base title="Download" description="Get Lithium for macOS, Windows, Linux, Android TV, Fire TV, Apple TV, Samsung, LG and Xbox. Free, with no account.">
+  <header class="wrap pt-16 pb-6">
+    <h1 class="text-4xl font-semibold tracking-tight sm:text-5xl">Download Lithium</h1>
+    <p class="mt-5 max-w-[60ch] text-lg leading-relaxed text-muted-foreground">Free on every platform, with no account. Start with the desktop app: it runs your server, and your TVs find it on their own.</p>
+  </header>
+
+  {groups.map((g) => (
+    <section class="wrap pt-10" aria-labelledby={`dl-${g.kind}`}>
+      <h2 id={`dl-${g.kind}`} class="text-2xl font-semibold tracking-tight">{g.title}</h2>
+      <p class="mt-1 text-muted-foreground">{g.text}</p>
+      <ul class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {downloads.filter((d) => d.kind === g.kind).map((d) => (
+          <li class="flex flex-col rounded-xl bg-surface p-6">
+            <span class="mb-4 grid size-11 place-items-center rounded-md bg-surface-raised text-muted-foreground"><Icon name={g.icon} /></span>
+            <h3 class="text-lg font-semibold">{d.name}</h3>
+            <p class="mt-1 mb-5 text-sm text-muted-foreground">{d.note}</p>
+            {d.href ? (
+              <a href={d.href} class="btn btn-secondary mt-auto">{d.store}</a>
+            ) : (
+              <p class="mt-auto w-fit rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-muted-foreground" data-placeholder>Coming soon</p>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+
+  <section class="wrap pt-16" aria-labelledby="dl-source">
+    <div class="panel">
+      <h2 id="dl-source" class="text-2xl font-semibold tracking-tight">Build it yourself</h2>
+      <p class="mt-3 max-w-[60ch] leading-relaxed text-muted-foreground">Lithium is open source. Until the first release, you can build the server and the apps from the source code.</p>
+      <a href={repoUrl} class="btn btn-secondary mt-6">Get the source</a>
+    </div>
+    <p class="mt-8 text-center text-muted-foreground">Something not working? <button type="button" data-feedback="issue" class="text-primary underline underline-offset-2">Declare an issue</button></p>
+  </section>
+</Base>

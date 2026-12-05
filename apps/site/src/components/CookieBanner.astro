@@ -1,0 +1,47 @@
+---
+// The site sets no cookies of its own. The banner records the visitor's choice and gates
+// optional scripts, written as <script type="text/plain" data-consent>. None ship today.
+---
+<section id="cookie-banner" role="region" aria-label="Cookie choice" tabindex="-1" hidden
+  class="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border bg-surface p-5 shadow-lg sm:inset-x-6 sm:bottom-6">
+  <p class="text-sm leading-relaxed">
+    This site works without cookies. If you accept, we may load optional features later, such as anonymous visit counts. Read the <a href="/cookies/" class="text-primary underline underline-offset-2">cookie policy</a>.
+  </p>
+  <div class="mt-4 flex flex-wrap gap-3">
+    <button type="button" class="btn btn-secondary flex-1" data-choice="declined">Decline</button>
+    <button type="button" class="btn btn-secondary flex-1" data-choice="accepted">Accept</button>
+  </div>
+</section>
+
+<script>
+  const KEY = 'lithium-consent'
+  const banner = document.getElementById('cookie-banner')!
+
+  const read = () => {
+    try { return localStorage.getItem(KEY) } catch { return null }
+  }
+  const loadOptional = () => {
+    for (const s of document.querySelectorAll<HTMLScriptElement>('script[type="text/plain"][data-consent]')) {
+      const live = document.createElement('script')
+      for (const a of s.attributes) if (a.name !== 'type' && a.name !== 'data-consent') live.setAttribute(a.name, a.value)
+      live.text = s.text
+      s.replaceWith(live)
+    }
+  }
+
+  if (read() === 'accepted') loadOptional()
+  if (!read()) banner.hidden = false
+
+  banner.addEventListener('click', (e) => {
+    const choice = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-choice]')?.dataset.choice
+    if (!choice) return
+    try { localStorage.setItem(KEY, choice) } catch { /* private mode: ask again next visit */ }
+    banner.hidden = true
+    if (choice === 'accepted') loadOptional()
+  })
+
+  document.getElementById('cookie-settings')?.addEventListener('click', () => {
+    banner.hidden = false
+    banner.focus()
+  })
+</script>

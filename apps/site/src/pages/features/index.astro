@@ -1,0 +1,80 @@
+---
+import Icon from '../../components/Icon.astro'
+import { catalog } from '../../data/catalog'
+import Base from '../../layouts/Base.astro'
+
+const total = catalog.reduce((n, g) => n + g.features.length, 0)
+---
+<Base title="Every feature" description={`All ${total} things Lithium does today, from the command palette and voice commands to smart playlists, AI matching and TV apps. All free.`}>
+  <header class="wrap pt-16 pb-8 text-center">
+    <h1 class="mx-auto max-w-3xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">Everything Lithium does</h1>
+    <p class="mx-auto mt-5 max-w-[56ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">{total} features, every one of them free. Filter the list, or jump to a part.</p>
+    <div class="mx-auto mt-8 max-w-xl">
+      <label for="feature-filter" class="sr-only">Filter features</label>
+      <div class="relative">
+        <Icon name="search" class="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-muted-foreground" />
+        <input id="feature-filter" type="search" autocomplete="off" placeholder="Try “voice”, “playlist” or “4K”" class="input h-12 rounded-xl bg-surface pl-12 text-base" />
+      </div>
+      <p id="feature-count" role="status" class="mt-3 text-sm text-muted-foreground"></p>
+    </div>
+    <nav aria-label="Parts" class="mt-6 flex flex-wrap justify-center gap-1">
+      {catalog.map((g) => <a href={`#${g.id}`} class="pill"><Icon name={g.icon} class="size-4" />{g.title}</a>)}
+    </nav>
+  </header>
+
+  {catalog.map((g) => (
+    <section id={g.id} class="wrap pt-14" data-group aria-labelledby={`${g.id}-title`}>
+      <h2 id={`${g.id}-title`} class="flex items-center gap-3 text-2xl font-semibold tracking-tight sm:text-3xl">
+        <span class="grid size-10 place-items-center rounded-lg bg-primary/15 text-primary"><Icon name={g.icon} /></span>
+        {g.title}
+      </h2>
+      <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {g.features.map((f) => (
+          <li data-feature data-text={`${f.title} ${f.text} ${g.title}`.toLowerCase()}>
+            {f.href ? (
+              <a href={f.href} class="group flex h-full flex-col rounded-xl bg-surface p-5 transition-colors hover:bg-surface-raised">
+                <span class="font-semibold group-hover:text-primary">{f.title}</span>
+                <span class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.text}</span>
+                <span class="mt-auto pt-3 text-sm text-primary">More <span aria-hidden="true">→</span></span>
+              </a>
+            ) : (
+              <div class="flex h-full flex-col rounded-xl bg-surface p-5">
+                <span class="font-semibold">{f.title}</span>
+                <span class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.text}</span>
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+
+  <section class="wrap pt-20 text-center">
+    <h2 class="text-3xl font-semibold tracking-tight">All of it, free</h2>
+    <p class="mx-auto mt-3 max-w-[50ch] text-muted-foreground">No premium tier, no account. Install it and every feature is yours.</p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a href="/download/" class="btn btn-primary btn-lg"><Icon name="download" />Download Lithium</a>
+      <a href="/compare/" class="btn btn-secondary btn-lg">Compare</a>
+    </div>
+    <p class="mt-10 text-muted-foreground">Missing something? <button type="button" data-feedback="feature" class="text-primary underline underline-offset-2">Request a feature</button></p>
+  </section>
+
+  <script>
+    const input = document.getElementById('feature-filter') as HTMLInputElement
+    const count = document.getElementById('feature-count')!
+    const items = [...document.querySelectorAll<HTMLElement>('[data-feature]')]
+    const groups = [...document.querySelectorAll<HTMLElement>('[data-group]')]
+    const apply = () => {
+      const words = input.value.toLowerCase().trim().split(/\s+/).filter(Boolean)
+      let shown = 0
+      for (const item of items) {
+        const hit = words.every((w) => item.dataset.text!.includes(w))
+        item.hidden = !hit
+        if (hit) shown++
+      }
+      for (const g of groups) g.hidden = !g.querySelector('[data-feature]:not([hidden])')
+      count.textContent = words.length ? (shown ? `${shown} ${shown === 1 ? 'feature matches' : 'features match'}` : 'No feature matches. Try another word.') : ''
+    }
+    input.addEventListener('input', apply)
+  </script>
+</Base>

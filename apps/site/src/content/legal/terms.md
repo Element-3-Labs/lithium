@@ -1,0 +1,27 @@
+---
+title: Terms of use
+description: The terms for using the Lithium website and making a donation.
+updated: 2026-12-04
+---
+
+## The software
+
+Lithium is free software, licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html). The license, not these terms, sets what you may do with the software. It comes with no warranty.
+
+## Your content, your responsibility
+
+Lithium is a tool for organizing and playing media. It ships with no content and no content sources. You are responsible for the media you add and the sources you configure, and for making sure you have the right to use them in your country.
+
+## Donations
+
+Donations are voluntary gifts to support the development of Lithium. They buy no product, service, license or priority support, and are not tax-deductible unless stated otherwise. Because a donation is a gift, it is not refundable, except where the law requires it or if you donated by mistake and write to us within 14 days.
+
+Your display name and message on the supporters board must not be offensive, impersonate anyone, or advertise. We may remove any entry without notice; the donation itself is unaffected.
+
+## This website
+
+The website's text and images are provided as they are. We do our best to keep them accurate, but we can't guarantee that every page is current. Screenshots show works that are in the public domain or under open licenses; see [credits](/credits/).
+
+## Law
+
+These terms are governed by Swiss law.

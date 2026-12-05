@@ -1,0 +1,31 @@
+title: TV Shows
+description: Lithium follows your shows, gets new episodes as they air, and plays them one after the other, season after season.
+lead: Follow a show once. New episodes arrive as they air, the calendar tells you what's coming, and the next episode is ready before the credits end.
+order: 2
+sections:
+  - heading: Up next, without lifting a finger
+    body: Thirty seconds before the end, Up next shows the following episode and counts down from ten. At the end of a season, the next season starts on its own.
+    points:
+      - Watched episodes and progress in the player's episode list
+      - Continue watching on Home picks the right episode
+    diagram: UpNext
+  - heading: Every new episode, as it airs
+    body: Choose what to follow for each show, every episode, only new ones, or none, and switch single episodes on or off. Lithium looks for each one as soon as it airs, in the quality you want.
+    points:
+      - Details and air dates from TVmaze
+      - Upgrades when a better version appears
+    diagram: EpisodeMonitor
+  - heading: What's on this week
+    body: The calendar lists upcoming episodes for the shows you follow. It works with a remote like the rest of the app.
+    diagram: CalendarWeek
+  - heading: Find the scene
+    body: Hover or move along the timeline and the frame at that point appears above it, so you land exactly where you want.
+    shot: scrubber
+    alt: The player's timeline showing a preview frame
+  - heading: Seasons that look the part
+    body: Every season lists its episodes with their pictures, summaries and air dates, and the next episode to air. When an episode has no picture, Lithium takes one from the video itself.
+    points: []
+  - heading: Home knows where you are
+    body: Continue watching and Up next on Home, for each person in the household, with small badges showing who else watched what.
+    shot: home
+    alt: Lithium's Home screen with Top watched and Recently added rows

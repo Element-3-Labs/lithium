@@ -1,0 +1,23 @@
+title: Share with your people
+description: Profiles for everyone at home, invites for friends, and remote access that needs no router setup and no account.
+lead: Lithium is built for a household, not a single person. Everyone gets their own profile and history, and friends can watch your libraries from their own homes.
+order: 6
+sections:
+  - heading: A profile for everyone at home
+    body: Each person has their own watch history, Continue watching, playlists and recommendations. Pick yourself from "Who's watching?" with an optional PIN.
+    points:
+      - Kids profiles that only show titles for their age
+      - Choose which libraries each person sees
+      - One household across all your Lithium servers
+    shot: household
+    alt: The "Who's watching?" screen with household profiles
+  - heading: Invite friends in two minutes
+    body: Send an invite link and your friend streams the libraries you chose, from their place, in their own Lithium app. No port to open on your router, no account to create anywhere.
+    points:
+      - Choose exactly which libraries each friend sees
+      - Remove access at any time
+  - heading: Away from home, still at home
+    body: Your devices connect to your server directly and securely, wherever they are. There is no Lithium cloud in the middle and nothing to configure on your router.
+    points:
+      - Encrypted, direct connections between your devices
+      - Automatic discovery of servers on your home network

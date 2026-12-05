@@ -1,0 +1,8 @@
+name = "lithium-site"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-11-01"
+
+# The mailer Worker (workers/mailer), which sends feature requests and issue reports by email.
+[[services]]
+binding = "MAILER"
+service = "lithium-mailer"

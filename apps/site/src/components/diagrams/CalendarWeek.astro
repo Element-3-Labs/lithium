@@ -1,0 +1,29 @@
+---
+// A week of upcoming episodes for the shows you follow. Titles are made up.
+const days = [
+  { d: 'Mon', n: 8, items: [{ t: 'Low Tide Club', e: 'S3 · E7', h: '21:00' }] },
+  { d: 'Tue', n: 9, items: [] },
+  { d: 'Wed', n: 10, today: true, items: [{ t: 'The Quiet Orchard', e: 'S2 · E2', h: '20:00' }, { t: 'Paper Moons', e: 'S1 · E4', h: '22:30' }] },
+  { d: 'Thu', n: 11, items: [] },
+  { d: 'Fri', n: 12, items: [{ t: 'Ember Hill', e: 'S5 · E1', h: '21:00' }] },
+  { d: 'Sat', n: 13, items: [] },
+  { d: 'Sun', n: 14, items: [{ t: 'Low Tide Club', e: 'S3 · E8', h: '21:00' }] },
+]
+---
+<figure class="diagram" role="img" aria-label="A week calendar of upcoming episodes for the shows you follow, with today highlighted, and a new season starting on Friday. Show names are made up.">
+  <ol class="grid grid-cols-2 gap-2 sm:grid-cols-7">
+    {days.map((day) => (
+      <li class:list={['min-h-28 min-w-0 rounded-lg p-2', day.today ? 'bg-surface-raised ring-1 ring-primary/60' : 'bg-surface-raised/60']}>
+        <p class="text-xs"><span class:list={[day.today ? 'text-primary' : 'text-muted-foreground']}>{day.d}</span> <span class="font-medium">{day.n}</span></p>
+        <ul class="mt-2 space-y-1.5">
+          {day.items.map((it) => (
+            <li class:list={['rounded-md p-1.5 text-[11px] leading-tight', 'bg-background/60']}>
+              <p class="font-medium break-words">{it.t}</p>
+              <p class="text-muted-foreground">{it.e} · {it.h}</p>
+            </li>
+          ))}
+        </ul>
+      </li>
+    ))}
+  </ol>
+</figure>

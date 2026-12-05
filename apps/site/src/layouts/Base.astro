@@ -1,0 +1,200 @@
+---
+import '../styles/site.css'
+import background from '../assets/background.jpg'
+import logo from '../assets/logo.png'
+import type { ImageMetadata } from 'astro'
+import { Image } from 'astro:assets'
+import CookieBanner from '../components/CookieBanner.astro'
+import FeedbackDialog from '../components/FeedbackDialog.astro'
+import Icon from '../components/Icon.astro'
+import { media, nav, repoUrl } from '../data/site'
+
+interface Props {
+  title: string
+  description: string
+  /** The page's own artwork, shown blurred in place of the default backdrop (the app's useArtworkTheme). */
+  backdrop?: ImageMetadata
+  /** The page draws its own backdrop (the home hero). */
+  plain?: boolean
+}
+const { title, description, backdrop, plain = false } = Astro.props
+const path = Astro.url.pathname
+const current = (href: string) => (href.startsWith('/features/') ? path.startsWith('/features/') : path.startsWith(href))
+const inMedia = media.some((m) => path.startsWith(m.href))
+const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#141518" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="canonical" href={new URL(path, Astro.site)} />
+    <link rel="sitemap" href="/sitemap-index.xml" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+  </head>
+  <body class="relative flex min-h-dvh flex-col bg-background">
+    <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-5 focus:left-5 focus:z-[60] focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2">Skip to content</a>
+
+    <!-- One backdrop per page, as in the app (FocusBackdrop): top right, 70vh, at 30%, faded into the ground. -->
+    {!plain && <div aria-hidden="true" class="backdrop">
+      {backdrop ? (
+        <Image src={backdrop} alt="" widths={[640]} sizes="640px" class="h-full w-full scale-110 object-cover blur-2xl saturate-150" />
+      ) : (
+        <Image src={background} alt="" widths={[1600]} sizes="70vw" class="h-full w-full object-cover" />
+      )}
+    </div>}
+
+    <header class="fixed inset-x-3 top-3 z-50">
+      <div class="floating mx-auto flex h-16 max-w-[1200px] items-center gap-2 pr-3 pl-0.5">
+        <a href="/" class="mr-4 flex items-center gap-1.5 font-logo text-xl font-medium tracking-tight">
+          <Image src={logo} alt="" width={112} height={112} class="-my-3 -mr-1 size-14" />
+          Lithium
+        </a>
+        <nav aria-label="Main" class="hidden items-center gap-1 md:flex">
+          <div class="relative" data-menu>
+            <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="media-list" aria-current={inMedia ? 'page' : undefined}>
+              <Icon name="movies" />Media<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
+            </button>
+            <ul id="media-list" class="floating absolute top-full left-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+              {media.map((m) => (
+                <li>
+                  <a href={m.href} class="nav-item items-start py-3" aria-current={path.startsWith(m.href) ? 'page' : undefined}>
+                    <Icon name={m.icon} class="mt-0.5 size-5" />
+                    <span><span class="block font-medium text-foreground">{m.label}</span><span class="block text-sm">{m.blurb}</span></span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+          {nav.map((n) => (
+            <a href={n.href} class="nav-item py-2" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>
+          ))}
+        </nav>
+        <div class="relative ml-auto hidden md:block" data-menu>
+          <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
+            <Icon name="inbox" />Feedback<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
+          </button>
+          <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+            <li>
+              <button type="button" data-feedback="feature" class="nav-item w-full items-start py-3 text-left">
+                <Icon name="sparkles" class="mt-0.5 size-5" />
+                <span><span class="block font-medium text-foreground">Request a feature</span><span class="block text-sm">Tell us what Lithium should do next</span></span>
+              </button>
+            </li>
+            <li>
+              <button type="button" data-feedback="issue" class="nav-item w-full items-start py-3 text-left">
+                <Icon name="shield" class="mt-0.5 size-5" />
+                <span><span class="block font-medium text-foreground">Declare an issue</span><span class="block text-sm">Something not working? Let us know</span></span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <a href="/donate/" class="btn btn-primary ml-1 hidden md:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" class="size-4" />Donate</a>
+        <button type="button" class="btn btn-ghost ml-auto px-3 md:hidden" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu" id="menu-button">
+          <Icon name="menu" class="size-5 [[aria-expanded=true]>&]:hidden" /><Icon name="x" class="hidden size-5 [[aria-expanded=true]>&]:block" />
+        </button>
+      </div>
+      <nav id="mobile-nav" aria-label="Main" class="floating mx-auto mt-2 hidden max-w-[1200px] flex-col gap-1 p-3 md:hidden">
+        {media.map((m) => <a href={m.href} class="nav-item" aria-current={path.startsWith(m.href) ? 'page' : undefined}><Icon name={m.icon} />{m.label}</a>)}
+        <hr class="my-1 border-border" />
+        {nav.map((n) => <a href={n.href} class="nav-item" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
+        <hr class="my-1 border-border" />
+        <button type="button" data-feedback="feature" class="nav-item text-left"><Icon name="sparkles" />Request a feature</button>
+        <button type="button" data-feedback="issue" class="nav-item text-left"><Icon name="shield" />Declare an issue</button>
+        <a href="/donate/" class="btn btn-primary mt-2"><Icon name="heart" class="size-4" />Donate</a>
+      </nav>
+    </header>
+
+    <main id="main" class="flex-1 pt-24">
+      <slot />
+    </main>
+
+    <footer class="wrap mt-24 mb-3 px-3 sm:px-3 lg:px-3">
+      <div class="floating grid gap-10 p-8 text-sm sm:grid-cols-2 sm:p-10 lg:grid-cols-4">
+        <div class="space-y-3">
+          <p class="flex items-center gap-2 font-logo text-lg font-medium"><Image src={logo} alt="" width={64} height={64} class="size-8" />Lithium</p>
+          <p class="text-muted-foreground">Free and open source under the AGPL-3.0. No account, no subscription, no tracking.</p>
+        </div>
+        <nav aria-label="Product" class="flex flex-col gap-2">
+          <p class="text-muted-foreground">Product</p>
+          {media.map((m) => <a href={m.href} class="hover:text-primary">{m.label}</a>)}
+          <a href="/features/" class="hover:text-primary">Features</a>
+          <a href="/compare/" class="hover:text-primary">Compare</a>
+          <a href="/download/" class="hover:text-primary">Download</a>
+          <a href="/donate/" class="hover:text-primary">Donate</a>
+        </nav>
+        <nav aria-label="Project" class="flex flex-col items-start gap-2">
+          <p class="text-muted-foreground">Project</p>
+          <a href={repoUrl} class="hover:text-primary">Source code</a>
+          <button type="button" data-feedback="feature" class="text-left hover:text-primary">Request a feature</button>
+          <button type="button" data-feedback="issue" class="text-left hover:text-primary">Declare an issue</button>
+          <a href="/credits/" class="hover:text-primary">Credits</a>
+        </nav>
+        <nav aria-label="Legal" class="flex flex-col items-start gap-2">
+          <p class="text-muted-foreground">Legal</p>
+          <a href="/privacy/" class="hover:text-primary">Privacy</a>
+          <a href="/terms/" class="hover:text-primary">Terms</a>
+          <a href="/cookies/" class="hover:text-primary">Cookies</a>
+          <a href="/legal/" class="hover:text-primary">Legal notice</a>
+          <button type="button" id="cookie-settings" class="hover:text-primary">Cookie settings</button>
+        </nav>
+        <p class="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">Screenshots show public-domain and openly licensed works. See <a href="/credits/" class="underline underline-offset-2">credits</a>.</p>
+      </div>
+    </footer>
+
+    <CookieBanner />
+    <FeedbackDialog />
+
+    <script>
+      import Lenis from 'lenis'
+      import 'lenis/dist/lenis.css'
+
+      // Smooth scrolling, except for people who ask for less motion. Anchor links honor the page's scroll-padding (below the floating header).
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        new Lenis({ autoRaf: true, anchors: true })
+      }
+
+      // Header menus (Media, Feedback): disclosures. Escape, a click outside or picking an item closes them.
+      for (const menu of document.querySelectorAll<HTMLElement>('[data-menu]')) {
+        const toggle = menu.querySelector('button')!
+        const list = document.getElementById(toggle.getAttribute('aria-controls')!)!
+        const set = (open: boolean) => {
+          toggle.setAttribute('aria-expanded', String(open))
+          list.classList.toggle('hidden', !open)
+        }
+        toggle.addEventListener('click', () => set(toggle.getAttribute('aria-expanded') !== 'true'))
+        list.addEventListener('click', (e) => {
+          if ((e.target as HTMLElement).closest('a, button')) set(false)
+        })
+        menu.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && toggle.getAttribute('aria-expanded') === 'true') {
+            set(false)
+            toggle.focus()
+          }
+        })
+        menu.addEventListener('focusout', (e) => {
+          if (!menu.contains(e.relatedTarget as Node | null)) set(false)
+        })
+        document.addEventListener('click', (e) => {
+          if (!menu.contains(e.target as Node)) set(false)
+        })
+      }
+
+      const button = document.getElementById('menu-button')!
+      const menu = document.getElementById('mobile-nav')!
+      button.addEventListener('click', () => {
+        const open = button.getAttribute('aria-expanded') !== 'true'
+        button.setAttribute('aria-expanded', String(open))
+        menu.classList.toggle('hidden', !open)
+        menu.classList.toggle('flex', open)
+      })
+    </script>
+  </body>
+</html>

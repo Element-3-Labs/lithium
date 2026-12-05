@@ -1,0 +1,3 @@
+# shortcut: keeps the site out of search engines before launch; remove (and allow in robots.txt) on launch.
+/*
+  X-Robots-Tag: noindex, nofollow

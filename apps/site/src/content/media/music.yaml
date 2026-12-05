@@ -1,0 +1,41 @@
+title: Music
+description: Lithium plays your music lossless, with an equalizer that follows each song's genre, crossfade that respects albums, and a queue you control.
+lead: Your music, lossless and sounding the way you like it. The equalizer follows each song's genre, songs flow into each other, and albums play the way the artist meant.
+order: 3
+sections:
+  - heading: An equalizer that knows the genre
+    body: Ten bands and a preamp, with built-in presets from Rock to Classical. Set a rule like "Hip hop → Bass boost" and every hip-hop song plays with it, or let Lithium pick a preset from each song's genre.
+    points:
+      - Built-in presets, or save your own curves
+      - Rules by genre, from your files' tags and MusicBrainz
+      - Kept in your account, on every device
+    diagram: GenreEq
+  - heading: Tune it by ear
+    body: Drag each band while the music plays and hear the change right away. Your settings follow you to every screen.
+    shot: equalizer
+    alt: The equalizer settings with ten bands and a preset
+  - heading: Smooth between songs, gapless in albums
+    body: The next song is ready before the current one ends. Crossfade from 0 to 12 seconds, and keep albums gapless so live records and concept albums play as one.
+    points:
+      - Crossfade per device
+      - "\"Not within an album\" keeps albums gapless"
+    diagram: Crossfade
+  - heading: A queue you control
+    body: Play an album, add a song next, shuffle the whole queue or repeat one track. The music bar keeps playing as you browse, and songs and videos share the same queue.
+    points:
+      - Play next and Add to queue anywhere
+      - Repeat and shuffle for the whole queue
+      - Media keys and your system's Now Playing
+    shot: queue
+    alt: The play queue open beside the music bar
+  - heading: Playlists that fill themselves
+    body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it.
+    shot: playlist
+    alt: A smart playlist's rules with the number of matching songs
+  - heading: Lossless stays lossless
+    body: FLAC plays untouched whenever the device can. Track rows show the format, and a Lossless profile keeps automatic downloads in FLAC.
+    shot: music
+    alt: An album page with its cover, Play and Shuffle
+  - heading: Covers and credits from MusicBrainz
+    body: Albums and artists are matched with MusicBrainz, with covers from the Cover Art Archive. Follow an artist and new albums arrive on their own.
+    points: []

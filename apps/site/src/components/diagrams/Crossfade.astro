@@ -1,0 +1,27 @@
+---
+// Crossfade between songs, but gapless inside an album ("Not within an album").
+const wave = (seed: number, n = 36) => Array.from({ length: n }, (_, i) => 30 + Math.round(60 * Math.abs(Math.sin(i * 0.9 + seed) * Math.cos(i * 0.37 + seed * 2))))
+const a = wave(1)
+const b = wave(4)
+---
+<figure class="diagram" role="img" aria-label="Between two songs from different albums, the first fades out while the next fades in over a few seconds. Inside an album, songs follow each other with no gap and no fade.">
+  <p class="text-sm"><span class="font-medium">Crossfade</span> <span class="text-muted-foreground">· 6 s between songs</span></p>
+  <div class="relative mt-4 h-20">
+    <div class="absolute inset-y-0 left-0 flex w-[58%] items-center gap-[3px] [mask-image:linear-gradient(to_right,black_75%,transparent)]">
+      {a.map((h) => <span class="flex-1 rounded-full bg-foreground/60" style={`height:${h}%`}></span>)}
+    </div>
+    <div class="absolute inset-y-0 right-0 flex w-[58%] items-center gap-[3px] [mask-image:linear-gradient(to_left,black_75%,transparent)]">
+      {b.map((h) => <span class="flex-1 rounded-full bg-primary/80" style={`height:${h}%`}></span>)}
+    </div>
+    <span class="absolute -bottom-6 left-1/2 -translate-x-1/2 text-[11px] whitespace-nowrap text-muted-foreground">overlap</span>
+  </div>
+  <div class="mt-10 border-t border-border pt-5">
+    <p class="text-sm"><span class="font-medium">Inside an album</span> <span class="text-muted-foreground">· gapless, as the artist meant it</span></p>
+    <div class="mt-4 flex h-14 items-center gap-[3px]">
+      {[...wave(2, 20), ...wave(5, 20), ...wave(7, 20)].map((h, i) => (
+        <span class:list={['flex-1 rounded-full', Math.floor(i / 20) % 2 ? 'bg-primary/80' : 'bg-foreground/60']} style={`height:${h}%`}></span>
+      ))}
+    </div>
+    <div class="mt-2 grid grid-cols-3 text-[11px] text-muted-foreground"><span>Track 1</span><span>Track 2</span><span>Track 3</span></div>
+  </div>
+</figure>

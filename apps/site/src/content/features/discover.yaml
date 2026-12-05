@@ -1,0 +1,24 @@
+title: Discover and plan
+description: Discover what's trending, get recommendations from what you watched, see what's coming in the calendar, and let everyone at home ask for titles.
+lead: There's always something to watch next. Discover shows what's new and what's popular, the calendar shows what's coming, and anyone at home can ask for a title.
+order: 3
+sections:
+  - heading: Discover
+    body: Rows of what's trending, popular, new and airing now, plus albums fresh this week. Pick a genre and every row follows it. Titles you don't have yet get a full page with details, cast and scores.
+    points:
+      - Because you watched, for each person in the household
+      - Trailers in Lithium's own player, 30-second album previews
+      - Kids profiles only see titles for their age
+    diagram: DiscoverRows
+  - heading: What's coming this week
+    body: The calendar lists upcoming releases and episodes, for your libraries or for everything coming out, filtered by genre or network. Ask for a title right from it.
+    diagram: CalendarWeek
+  - heading: Requests from the household
+    body: Anyone can ask for a movie, a show or an album. Admins approve in one step, choosing the library and quality, and the title appears on the person's Home as Now available.
+    points:
+      - Choose who may ask, and whose requests go through on their own
+      - Everyone sees their own requests and where they stand
+  - heading: A Home that's yours
+    body: Continue watching, Next up, Recently added, Rediscover, Coming this week, playlists and library shelves. Choose the rows and what goes in them.
+    shot: home
+    alt: Lithium's Home with Top watched and Recently added rows

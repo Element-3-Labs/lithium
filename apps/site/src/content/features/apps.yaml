@@ -1,0 +1,22 @@
+title: One app on every screen
+description: The same Lithium app on TVs, computers and in the browser, designed for a remote as much as a mouse.
+lead: Lithium looks and works the same on your TV, your computer and in any browser. Learn it once, use it everywhere.
+order: 7
+sections:
+  - heading: Made for the couch
+    body: On a TV, Lithium shows a ten-foot layout you drive with the arrow keys of your remote. Focus is always visible, text is large, and the artwork of what you're on fills the screen.
+    points:
+      - Android TV, Google TV, Fire TV, Apple TV, Samsung, LG and Xbox
+      - Works with a remote alone, no pointer needed
+    shot: tv
+    alt: Lithium in TV mode with large posters and a backdrop
+  - heading: Your computer is the server
+    body: The desktop app for macOS, Windows and Linux can run a Lithium server for you. Install it, choose a folder, and your TV finds it on its own. Prefer a NAS or a home server? Run the server there and connect to it.
+    points:
+      - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
+      - Servers on your network show up by themselves
+  - heading: Everything in one place
+    body: Settings, libraries, users, downloads and requests live in the same app you watch in. Simple by default, with every expert option one Advanced switch away.
+    points: []
+    shot: settings
+    alt: The server settings in the Lithium app

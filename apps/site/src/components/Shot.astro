@@ -1,0 +1,25 @@
+---
+// A screenshot of the real app. Renders nothing when that capture doesn't exist yet.
+import { Image } from 'astro:assets'
+import { shot } from '../lib/shots'
+
+interface Props {
+  name: string
+  alt: string
+  class?: string
+  /** Crop to this aspect ratio from the top-left (e.g. "16/10"), for cards. */
+  crop?: string
+  /** Which part a crop keeps, as CSS object-position (default the top left). */
+  focus?: string
+  eager?: boolean
+  sizes?: string
+}
+const { name, alt, class: extra, crop, focus = 'left top', eager = false, sizes = '(min-width: 1200px) 1100px, 100vw' } = Astro.props
+const image = shot(name)
+---
+{image && (
+  <figure class:list={['overflow-hidden rounded-xl bg-surface-raised ring-1 ring-white/8 shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]', extra]} style={crop ? `aspect-ratio: ${crop}` : undefined}>
+    <Image src={image} alt={alt} widths={[480, 800, 1200, 1800, 2400]} sizes={sizes} loading={eager ? 'eager' : 'lazy'} fetchpriority={eager ? 'high' : 'auto'}
+      class:list={['block w-full', crop ? 'h-full object-cover' : 'h-auto']} style={crop ? `object-position: ${focus}` : undefined} />
+  </figure>
+)}

@@ -1,0 +1,186 @@
+---
+// "Request a feature" and "Declare an issue": one native <dialog>, opened by any [data-feedback] button.
+// Messages go to /api/feedback (saved, then emailed to the team). Turnstile loads only when it opens.
+import { PLATFORMS } from '../../functions/lib/feedback'
+import Icon from './Icon.astro'
+
+// The "Lithium website" Turnstile widget (Cloudflare dashboard → Turnstile), for lithium.stream.
+// Site keys are public. On localhost the page switches to Cloudflare's always-pass test key.
+const siteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY ?? '0x4AAAAAAGgRTcpbZYoVVhNP'
+const field = 'block text-sm font-medium'
+---
+<dialog id="feedback" aria-labelledby="feedback-title-feature" data-sitekey={siteKey}
+  class="floating m-auto w-[min(36rem,calc(100vw-1.5rem))] bg-surface p-0 text-foreground backdrop:bg-black/60 backdrop:backdrop-blur-sm">
+  <form id="feedback-form" class="space-y-5 p-6 sm:p-8" novalidate>
+    <div class="flex items-start justify-between gap-4">
+      <div>
+        <h2 id="feedback-title-feature" class="text-2xl font-semibold tracking-tight" data-title-feature>Request a feature</h2>
+        <h2 id="feedback-title-issue" class="hidden text-2xl font-semibold tracking-tight" data-title-issue>Declare an issue</h2>
+        <p class="mt-1 text-sm text-muted-foreground" data-intro-feature>Tell us what you’d like Lithium to do. It goes straight to the team.</p>
+        <p class="mt-1 hidden text-sm text-muted-foreground" data-intro-issue>Something not working? Tell us what happened and where.</p>
+      </div>
+      <button type="button" class="btn btn-ghost -mt-1 -mr-2 px-2.5" aria-label="Close" data-close><Icon name="x" /></button>
+    </div>
+
+    <fieldset class="space-y-5" data-kind="feature">
+      <legend class="sr-only">Your idea</legend>
+      <div class="space-y-2">
+        <label for="fb-title" class={field}>Title</label>
+        <input id="fb-title" name="title" maxlength="120" required class="input" placeholder="Lyrics while a song plays" />
+      </div>
+      <div class="space-y-2">
+        <label for="fb-description" class={field}>What would it do for you?</label>
+        <textarea id="fb-description" name="description" maxlength="4000" rows="5" required class="input h-auto py-2.5"></textarea>
+      </div>
+    </fieldset>
+
+    <fieldset class="hidden space-y-5" data-kind="issue" disabled>
+      <legend class="sr-only">The issue</legend>
+      <div class="space-y-2">
+        <label for="fb-what" class={field}>What happened?</label>
+        <textarea id="fb-what" name="what" maxlength="4000" rows="4" required class="input h-auto py-2.5"></textarea>
+      </div>
+      <div class="space-y-2">
+        <label for="fb-steps" class={field}>How can we see it too? <span class="font-normal text-muted-foreground">(optional)</span></label>
+        <textarea id="fb-steps" name="steps" maxlength="4000" rows="3" class="input h-auto py-2.5" placeholder="1. Open… 2. Play…"></textarea>
+      </div>
+      <div class="grid gap-4 sm:grid-cols-[1fr_10rem]">
+        <div class="space-y-2">
+          <label for="fb-platform" class={field}>Where?</label>
+          <select id="fb-platform" name="platform" required class="input">
+            <option value="">Choose…</option>
+            {PLATFORMS.map((p) => <option value={p}>{p}</option>)}
+          </select>
+        </div>
+        <div class="space-y-2">
+          <label for="fb-version" class={field}>Version <span class="font-normal text-muted-foreground">(optional)</span></label>
+          <input id="fb-version" name="version" maxlength="40" class="input" placeholder="0.4.1" />
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="space-y-2">
+      <label for="fb-email" class={field}>Your email <span class="font-normal text-muted-foreground">(optional, if you’d like an answer)</span></label>
+      <input id="fb-email" name="email" type="email" maxlength="254" autocomplete="email" class="input" />
+    </div>
+
+    <div id="fb-turnstile" class="min-h-16"></div>
+    <p id="fb-error" role="alert" class="text-sm text-danger empty:hidden"></p>
+
+    <div class="flex flex-wrap items-center gap-3">
+      <button type="submit" class="btn btn-primary btn-lg">Send</button>
+      <button type="button" class="btn btn-ghost btn-lg" data-close>Cancel</button>
+      <p class="text-xs text-muted-foreground sm:ml-auto">See the <a href="/privacy/" class="underline underline-offset-2">privacy policy</a>.</p>
+    </div>
+  </form>
+
+  <div id="feedback-done" class="hidden p-8 text-center" role="status">
+    <span class="mx-auto grid size-12 place-items-center rounded-full bg-primary text-primary-foreground"><Icon name="check" class="size-6" /></span>
+    <p class="mt-4 text-xl font-semibold">Thanks, it reached the team</p>
+    <p class="mt-2 text-muted-foreground">If you left your email, we’ll get back to you.</p>
+    <button type="button" class="btn btn-secondary mt-6" data-close>Close</button>
+  </div>
+</dialog>
+
+<script>
+  type Turnstile = { render: (el: HTMLElement, o: { sitekey: string; theme: string }) => string; reset: (id: string) => void; getResponse: (id: string) => string | undefined }
+  const w = window as unknown as { turnstile?: Turnstile }
+
+  const dialog = document.getElementById('feedback') as HTMLDialogElement
+  const form = document.getElementById('feedback-form') as HTMLFormElement
+  const done = document.getElementById('feedback-done')!
+  const error = document.getElementById('fb-error')!
+  const box = document.getElementById('fb-turnstile')!
+  const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+  let kind: 'feature' | 'issue' = 'feature'
+  let widget: string | null = null
+  let loading: Promise<void> | null = null
+  let opener: HTMLElement | null = null
+
+  // Focus goes back to what opened the dialog, or to its menu's button when the item is hidden by then.
+  dialog.addEventListener('close', () => {
+    const target = opener?.offsetParent ? opener : opener?.closest('[data-menu]')?.querySelector<HTMLElement>('button')
+    target?.focus()
+  })
+
+  const loadTurnstile = () =>
+    (loading ??= new Promise<void>((resolve, reject) => {
+      const s = document.createElement('script')
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit'
+      s.async = true
+      s.onload = () => resolve()
+      s.onerror = () => reject(new Error('turnstile'))
+      document.head.append(s)
+    }))
+
+  const show = (k: 'feature' | 'issue') => {
+    kind = k
+    for (const el of dialog.querySelectorAll<HTMLElement>('[data-kind]')) {
+      const on = el.dataset.kind === k
+      el.classList.toggle('hidden', !on)
+      ;(el as HTMLFieldSetElement).disabled = !on
+    }
+    for (const which of ['feature', 'issue'] as const) {
+      dialog.querySelector(`[data-title-${which}]`)!.classList.toggle('hidden', which !== k)
+      dialog.querySelector(`[data-intro-${which}]`)!.classList.toggle('hidden', which !== k)
+    }
+    dialog.setAttribute('aria-labelledby', `feedback-title-${k}`)
+  }
+
+  document.addEventListener('click', async (e) => {
+    const clicked = (e.target as HTMLElement).closest<HTMLElement>('[data-feedback]')
+    if (!clicked) return
+    opener = clicked
+    e.preventDefault()
+    form.reset()
+    error.textContent = ''
+    form.classList.remove('hidden')
+    done.classList.add('hidden')
+    show(clicked.dataset.feedback === 'issue' ? 'issue' : 'feature')
+    dialog.showModal()
+    try {
+      await loadTurnstile()
+      const local = ['localhost', '127.0.0.1'].includes(location.hostname)
+      const sitekey = local ? '1x00000000000000000000AA' : dialog.dataset.sitekey!
+      if (widget === null) widget = w.turnstile!.render(box, { sitekey, theme: 'dark' })
+      else w.turnstile!.reset(widget)
+    } catch {
+      error.textContent = 'The robot check couldn’t load. Check your connection, then try again.'
+    }
+  })
+
+  for (const b of dialog.querySelectorAll('[data-close]')) b.addEventListener('click', () => dialog.close())
+  // A click on the dimmed area outside closes it, like Escape.
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close()
+  })
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault()
+    error.textContent = ''
+    const data = Object.fromEntries(new FormData(form))
+    submit.disabled = true
+    submit.textContent = 'Sending…'
+    try {
+      const res = await fetch('/api/feedback', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ ...data, kind, turnstile: widget === null ? '' : w.turnstile?.getResponse(widget) }),
+      })
+      const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean }
+      if (res.ok) {
+        form.classList.add('hidden')
+        done.classList.remove('hidden')
+        done.querySelector<HTMLButtonElement>('[data-close]')!.focus()
+      } else {
+        error.textContent = body.error ?? 'Something went wrong. Please try again.'
+        // A token is single-use: renew it once the server has checked it (form errors come before that).
+        if (widget !== null && (body.check || res.status !== 400)) w.turnstile?.reset(widget)
+      }
+    } catch {
+      error.textContent = 'Couldn’t send. Check your connection and try again.'
+    }
+    submit.disabled = false
+    submit.textContent = 'Send'
+  })
+</script>

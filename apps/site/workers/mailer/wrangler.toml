@@ -1,0 +1,17 @@
+name = "lithium-mailer"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+# No public URL: the website's Pages project calls it through a service binding.
+workers_dev = false
+
+[vars]
+FROM = "website@notify.lithium.stream"
+TO = "devops@lithium.stream"
+
+# Cloudflare Email Sending is set up on notify.lithium.stream (the root domain's mail stays at Infomaniak),
+# and devops@lithium.stream is a verified destination address.
+[[send_email]]
+name = "MAIL"
+destination_address = "devops@lithium.stream"
+# In `wrangler dev`, send through Cloudflare for real instead of writing .eml files.
+remote = true
