@@ -23,6 +23,26 @@ export function setNavSound(on: boolean) {
 let context: AudioContext | null = null
 let last = 0
 
+/** How long a sleeping context may take to wake before its tick is dropped: a late tick is worse than none. */
+const WAKE_MS = 120
+
+function blip(audio: AudioContext) {
+  const at = audio.currentTime
+  const tone = audio.createOscillator()
+  const level = audio.createGain()
+  tone.type = 'sine'
+  tone.frequency.setValueAtTime(1400, at)
+  tone.frequency.exponentialRampToValueAtTime(900, at + 0.04)
+  level.gain.setValueAtTime(0.0001, at)
+  level.gain.exponentialRampToValueAtTime(0.06, at + 0.004)
+  level.gain.exponentialRampToValueAtTime(0.0001, at + 0.05)
+  tone.connect(level).connect(audio.destination)
+  // Finished nodes leave the graph: WebKit keeps connected ones, and a growing graph lags.
+  tone.onended = () => level.disconnect()
+  tone.start(at)
+  tone.stop(at + 0.06)
+}
+
 /** The tick: a short, quiet blip made on the spot (no file to load); at most one every 30 ms. */
 export function tick() {
   if (!navSound.get() || typeof AudioContext === 'undefined') return
@@ -30,21 +50,17 @@ export function tick() {
   if (now - last < 30) return
   last = now
   try {
-    context ??= new AudioContext()
-    if (context.state === 'suspended') void context.resume()
-    const at = context.currentTime
-    const tone = context.createOscillator()
-    const level = context.createGain()
-    tone.type = 'sine'
-    tone.frequency.setValueAtTime(1400, at)
-    tone.frequency.exponentialRampToValueAtTime(900, at + 0.04)
-    level.gain.setValueAtTime(0.0001, at)
-    level.gain.exponentialRampToValueAtTime(0.06, at + 0.004)
-    level.gain.exponentialRampToValueAtTime(0.0001, at + 0.05)
-    tone.connect(level).connect(context.destination)
-    tone.start(at)
-    tone.stop(at + 0.06)
+    const audio = (context ??= new AudioContext())
+    if (audio.state === 'running') return blip(audio)
+    // Suspended or interrupted (WebKit): its clock is stopped, so wait for it, and drop the tick if it's slow.
+    void audio.resume().then(
+      () => performance.now() - now < WAKE_MS && blip(audio),
+      () => {},
+    )
   } catch {
     // No audio here: navigation stays silent.
   }
 }
+
+// A hot reload makes a new module: the old one's context would stay open.
+import.meta.hot?.dispose(() => void context?.close())
