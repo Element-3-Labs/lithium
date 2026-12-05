@@ -1,4 +1,5 @@
 import { clean } from './donation'
+import { type Env, json } from './env'
 import { feedbackHtml } from './emailHtml'
 
 // The file itself, not the package index, which pulls in the API client.
@@ -9,6 +10,8 @@ export { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX }
 export type Feedback =
   | { kind: 'feature'; title: string; description: string; email: string }
   | { kind: 'issue'; what: string; steps: string; platform: string; version: string; email: string }
+/** Which form it came from: the website's (robot-checked) or the app's (rate-limited). */
+export type Source = 'website' | 'app'
 export type Checked = { ok: true; feedback: Feedback } | { ok: false; error: string }
 
 /** Multi-line text: keeps line breaks and tabs, drops other control and invisible characters. */
@@ -52,14 +55,37 @@ export function checkFeedback(input: unknown): Checked {
 }
 
 /** The email the team receives. */
-export function feedbackEmail(f: Feedback, id: string): { subject: string; text: string; html: string } {
-  const from = f.email ? `From: ${f.email}` : 'From: anonymous (no email given)'
-  const html = feedbackHtml(f, id)
+export function feedbackEmail(f: Feedback, id: string, source: Source = 'website'): { subject: string; text: string; html: string } {
+  const from = `${f.email ? `From: ${f.email}` : 'From: anonymous (no email given)'}${source === 'app' ? '\nSent from the app' : ''}`
+  const html = feedbackHtml(f, id, source)
+  const tag = source === 'app' ? '[App] ' : ''
   if (f.kind === 'feature') {
-    return { subject: `[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n`, html }
+    return { subject: `${tag}[Feature] ${f.title}`, text: `${f.title}\n\n${f.description}\n\n--\n${from}\nRef: ${id}\n`, html }
   }
   const lines = [`What happened:\n${f.what}`]
   if (f.steps) lines.push(`Steps to reproduce:\n${f.steps}`)
   lines.push(`Where: ${f.platform}${f.version ? ` · version ${f.version}` : ''}`)
-  return { subject: `[Issue] ${f.platform}: ${f.what.split('\n')[0]!.slice(0, 80)}`, text: `${lines.join('\n\n')}\n\n--\n${from}\nRef: ${id}\n`, html }
+  return { subject: `${tag}[Issue] ${f.platform}: ${f.what.split('\n')[0]!.slice(0, 80)}`, text: `${lines.join('\n\n')}\n\n--\n${from}\nRef: ${id}\n`, html }
+}
+
+/** Emails a checked message to the team through the mailer Worker. Nothing is stored. */
+export async function sendFeedback(env: Env, f: Feedback, source: Source, headers: Record<string, string> = {}): Promise<Response> {
+  const id = crypto.randomUUID()
+  const unsent = json({ error: 'Your message couldn’t be sent right now. Please try again in a few minutes.' }, 502, headers)
+  if (!env.MAILER) return unsent
+  try {
+    const res = await env.MAILER.fetch('https://mailer/send', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ id, ...feedbackEmail(f, id, source), replyTo: f.email || undefined }),
+    })
+    if (!res.ok) {
+      console.error('mailer refused', res.status, await res.text())
+      return unsent
+    }
+  } catch (e) {
+    console.error('mailer unreachable', e)
+    return unsent
+  }
+  return json({ ok: true }, 200, headers)
 }
