@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { downloads, releaseLinks } from '../src/data/downloads'
+import { textHtml, typeOf } from '../src/lib/openapi'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -72,5 +73,59 @@ describe('built site', () => {
       const html = readFileSync(page, 'utf8')
       for (const path of ['/privacy/', '/terms/', '/cookies/', '/legal/', '/credits/']) expect(html, page).toContain(`href="${path}"`)
     }
+  })
+})
+
+// The docs list facts of the server; these fail when the server gains one the docs don't name.
+describe('docs match the server', () => {
+  const server = (file: string) => readFileSync(join('../../crates/lithium-server/src', file), 'utf8')
+  const doc = (name: string) => readFileSync(`src/content/docs/${name}.md`, 'utf8')
+
+  it('names every LITHIUM_* variable and its flag', () => {
+    const vars = [...server('config.rs').matchAll(/env = "(LITHIUM_[A-Z_]+)"/g)].map((m) => m[1]!)
+    expect(vars.length).toBeGreaterThan(10)
+    const page = doc('configuration')
+    for (const v of vars) {
+      expect(page, v).toContain(`\`${v}\``)
+      expect(page, v).toContain(`\`--${v.slice('LITHIUM_'.length).toLowerCase().replace(/_/g, '-')}\``)
+    }
+  })
+
+  it('lists every write a Control token may make', () => {
+    const block = server('auth.rs').match(/const CONTROL_WRITES[^=]*= &\[([\s\S]*?)\];/)![1]!
+    const rules = [...block.matchAll(/"([A-Z*]+) ([^"]+)"/g)]
+    expect(rules.length).toBeGreaterThan(10)
+    const page = doc('tokens')
+    for (const [, method, path] of rules) expect(page, `${method} ${path}`).toContain(`| \`${method}\` | \`${path}\` |`)
+  })
+
+  it('lists every MCP tool', () => {
+    const tools = [...server('mcp.rs').matchAll(/tool\(\s*"([a-z_]+)"/g)].map((m) => m[1]!)
+    expect(tools.length).toBeGreaterThan(20)
+    const page = doc('mcp')
+    for (const t of tools) expect(page, t).toContain(`| \`${t}\` |`)
+  })
+
+  it('has one reference entry per OpenAPI operation', () => {
+    const spec = JSON.parse(readFileSync('../../packages/api-client/openapi.json', 'utf8'))
+    const ids = Object.values(spec.paths as Record<string, Record<string, { operationId: string }>>).flatMap((item) => Object.values(item).map((op) => op.operationId))
+    const html = readFileSync('dist/docs/api/reference/index.html', 'utf8')
+    expect(html.match(/data-operation/g)?.length).toBe(ids.length)
+    for (const id of ids) expect(html, id).toContain(`id="${id}"`)
+  })
+})
+
+describe('API reference rendering', () => {
+  it('writes schemas as short types', () => {
+    expect(typeOf({ $ref: '#/components/schemas/Item' })).toBe('Item')
+    expect(typeOf({ type: 'array', items: { $ref: '#/components/schemas/Item' } })).toBe('Item[]')
+    expect(typeOf({ type: ['string', 'null'] })).toBe('string | null')
+    expect(typeOf({ oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/Scope' }] })).toBe('null | Scope')
+    expect(typeOf({ enum: ['asc', 'desc'] })).toBe('"asc" | "desc"')
+    expect(typeOf({})).toBe('object')
+  })
+
+  it('escapes doc text before adding code spans', () => {
+    expect(textHtml('Use `<b>` & "x"\n\nNext')).toBe('<p>Use <code>&lt;b&gt;</code> &amp; &quot;x&quot;</p><p>Next</p>')
   })
 })

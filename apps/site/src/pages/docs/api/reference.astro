@@ -1,0 +1,72 @@
+---
+import DocsLayout from '../../../components/DocsLayout.astro'
+import { groups, readDocument, textHtml } from '../../../lib/openapi'
+
+const doc = readDocument()
+const all = groups(doc)
+const count = all.reduce((n, g) => n + g.operations.length, 0)
+const method: Record<string, string> = {
+  GET: 'text-info',
+  POST: 'text-success',
+  PUT: 'text-[var(--warning)]',
+  PATCH: 'text-[var(--warning)]',
+  DELETE: 'text-danger',
+}
+---
+<DocsLayout title="API reference" description={`Every operation of the Lithium ${doc.info.version} API, generated from the server's OpenAPI document.`} wide>
+  <p class="ref-text max-w-[72ch] leading-relaxed text-foreground/90">
+    {count} operations, grouped by area. Paths include <code>/api/v1</code>. Every operation needs a token (see <a href="/docs/api/#authentication">Authentication</a>) unless it's marked <strong>Public</strong>, and a token's <a href="/docs/tokens/#scopes">scope</a> may narrow what it can call. The same document is served by every server at <code>/api/v1/openapi.json</code>.
+  </p>
+
+  <nav aria-label="Areas" class="mt-8 flex flex-wrap gap-2">
+    {all.map((g) => <a href={`#${g.tag}`} class="chip hover:text-primary">{g.tag}<span class="text-muted-foreground">{g.operations.length}</span></a>)}
+  </nav>
+
+  {all.map((g) => (
+    <section aria-labelledby={g.tag} class="mt-16">
+      <h2 id={g.tag} class="text-2xl font-semibold tracking-tight capitalize">{g.tag}</h2>
+      {g.description && <p class="mt-2 text-muted-foreground">{g.description}</p>}
+      <div class="mt-6 space-y-4">
+        {g.operations.map((op) => (
+          <section id={op.id} data-operation class="scroll-mt-28 rounded-xl bg-surface p-5 sm:p-6">
+            <h3 class="flex flex-wrap items-baseline gap-x-3 gap-y-1 font-mono text-sm">
+              <span class:list={['font-semibold', method[op.method]]}>{op.method}</span>
+              <a href={`#${op.id}`} class="break-all text-foreground hover:text-primary">{op.path}</a>
+              {op.public && <span class="chip font-sans">Public</span>}
+            </h3>
+            {op.summary && <div class="ref-text mt-3 max-w-[72ch] text-foreground/90" set:html={textHtml(op.summary)} />}
+            {op.description && <div class="ref-text mt-2 max-w-[72ch] text-sm text-muted-foreground" set:html={textHtml(op.description)} />}
+
+            {[{ label: 'Parameters', type: '', rows: op.parameters }, { label: 'Body', type: op.body?.type ?? '', rows: op.body?.fields ?? [] }].map((t) => t.rows.length > 0 && (
+              <div class="mt-5 overflow-x-auto">
+                <table class="ref-table">
+                  <caption>{t.label}{t.type && <code class="ml-2 font-mono tracking-normal normal-case text-foreground/80">{t.type}</code>}</caption>
+                  <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Description</th></tr></thead>
+                  <tbody>
+                    {t.rows.map((f) => (
+                      <tr>
+                        <td class="font-mono whitespace-nowrap">{f.name}{f.required && <span class="text-primary" title="Required"> *</span>}{f.where && f.where !== 'query' && <span class="ml-2 font-sans text-xs text-muted-foreground">{f.where}</span>}</td>
+                        <td class="font-mono text-muted-foreground">{f.type}</td>
+                        <td class="ref-text" set:html={textHtml(f.description)} />
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ))}
+            {op.body && op.body.fields.length === 0 && <p class="mt-5 text-sm"><span class="text-muted-foreground">Body:</span> <code class="font-mono">{op.body.type}</code></p>}
+
+            <dl class="mt-5 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              {op.responses.map((r) => (
+                <div class="flex items-baseline gap-2">
+                  <dt class:list={['font-mono font-semibold', r.status.startsWith('2') || r.status === '101' ? 'text-success' : 'text-muted-foreground']}>{r.status}</dt>
+                  <dd class="text-muted-foreground">{r.type ? <code class="font-mono text-foreground/90">{r.type}</code> : r.description || '—'}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
+        ))}
+      </div>
+    </section>
+  ))}
+</DocsLayout>

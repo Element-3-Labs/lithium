@@ -1,0 +1,61 @@
+---
+import { getCollection } from 'astro:content'
+import Base from '../layouts/Base.astro'
+import Icon from './Icon.astro'
+
+interface Props {
+  title: string
+  description: string
+  /** Full width, without the Markdown styles (the API reference). */
+  wide?: boolean
+}
+const { title, description, wide = false } = Astro.props
+const path = Astro.url.pathname
+
+const groups = ['Get started', 'Run it', 'Build on it'] as const
+const pages = (await getCollection('docs')).sort((a, b) => groups.indexOf(a.data.group) - groups.indexOf(b.data.group) || a.data.order - b.data.order)
+const href = (id: string) => (id === 'index' ? '/docs/' : `/docs/${id}/`)
+// The reference is generated, not Markdown: it follows the REST API page.
+const links = pages.flatMap((p) => [{ href: href(p.id), label: p.data.title, group: p.data.group }, ...(p.id === 'api' ? [{ href: '/docs/api/reference/', label: 'API reference', group: p.data.group }] : [])])
+const at = links.findIndex((l) => l.href === path)
+const next = at >= 0 ? links[at + 1] : undefined
+---
+<Base title={title} description={description}>
+  <div class="wrap grid gap-10 pt-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-14">
+    <details class="docs-nav group lg:hidden">
+      <summary class="btn btn-secondary w-full cursor-pointer justify-between list-none">
+        <span class="flex items-center gap-2"><Icon name="docs" class="size-4" />Documentation</span>
+        <Icon name="chevron" class="size-4 transition-transform group-open:rotate-180" />
+      </summary>
+      <nav aria-label="Documentation" class="mt-3 rounded-xl bg-surface p-3">
+        {groups.map((g) => (
+          <div class="mb-3 last:mb-0">
+            <p class="px-3 pt-1 pb-1.5 text-xs font-medium tracking-wide text-muted-foreground uppercase">{g}</p>
+            {links.filter((l) => l.group === g).map((l) => <a href={l.href} class="nav-item py-2" aria-current={l.href === path ? 'page' : undefined}>{l.label}</a>)}
+          </div>
+        ))}
+      </nav>
+    </details>
+
+    <nav aria-label="Documentation" class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto lg:block">
+      {groups.map((g) => (
+        <div class="mb-6">
+          <p class="px-3 pb-2 text-xs font-medium tracking-wide text-muted-foreground uppercase">{g}</p>
+          {links.filter((l) => l.group === g).map((l) => <a href={l.href} class="nav-item py-2" aria-current={l.href === path ? 'page' : undefined}>{l.label}</a>)}
+        </div>
+      ))}
+    </nav>
+
+    <article class="min-w-0">
+      <h1 class="text-4xl font-semibold tracking-tight">{title}</h1>
+      <p class="mt-3 max-w-[68ch] text-lg text-muted-foreground">{description}</p>
+      <div class:list={['mt-10', !wide && 'prose']}><slot /></div>
+      {next && (
+        <a href={next.href} class="mt-16 flex max-w-[68ch] items-center justify-between rounded-xl bg-surface p-5 transition-colors hover:bg-surface-raised">
+          <span><span class="block text-sm text-muted-foreground">Next</span><span class="block font-medium">{next.label}</span></span>
+          <Icon name="chevron" class="size-5 -rotate-90 text-primary" />
+        </a>
+      )}
+    </article>
+  </div>
+</Base>

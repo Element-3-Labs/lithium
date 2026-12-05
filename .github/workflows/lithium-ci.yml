@@ -33,7 +33,7 @@ jobs:
           filters: |
             rust: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'packages/api-client/**', '.github/**']
             web: ['apps/web/**', 'apps/appletv/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
-            site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+            site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**', 'packages/api-client/openapi.json', 'crates/lithium-server/src/config.rs', 'crates/lithium-server/src/auth.rs', 'crates/lithium-server/src/mcp.rs']
 
   rust:
     needs: changes
@@ -60,11 +60,11 @@ jobs:
           LITHIUM_SMB_TESTS: "1"
       # nextest doesn't run doctests.
       - run: cargo test --workspace --doc
-      - name: API client is up to date with the server
+      - name: API client and the website's API reference are up to date with the server
         run: |
           cargo run -q -p lithium-server -- --openapi > packages/api-client/openapi.json
           npx --yes openapi-typescript@7.13.0 packages/api-client/openapi.json -o packages/api-client/src/schema.d.ts
-          git diff --exit-code packages/api-client/src/schema.d.ts
+          git diff --exit-code packages/api-client/openapi.json packages/api-client/src/schema.d.ts
 
   web-ui:
     needs: changes
