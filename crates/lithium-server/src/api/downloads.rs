@@ -20,6 +20,12 @@ pub struct Downloads {
     /// Why the engine isn't running, e.g. the bound network interface is missing.
     pub engine_error: Option<String>,
     pub downloads: Vec<Download>,
+    /// Free bytes on the downloads folder's volume, when known.
+    pub free_space: Option<u64>,
+    /// The torrent port, and whether peers can reach it through the router.
+    pub port: crate::acquire::ports::PortStatus,
+    /// Whether the speed limits apply ("Limit speed").
+    pub speed_limited: bool,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -131,6 +137,14 @@ pub struct UpdateDownloadSettings {
     pub stream_cache_days: Option<i64>,
     /// GB, 1 to 100000.
     pub stream_cache_gb: Option<i64>,
+    /// "Limit speed": apply the limits below.
+    pub speed_limited: Option<bool>,
+    /// KB/s while limited, 0 for none.
+    pub download_limit: Option<u32>,
+    /// KB/s while limited, 0 for none.
+    pub upload_limit: Option<u32>,
+    /// Downloads running at once, 0 to 100 (0: no limit).
+    pub max_active: Option<i64>,
 }
 
 fn adding(e: AddError) -> ApiError {
@@ -169,9 +183,23 @@ pub async fn list(
         .lock()
         .expect("engine error lock")
         .clone();
+    let settings = torrents::settings(&state.db, &state.data_dir).await?;
+    let free_space = state
+        .shares
+        .space(&settings.folder)
+        .await
+        .ok()
+        .map(|(_, free)| free);
+    let mut port = state.torrents.port.lock().expect("port lock").clone();
+    if port.port == 0 {
+        port.port = settings.port;
+    }
     Ok(Json(Downloads {
         engine_error,
         downloads,
+        free_space,
+        port,
+        speed_limited: settings.speed_limited,
     }))
 }
 
@@ -570,6 +598,141 @@ pub async fn play(
     )))
 }
 
+/// A download's details: files (with progress and whether each is fetched), trackers, hash, source,
+/// folder and dates.
+#[utoipa::path(operation_id = "get_download_details", get, path = "/downloads/{id}/details", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 200, body = torrents::DownloadDetails), (status = 404, body = crate::error::Problem)))]
+pub async fn details(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<torrents::DownloadDetails>, ApiError> {
+    current.require_admin()?;
+    state
+        .torrents
+        .details(id)
+        .await?
+        .map(Json)
+        .ok_or(ApiError::NotFound)
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChooseFiles {
+    /// The files to fetch (their `index`); at least one.
+    pub files: Vec<usize>,
+}
+
+/// Chooses which of a download's files are fetched; the others are skipped.
+#[utoipa::path(operation_id = "choose_download_files", put, path = "/downloads/{id}/files", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = ChooseFiles,
+    responses(
+        (status = 204, description = "Chosen"),
+        (status = 400, description = "No file, an unknown one, or the files aren't known yet", body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    ))]
+pub async fn choose_files(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<ChooseFiles>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    if state.torrents.get(id).await?.is_none() {
+        return Err(ApiError::NotFound);
+    }
+    state
+        .torrents
+        .choose_files(id, &body.files)
+        .await
+        .map_err(adding)?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Checks a download's files on disk again, refetching what's missing or damaged, and asks its
+/// trackers for peers.
+#[utoipa::path(operation_id = "recheck_download", post, path = "/downloads/{id}/recheck", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")),
+    responses((status = 204, description = "Rechecking"), (status = 404, body = crate::error::Problem)))]
+pub async fn recheck(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    if state.torrents.recheck(id).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct QueuePosition {
+    /// 0 is first in line.
+    pub position: usize,
+}
+
+/// Moves an unfinished download in the queue (which ones run when only a few run at once).
+#[utoipa::path(operation_id = "set_download_position", put, path = "/downloads/{id}/position", tag = "acquisition",
+    params(("id" = i64, Path, description = "Download id")), request_body = QueuePosition,
+    responses((status = 204, description = "Moved"), (status = 404, description = "No such unfinished download", body = crate::error::Problem)))]
+pub async fn set_position(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<QueuePosition>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    if state.torrents.set_position(id, body.position).await? {
+        Ok(StatusCode::NO_CONTENT)
+    } else {
+        Err(ApiError::NotFound)
+    }
+}
+
+/// Pauses every running download.
+#[utoipa::path(operation_id = "pause_all_downloads", post, path = "/downloads/pause-all", tag = "acquisition",
+    responses((status = 204, description = "Paused")))]
+pub async fn pause_all(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    state.torrents.pause_all().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Resumes every paused download.
+#[utoipa::path(operation_id = "resume_all_downloads", post, path = "/downloads/resume-all", tag = "acquisition",
+    responses((status = 204, description = "Resumed")))]
+pub async fn resume_all(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    state.torrents.resume_all().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Removed {
+    pub removed: usize,
+}
+
+/// Removes every download that finished; their files stay.
+#[utoipa::path(operation_id = "remove_finished_downloads", post, path = "/downloads/remove-finished", tag = "acquisition",
+    responses((status = 200, body = Removed)))]
+pub async fn remove_finished(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Removed>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(Removed {
+        removed: state.torrents.remove_finished().await?,
+    }))
+}
+
 /// Pauses a download.
 #[utoipa::path(operation_id = "pause_download", post, path = "/downloads/{id}/pause", tag = "acquisition",
     params(("id" = i64, Path, description = "Download id")),
@@ -688,6 +851,9 @@ pub async fn update_settings(
             "stream_cache_gb must be 1 to 100000".into(),
         ));
     }
+    if body.max_active.is_some_and(|m| !(0..=100).contains(&m)) {
+        return Err(ApiError::BadRequest("max_active must be 0 to 100".into()));
+    }
     if let Some(path) = folder {
         tokio::fs::create_dir_all(path)
             .await
@@ -753,6 +919,31 @@ pub async fn update_settings(
             set_setting(&state.db, key, Some(&value.to_string())).await?;
         }
     }
+    for (key, value) in [
+        (
+            torrents::SETTING_DOWNLOAD_LIMIT,
+            body.download_limit.map(i64::from),
+        ),
+        (
+            torrents::SETTING_UPLOAD_LIMIT,
+            body.upload_limit.map(i64::from),
+        ),
+        (torrents::SETTING_MAX_ACTIVE, body.max_active),
+    ] {
+        if let Some(value) = value {
+            set_setting(&state.db, key, Some(&value.to_string())).await?;
+        }
+    }
+    if let Some(limited) = body.speed_limited {
+        set_setting(
+            &state.db,
+            torrents::SETTING_SPEED_LIMITED,
+            Some(&limited.to_string()),
+        )
+        .await?;
+    }
+    // Limits change live; the queue follows on the engine's next check.
+    state.torrents.apply_limits().await?;
     if engine_changed {
         state.torrents.restart().await;
         if let Err(e) = state.torrents.resume().await {

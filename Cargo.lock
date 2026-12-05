@@ -3274,6 +3274,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "igd-next",
  "image",
  "iroh",
  "libc",

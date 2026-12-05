@@ -19,6 +19,8 @@ hyper = { version = "1.13.0", features = ["server", "client", "http1"] }
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 hickory-resolver = "0.25.2"
 iroh = "1.5.0"
+# The router's UPnP port forwarding (already built for iroh).
+igd-next = { version = "0.18.0", default-features = false, features = ["aio_tokio"] }
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 libc = "0.2.191"

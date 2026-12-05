@@ -1,9 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Clock, FileUp, Pause, Play, Trash2, TvMinimalPlay, Users } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, HardDrive, Pause, Play, RefreshCw, Router, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import DownloadDetails from '@/components/DownloadDetails'
 import MediaPlayer from '@/components/MediaPlayer'
 import {
   AlertDialog,
@@ -17,18 +18,23 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
+import { seedLeft } from '@/lib/seedGoal'
 import { droppedTorrents } from '@/lib/torrentDrop'
 import { cn } from '@/lib/utils'
 
 const stateLabel: Record<string, string> = {
   queued: 'Looking for peers',
+  waiting: 'Waiting',
   downloading: 'Downloading',
   seeding: 'Seeding',
   paused: 'Paused',
@@ -38,6 +44,26 @@ const stateLabel: Record<string, string> = {
 
 /** "TV Shows · Firefly" for a download that has a destination. */
 const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
+
+/** The filter chips: which states each shows. */
+const FILTERS = [
+  { id: 'all', label: 'All', states: [] as string[] },
+  { id: 'active', label: 'Downloading', states: ['queued', 'waiting', 'downloading'] },
+  { id: 'seeding', label: 'Seeding', states: ['seeding'] },
+  { id: 'paused', label: 'Paused', states: ['paused'] },
+  { id: 'done', label: 'Done', states: ['completed'] },
+  { id: 'failed', label: 'Failed', states: ['failed'] },
+]
+
+const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b: Schemas['Download']) => number }> = {
+  added: { label: 'Newest first', compare: (a, b) => b.id - a.id },
+  queue: { label: 'Queue order', compare: (a, b) => (a.queue_position ?? Infinity) - (b.queue_position ?? Infinity) || b.id - a.id },
+  name: { label: 'Name', compare: (a, b) => (a.release_title ?? a.name).localeCompare(b.release_title ?? b.name) },
+  progress: { label: 'Progress', compare: (a, b) => a.progress - b.progress },
+  size: { label: 'Size', compare: (a, b) => (b.size ?? 0) - (a.size ?? 0) },
+}
+
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n % 100 !== 11 ? 'st' : n % 10 === 2 && n % 100 !== 12 ? 'nd' : n % 10 === 3 && n % 100 !== 13 ? 'rd' : 'th'}`
 
 /** A torrent waiting for its library to be chosen: nothing downloads before that. */
 type Adding = { id: number; name: string; link?: string; file?: File }
@@ -71,6 +97,13 @@ export default function Downloads() {
   /** What's playing, and the videos to pick from when a download has several. */
   const [playing, setPlaying] = useState<{ id: number; title: string; file: number } | null>(null)
   const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
+  const [filter, setFilter] = useState('all')
+  const [sort, setSort] = useState('added')
+  const downloads = view?.downloads ?? []
+  const count = (states: string[]) => (states.length ? downloads.filter((d) => states.includes(d.state)).length : downloads.length)
+  const states = FILTERS.find((f) => f.id === filter)?.states ?? []
+  const shown = useMemo(() => downloads.filter((d) => !states.length || states.includes(d.state)).sort(SORTS[sort]!.compare), [downloads, states, sort])
+  const unfinished = downloads.filter((d) => d.queue_position != null).length
 
   async function load() {
     setView(await unwrap(api().GET('/api/v1/downloads')))
@@ -192,6 +225,25 @@ export default function Downloads() {
     setPlaying({ id: download.id, title: file.name.split('/').pop() ?? download.name, file: file.index })
   }
 
+  /** Runs an action, then shows the list as it is; a failure says why. */
+  async function run(action: () => Promise<unknown>) {
+    try {
+      await action()
+      await load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
+  const path = (d: Schemas['Download']) => ({ params: { path: { id: d.id } } })
+  const recheck = (d: Schemas['Download']) => run(() => unwrap(api().POST('/api/v1/downloads/{id}/recheck', path(d))))
+  const move = (d: Schemas['Download'], by: number) => run(() => unwrap(api().PUT('/api/v1/downloads/{id}/position', { ...path(d), body: { position: Math.max(0, (d.queue_position ?? 0) + by) } })))
+  const limitSpeed = (on: boolean) => run(() => unwrap(api().PUT('/api/v1/settings/downloads', { body: { speed_limited: on } })))
+  const removeFinished = () =>
+    run(async () => {
+      const { removed } = await unwrap(api().POST('/api/v1/downloads/remove-finished'))
+      toast.success(removed ? `Removed ${removed} finished ${removed === 1 ? 'download' : 'downloads'}; their files stay.` : 'Nothing has finished.')
+    })
+
   async function retryImport(download: Schemas['Download']) {
     await unwrap(api().POST('/api/v1/downloads/{id}/import', { params: { path: { id: download.id } } }))
   }
@@ -244,78 +296,160 @@ export default function Downloads() {
         </Button>
       </form>
 
+      {!!downloads.length && view && <Summary view={view} onLimit={(on) => void limitSpeed(on)} />}
+
+      {!!downloads.length && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-1 flex-wrap gap-2" role="radiogroup" aria-label="Show">
+            {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.states)).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                role="radio"
+                aria-checked={filter === f.id}
+                onClick={() => setFilter(f.id)}
+                className={cn('rounded-full px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
+              >
+                {f.label} <span className="tabular-nums opacity-70">{count(f.states)}</span>
+              </button>
+            ))}
+          </div>
+          <Select value={sort} onValueChange={setSort}>
+            <SelectTrigger className="h-9 w-40" aria-label="Sort by">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(SORTS).map(([id, s]) => (
+                <SelectItem key={id} value={id}>
+                  {s.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="secondary" className="h-9">
+                All downloads <ChevronDown />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => void run(() => unwrap(api().POST('/api/v1/downloads/pause-all')))}>
+                <Pause /> Pause all
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void run(() => unwrap(api().POST('/api/v1/downloads/resume-all')))}>
+                <Play /> Resume all
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => void removeFinished()}>
+                <Trash2 /> Remove finished (keep files)
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      )}
+
       {!view ? (
         <div className="flex flex-col gap-3">
           {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
         </div>
-      ) : !view.downloads.length ? (
+      ) : !downloads.length ? (
         <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload or drop a .torrent file.</p>
+      ) : !shown.length ? (
+        <p className="text-muted-foreground">No download here.</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {view.downloads.map((d) => (
-            <li key={d.id} className="flex flex-col gap-3 rounded-xl bg-surface px-6 py-5">
-              <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium break-all">{d.release_title ?? d.name}</p>
-                  <p className={cn('text-sm', d.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
-                    {stateLabel[d.state] ?? d.state}
-                    {d.state === 'failed' && d.error && ` · ${d.error}`}
-                    {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
-                  </p>
-                  <Stats d={d} />
-                </div>
-                {d.state !== 'failed' && d.state !== 'queued' && (
-                  <Button variant="ghost" size="icon" aria-label={`Play ${d.name}`} onClick={() => void play(d)}>
-                    <TvMinimalPlay />
-                  </Button>
-                )}
-                {['downloading', 'seeding', 'queued'].includes(d.state) ? (
-                  <Button variant="ghost" size="icon" aria-label={`Pause ${d.name}`} onClick={() => void act(d, 'pause')}>
-                    <Pause />
-                  </Button>
-                ) : ['paused', 'completed'].includes(d.state) ? (
-                  <Button variant="ghost" size="icon" aria-label={`Resume ${d.name}`} onClick={() => void act(d, 'resume')}>
-                    <Play />
-                  </Button>
-                ) : null}
-                <Button variant="ghost" size="icon" aria-label={`Remove ${d.name}`} onClick={() => setRemoving(d)}>
-                  <Trash2 />
-                </Button>
-              </div>
-              {!d.wanted_id ? (
-                // No library chosen: a choice to make, not a failure (an old import error is ignored).
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  Not in a library yet
-                  <Button variant="secondary" size="sm" onClick={() => setPlacing(d)}>
-                    Choose a library…
-                  </Button>
-                </p>
-              ) : d.import_error ? (
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-                  <p className="text-danger" role="alert">
-                    Not added to {d.library_name ?? 'your library'}: {d.import_error}
-                  </p>
-                  <Button variant="secondary" size="sm" onClick={() => void retryImport(d)}>
-                    Try again
-                  </Button>
-                  <Button variant="ghost" size="sm" onClick={() => setPlacing(d)}>
-                    Choose a library…
-                  </Button>
-                </div>
-              ) : d.imported_at ? (
-                <p className="text-sm text-success">Added to {destination(d) || 'your library'}</p>
-              ) : (
-                <p className="text-sm text-muted-foreground">
-                  {d.completed_at ? 'Adding to' : 'Goes to'} {destination(d)}
-                  {!d.completed_at && (
-                    <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setPlacing(d)}>
-                      Change
+          {shown.map((d) => (
+            <li key={d.id} className="flex gap-5 rounded-xl bg-surface px-6 py-5">
+              {d.poster_url && <img src={d.poster_url} alt="" loading="lazy" className="w-14 self-start rounded-md object-cover" onError={(e) => e.currentTarget.remove()} />}
+              <div className="flex min-w-0 flex-1 flex-col gap-3">
+                <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium break-all">{d.release_title ?? d.name}</p>
+                    <p className={cn('text-sm', d.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
+                      {stateLabel[d.state] ?? d.state}
+                      {d.state === 'waiting' && d.queue_place != null && ` · ${ordinal(d.queue_place)} in line`}
+                      {d.state === 'failed' && d.error && ` · ${d.error}`}
+                      {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
+                    </p>
+                    <Stats d={d} />
+                  </div>
+                  {d.state !== 'failed' && d.state !== 'queued' && d.state !== 'waiting' && (
+                    <Button variant="ghost" size="icon" aria-label={`Play ${d.name}`} onClick={() => void play(d)}>
+                      <TvMinimalPlay />
                     </Button>
                   )}
-                </p>
-              )}
-              <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
-                <div className={cn('h-full rounded-full transition-[width] duration-500', d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info')} style={{ width: `${d.progress * 100}%` }} />
+                  {['downloading', 'seeding', 'queued', 'waiting'].includes(d.state) ? (
+                    <Button variant="ghost" size="icon" aria-label={`Pause ${d.name}`} onClick={() => void act(d, 'pause')}>
+                      <Pause />
+                    </Button>
+                  ) : ['paused', 'completed'].includes(d.state) ? (
+                    <Button variant="ghost" size="icon" aria-label={`Resume ${d.name}`} onClick={() => void act(d, 'resume')}>
+                      <Play />
+                    </Button>
+                  ) : null}
+                  <DownloadDetails download={d} />
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={`More for ${d.name}`}>
+                        <Ellipsis />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {d.queue_position != null && (
+                        <>
+                          <DropdownMenuItem disabled={d.queue_position === 0} onSelect={() => void move(d, -1)}>
+                            <ChevronUp /> Move up
+                          </DropdownMenuItem>
+                          <DropdownMenuItem disabled={d.queue_position >= unfinished - 1} onSelect={() => void move(d, 1)}>
+                            <ChevronDown /> Move down
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                      <DropdownMenuItem disabled={d.state === 'queued'} onSelect={() => void recheck(d)}>
+                        <RefreshCw /> Check files again
+                      </DropdownMenuItem>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem variant="destructive" onSelect={() => setRemoving(d)}>
+                        <Trash2 /> Remove…
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+                {!d.wanted_id ? (
+                  // No library chosen: a choice to make, not a failure (an old import error is ignored).
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                    Not in a library yet
+                    <Button variant="secondary" size="sm" onClick={() => setPlacing(d)}>
+                      Choose a library…
+                    </Button>
+                  </p>
+                ) : d.import_error ? (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                    <p className="text-danger" role="alert">
+                      Not added to {d.library_name ?? 'your library'}: {d.import_error}
+                    </p>
+                    <Button variant="secondary" size="sm" onClick={() => void retryImport(d)}>
+                      Try again
+                    </Button>
+                    <Button variant="ghost" size="sm" onClick={() => setPlacing(d)}>
+                      Choose a library…
+                    </Button>
+                  </div>
+                ) : d.imported_at ? (
+                  <p className="text-sm text-success">Added to {destination(d) || 'your library'}</p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {d.completed_at ? 'Adding to' : 'Goes to'} {destination(d)}
+                    {!d.completed_at && (
+                      <Button variant="link" size="sm" className="h-auto px-1" onClick={() => setPlacing(d)}>
+                        Change
+                      </Button>
+                    )}
+                  </p>
+                )}
+                <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
+                  <div className={cn('h-full rounded-full transition-[width] duration-500', d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info')} style={{ width: `${d.progress * 100}%` }} />
+                </div>
               </div>
             </li>
           ))}
@@ -385,6 +519,7 @@ function Stats({ d }: { d: Schemas['Download'] }) {
     downloading && d.eta_seconds != null && { icon: Clock, label: 'Time left', text: formatEta(d.eta_seconds) },
     { icon: Users, label: 'Peers', text: `${d.peers} ${d.peers === 1 ? 'peer' : 'peers'} · ${d.seeds} ${d.seeds === 1 ? 'seed' : 'seeds'}` },
     !downloading && { icon: ArrowUp, label: 'Shared', text: `${formatBytes(d.uploaded)} shared · ratio ${d.ratio.toFixed(2)}` },
+    !downloading && d.seed_goal && { icon: Sprout, label: 'Seed goal', text: seedLeft(d, d.seed_goal) },
   ].filter((i) => !!i)
   return (
     <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground tabular-nums">
@@ -396,5 +531,52 @@ function Stats({ d }: { d: Schemas['Download'] }) {
         </li>
       ))}
     </ul>
+  )
+}
+
+const PORT: Record<Schemas['PortState'], string> = {
+  checking: 'Opening the port…',
+  open: 'Port open',
+  refused: 'Router refused the port',
+  no_router: 'No router to open the port',
+  off: 'Port not opened',
+}
+
+/** Totals across downloads, free space, whether peers can reach this server, and "Limit speed". */
+function Summary({ view, onLimit }: { view: Schemas['Downloads']; onLimit: (on: boolean) => void }) {
+  const sum = (pick: (d: Schemas['Download']) => number) => view.downloads.reduce((total, d) => total + pick(d), 0)
+  const active = view.downloads.filter((d) => ['queued', 'downloading'].includes(d.state)).length
+  const seeding = view.downloads.filter((d) => d.state === 'seeding').length
+  const port = view.port
+  return (
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl bg-surface px-6 py-4 text-sm text-muted-foreground tabular-nums">
+      <span className="flex items-center gap-1.5" title="Download speed">
+        <ArrowDown className="size-3.5" aria-hidden="true" />
+        <span className="sr-only">Download speed: </span>
+        {formatSpeed(sum((d) => d.download_speed)) || '0 B/s'}
+      </span>
+      <span className="flex items-center gap-1.5" title="Upload speed">
+        <ArrowUp className="size-3.5" aria-hidden="true" />
+        <span className="sr-only">Upload speed: </span>
+        {formatSpeed(sum((d) => d.upload_speed)) || '0 B/s'}
+      </span>
+      <span>
+        {active} downloading · {seeding} seeding
+      </span>
+      {view.free_space != null && (
+        <span className="flex items-center gap-1.5">
+          <HardDrive className="size-3.5" aria-hidden="true" />
+          {formatBytes(view.free_space)} free
+        </span>
+      )}
+      <span className={cn('flex items-center gap-1.5', port.state === 'open' ? 'text-success' : port.state === 'refused' && 'text-warning')} title={port.detail ?? undefined}>
+        <Router className="size-3.5" aria-hidden="true" />
+        {PORT[port.state]} · {port.port}
+      </span>
+      <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
+        <Switch checked={view.speed_limited} onCheckedChange={onLimit} />
+        Limit speed
+      </label>
+    </div>
   )
 }

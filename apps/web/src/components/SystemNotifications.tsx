@@ -29,6 +29,15 @@ export default function SystemNotifications() {
         })
         .catch(() => {})
     }
+    // One with no library to go to is never imported: it says so when it finishes (streams aren't listed).
+    if (event.type === 'download.completed' && isAdminOf(entry(server))) {
+      void unwrap(api(server).GET('/api/v1/downloads'))
+        .then((list) => {
+          const download = list.downloads.find((d) => d.id === data.id)
+          if (download && !download.wanted_id) void notify('downloads', { title: 'Downloaded', body: download.release_title ?? download.name })
+        })
+        .catch(() => {})
+    }
     if (event.type === 'library.scan' && data.state === 'finished' && typeof data.added === 'number' && data.added > 0) {
       const library = libraries.list.get().find((l) => l.server === server && l.id === data.library_id)
       void notify('library', { title: `${data.added} new ${data.added === 1 ? 'title' : 'titles'}`, body: library?.name, tag: `library-${data.library_id}` })

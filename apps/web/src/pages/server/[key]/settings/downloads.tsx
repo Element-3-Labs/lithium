@@ -1,3 +1,4 @@
+import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -7,6 +8,7 @@ import TemplateField from '@/components/TemplateField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { useAdvanced } from '@/lib/session'
@@ -26,10 +28,11 @@ const help = 'text-sm text-muted-foreground'
 export default function Page() {
   useTitle('Download settings · Lithium')
   const [advanced] = useAdvanced()
-  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, movie_template: '', episode_template: '', track_template: '' })
+  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(false)
   const [custom, setCustom] = useState(false)
+  const [port, setPort] = useState<Schemas['PortStatus'] | null>(null)
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
   const preset = custom ? undefined : SHARING.find((s) => s.ratio === form.seed_ratio && s.minutes === form.seed_minutes)
 
@@ -38,6 +41,7 @@ export default function Page() {
       setForm((f) => ({ ...f, ...s, interface: s.interface ?? '' }))
       setCustom(!SHARING.some((p) => p.ratio === s.seed_ratio && p.minutes === s.seed_minutes))
     })
+    void unwrap(api().GET('/api/v1/downloads')).then((d) => setPort(d.port))
   }, [])
 
   async function save() {
@@ -133,6 +137,35 @@ export default function Page() {
           <p className={help}>{!preset ? '0 means no limit. ' : ''}Sharing back is what keeps torrents alive. Private trackers often ask for more.</p>
         </div>
 
+        <div className={section}>
+          <Label htmlFor="downloads-active" className={heading}>
+            Downloads at once
+          </Label>
+          <Input id="downloads-active" value={form.max_active} onChange={(e) => set({ max_active: Number(e.target.value) })} type="number" min="0" max="100" className="h-11 w-24" aria-describedby="downloads-active-help" />
+          <p id="downloads-active-help" className={help}>
+            The others wait their turn, in the order of the Downloads page. 0 runs them all at once.
+          </p>
+        </div>
+
+        <fieldset className={section}>
+          <legend className={cn(heading, 'mb-1')}>Speed limits</legend>
+          <label className="flex cursor-pointer items-center gap-3">
+            <Switch checked={form.speed_limited} onCheckedChange={(on) => set({ speed_limited: on })} />
+            Limit speed
+          </label>
+          <div className="flex flex-wrap gap-6">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="downloads-down">Download, KB/s</Label>
+              <Input id="downloads-down" value={form.download_limit} onChange={(e) => set({ download_limit: Number(e.target.value) })} type="number" min="0" className="h-11 w-32" />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="downloads-up">Upload, KB/s</Label>
+              <Input id="downloads-up" value={form.upload_limit} onChange={(e) => set({ upload_limit: Number(e.target.value) })} type="number" min="0" className="h-11 w-32" />
+            </div>
+          </div>
+          <p className={help}>Applied while “Limit speed” is on, here or on the Downloads page. 0 means no limit.</p>
+        </fieldset>
+
         {advanced && (
           <>
             <fieldset className={section}>
@@ -158,6 +191,19 @@ export default function Page() {
               <p id="downloads-interface-help" className={help}>
                 With an interface, downloads go only through it, and stop if it disappears instead of using your regular connection.
               </p>
+              {port && (
+                <p className={cn(help, port.state === 'open' && 'text-success')} role="status">
+                  {port.state === 'open'
+                    ? `Your router forwards port ${port.port}${port.external_ip ? ` (public address ${port.external_ip})` : ''}: other peers can reach this server.`
+                    : port.state === 'refused'
+                      ? `Your router refused to open port ${port.port}${port.detail ? ` (${port.detail})` : ''}. Downloads still work, more slowly; forward it by hand in your router, or turn on UPnP there.`
+                      : port.state === 'no_router'
+                        ? `No router answered to open port ${port.port}. Downloads still work, more slowly; forward it by hand if your router has no UPnP.`
+                        : port.state === 'checking'
+                          ? `Asking your router to open port ${port.port}…`
+                          : `Port ${port.port} isn't opened on the router.`}
+                </p>
+              )}
             </fieldset>
           </>
         )}

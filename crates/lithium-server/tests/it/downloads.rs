@@ -200,8 +200,110 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
         .unwrap();
     assert!(list(&app, &owner).await["downloads"][0]["import_error"].is_null());
 
-    // Pause and resume.
+    // While it seeds, it says towards what.
+    assert!(view["downloads"][0]["seed_goal"].is_object(), "{view}");
+
+    // Its details: the file, done, and fetched.
     let uri = format!("/api/v1/downloads/{id}");
+    let details = json(
+        call(
+            &app,
+            Method::GET,
+            &format!("{uri}/details"),
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(details["files"].as_array().unwrap().len(), 1, "{details}");
+    assert_eq!(details["files"][0]["wanted"], true);
+    assert_eq!(details["files"][0]["done"], content.len());
+    assert_eq!(details["info_hash"], added["info_hash"]);
+    assert_eq!(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/downloads/999/details",
+            Some(&owner),
+            None
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // Choosing files: at least one, and only its own.
+    let choose = |files: serde_json::Value| {
+        let (app, owner, uri) = (app.clone(), owner.clone(), uri.clone());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                &format!("{uri}/files"),
+                Some(&owner),
+                Some(json!({ "files": files })),
+            )
+            .await
+            .status()
+        }
+    };
+    assert_eq!(choose(json!([])).await, StatusCode::BAD_REQUEST);
+    assert_eq!(choose(json!([5])).await, StatusCode::BAD_REQUEST);
+    assert_eq!(choose(json!([0])).await, StatusCode::NO_CONTENT);
+
+    // A finished download has no place in the queue.
+    assert_eq!(
+        call(
+            &app,
+            Method::PUT,
+            &format!("{uri}/position"),
+            Some(&owner),
+            Some(json!({ "position": 0 }))
+        )
+        .await
+        .status(),
+        StatusCode::NOT_FOUND
+    );
+
+    // A recheck finds every piece on disk again.
+    assert_eq!(
+        call(
+            &app,
+            Method::POST,
+            &format!("{uri}/recheck"),
+            Some(&owner),
+            None
+        )
+        .await
+        .status(),
+        StatusCode::NO_CONTENT
+    );
+    let mut rechecked = false;
+    for _ in 0..100 {
+        state.torrents.tick().await.unwrap();
+        let details = json(
+            call(
+                &app,
+                Method::GET,
+                &format!("{uri}/details"),
+                Some(&owner),
+                None,
+            )
+            .await,
+        )
+        .await;
+        if details["files"][0]["done"] == content.len()
+            && list(&app, &owner).await["downloads"][0]["state"] == "seeding"
+        {
+            rechecked = true;
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(rechecked, "{}", list(&app, &owner).await);
+
+    // Pause and resume.
     assert_eq!(
         call(
             &app,
@@ -870,5 +972,261 @@ async fn adds_an_uploaded_torrent_file() {
     assert_eq!(
         upload(vec![0; 11 * 1024 * 1024]).await.unwrap().status(),
         StatusCode::PAYLOAD_TOO_LARGE
+    );
+}
+
+#[tokio::test]
+async fn orders_the_queue_removes_finished_and_saves_limits() {
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let insert = |hash: &'static str, state_: &'static str, completed: Option<&'static str>| {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, i64>(
+                "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at)
+                 VALUES (?, ?, 'magnet:?x', ?, '2026-01-01T00:00:00Z', ?) RETURNING id",
+            )
+            .bind(hash)
+            .bind(format!("Download {hash}"))
+            .bind(state_)
+            .bind(completed)
+            .fetch_one(&db)
+            .await
+            .unwrap()
+        }
+    };
+    let a = insert("aaaa", "waiting", None).await;
+    let b = insert("bbbb", "waiting", None).await;
+    let c = insert("cccc", "waiting", None).await;
+    let done = insert("dddd", "seeding", Some("2026-01-01T01:00:00Z")).await;
+    let places = || async {
+        let view = list(&app, &owner).await;
+        let place = |id: i64| {
+            view["downloads"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|d| d["id"] == id)
+                .map(|d| d["queue_place"].clone())
+        };
+        [place(a), place(b), place(c), place(done)]
+    };
+    assert_eq!(
+        places().await,
+        [
+            Some(json!(1)),
+            Some(json!(2)),
+            Some(json!(3)),
+            Some(json!(null))
+        ]
+    );
+
+    // The last one moves first; a finished one has no place.
+    let position = |id: i64, at: usize| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                &format!("/api/v1/downloads/{id}/position"),
+                Some(&owner),
+                Some(json!({ "position": at })),
+            )
+            .await
+            .status()
+        }
+    };
+    assert_eq!(position(c, 0).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        places().await,
+        [
+            Some(json!(2)),
+            Some(json!(3)),
+            Some(json!(1)),
+            Some(json!(null))
+        ]
+    );
+    assert_eq!(position(a, 99).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        places().await,
+        [
+            Some(json!(3)),
+            Some(json!(2)),
+            Some(json!(1)),
+            Some(json!(null))
+        ]
+    );
+    assert_eq!(position(done, 0).await, StatusCode::NOT_FOUND);
+
+    // The seeding one says towards what: the global ratio by default.
+    let view = list(&app, &owner).await;
+    let seeding = view["downloads"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|d| d["id"] == done)
+        .unwrap()
+        .clone();
+    assert_eq!(seeding["seed_goal"]["both"], false, "{seeding}");
+    assert!(seeding["seed_goal"]["seeded_minutes"].as_i64().unwrap() > 0);
+    assert!(view["port"]["port"].as_i64().unwrap() > 0, "{view}");
+    assert_eq!(view["speed_limited"], false);
+
+    // Removing what finished keeps the rest.
+    let removed = json(
+        call(
+            &app,
+            Method::POST,
+            "/api/v1/downloads/remove-finished",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(removed["removed"], 1);
+    assert_eq!(
+        list(&app, &owner).await["downloads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        3
+    );
+
+    // Limits are saved and reported.
+    let put = |body: serde_json::Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                "/api/v1/settings/downloads",
+                Some(&owner),
+                Some(body),
+            )
+            .await
+        }
+    };
+    let response = put(json!({ "speed_limited": true, "download_limit": 1000, "upload_limit": 100, "max_active": 2 })).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let settings = json(response).await;
+    assert_eq!(
+        (
+            &settings["speed_limited"],
+            &settings["download_limit"],
+            &settings["upload_limit"],
+            &settings["max_active"]
+        ),
+        (&json!(true), &json!(1000), &json!(100), &json!(2))
+    );
+    assert_eq!(list(&app, &owner).await["speed_limited"], true);
+    assert_eq!(
+        put(json!({ "max_active": 101 })).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+}
+
+#[tokio::test]
+async fn runs_only_so_many_downloads_at_once_in_queue_order() {
+    // Two torrents nobody seeds (the peer is unreachable): both stay unfinished.
+    let seed_dir = tempfile::tempdir().unwrap();
+    let mut torrents = Vec::new();
+    for name in ["One.mkv", "Two.mkv"] {
+        let (_session, _, torrent, _) =
+            seed_file(seed_dir.path(), name, name.repeat(40_000).into_bytes()).await;
+        torrents.push(torrent);
+    }
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let settings = |body: serde_json::Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            let status = call(
+                &app,
+                Method::PUT,
+                "/api/v1/settings/downloads",
+                Some(&owner),
+                Some(body),
+            )
+            .await
+            .status();
+            assert_eq!(status, StatusCode::OK);
+        }
+    };
+    settings(json!({ "max_active": 1 })).await;
+    let mut ids = Vec::new();
+    for torrent in torrents {
+        let request = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/downloads/torrent")
+            .header("authorization", format!("Bearer {owner}"))
+            .header("content-type", "application/x-bittorrent")
+            .body(axum::body::Body::from(torrent))
+            .unwrap();
+        let response = tower::ServiceExt::oneshot(app.clone(), request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+        ids.push(json(response).await["id"].as_i64().unwrap());
+    }
+    // The states once the queue has settled (a torrent checking its files waits a tick).
+    let states = || async {
+        let mut last = Vec::new();
+        for _ in 0..50 {
+            state.torrents.tick().await.unwrap();
+            let view = list(&app, &owner).await;
+            let now = ids
+                .iter()
+                .map(|id| {
+                    let d = view["downloads"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .find(|d| d["id"] == *id)
+                        .unwrap();
+                    (
+                        d["state"].as_str().unwrap().to_owned(),
+                        d["queue_place"].as_i64(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            if now == last {
+                return now;
+            }
+            last = now;
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        last
+    };
+
+    // The first added runs; the second waits, first in line.
+    let now = states().await;
+    assert_ne!(now[0].0, "waiting", "{now:?}");
+    assert_eq!(now[1], ("waiting".into(), Some(1)));
+
+    // Moved ahead, the second runs and the first waits.
+    let status = call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/downloads/{}/position", ids[1]),
+        Some(&owner),
+        Some(json!({ "position": 0 })),
+    )
+    .await
+    .status();
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let now = states().await;
+    assert_eq!(now[0], ("waiting".into(), Some(1)), "{now:?}");
+    assert_eq!(now[1].0, "downloading");
+
+    // No limit: both run.
+    settings(json!({ "max_active": 0 })).await;
+    let now = states().await;
+    assert!(
+        now.iter()
+            .all(|(s, place)| s != "waiting" && place.is_none()),
+        "{now:?}"
     );
 }

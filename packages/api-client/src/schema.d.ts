@@ -395,6 +395,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/pause-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pauses every running download. */
+        post: operations["pause_all_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/remove-finished": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes every download that finished; their files stay. */
+        post: operations["remove_finished_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/resume-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resumes every paused download. */
+        post: operations["resume_all_downloads"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/torrent": {
         parameters: {
             query?: never;
@@ -472,6 +523,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/downloads/{id}/details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A download's details: files (with progress and whether each is fetched), trackers, hash, source,
+         *     folder and dates.
+         */
+        get: operations["get_download_details"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{id}/files": {
         parameters: {
             query?: never;
@@ -481,7 +552,8 @@ export interface paths {
         };
         /** A download's files, once the engine knows them. */
         get: operations["list_download_files"];
-        put?: never;
+        /** Chooses which of a download's files are fetched; the others are skipped. */
+        put: operations["choose_download_files"];
         post?: never;
         delete?: never;
         options?: never;
@@ -534,6 +606,43 @@ export interface paths {
         put?: never;
         /** Plays a download's video while it downloads: the pieces at the playback position come first. */
         post: operations["play_download"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/position": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Moves an unfinished download in the queue (which ones run when only a few run at once). */
+        put: operations["set_download_position"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/downloads/{id}/recheck": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checks a download's files on disk again, refetching what's missing or damaged, and asks its
+         *     trackers for peers.
+         */
+        post: operations["recheck_download"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3865,6 +3974,10 @@ export interface components {
             image: boolean;
             language?: string | null;
         };
+        ChooseFiles: {
+            /** @description The files to fetch (their `index`); at least one. */
+            files: number[];
+        };
         /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
         Connection: {
             checked_at?: string | null;
@@ -4122,16 +4235,29 @@ export interface components {
              * @description Peers connected now, and how many of them have the whole torrent (seeds).
              */
             peers: number;
+            /** @description The poster (or album cover) of the title it's for, when known. */
+            poster_url?: string | null;
             /**
              * Format: double
              * @description 0 to 1.
              */
             progress: number;
+            /**
+             * Format: int64
+             * @description Its place in line (1 first) while it waits for a free slot.
+             */
+            queue_place?: number | null;
+            /**
+             * Format: int64
+             * @description Its position (0 first) among the unfinished downloads, the order they run in.
+             */
+            queue_position?: number | null;
             /** Format: double */
             ratio: number;
             release_title?: string | null;
             /** Format: int64 */
             season?: number | null;
+            seed_goal?: null | components["schemas"]["SeedGoal"];
             /** Format: int64 */
             seeds: number;
             /** Format: int64 */
@@ -4148,6 +4274,34 @@ export interface components {
              */
             wanted_id?: number | null;
             wanted_title?: string | null;
+        };
+        /** @description A download's details: its files, trackers and where it is. */
+        DownloadDetails: {
+            added_at: string;
+            completed_at?: string | null;
+            /** @description Empty until the engine has the torrent's details (a magnet looking for peers). */
+            files: components["schemas"]["DownloadFile"][];
+            /** @description The folder its files are in. */
+            folder?: string | null;
+            info_hash: string;
+            /** @description The magnet link or `.torrent` URL it was added from. */
+            source: string;
+            trackers: string[];
+        };
+        /** @description A file of a download, with how much of it is there. */
+        DownloadFile: {
+            /**
+             * Format: int64
+             * @description Bytes downloaded.
+             */
+            done: number;
+            index: number;
+            /** @description Path inside the torrent. */
+            name: string;
+            /** Format: int64 */
+            size: number;
+            /** @description Fetched (unticked files are skipped). */
+            wanted: boolean;
         };
         /** @description A download, ready to open. */
         DownloadLink: {
@@ -4172,11 +4326,21 @@ export interface components {
         };
         /** @description Download settings with their defaults. */
         DownloadSettings: {
+            /**
+             * Format: int32
+             * @description KB/s, while limited.
+             */
+            download_limit: number;
             /** @description Where imported episodes go. */
             episode_template: string;
             folder: string;
             /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
             interface?: string | null;
+            /**
+             * Format: int64
+             * @description At most this many downloads run at once; the others wait. 0: no limit.
+             */
+            max_active: number;
             /** @description Where imported movies go in libraries that rename (see `acquire::naming`). */
             movie_template: string;
             /** Format: int32 */
@@ -4191,6 +4355,8 @@ export interface components {
              * @description Stop seeding at this share ratio; 0 seeds without a ratio limit.
              */
             seed_ratio: number;
+            /** @description Whether the speed limits below apply ("Limit speed" on the Downloads page). */
+            speed_limited: boolean;
             /**
              * Format: int64
              * @description Streams unplayed this many days are removed (once their seeding rules are met).
@@ -4203,6 +4369,11 @@ export interface components {
             stream_cache_gb: number;
             /** @description Where imported album tracks go. */
             track_template: string;
+            /**
+             * Format: int32
+             * @description KB/s, while limited.
+             */
+            upload_limit: number;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -4222,6 +4393,15 @@ export interface components {
             downloads: components["schemas"]["Download"][];
             /** @description Why the engine isn't running, e.g. the bound network interface is missing. */
             engine_error?: string | null;
+            /**
+             * Format: int64
+             * @description Free bytes on the downloads folder's volume, when known.
+             */
+            free_space?: number | null;
+            /** @description The torrent port, and whether peers can reach it through the router. */
+            port: components["schemas"]["PortStatus"];
+            /** @description Whether the speed limits apply ("Limit speed"). */
+            speed_limited: boolean;
         };
         Encoders: {
             /** @description H.264 encoder, e.g. `h264_videotoolbox` or `libx264`. */
@@ -5504,6 +5684,18 @@ export interface components {
             /** @description Send it back when asking how the sign-in went. */
             client_id: string;
         };
+        /** @enum {string} */
+        PortState: "checking" | "open" | "refused" | "no_router" | "off";
+        /** @description The torrent port, and whether peers can reach it through the router. */
+        PortStatus: {
+            /** @description Why the router refused, or why no router was found. */
+            detail?: string | null;
+            /** @description The router's public address, when it says. */
+            external_ip?: string | null;
+            /** Format: int32 */
+            port: number;
+            state: components["schemas"]["PortState"];
+        };
         PreferredTerm: {
             /** Format: int64 */
             score: number;
@@ -5645,6 +5837,10 @@ export interface components {
              */
             used_by: number;
         };
+        QueuePosition: {
+            /** @description 0 is first in line. */
+            position: number;
+        };
         /** @description How many items a refresh queued. */
         Queued: {
             /** Format: int64 */
@@ -5752,6 +5948,9 @@ export interface components {
         RemovePin: {
             password: string;
         };
+        Removed: {
+            removed: number;
+        };
         /** @description A title someone can ask for, with what this server already knows of it. */
         RequestCandidate: {
             artist?: string | null;
@@ -5824,6 +6023,17 @@ export interface components {
             id: number;
             name: string;
             photo_url?: string | null;
+        };
+        /** @description What a finished download seeds towards: a share ratio and/or a time (0: none). */
+        SeedGoal: {
+            /** @description Both are needed (an indexer's rules); otherwise either is enough. */
+            both: boolean;
+            /** Format: int64 */
+            minutes: number;
+            /** Format: double */
+            ratio: number;
+            /** Format: int64 */
+            seeded_minutes: number;
         };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
@@ -6436,11 +6646,21 @@ export interface components {
             url?: string | null;
         };
         UpdateDownloadSettings: {
+            /**
+             * Format: int32
+             * @description KB/s while limited, 0 for none.
+             */
+            download_limit?: number | null;
             /** @description An empty string goes back to the default. */
             episode_template?: string | null;
             folder?: string | null;
             /** @description An empty string removes the interface binding. */
             interface?: string | null;
+            /**
+             * Format: int64
+             * @description Downloads running at once, 0 to 100 (0: no limit).
+             */
+            max_active?: number | null;
             /** @description An empty string goes back to the default. */
             movie_template?: string | null;
             /** Format: int32 */
@@ -6449,6 +6669,8 @@ export interface components {
             seed_minutes?: number | null;
             /** Format: double */
             seed_ratio?: number | null;
+            /** @description "Limit speed": apply the limits below. */
+            speed_limited?: boolean | null;
             /**
              * Format: int64
              * @description Days, 1 to 365.
@@ -6461,6 +6683,11 @@ export interface components {
             stream_cache_gb?: number | null;
             /** @description Where imported album tracks go; empty: the default. */
             track_template?: string | null;
+            /**
+             * Format: int32
+             * @description KB/s while limited, 0 for none.
+             */
+            upload_limit?: number | null;
         };
         UpdateLibrary: {
             /** @description People may download this library's media (with the server switch and their own permission). */
@@ -7594,6 +7821,61 @@ export interface operations {
             };
         };
     };
+    pause_all_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paused */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    remove_finished_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Removed"];
+                };
+            };
+        };
+    };
+    resume_all_downloads: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Resumed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     upload_torrent: {
         parameters: {
             query?: {
@@ -7799,6 +8081,36 @@ export interface operations {
             };
         };
     };
+    get_download_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadDetails"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     list_download_files: {
         parameters: {
             query?: never;
@@ -7829,6 +8141,48 @@ export interface operations {
             };
             /** @description Still looking for peers */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_download_files: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseFiles"];
+            };
+        };
+        responses: {
+            /** @description Chosen */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No file, an unknown one, or the files aren't known yet */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -7966,6 +8320,69 @@ export interface operations {
             };
             /** @description The start of the file hasn't arrived yet, or FFmpeg is missing */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_download_position: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QueuePosition"];
+            };
+        };
+        responses: {
+            /** @description Moved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description No such unfinished download */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    recheck_download: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Download id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rechecking */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

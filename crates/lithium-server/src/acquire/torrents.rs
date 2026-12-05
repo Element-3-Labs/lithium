@@ -29,6 +29,10 @@ pub const SETTING_EPISODE_TEMPLATE: &str = "import_episode_template";
 pub const SETTING_STREAM_CACHE_DAYS: &str = "stream_cache_days";
 pub const SETTING_STREAM_CACHE_GB: &str = "stream_cache_gb";
 pub const SETTING_TRACK_TEMPLATE: &str = "import_track_template";
+pub const SETTING_SPEED_LIMITED: &str = "torrent_speed_limited";
+pub const SETTING_DOWNLOAD_LIMIT: &str = "torrent_download_limit";
+pub const SETTING_UPLOAD_LIMIT: &str = "torrent_upload_limit";
+pub const SETTING_MAX_ACTIVE: &str = "torrent_max_active";
 /// The movie's folder is part of the template: "Title (Year)/Title (Year) - Quality".
 pub const DEFAULT_MOVIE_TEMPLATE: &str =
     "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}";
@@ -78,6 +82,14 @@ pub struct DownloadSettings {
     pub stream_cache_days: i64,
     /// Streams beyond this many GB are removed, least recently played first.
     pub stream_cache_gb: i64,
+    /// Whether the speed limits below apply ("Limit speed" on the Downloads page).
+    pub speed_limited: bool,
+    /// KB/s, while limited.
+    pub download_limit: u32,
+    /// KB/s, while limited.
+    pub upload_limit: u32,
+    /// At most this many downloads run at once; the others wait. 0: no limit.
+    pub max_active: i64,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -116,7 +128,33 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
             .await?
             .and_then(|g| g.parse().ok())
             .unwrap_or(50),
+        speed_limited: get(SETTING_SPEED_LIMITED).await?.as_deref() == Some("true"),
+        download_limit: get(SETTING_DOWNLOAD_LIMIT)
+            .await?
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(2048),
+        upload_limit: get(SETTING_UPLOAD_LIMIT)
+            .await?
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(512),
+        max_active: get(SETTING_MAX_ACTIVE)
+            .await?
+            .and_then(|m| m.parse().ok())
+            .unwrap_or(3),
     })
+}
+
+impl DownloadSettings {
+    /// The engine's limits in bytes per second: none unless limited (0 KB/s is no limit too).
+    pub fn limits(&self) -> librqbit::limits::LimitsConfig {
+        let bps = |kbps: u32| {
+            std::num::NonZeroU32::new(kbps.saturating_mul(1024)).filter(|_| self.speed_limited)
+        };
+        librqbit::limits::LimitsConfig {
+            download_bps: bps(self.download_limit),
+            upload_bps: bps(self.upload_limit),
+        }
+    }
 }
 
 /// A download as shown to admins.
@@ -159,6 +197,47 @@ pub struct Download {
     /// Where it goes: the library's name and the movie or show, when it has a destination.
     pub library_name: Option<String>,
     pub wanted_title: Option<String>,
+    /// The poster (or album cover) of the title it's for, when known.
+    pub poster_url: Option<String>,
+    /// What a finished download seeds towards.
+    pub seed_goal: Option<SeedGoal>,
+    /// Its place in line (1 first) while it waits for a free slot.
+    pub queue_place: Option<i64>,
+    /// Its position (0 first) among the unfinished downloads, the order they run in.
+    pub queue_position: Option<i64>,
+}
+
+/// What a finished download seeds towards: a share ratio and/or a time (0: none).
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct SeedGoal {
+    pub ratio: f64,
+    pub minutes: i64,
+    /// Both are needed (an indexer's rules); otherwise either is enough.
+    pub both: bool,
+    pub seeded_minutes: i64,
+}
+
+/// The goal from the global settings and an indexer's own rules (see [`seeding_done`]).
+pub fn seed_goal(
+    (global_ratio, global_minutes): (f64, i64),
+    indexer: (Option<f64>, Option<i64>),
+    seeded_minutes: i64,
+) -> SeedGoal {
+    let both = indexer != (None, None);
+    SeedGoal {
+        ratio: if both {
+            indexer.0.unwrap_or(global_ratio)
+        } else {
+            global_ratio
+        },
+        minutes: if both {
+            indexer.1.unwrap_or(global_minutes)
+        } else {
+            global_minutes
+        },
+        both,
+        seeded_minutes,
+    }
 }
 
 #[derive(sqlx::FromRow)]
@@ -185,6 +264,16 @@ struct Row {
     library_name: Option<String>,
     #[sqlx(default)]
     wanted_title: Option<String>,
+    #[sqlx(default)]
+    poster_url: Option<String>,
+    #[sqlx(default)]
+    indexer_seed_ratio: Option<f64>,
+    #[sqlx(default)]
+    indexer_seed_minutes: Option<i64>,
+    #[sqlx(default)]
+    seeded_minutes: Option<i64>,
+    #[sqlx(default)]
+    queue_order: Option<i64>,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
@@ -302,6 +391,11 @@ pub struct Engine {
     monitor_started: std::sync::atomic::AtomicBool,
     /// Loopback server FFmpeg reads torrent streams from, started on first use.
     stream_server: tokio::sync::OnceCell<super::streaming::StreamServer>,
+    /// Whether peers can reach the torrent port through the router.
+    pub port: std::sync::Mutex<super::ports::PortStatus>,
+    /// Wakes port forwarding (the port or the session changed).
+    port_wake: Arc<tokio::sync::Notify>,
+    ports_started: std::sync::atomic::AtomicBool,
 }
 
 /// A file inside a download.
@@ -313,6 +407,34 @@ pub struct TorrentFile {
     pub size: u64,
     /// A video the player can be given (samples excluded).
     pub video: bool,
+}
+
+/// A download's details: its files, trackers and where it is.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DownloadDetails {
+    /// Empty until the engine has the torrent's details (a magnet looking for peers).
+    pub files: Vec<DownloadFile>,
+    pub trackers: Vec<String>,
+    pub info_hash: String,
+    /// The magnet link or `.torrent` URL it was added from.
+    pub source: String,
+    /// The folder its files are in.
+    pub folder: Option<String>,
+    pub added_at: String,
+    pub completed_at: Option<String>,
+}
+
+/// A file of a download, with how much of it is there.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct DownloadFile {
+    pub index: usize,
+    /// Path inside the torrent.
+    pub name: String,
+    pub size: u64,
+    /// Bytes downloaded.
+    pub done: u64,
+    /// Fetched (unticked files are skipped).
+    pub wanted: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -343,6 +465,12 @@ impl Engine {
             error: std::sync::Mutex::new(None),
             monitor_started: std::sync::atomic::AtomicBool::new(false),
             stream_server: tokio::sync::OnceCell::new(),
+            port: std::sync::Mutex::new(super::ports::PortStatus::new(
+                0,
+                super::ports::PortState::Checking,
+            )),
+            port_wake: Arc::new(tokio::sync::Notify::new()),
+            ports_started: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -379,10 +507,12 @@ impl Engine {
             }),
             listen: Some(ListenerOptions {
                 listen_addr: SocketAddr::from(([0, 0, 0, 0], settings.port)),
-                enable_upnp_port_forwarding: self.options.upnp,
+                // Lithium forwards the port itself, to report how it went (see `ports`).
+                enable_upnp_port_forwarding: false,
                 ..Default::default()
             }),
             bind_device_name: settings.interface.clone(),
+            ratelimits: settings.limits(),
             ..Default::default()
         };
         let session = Session::new_with_opts(PathBuf::from(&settings.folder), options)
@@ -396,6 +526,7 @@ impl Engine {
         *slot = Some(Arc::clone(&session));
         drop(slot);
         self.start_monitor();
+        self.start_port_forwarding();
         Ok(session)
     }
 
@@ -404,6 +535,73 @@ impl Engine {
         if let Some(session) = self.session.lock().await.take() {
             session.stop().await;
         }
+        self.port_wake.notify_one();
+    }
+
+    /// Applies the speed limits from the settings to the running engine.
+    pub async fn apply_limits(&self) -> Result<()> {
+        if let Some(session) = self.session.lock().await.clone() {
+            let limits = settings(&self.db, &self.data_dir).await?.limits();
+            session.ratelimits.set_download_bps(limits.download_bps);
+            session.ratelimits.set_upload_bps(limits.upload_bps);
+        }
+        Ok(())
+    }
+
+    /// Keeps the torrent port forwarded on the router, moving to a free port when another device
+    /// has it, and records how it went in [`Engine::port`].
+    fn start_port_forwarding(self: &Arc<Self>) {
+        use super::ports::{self, PortState, PortStatus};
+        if self
+            .ports_started
+            .swap(true, std::sync::atomic::Ordering::SeqCst)
+        {
+            return;
+        }
+        let weak: Weak<Self> = Arc::downgrade(self);
+        let upnp = self.options.upnp;
+        tokio::spawn(async move {
+            let mut moves = 0;
+            loop {
+                let Some(engine) = weak.upgrade() else { return };
+                let Ok(settings) = settings(&engine.db, &engine.data_dir).await else {
+                    return;
+                };
+                if !upnp {
+                    *engine.port.lock().expect("port lock") =
+                        PortStatus::new(settings.port, PortState::Off);
+                    return;
+                }
+                let (status, moving, again) =
+                    ports::next(settings.port, ports::forward(settings.port).await, moves);
+                *engine.port.lock().expect("port lock") = status;
+                if moving && let Some(port) = ports::free_port(settings.port) {
+                    moves += 1;
+                    tracing::info!(
+                        from = settings.port,
+                        to = port,
+                        "torrent port taken on the router: moving"
+                    );
+                    let _ = crate::metadata::set_setting(
+                        &engine.db,
+                        SETTING_PORT,
+                        Some(&port.to_string()),
+                    )
+                    .await;
+                    engine.restart().await;
+                    if let Err(e) = engine.resume().await {
+                        tracing::warn!(error = format!("{e:#}"), "downloads not resumed");
+                    }
+                    continue;
+                }
+                let wake = Arc::clone(&engine.port_wake);
+                drop(engine);
+                tokio::select! {
+                    () = tokio::time::sleep(again) => {}
+                    () = wake.notified() => moves = 0,
+                }
+            }
+        });
     }
 
     /// At server start: resumes the engine when downloads exist, and re-adds queued ones.
@@ -700,11 +898,32 @@ impl Engine {
             "SELECT {ROW},
                 (SELECT l.name FROM wanted w JOIN libraries l ON l.id = coalesce(downloads.library_id, w.library_id)
                  WHERE w.id = downloads.wanted_id) AS library_name,
-                (SELECT w.title FROM wanted w WHERE w.id = downloads.wanted_id) AS wanted_title
+                (SELECT w.title FROM wanted w WHERE w.id = downloads.wanted_id) AS wanted_title,
+                (SELECT w.poster_url FROM wanted w WHERE w.id = downloads.wanted_id) AS poster_url,
+                (SELECT seed_ratio FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_ratio,
+                (SELECT seed_minutes FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_minutes,
+                CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
+                coalesce(queue_position, id) AS queue_order
              FROM downloads ORDER BY id DESC"
         ))
         .fetch_all(&self.db)
         .await?;
+        let settings = settings(&self.db, &self.data_dir).await?;
+        // Places in line: the waiting downloads in queue order.
+        let mut waiting: Vec<(i64, i64)> = rows
+            .iter()
+            .filter(|r| r.state == "waiting")
+            .map(|r| (r.queue_order.unwrap_or(r.id), r.id))
+            .collect();
+        waiting.sort();
+        let place = |id: i64| waiting.iter().position(|w| w.1 == id).map(|p| p as i64 + 1);
+        let mut unfinished: Vec<(i64, i64)> = rows
+            .iter()
+            .filter(|r| r.completed_at.is_none())
+            .map(|r| (r.queue_order.unwrap_or(r.id), r.id))
+            .collect();
+        unfinished.sort();
+        let position = |id: i64| unfinished.iter().position(|w| w.1 == id).map(|p| p as i64);
         let session = self.session.lock().await.clone();
         Ok(rows
             .into_iter()
@@ -723,6 +942,14 @@ impl Engine {
                 let finished = matches!(row.state.as_str(), "seeding" | "completed");
                 let live = stats.as_ref().and_then(|s| s.live.as_ref());
                 let speed = |mbps: f64| (mbps * 1_048_576.0) as i64;
+                // While it seeds: what towards.
+                let goal = (row.state == "seeding").then(|| {
+                    seed_goal(
+                        (settings.seed_ratio, settings.seed_minutes),
+                        (row.indexer_seed_ratio, row.indexer_seed_minutes),
+                        row.seeded_minutes.unwrap_or(0),
+                    )
+                });
                 Download {
                     id: row.id,
                     info_hash: row.info_hash,
@@ -764,6 +991,10 @@ impl Engine {
                     library_id: row.library_id,
                     library_name: row.library_name,
                     wanted_title: row.wanted_title,
+                    poster_url: row.poster_url,
+                    seed_goal: goal,
+                    queue_place: place(row.id),
+                    queue_position: position(row.id),
                 }
             })
             .collect())
@@ -784,6 +1015,216 @@ impl Engine {
             .ok()
             .and_then(|key| session.get(key));
         Ok(handle.map(|h| (session, h)))
+    }
+
+    /// A download's details; `None` when there's no such download.
+    pub async fn details(self: &Arc<Self>, id: i64) -> Result<Option<DownloadDetails>> {
+        let row: Option<(String, String, String, Option<String>)> = sqlx::query_as(
+            "SELECT info_hash, source, added_at, completed_at FROM downloads WHERE id = ?",
+        )
+        .bind(id)
+        .fetch_optional(&self.db)
+        .await?;
+        let Some((info_hash, source, added_at, completed_at)) = row else {
+            return Ok(None);
+        };
+        let mut details = DownloadDetails {
+            files: Vec::new(),
+            trackers: Vec::new(),
+            info_hash,
+            source,
+            folder: None,
+            added_at,
+            completed_at,
+        };
+        if let Some((_, handle)) = self.handle(id).await? {
+            let mut trackers: Vec<String> = handle
+                .shared()
+                .trackers
+                .iter()
+                .map(|u| u.to_string())
+                .collect();
+            trackers.sort();
+            details.trackers = trackers;
+            details.folder = Some(handle.output_folder().to_string_lossy().into_owned());
+            let progress = handle.stats().file_progress;
+            let only = handle.only_files();
+            details.files = handle
+                .with_metadata(|m| {
+                    m.file_infos
+                        .iter()
+                        .enumerate()
+                        .map(|(index, f)| DownloadFile {
+                            index,
+                            name: f.relative_filename.to_string_lossy().into_owned(),
+                            size: f.len,
+                            done: progress.get(index).copied().unwrap_or(0),
+                            wanted: only.as_ref().is_none_or(|o| o.contains(&index)),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+        }
+        Ok(Some(details))
+    }
+
+    /// Fetches only `files` of download `id` (at least one); the others are skipped.
+    pub async fn choose_files(self: &Arc<Self>, id: i64, files: &[usize]) -> Result<(), AddError> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Err(AddError::Invalid(
+                "the download's files aren't known yet".into(),
+            ));
+        };
+        let count = handle
+            .with_metadata(|m| m.file_infos.len())
+            .map_err(|_| AddError::Invalid("the download's files aren't known yet".into()))?;
+        if files.is_empty() {
+            return Err(AddError::Invalid("keep at least one file".into()));
+        }
+        if files.iter().any(|&f| f >= count) {
+            return Err(AddError::Invalid("no such file in this download".into()));
+        }
+        session
+            .update_only_files(&handle, &files.iter().copied().collect())
+            .await?;
+        Ok(())
+    }
+
+    /// Checks a download's files on disk again (refetching what's missing or damaged) and asks its
+    /// trackers for peers: the engine re-adds it over the same files.
+    pub async fn recheck(self: &Arc<Self>, id: i64) -> Result<bool> {
+        let Some((session, handle)) = self.handle(id).await? else {
+            return Ok(false);
+        };
+        let bytes = handle.with_metadata(|m| m.torrent_bytes.clone())?;
+        let only_files = handle.only_files();
+        let paused = handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Paused(_)));
+        let folder = handle.output_folder().to_string_lossy().into_owned();
+        session.delete(handle.id().into(), false).await?;
+        session
+            .add_torrent(
+                AddTorrent::from_bytes(bytes),
+                Some(AddTorrentOptions {
+                    paused,
+                    overwrite: true,
+                    only_files,
+                    output_folder: Some(folder),
+                    initial_peers: (!self.options.initial_peers.is_empty())
+                        .then(|| self.options.initial_peers.clone()),
+                    ..Default::default()
+                }),
+            )
+            .await?;
+        Ok(true)
+    }
+
+    /// Pauses every running download (streams aside).
+    pub async fn pause_all(self: &Arc<Self>) -> Result<()> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM downloads WHERE state IN ('downloading', 'seeding', 'waiting') AND coalesce(purpose, '') != 'stream'",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for id in ids {
+            self.pause(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Resumes every paused download (streams aside).
+    pub async fn resume_all(self: &Arc<Self>) -> Result<()> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM downloads WHERE state = 'paused' AND coalesce(purpose, '') != 'stream'",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for id in ids {
+            self.resume_download(id).await?;
+        }
+        Ok(())
+    }
+
+    /// Removes the downloads that finished, keeping their files. Returns how many.
+    pub async fn remove_finished(self: &Arc<Self>) -> Result<usize> {
+        let ids: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM downloads WHERE completed_at IS NOT NULL AND coalesce(purpose, '') != 'stream'",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for &id in &ids {
+            self.remove(id, false).await?;
+        }
+        Ok(ids.len())
+    }
+
+    /// Moves a download to `position` (0 first) among the unfinished ones.
+    pub async fn set_position(&self, id: i64, position: usize) -> Result<bool> {
+        let mut order: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM downloads WHERE completed_at IS NULL AND coalesce(purpose, '') != 'stream'
+             ORDER BY coalesce(queue_position, id), id",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        let Some(at) = order.iter().position(|&d| d == id) else {
+            return Ok(false);
+        };
+        order.remove(at);
+        order.insert(position.min(order.len()), id);
+        let mut tx = self.db.begin().await?;
+        for (place, id) in order.iter().enumerate() {
+            sqlx::query("UPDATE downloads SET queue_position = ? WHERE id = ?")
+                .bind(place as i64)
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(true)
+    }
+
+    /// Runs the first `max_active` unfinished downloads in queue order; the others wait (paused in
+    /// the engine). A download paused by hand stays paused and takes no slot.
+    async fn enforce_queue(&self, session: &Arc<Session>, max_active: i64) -> Result<()> {
+        let rows: Vec<(i64, String, String)> = sqlx::query_as(
+            "SELECT id, info_hash, state FROM downloads
+             WHERE state IN ('queued', 'downloading', 'waiting') AND completed_at IS NULL
+               AND coalesce(purpose, '') != 'stream'
+             ORDER BY coalesce(queue_position, id), id",
+        )
+        .fetch_all(&self.db)
+        .await?;
+        for (place, (id, hash, state)) in rows.into_iter().enumerate() {
+            let run = max_active <= 0 || (place as i64) < max_active;
+            let Some(handle) = TorrentIdOrHash::try_from(hash.as_str())
+                .ok()
+                .and_then(|k| session.get(k))
+            else {
+                // A magnet still looking for its details takes a slot: nothing to pause yet.
+                continue;
+            };
+            // Still checking its files on disk: it can't be paused or resumed until it's done.
+            if handle.with_state(|s| matches!(s, librqbit::ManagedTorrentState::Initializing(_))) {
+                continue;
+            }
+            match (run, state.as_str()) {
+                (true, "waiting") => {
+                    session.unpause(&handle).await?;
+                    sqlx::query("UPDATE downloads SET state = 'downloading' WHERE id = ?")
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                }
+                (false, "downloading" | "queued") => {
+                    session.pause(&handle).await?;
+                    sqlx::query("UPDATE downloads SET state = 'waiting' WHERE id = ?")
+                        .bind(id)
+                        .execute(&self.db)
+                        .await?;
+                }
+                _ => {}
+            }
+        }
+        Ok(())
     }
 
     pub async fn pause(self: &Arc<Self>, id: i64) -> Result<bool> {
@@ -906,6 +1347,10 @@ impl Engine {
             return Ok(());
         };
         let settings = settings(&self.db, &self.data_dir).await?;
+        // A torrent the engine can't pause or resume yet mustn't stop the rest of the check.
+        if let Err(e) = self.enforce_queue(&session, settings.max_active).await {
+            tracing::warn!(error = %e, "download queue not applied");
+        }
         let rows: Vec<Row> = sqlx::query_as(&format!(
             "SELECT {ROW} FROM downloads WHERE state IN ('downloading', 'seeding')"
         ))
@@ -944,6 +1389,13 @@ impl Engine {
                     serde_json::json!({ "id": row.id, "info_hash": row.info_hash }),
                 );
                 continue;
+            }
+            if row.state == "downloading" {
+                // Finished again after a recheck: it seeds.
+                sqlx::query("UPDATE downloads SET state = 'seeding' WHERE id = ?")
+                    .bind(row.id)
+                    .execute(&self.db)
+                    .await?;
             }
             let ratio = if stats.total_bytes > 0 {
                 stats.uploaded_bytes as f64 / stats.total_bytes as f64
