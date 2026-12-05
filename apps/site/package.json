@@ -6,6 +6,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "wrangler pages dev dist --port 8788 --ip 127.0.0.1",
+    "dev:api": "wrangler pages dev public --port 8788 --ip 127.0.0.1",
     "typecheck": "astro check && tsc -p functions && tsc -p workers/mailer",
     "test": "astro build && vitest run",
     "dev:mailer": "wrangler dev --config workers/mailer/wrangler.toml --port 8790 --ip 127.0.0.1",

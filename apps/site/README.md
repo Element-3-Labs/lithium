@@ -5,7 +5,7 @@ The public site: landing, feature pages, compare, download, donations and legal 
 ## Develop
 
 ```sh
-pnpm --filter site dev          # pages only, no donation functions
+pnpm --filter site dev          # pages; /api answers only while `pnpm dev:api` runs (below)
 pnpm --filter site build
 pnpm --filter site typecheck    # astro check + functions
 pnpm --filter site test         # builds, then unit tests and link checks
@@ -17,7 +17,8 @@ With donations and feedback, locally (secrets in `apps/site/.dev.vars`, never co
 cd apps/site
 printf 'STRIPE_SECRET_KEY=sk_test_…\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\n' > .dev.vars
 pnpm dev:mailer        # the mailer, sending real emails through Cloudflare (needs `pnpm exec wrangler login`)
-pnpm preview           # in another terminal: the site with its functions on http://127.0.0.1:8788
+pnpm dev:api           # in another terminal: the functions on :8788, which `pnpm dev` sends /api to
+pnpm preview           # or instead: the built site with its functions on http://127.0.0.1:8788
 ```
 
 End-to-end checks (Chrome): `tests/e2e/pages.mjs` (every route, console errors, phone width), `tests/e2e/cookies.mjs`, `tests/e2e/donate.mjs`. Each file's header says how to run it.
