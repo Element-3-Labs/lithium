@@ -139,7 +139,7 @@ export default function FeedbackDialog() {
                 {error}
               </p>
             )}
-            <DialogFooter className="items-center gap-3 sm:justify-start">
+            <DialogFooter className="flex-row flex-wrap items-center gap-3 sm:justify-start">
               <Button type="submit" disabled={sending}>
                 {sending ? 'Sending…' : 'Send'}
               </Button>

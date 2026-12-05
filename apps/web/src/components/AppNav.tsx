@@ -1,5 +1,5 @@
-import { ArrowDownToLine, CalendarDays, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
-import { type ComponentType, type ReactNode, useEffect, useState } from 'react'
+import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
+import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
@@ -10,6 +10,7 @@ import UserAvatar from '@/components/UserAvatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
+import { type FeedbackKind, openFeedback } from '@/lib/feedback'
 import { household } from '@/lib/household'
 import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
@@ -34,6 +35,7 @@ type Entry = { id: string; render: () => ReactNode }
 
 export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { user: activeUser } = useSession()
+  const menuTrigger = useRef<HTMLButtonElement>(null)
   const signedIn = useServers()
   const administered = useAdministered()
   const { libraries, progress } = useLibraries()
@@ -180,7 +182,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       {user && (
         <div className="pt-3">
           <DropdownMenu>
-            <DropdownMenuTrigger className={cn(item, 'w-full text-left')} aria-label={`${user.display_name}: profile, settings and servers`}>
+            <DropdownMenuTrigger ref={menuTrigger} className={cn(item, 'w-full text-left')} aria-label={`${user.display_name}: profile, settings and servers`}>
               <UserAvatar name={user.display_name} seed={user.uid} url={user.avatar_url} size="xs" />
               <span className="min-w-0 flex-1 truncate">{user.display_name}</span>
               <ChevronsUpDown className="size-4 flex-none" />
@@ -202,6 +204,13 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                   Offline
                 </MenuLink>
               )}
+              <DropdownMenuSeparator />
+              <FeedbackItem kind="feature" icon={Lightbulb} opener={menuTrigger} onNavigate={onNavigate}>
+                Request a feature
+              </FeedbackItem>
+              <FeedbackItem kind="issue" icon={Bug} opener={menuTrigger} onNavigate={onNavigate}>
+                Declare an issue
+              </FeedbackItem>
               {administered.length > 0 && (
                 <>
                   <DropdownMenuSeparator />
@@ -219,6 +228,21 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       )}
     </nav>
     </Tooltip.Provider>
+  )
+}
+
+function FeedbackItem({ kind, icon: Icon, opener, onNavigate, children }: { kind: FeedbackKind; icon: ComponentType<{ className?: string }>; opener: RefObject<HTMLButtonElement | null>; onNavigate?: () => void; children: ReactNode }) {
+  return (
+    // The menu's button gets focus back when the dialog closes (the item is gone by then).
+    <DropdownMenuItem
+      onSelect={() => {
+        onNavigate?.()
+        openFeedback(kind, opener.current)
+      }}
+    >
+      <Icon />
+      <span className="truncate">{children}</span>
+    </DropdownMenuItem>
   )
 }
 

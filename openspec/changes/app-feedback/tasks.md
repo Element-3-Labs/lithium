@@ -15,7 +15,7 @@
 
 - [x] 3.1 Define `__APP_VERSION__` in `apps/web/vite.config.ts` from the root `Cargo.toml` version (with its type declaration), and add `feedbackPlatform()` in `apps/web/src/lib/feedback.ts` mapping `shell()` and the user agent to a `PLATFORMS` entry. Verify: `vitest` tests for each shell, including Fire TV (`AFT`) and the three desktop systems.
 - [x] 3.2 Add `components/FeedbackDialog.tsx` (textareas styled inline, like the app's other dialogs, instead of a new `ui/textarea.tsx`) with its open store: both kinds' fields, platform and version prefilled, `data-arrival` on the first field, errors kept in the dialog with the text, a thank-you state, `VITE_FEEDBACK_URL` override. Mount it in `layouts/Default.tsx`. Verify: `vitest` tests for the prefilled values and for 400/429/500/offline answers with a mocked `fetch` (the project has no component-testing library; the dialog itself is checked in the browser in 3.3).
-- [ ] 3.3 Add "Request a feature" and "Declare an issue" to the profile menu in `components/AppNav.tsx` and as command-palette actions (`lib/commandPalette.ts`). Verify: both open the dialog from the menu and from the palette, by keyboard alone; focus returns to the opener on close; run `/impeccable audit` on the dialog and fix what it finds.
+- [x] 3.3 Add "Request a feature" and "Declare an issue" to the profile menu in `components/AppNav.tsx` and as command-palette actions (`lib/commandPalette.ts`). Verify: both open the dialog from the menu and from the palette, by keyboard alone; focus returns to the opener on close; run `/impeccable audit` on the dialog and fix what it finds.
 
 ## 4. Integration
 

@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CalendarDays, Compass, EyeOff, Home, Inbox, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { ArrowLeftRight, Bug, CalendarDays, Compass, EyeOff, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
@@ -20,6 +20,9 @@ export function setPaletteOpen(open: boolean) {
   paletteOpen.set(open)
 }
 
+/** What had focus before the palette: a dialog opened from it gives focus back there. */
+export const paletteOpener = () => returnFocus
+
 /** Gives focus back to what had it before the palette, when it's still on the page. */
 export function restorePaletteFocus() {
   if (returnFocus instanceof HTMLElement && returnFocus.isConnected) returnFocus.focus()
@@ -28,7 +31,7 @@ export function restorePaletteFocus() {
 
 /** A group's heading: Recent, Titles, Go to, Actions…, or what's open ("Muse", "Now playing · Heat"). */
 export type PaletteGroup = string
-export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server'
+export type PaletteAction = 'toggle-music' | 'advanced-on' | 'advanced-off' | 'sign-out' | 'scan-all' | 'switch-server' | 'feedback-feature' | 'feedback-issue'
 
 /** A row: a page to open (`to`), a named action, or code to run (commands of what's open). */
 export type PaletteItem = {
@@ -152,6 +155,8 @@ export function actions(c: PaletteContext): PaletteItem[] {
     ...(c.servers.some(isAdminOf) ? [act('scan-all', 'Scan all libraries', RefreshCw)] : []),
     // Several servers: make another one the active one (its settings, its Home).
     ...(c.servers.length > 1 ? c.servers.map((s): PaletteItem => ({ id: `switch:${s.key}`, group: 'Actions', label: `Switch to ${s.name || 'this server'}`, icon: ArrowLeftRight, action: 'switch-server', server: s.key })) : []),
+    act('feedback-feature', 'Request a feature', Lightbulb),
+    act('feedback-issue', 'Declare an issue', Bug),
     act('sign-out', 'Sign out', LogOut),
   ]
 }
