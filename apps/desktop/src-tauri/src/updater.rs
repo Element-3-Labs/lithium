@@ -1,9 +1,16 @@
 //! Updates: at start the app looks for a newer release (Lithium's `latest.json`, signed with
-//! its update key) and tells the page, which offers to install it; installing restarts the app.
+//! its update key) and tells the page, which offers to install it; installing reports its progress
+//! (`update-progress`, then `update-installing`) and restarts the app.
 //! Nothing installs without the person choosing to.
 
 use tauri::{AppHandle, Emitter};
 use tauri_plugin_updater::UpdaterExt;
+
+#[derive(Clone, serde::Serialize)]
+struct Progress {
+    downloaded: u64,
+    total: Option<u64>,
+}
 
 #[derive(Clone, serde::Serialize)]
 struct Available {
@@ -47,8 +54,25 @@ pub async fn install_update(app: AppHandle) -> Result<(), String> {
         .await
         .map_err(|e| e.to_string())?
         .ok_or("Lithium is up to date")?;
+    // The page shows a progress bar: at most one event per percent (per MB with no known size).
+    let mut downloaded = 0u64;
+    let mut last = None;
+    let progress = app.clone();
+    let installing = app.clone();
     update
-        .download_and_install(|_, _| {}, || {})
+        .download_and_install(
+            move |chunk, total| {
+                downloaded += chunk as u64;
+                let step = total.map_or(downloaded >> 20, |t| downloaded * 100 / t.max(1));
+                if last != Some(step) {
+                    last = Some(step);
+                    let _ = progress.emit("update-progress", Progress { downloaded, total });
+                }
+            },
+            move || {
+                let _ = installing.emit("update-installing", ());
+            },
+        )
         .await
         .map_err(|e| e.to_string())?;
     app.restart();

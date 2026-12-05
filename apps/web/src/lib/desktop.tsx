@@ -1,3 +1,5 @@
+import { formatBytes } from '@lithium/core'
+
 /** Inside the Tauri desktop app (not a plain browser). */
 export const isDesktop = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
@@ -62,22 +64,61 @@ export async function shareServer(shared: boolean): Promise<string> {
   return url
 }
 
+/** The line under the update's progress bar: "42% · 31 MB of 74 MB", or what arrived when the size is unknown. */
+export function updateProgress(downloaded: number, total: number | null): { percent: number | null; line: string } {
+  if (!total) return { percent: null, line: formatBytes(downloaded) }
+  const percent = Math.min(100, Math.floor((downloaded / total) * 100))
+  return { percent, line: `${percent}% · ${formatBytes(downloaded)} of ${formatBytes(total)}` }
+}
+
 /**
- * The desktop app found a newer Lithium: a lasting note offers to install it, which restarts the
- * app. Nothing installs unless the person chooses to.
+ * The desktop app found a newer Lithium: a lasting note offers to install it. Installing shows a
+ * progress bar in the same note, then restarts the app. Nothing installs unless the person chooses to.
  */
 export async function installDesktopUpdates(): Promise<(() => void) | undefined> {
   if (!isDesktop) return
-  const [{ listen }, { invoke }, { toast }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core'), import('sonner')])
+  const [{ listen }, { invoke }, { toast }, { Progress }] = await Promise.all([
+    import('@tauri-apps/api/event'),
+    import('@tauri-apps/api/core'),
+    import('sonner'),
+    import('@/components/ui/progress'),
+  ])
+  const id = 'lithium-update'
+
+  async function install(version: string) {
+    const bar = (percent: number | null, line: string) => (
+      <span className="mt-2 flex flex-col gap-1.5">
+        <Progress value={percent ?? 0} aria-label={`Downloading Lithium ${version}`} />
+        <span className="tabular-nums">{line}</span>
+      </span>
+    )
+    toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(0, 'Starting…'), action: undefined })
+    const stops = await Promise.all([
+      listen<{ downloaded: number; total: number | null }>('update-progress', ({ payload }) => {
+        const { percent, line } = updateProgress(payload.downloaded, payload.total)
+        toast(`Downloading Lithium ${version}…`, { id, duration: Infinity, description: bar(percent, line) })
+      }),
+      listen('update-installing', () => toast.loading(`Installing Lithium ${version}…`, { id, duration: Infinity, description: 'Lithium restarts when it’s done.' })),
+    ])
+    try {
+      await invoke('install_update')
+    } catch (e) {
+      toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`, {
+        id,
+        duration: Infinity,
+        description: undefined,
+        action: { label: 'Try again', onClick: () => void install(version) },
+      })
+    } finally {
+      for (const stop of stops) stop()
+    }
+  }
+
   return listen<{ version: string }>('update-available', ({ payload }) => {
     toast(`Lithium ${payload.version} is available`, {
-      id: 'lithium-update',
+      id,
       duration: Infinity,
-      action: {
-        label: 'Install and restart',
-        onClick: () =>
-          void invoke('install_update').catch((e: unknown) => toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`)),
-      },
+      action: { label: 'Install and restart', onClick: () => void install(payload.version) },
     })
   })
 }
