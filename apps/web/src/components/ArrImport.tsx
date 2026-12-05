@@ -29,6 +29,8 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
   const [chosen, setChosen] = useState<Set<number>>(new Set())
   const [into, setInto] = useState<Record<number, string>>({})
   const [search, setSearch] = useState(false)
+  /** Only the titles missing everywhere (they join Wanted); the others are hidden and not imported. */
+  const [onlyMissing, setOnlyMissing] = useState(true)
   const [busy, setBusy] = useState(false)
   const first = libraries[0] ? String(libraries[0].id) : ''
   const libraryName = (id: number | null | undefined) => libraries.find((l) => l.id === id)?.name ?? 'a library'
@@ -46,6 +48,20 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
   }, [])
 
   const wanted = rows?.filter((r) => r.state === 'want') ?? []
+  const shown = onlyMissing ? wanted : (rows ?? [])
+  const picked = shown.filter((r) => chosen.has(r.key)).map((r) => r.key)
+  const canImport = (r: Row) => r.state === 'monitor' || (r.state === 'want' && libraries.length > 0)
+  const selectable = shown.filter(canImport)
+  const allPicked = selectable.length > 0 && selectable.every((r) => chosen.has(r.key))
+  /** Selects or clears every row shown (rows hidden by Only missing keep their choice). */
+  const pickAll = (on: boolean) => {
+    const next = new Set(chosen)
+    for (const r of selectable) {
+      if (on) next.add(r.key)
+      else next.delete(r.key)
+    }
+    setChosen(next)
+  }
   const toggle = (key: number, on: boolean) => {
     const next = new Set(chosen)
     if (on) next.add(key)
@@ -56,7 +72,7 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
   async function submit() {
     setBusy(true)
     try {
-      const items = [...chosen].map((key) => ({ key, library_id: into[key] ? Number(into[key]) : null }))
+      const items = picked.map((key) => ({ key, library_id: into[key] ? Number(into[key]) : null }))
       const result = await unwrap(client.POST('/api/v1/integrations/{id}/import', { params: { path: { id: connection.id } }, body: { items, search } }))
       toast(`${appName}: ${importSummary(result.counts)}`)
       onClose()
@@ -80,6 +96,19 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
         )}
         {!rows && !error && <p className="text-sm text-muted-foreground">Asking {appName}…</p>}
         {rows?.length === 0 && <p className="text-sm text-muted-foreground">{appName} monitors nothing.</p>}
+        {rows && rows.length > 0 && (
+          <label className="flex cursor-pointer items-center justify-between gap-4 text-sm">
+            <span>
+              <span id="arr-import-missing" className="font-medium">
+                Only missing
+              </span>
+              <span className="block text-muted-foreground">
+                {onlyMissing ? `${wanted.length} of ${rows.length}: not in a library, no files in ${appName}.` : 'Also the titles your libraries have: they become monitored.'}
+              </span>
+            </span>
+            <Switch checked={onlyMissing} onCheckedChange={setOnlyMissing} aria-labelledby="arr-import-missing" />
+          </label>
+        )}
         {wanted.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="text-sm font-medium">Put new titles in</span>
@@ -96,10 +125,25 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
             )}
           </div>
         )}
-        {rows && rows.length > 0 && (
+        {onlyMissing && rows && rows.length > 0 && !wanted.length && <p className="text-sm text-muted-foreground">Nothing missing: your libraries have every title {appName} monitors.</p>}
+        {selectable.length > 1 && (
+          <label className="flex cursor-pointer items-center gap-3 text-sm font-medium">
+            <input
+              type="checkbox"
+              checked={allPicked}
+              ref={(box) => {
+                if (box) box.indeterminate = !allPicked && picked.length > 0
+              }}
+              onChange={(e) => pickAll(e.target.checked)}
+              className="size-4 shrink-0 accent-[var(--primary)]"
+            />
+            {allPicked ? 'Select none' : 'Select all'}
+          </label>
+        )}
+        {shown.length > 0 && (
           <ul className="flex flex-col gap-2" data-arrival>
-            {rows.map((row) => {
-              const importable = row.state === 'monitor' || (row.state === 'want' && libraries.length > 0)
+            {shown.map((row) => {
+              const importable = canImport(row)
               return (
                 <li key={row.key} className={importable ? 'flex items-center gap-3' : 'flex items-center gap-3 opacity-60'}>
                   <input
@@ -146,8 +190,8 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => void submit()} disabled={busy || chosen.size === 0}>
-            {busy ? 'Importing…' : `Import ${chosen.size}`}
+          <Button onClick={() => void submit()} disabled={busy || picked.length === 0}>
+            {busy ? 'Importing…' : `Import ${picked.length}`}
           </Button>
         </DialogFooter>
       </DialogScrollContent>
