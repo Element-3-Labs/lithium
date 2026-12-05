@@ -321,8 +321,9 @@ async fn plex_brings_each_persons_state_history_playlists_and_ratings() {
     let pilot = insert("episode", "Pilot", Some(season), Some(1), json!({})).await;
 
     let url = plex().await;
+    // A library choice saved by an earlier version ("sections") is ignored: the shows of library 2 come too.
     let created = json(call(&app, Method::POST, "/api/v1/integrations", Some(&owner),
-        Some(json!({ "kind": "plex", "url": url, "secret": "owner-token", "options": { "plex_tv": url } }))).await).await;
+        Some(json!({ "kind": "plex", "url": url, "secret": "owner-token", "options": { "plex_tv": url, "sections": ["1"] } }))).await).await;
     let id = created["id"].as_i64().unwrap();
 
     // The Plex Home's people, mapped to the accounts of the same name.
@@ -509,19 +510,6 @@ async fn plex_copies_only_the_playlists_chosen() {
     assert_eq!(
         choices,
         json!([{ "key": "p1", "title": "Road trip", "from": "Owner", "collection": false, "count": 2 }])
-    );
-
-    let sections = call(
-        &app,
-        Method::GET,
-        &format!("/api/v1/integrations/{id}/sections"),
-        Some(&owner),
-        None,
-    )
-    .await;
-    assert_eq!(
-        json(sections).await,
-        json!([{ "key": "1", "title": "Films", "kind": "movie" }, { "key": "2", "title": "Series", "kind": "show" }])
     );
 
     call(

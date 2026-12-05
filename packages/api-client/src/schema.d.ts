@@ -1287,23 +1287,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/integrations/{id}/sections": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** A Plex connection's libraries, to choose which are read (read from Plex). */
-        get: operations["integration_sections"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/integrations/{id}/sync": {
         parameters: {
             query?: never;
@@ -5773,14 +5756,6 @@ export interface components {
             key: string;
             title: string;
         };
-        /** @description A Plex library, to choose which ones are read. */
-        PlexSection: {
-            /** @description Plex's key for it (what `sections` holds). */
-            key: string;
-            /** @description `movie`, `show`, `artist` or `photo`. */
-            kind: string;
-            title: string;
-        };
         PlexSignIn: components["schemas"]["PlexPin"] & {
             /** @description Send it back when asking how the sign-in went. */
             client_id: string;
@@ -10145,44 +10120,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PlexPlaylist"][];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    integration_sections: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Connection id */
-                id: number;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["PlexSection"][];
                 };
             };
             400: {

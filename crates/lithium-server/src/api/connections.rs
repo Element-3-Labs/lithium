@@ -406,31 +406,6 @@ pub async fn playlists(
     ))
 }
 
-/// A Plex connection's libraries, to choose which are read (read from Plex).
-#[utoipa::path(get, path = "/integrations/{id}/sections", operation_id = "integration_sections", tag = "connections",
-    params(("id" = i64, Path, description = "Connection id")),
-    responses((status = 200, body = Vec<crate::connections::plex::PlexSection>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
-pub async fn sections(
-    State(state): State<AppState>,
-    current: CurrentUser,
-    ApiPath(id): ApiPath<i64>,
-) -> Result<Json<Vec<crate::connections::plex::PlexSection>>, ApiError> {
-    current.require_admin()?;
-    let connection = connections::load(&state, id)
-        .await?
-        .ok_or(ApiError::NotFound)?;
-    if connection.kind != AppKind::Plex {
-        return Err(ApiError::BadRequest(
-            "only Plex has libraries to choose".into(),
-        ));
-    }
-    Ok(Json(
-        crate::connections::plex::section_choices(&connection)
-            .await
-            .map_err(|e| ApiError::Rejected(StatusCode::BAD_GATEWAY, format!("{e:#}")))?,
-    ))
-}
-
 #[derive(Debug, Serialize, Deserialize, ToSchema, sqlx::FromRow)]
 pub struct ConnectionPerson {
     /// The person's id in the other app.
