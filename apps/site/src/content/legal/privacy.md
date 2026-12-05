@@ -8,7 +8,15 @@ This policy covers the Lithium website. The Lithium apps and server are software
 
 ## What this website collects
 
-**Browsing.** The site has no analytics, no advertising and no tracking. Our host, Cloudflare, processes technical data such as your IP address to deliver pages and protect against abuse, and keeps it only briefly. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+**Browsing.** The site has no advertising. Our host, Cloudflare, processes technical data such as your IP address to deliver pages and protect against abuse, and keeps it only briefly. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+
+**Visit counts, only if you accept.** If you choose **Accept** in the cookie banner, the site counts visits with [PostHog](https://posthog.com/privacy), on its servers in the European Union, to learn what people read and download. It records:
+
+- the pages you open, the page you came from, and how far you scroll;
+- which downloads, donation steps, feedback forms and links to other sites you click (a donation's amount, never your name or message; the docs' server platform, never the address or token you type);
+- your country, browser, operating system and screen size.
+
+It records no recording of your screen and nothing you type. Your IP address is used to tell the country, then discarded. A random identifier in your browser's local storage tells your visits apart; it isn't linked to your name, email or donations. If you choose **Decline**, nothing is counted, and choosing Decline later deletes the identifier.
 
 **Donations.** When you donate, the payment is handled by [Stripe](https://stripe.com/privacy). We never see your card details, and this website has no database: Stripe keeps the record of your donation, with:
 

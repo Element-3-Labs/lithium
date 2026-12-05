@@ -121,7 +121,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
       <div class="floating grid gap-10 p-8 text-sm sm:grid-cols-2 sm:p-10 lg:grid-cols-4">
         <div class="space-y-3">
           <p class="flex items-center gap-2 font-logo text-lg font-medium"><Image src={logo} alt="" width={64} height={64} class="size-8" />Lithium<span class="beta">Beta</span></p>
-          <p class="text-muted-foreground">Free, with the code public under the FSL-1.1-ALv2. No account, no subscription, no tracking.</p>
+          <p class="text-muted-foreground">Free, with the code public under the FSL-1.1-ALv2. No account, no subscription.</p>
         </div>
         <nav aria-label="Product" class="flex flex-col gap-2">
           <p class="text-muted-foreground">Product</p>
@@ -154,9 +154,44 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
     <CookieBanner />
     <FeedbackDialog />
 
+    <!-- PostHog (EU), loaded only after Accept: page views, how far each page is read, and the
+         events of src/lib/track.ts. No autocapture, recording or cookies (localStorage, cleared on Decline). -->
+    <script type="text/plain" data-consent is:inline>
+      !function(t,e){var o,n,p,r;e.__SV||(window.posthog&&window.posthog.__loaded)||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once unregister identify reset get_distinct_id opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing set_config".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);
+      posthog.init('phc_nQffPSLu4kEFhCSCT4Vcjqy49TrU9nm3dHuaaszZzrpW', {
+        api_host: 'https://eu.i.posthog.com',
+        persistence: 'localStorage',
+        person_profiles: 'identified_only',
+        autocapture: false,
+        capture_pageview: true,
+        capture_pageleave: true,
+        disable_session_recording: true,
+        enable_heatmaps: false,
+        capture_dead_clicks: false,
+        capture_performance: false,
+        disable_surveys: true,
+      })
+    </script>
+
     <script>
       import Lenis from 'lenis'
       import 'lenis/dist/lenis.css'
+      import { releaseAsset } from '../lib/releaseAsset'
+      import { track } from '../lib/track'
+
+      // Analytics (sent only after Accept): downloads, marked calls to action, and links to other sites.
+      document.addEventListener('click', (e) => {
+        const link = (e.target as HTMLElement).closest<HTMLAnchorElement>('a[href]')
+        if (!link) return
+        const url = new URL(link.href, location.href)
+        const from = location.pathname
+        const asset = url.host === 'github.com' ? releaseAsset(url.pathname.split('/').pop() ?? '') : null
+        const serverTag = url.host === 'github.com' && /\/releases\/tag\/v(.+)$/.exec(url.pathname)
+        if (asset) track('download_clicked', { ...asset, location: from }, true)
+        else if (serverTag) track('download_clicked', { app: 'server', version: serverTag[1], location: from }, true)
+        else if (url.host !== location.host) track('outbound_clicked', { host: url.host, path: url.pathname, location: from }, true)
+        if (link.dataset.track) track('cta_clicked', { target: link.dataset.track, location: from }, true)
+      })
 
       // Smooth scrolling, except for people who ask for less motion. Anchor links honor the page's scroll-padding (below the floating header).
       if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {

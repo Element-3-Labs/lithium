@@ -1,11 +1,11 @@
 ---
-// The site sets no cookies of its own. The banner records the visitor's choice and gates
-// optional scripts, written as <script type="text/plain" data-consent>. None ship today.
+// The site sets no cookies. The banner records the visitor's choice and gates optional scripts,
+// written as <script type="text/plain" data-consent>: today, PostHog visit counts (Base.astro).
 ---
 <section id="cookie-banner" role="region" aria-label="Cookie choice" tabindex="-1" hidden
   class="fixed inset-x-3 bottom-3 z-50 mx-auto max-w-xl rounded-xl border bg-surface p-5 shadow-lg sm:inset-x-6 sm:bottom-6">
   <p class="text-sm leading-relaxed">
-    This site works without cookies. If you accept, we may load optional features later, such as anonymous visit counts. Read the <a href="/cookies/" class="text-primary underline underline-offset-2">cookie policy</a>.
+    This site works without cookies. If you accept, we count visits and clicks anonymously with PostHog, to see what people read and download. Read the <a href="/cookies/" class="text-primary underline underline-offset-2">cookie policy</a>.
   </p>
   <div class="mt-4 flex flex-wrap gap-3">
     <button type="button" class="btn btn-secondary flex-1" data-choice="declined">Decline</button>
@@ -38,7 +38,16 @@
     try { localStorage.setItem(KEY, choice) } catch { /* private mode: ask again next visit */ }
     banner.hidden = true
     if (choice === 'accepted') loadOptional()
+    else forget()
   })
+
+  // Decline after Accept: stop counting now and drop what PostHog kept in this browser.
+  function forget() {
+    window.posthog?.opt_out_capturing?.()
+    try {
+      for (const k of Object.keys(localStorage)) if (k.startsWith('ph_') || k.startsWith('__ph')) localStorage.removeItem(k)
+    } catch { /* private mode: nothing kept */ }
+  }
 
   document.getElementById('cookie-settings')?.addEventListener('click', () => {
     banner.hidden = false

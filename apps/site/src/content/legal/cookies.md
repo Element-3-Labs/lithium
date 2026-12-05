@@ -1,22 +1,24 @@
 ---
 title: Cookie policy
 description: The cookies and storage this website uses.
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 ## In short
 
-This website sets no cookies and loads no trackers.
+This website sets no cookies. With your consent only, it counts visits with PostHog, which keeps an identifier in your browser's local storage.
 
 ## What we store in your browser
 
 | Name | Where | Purpose | Kept |
 |---|---|---|---|
 | `lithium-consent` | Local storage | Remembers whether you accepted or declined optional features, so we don't ask again | Until you clear it |
+| `lithium-docs` | Local and session storage | The server address and platform you entered in the docs (local storage), and the API token (session storage, forgotten when you close the tab). Never sent anywhere | Until you clear it, or press Reset |
+| `ph_…_posthog` | Local storage, only after **Accept** | A random identifier that tells visits apart for visit counts | Until you choose Decline or clear it |
 
 ## Optional features
 
-If we ever add optional features, such as anonymous visit counts, they will only load after you choose **Accept**. Today there are none.
+Visit counts load only after you choose **Accept**. They're processed by [PostHog](https://posthog.com/privacy) in the European Union, as described in the [privacy policy](/privacy/). Choosing **Decline**, now or later, stops them and deletes PostHog's identifier from your browser.
 
 ## Stripe
 
