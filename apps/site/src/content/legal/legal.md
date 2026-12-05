@@ -1,18 +1,18 @@
 ---
 title: Legal notice
 description: Who runs this website and how to contact them.
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 ## Operator
 
-<!-- shortcut: placeholder details, fill in before the site goes live. -->
-**[Name or company]**
+<!-- shortcut: the postal address is still a placeholder; Swiss law asks a site taking payments for one (an association or company address keeps a person's home off it). -->
+**Lithium**
 [Street and number]
 [Postcode and city]
 Switzerland
 
-Email: [contact address]
+Email: [hello@lithium.stream](mailto:hello@lithium.stream)
 
 ## Responsibility for content
 
