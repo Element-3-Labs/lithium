@@ -19,6 +19,9 @@ use crate::auth::NOW;
 use crate::events::EventBus;
 use crate::metadata::setting;
 
+/// A download with no peer for this long is stalled: its row says so and admins are told.
+pub const STALLED_MINUTES: i64 = 30;
+
 pub const SETTING_DIR: &str = "downloads_dir";
 pub const SETTING_PORT: &str = "torrent_port";
 pub const SETTING_INTERFACE: &str = "torrent_interface";
@@ -252,8 +255,10 @@ pub struct Download {
     pub queue_place: Option<i64>,
     /// Its position (0 first) among the unfinished downloads, the order they run in.
     pub queue_position: Option<i64>,
-    /// It has a video the player can play (false while its files aren't known).
+    /// It has a video or music the player can play (false while its files aren't known).
     pub playable: bool,
+    /// How long it has found no peer, once that's 30 minutes or more.
+    pub stalled_minutes: Option<i64>,
 }
 
 /// What a finished download seeds towards: a share ratio and/or a time (0: none).
@@ -323,6 +328,8 @@ struct Row {
     seeded_minutes: Option<i64>,
     #[sqlx(default)]
     queue_order: Option<i64>,
+    #[sqlx(default)]
+    stalled_minutes: Option<i64>,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
@@ -451,6 +458,8 @@ pub struct Engine {
     schedule_inside: std::sync::Mutex<Option<bool>>,
     /// One round of [`Engine::automate`] at a time (the monitor's and a direct call can meet).
     automating: tokio::sync::Mutex<()>,
+    /// Stalled downloads already announced (once each, until they recover).
+    stalled_announced: std::sync::Mutex<std::collections::HashSet<i64>>,
 }
 
 /// A file inside a download.
@@ -462,6 +471,8 @@ pub struct TorrentFile {
     pub size: u64,
     /// A video the player can be given (samples excluded).
     pub video: bool,
+    /// Music the player can be given.
+    pub audio: bool,
 }
 
 /// A download's details: its files, trackers and where it is.
@@ -529,6 +540,7 @@ impl Engine {
             low_disk: std::sync::atomic::AtomicBool::new(false),
             schedule_inside: std::sync::Mutex::new(None),
             automating: tokio::sync::Mutex::new(()),
+            stalled_announced: std::sync::Mutex::new(std::collections::HashSet::new()),
         })
     }
 
@@ -822,6 +834,8 @@ impl Engine {
                 .bind(id)
                 .execute(&self.db)
                 .await;
+            self.events
+                .publish("download.failed", serde_json::json!({ "id": id }));
         }
     }
 
@@ -838,6 +852,7 @@ impl Engine {
                         TorrentFile {
                             index,
                             video: super::streaming::is_video(&name, f.len),
+                            audio: super::streaming::is_audio(&name, f.len),
                             name,
                             size: f.len,
                         }
@@ -863,8 +878,23 @@ impl Engine {
         let (hash, state, purpose) = row.ok_or(StreamError::NotFound)?;
         let files = self.torrent_files(id).await?;
         let chosen = match file {
-            Some(index) => files.into_iter().find(|f| f.index == index && f.video),
-            None => files.into_iter().filter(|f| f.video).max_by_key(|f| f.size),
+            Some(index) => files
+                .into_iter()
+                .find(|f| f.index == index && (f.video || f.audio)),
+            // The largest video; with none, the first track.
+            None => {
+                let videos = files
+                    .iter()
+                    .filter(|f| f.video)
+                    .max_by_key(|f| f.size)
+                    .cloned();
+                videos.or_else(|| {
+                    files
+                        .into_iter()
+                        .filter(|f| f.audio)
+                        .min_by(|a, b| a.name.cmp(&b.name))
+                })
+            }
         }
         .ok_or(StreamError::NoVideo)?;
         // A stream fetches only the files played.
@@ -971,7 +1001,8 @@ impl Engine {
                 (SELECT seed_ratio FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_ratio,
                 (SELECT seed_minutes FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_minutes,
                 CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
-                coalesce(queue_position, id) AS queue_order
+                coalesce(queue_position, id) AS queue_order,
+                CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes
              FROM downloads ORDER BY id DESC"
         ))
         .fetch_all(&self.db)
@@ -1004,10 +1035,9 @@ impl Engine {
                 let playable = handle.as_ref().is_some_and(|h| {
                     h.with_metadata(|m| {
                         m.file_infos.iter().any(|f| {
-                            super::streaming::is_video(
-                                &f.relative_filename.to_string_lossy(),
-                                f.len,
-                            )
+                            let name = f.relative_filename.to_string_lossy();
+                            super::streaming::is_video(&name, f.len)
+                                || super::streaming::is_audio(&name, f.len)
                         })
                     })
                     .unwrap_or(false)
@@ -1076,6 +1106,7 @@ impl Engine {
                     queue_place: place(row.id),
                     queue_position: position(row.id),
                     playable,
+                    stalled_minutes: row.stalled_minutes.filter(|&m| m >= STALLED_MINUTES),
                 }
             })
             .collect())
@@ -1466,9 +1497,26 @@ impl Engine {
                     .bind(row.id)
                     .execute(&self.db)
                     .await?;
+                self.events
+                    .publish("download.failed", serde_json::json!({ "id": row.id }));
                 continue;
             }
             active = true;
+            // No peer while unfinished: stalled since then (cleared by the first peer).
+            if !stats.finished {
+                let peers = stats
+                    .live
+                    .as_ref()
+                    .map_or(0, |l| l.snapshot.peer_stats.live);
+                let mark = format!(
+                    "UPDATE downloads SET stalled_since = {NOW} WHERE id = ? AND stalled_since IS NULL"
+                );
+                let clear = "UPDATE downloads SET stalled_since = NULL WHERE id = ? AND stalled_since IS NOT NULL";
+                sqlx::query(if peers == 0 { &mark } else { clear })
+                    .bind(row.id)
+                    .execute(&self.db)
+                    .await?;
+            }
             if !stats.finished {
                 continue;
             }
@@ -1522,9 +1570,43 @@ impl Engine {
                     .await?;
             }
         }
+        self.note_stalls().await?;
         if active {
             self.events
                 .publish("download.progress", serde_json::json!({}));
+        }
+        Ok(())
+    }
+
+    /// A magnet still looking for its details counts as stalled too; a download that isn't trying
+    /// (paused, waiting, done) isn't. Each download stalled for [`STALLED_MINUTES`] is announced
+    /// once (`download.stalled`).
+    async fn note_stalls(&self) -> Result<()> {
+        sqlx::query(&format!(
+            "UPDATE downloads SET stalled_since = coalesce(stalled_since, {NOW}) WHERE state = 'queued'"
+        ))
+        .execute(&self.db)
+        .await?;
+        sqlx::query(
+            "UPDATE downloads SET stalled_since = NULL
+             WHERE state NOT IN ('queued', 'downloading') AND stalled_since IS NOT NULL",
+        )
+        .execute(&self.db)
+        .await?;
+        let stalled: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM downloads WHERE coalesce(purpose, '') != 'stream'
+               AND (julianday('now') - julianday(stalled_since)) * 1440 >= ?",
+        )
+        .bind(STALLED_MINUTES)
+        .fetch_all(&self.db)
+        .await?;
+        let mut announced = self.stalled_announced.lock().expect("stalled lock");
+        announced.retain(|id| stalled.contains(id));
+        for id in stalled {
+            if announced.insert(id) {
+                self.events
+                    .publish("download.stalled", serde_json::json!({ "id": id }));
+            }
         }
         Ok(())
     }

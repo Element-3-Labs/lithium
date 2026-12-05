@@ -4235,7 +4235,7 @@ export interface components {
              * @description Peers connected now, and how many of them have the whole torrent (seeds).
              */
             peers: number;
-            /** @description It has a video the player can play (false while its files aren't known). */
+            /** @description It has a video or music the player can play (false while its files aren't known). */
             playable: boolean;
             /** @description The poster (or album cover) of the title it's for, when known. */
             poster_url?: string | null;
@@ -4264,6 +4264,11 @@ export interface components {
             seeds: number;
             /** Format: int64 */
             size?: number | null;
+            /**
+             * Format: int64
+             * @description How long it has found no peer, once that's 30 minutes or more.
+             */
+            stalled_minutes?: number | null;
             /** @description queued, downloading, seeding, paused, completed or failed. */
             state: string;
             /** Format: int64 */
@@ -6622,6 +6627,8 @@ export interface components {
         };
         /** @description A file inside a download. */
         TorrentFile: {
+            /** @description Music the player can be given. */
+            audio: boolean;
             index: number;
             /** @description Path inside the torrent. */
             name: string;

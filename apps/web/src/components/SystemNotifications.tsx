@@ -29,6 +29,17 @@ export default function SystemNotifications() {
         })
         .catch(() => {})
     }
+    // Stuck or failed: worth a look.
+    if ((event.type === 'download.stalled' || event.type === 'download.failed') && isAdminOf(entry(server))) {
+      void unwrap(api(server).GET('/api/v1/downloads'))
+        .then((list) => {
+          const download = list.downloads.find((d) => d.id === data.id)
+          if (!download) return
+          const name = download.release_title ?? download.name
+          void notify('downloads', event.type === 'download.failed' ? { title: 'Download failed', body: name } : { title: 'Download stuck: no peers', body: name, tag: `stalled-${download.id}` })
+        })
+        .catch(() => {})
+    }
     // One with no library to go to is never imported: it says so when it finishes (streams aren't listed).
     if (event.type === 'download.completed' && isAdminOf(entry(server))) {
       void unwrap(api(server).GET('/api/v1/downloads'))

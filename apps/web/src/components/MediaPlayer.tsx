@@ -51,7 +51,8 @@ type Props = {
   fileId?: number
   /** A streaming library's title: played by its item (`/items/{id}/playback`), not a file. */
   streams?: boolean
-  download?: { id: number; title: string; file?: number }
+  /** `audio`: the file is music, played in the music bar. */
+  download?: { id: number; title: string; file?: number; audio?: boolean }
   onClose?: () => void
   onProgress?: (item: Schemas['Item']) => void
   /** The key of the server that has the file (default: the active one); progress is saved there. */
@@ -195,7 +196,7 @@ export default function MediaPlayer(props: Props) {
   const [finding, setFinding, findingRef] = useLive(false)
   /** Cast mode: "Cast from …" shows for a few seconds. */
   const [castFrom, setCastFrom] = useState(!!props.cast)
-  const audioOnly = item?.kind === 'track'
+  const audioOnly = item?.kind === 'track' || !!download?.audio
   // A song prepared ahead (its session started, its opening buffered): taken at the first open.
   const [prepared] = useState(() => (audioOnly && props.nextUpKey ? peekNextUp(props.nextUpKey) : null))
   // Music plays in an element this player owns: the prepared one, or a new one. At a crossfade it
