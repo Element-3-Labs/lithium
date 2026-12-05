@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { buildReport } from '@/lib/diagnostics'
+import { session } from '@/lib/session'
 import { feedbackOpen, feedbackPlatform, sendFeedback, serverDiagnostics } from '@/lib/feedback'
 
 const optional = <span className="font-normal text-muted-foreground">(optional)</span>
@@ -33,7 +34,7 @@ export default function FeedbackDialog() {
     setWas(open)
     if (open) {
       opener.current = open.opener
-      setForm(fresh())
+      setForm({ ...fresh(), email: session.user.get()?.email ?? '' })
       setError('')
       setSent(false)
       setIncludeReport(true)
