@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiClient, createClient, normalizeAddress } from '@lithium/core'
+import { recordRequest } from './diagnosticsLog'
 import { createStore } from './store'
 
 type User = Schemas['User']
@@ -82,12 +83,26 @@ export function leavePage() {
 /** Whether `url` is one of a page's own reads. */
 export const isPageRead = (url: string) => PAGE_READS.test(new URL(url, location.origin).pathname)
 
-/** Fetch with page reads tied to the page: a cancelled one never settles (nothing is left to show it). */
+/**
+ * Fetch with page reads tied to the page: a cancelled one never settles (nothing is left to show it).
+ * Failed and slow calls go to the diagnostics, with the server's request id.
+ */
 export const pageFetch: typeof fetch = (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url
-  if (!isPageRead(url)) return fetch(input, init)
-  const signal = page.signal
-  return fetch(input, { ...init, signal }).catch((e: unknown) => (signal.aborted ? new Promise<Response>(() => {}) : Promise.reject(e)))
+  const method = init?.method ?? (input instanceof Request ? input.method : 'GET')
+  const started = performance.now()
+  const signal = isPageRead(url) ? page.signal : undefined
+  return fetch(input, signal ? { ...init, signal } : init).then(
+    (response) => {
+      recordRequest({ method, url, status: response.status, ms: performance.now() - started, requestId: response.headers.get('x-request-id') })
+      return response
+    },
+    (e: unknown) => {
+      if (signal?.aborted) return new Promise<Response>(() => {})
+      if (!(e instanceof DOMException && e.name === 'AbortError')) recordRequest({ method, url, status: 0, ms: performance.now() - started, error: String(e) })
+      return Promise.reject(e)
+    },
+  )
 }
 
 const clients = new Map<string, ApiClient>()

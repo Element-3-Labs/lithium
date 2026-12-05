@@ -19,7 +19,7 @@ const section = (label: string, body: string) =>
 <div style="font-size:15px;line-height:1.6;color:${C.text}">${para(body)}</div>
 </td></tr>`
 
-export function feedbackHtml(f: Feedback, id: string, source: Source = 'website'): string {
+export function feedbackHtml(f: Feedback, id: string, source: Source = 'website', diagnostics: [string, string][] = []): string {
   const kind = f.kind === 'feature' ? 'Feature request' : 'Issue'
   const title = f.kind === 'feature' ? f.title : f.what.split('\n')[0]!
   const sections =
@@ -29,6 +29,7 @@ export function feedbackHtml(f: Feedback, id: string, source: Source = 'website'
           section('What happened', f.what),
           f.steps ? section('Steps to reproduce', f.steps) : '',
           section('Where', `${f.platform}${f.version ? ` · version ${f.version}` : ''}`),
+          diagnostics.length ? section('Diagnostics (attached)', diagnostics.map(([k, v]) => `${k}: ${v}`).join('\n')) : '',
         ].join('')
   const reply = f.email
     ? `Reply to this email to answer ${escapeHtml(f.email)}.`

@@ -22,7 +22,7 @@ export async function handle(request: Request, env: Env, cache: Pick<Cache, 'mat
   } catch {
     return json({ error: 'The request is not valid.' }, 400, CORS)
   }
-  const checked = checkFeedback(body)
+  const checked = checkFeedback(body, { diagnostics: true })
   if (!checked.ok) return json({ error: checked.error }, 400, CORS)
   if (!(await allow(cache, request.headers.get('CF-Connecting-IP') ?? 'unknown'))) {
     return json({ error: 'You sent several messages in a short time. Please try again later.' }, 429, CORS)

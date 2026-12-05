@@ -343,6 +343,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/diagnostics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The server's side of an issue report (signed-in users; admins get more). */
+        get: operations["diagnostics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/discover/search": {
         parameters: {
             query?: never;
@@ -3615,6 +3632,14 @@ export interface components {
              */
             already: number;
         };
+        AdminDiagnostics: {
+            jobs: components["schemas"]["JobList"];
+            /** @description The last warnings and errors, oldest first. */
+            logs: components["schemas"]["LogLine"][];
+            remote: components["schemas"]["RemoteStatus"];
+            stats: components["schemas"]["SystemStats"];
+            storage: components["schemas"]["Storage"];
+        };
         /**
          * @description The service a model runs on: it sets the protocol, the default address and whether a key is
          *     needed.
@@ -4120,6 +4145,13 @@ export interface components {
         DeviceToken: {
             token: string;
         };
+        Diagnostics: {
+            admin?: null | components["schemas"]["AdminDiagnostics"];
+            arch: string;
+            ffmpeg: components["schemas"]["Ffmpeg"];
+            os: string;
+            version: string;
+        };
         Directory: {
             name: string;
             path: string;
@@ -4482,6 +4514,11 @@ export interface components {
             /** Format: int64 */
             item_id: number;
             title: string;
+        };
+        Ffmpeg: {
+            ffprobe_works: boolean;
+            /** @description The first line of `ffmpeg -version`, or None when it doesn't run. */
+            version?: string | null;
         };
         /** @description A run that ended in the last day. */
         Finished: {
@@ -5169,6 +5206,17 @@ export interface components {
             backdrop?: string | null;
             nfo?: string | null;
             poster?: string | null;
+        };
+        LogLine: {
+            /** @description Other fields of the event, `name=value` separated by spaces. */
+            fields: string;
+            level: string;
+            message: string;
+            /** @description The `x-request-id` of the request it happened in, if any. */
+            request_id?: string | null;
+            target: string;
+            /** @description RFC 3339, UTC. */
+            time: string;
         };
         LoginRequest: {
             /** @description Shown in the device list, e.g. "Living room TV". */
@@ -6310,6 +6358,15 @@ export interface components {
         };
         /** @enum {string} */
         Status: "unset" | "verified" | "mismatch" | "missing" | "unreachable";
+        Storage: {
+            /**
+             * Format: int64
+             * @description Free space where the server keeps its data.
+             */
+            data_free_bytes?: number | null;
+            /** Format: int64 */
+            database_bytes?: number | null;
+        };
         /** @description What a streaming library's title streams from. */
         StreamInfo: {
             /** @description When it was last checked (ISO 8601, UTC); null before the first check. */
@@ -7704,6 +7761,33 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    diagnostics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Diagnostics"];
+                };
+            };
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };

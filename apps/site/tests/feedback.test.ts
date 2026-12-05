@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkFeedback, cleanText, feedbackEmail } from '../functions/lib/feedback'
+import { checkFeedback, cleanText, DIAGNOSTICS_MAX, diagnosticsSummary, feedbackEmail } from '../functions/lib/feedback'
 import { buildMime } from '../functions/lib/mime'
 import { feedbackHtml } from '../functions/lib/emailHtml'
 import { verifyTurnstile } from '../functions/lib/turnstile'
@@ -127,5 +127,60 @@ describe('verifyTurnstile', () => {
   it('fails without a token or a secret', async () => {
     expect(await verifyTurnstile('', 'secret', null, reply({ success: true }))).toBe(false)
     expect(await verifyTurnstile('tok', '', null, reply({ success: true }))).toBe(false)
+  })
+})
+
+describe('diagnostics', () => {
+  const report = {
+    app: { version: '0.2.0', platform: 'LG TV', route: '/title/abc' },
+    servers: [{ name: 'Den', diagnostics: { version: '0.2.0' } }],
+    playback: { current: { title: 'Heat' } },
+    errors: { uncaught: [{ message: 'old' }, { message: 'TypeError: x is undefined' }], requests: [{ method: 'GET', path: '/api/v1/items/3', status: 500, requestId: 'req-1' }] },
+  }
+
+  it('are taken on the app endpoint only', () => {
+    const app = checkFeedback({ ...issue, diagnostics: report }, { diagnostics: true })
+    expect(app.ok && app.feedback.kind === 'issue' && JSON.parse(app.feedback.diagnostics!)).toEqual(report)
+    const site = checkFeedback({ ...issue, diagnostics: report })
+    expect(site.ok && site.feedback.kind === 'issue' && site.feedback.diagnostics).toBeUndefined()
+  })
+
+  it('refuses a report that is not an object, or too large', () => {
+    expect(checkFeedback({ ...issue, diagnostics: [1] }, { diagnostics: true }).ok).toBe(false)
+    const big = checkFeedback({ ...issue, diagnostics: { pad: 'x'.repeat(DIAGNOSTICS_MAX) } }, { diagnostics: true })
+    expect(!big.ok && big.error).toContain('too large')
+  })
+
+  it('summarises the report and attaches it', () => {
+    expect(diagnosticsSummary(JSON.stringify(report))).toEqual([
+      ['App', '0.2.0 · LG TV'],
+      ['Server', '0.2.0'],
+      ['Page', '/title/abc'],
+      ['Playing', 'Heat'],
+      ['Last error', 'TypeError: x is undefined'],
+      ['Last failed call', '500 GET /api/v1/items/3 req-1'],
+    ])
+    const checked = checkFeedback({ ...issue, diagnostics: report }, { diagnostics: true })
+    const mail = checked.ok ? feedbackEmail(checked.feedback, 'abc', 'app') : null
+    expect(mail?.text).toContain('Playing: Heat')
+    expect(mail?.html).toContain('Diagnostics (attached)')
+    expect(mail?.attachments?.[0]).toMatchObject({ filename: 'diagnostics-abc.json', contentType: 'application/json' })
+  })
+
+  it('ignores values of the wrong type in the summary', () => {
+    expect(diagnosticsSummary(JSON.stringify({ app: { version: { evil: true } }, errors: 'nope' }))).toEqual([])
+  })
+})
+
+describe('buildMime attachments', () => {
+  it('sends the message then the file as multipart/mixed', () => {
+    const raw = buildMime({ from: 'a@b.co', to: 'c@d.co', subject: 'S', text: 'Hi', html: '<p>Hi</p>', messageId: 'm@x', attachments: [{ filename: 'diag"\r\nX: y.json', contentType: 'application/json', content: '{"a":1}' }] })
+    const mixed = raw.match(/multipart\/mixed; boundary="([^"]+)"/)![1]!
+    expect(raw).toContain(`--${mixed}\r\nContent-Type: multipart/alternative`)
+    expect(raw).toContain('Content-Disposition: attachment; filename="diag X: y.json"')
+    expect(raw).not.toMatch(/\r\nX: y/)
+    expect(raw.endsWith(`--${mixed}--`)).toBe(true)
+    const file = raw.split('Content-Transfer-Encoding: base64\r\n\r\n').at(-1)!.split('\r\n--')[0]!
+    expect(atob(file.replace(/\r\n/g, ''))).toBe('{"a":1}')
   })
 })

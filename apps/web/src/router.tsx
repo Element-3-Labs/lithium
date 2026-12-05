@@ -10,6 +10,7 @@ import { routePath } from './lib/routes'
 import { household } from './lib/household'
 import { loadSession, session } from './lib/session'
 import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
+import { recordRoute } from './lib/diagnosticsLog'
 
 /** What a page module may export besides its component. */
 type PageModule = {
@@ -89,9 +90,11 @@ export const router = createRouter([{ element: <Root />, children: pages, Hydrat
 
 // Leaving a page cancels its own reads (a page's filters, in its query, keep them).
 let shownPath = router.state.location.pathname
+recordRoute(shownPath)
 router.subscribe(({ location }) => {
   if (location.pathname === shownPath) return
   shownPath = location.pathname
+  recordRoute(location.pathname)
   leavePage()
 })
 
