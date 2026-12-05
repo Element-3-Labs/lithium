@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
 import { FileUp, Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
-import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { type DragEvent, type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import MediaPlayer from '@/components/MediaPlayer'
@@ -44,6 +44,8 @@ export default function Downloads() {
   const [view, setView] = useState<Schemas['Downloads'] | null>(null)
   const [magnet, setMagnet] = useState('')
   const torrentFile = useRef<HTMLInputElement>(null)
+  /** A file is dragged over the page. */
+  const [dropping, setDropping] = useState(false)
   const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
   const [deleteFiles, setDeleteFiles] = useState(false)
   /** The download whose library is being chosen. */
@@ -97,6 +99,18 @@ export default function Downloads() {
     }
   }
 
+  const dragsFiles = (e: DragEvent) => e.dataTransfer.types.includes('Files')
+
+  function drop(e: DragEvent) {
+    if (!dragsFiles(e)) return
+    e.preventDefault()
+    setDropping(false)
+    const files = [...e.dataTransfer.files]
+    const torrents = files.filter((f) => f.name.toLowerCase().endsWith('.torrent'))
+    if (!torrents.length) return toast.error('Drop a .torrent file.')
+    for (const file of torrents) void upload(file)
+  }
+
   async function place(chosen: Schemas['Destination'] | null) {
     const download = placing
     setPlacing(null)
@@ -145,7 +159,24 @@ export default function Downloads() {
   }
 
   return (
-    <div className="flex flex-col gap-10">
+    <div
+      className="relative flex flex-col gap-10"
+      onDragOver={(e) => {
+        if (!dragsFiles(e)) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        setDropping(true)
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropping(false)
+      }}
+      onDrop={drop}
+    >
+      {dropping && (
+        <div className="pointer-events-none absolute -inset-4 z-10 flex items-center justify-center rounded-xl border-2 border-dashed border-primary bg-background/85" aria-hidden="true">
+          <p className="flex items-center gap-2 text-lg font-medium"><FileUp className="size-5 text-primary" /> Drop .torrent files to add them</p>
+        </div>
+      )}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight">Downloads</h2>
@@ -189,7 +220,7 @@ export default function Downloads() {
           {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
         </div>
       ) : !view.downloads.length ? (
-        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload a .torrent file.</p>
+        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload or drop a .torrent file.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {view.downloads.map((d) => (
