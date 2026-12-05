@@ -18,12 +18,22 @@ sections:
       - Switch profile or server, sign out, scan libraries
       - Shortcut hints right in the list
   - heading: Say it
-    body: Hold ⌥ Space or press the mic and say what you want. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette.
+    body: Hold ⌥ Space or press the mic and say what you want. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette. Lithium answers aloud, in your language.
     points:
-      - English and French
+      - Commands in English and French, with spoken replies
       - In the browser where it supports speech recognition
       - On-device recognition in the Mac desktop app, from any app
     diagram: VoiceCommand
+  - heading: Dictate instead of typing
+    body: Wherever the device understands speech, every text field that takes a paragraph has a mic. Hold it, speak, let go, and your words are in. Made for the TV, where typing an issue report with a remote is nobody's idea of fun.
+    points:
+      - Hold the mic with the mouse, a finger, or OK on the remote
+      - Escape while holding puts back what was there
+  - heading: Your languages, per profile
+    body: Each person chooses the language they speak, for voice and dictation, and the language of descriptions, for titles and summaries. Until they choose, Lithium follows the device. The app itself is in English for now.
+    points:
+      - Asked once in the setup guide, changed anytime in Settings
+      - Each household profile has its own
   - heading: Search across everything
     body: One search covers every server and library at once, movies, shows, episodes, albums, songs and people, with your own copies first.
     points: []

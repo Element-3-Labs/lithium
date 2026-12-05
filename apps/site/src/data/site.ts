@@ -12,21 +12,25 @@ export const media = [
   { href: '/music/', label: 'Music', icon: 'music', blurb: 'Lossless, an equalizer by genre' },
 ] as const
 
-export const features = [
-  { slug: 'library', title: 'Your library, organized', blurb: 'Point Lithium at your folders. It recognizes movies, shows and music, fetches posters and details, and keeps everything tidy.' },
-  { slug: 'streaming', title: 'Plays everywhere', blurb: 'Direct play when the screen can, a smooth conversion when it can’t. Subtitles, resume, quality on request and casting.' },
-  { slug: 'automation', title: 'Finds what’s missing', blurb: 'Follow a show or an artist and new episodes and albums arrive on their own, from the sources you set up.' },
-  { slug: 'sharing', title: 'Share with your people', blurb: 'Profiles for the household, invites for friends, and remote access with no router setup and no account.' },
-  { slug: 'apps', title: 'One app on every screen', blurb: 'The same app on your TV, your laptop and your phone’s browser, built for a remote as much as a mouse.' },
-] as const
-
 export const replaces = [
   { tool: 'Plex or Jellyfin', job: 'Media server and streaming' },
   { tool: 'Sonarr', job: 'TV show monitoring' },
   { tool: 'Radarr', job: 'Movie monitoring' },
   { tool: 'Lidarr', job: 'Music monitoring' },
   { tool: 'An indexer proxy', job: 'Searching your sources' },
-  { tool: 'A torrent client', job: 'Downloading' },
+  { tool: 'A torrent client', job: 'Downloading, on a schedule' },
 ]
 
-export const platforms = ['macOS', 'Windows', 'Linux', 'Android TV & Google TV', 'Fire TV', 'Apple TV', 'Samsung (Tizen)', 'LG (webOS)', 'Xbox']
+/** Where Lithium runs; `soon` for apps not released yet. */
+export const platforms: { name: string; soon?: true }[] = [
+  { name: 'macOS' },
+  { name: 'Windows' },
+  { name: 'Linux' },
+  { name: 'Any browser' },
+  { name: 'Android TV & Google TV', soon: true },
+  { name: 'Fire TV', soon: true },
+  { name: 'Apple TV', soon: true },
+  { name: 'Samsung (Tizen)', soon: true },
+  { name: 'LG (webOS)', soon: true },
+  { name: 'Xbox', soon: true },
+]
