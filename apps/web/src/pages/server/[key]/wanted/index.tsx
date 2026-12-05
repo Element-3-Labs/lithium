@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { plural, unwrap } from '@lithium/core'
-import { Disc3, Film, Plus, Search, Tv } from 'lucide-react'
+import { Disc3, Film, Plus, Search, Tv, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import WantedAddDialog from '@/components/WantedAddDialog'
@@ -24,6 +24,40 @@ const KINDS = [
 function caption(e: Schemas['WantedEntry']) {
   if (e.kind === 'show' && e.missing) return plural(e.missing, 'episode') + ' missing'
   return WANTED_STATUS[e.status].label
+}
+
+/** The artists followed for new albums (Monitored on an artist, or a Lidarr import), on the Music tab. */
+function MonitoredArtists() {
+  const [artists, setArtists] = useState<Schemas['MonitoredArtist'][]>([])
+  const load = () => void unwrap(api().GET('/api/v1/monitored-artists')).then(setArtists)
+  useEffect(load, [])
+  async function remove(artist: Schemas['MonitoredArtist']) {
+    await unwrap(api().DELETE('/api/v1/monitored-artists/{id}', { params: { path: { id: artist.id } } }))
+    load()
+  }
+  if (!artists.length) return null
+  return (
+    <section aria-labelledby="monitored-artists" className="flex flex-col gap-4">
+      <div>
+        <h3 id="monitored-artists" className="text-lg font-semibold">
+          Monitored artists
+        </h3>
+        <p className="mt-1 text-sm text-muted-foreground">Their new albums join Wanted. Albums already wanted stay when you stop.</p>
+      </div>
+      <ul className="flex flex-col gap-1">
+        {artists.map((artist) => (
+          <li key={artist.id} className="flex items-center justify-between gap-4 rounded-lg px-3 py-2 hover:bg-surface-raised">
+            <span className="min-w-0 truncate">
+              {artist.name} <span className="text-sm text-muted-foreground">{artist.monitor === 'all' ? 'every album' : 'new albums'}</span>
+            </span>
+            <Button variant="ghost" size="icon" aria-label={`Stop monitoring ${artist.name}`} onClick={() => void remove(artist)}>
+              <X />
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
 }
 
 export default function Wanted() {
@@ -129,6 +163,8 @@ export default function Wanted() {
           ))}
         </ul>
       )}
+
+      {kind === 'album' && <MonitoredArtists />}
 
       <WantedAddDialog open={adding} onOpenChange={setAdding} kind={kind} onAdded={(e) => void navigate(serverPath(key, `/wanted/${e.id}`))} />
     </div>

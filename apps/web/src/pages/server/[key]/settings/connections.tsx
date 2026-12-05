@@ -3,6 +3,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import ArrImport from '@/components/ArrImport'
 import Choice from '@/components/Choice'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -31,7 +32,7 @@ const ARR: {
     kind: 'sonarr',
     name: 'Sonarr',
     library: 'shows',
-    what: 'Its monitored shows (and seasons)',
+    what: 'Its monitored shows',
   },
   {
     kind: 'radarr',
@@ -43,7 +44,7 @@ const ARR: {
     kind: 'lidarr',
     name: 'Lidarr',
     library: 'music',
-    what: 'Its monitored albums',
+    what: 'Its monitored artists',
   },
 ]
 
@@ -86,6 +87,7 @@ const when = (at: string) =>
 /** How a connection is doing, in a line (the card's header). */
 function statusText(connection: Connection | undefined): string {
   if (!connection) return 'Not connected'
+  if (connection.kind !== 'plex') return 'Connected: import its titles any time.'
   if (connection.syncing) return 'Syncing now…'
   if (connection.last_error) return `Last sync failed: ${connection.last_error}.`
   if (connection.last_sync_at) return `Synced ${when(connection.last_sync_at)}: ${summary(connection)}`
@@ -101,8 +103,8 @@ function AppCard({ kind, name, connection, open, children }: { kind: Kind; name:
   )
 }
 
-/** A connection's last titles not found, and its buttons: Test, Sync now, Remove. */
-function Actions({ connection, onChange }: { connection: Connection; onChange: () => void }) {
+/** A connection's last titles not found, and its buttons: Test, Sync now (Plex) or Import… (the *arr apps), Remove. */
+function Actions({ connection, onChange, onImport }: { connection: Connection; onChange: () => void; onImport?: () => void }) {
   const [tested, setTested] = useState<Schemas['ConnectionTest'] | null>(null)
   const client = api()
   const path = { params: { path: { id: connection.id } } }
@@ -113,7 +115,7 @@ function Actions({ connection, onChange }: { connection: Connection; onChange: (
   }
   return (
     <div className="flex flex-col gap-3">
-      {!!connection.last_result?.unmatched.length && (
+      {!onImport && !!connection.last_result?.unmatched.length && (
         <details className="text-sm">
           <summary className="cursor-pointer text-muted-foreground">Not in Lithium ({connection.last_result.unmatched.length})</summary>
           <ul className="mt-2 max-h-48 overflow-y-auto pl-4 text-muted-foreground">
@@ -128,9 +130,13 @@ function Actions({ connection, onChange }: { connection: Connection; onChange: (
         <Button variant="secondary" onClick={() => void unwrap(client.POST('/api/v1/integrations/{id}/test', path)).then(setTested)}>
           Test
         </Button>
-        <Button variant="secondary" disabled={connection.syncing} onClick={() => void unwrap(client.POST('/api/v1/integrations/{id}/sync', path)).then(onChange)}>
-          Sync now
-        </Button>
+        {onImport ? (
+          <Button onClick={onImport}>Import…</Button>
+        ) : (
+          <Button variant="secondary" disabled={connection.syncing} onClick={() => void unwrap(client.POST('/api/v1/integrations/{id}/sync', path)).then(onChange)}>
+            Sync now
+          </Button>
+        )}
         <Button variant="ghost" onClick={() => void remove()}>
           Remove
         </Button>
@@ -337,16 +343,11 @@ export function PlexCard({ connection, users, onChange, open }: { connection: Co
   )
 }
 
-/** Sonarr, Radarr or Lidarr: its address and key, the library its titles go to, and whether they're searched. */
+/** Sonarr, Radarr or Lidarr: its address and key, and importing its monitored titles once. */
 function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[number]; connection: Connection | undefined; libraries: Schemas['Library'][]; onChange: () => void }) {
   const [url, setUrl] = useState(connection?.url ?? '')
   const [key, setKey] = useState('')
-  const options = (connection?.options ?? {}) as {
-    library_id?: number
-    search?: boolean
-  }
-  const [library, setLibrary] = useState(options.library_id ? String(options.library_id) : '')
-  const [search, setSearch] = useState(!!options.search)
+  const [importing, setImporting] = useState(false)
   const [error, setError] = useState('')
   const client = api()
   const choices = libraries.filter((l) => l.kind === app.library && l.source !== 'indexers')
@@ -354,15 +355,7 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
   async function save(e: FormEvent) {
     e.preventDefault()
     setError('')
-    // The options are free-form on the server (its schema can't say what they hold).
-    const body = {
-      url: url.trim(),
-      options: {
-        library_id: library ? Number(library) : null,
-        search,
-      } as never,
-      ...(key.trim() ? { secret: key.trim() } : {}),
-    }
+    const body = { url: url.trim(), ...(key.trim() ? { secret: key.trim() } : {}) }
     try {
       if (connection)
         await unwrap(
@@ -386,7 +379,7 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
 
   return (
     <AppCard kind={app.kind} name={app.name} connection={connection}>
-      <p className="text-sm text-muted-foreground">{app.what} join Lithium’s wanted list, with the quality profile of the same name.</p>
+      <p className="text-sm text-muted-foreground">{app.what}, imported once: those in a library become monitored, the others join Wanted in the library you choose, with the quality profile of the same name.</p>
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => void save(e)}>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${app.kind}-url`}>Address</Label>
@@ -404,29 +397,13 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
             required={!connection?.secret_set}
           />
         </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Into the library</span>
-          <Choice
-            value={library}
-            onChange={setLibrary}
-            options={choices.map((l) => ({
-              value: String(l.id),
-              label: l.name,
-            }))}
-            placeholder={choices.length ? 'Choose a library' : `No ${app.library} library yet`}
-            aria-label="Into the library"
-          />
-        </div>
-        <label className="flex items-center justify-between gap-4 self-end text-sm">
-          <span>Search for them when added</span>
-          <Switch checked={search} onCheckedChange={setSearch} aria-label="Search for them when added" />
-        </label>
         {error && <p className="text-sm text-warning sm:col-span-2">{error}</p>}
         <Button type="submit" className="self-start">
           {connection ? 'Save' : `Connect ${app.name}`}
         </Button>
       </form>
-      {connection && <Actions connection={connection} onChange={onChange} />}
+      {connection && <Actions connection={connection} onChange={onChange} onImport={() => setImporting(true)} />}
+      {connection && importing && <ArrImport connection={connection} appName={app.name} libraries={choices} onClose={() => setImporting(false)} />}
     </AppCard>
   )
 }

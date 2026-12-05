@@ -11,7 +11,7 @@
 
 ## 3. Web
 
-- [ ] 3.1 Monitored switch on title pages (admins)
-- [ ] 3.2 Import dialog on *arr cards; the card loses library, search and Sync now
-- [ ] 3.3 Monitored artists on the Wanted page
-- [ ] 3.4 e2e `arr-import.mjs`; regenerate the API client
+- [x] 3.1 Monitored switch on title pages (admins)
+- [x] 3.2 Import dialog on *arr cards; the card loses library, search and Sync now
+- [x] 3.3 Monitored artists on the Wanted page
+- [x] 3.4 e2e `arr-import.mjs`; regenerate the API client

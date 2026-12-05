@@ -44,6 +44,7 @@ import { ServerImg } from '@/lib/image'
 import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
+import MonitorSwitch from '@/components/MonitorSwitch'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
@@ -585,6 +586,7 @@ export default function Page() {
           </p>
         )}
         <ScoreChips scores={item.scores} />
+        {isAdmin && matchable && sources[0] && !isStream(sources[0]) && <MonitorSwitch server={server} id={item.id} kind={item.kind} />}
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
         {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
         {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
