@@ -35,3 +35,10 @@ A wanted title or episode being downloaded SHALL show its download's progress, s
 #### Scenario: Movie being downloaded
 - **WHEN** a wanted movie's download is under way
 - **THEN** its page shows the percentage, speeds, time left and peers, live
+
+### Requirement: A wanted title's releases on arrival
+A wanted movie or album page SHALL list its releases as soon as it opens. The automatic search is labelled "Grab the best match".
+
+#### Scenario: Opening a wanted movie
+- **WHEN** an admin opens a wanted movie
+- **THEN** its releases are listed under "Releases", with no button needed to show them

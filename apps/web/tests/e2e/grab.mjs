@@ -1,6 +1,6 @@
 // Grab says what happened: "Adding…", then "Added" and a toast with a way to Downloads; a refusal
 // shows its reason and leaves Grab as it was. On a wanted title: a release already in Downloads
-// can't be grabbed, "Search now" says what it found, and a download under way shows its numbers.
+// can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
 // The server has an `alex` / "a long password" owner account and at least one indexer.
@@ -71,17 +71,17 @@ async function run(name) {
   await page.getByText('9 peers · 4 seeds').waitFor()
   if (await page.getByText('Downloading', { exact: true }).count()) throw new Error('"Downloading" is still shown')
 
-  step('Choose a release: the one in Downloads can’t be grabbed')
-  await page.getByRole('button', { name: 'Choose a release' }).click()
+  step('its releases are listed at once; the one in Downloads can’t be grabbed')
+  await page.getByRole('button', { name: 'In Downloads' }).waitFor()
   if (!(await page.getByRole('button', { name: 'In Downloads' }).isDisabled())) throw new Error('a release in Downloads can be grabbed')
-  if ((await page.getByRole('button', { name: 'Grab' }).count()) !== 1) throw new Error('the other release lost its Grab')
+  if ((await page.getByRole('button', { name: 'Grab', exact: true }).count()) !== 1) throw new Error('the other release lost its Grab')
 
-  step('Search now: Searching…, then what came of it')
-  await page.getByRole('button', { name: 'Search now' }).click()
-  await page.getByRole('button', { name: 'Searching…' }).waitFor()
+  step('Grab the best match: Looking…, then what came of it')
+  await page.getByRole('button', { name: 'Grab the best match' }).click()
+  await page.getByRole('button', { name: 'Looking…' }).waitFor()
   await page.getByText('Nothing to grab right now').waitFor()
   found = ['Dune.2021.2160p']
-  await page.getByRole('button', { name: 'Search now' }).click()
+  await page.getByRole('button', { name: 'Grab the best match' }).click()
   await page.getByText('Added to Downloads').waitFor()
   await page.screenshot({ path: `${out}/wanted-downloading-${name}.png` })
 

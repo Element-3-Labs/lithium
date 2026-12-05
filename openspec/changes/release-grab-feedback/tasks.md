@@ -9,3 +9,4 @@
 - [x] 2.3 Search now: Searching…, then a toast with the outcome
 - [x] 2.4 Wanted page: the download's numbers in place of "Downloading" (title and episodes)
 - [x] 2.5 e2e `tests/e2e/grab.mjs`
+- [x] 2.6 Releases listed on arrival for movies and albums; "Search now" renamed "Grab the best match"

@@ -196,13 +196,8 @@ export default function WantedEntry() {
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button disabled={entry.monitor === 'none' || searching} onClick={() => void searchNow()}>
-                  <Search /> {searching ? 'Searching…' : 'Search now'}
+                  <Search /> {searching ? 'Looking…' : 'Grab the best match'}
                 </Button>
-                {entry.kind !== 'show' && (
-                  <Button variant="secondary" aria-expanded={releasesFor === 'movie'} onClick={() => toggleReleases('movie')}>
-                    Choose a release
-                  </Button>
-                )}
                 <Button variant="ghost" className="text-danger hover:text-danger" onClick={() => setRemoving(true)}>
                   <Trash2 /> Remove from wanted
                 </Button>
@@ -210,9 +205,14 @@ export default function WantedEntry() {
             </div>
           </header>
 
-          {releasesFor === 'movie' && (
-            <section aria-label="Releases" className="rounded-xl bg-surface p-6">
-              <ReleaseList wantedId={entry.id} onGrabbed={() => void load()} />
+          {entry.kind !== 'show' && (
+            <section aria-labelledby="wanted-releases" className="flex flex-col gap-3">
+              <h2 id="wanted-releases" className="text-xl font-semibold">
+                Releases
+              </h2>
+              <div className="rounded-xl bg-surface p-6">
+                <ReleaseList wantedId={entry.id} onGrabbed={() => void load()} />
+              </div>
             </section>
           )}
 
