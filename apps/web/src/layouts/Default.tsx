@@ -113,7 +113,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         <Link to="/" className="flex items-center gap-2 font-logo text-lg font-medium">
           <img src={logo} alt="" className="size-7" />
           Lithium
-          <Badge variant="outline" className="font-sans">Beta</Badge>
+          <Badge variant="outline" className="border-primary/40 font-sans text-primary">Beta</Badge>
         </Link>
       </header>
 

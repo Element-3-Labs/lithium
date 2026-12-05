@@ -10,7 +10,7 @@ export default function BareLayout({ children }: { children: ReactNode }) {
       <FocusBackdrop item={null} fallback />
       <div className="flex flex-col items-center gap-3">
         <img src={logo} alt="Lithium" className="size-16" />
-        <Badge variant="outline" className="font-sans">Beta</Badge>
+        <Badge variant="outline" className="border-primary/40 font-sans text-primary">Beta</Badge>
       </div>
       {children}
       <Toaster richColors position="bottom-right" />
