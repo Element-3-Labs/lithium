@@ -36,6 +36,7 @@ jobs:
           - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
           - { os: windows-latest, triple: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -47,13 +48,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.triple }}
+          # The server's workspace and the desktop app's (Tauri), each with its own target folder.
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> target
       - name: Linux libraries for the app (WebKitGTK)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      # The web UI is built by Tauri (beforeBuildCommand), before the app; the server archive reuses it.
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter web build
       - name: FFmpeg (the release's pinned build)
         shell: bash
         env:
@@ -84,22 +89,19 @@ jobs:
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true
+      # The server built above for the app, packed as this platform's server archive: one build
+      # for both.
+      - name: Pack the server, its web UI and FFmpeg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/pack-server.sh ${{ inputs.version }} ${{ matrix.triple }}
 
+  # Linux arm64 has no desktop build: its server archive is built on its own.
   server:
     needs: desktop
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { os: macos-15, triple: aarch64-apple-darwin }
-          - { os: macos-15-intel, triple: x86_64-apple-darwin }
-          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
-          - { os: ubuntu-22.04-arm, triple: aarch64-unknown-linux-gnu }
-          - { os: windows-latest, triple: x86_64-pc-windows-msvc }
-    runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        shell: bash
+    runs-on: ubuntu-22.04-arm
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -110,28 +112,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          key: server-${{ matrix.triple }}
+          key: server-aarch64-unknown-linux-gnu
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web build
       - run: cargo build --release -p lithium-server
       - name: FFmpeg (the release's pinned build)
         env:
           GH_TOKEN: ${{ github.token }}
-        run: sh scripts/ffmpeg/fetch.sh ${{ matrix.triple }}
+        run: sh scripts/ffmpeg/fetch.sh aarch64-unknown-linux-gnu
       - name: Pack the server, its web UI and FFmpeg
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          ext=""; case "${{ matrix.triple }}" in *windows*) ext=".exe" ;; esac
-          name="lithium-server-${{ inputs.version }}-${{ matrix.triple }}"
-          mkdir -p "pack/$name"
-          cp "target/release/lithium-server$ext" "pack/$name/"
-          cp "apps/desktop/src-tauri/binaries/ffmpeg-${{ matrix.triple }}$ext" "pack/$name/ffmpeg$ext"
-          cp "apps/desktop/src-tauri/binaries/ffprobe-${{ matrix.triple }}$ext" "pack/$name/ffprobe$ext"
-          cp -R apps/web/dist "pack/$name/web"
-          cp -R apps/desktop/src-tauri/licenses "pack/$name/licenses"
-          cp LICENSE README.md TRADEMARKS.md "pack/$name/"
-          cd pack
-          if [ -n "$ext" ]; then 7z a -bd "$name.zip" "$name" >/dev/null; file="$name.zip"
-          else tar -czf "$name.tar.gz" "$name"; file="$name.tar.gz"; fi
-          gh release upload "v${{ inputs.version }}" "$file" --clobber
+        run: sh scripts/pack-server.sh ${{ inputs.version }} aarch64-unknown-linux-gnu

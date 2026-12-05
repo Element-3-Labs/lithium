@@ -17,11 +17,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # This commit already passed every suite of lithium-ci (on main): the tests aren't run again.
+  tested:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      done: ${{ steps.check.outputs.done }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow lithium-ci.yml --commit "$GITHUB_SHA" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+          passed=0
+          if [ -n "$run" ]; then
+            # Every suite ran and passed (a run on main skips the suites a change didn't touch).
+            passed=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json jobs \
+              --jq '[.jobs[] | select((.name == "rust" or .name == "web-ui" or .name == "site") and .conclusion == "success")] | length')
+          fi
+          if [ "$passed" = 3 ]; then
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            echo "Every test already passed on this commit (run $run): not run again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "done=false" >> "$GITHUB_OUTPUT"
+          fi
+
   ci:
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     uses: ./.github/workflows/lithium-ci.yml
 
   version:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.read.outputs.version }}
       new: ${{ steps.read.outputs.new }}
@@ -43,8 +72,11 @@ jobs:
           fi
 
   release:
-    needs: [ci, version]
-    if: needs.version.outputs.new == 'true'
+    needs: [tested, ci, version]
+    # Tested now, or already: never after a failed test.
+    if: >-
+      always() && needs.version.outputs.new == 'true' &&
+      (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true'))
     uses: ./.github/workflows/lithium-release.yml
     with:
       version: ${{ needs.version.outputs.version }}
@@ -53,6 +85,7 @@ jobs:
   publish:
     needs: [version, release]
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - name: Publish v${{ needs.version.outputs.version }} (every build passed)
         env:
@@ -60,12 +93,14 @@ jobs:
         run: gh release edit "v${{ needs.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest
 
   site:
-    needs: [ci, version, publish]
+    needs: [tested, ci, version, publish]
     # After the release was published, or when there was nothing to release; never after a failure.
     if: >-
-      always() && needs.ci.result == 'success' && needs.version.result == 'success' &&
+      always() && needs.version.result == 'success' &&
+      (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true')) &&
       (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.version.outputs.new == 'false'))
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

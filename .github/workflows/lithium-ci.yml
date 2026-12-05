@@ -1,10 +1,13 @@
 name: lithium-ci
 
-# The tests: on main and pull requests, and as the first step of lithium-production.
+# The tests: on main and pull requests (only the suites a change touches; none for docs), and
+# every suite as the first step of lithium-production.
 on:
   push:
     branches: [main]
+    paths-ignore: &docs ['docs/**', 'openspec/**', '**/*.md', 'TODO.md']
   pull_request:
+    paths-ignore: *docs
   workflow_call:
 
 concurrency:
@@ -13,8 +16,30 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/env/production' }}
 
 jobs:
-  rust:
+  # Which suites this change needs; production (env/production) runs them all.
+  changes:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      rust: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.rust == 'true' }}
+      web: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.web == 'true' }}
+      site: ${{ github.ref == 'refs/heads/env/production' || steps.filter.outputs.site == 'true' }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: filter
+        if: github.ref != 'refs/heads/env/production'
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            rust: ['crates/**', 'Cargo.*', 'rust-toolchain.toml', 'packages/api-client/**', '.github/**']
+            web: ['apps/web/**', 'apps/appletv/**', 'packages/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+            site: ['apps/site/**', 'package.json', 'pnpm-lock.yaml', '.github/**']
+
+  rust:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -42,7 +67,10 @@ jobs:
           git diff --exit-code packages/api-client/src/schema.d.ts
 
   web-ui:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -60,7 +88,10 @@ jobs:
       - run: pnpm --filter appletv test
 
   site:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6

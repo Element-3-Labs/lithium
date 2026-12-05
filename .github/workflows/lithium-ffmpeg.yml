@@ -24,6 +24,7 @@ jobs:
           # MSYS2's MinGW shell: FFmpeg's configure and make need a Unix shell on Windows.
           - { os: windows-latest, triple: x86_64-pc-windows-msvc, shell: 'msys2 {0}' }
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
     defaults:
       run:
         shell: ${{ matrix.shell }}

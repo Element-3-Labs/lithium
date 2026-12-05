@@ -9,6 +9,11 @@ Pushing to **`env/production`** releases and deploys; work happens on `main`.
 | **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, and server archives |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
 
+**Saving compute:** on `main` and pull requests, lithium-ci runs only the suites a change touches
+(none for docs). In production, the tests aren't run again when every suite already passed on that
+exact commit on `main`. Each release compiles the server once per platform: the app's copy is also
+packed as the server archive (`scripts/pack-server.sh`).
+
 **The gate:** each step of lithium-production needs the ones before it. A failed test or a failed
 build stops everything after it: the release stays a draft (apps don't see it), and the website
 isn't deployed.
