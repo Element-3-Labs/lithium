@@ -19,6 +19,7 @@ import {
   parseVerb,
   places,
   recentTitles,
+  paletteOpener,
   restorePaletteFocus,
   setPaletteOpen,
   type Verb,
@@ -34,6 +35,7 @@ import { signOut, useAdvanced, useSession } from '@/lib/session'
 import { mergeTitles, titleRef } from '@/lib/titles'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
+import { openFeedback } from '@/lib/feedback'
 
 type Item = Schemas['Item']
 
@@ -356,6 +358,10 @@ function Palette({
         toast(`Scanning ${mine.length} ${mine.length === 1 ? 'library' : 'libraries'}.`)
         break
       }
+      case 'feedback-feature':
+      case 'feedback-issue':
+        openFeedback(action === 'feedback-feature' ? 'feature' : 'issue', paletteOpener())
+        break
       case 'switch-server':
         if (item.server) setActive(item.server)
         await navigate('/')

@@ -1,6 +1,6 @@
 // The HTML version of the feedback email: logo, content, footer. Inline styles and tables only,
 // since mail clients strip <style> and most layout CSS.
-import type { Feedback } from './feedback'
+import type { Feedback, Source } from './feedback'
 
 export const LOGO_URL = 'https://lithium.stream/email/logo.png'
 
@@ -19,7 +19,7 @@ const section = (label: string, body: string) =>
 <div style="font-size:15px;line-height:1.6;color:${C.text}">${para(body)}</div>
 </td></tr>`
 
-export function feedbackHtml(f: Feedback, id: string): string {
+export function feedbackHtml(f: Feedback, id: string, source: Source = 'website'): string {
   const kind = f.kind === 'feature' ? 'Feature request' : 'Issue'
   const title = f.kind === 'feature' ? f.title : f.what.split('\n')[0]!
   const sections =
@@ -57,7 +57,7 @@ ${sections}
 </td></tr>
 <tr><td style="padding:24px 4px 0;font-size:12px;line-height:1.7;color:${C.muted}">
 ${reply}<br>
-Sent from the form on <a href="https://lithium.stream" style="color:${C.amber};text-decoration:none">lithium.stream</a> · Ref ${escapeHtml(id)}
+${source === 'app' ? 'Sent from the app' : `Sent from the form on <a href="https://lithium.stream" style="color:${C.amber};text-decoration:none">lithium.stream</a>`} · Ref ${escapeHtml(id)}
 </td></tr>
 </table>
 </td></tr>

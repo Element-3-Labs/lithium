@@ -1,0 +1,92 @@
+// Feedback from the app: the profile menu and the palette open it, issue fields are prefilled, keyboard only,
+// errors keep the text, focus comes back. lithium.stream is intercepted: nothing is really sent.
+// Usage: BASE_URL=http://localhost:18891 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/feedback.mjs
+// The server's owner is `alex` ("a long password").
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18880'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const engine = process.env.BROWSER === 'webkit' ? 'webkit' : 'chrome'
+mkdirSync(out, { recursive: true })
+const step = (text) => console.log(`• [${engine}] ${text}`)
+const fail = (text) => {
+  throw new Error(text)
+}
+
+const browser = engine === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+try {
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  page.on('pageerror', (e) => console.error(e.message))
+  const sent = []
+  let answer = { status: 200, body: { ok: true } }
+  await page.route('https://lithium.stream/api/app-feedback', async (route) => {
+    sent.push(JSON.parse(route.request().postData() ?? '{}'))
+    await route.fulfill({ status: answer.status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(answer.body) })
+  })
+
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+
+  const menu = page.getByRole('button', { name: /profile, settings and servers/ })
+  const dialog = page.getByRole('dialog')
+
+  step('the profile menu opens "Request a feature" by keyboard; focus lands on the title')
+  await menu.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('menuitem', { name: 'Request a feature' }).waitFor()
+  // Arrow to the item, then Enter, like a remote.
+  for (let i = 0; i < 10 && !(await page.getByRole('menuitem', { name: 'Request a feature' }).evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('heading', { name: 'Request a feature' }).waitFor()
+  const title = dialog.getByLabel('Title')
+  await page.waitForFunction(() => document.activeElement?.id === 'fb-title', null, { timeout: 2000 }).catch(() => fail('the title is not focused'))
+  await page.screenshot({ path: `${out}/feedback-${engine}-feature.png` })
+
+  step('a refusal keeps what was typed and says why')
+  await page.keyboard.type('Lyrics while a song plays')
+  await page.keyboard.press('Tab')
+  await page.keyboard.type('Show the words.')
+  answer = { status: 429, body: { error: 'You sent several messages in a short time. Please try again later.' } }
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await dialog.getByRole('alert').filter({ hasText: 'try again later' }).waitFor()
+  if ((await title.inputValue()) !== 'Lyrics while a song plays') fail('the title was lost')
+
+  step('sending reaches the endpoint; Escape closes and focus returns to the menu button')
+  answer = { status: 200, body: { ok: true } }
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await dialog.getByText('Thanks, it reached the team').waitFor()
+  const last = sent.at(-1)
+  if (last.kind !== 'feature' || last.title !== 'Lyrics while a song plays' || last.description !== 'Show the words.') fail(`unexpected message ${JSON.stringify(last)}`)
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'detached' })
+  await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('profile, settings'), null, { timeout: 2000 }).catch(() => fail('focus did not return to the menu button'))
+
+  step('the palette opens "Declare an issue" with where and version filled in')
+  const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
+  await page.keyboard.press(`${mod}+p`)
+  const palette = page.getByRole('dialog', { name: 'Search or jump to' })
+  await palette.getByRole('combobox').fill('declare')
+  await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
+  await page.keyboard.press('Enter')
+  await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
+  await page.waitForFunction(() => document.activeElement?.id === 'fb-what', null, { timeout: 2000 }).catch(() => fail('"What happened?" is not focused'))
+  const where = await dialog.getByLabel('Where?').textContent()
+  if (!where?.includes('Web browser')) fail(`"Where?" shows ${where}`)
+  if (!/^\d+\.\d+\.\d+/.test(await dialog.getByLabel(/Version/).inputValue())) fail('the version is empty')
+  await page.screenshot({ path: `${out}/feedback-${engine}-issue.png` })
+
+  step('an issue is sent with its platform and version')
+  await page.keyboard.type('Playback stops after a minute')
+  await dialog.getByRole('button', { name: 'Send' }).click()
+  await dialog.getByText('Thanks, it reached the team').waitFor()
+  const issue = sent.at(-1)
+  if (issue.kind !== 'issue' || issue.platform !== 'Web browser' || !issue.version || issue.what !== 'Playback stops after a minute') fail(`unexpected issue ${JSON.stringify(issue)}`)
+
+  console.log(`✓ [${engine}] feedback`)
+} finally {
+  await browser.close()
+}

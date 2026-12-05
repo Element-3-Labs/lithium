@@ -50,6 +50,16 @@ describe('feedbackEmail', () => {
     expect(mail?.text).toContain('Steps to reproduce:\n1. Open')
     expect(mail?.text).toContain('From: mia@example.org')
     expect(mail?.text).toContain('Ref: abc')
+    expect(mail?.text).not.toContain('Sent from the app')
+  })
+
+  it('marks messages from the app', () => {
+    const f = checkFeedback(issue)
+    const mail = f.ok ? feedbackEmail(f.feedback, 'abc', 'app') : null
+    expect(mail?.subject).toBe('[App] [Issue] LG TV: The TV app freezes')
+    expect(mail?.text).toContain('Sent from the app')
+    expect(mail?.html).toContain('Sent from the app')
+    expect(mail?.html).not.toContain('Sent from the form')
   })
 })
 
