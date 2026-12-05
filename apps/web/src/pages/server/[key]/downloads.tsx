@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Info, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -21,6 +21,7 @@ import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator,
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
@@ -46,14 +47,20 @@ const stateLabel: Record<string, string> = {
 /** "TV Shows · Firefly" for a download that has a destination. */
 const destination = (d: Schemas['Download']) => (d.library_name ? `${d.library_name} · ${d.wanted_title}${d.season != null ? ` · season ${d.season}${d.episodes.length ? `, episode ${d.episodes.join(', ')}` : ''}` : ''}` : '')
 
-/** The filter chips: which states each shows. */
-const FILTERS = [
-  { id: 'all', label: 'All', states: [] as string[] },
-  { id: 'active', label: 'Downloading', states: ['queued', 'waiting', 'downloading'] },
-  { id: 'seeding', label: 'Seeding', states: ['seeding'] },
-  { id: 'paused', label: 'Paused', states: ['paused'] },
-  { id: 'done', label: 'Done', states: ['completed'] },
-  { id: 'failed', label: 'Failed', states: ['failed'] },
+const inState =
+  (...states: string[]) =>
+    (d: Schemas['Download']) =>
+      states.includes(d.state)
+
+/** The filter chips: which downloads each shows. */
+const FILTERS: { id: string; label: string; test: (d: Schemas['Download']) => boolean }[] = [
+  { id: 'all', label: 'All', test: () => true },
+  { id: 'active', label: 'Downloading', test: inState('queued', 'waiting', 'downloading') },
+  { id: 'seeding', label: 'Seeding', test: inState('seeding') },
+  { id: 'paused', label: 'Paused', test: inState('paused') },
+  { id: 'done', label: 'Done', test: inState('completed') },
+  { id: 'failed', label: 'Failed', test: inState('failed') },
+  { id: 'unplaced', label: 'Not in a library', test: (d) => !d.wanted_id },
 ]
 
 const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b: Schemas['Download']) => number }> = {
@@ -109,8 +116,8 @@ export default function Downloads() {
   const [query, setQuery] = useState('')
   const [addOpen, setAddOpen] = useState(false)
   const downloads = view?.downloads ?? []
-  const count = (states: string[]) => (states.length ? downloads.filter((d) => states.includes(d.state)).length : downloads.length)
-  const states = FILTERS.find((f) => f.id === filter)?.states ?? []
+  const count = (test: (d: Schemas['Download']) => boolean) => downloads.filter(test).length
+  const shows = (FILTERS.find((f) => f.id === filter) ?? FILTERS[0]!).test
   const shown = useMemo(() => {
     // Every word must appear in its name, release, title or library.
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -118,8 +125,8 @@ export default function Downloads() {
       const text = [d.name, d.release_title, d.wanted_title, d.library_name].join(' ').toLowerCase()
       return words.every((w) => text.includes(w))
     }
-    return downloads.filter((d) => (!states.length || states.includes(d.state)) && matches(d)).sort(SORTS[sort]!.compare)
-  }, [downloads, states, sort, query])
+    return downloads.filter((d) => shows(d) && matches(d)).sort(SORTS[sort]!.compare)
+  }, [downloads, shows, sort, query])
   const unfinished = downloads.filter((d) => d.queue_position != null).length
 
   async function load() {
@@ -366,7 +373,7 @@ export default function Downloads() {
       {!!downloads.length && (
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex flex-1 flex-wrap gap-2" role="radiogroup" aria-label="Show">
-            {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.states)).map((f) => (
+            {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.test)).map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -375,7 +382,7 @@ export default function Downloads() {
                 onClick={() => setFilter(f.id)}
                 className={cn('rounded-full px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
               >
-                {f.label} <span className="tabular-nums opacity-70">{count(f.states)}</span>
+                {f.label} <span className="tabular-nums opacity-70">{count(f.test)}</span>
               </button>
             ))}
           </div>
@@ -614,6 +621,43 @@ const PORT: Record<Schemas['PortState'], string> = {
   off: 'Port not opened',
 }
 
+/** What the port status means, and what to do about it. */
+function PortHelp({ port }: { port: Schemas['PortStatus'] }) {
+  const fix = (
+    <>
+      <p className="mt-3 font-medium">To fix it</p>
+      <ol className="mt-1 list-decimal space-y-1 pl-5 text-muted-foreground">
+        <li>Open your router’s settings page (often 192.168.1.1 or 192.168.0.1, or its app).</li>
+        <li>Turn on UPnP (sometimes called “UPnP IGD” or “automatic port forwarding”). Lithium tries again every 10 minutes.</li>
+        <li>
+          Or forward port <span className="font-medium text-foreground tabular-nums">{port.port}</span>, TCP and UDP, to this server’s address on your network.
+        </li>
+      </ol>
+      <p className="mt-3 text-muted-foreground">Behind a VPN, the port must be opened by the VPN provider instead, if it allows it.</p>
+    </>
+  )
+  if (port.state === 'open')
+    return (
+      <p>
+        Your router forwards port {port.port}{port.external_ip ? ` (public address ${port.external_ip})` : ''}, so other peers can connect to this server: downloads find more sources and share back.
+      </p>
+    )
+  if (port.state === 'checking') return <p>Lithium is asking your router to open port {port.port} (UPnP).</p>
+  return (
+    <>
+      <p>
+        {port.state === 'refused'
+          ? `Lithium asked your router to open port ${port.port} (UPnP), and it said no${port.detail ? `: “${port.detail}”` : ''}. Routers often do this when UPnP is turned off or limited.`
+          : port.state === 'no_router'
+            ? `No router answered when Lithium asked to open port ${port.port} (UPnP): it may be turned off, or not supported.`
+            : `Port ${port.port} isn’t opened on your router.`}
+      </p>
+      <p className="mt-2 text-muted-foreground">Downloads still work, but only through peers that can be reached themselves, so they can be slower and share less.</p>
+      {fix}
+    </>
+  )
+}
+
 /** Totals across downloads, free space, whether peers can reach this server, and "Limit speed". */
 function Summary({ view, onLimit }: { view: Schemas['Downloads']; onLimit: (on: boolean) => void }) {
   const sum = (pick: (d: Schemas['Download']) => number) => view.downloads.reduce((total, d) => total + pick(d), 0)
@@ -641,10 +685,18 @@ function Summary({ view, onLimit }: { view: Schemas['Downloads']; onLimit: (on: 
           {formatBytes(view.free_space)} free
         </span>
       )}
-      <span className={cn('flex items-center gap-1.5', port.state === 'open' ? 'text-success' : port.state === 'refused' && 'text-warning')} title={port.detail ?? undefined}>
-        <Router className="size-3.5" aria-hidden="true" />
-        {PORT[port.state]} · {port.port}
-      </span>
+      <Popover>
+        <PopoverTrigger asChild>
+          <button type="button" className={cn('-mx-2 flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-foreground/10', port.state === 'open' ? 'text-success' : port.state === 'refused' && 'text-warning')}>
+            <Router className="size-3.5" aria-hidden="true" />
+            {PORT[port.state]} · {port.port}
+            <Info className="size-3.5 opacity-70" aria-label="Why, and how to fix it" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-[min(26rem,calc(100vw-2rem))] text-sm">
+          <PortHelp port={port} />
+        </PopoverContent>
+      </Popover>
       <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
         <Switch checked={view.speed_limited} onCheckedChange={onLimit} />
         Limit speed
