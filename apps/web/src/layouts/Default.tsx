@@ -132,7 +132,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <CommandPalette />
       <FeedbackDialog />
       <AddToPlaylistDialog />
-      <Toaster richColors position="bottom-right" />
+      <Toaster richColors position="top-right" />
       <NearbyPrompt />
       <VoicePill />
       <AgentControl />

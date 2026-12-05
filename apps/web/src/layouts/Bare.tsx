@@ -13,7 +13,7 @@ export default function BareLayout({ children }: { children: ReactNode }) {
         <Badge variant="outline" className="border-primary/40 font-sans text-primary">Beta</Badge>
       </div>
       {children}
-      <Toaster richColors position="bottom-right" />
+      <Toaster richColors position="top-right" />
     </div>
   )
 }
