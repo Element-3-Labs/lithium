@@ -1,18 +1,17 @@
-import { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@lithium/core'
+import { TEXT_MAX, TITLE_MAX } from '@lithium/core'
 import { Check } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { buildReport } from '@/lib/diagnostics'
 import { feedbackOpen, feedbackPlatform, sendFeedback, serverDiagnostics } from '@/lib/feedback'
 
 const textarea = 'rounded-md border bg-transparent px-3 py-2 text-base md:text-sm'
 const optional = <span className="font-normal text-muted-foreground">(optional)</span>
-const fresh = () => ({ title: '', description: '', what: '', steps: '', platform: feedbackPlatform() as string, version: __APP_VERSION__, email: '' })
+const fresh = () => ({ title: '', description: '', what: '', steps: '', email: '' })
 
 /** "Request a feature" and "Declare an issue": the website's form, sent from the app to the team. */
 export default function FeedbackDialog() {
@@ -54,7 +53,7 @@ export default function FeedbackDialog() {
     event.preventDefault()
     setSending(true)
     setError('')
-    const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, steps: form.steps, platform: form.platform, version: form.version }
+    const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, steps: form.steps, platform: feedbackPlatform(), version: __APP_VERSION__ }
     const failed = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
     if (failed) setError(failed)
@@ -93,7 +92,7 @@ export default function FeedbackDialog() {
             <DialogHeader>
               <DialogTitle className="text-2xl">{kind === 'feature' ? 'Request a feature' : 'Declare an issue'}</DialogTitle>
               <DialogDescription>
-                {kind === 'feature' ? 'Tell us what you’d like Lithium to do. It goes straight to the team.' : 'Something not working? Tell us what happened and where.'}
+                {kind === 'feature' ? 'Tell us what you’d like Lithium to do. It goes straight to the team.' : 'Something not working? Tell us what happened. Your device and app version are sent with it.'}
               </DialogDescription>
             </DialogHeader>
 
@@ -117,27 +116,6 @@ export default function FeedbackDialog() {
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="fb-steps">How can we see it too? {optional}</Label>
                   <textarea id="fb-steps" maxLength={TEXT_MAX} rows={3} placeholder="1. Open… 2. Play…" className={textarea} value={form.steps} onChange={(e) => set({ steps: e.target.value })} />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-[1fr_9rem]">
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="fb-platform">Where?</Label>
-                    <Select value={form.platform} onValueChange={(platform) => set({ platform })} required>
-                      <SelectTrigger id="fb-platform" className="w-full">
-                        <SelectValue placeholder="Choose…" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {PLATFORMS.map((p) => (
-                          <SelectItem key={p} value={p}>
-                            {p}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="fb-version">Version {optional}</Label>
-                    <Input id="fb-version" maxLength={VERSION_MAX} value={form.version} onChange={(e) => set({ version: e.target.value })} />
-                  </div>
                 </div>
               </>
             )}

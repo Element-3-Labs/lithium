@@ -16,12 +16,12 @@ The app SHALL offer "Request a feature" and "Declare an issue" in the profile me
 - **WHEN** the dialog is open on a TV and the person presses Back
 - **THEN** the dialog closes and focus returns to the menu item that opened it
 
-### Requirement: Platform and version filled in
-For an issue, the dialog SHALL preselect where it happened from the app around the page: "Web browser" in a browser; "macOS", "Windows" or "Linux" in the desktop app; "Fire TV" or "Android TV / Google TV" in the Android app; "Samsung TV", "LG TV" or "Xbox" in those apps. It SHALL fill the version with the app's version. The person SHALL be able to change both.
+### Requirement: Platform and version sent by the app
+The dialog SHALL NOT ask where the issue happened or which version: the app SHALL send them with every issue, diagnostics on or off. The platform comes from the app around the page: "Web browser" in a browser; "macOS", "Windows" or "Linux" in the desktop app; "Fire TV" or "Android TV / Google TV" in the Android app; "Samsung TV", "LG TV" or "Xbox" in those apps. The version is the app's version.
 
 #### Scenario: Issue from the LG TV app
-- **WHEN** a person opens "Declare an issue" in the LG TV app at version 0.2.0
-- **THEN** "Where?" shows "LG TV" and "Version" shows "0.2.0"
+- **WHEN** a person sends an issue from the LG TV app at version 0.2.0
+- **THEN** the message says it happened on "LG TV" at version 0.2.0, without the dialog asking
 
 ### Requirement: Sending errors
 If the message is refused or can't be sent, the dialog SHALL stay open with what the person wrote and show the reason: the field to fix, the hourly limit, or that it couldn't be sent and to try again. When the device is offline, it SHALL say to check the connection.

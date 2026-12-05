@@ -68,7 +68,7 @@ try {
   await dialog.waitFor({ state: 'detached' })
   await page.waitForFunction(() => document.activeElement?.getAttribute('aria-label')?.includes('profile, settings'), null, { timeout: 2000 }).catch(() => fail('focus did not return to the menu button'))
 
-  step('the palette opens "Declare an issue" with where and version filled in')
+  step('the palette opens "Declare an issue", which asks neither where nor which version')
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
   await page.keyboard.press(`${mod}+p`)
   const palette = page.getByRole('dialog', { name: 'Search or jump to' })
@@ -77,9 +77,8 @@ try {
   await page.keyboard.press('Enter')
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.id === 'fb-what', null, { timeout: 2000 }).catch(() => fail('"What happened?" is not focused'))
-  const where = await dialog.getByLabel('Where?').textContent()
-  if (!where?.includes('Web browser')) fail(`"Where?" shows ${where}`)
-  if (!/^\d+\.\d+\.\d+/.test(await dialog.getByLabel(/Version/).inputValue())) fail('the version is empty')
+  if (await dialog.getByLabel('Where?').count()) fail('the dialog still asks where it happened')
+  if (await dialog.getByLabel(/Version/).count()) fail('the dialog still asks for the version')
   await page.screenshot({ path: `${out}/feedback-${engine}-issue.png` })
 
   step('"See what\u2019s sent" shows the report, focusable, with the server\u2019s answer')
@@ -95,7 +94,7 @@ try {
   await dialog.getByRole('button', { name: 'Send' }).click()
   await dialog.getByText('Thanks, it reached the team').waitFor()
   const issue = sent.at(-1)
-  if (issue.kind !== 'issue' || issue.platform !== 'Web browser' || !issue.version || issue.what !== 'Playback stops after a minute') fail(`unexpected issue ${JSON.stringify(issue)}`)
+  if (issue.kind !== 'issue' || issue.platform !== 'Web browser' || !/^\d+\.\d+\.\d+/.test(issue.version) || issue.what !== 'Playback stops after a minute') fail(`unexpected issue ${JSON.stringify(issue)}`)
   const d = issue.diagnostics
   if (!d) fail('no diagnostics sent')
   if (d.app.version !== issue.version || d.app.platform !== 'Web browser') fail(`app: ${JSON.stringify(d.app)}`)
@@ -121,6 +120,7 @@ try {
   await dialog.getByRole('button', { name: 'Send' }).click()
   await dialog.getByText('Thanks, it reached the team').waitFor()
   if ('diagnostics' in sent.at(-1)) fail('diagnostics sent although switched off')
+  if (sent.at(-1).platform !== 'Web browser' || !sent.at(-1).version) fail('platform and version not sent without diagnostics')
 
   console.log(`✓ [${engine}] feedback`)
 } finally {
