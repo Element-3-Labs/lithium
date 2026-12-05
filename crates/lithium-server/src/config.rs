@@ -46,7 +46,7 @@ pub struct Cli {
     /// Port to listen on [default: 8730]
     #[arg(long, env = "LITHIUM_PORT")]
     pub port: Option<u16>,
-    /// Directory containing the web UI build
+    /// Directory containing the web UI build [default: `web` next to the server, when there]
     #[arg(long, env = "LITHIUM_UI_DIR")]
     pub ui_dir: Option<PathBuf>,
     /// Log filter, e.g. `info` or `lithium_server=debug` [default: info]
@@ -137,7 +137,10 @@ impl Config {
                 .or(file.host)
                 .unwrap_or(IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
             port: cli.port.or(file.port).unwrap_or(DEFAULT_PORT),
-            ui_dir: cli.ui_dir.or(file.ui_dir),
+            ui_dir: cli
+                .ui_dir
+                .or(file.ui_dir)
+                .or_else(|| std::env::current_exe().ok().and_then(|exe| ui_beside(&exe))),
             log: cli.log.or(file.log).unwrap_or_else(|| "info".into()),
             log_format: cli.log_format.or(file.log_format).unwrap_or_default(),
             ffprobe: crate::tools::locate("ffprobe", cli.ffprobe.or(file.ffprobe), &data_dir),
@@ -160,6 +163,12 @@ fn read_file(path: &Path) -> Result<FileConfig> {
     let text = std::fs::read_to_string(path)
         .with_context(|| format!("cannot read config file {}", path.display()))?;
     toml::from_str(&text).map_err(|e| anyhow!("invalid config file {}: {e}", path.display()))
+}
+
+/// The web UI shipped next to the server (`web/` beside it, as server archives have it).
+fn ui_beside(exe: &Path) -> Option<PathBuf> {
+    let dir = exe.parent()?.join("web");
+    dir.join("index.html").is_file().then_some(dir)
 }
 
 /// Per-OS data directory: `~/Library/Application Support/Lithium` (macOS),
@@ -313,5 +322,16 @@ mod tests {
         let dir = dir_with_config("port = \"high\"\n");
         let err = format!("{:#}", Config::load(cli_in(dir.path())).unwrap_err());
         assert!(err.contains("port"), "{err}");
+    }
+
+    #[test]
+    fn the_ui_next_to_the_server_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let exe = dir.path().join("lithium-server");
+        assert_eq!(ui_beside(&exe), None);
+        std::fs::create_dir_all(dir.path().join("web")).unwrap();
+        assert_eq!(ui_beside(&exe), None, "a folder without the UI");
+        std::fs::write(dir.path().join("web/index.html"), "<!doctype html>").unwrap();
+        assert_eq!(ui_beside(&exe), Some(dir.path().join("web")));
     }
 }

@@ -48,3 +48,23 @@ export async function shareServer(shared: boolean): Promise<string> {
   }
   return url
 }
+
+/**
+ * The desktop app found a newer Lithium: a lasting note offers to install it, which restarts the
+ * app. Nothing installs unless the person chooses to.
+ */
+export async function installDesktopUpdates(): Promise<(() => void) | undefined> {
+  if (!isDesktop) return
+  const [{ listen }, { invoke }, { toast }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core'), import('sonner')])
+  return listen<{ version: string }>('update-available', ({ payload }) => {
+    toast(`Lithium ${payload.version} is available`, {
+      id: 'lithium-update',
+      duration: Infinity,
+      action: {
+        label: 'Install and restart',
+        onClick: () =>
+          void invoke('install_update').catch((e: unknown) => toast.error(`The update couldn’t be installed: ${typeof e === 'string' ? e : String(e)}`)),
+      },
+    })
+  })
+}

@@ -20,20 +20,19 @@ const TARGET: &str = env!("LITHIUM_TARGET");
 /// mirror).
 const DOWNLOADS: &str = "https://github.com/Element-3-Labs/lithium/releases/download/ffmpeg-9.1";
 
-/// Lithium's builds: platform, program, SHA-256 of its `.gz` (dist/ffmpeg/SHA256SUMS).
-/// shortcut: macOS on Apple silicon only; Linux and Windows join as release CI builds them.
-const BUILDS: &[(&str, &str, &str)] = &[
-    (
-        "aarch64-apple-darwin",
-        "ffmpeg",
-        "5fc68f9937a4a1672d77559748774ecb074111d2ad7ba588ee837df80eff1885",
-    ),
-    (
-        "aarch64-apple-darwin",
-        "ffprobe",
-        "8502bc48edaf18337e4b0ef3eefc0758c5fc46b4c290f5e47bfdf51c62ba5b0f",
-    ),
-];
+/// Lithium's builds and their SHA-256s (`<sha256>  <file>` lines): only these are downloaded.
+const PINNED: &str = include_str!("../ffmpeg.sha256");
+
+/// The pinned SHA-256 of release file `file`, if Lithium has it.
+fn pinned<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
+    sums.lines()
+        .filter(|line| !line.starts_with('#'))
+        .find_map(|line| {
+            line.split_once("  ")
+                .filter(|(_, name)| *name == file)
+                .map(|(sum, _)| sum)
+        })
+}
 
 /// The largest download accepted (a build is about 10 MB compressed).
 const MOST: u64 = 200 * 1024 * 1024;
@@ -94,7 +93,7 @@ pub async fn ensure(ffmpeg: PathBuf, ffprobe: PathBuf, data_dir: &Path) -> (Path
     }
     let base = std::env::var("LITHIUM_FFMPEG_DOWNLOADS").unwrap_or_else(|_| DOWNLOADS.into());
     tracing::info!("FFmpeg isn't installed: getting Lithium's FFmpeg {VERSION}");
-    match download(&base, TARGET, BUILDS, &downloaded_dir(data_dir)).await {
+    match download(&base, TARGET, PINNED, &downloaded_dir(data_dir)).await {
         Ok(dir) => {
             tracing::info!(dir = %dir.display(), "FFmpeg {VERSION} ready");
             (
@@ -111,31 +110,23 @@ pub async fn ensure(ffmpeg: PathBuf, ffprobe: PathBuf, data_dir: &Path) -> (Path
 
 /// Downloads `ffmpeg` and `ffprobe` for `target` from `base` into `dir`: each `.gz` checked
 /// against its pinned SHA-256 before it's unpacked, and only renamed into place once whole.
-async fn download(
-    base: &str,
-    target: &str,
-    builds: &[(&str, &str, &str)],
-    dir: &Path,
-) -> Result<PathBuf> {
+async fn download(base: &str, target: &str, sums: &str, dir: &Path) -> Result<PathBuf> {
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(300))
         .build()?;
     tokio::fs::create_dir_all(dir).await?;
     for program in ["ffmpeg", "ffprobe"] {
-        let Some((_, _, pinned)) = builds
-            .iter()
-            .find(|(t, p, _)| *t == target && *p == program)
-        else {
+        let file = format!(
+            "{program}-{target}{}.gz",
+            if cfg!(windows) { ".exe" } else { "" }
+        );
+        let Some(pinned) = pinned(sums, &file) else {
             bail!(
                 "Lithium has no FFmpeg build for {target} yet: install FFmpeg, or set --ffmpeg and --ffprobe"
             );
         };
         let name = file_name(program);
-        let url = format!(
-            "{}/{program}-{target}{}.gz",
-            base.trim_end_matches('/'),
-            if cfg!(windows) { ".exe" } else { "" }
-        );
+        let url = format!("{}/{file}", base.trim_end_matches('/'));
         let response = client
             .get(&url)
             .send()
@@ -147,7 +138,7 @@ async fn download(
         }
         let gz = response.bytes().await?;
         let got = hex(&Sha256::digest(&gz));
-        if got != *pinned {
+        if got != pinned {
             bail!("{url} isn't Lithium's build (SHA-256 {got}, expected {pinned})");
         }
         let part = dir.join(format!("{name}.part"));
@@ -220,10 +211,8 @@ mod tests {
     async fn a_pinned_build_is_unpacked_a_tampered_one_refused() {
         let (base, sum) = release(b"#!/bin/sh\necho ffmpeg\n").await;
         let dir = tempfile::tempdir().unwrap();
-        let builds = [
-            ("t", "ffmpeg", sum.as_str()),
-            ("t", "ffprobe", sum.as_str()),
-        ];
+        let ext = if cfg!(windows) { ".exe" } else { "" };
+        let builds = format!("# pins\n{sum}  ffmpeg-t{ext}.gz\n{sum}  ffprobe-t{ext}.gz\n");
         let got = download(&base, "t", &builds, dir.path()).await.unwrap();
         assert_eq!(
             std::fs::read(got.join(file_name("ffmpeg"))).unwrap(),
@@ -232,10 +221,7 @@ mod tests {
 
         let other = tempfile::tempdir().unwrap();
         let wrong = "0".repeat(64);
-        let tampered = [
-            ("t", "ffmpeg", wrong.as_str()),
-            ("t", "ffprobe", wrong.as_str()),
-        ];
+        let tampered = format!("{wrong}  ffmpeg-t{ext}.gz\n{wrong}  ffprobe-t{ext}.gz\n");
         let error = download(&base, "t", &tampered, other.path())
             .await
             .unwrap_err();
@@ -259,5 +245,20 @@ mod tests {
             none.to_string().contains("no FFmpeg build for riscv"),
             "{none}"
         );
+    }
+
+    #[test]
+    fn this_platform_build_is_pinned_when_lithium_has_one() {
+        // The committed pins parse: every line is a 64-hex SHA-256 and a release file name.
+        for line in PINNED.lines().filter(|l| !l.starts_with('#')) {
+            let (sum, file) = line.split_once("  ").expect("<sha256>  <file>");
+            assert!(
+                sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()),
+                "{line}"
+            );
+            assert!(file.ends_with(".gz"), "{line}");
+        }
+        assert!(pinned(PINNED, "ffmpeg-aarch64-apple-darwin.gz").is_some());
+        assert!(pinned(PINNED, "ffmpeg-riscv.gz").is_none());
     }
 }

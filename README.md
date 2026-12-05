@@ -12,6 +12,7 @@ Lithium's core is content-neutral: it ships no indexers, trackers or debrid inte
 ## Docs
 - [Product requirements](docs/PRD.md)
 - [Contributor and agent guide](AGENTS.md)
+- [Releasing](docs/RELEASING.md): the GitHub Actions workflows that build every desktop, and the secrets they need
 - Project status: `openspec list`
 
 ## Requirements

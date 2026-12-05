@@ -16,6 +16,7 @@ mod media;
 mod nearby;
 mod notify;
 mod offline;
+mod updater;
 mod voice;
 
 /// How long the server gets to start listening.
@@ -175,6 +176,16 @@ fn nearby_answer(
     nearby.answer(id, bundle)
 }
 
+/// Diagnostics while developing (what the mouse's side buttons send); nothing in release builds.
+#[cfg(target_os = "macos")]
+macro_rules! debug_trace {
+    ($($arg:tt)*) => {
+        if cfg!(debug_assertions) {
+            eprintln!($($arg)*);
+        }
+    };
+}
+
 /// Sends the mouse's back and forward buttons (AppKit's buttons 3 and 4) to the page's history:
 /// macOS's web view doesn't dispatch them to it.
 #[cfg(target_os = "macos")]
@@ -186,16 +197,16 @@ fn follow_mouse_history(app: &AppHandle) {
     let handler = block2::RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
         // SAFETY: AppKit passes the monitor a live event for the length of the call.
         let e = unsafe { event.as_ref() };
-        // Temporary: shows what the mouse's side buttons send. Key events have no button.
+        // Debug builds only (see the mask below): what a mouse's side buttons send as keys.
         if e.r#type() == NSEventType::KeyDown {
-            eprintln!(
+            debug_trace!(
                 "[mouse-history] key code={} flags={:?}",
                 e.keyCode(),
                 e.modifierFlags()
             );
             return event.as_ptr();
         }
-        eprintln!(
+        debug_trace!(
             "[mouse-history] type={:?} button={} dx={}",
             e.r#type(),
             e.buttonNumber(),
@@ -219,7 +230,7 @@ fn follow_mouse_history(app: &AppHandle) {
             }
         };
         for window in app.webview_windows().values() {
-            eprintln!(
+            debug_trace!(
                 "[mouse-history] {} focused={:?}",
                 window.label(),
                 window.is_focused()
@@ -230,17 +241,14 @@ fn follow_mouse_history(app: &AppHandle) {
         }
         event.as_ptr()
     });
+    // Keys are watched in debug builds only, to see what a mouse sends; never in a release.
+    let mut mask = NSEventMask::OtherMouseUp | NSEventMask::OtherMouseDown | NSEventMask::Swipe;
+    if cfg!(debug_assertions) {
+        mask |= NSEventMask::KeyDown;
+    }
     // SAFETY: called on the main thread during setup.
-    let monitor = unsafe {
-        NSEvent::addLocalMonitorForEventsMatchingMask_handler(
-            NSEventMask::OtherMouseUp
-                | NSEventMask::OtherMouseDown
-                | NSEventMask::Swipe
-                | NSEventMask::KeyDown,
-            &handler,
-        )
-    };
-    eprintln!("[mouse-history] monitor installed: {}", monitor.is_some());
+    let monitor = unsafe { NSEvent::addLocalMonitorForEventsMatchingMask_handler(mask, &handler) };
+    debug_trace!("[mouse-history] monitor installed: {}", monitor.is_some());
     // The monitor lasts as long as the app.
     std::mem::forget(monitor);
 }
@@ -259,6 +267,7 @@ fn main() {
             })
             .build(),
     );
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
     builder
         .manage(Server::default())
         .setup(|app| {
@@ -266,6 +275,7 @@ fn main() {
                 app.path().app_data_dir()?.join("offline"),
             ));
             media::install(app.handle());
+            updater::check(app.handle());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
             let handle = app.handle().clone();
@@ -309,7 +319,8 @@ fn main() {
             offline::offline_bytes,
             offline::offline_remove,
             offline::offline_usage,
-            offline::offline_base
+            offline::offline_base,
+            updater::install_update
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")

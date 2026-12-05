@@ -28,6 +28,8 @@ getrandom = "0.3"
 fs4 = "1"
 # The voice key held from any app (see src/voice.rs).
 tauri-plugin-global-shortcut = "2"
+# Updates from Lithium's releases, checked against its update key (src/updater.rs).
+tauri-plugin-updater = "2"
 
 # The mouse's back and forward buttons, which macOS's web view doesn't hand to the page.
 [target.'cfg(target_os = "macos")'.dependencies]

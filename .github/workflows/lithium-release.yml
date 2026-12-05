@@ -1,0 +1,126 @@
+name: lithium-release
+
+# A version tag (v0.2.0) builds Lithium for every desktop into a draft GitHub release: the app's
+# installers (signed and notarized when the secrets are set), its update manifest, and the server
+# archives. Publishing the draft is the maintainer's step (see docs/RELEASING.md).
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  MACOSX_DEPLOYMENT_TARGET: '12.0'
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, triple: aarch64-apple-darwin }
+          - { os: macos-15-intel, triple: x86_64-apple-darwin }
+          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-${{ matrix.triple }}
+      - name: Linux libraries for the app (WebKitGTK)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web build
+      - name: FFmpeg (the release's pinned build)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ffmpeg/fetch.sh ${{ matrix.triple }}
+      - name: The server, beside the app
+        shell: bash
+        run: sh scripts/desktop-sidecar.sh
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          # Update signatures: without them the app can't trust its updates.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS signing and notarization: skipped while these are empty.
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        with:
+          projectPath: apps/desktop
+          tagName: ${{ github.ref_name }}
+          releaseName: Lithium __VERSION__
+          releaseBody: See the changes since the last release.
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+
+  server:
+    needs: desktop
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, triple: aarch64-apple-darwin }
+          - { os: macos-15-intel, triple: x86_64-apple-darwin }
+          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, triple: aarch64-unknown-linux-gnu }
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: server-${{ matrix.triple }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web build
+      - run: cargo build --release -p lithium-server
+      - name: FFmpeg (the release's pinned build)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/ffmpeg/fetch.sh ${{ matrix.triple }}
+      - name: Pack the server, its web UI and FFmpeg
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ext=""; case "${{ matrix.triple }}" in *windows*) ext=".exe" ;; esac
+          name="lithium-server-${GITHUB_REF_NAME#v}-${{ matrix.triple }}"
+          mkdir -p "pack/$name"
+          cp "target/release/lithium-server$ext" "pack/$name/"
+          cp "apps/desktop/src-tauri/binaries/ffmpeg-${{ matrix.triple }}$ext" "pack/$name/ffmpeg$ext"
+          cp "apps/desktop/src-tauri/binaries/ffprobe-${{ matrix.triple }}$ext" "pack/$name/ffprobe$ext"
+          cp -R apps/web/dist "pack/$name/web"
+          cp -R apps/desktop/src-tauri/licenses "pack/$name/licenses"
+          cp LICENSE README.md TRADEMARKS.md "pack/$name/"
+          cd pack
+          if [ -n "$ext" ]; then 7z a -bd "$name.zip" "$name" >/dev/null; file="$name.zip"
+          else tar -czf "$name.tar.gz" "$name"; file="$name.tar.gz"; fi
+          gh release upload "$GITHUB_REF_NAME" "$file" --clobber

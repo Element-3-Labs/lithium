@@ -1,0 +1,88 @@
+name: lithium-ffmpeg
+
+# Builds Lithium's LGPL FFmpeg (scripts/ffmpeg/build.sh) on every desktop platform and publishes
+# it as the release ffmpeg-<version>: the files the desktop builds bundle and the server downloads.
+# Run it by hand once per FFmpeg version, then commit the SHA256SUMS it prints as
+# crates/lithium-server/ffmpeg.sha256 (see docs/RELEASING.md).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15, triple: aarch64-apple-darwin, shell: bash }
+          - { os: macos-15-intel, triple: x86_64-apple-darwin, shell: bash }
+          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, shell: bash }
+          - { os: ubuntu-22.04-arm, triple: aarch64-unknown-linux-gnu, shell: bash }
+          # MSYS2's MinGW shell: FFmpeg's configure and make need a Unix shell on Windows.
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc, shell: 'msys2 {0}' }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Tools (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm cmake pkg-config zlib1g-dev libbz2-dev
+          # NVENC's headers (MIT): it loads NVIDIA's driver only when there is one.
+          git clone --depth 1 --branch n13.0.19.0 https://github.com/FFmpeg/nv-codec-headers.git /tmp/nvh
+          sudo make -C /tmp/nvh install PREFIX=/usr/local
+      - name: Tools (macOS)
+        if: runner.os == 'macOS'
+        run: brew install nasm || true
+      - name: Tools (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          path-type: inherit
+          install: >-
+            make diffutils tar
+            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-nasm
+            mingw-w64-x86_64-pkgconf mingw-w64-x86_64-ffnvcodec-headers
+      - name: Build
+        run: sh scripts/ffmpeg/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-${{ matrix.triple }}
+          path: dist/ffmpeg/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Release ffmpeg-<version>
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(sed -n 's/^pub const VERSION: &str = "\(.*\)";/\1/p' crates/lithium-server/src/tools.rs)
+          cd dist
+          cat SHA256SUMS-* | sort -k2 > SHA256SUMS
+          rm SHA256SUMS-*
+          gh release view "ffmpeg-$version" >/dev/null 2>&1 \
+            || gh release create "ffmpeg-$version" --title "FFmpeg $version for Lithium" --prerelease \
+                 --notes "Lithium's LGPL build of FFmpeg $version (ffmpeg and ffprobe), made by scripts/ffmpeg/build.sh. Licenses and the build notice are in the ffmpeg-licenses archives. Source: https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
+          gh release upload "ffmpeg-$version" ./* --clobber
+          {
+            echo "### Commit these lines as crates/lithium-server/ffmpeg.sha256"
+            echo '```'
+            cat SHA256SUMS
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

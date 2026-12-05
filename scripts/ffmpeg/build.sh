@@ -4,14 +4,16 @@
 # platform's own frameworks and libraries.
 #
 #   - macOS: VideoToolbox (hardware H.264/HEVC) and AudioToolbox.
-#   - Linux: VAAPI and NVENC when their headers are installed (libva-dev, nv-codec-headers).
+#   - Linux and Windows: NVENC when nv-codec-headers are installed (it loads NVIDIA's driver only
+#     when there is one, so the build runs anywhere).
 #   - Everywhere: OpenH264 (software H.264, BSD) and libwebp (posters as WebP, BSD), built from
 #     pinned sources; FFmpeg's own AAC, FLAC and Opus encoders and its PQ → SDR scaler.
 #
 # Outputs:
 #   apps/desktop/src-tauri/binaries/{ffmpeg,ffprobe}-<target triple>  (the desktop app's sidecars)
 #   apps/desktop/src-tauri/licenses/                                   (FFmpeg's license and notice)
-#   dist/ffmpeg/{ffmpeg,ffprobe}-<target triple>.gz and SHA256SUMS     (what releases carry, and
+#   dist/ffmpeg/{ffmpeg,ffprobe}-<target triple>.gz, ffmpeg-licenses-<target triple>.tar.gz
+#   and SHA256SUMS-<target triple>                                      (what releases carry, and
 #                                                                       what the server downloads)
 #
 # Usage: scripts/ffmpeg/build.sh   (FFMPEG_WORK=<dir> to build elsewhere than target/ffmpeg)
@@ -32,6 +34,9 @@ prefix="$work/prefix-$triple"
 jobs=$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
 ext=""
 case "$triple" in *windows*) ext=".exe" ;; esac
+# The oldest macOS Lithium supports (tauri.conf.json's minimumSystemVersion): FFmpeg and its
+# libraries must run there too.
+case "$triple" in *apple-darwin) export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-12.0}" ;; esac
 mkdir -p "$work" "$prefix"
 # FFmpeg records its configure flags in the binary (`ffmpeg -version`): they name the libraries'
 # folder through a fixed link, so a shipped build doesn't carry the builder's home folder.
@@ -77,6 +82,7 @@ unpack "openh264-$OPENH264_VERSION.tar.gz" openh264
 case "$triple" in
   aarch64-apple-darwin) h264_arch="ARCH=arm64" ;;
   x86_64-apple-darwin) h264_arch="ARCH=x86_64" ;;
+  *windows*) h264_arch="OS=mingw_nt" ;;
   *) h264_arch="" ;;
 esac
 # shellcheck disable=SC2086 # h264_arch is one word or none
@@ -93,7 +99,12 @@ case "$triple" in
   *apple-darwin) flags="$flags --enable-videotoolbox --enable-audiotoolbox --enable-iconv --enable-bzlib --extra-libs=-liconv" ;;
   *linux*)
     flags="$flags --enable-iconv --enable-bzlib"
-    if pkg-config --exists libva; then flags="$flags --enable-vaapi"; fi
+    if pkg-config --exists ffnvcodec; then flags="$flags --enable-ffnvcodec --enable-nvenc --enable-nvdec"; fi
+    ;;
+  # Windows (MSYS2's MinGW shell): Direct3D 11 decoding; NVENC when its headers are there.
+  *windows*)
+    # Static: no MinGW runtime DLLs to ship beside it.
+    flags="$flags --enable-d3d11va --enable-dxva2 --extra-ldflags=-static"
     if pkg-config --exists ffnvcodec; then flags="$flags --enable-ffnvcodec --enable-nvenc --enable-nvdec"; fi
     ;;
 esac
@@ -158,11 +169,15 @@ cp "$work/openh264/LICENSE" "$licenses/OpenH264-BSD.txt"
 dist="$root/dist/ffmpeg"
 mkdir -p "$dist"
 for program in ffmpeg ffprobe; do
-  gzip -9 -c "$work/ffmpeg/$program$ext" >"$dist/$program-$triple$ext.gz"
+  gzip -9 -n -c "$work/ffmpeg/$program$ext" >"$dist/$program-$triple$ext.gz"
 done
-(cd "$dist" && for f in *.gz; do echo "$(sha256 "$f")  $f"; done) >"$dist/SHA256SUMS"
+# The licenses and notice, for builds that fetch FFmpeg rather than build it (scripts/ffmpeg/fetch.sh).
+tar -czf "$dist/ffmpeg-licenses-$triple.tar.gz" -C "$licenses" .
+# This platform's lines; CI joins every platform's into the release's SHA256SUMS, which is
+# committed as crates/lithium-server/ffmpeg.sha256.
+(cd "$dist" && for f in "ffmpeg-$triple$ext.gz" "ffprobe-$triple$ext.gz" "ffmpeg-licenses-$triple.tar.gz"; do echo "$(sha256 "$f")  $f"; done) >"$dist/SHA256SUMS-$triple"
 
 echo "FFmpeg $FFMPEG_VERSION ready for $triple:"
 "$ffmpeg" -hide_banner -version | head -1
 ls -lh "$bin/ffmpeg-$triple$ext" "$bin/ffprobe-$triple$ext"
-cat "$dist/SHA256SUMS"
+cat "$dist/SHA256SUMS-$triple"
