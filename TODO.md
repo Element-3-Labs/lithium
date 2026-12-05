@@ -5,16 +5,17 @@
 - server benhance the display for secackup system
 - wanted - Add a movie + tv show + artist
 - import/export (sonarr, radarr, etc...)
-- add stream directly from tracker
 - shared queue
-- quick fix view
 - roten tomatoes
 - raycast integration
 - media keys not working anytime
-- multiple servers indicator on lirariess
-- torrent stream languages/quality
 - support "search" key (remote)
 - tray player (island?)
+- server API/MCP
+- app MCP
+- whatsapp?
+- telegram?
+- slack?
 
 # Later
 
@@ -29,6 +30,10 @@
 
 # Done
 
+- quick fix view
+- add stream directly from tracker
+- torrent stream languages/quality
+- multiple servers indicator on lirariess
 - navigation sound
 - optimise genra detection and eq's (empire of the sun)
 - import plex user data (history, etc...)
