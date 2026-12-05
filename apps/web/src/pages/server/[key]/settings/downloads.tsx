@@ -239,9 +239,9 @@ export default function Page() {
 
         {advanced && (
           <>
-            <Card title="File names" summary="Where imported files go in libraries that rename">
+            <Card title="File names" summary="Where imported files go">
             <div className={section}>
-              <p className={help}>In libraries that rename downloads, where each file goes. A pattern is a path inside the library’s own folder, and the file keeps its extension.</p>
+              <p className={help}>Where each imported file goes, in every library. A pattern is a path inside the library’s own folder, and the file keeps its extension.</p>
               <TemplateField id="movie-template" value={form.movie_template} onChange={(v) => set({ movie_template: v })} label="Movies" kind="movie" />
               <TemplateField id="episode-template" value={form.episode_template} onChange={(v) => set({ episode_template: v })} label="Episodes" kind="show" />
               <TemplateField id="track-template" value={form.track_template} onChange={(v) => set({ track_template: v })} label="Tracks" kind="album" />
