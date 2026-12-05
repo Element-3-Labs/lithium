@@ -18,7 +18,7 @@ This policy covers the Lithium website. The Lithium apps and server are software
 
 The supporters board is read from those Stripe records. Stripe also keeps what the law requires, including the email you give at checkout.
 
-**Feature requests and issue reports.** When you send one, what you wrote and, only if you give it, your email address are emailed to the team. The website keeps no copy and doesn’t record your IP address. The form is protected by [Cloudflare Turnstile](https://www.cloudflare.com/turnstile-privacy-policy/), which checks you’re a person; it loads only when you open the form.
+**Feature requests and issue reports.** When you send one, what you wrote and, only if you give it, your email address are emailed to the team. The website keeps no copy and doesn’t record your IP address. The website’s form is protected by [Cloudflare Turnstile](https://www.cloudflare.com/turnstile-privacy-policy/), which checks you’re a person; it loads only when you open the form. You can also send one from inside the Lithium app: the app contacts lithium.stream only when you press Send. There is no robot check there; instead, a few messages an hour are accepted from one IP address, counted under a one-way code of the address that is deleted within the hour.
 
 ## What is public
 
