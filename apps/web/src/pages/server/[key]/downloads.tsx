@@ -403,9 +403,9 @@ export default function Downloads() {
           {shown.map((d) => (
             <ContextMenu key={d.id}>
               <ContextMenuTrigger asChild>
-                <li className="flex items-center gap-4 rounded-xl bg-surface px-5 py-3">
+                <li className="relative flex items-center gap-4 overflow-hidden rounded-xl bg-surface px-5 py-3.5">
                   <Cover url={d.poster_url} />
-                  <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                  <div className="flex min-w-0 flex-1 flex-col gap-1">
                     <div className="flex items-center gap-1">
                       <p className="min-w-0 flex-1 truncate font-medium" title={d.release_title ?? d.name}>
                         {d.release_title ?? d.name}
@@ -475,8 +475,9 @@ export default function Downloads() {
                         </span>
                       )}
                     </div>
-                    <div className="h-1 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
-                      <div className={cn('h-full rounded-full transition-[width] duration-500', d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : 'bg-info')} style={{ width: `${d.progress * 100}%` }} />
+                    {/* Along the row's bottom edge. */}
+                    <div className="absolute inset-x-0 bottom-0 h-[3px] bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
+                      <div className={cn('h-full transition-[width] duration-500', d.state === 'failed' ? 'bg-danger' : d.progress >= 1 ? 'bg-success' : d.state === 'paused' || d.state === 'waiting' ? 'bg-muted-foreground/50' : 'bg-info')} style={{ width: `${d.progress * 100}%` }} />
                     </div>
                   </div>
                 </li>
