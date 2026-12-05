@@ -1,4 +1,5 @@
 import { cached, type CastMember, type Detail, type Found, getJson, none, yearOf } from './cache'
+import { contentLanguage } from '../language'
 
 const API = 'https://api.themoviedb.org/3'
 const IMAGES = 'https://image.tmdb.org/t/p/original'
@@ -6,8 +7,8 @@ const IMAGES = 'https://image.tmdb.org/t/p/original'
 /** Lithium's TMDB key, built into the app; Discover's movies need it. */
 export const tmdbKey = (): string | undefined => import.meta.env.VITE_TMDB_KEY || undefined
 
-/** The person's language (`fr-FR`) and its region (`FR`, else `US`). */
-export function locale(language = typeof navigator === 'undefined' ? 'en-US' : navigator.language) {
+/** The person's content language (`fr-FR`) and its region (`FR`, else `US`). */
+export function locale(language = contentLanguage()) {
   const region = language.split('-')[1]?.toUpperCase()
   return { language, region: region?.length === 2 ? region : 'US' }
 }

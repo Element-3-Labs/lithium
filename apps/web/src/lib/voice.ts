@@ -5,6 +5,7 @@ import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from
 import { shell } from './connection'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
+import { spokenLanguage } from './language'
 
 /**
  * Voice: hold ⌥ Space (or the mic button), speak, release. Player commands act at once; anything
@@ -54,7 +55,7 @@ function browserRecognizer(): Recognizer | null {
   return {
     start(onHeard) {
       const recognition = new Recognition()
-      recognition.lang = navigator.language
+      recognition.lang = spokenLanguage()
       recognition.interimResults = true
       recognition.continuous = true
       let text = ''

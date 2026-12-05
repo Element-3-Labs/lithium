@@ -3,6 +3,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import { toast } from 'sonner'
 import { shell } from './connection'
 import { setRecognizer } from './voice'
+import { spokenLanguage } from './language'
 
 type Heard = { text: string; final: boolean; error?: string }
 type SpeechPlugin = {
@@ -31,7 +32,7 @@ export async function installAndroidVoice() {
         onHeard(text)
         if (heard.final) finished()
       })
-      const started = hearing.then(() => speech.start({ language: navigator.language }))
+      const started = hearing.then(() => speech.start({ language: spokenLanguage() }))
       void started.catch((e: Error) => {
         toast.error(e.message)
         finished()

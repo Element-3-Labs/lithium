@@ -5,6 +5,7 @@ import { isDesktop } from './desktop'
 import { libraries } from './libraries'
 import { playlists } from './playlists'
 import { setBringForward, setRecognizer, startListening, stopListening, voice } from './voice'
+import { spokenLanguage } from './language'
 
 const KEY = 'lithium-voice-shortcut'
 /** The keys held to talk from any app (Tauri's names), and the label people see. */
@@ -57,7 +58,7 @@ export async function installDesktopVoice() {
       })
       const started = invoke<boolean>('voice_permission').then(async (granted) => {
         if (!granted) throw new Error('Lithium isn’t allowed to listen. Allow it under System Settings → Privacy & Security → Microphone and Speech Recognition.')
-        if (!(await invoke<boolean>('voice_start', { language: navigator.language, hints: options?.hints ?? expectedWords() }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
+        if (!(await invoke<boolean>('voice_start', { language: spokenLanguage(), hints: options?.hints ?? expectedWords() }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
       })
       void started.catch((e: Error) => {
         toast.error(e.message)
