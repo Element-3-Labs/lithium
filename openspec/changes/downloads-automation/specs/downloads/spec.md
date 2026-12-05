@@ -1,11 +1,15 @@
 ## ADDED Requirements
 
 ### Requirement: Speed schedule
-With a schedule on, the server SHALL turn "Limit speed" on at its start time and off at its end time (server local time). Turning the switch by hand SHALL hold until the next boundary.
+With a schedule on, the server SHALL follow a weekly grid of 7 days × 24 hours (server local time), each hour set to Full speed, Limited or No transfer. Entering a Full speed hour SHALL turn "Limit speed" off and entering a Limited hour SHALL turn it on; turning the switch by hand SHALL hold until the hour's mode next changes. During a No transfer hour, downloads SHALL wait and nothing SHALL be uploaded. The list SHALL report the current mode and until when.
 
-#### Scenario: Night at full speed
-- **WHEN** the schedule limits from 08:00 to 23:00 and the clock passes 23:00
-- **THEN** speed limits stop applying until 08:00
+#### Scenario: Limited during the day
+- **WHEN** Monday 08:00–23:00 is Limited, the rest Full speed, and the clock passes Monday 23:00
+- **THEN** speed limits stop applying, and the list says full speed until Tue 08:00
+
+#### Scenario: No transfer on Sunday
+- **WHEN** every Sunday hour is No transfer and it is Sunday
+- **THEN** no download runs and nothing is shared until Monday 00:00
 
 ### Requirement: Watch folder
 With a watch folder set, the server SHALL add every `.torrent` file found in it as a download with no library, and rename the file `.torrent.added`; a file that isn't a torrent SHALL be renamed `.torrent.invalid`.

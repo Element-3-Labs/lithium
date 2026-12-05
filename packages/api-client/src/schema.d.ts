@@ -4375,12 +4375,8 @@ export interface components {
             folder: string;
             /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
             interface?: string | null;
-            /** @description "HH:MM". */
-            limit_from: string;
-            /** @description Turn "Limit speed" on at `limit_from` and off at `limit_to` (server local time). */
+            /** @description Follow `speed_schedule`, hour by hour. */
             limit_schedule: boolean;
-            /** @description "HH:MM". */
-            limit_to: string;
             /**
              * Format: int64
              * @description At most this many downloads run at once; the others wait. 0: no limit.
@@ -4409,6 +4405,11 @@ export interface components {
             seed_ratio: number;
             /** @description Whether the speed limits below apply ("Limit speed" on the Downloads page). */
             speed_limited: boolean;
+            /**
+             * @description The week, an hour per letter from Monday 00:00 (168): F full speed, L limited speed
+             *     ("Limit speed" on), O no transfer (everything waits).
+             */
+            speed_schedule: string;
             /**
              * Format: int64
              * @description Streams unplayed this many days are removed (once their seeding rules are met).
@@ -4456,7 +4457,7 @@ export interface components {
             low_disk: boolean;
             /** @description The torrent port, and whether peers can reach it through the router. */
             port: components["schemas"]["PortStatus"];
-            schedule?: null | components["schemas"]["SpeedSchedule"];
+            schedule?: null | components["schemas"]["ScheduleNow"];
             /** @description Whether the speed limits apply ("Limit speed"). */
             speed_limited: boolean;
         };
@@ -6067,6 +6068,12 @@ export interface components {
             /** @description Whether a webhook URL exists. */
             enabled: boolean;
         };
+        ScheduleNow: {
+            /** @description "full", "limited" or "off" (no transfer). */
+            mode: string;
+            /** @description When that changes: "23:00" today, "Tue 08:00" later; none when the whole week is the same. */
+            until?: string | null;
+        };
         /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
         Score: {
             /**
@@ -6293,10 +6300,6 @@ export interface components {
             year_from?: number | null;
             /** Format: int64 */
             year_to?: number | null;
-        };
-        SpeedSchedule: {
-            from: string;
-            to: string;
         };
         /** @description What a model's calls used, and cost when it has prices. */
         Spend: {
@@ -6744,12 +6747,8 @@ export interface components {
             folder?: string | null;
             /** @description An empty string removes the interface binding. */
             interface?: string | null;
-            /** @description "HH:MM", server local time. */
-            limit_from?: string | null;
-            /** @description Turn "Limit speed" on and off at set times. */
+            /** @description Follow the weekly speed schedule. */
             limit_schedule?: boolean | null;
-            /** @description "HH:MM", server local time. */
-            limit_to?: string | null;
             /**
              * Format: int64
              * @description Downloads running at once, 0 to 100 (0: no limit).
@@ -6771,6 +6770,11 @@ export interface components {
             seed_ratio?: number | null;
             /** @description "Limit speed": apply the limits below. */
             speed_limited?: boolean | null;
+            /**
+             * @description 168 letters, an hour each from Monday 00:00 (server time): F full speed, L limited, O no
+             *     transfer.
+             */
+            speed_schedule?: string | null;
             /**
              * Format: int64
              * @description Days, 1 to 365.

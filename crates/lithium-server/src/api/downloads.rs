@@ -28,14 +28,39 @@ pub struct Downloads {
     pub speed_limited: bool,
     /// Downloads wait: the downloads folder is under its minimum free space.
     pub low_disk: bool,
-    /// The speed schedule, when on: "Limit speed" turns on at `from` and off at `to`.
-    pub schedule: Option<SpeedSchedule>,
+    /// Where the speed schedule is now, when it's on.
+    pub schedule: Option<ScheduleNow>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
-pub struct SpeedSchedule {
-    pub from: String,
-    pub to: String,
+pub struct ScheduleNow {
+    /// "full", "limited" or "off" (no transfer).
+    pub mode: String,
+    /// When that changes: "23:00" today, "Tue 08:00" later; none when the whole week is the same.
+    pub until: Option<String>,
+}
+
+/// Where the schedule is at this hour of the week.
+fn schedule_now(schedule: &str, hour: usize) -> ScheduleNow {
+    const DAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let mode = match torrents::schedule_mode(schedule, hour) {
+        b'L' => "limited",
+        b'O' => "off",
+        _ => "full",
+    };
+    let until = torrents::schedule_change(schedule, hour).map(|next| {
+        let time = format!("{:02}:00", next % 24);
+        // Later today (not wrapping past midnight) reads as a time alone.
+        if next / 24 == hour / 24 && next > hour {
+            time
+        } else {
+            format!("{} {time}", DAYS[next / 24])
+        }
+    });
+    ScheduleNow {
+        mode: mode.into(),
+        until,
+    }
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -155,12 +180,11 @@ pub struct UpdateDownloadSettings {
     pub upload_limit: Option<u32>,
     /// Downloads running at once, 0 to 100 (0: no limit).
     pub max_active: Option<i64>,
-    /// Turn "Limit speed" on and off at set times.
+    /// Follow the weekly speed schedule.
     pub limit_schedule: Option<bool>,
-    /// "HH:MM", server local time.
-    pub limit_from: Option<String>,
-    /// "HH:MM", server local time.
-    pub limit_to: Option<String>,
+    /// 168 letters, an hour each from Monday 00:00 (server time): F full speed, L limited, O no
+    /// transfer.
+    pub speed_schedule: Option<String>,
     /// An absolute folder whose .torrent files are added on their own; empty: none.
     pub watch_folder: Option<String>,
     /// GB, 0 to 100000 (0: no guard).
@@ -225,10 +249,9 @@ pub async fn list(
             .torrents
             .low_disk
             .load(std::sync::atomic::Ordering::Relaxed),
-        schedule: settings.limit_schedule.then(|| SpeedSchedule {
-            from: settings.limit_from.clone(),
-            to: settings.limit_to.clone(),
-        }),
+        schedule: settings
+            .limit_schedule
+            .then(|| schedule_now(&settings.speed_schedule, torrents::week_hour())),
     }))
 }
 
@@ -883,12 +906,14 @@ pub async fn update_settings(
     if body.max_active.is_some_and(|m| !(0..=100).contains(&m)) {
         return Err(ApiError::BadRequest("max_active must be 0 to 100".into()));
     }
-    for time in [&body.limit_from, &body.limit_to].into_iter().flatten() {
-        if torrents::parse_hm(time).is_none() {
-            return Err(ApiError::BadRequest(format!(
-                "{time} isn't a time like 08:00"
-            )));
-        }
+    if body
+        .speed_schedule
+        .as_deref()
+        .is_some_and(|s| !torrents::valid_schedule(s))
+    {
+        return Err(ApiError::BadRequest(
+            "speed_schedule needs an F, L or O for each of the week's 168 hours".into(),
+        ));
     }
     if body
         .min_free_gb
@@ -993,13 +1018,8 @@ pub async fn update_settings(
             set_setting(&state.db, key, Some(&value.to_string())).await?;
         }
     }
-    for (key, time) in [
-        (torrents::SETTING_LIMIT_FROM, &body.limit_from),
-        (torrents::SETTING_LIMIT_TO, &body.limit_to),
-    ] {
-        if let Some(time) = time {
-            set_setting(&state.db, key, Some(time.trim())).await?;
-        }
+    if let Some(schedule) = &body.speed_schedule {
+        set_setting(&state.db, torrents::SETTING_SPEED_SCHEDULE, Some(schedule)).await?;
     }
     for (key, on) in [
         (torrents::SETTING_LIMIT_SCHEDULE, body.limit_schedule),
@@ -1167,4 +1187,41 @@ pub async fn preview_templates(
         movie: movie.map(|m| m.0),
         episode: episode.map(|e| e.0),
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::schedule_now;
+
+    #[test]
+    fn says_until_when() {
+        // Limited 08:00 to 23:00 every day.
+        let week: String = (0..168)
+            .map(|h| {
+                if (8..23).contains(&(h % 24)) {
+                    'L'
+                } else {
+                    'F'
+                }
+            })
+            .collect();
+        let now = schedule_now(&week, 10);
+        assert_eq!(
+            (now.mode.as_str(), now.until.as_deref()),
+            ("limited", Some("23:00"))
+        );
+        // Monday 23:00: full speed until Tuesday morning.
+        let now = schedule_now(&week, 23);
+        assert_eq!(
+            (now.mode.as_str(), now.until.as_deref()),
+            ("full", Some("Tue 08:00"))
+        );
+        // Sunday night wraps to Monday.
+        assert_eq!(
+            schedule_now(&week, 6 * 24 + 23).until.as_deref(),
+            Some("Mon 08:00")
+        );
+        let off = schedule_now(&"O".repeat(168), 3);
+        assert_eq!((off.mode.as_str(), off.until), ("off", None));
+    }
 }

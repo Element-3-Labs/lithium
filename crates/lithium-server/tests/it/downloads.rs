@@ -1260,7 +1260,7 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
 
     // Bad values change nothing.
     for bad in [
-        json!({ "limit_from": "25:00" }),
+        json!({ "speed_schedule": "F" }),
         json!({ "watch_folder": "relative" }),
         json!({ "watch_folder": "/no/such/folder/here" }),
         json!({ "min_free_gb": -1 }),
@@ -1348,28 +1348,42 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
     assert!(!ids().await.contains(&done));
     assert_eq!(ids().await.len(), 1, "the unfinished one stays");
 
-    // The schedule turns "Limit speed" on inside its window, and off outside it.
-    let around = |from: i64, to: i64| {
-        use chrono::Timelike;
-        let now = chrono::Local::now();
-        let at = |offset: i64| {
-            let m = (now.hour() as i64 * 60 + now.minute() as i64 + offset).rem_euclid(1440);
-            format!("{:02}:{:02}", m / 60, m % 60)
-        };
-        json!({ "limit_schedule": true, "limit_from": at(from), "limit_to": at(to) })
+    // The weekly schedule: an hour marked limited turns "Limit speed" on, full speed turns it
+    // off, and no transfer holds every download.
+    let week = |now: char| {
+        use chrono::{Datelike, Timelike};
+        let at = chrono::Local::now();
+        let hour = at.weekday().num_days_from_monday() as usize * 24 + at.hour() as usize;
+        let schedule: String = (0..168)
+            .map(|h| if h == hour { now } else { 'F' })
+            .collect();
+        json!({ "limit_schedule": true, "speed_schedule": schedule })
     };
-    assert_eq!(put(around(-60, 60)).await, StatusCode::OK);
+    assert_eq!(put(week('L')).await, StatusCode::OK);
     state.torrents.tick().await.unwrap();
     let view = list(&app, &owner).await;
     assert_eq!(view["speed_limited"], true, "{view}");
-    assert!(view["schedule"]["from"].is_string());
-    assert_eq!(put(around(60, 120)).await, StatusCode::OK);
+    assert_eq!(view["schedule"]["mode"], "limited");
+    assert!(view["schedule"]["until"].is_string());
+    assert_eq!(put(week('F')).await, StatusCode::OK);
     state.torrents.tick().await.unwrap();
     assert_eq!(list(&app, &owner).await["speed_limited"], false);
     // In between, a switch by hand holds.
     assert_eq!(put(json!({ "speed_limited": true })).await, StatusCode::OK);
     state.torrents.tick().await.unwrap();
     assert_eq!(list(&app, &owner).await["speed_limited"], true);
+    // No transfer: the unfinished download waits, and goes on after.
+    assert_eq!(put(week('O')).await, StatusCode::OK);
+    let view = settle().await;
+    assert_eq!(view["schedule"]["mode"], "off");
+    assert_eq!(view["downloads"][0]["state"], "waiting", "{view}");
+    assert_eq!(
+        put(json!({ "limit_schedule": false })).await,
+        StatusCode::OK
+    );
+    let view = settle().await;
+    assert!(view["schedule"].is_null());
+    assert_ne!(view["downloads"][0]["state"], "waiting", "{view}");
 }
 
 #[tokio::test]

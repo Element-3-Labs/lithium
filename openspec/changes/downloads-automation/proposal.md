@@ -2,7 +2,7 @@
 The download client covers the basics; admins still babysit it: toggling speed limits by hand, dropping files into the app, watching the disk, clearing finished rows, and checking on stuck downloads. The desktop app can't take magnet links from a browser, music downloads can't be played, and the list lacks multi-select and live speed history.
 
 ## What Changes
-- **Speed schedule**: "Limit speed" turns on and off at set times.
+- **Speed schedule**: a weekly hour grid, like Synology Download Station: each hour runs at full speed, limited, or with no transfer.
 - **Watch folder**: .torrent files saved in a chosen folder are added on their own (no library), then renamed `.added`.
 - **Low-disk guard**: downloads wait while free space is under a threshold (default 5 GB); seeding continues.
 - **Auto-remove when done**: a download that reached its seed goal and is in a library leaves the list (files kept).

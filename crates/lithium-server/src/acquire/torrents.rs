@@ -37,8 +37,7 @@ pub const SETTING_DOWNLOAD_LIMIT: &str = "torrent_download_limit";
 pub const SETTING_UPLOAD_LIMIT: &str = "torrent_upload_limit";
 pub const SETTING_MAX_ACTIVE: &str = "torrent_max_active";
 pub const SETTING_LIMIT_SCHEDULE: &str = "torrent_limit_schedule";
-pub const SETTING_LIMIT_FROM: &str = "torrent_limit_from";
-pub const SETTING_LIMIT_TO: &str = "torrent_limit_to";
+pub const SETTING_SPEED_SCHEDULE: &str = "torrent_speed_schedule";
 pub const SETTING_WATCH_FOLDER: &str = "torrent_watch_folder";
 pub const SETTING_MIN_FREE_GB: &str = "torrent_min_free_gb";
 pub const SETTING_REMOVE_WHEN_DONE: &str = "torrent_remove_when_done";
@@ -99,12 +98,11 @@ pub struct DownloadSettings {
     pub upload_limit: u32,
     /// At most this many downloads run at once; the others wait. 0: no limit.
     pub max_active: i64,
-    /// Turn "Limit speed" on at `limit_from` and off at `limit_to` (server local time).
+    /// Follow `speed_schedule`, hour by hour.
     pub limit_schedule: bool,
-    /// "HH:MM".
-    pub limit_from: String,
-    /// "HH:MM".
-    pub limit_to: String,
+    /// The week, an hour per letter from Monday 00:00 (168): F full speed, L limited speed
+    /// ("Limit speed" on), O no transfer (everything waits).
+    pub speed_schedule: String,
     /// .torrent files saved here are added on their own (no library), then renamed `.added`.
     pub watch_folder: Option<String>,
     /// Downloads wait while the downloads folder has less free space than this, in GB. 0: off.
@@ -163,12 +161,10 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
             .and_then(|m| m.parse().ok())
             .unwrap_or(3),
         limit_schedule: get(SETTING_LIMIT_SCHEDULE).await?.as_deref() == Some("true"),
-        limit_from: get(SETTING_LIMIT_FROM)
+        speed_schedule: get(SETTING_SPEED_SCHEDULE)
             .await?
-            .unwrap_or_else(|| "08:00".into()),
-        limit_to: get(SETTING_LIMIT_TO)
-            .await?
-            .unwrap_or_else(|| "23:00".into()),
+            .filter(|s| valid_schedule(s))
+            .unwrap_or_else(|| "F".repeat(WEEK_HOURS)),
         watch_folder: get(SETTING_WATCH_FOLDER).await?,
         min_free_gb: get(SETTING_MIN_FREE_GB)
             .await?
@@ -178,20 +174,32 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
     })
 }
 
-/// Minutes since midnight of an "HH:MM" time.
-pub fn parse_hm(text: &str) -> Option<u32> {
-    let (h, m) = text.trim().split_once(':')?;
-    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
-    (h < 24 && m < 60).then_some(h * 60 + m)
+/// Hours in a speed schedule: a week.
+pub const WEEK_HOURS: usize = 168;
+
+/// A schedule has an F, L or O for each hour of the week.
+pub fn valid_schedule(schedule: &str) -> bool {
+    schedule.len() == WEEK_HOURS && schedule.bytes().all(|b| matches!(b, b'F' | b'L' | b'O'))
 }
 
-/// Whether `now` (minutes since midnight) falls in [from, to), across midnight when `to` < `from`.
-pub fn in_window(now: u32, from: u32, to: u32) -> bool {
-    if from <= to {
-        (from..to).contains(&now)
-    } else {
-        now >= from || now < to
-    }
+/// The schedule's letter for an hour of the week (0: Monday 00:00).
+pub fn schedule_mode(schedule: &str, hour: usize) -> u8 {
+    schedule.as_bytes()[hour % WEEK_HOURS]
+}
+
+/// The next hour of the week (after `hour`) whose mode differs; none when the week is all one.
+pub fn schedule_change(schedule: &str, hour: usize) -> Option<usize> {
+    let now = schedule_mode(schedule, hour);
+    (1..WEEK_HOURS)
+        .map(|ahead| (hour + ahead) % WEEK_HOURS)
+        .find(|&h| schedule_mode(schedule, h) != now)
+}
+
+/// The hour of the week it is on the server.
+pub fn week_hour() -> usize {
+    use chrono::{Datelike, Timelike};
+    let now = chrono::Local::now();
+    now.weekday().num_days_from_monday() as usize * 24 + now.hour() as usize
 }
 
 impl DownloadSettings {
@@ -454,8 +462,10 @@ pub struct Engine {
     ports_started: std::sync::atomic::AtomicBool,
     /// Downloads wait: the downloads folder is under its minimum free space.
     pub low_disk: std::sync::atomic::AtomicBool,
-    /// Whether the speed schedule was inside its window at the last check (none: not checked).
-    schedule_inside: std::sync::Mutex<Option<bool>>,
+    /// The schedule's mode at the last check (none: no schedule).
+    schedule_mode: std::sync::Mutex<Option<u8>>,
+    /// The schedule says no transfer now.
+    pub scheduled_off: std::sync::atomic::AtomicBool,
     /// One round of [`Engine::automate`] at a time (the monitor's and a direct call can meet).
     automating: tokio::sync::Mutex<()>,
     /// Stalled downloads already announced (once each, until they recover).
@@ -538,7 +548,8 @@ impl Engine {
             port_wake: Arc::new(tokio::sync::Notify::new()),
             ports_started: std::sync::atomic::AtomicBool::new(false),
             low_disk: std::sync::atomic::AtomicBool::new(false),
-            schedule_inside: std::sync::Mutex::new(None),
+            schedule_mode: std::sync::Mutex::new(None),
+            scheduled_off: std::sync::atomic::AtomicBool::new(false),
             automating: tokio::sync::Mutex::new(()),
             stalled_announced: std::sync::Mutex::new(std::collections::HashSet::new()),
         })
@@ -611,7 +622,16 @@ impl Engine {
     /// Applies the speed limits from the settings to the running engine.
     pub async fn apply_limits(&self) -> Result<()> {
         if let Some(session) = self.session.lock().await.clone() {
-            let limits = settings(&self.db, &self.data_dir).await?.limits();
+            let mut limits = settings(&self.db, &self.data_dir).await?.limits();
+            if self
+                .scheduled_off
+                .load(std::sync::atomic::Ordering::Relaxed)
+            {
+                // shortcut: "no transfer" throttles to 1 B/s rather than pausing seeding torrents;
+                // pausing them would need their own state to come back from.
+                let one = std::num::NonZeroU32::new(1);
+                (limits.download_bps, limits.upload_bps) = (one, one);
+            }
             session.ratelimits.set_download_bps(limits.download_bps);
             session.ratelimits.set_upload_bps(limits.upload_bps);
         }
@@ -1468,7 +1488,10 @@ impl Engine {
             tracing::warn!(error = %e, "speed schedule not applied");
         }
         let low = self.check_disk(&settings).await;
-        let slots = if low {
+        let off = self
+            .scheduled_off
+            .load(std::sync::atomic::Ordering::Relaxed);
+        let slots = if low || off {
             Some(0)
         } else {
             (settings.max_active > 0).then_some(settings.max_active)
@@ -1613,28 +1636,34 @@ impl Engine {
 }
 
 impl Engine {
-    /// Turns "Limit speed" on or off when the clock crosses the schedule's start or end; in
-    /// between, the switch is left as the admin set it.
+    /// Follows the schedule: an hour turning "limited" turns "Limit speed" on, one turning "full
+    /// speed" turns it off (in between, the switch is left as the admin set it); "no transfer"
+    /// holds everything while it lasts.
     async fn follow_schedule(&self, settings: &DownloadSettings) -> Result<()> {
-        use chrono::Timelike;
-        let window = parse_hm(&settings.limit_from).zip(parse_hm(&settings.limit_to));
-        let Some((from, to)) = window.filter(|_| settings.limit_schedule) else {
-            *self.schedule_inside.lock().expect("schedule lock") = None;
-            return Ok(());
+        use std::sync::atomic::Ordering;
+        let mode = settings
+            .limit_schedule
+            .then(|| schedule_mode(&settings.speed_schedule, week_hour()));
+        let off = mode == Some(b'O');
+        if self.scheduled_off.swap(off, Ordering::Relaxed) != off {
+            self.apply_limits().await?;
+            self.events
+                .publish("download.progress", serde_json::json!({}));
+        }
+        let changed = {
+            let mut last = self.schedule_mode.lock().expect("schedule lock");
+            std::mem::replace(&mut *last, mode) != mode
         };
-        let now = chrono::Local::now();
-        let inside = in_window(now.hour() * 60 + now.minute(), from, to);
-        let crossed = self
-            .schedule_inside
-            .lock()
-            .expect("schedule lock")
-            .replace(inside)
-            != Some(inside);
-        if crossed && settings.speed_limited != inside {
+        let limited = match mode {
+            Some(b'L') => true,
+            Some(b'F') => false,
+            _ => return Ok(()),
+        };
+        if changed && settings.speed_limited != limited {
             crate::metadata::set_setting(
                 &self.db,
                 SETTING_SPEED_LIMITED,
-                Some(&inside.to_string()),
+                Some(&limited.to_string()),
             )
             .await?;
             self.apply_limits().await?;
@@ -1815,24 +1844,35 @@ fn urlencoding_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{in_window, parse_hm, seeding_done};
+    use super::{schedule_change, schedule_mode, seeding_done, valid_schedule};
 
     #[test]
-    fn schedule_windows_cross_midnight() {
-        assert_eq!(parse_hm("08:00"), Some(480));
-        assert_eq!(parse_hm(" 23:59"), Some(1439));
-        for bad in ["24:00", "8", "08:60", "aa:bb", ""] {
-            assert_eq!(parse_hm(bad), None, "{bad}");
-        }
-        // Daytime: 08:00 to 23:00.
-        assert!(in_window(480, 480, 1380));
-        assert!(!in_window(1380, 480, 1380));
-        assert!(!in_window(100, 480, 1380));
-        // Night: 23:00 to 08:00.
-        assert!(in_window(1400, 1380, 480));
-        assert!(in_window(0, 1380, 480));
-        assert!(!in_window(480, 1380, 480));
-        assert!(!in_window(720, 1380, 480));
+    fn weekly_schedule() {
+        // Limited every day 08:00 to 23:00, no transfer on Sunday morning.
+        let mut week: Vec<u8> = (0..168)
+            .map(|h| {
+                if (8..23).contains(&(h % 24)) {
+                    b'L'
+                } else {
+                    b'F'
+                }
+            })
+            .collect();
+        week[6 * 24 + 9] = b'O';
+        let week = String::from_utf8(week).unwrap();
+        assert!(valid_schedule(&week));
+        assert!(!valid_schedule("F"));
+        assert!(!valid_schedule(&"X".repeat(168)));
+        assert_eq!(schedule_mode(&week, 8), b'L');
+        assert_eq!(schedule_mode(&week, 23), b'F');
+        // Monday 10:00 is limited until 23:00.
+        assert_eq!(schedule_change(&week, 10), Some(23));
+        // Sunday 08:00 is limited until 09:00 (no transfer), then again from 10:00.
+        assert_eq!(schedule_change(&week, 6 * 24 + 8), Some(6 * 24 + 9));
+        assert_eq!(schedule_change(&week, 6 * 24 + 9), Some(6 * 24 + 10));
+        // Sunday 23:00 wraps to Monday 08:00.
+        assert_eq!(schedule_change(&week, 6 * 24 + 23), Some(8));
+        assert_eq!(schedule_change(&"F".repeat(168), 5), None);
     }
 
     #[test]
