@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cargo runner on macOS: runs the desktop app from inside a minimal Lithium.app, so macOS knows
+# Cargo runner on macOS: runs the desktop app from inside a minimal "Lithium (dev).app", so macOS knows
 # it (notifications need an app bundle: see src/macos/notify.m). Other programs run as they are.
 # Its identifier is the binary's name, the one a bare dev run already had, so its web data stays.
 set -e
@@ -8,7 +8,8 @@ shift
 [ "$(basename "$exe")" = "lithium-desktop" ] || exec "$exe" "$@"
 # Absolute: `open -a` reads a relative path as an app name.
 dir="$(cd "$(dirname "$exe")" && pwd)"
-app="$dir/dev/Lithium.app"
+# Named apart from an installed Lithium, in the Dock, the menu bar and the app switcher.
+app="$dir/dev/Lithium (dev).app"
 mac="$app/Contents/MacOS"
 mkdir -p "$mac" "$app/Contents/Resources"
 # Linked rather than copied: the binaries are large and rebuilt often.
@@ -21,7 +22,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>lithium-desktop</string>
-<key>CFBundleName</key><string>Lithium</string>
+<key>CFBundleName</key><string>Lithium (dev)</string>
+<key>CFBundleDisplayName</key><string>Lithium (dev)</string>
 <key>CFBundleExecutable</key><string>lithium-desktop</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
@@ -38,7 +40,8 @@ log="$dir/dev/lithium.log"
 : > "$log"
 echo "Lithium's output: $log"
 # One dev app at a time: a rebuild stops this script without a signal, leaving its app open.
-pkill -f "$mac/lithium-desktop" 2>/dev/null && sleep 0.5
+# pkill reads a pattern: match the path without its parentheses (and the bundle it had before, Lithium.app).
+pkill -f "$dir/dev/Lithium.{1,7}app/Contents/MacOS/lithium-desktop" 2>/dev/null && sleep 0.5
 # The dev settings (LITHIUM_SERVER_BIN, RUST_LOG…) go along; Launch Services starts with a clean environment.
 envs=$(env | grep -E '^(LITHIUM_|RUST_)' | sed 's/^/--env /')
 # No cleanup on a signal: exiting normally there tells the dev tool the app was closed, and it
