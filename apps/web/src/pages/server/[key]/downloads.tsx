@@ -372,7 +372,7 @@ export default function Downloads() {
 
       {!!downloads.length && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-1 flex-wrap gap-2" role="radiogroup" aria-label="Show">
+          <div className="flex flex-1 flex-wrap gap-1" role="radiogroup" aria-label="Show">
             {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.test)).map((f) => (
               <button
                 key={f.id}
@@ -380,7 +380,7 @@ export default function Downloads() {
                 role="radio"
                 aria-checked={filter === f.id}
                 onClick={() => setFilter(f.id)}
-                className={cn('rounded-full px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
+                className={cn('rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
               >
                 {f.label} <span className="tabular-nums opacity-70">{count(f.test)}</span>
               </button>
