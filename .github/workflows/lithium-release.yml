@@ -1,13 +1,23 @@
 name: lithium-release
 
-# A version tag (v0.2.0) builds Lithium for every desktop into a draft GitHub release: the app's
+# Builds Lithium <version> for every desktop into a draft GitHub release v<version>: the app's
 # installers (signed and notarized when the secrets are set), its update manifest, and the server
-# archives. Publishing the draft is the maintainer's step (see docs/RELEASING.md).
+# archives. lithium-production calls it, then publishes the draft only when every build passed
+# (see docs/RELEASING.md); it can also be run by hand to retry a version's builds.
 
 on:
-  push:
-    tags: ['v*']
+  workflow_call:
+    inputs:
+      version:
+        description: The version to build (as in tauri.conf.json), without the v.
+        required: true
+        type: string
   workflow_dispatch:
+    inputs:
+      version:
+        description: The version to build (as in tauri.conf.json), without the v.
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -67,7 +77,8 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
           projectPath: apps/desktop
-          tagName: ${{ github.ref_name }}
+          tagName: v${{ inputs.version }}
+          releaseCommitish: ${{ github.sha }}
           releaseName: Lithium __VERSION__
           releaseBody: See the changes since the last release.
           releaseDraft: true
@@ -112,7 +123,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ext=""; case "${{ matrix.triple }}" in *windows*) ext=".exe" ;; esac
-          name="lithium-server-${GITHUB_REF_NAME#v}-${{ matrix.triple }}"
+          name="lithium-server-${{ inputs.version }}-${{ matrix.triple }}"
           mkdir -p "pack/$name"
           cp "target/release/lithium-server$ext" "pack/$name/"
           cp "apps/desktop/src-tauri/binaries/ffmpeg-${{ matrix.triple }}$ext" "pack/$name/ffmpeg$ext"
@@ -123,4 +134,4 @@ jobs:
           cd pack
           if [ -n "$ext" ]; then 7z a -bd "$name.zip" "$name" >/dev/null; file="$name.zip"
           else tar -czf "$name.tar.gz" "$name"; file="$name.tar.gz"; fi
-          gh release upload "$GITHUB_REF_NAME" "$file" --clobber
+          gh release upload "v${{ inputs.version }}" "$file" --clobber

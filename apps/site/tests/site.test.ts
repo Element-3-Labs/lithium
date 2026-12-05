@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { downloads } from '../src/data/downloads'
+import { downloads, releaseLinks } from '../src/data/downloads'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -20,6 +20,18 @@ describe('content', () => {
     for (const d of downloads) expect(html).toContain(d.name.replace(/&/g, '&amp;'))
     expect(html.match(/data-placeholder/g)?.length).toBe(downloads.filter((d) => !d.href).length)
     expect(html).not.toMatch(/href="(#|)"/)
+  })
+})
+
+describe('release links', () => {
+  it('point at the release the site was built for, or nowhere', () => {
+    expect(releaseLinks(undefined)).toBeNull()
+    const links = releaseLinks('0.2.0')!
+    const base = 'https://github.com/Element-3-Labs/lithium/releases'
+    expect(links.macOS).toEqual({ href: `${base}/download/v0.2.0/Lithium_0.2.0_aarch64.dmg`, alt: { label: 'Intel Mac', href: `${base}/download/v0.2.0/Lithium_0.2.0_x64.dmg` } })
+    expect(links.Windows!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_x64_en-US.msi`)
+    expect(links.Linux!.alt!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_amd64.deb`)
+    expect(links.Server!.href).toBe(`${base}/tag/v0.2.0`)
   })
 })
 

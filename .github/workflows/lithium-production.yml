@@ -1,0 +1,86 @@
+name: lithium-production
+
+# A push to env/production: every test, then (for a new version) every app and server built into a
+# draft release, published only when all built, then the website deployed with links to it.
+# Anything failing stops what comes after: nothing half-built is published or deployed.
+# See docs/RELEASING.md.
+
+on:
+  push:
+    branches: [env/production]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lithium-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/lithium-ci.yml
+
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      new: ${{ steps.read.outputs.new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          # A version already published isn't built again: bump it to release.
+          draft=$(gh release view "v$version" --json isDraft --jq '.isDraft' 2>/dev/null || echo none)
+          if [ "$draft" = false ]; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is already released: the apps aren't rebuilt." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: [ci, version]
+    if: needs.version.outputs.new == 'true'
+    uses: ./.github/workflows/lithium-release.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets: inherit
+
+  publish:
+    needs: [version, release]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish v${{ needs.version.outputs.version }} (every build passed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "v${{ needs.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+
+  site:
+    needs: [ci, version, publish]
+    # After the release was published, or when there was nothing to release; never after a failure.
+    if: >-
+      always() && needs.ci.result == 'success' && needs.version.result == 'success' &&
+      (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.version.outputs.new == 'false'))
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build the site with the released version's download links
+        env:
+          PUBLIC_LITHIUM_VERSION: ${{ needs.version.outputs.version }}
+        run: pnpm --filter site build
+      - name: Deploy to Cloudflare Pages
+        working-directory: apps/site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm exec wrangler pages deploy dist --project-name lithium-site --branch main

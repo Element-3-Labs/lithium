@@ -12,8 +12,9 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
 
 ## Workflow
 1. **Every feature or behavior change starts as an OpenSpec change**: `/opsx:propose "<idea>"`, then `/opsx:apply`, then `/opsx:archive` once it is merged. `openspec list` shows the project status.
-2. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
-3. **Checks**, by when (server tests run with `cargo nextest`: `cargo install cargo-nextest --locked`):
+2. **Branches**: work lands on `main`. `env/production` is what's released: a push to it runs every test, builds every app, publishes the release and deploys the website, each step only if the ones before passed (`docs/RELEASING.md`). Only push to it on purpose.
+3. **Commits**: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`, `perf:`). One commit per coherent fix or feature. Keep `main` releasable.
+4. **Checks**, by when (server tests run with `cargo nextest`: `cargo install cargo-nextest --locked`):
 
    | When | Run |
    |---|---|
@@ -23,7 +24,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
    | CI, before a release | Everything, e2e in Chrome and WebKit, plus `cargo test --doc` (nextest skips doctests) |
 
    Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
-4. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
+5. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
 
 ## Housekeeping (servers, apps, builds)
 Several sessions share one Mac: what one leaves running slows everyone's servers and tests.

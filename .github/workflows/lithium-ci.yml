@@ -1,13 +1,16 @@
 name: lithium-ci
 
+# The tests: on main and pull requests, and as the first step of lithium-production.
 on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 concurrency:
   group: lithium-ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a run on main or a pull request; a production run is never cut short.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/env/production' }}
 
 jobs:
   rust:
@@ -55,3 +58,17 @@ jobs:
       - run: pnpm --filter web build
       - run: pnpm --filter appletv typecheck
       - run: pnpm --filter appletv test
+
+  site:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter site typecheck
+      # Builds the site, then its unit tests and link checks.
+      - run: pnpm --filter site test

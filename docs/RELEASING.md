@@ -1,12 +1,17 @@
 # Releasing Lithium
 
-Two GitHub Actions workflows build everything; the maintainer only bumps versions, tags, and
-publishes the draft.
+Pushing to **`env/production`** releases and deploys; work happens on `main`.
 
 | Workflow | Runs | Makes |
 |---|---|---|
+| **lithium-ci** (`.github/workflows/lithium-ci.yml`) | Pushes to `main`, pull requests, and inside lithium-production | The tests: Rust, web UI, Apple TV app, website |
+| **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests; then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
+| **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, and server archives |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
-| **lithium-release** (`.github/workflows/lithium-release.yml`) | On a `v*` tag | A draft release: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, and server archives |
+
+**The gate:** each step of lithium-production needs the ones before it. A failed test or a failed
+build stops everything after it: the release stays a draft (apps don't see it), and the website
+isn't deployed.
 
 Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage),
 and server archives for Linux x64 and arm64 too.
@@ -23,6 +28,8 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `APPLE_CERTIFICATE_PASSWORD` | The `.p12`'s password | Same |
 | `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` | Same |
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns |
+| `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
+| `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
 
 The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
 **Keep the private key and its password safe, outside the repository**: losing them means installed
@@ -46,13 +53,16 @@ once the `ffmpeg-<version>` release is public.
 
 ## Each release
 
-1. Set the version in `apps/desktop/src-tauri/tauri.conf.json` and `apps/desktop/src-tauri/Cargo.toml`
-   (`0.2.0`), and in the root `Cargo.toml` for the server. Commit.
-2. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
-3. Wait for **lithium-release**: a draft "Lithium 0.2.0" fills with the installers, `latest.json` and the
-   server archives.
-4. Try the installers, write the notes, and **Publish** the draft. Installed apps see the update at
-   their next start (they read `releases/latest/download/latest.json`) and offer to install it.
+1. On `main`, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
+   `apps/desktop/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`). Commit.
+2. Bring `env/production` to it: `git push origin main:env/production`.
+3. **lithium-production** runs: tests → builds → release "Lithium 0.2.0" published (with
+   `latest.json`) → website deployed with links to it. Installed apps see the update at their next
+   start and offer to install it.
+
+A push to `env/production` without a new version (the website changed, say) runs the tests and
+deploys the website; the apps aren't rebuilt. A version whose builds failed stays a draft: fix,
+push again, and its draft is rebuilt.
 
 ## Locally
 

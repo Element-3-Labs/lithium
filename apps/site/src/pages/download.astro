@@ -27,7 +27,10 @@ const groups = [
             <h3 class="text-lg font-semibold">{d.name}</h3>
             <p class="mt-1 mb-5 text-sm text-muted-foreground">{d.note}</p>
             {d.href ? (
-              <a href={d.href} class="btn btn-secondary mt-auto">{d.store}</a>
+              <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a href={d.href} class="btn btn-secondary">{d.store}</a>
+                {d.alt && <a href={d.alt.href} class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">{d.alt.label}</a>}
+              </div>
             ) : (
               <p class="mt-auto w-fit rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-muted-foreground" data-placeholder>Coming soon</p>
             )}
