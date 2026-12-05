@@ -41,6 +41,9 @@ pub const SETTING_SPEED_SCHEDULE: &str = "torrent_speed_schedule";
 pub const SETTING_WATCH_FOLDER: &str = "torrent_watch_folder";
 pub const SETTING_MIN_FREE_GB: &str = "torrent_min_free_gb";
 pub const SETTING_REMOVE_WHEN_DONE: &str = "torrent_remove_when_done";
+pub const SETTING_RSS_MINUTES: &str = "monitor_rss_minutes";
+/// Allowed minutes between checks of the indexers' recent releases.
+pub const RSS_MINUTES: std::ops::RangeInclusive<i64> = 5..=1440;
 /// The movie's folder is part of the template: "Title (Year)/Title (Year) - Quality".
 pub const DEFAULT_MOVIE_TEMPLATE: &str =
     "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}";
@@ -109,6 +112,8 @@ pub struct DownloadSettings {
     pub min_free_gb: i64,
     /// A download that finished seeding and is in a library leaves the list (files kept).
     pub remove_when_done: bool,
+    /// Minutes between checks of the indexers' recent releases for wanted items.
+    pub rss_minutes: i64,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -171,7 +176,17 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
             .and_then(|g| g.parse().ok())
             .unwrap_or(5),
         remove_when_done: get(SETTING_REMOVE_WHEN_DONE).await?.as_deref() == Some("true"),
+        rss_minutes: rss_minutes(db).await?,
     })
+}
+
+/// Minutes between checks of the indexers' recent releases: 15 unless set.
+pub async fn rss_minutes(db: &SqlitePool) -> Result<i64> {
+    Ok(setting(db, SETTING_RSS_MINUTES)
+        .await?
+        .and_then(|m| m.parse().ok())
+        .filter(|m| RSS_MINUTES.contains(m))
+        .unwrap_or(15))
 }
 
 /// Hours in a speed schedule: a week.

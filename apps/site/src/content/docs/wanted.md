@@ -29,7 +29,7 @@ For a show, the choice is called **Episodes to get**: **All episodes**, **Only n
 
 ## When Lithium searches by itself
 
-- **Every 15 minutes**, it reads the newest releases from your indexers and checks them against everything you want.
+- **Every 15 minutes**, it reads the newest releases from your indexers and checks them against everything you want. To change how often, turn on **Advanced** and open **Looking for releases** in the server's **Downloads** settings.
 - **When you add a title** (with **Start looking right away**) or turn on **Monitored**, it searches for that title once.
 - **Once a day**, it refreshes show episode lists, so new episodes are picked up, and checks monitored artists for new albums.
 
@@ -71,7 +71,7 @@ Press **Remove from wanted**, then **Remove**. Lithium stops looking for it. Fil
 No release from your indexers fits its release rules yet. Open its page and look at the reasons next to each release. Loosening the rules, or adding another indexer, often helps.
 
 **Does Lithium download something the moment I add it?**
-Only if a fitting release exists and **Start looking right away** is checked. Otherwise it keeps checking every 15 minutes.
+Only if a fitting release exists and **Start looking right away** is checked. Otherwise it keeps checking the newest releases, every 15 minutes unless you changed it.
 
 **Where do downloads go?**
 To the library you chose, renamed and filed. See [Downloads and seeding](/docs/downloads/).

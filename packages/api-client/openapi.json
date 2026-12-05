@@ -15997,7 +15997,8 @@
           "limit_schedule",
           "speed_schedule",
           "min_free_gb",
-          "remove_when_done"
+          "remove_when_done",
+          "rss_minutes"
         ],
         "properties": {
           "download_limit": {
@@ -16046,6 +16047,11 @@
           "remove_when_done": {
             "type": "boolean",
             "description": "A download that finished seeding and is in a library leaves the list (files kept)."
+          },
+          "rss_minutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Minutes between checks of the indexers' recent releases for wanted items."
           },
           "seed_minutes": {
             "type": "integer",
@@ -23197,6 +23203,14 @@
               "boolean",
               "null"
             ]
+          },
+          "rss_minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Minutes between checks of the indexers' recent releases, 5 to 1440."
           },
           "seed_minutes": {
             "type": [

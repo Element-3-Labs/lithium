@@ -21,8 +21,6 @@ use crate::AppState;
 use crate::auth::NOW;
 use crate::metadata::tvmaze;
 
-/// How often the indexers' recent releases are checked.
-pub const RSS_EVERY: Duration = Duration::from_secs(15 * 60);
 /// Episode lists older than this are fetched again.
 const EPISODES_STALE_HOURS: i64 = 24;
 /// A season with at least this many searchable episodes is searched as a pack first.
@@ -891,8 +889,8 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
     Ok(())
 }
 
-/// Imports downloads as they finish, and checks recent releases every [`RSS_EVERY`]: first right away,
-/// which also imports what finished while the server was down.
+/// Imports downloads as they finish, and checks recent releases as often as the download settings
+/// say: first right away, which also imports what finished while the server was down.
 pub fn spawn(state: AppState) {
     let mut events = state.events.subscribe();
     let listener = state.clone();
@@ -915,9 +913,16 @@ pub fn spawn(state: AppState) {
         }
     });
     tokio::spawn(async move {
-        let mut every = tokio::time::interval(RSS_EVERY);
+        // Looks every minute, so a changed interval applies without waiting out the old one.
+        let mut last: Option<tokio::time::Instant> = None;
+        let mut minute = tokio::time::interval(Duration::from_secs(60));
         loop {
-            every.tick().await;
+            minute.tick().await;
+            let minutes = super::torrents::rss_minutes(&state.db).await.unwrap_or(15);
+            if last.is_some_and(|t| t.elapsed() < Duration::from_secs(minutes as u64 * 60)) {
+                continue;
+            }
+            last = Some(tokio::time::Instant::now());
             state.monitor.request(&state, Job::Rss);
             state.monitor.request(&state, Job::Artists);
         }

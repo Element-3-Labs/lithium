@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { ChevronDown } from 'lucide-react'
 import type { ReactNode } from 'react'
+import Choice from '@/components/Choice'
 import FolderPicker from '@/components/FolderPicker'
 import SpeedScheduleGrid from '@/components/SpeedScheduleGrid'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -25,6 +26,17 @@ const SHARING = [
   { label: 'Always', ratio: 0, minutes: 0 },
 ]
 
+/** How often the indexers' newest releases are checked for wanted items, in minutes. */
+const RSS_EVERY = [
+  { value: '5', label: 'Every 5 minutes' },
+  { value: '15', label: 'Every 15 minutes (recommended)' },
+  { value: '30', label: 'Every 30 minutes' },
+  { value: '60', label: 'Every hour' },
+  { value: '180', label: 'Every 3 hours' },
+  { value: '360', label: 'Every 6 hours' },
+  { value: '1440', label: 'Every day' },
+]
+
 const section = 'flex flex-col gap-3'
 const heading = 'font-medium'
 const help = 'text-sm text-muted-foreground'
@@ -32,7 +44,7 @@ const help = 'text-sm text-muted-foreground'
 export default function Page() {
   useTitle('Download settings · Lithium')
   const [advanced] = useAdvanced()
-  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, limit_schedule: false, speed_schedule: FULL_WEEK, watch_folder: '', min_free_gb: 5, remove_when_done: false, movie_template: '', episode_template: '', track_template: '' })
+  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, limit_schedule: false, speed_schedule: FULL_WEEK, watch_folder: '', min_free_gb: 5, remove_when_done: false, rss_minutes: 15, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(false)
   const [pickingWatch, setPickingWatch] = useState(false)
@@ -239,6 +251,18 @@ export default function Page() {
 
         {advanced && (
           <>
+            <Card title="Looking for releases" summary={(RSS_EVERY.find((o) => o.value === String(form.rss_minutes))?.label ?? `Every ${form.rss_minutes} minutes`).replace(' (recommended)', '')}>
+            <div className={section}>
+              <Label htmlFor="downloads-rss" className={heading}>
+                Check the indexers for wanted items
+              </Label>
+              <Choice id="downloads-rss" value={String(form.rss_minutes)} onChange={(v) => set({ rss_minutes: Number(v) })} options={RSS_EVERY} className="w-72" />
+              <p className={help}>
+                Each check asks every indexer once for its newest releases, however many items you want, and grabs those that fit. More often finds new releases sooner, but some sites limit how often they may be asked.
+              </p>
+            </div>
+            </Card>
+
             <Card title="File names" summary="Where imported files go">
             <div className={section}>
               <p className={help}>Where each imported file goes, in every library. A pattern is a path inside the library’s own folder, and the file keeps its extension.</p>

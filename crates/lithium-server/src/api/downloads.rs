@@ -190,6 +190,8 @@ pub struct UpdateDownloadSettings {
     /// GB, 0 to 100000 (0: no guard).
     pub min_free_gb: Option<i64>,
     pub remove_when_done: Option<bool>,
+    /// Minutes between checks of the indexers' recent releases, 5 to 1440.
+    pub rss_minutes: Option<i64>,
 }
 
 fn adding(e: AddError) -> ApiError {
@@ -945,6 +947,12 @@ pub async fn update_settings(
             "min_free_gb must be 0 to 100000".into(),
         ));
     }
+    if body
+        .rss_minutes
+        .is_some_and(|m| !torrents::RSS_MINUTES.contains(&m))
+    {
+        return Err(ApiError::BadRequest("rss_minutes must be 5 to 1440".into()));
+    }
     let watch = body.watch_folder.as_deref().map(str::trim);
     if let Some(path) = watch.filter(|w| !w.is_empty()) {
         let path = std::path::Path::new(path);
@@ -1050,6 +1058,14 @@ pub async fn update_settings(
         if let Some(on) = on {
             set_setting(&state.db, key, Some(&on.to_string())).await?;
         }
+    }
+    if let Some(minutes) = body.rss_minutes {
+        set_setting(
+            &state.db,
+            torrents::SETTING_RSS_MINUTES,
+            Some(&minutes.to_string()),
+        )
+        .await?;
     }
     if let Some(gb) = body.min_free_gb {
         set_setting(

@@ -1264,9 +1264,19 @@ async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
         json!({ "watch_folder": "relative" }),
         json!({ "watch_folder": "/no/such/folder/here" }),
         json!({ "min_free_gb": -1 }),
+        json!({ "rss_minutes": 4 }),
+        json!({ "rss_minutes": 1441 }),
     ] {
         assert_eq!(put(bad.clone()).await, StatusCode::BAD_REQUEST, "{bad}");
     }
+    let rss = || lithium_server::acquire::torrents::rss_minutes(&state.db);
+    assert_eq!(
+        rss().await.unwrap(),
+        15,
+        "checks every 15 minutes unless set"
+    );
+    assert_eq!(put(json!({ "rss_minutes": 60 })).await, StatusCode::OK);
+    assert_eq!(rss().await.unwrap(), 60);
 
     // A .torrent saved in the watch folder is added, with no library; junk is set aside.
     let watched = tempfile::tempdir().unwrap();

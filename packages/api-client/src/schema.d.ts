@@ -4626,6 +4626,11 @@ export interface components {
             remove_when_done: boolean;
             /**
              * Format: int64
+             * @description Minutes between checks of the indexers' recent releases for wanted items.
+             */
+            rss_minutes: number;
+            /**
+             * Format: int64
              * @description Stop seeding after this many minutes; 0 has no time limit.
              */
             seed_minutes: number;
@@ -7143,6 +7148,11 @@ export interface components {
             /** Format: int32 */
             port?: number | null;
             remove_when_done?: boolean | null;
+            /**
+             * Format: int64
+             * @description Minutes between checks of the indexers' recent releases, 5 to 1440.
+             */
+            rss_minutes?: number | null;
             /** Format: int64 */
             seed_minutes?: number | null;
             /** Format: double */
