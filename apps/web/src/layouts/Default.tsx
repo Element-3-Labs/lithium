@@ -10,6 +10,7 @@ import { syncOffline } from '@/lib/offline/sync'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import logo from '@/assets/logo.png'
+import { Badge } from '@/components/ui/badge'
 import AppNav from '@/components/AppNav'
 import QueuePlayer from '@/components/QueuePlayer'
 import AddToPlaylistDialog from '@/components/playlists/AddToPlaylistDialog'
@@ -19,6 +20,7 @@ import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
+import TorrentDrop from '@/components/TorrentDrop'
 import SystemNotifications from '@/components/SystemNotifications'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
@@ -87,6 +89,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[14.5rem_minmax(0,1fr)]">
       <FocusBackdrop item={null} fallback />
+      <TorrentDrop />
       {/* Floating UI: an inset panel; in the Mac app it starts below the window buttons. */}
       <aside data-nav-side className="sticky top-0 hidden h-dvh overflow-y-auto bg-surface [view-transition-name:nav] mac-app:pt-10 lg:block floating:top-3 floating:my-3 floating:ml-3 floating:h-[calc(100dvh-1.5rem)] floating:rounded-xl floating:border floating:border-border floating:shadow-lg mac-app:floating:top-10 mac-app:floating:mt-10 mac-app:floating:h-[calc(100dvh-3.25rem)] mac-app:floating:pt-0">
         {/* Mac app: room for the window buttons (the padding above, within the height), and a handle to move the window by. */}
@@ -109,6 +112,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         <Link to="/" className="flex items-center gap-2 font-logo text-lg font-medium">
           <img src={logo} alt="" className="size-7" />
           Lithium
+          <Badge variant="outline" className="font-sans">Beta</Badge>
         </Link>
       </header>
 

@@ -3,6 +3,7 @@ import { type ComponentType, type ReactNode, useEffect, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
+import { Badge } from '@/components/ui/badge'
 import { paletteShortcut } from '@/components/CommandPalette'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
 import UserAvatar from '@/components/UserAvatar'
@@ -122,6 +123,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
       <Link to="/" className="mb-5 flex items-center gap-3 self-start rounded-md py-1 font-logo text-2xl font-medium tracking-tight" onClick={onNavigate}>
         <img src={logo} alt="" className="size-11" />
         Lithium
+        <Badge variant="outline" className="font-sans">Beta</Badge>
       </Link>
 
       {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
