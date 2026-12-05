@@ -17,4 +17,4 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Before-commit checks (`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, `pnpm typecheck && pnpm test`), servers stopped, scratch data deleted.
+- [x] 4.1 Before-commit checks (`cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, `pnpm typecheck && pnpm test`), servers stopped, scratch data deleted.
