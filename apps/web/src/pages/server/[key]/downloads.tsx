@@ -697,9 +697,20 @@ function Summary({ view, onLimit }: { view: Schemas['Downloads']; onLimit: (on: 
           <PortHelp port={port} />
         </PopoverContent>
       </Popover>
+      {view.low_disk && (
+        <span className="flex items-center gap-1.5 text-warning" role="status">
+          <HardDrive className="size-3.5" aria-hidden="true" />
+          Downloads wait: low disk space
+        </span>
+      )}
       <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
         <Switch checked={view.speed_limited} onCheckedChange={onLimit} />
         Limit speed
+        {view.schedule && (
+          <span className="text-muted-foreground">
+            · {view.speed_limited ? `until ${view.schedule.to}` : `from ${view.schedule.from}`}
+          </span>
+        )}
       </label>
     </div>
   )

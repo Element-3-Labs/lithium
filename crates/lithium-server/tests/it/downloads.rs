@@ -1234,3 +1234,140 @@ async fn runs_only_so_many_downloads_at_once_in_queue_order() {
         "{now:?}"
     );
 }
+
+#[tokio::test]
+async fn watches_a_folder_guards_the_disk_and_removes_what_is_done() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_session, _, torrent, _) =
+        seed_file(seed_dir.path(), "Watched.mkv", b"watched".repeat(40_000)).await;
+    let (app, state, _data, _downloads) =
+        app_with_engine(SocketAddr::from(([127, 0, 0, 1], 9))).await;
+    let owner = setup_owner(&app).await;
+    let put = |body: serde_json::Value| {
+        let (app, owner) = (app.clone(), owner.clone());
+        async move {
+            call(
+                &app,
+                Method::PUT,
+                "/api/v1/settings/downloads",
+                Some(&owner),
+                Some(body),
+            )
+            .await
+            .status()
+        }
+    };
+
+    // Bad values change nothing.
+    for bad in [
+        json!({ "limit_from": "25:00" }),
+        json!({ "watch_folder": "relative" }),
+        json!({ "watch_folder": "/no/such/folder/here" }),
+        json!({ "min_free_gb": -1 }),
+    ] {
+        assert_eq!(put(bad.clone()).await, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    // A .torrent saved in the watch folder is added, with no library; junk is set aside.
+    let watched = tempfile::tempdir().unwrap();
+    std::fs::write(watched.path().join("a.torrent"), &torrent).unwrap();
+    std::fs::write(watched.path().join("junk.torrent"), b"nope").unwrap();
+    std::fs::write(watched.path().join("notes.txt"), b"left alone").unwrap();
+    assert_eq!(
+        put(json!({ "watch_folder": watched.path() })).await,
+        StatusCode::OK
+    );
+    state.torrents.automate().await.unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(watched.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(
+        names,
+        ["a.torrent.added", "junk.torrent.invalid", "notes.txt"]
+    );
+    let view = list(&app, &owner).await;
+    assert_eq!(view["downloads"].as_array().unwrap().len(), 1, "{view}");
+    assert!(view["downloads"][0]["wanted_id"].is_null());
+    // Scanning again adds nothing more.
+    state.torrents.automate().await.unwrap();
+    assert_eq!(
+        list(&app, &owner).await["downloads"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Under the minimum free space, downloads wait; above it, they run again.
+    assert_eq!(put(json!({ "min_free_gb": 100_000 })).await, StatusCode::OK);
+    let settle = || async {
+        for _ in 0..50 {
+            state.torrents.tick().await.unwrap();
+            let view = list(&app, &owner).await;
+            if view["downloads"][0]["state"] != "queued" {
+                return view;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        list(&app, &owner).await
+    };
+    let view = settle().await;
+    assert_eq!(view["low_disk"], true);
+    assert_eq!(view["downloads"][0]["state"], "waiting", "{view}");
+    assert_eq!(put(json!({ "min_free_gb": 0 })).await, StatusCode::OK);
+    let view = settle().await;
+    assert_eq!(view["low_disk"], false);
+    assert_ne!(view["downloads"][0]["state"], "waiting", "{view}");
+
+    // Done (seeded and in a library): removed once asked to, files kept.
+    let done = sqlx::query_scalar::<_, i64>(
+        "INSERT INTO downloads (info_hash, name, source, state, added_at, completed_at, imported_at)
+         VALUES ('dddd', 'Done', 'magnet:?x', 'completed', '2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T01:00:00Z')
+         RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let ids = || async {
+        list(&app, &owner).await["downloads"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["id"].as_i64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    state.torrents.automate().await.unwrap();
+    assert!(ids().await.contains(&done), "kept while off");
+    assert_eq!(
+        put(json!({ "remove_when_done": true })).await,
+        StatusCode::OK
+    );
+    state.torrents.automate().await.unwrap();
+    assert!(!ids().await.contains(&done));
+    assert_eq!(ids().await.len(), 1, "the unfinished one stays");
+
+    // The schedule turns "Limit speed" on inside its window, and off outside it.
+    let around = |from: i64, to: i64| {
+        use chrono::Timelike;
+        let now = chrono::Local::now();
+        let at = |offset: i64| {
+            let m = (now.hour() as i64 * 60 + now.minute() as i64 + offset).rem_euclid(1440);
+            format!("{:02}:{:02}", m / 60, m % 60)
+        };
+        json!({ "limit_schedule": true, "limit_from": at(from), "limit_to": at(to) })
+    };
+    assert_eq!(put(around(-60, 60)).await, StatusCode::OK);
+    state.torrents.tick().await.unwrap();
+    let view = list(&app, &owner).await;
+    assert_eq!(view["speed_limited"], true, "{view}");
+    assert!(view["schedule"]["from"].is_string());
+    assert_eq!(put(around(60, 120)).await, StatusCode::OK);
+    state.torrents.tick().await.unwrap();
+    assert_eq!(list(&app, &owner).await["speed_limited"], false);
+    // In between, a switch by hand holds.
+    assert_eq!(put(json!({ "speed_limited": true })).await, StatusCode::OK);
+    state.torrents.tick().await.unwrap();
+    assert_eq!(list(&app, &owner).await["speed_limited"], true);
+}

@@ -28,9 +28,10 @@ const help = 'text-sm text-muted-foreground'
 export default function Page() {
   useTitle('Download settings · Lithium')
   const [advanced] = useAdvanced()
-  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, movie_template: '', episode_template: '', track_template: '' })
+  const [form, setForm] = useState({ folder: '', port: 6881, interface: '', seed_ratio: 1, seed_minutes: 0, speed_limited: false, download_limit: 2048, upload_limit: 512, max_active: 3, limit_schedule: false, limit_from: '08:00', limit_to: '23:00', watch_folder: '', min_free_gb: 5, remove_when_done: false, movie_template: '', episode_template: '', track_template: '' })
   const [error, setError] = useState('')
   const [picking, setPicking] = useState(false)
+  const [pickingWatch, setPickingWatch] = useState(false)
   const [custom, setCustom] = useState(false)
   const [port, setPort] = useState<Schemas['PortStatus'] | null>(null)
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
@@ -38,7 +39,7 @@ export default function Page() {
 
   useEffect(() => {
     void unwrap(api().GET('/api/v1/settings/downloads')).then((s) => {
-      setForm((f) => ({ ...f, ...s, interface: s.interface ?? '' }))
+      setForm((f) => ({ ...f, ...s, interface: s.interface ?? '', watch_folder: s.watch_folder ?? '' }))
       setCustom(!SHARING.some((p) => p.ratio === s.seed_ratio && p.minutes === s.seed_minutes))
     })
     void unwrap(api().GET('/api/v1/downloads')).then((d) => setPort(d.port))
@@ -164,7 +165,65 @@ export default function Page() {
             </div>
           </div>
           <p className={help}>Applied while “Limit speed” is on, here or on the Downloads page. 0 means no limit.</p>
+          <label className="mt-2 flex cursor-pointer items-center gap-3">
+            <Switch checked={form.limit_schedule} onCheckedChange={(on) => set({ limit_schedule: on })} />
+            On a schedule
+          </label>
+          {form.limit_schedule && (
+            <div className="flex flex-wrap items-center gap-2">
+              Limit from
+              <Input type="time" value={form.limit_from} onChange={(e) => set({ limit_from: e.target.value })} required aria-label="Limit from" className="h-10 w-32" />
+              to
+              <Input type="time" value={form.limit_to} onChange={(e) => set({ limit_to: e.target.value })} required aria-label="Limit until" className="h-10 w-32" />
+            </div>
+          )}
+          {form.limit_schedule && <p className={help}>“Limit speed” turns on at the first time and off at the second, in the server’s time. You can still switch it by hand in between.</p>}
         </fieldset>
+
+        <div className={section}>
+          <Label htmlFor="downloads-watch" className={heading}>
+            Watch folder
+          </Label>
+          <div className="flex gap-2">
+            <Input id="downloads-watch" value={form.watch_folder} onChange={(e) => set({ watch_folder: e.target.value })} placeholder="None" spellCheck={false} className="h-11 min-w-0 flex-1 font-mono text-sm" aria-describedby="downloads-watch-help" />
+            <Button type="button" variant="outline" className="h-11" aria-expanded={pickingWatch} onClick={() => setPickingWatch(!pickingWatch)}>
+              {pickingWatch ? 'Close' : 'Browse…'}
+            </Button>
+          </div>
+          {pickingWatch && (
+            <FolderPicker
+              start={form.watch_folder || form.folder}
+              onChoose={(path) => {
+                set({ watch_folder: path })
+                setPickingWatch(false)
+              }}
+            />
+          )}
+          <p id="downloads-watch-help" className={help}>
+            A folder on the server. Any .torrent file saved there (by your browser, for example) starts downloading on its own, without a library, and is renamed “.added”. Leave empty for none.
+          </p>
+        </div>
+
+        <div className={section}>
+          <Label htmlFor="downloads-free" className={heading}>
+            Keep free space
+          </Label>
+          <div className="flex items-center gap-2">
+            <Input id="downloads-free" value={form.min_free_gb} onChange={(e) => set({ min_free_gb: Number(e.target.value) })} type="number" min="0" max="100000" className="h-11 w-24" aria-describedby="downloads-free-help" />
+            GB
+          </div>
+          <p id="downloads-free-help" className={help}>
+            Downloads wait while the downloads folder has less free space than this, and go on once there’s room. Sharing continues. 0 turns this off.
+          </p>
+        </div>
+
+        <label className="flex cursor-pointer items-start gap-3">
+          <Switch checked={form.remove_when_done} onCheckedChange={(on) => set({ remove_when_done: on })} className="mt-0.5" />
+          <span>
+            <span className={heading}>Remove finished downloads</span>
+            <span className={cn(help, 'block')}>Once a download is in a library and done sharing, it leaves the list. Its files stay.</span>
+          </span>
+        </label>
 
         {advanced && (
           <>

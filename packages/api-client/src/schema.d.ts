@@ -4338,15 +4338,28 @@ export interface components {
             folder: string;
             /** @description Only download through this network interface (e.g. a VPN's); none uses any. */
             interface?: string | null;
+            /** @description "HH:MM". */
+            limit_from: string;
+            /** @description Turn "Limit speed" on at `limit_from` and off at `limit_to` (server local time). */
+            limit_schedule: boolean;
+            /** @description "HH:MM". */
+            limit_to: string;
             /**
              * Format: int64
              * @description At most this many downloads run at once; the others wait. 0: no limit.
              */
             max_active: number;
+            /**
+             * Format: int64
+             * @description Downloads wait while the downloads folder has less free space than this, in GB. 0: off.
+             */
+            min_free_gb: number;
             /** @description Where imported movies go in libraries that rename (see `acquire::naming`). */
             movie_template: string;
             /** Format: int32 */
             port: number;
+            /** @description A download that finished seeding and is in a library leaves the list (files kept). */
+            remove_when_done: boolean;
             /**
              * Format: int64
              * @description Stop seeding after this many minutes; 0 has no time limit.
@@ -4376,6 +4389,8 @@ export interface components {
              * @description KB/s, while limited.
              */
             upload_limit: number;
+            /** @description .torrent files saved here are added on their own (no library), then renamed `.added`. */
+            watch_folder?: string | null;
         };
         DownloadSubtitle: {
             forced?: boolean;
@@ -4400,8 +4415,11 @@ export interface components {
              * @description Free bytes on the downloads folder's volume, when known.
              */
             free_space?: number | null;
+            /** @description Downloads wait: the downloads folder is under its minimum free space. */
+            low_disk: boolean;
             /** @description The torrent port, and whether peers can reach it through the router. */
             port: components["schemas"]["PortStatus"];
+            schedule?: null | components["schemas"]["SpeedSchedule"];
             /** @description Whether the speed limits apply ("Limit speed"). */
             speed_limited: boolean;
         };
@@ -6223,6 +6241,10 @@ export interface components {
             /** Format: int64 */
             year_to?: number | null;
         };
+        SpeedSchedule: {
+            from: string;
+            to: string;
+        };
         /** @description What a model's calls used, and cost when it has prices. */
         Spend: {
             /** Format: int64 */
@@ -6658,15 +6680,27 @@ export interface components {
             folder?: string | null;
             /** @description An empty string removes the interface binding. */
             interface?: string | null;
+            /** @description "HH:MM", server local time. */
+            limit_from?: string | null;
+            /** @description Turn "Limit speed" on and off at set times. */
+            limit_schedule?: boolean | null;
+            /** @description "HH:MM", server local time. */
+            limit_to?: string | null;
             /**
              * Format: int64
              * @description Downloads running at once, 0 to 100 (0: no limit).
              */
             max_active?: number | null;
+            /**
+             * Format: int64
+             * @description GB, 0 to 100000 (0: no guard).
+             */
+            min_free_gb?: number | null;
             /** @description An empty string goes back to the default. */
             movie_template?: string | null;
             /** Format: int32 */
             port?: number | null;
+            remove_when_done?: boolean | null;
             /** Format: int64 */
             seed_minutes?: number | null;
             /** Format: double */
@@ -6690,6 +6724,8 @@ export interface components {
              * @description KB/s while limited, 0 for none.
              */
             upload_limit?: number | null;
+            /** @description An absolute folder whose .torrent files are added on their own; empty: none. */
+            watch_folder?: string | null;
         };
         UpdateLibrary: {
             /** @description People may download this library's media (with the server switch and their own permission). */

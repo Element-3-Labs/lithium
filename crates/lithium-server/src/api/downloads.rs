@@ -26,6 +26,16 @@ pub struct Downloads {
     pub port: crate::acquire::ports::PortStatus,
     /// Whether the speed limits apply ("Limit speed").
     pub speed_limited: bool,
+    /// Downloads wait: the downloads folder is under its minimum free space.
+    pub low_disk: bool,
+    /// The speed schedule, when on: "Limit speed" turns on at `from` and off at `to`.
+    pub schedule: Option<SpeedSchedule>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SpeedSchedule {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -145,6 +155,17 @@ pub struct UpdateDownloadSettings {
     pub upload_limit: Option<u32>,
     /// Downloads running at once, 0 to 100 (0: no limit).
     pub max_active: Option<i64>,
+    /// Turn "Limit speed" on and off at set times.
+    pub limit_schedule: Option<bool>,
+    /// "HH:MM", server local time.
+    pub limit_from: Option<String>,
+    /// "HH:MM", server local time.
+    pub limit_to: Option<String>,
+    /// An absolute folder whose .torrent files are added on their own; empty: none.
+    pub watch_folder: Option<String>,
+    /// GB, 0 to 100000 (0: no guard).
+    pub min_free_gb: Option<i64>,
+    pub remove_when_done: Option<bool>,
 }
 
 fn adding(e: AddError) -> ApiError {
@@ -200,6 +221,14 @@ pub async fn list(
         free_space,
         port,
         speed_limited: settings.speed_limited,
+        low_disk: state
+            .torrents
+            .low_disk
+            .load(std::sync::atomic::Ordering::Relaxed),
+        schedule: settings.limit_schedule.then(|| SpeedSchedule {
+            from: settings.limit_from.clone(),
+            to: settings.limit_to.clone(),
+        }),
     }))
 }
 
@@ -854,6 +883,36 @@ pub async fn update_settings(
     if body.max_active.is_some_and(|m| !(0..=100).contains(&m)) {
         return Err(ApiError::BadRequest("max_active must be 0 to 100".into()));
     }
+    for time in [&body.limit_from, &body.limit_to].into_iter().flatten() {
+        if torrents::parse_hm(time).is_none() {
+            return Err(ApiError::BadRequest(format!(
+                "{time} isn't a time like 08:00"
+            )));
+        }
+    }
+    if body
+        .min_free_gb
+        .is_some_and(|g| !(0..=100_000).contains(&g))
+    {
+        return Err(ApiError::BadRequest(
+            "min_free_gb must be 0 to 100000".into(),
+        ));
+    }
+    let watch = body.watch_folder.as_deref().map(str::trim);
+    if let Some(path) = watch.filter(|w| !w.is_empty()) {
+        let path = std::path::Path::new(path);
+        if !path.is_absolute() {
+            return Err(ApiError::BadRequest(
+                "the watch folder must be an absolute path".into(),
+            ));
+        }
+        if !tokio::fs::metadata(path).await.is_ok_and(|m| m.is_dir()) {
+            return Err(ApiError::BadRequest(format!(
+                "{} isn't a folder",
+                path.display()
+            )));
+        }
+    }
     if let Some(path) = folder {
         tokio::fs::create_dir_all(path)
             .await
@@ -932,6 +991,45 @@ pub async fn update_settings(
     ] {
         if let Some(value) = value {
             set_setting(&state.db, key, Some(&value.to_string())).await?;
+        }
+    }
+    for (key, time) in [
+        (torrents::SETTING_LIMIT_FROM, &body.limit_from),
+        (torrents::SETTING_LIMIT_TO, &body.limit_to),
+    ] {
+        if let Some(time) = time {
+            set_setting(&state.db, key, Some(time.trim())).await?;
+        }
+    }
+    for (key, on) in [
+        (torrents::SETTING_LIMIT_SCHEDULE, body.limit_schedule),
+        (torrents::SETTING_REMOVE_WHEN_DONE, body.remove_when_done),
+    ] {
+        if let Some(on) = on {
+            set_setting(&state.db, key, Some(&on.to_string())).await?;
+        }
+    }
+    if let Some(gb) = body.min_free_gb {
+        set_setting(
+            &state.db,
+            torrents::SETTING_MIN_FREE_GB,
+            Some(&gb.to_string()),
+        )
+        .await?;
+    }
+    if let Some(folder) = watch {
+        set_setting(
+            &state.db,
+            torrents::SETTING_WATCH_FOLDER,
+            Some(folder).filter(|f| !f.is_empty()),
+        )
+        .await?;
+        if !folder.is_empty() {
+            // Its monitor scans the folder.
+            if let Err(e) = state.torrents.start().await {
+                // Saved anyway: the Downloads page shows why the engine can't run.
+                tracing::warn!(error = format!("{e:#}"), "torrent engine not started");
+            }
         }
     }
     if let Some(limited) = body.speed_limited {
