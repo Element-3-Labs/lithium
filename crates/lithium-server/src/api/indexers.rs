@@ -711,6 +711,7 @@ pub async fn search_all(
     let mut unique: Vec<Release> = releases
         .into_iter()
         .map(|(_, r)| r)
+        .filter(|r| !r.is_placeholder())
         .filter(|r| seen.insert(r.info_hash.clone().unwrap_or_else(|| r.guid.clone())))
         .collect();
     unique.sort_by_key(|r| std::cmp::Reverse(r.seeders.unwrap_or(0)));

@@ -58,6 +58,20 @@ pub struct Release {
     pub info: ReleaseInfo,
 }
 
+impl Release {
+    /// A row some sites send when they find nothing ("No results returned"): its info hash is all
+    /// zeros, so it can't be downloaded.
+    pub fn is_placeholder(&self) -> bool {
+        let zeros = |hash: &str| !hash.is_empty() && hash.chars().all(|c| c == '0');
+        self.info_hash.as_deref().is_some_and(zeros)
+            || self
+                .download
+                .as_deref()
+                .and_then(|link| link.split("urn:btih:").nth(1))
+                .is_some_and(|rest| zeros(rest.split('&').next().unwrap_or_default()))
+    }
+}
+
 /// What to look for.
 #[derive(Debug, Clone, Default, Deserialize, utoipa::IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -464,6 +478,25 @@ mod tests {
         assert_eq!(r.info.resolution.as_deref(), Some("1080p"));
         assert_eq!(r.protocol, "torrent");
         assert_eq!(releases[1].download, None);
+    }
+
+    #[test]
+    fn placeholder_rows_are_recognized() {
+        let mut r = parse_feed(FEED, 1, "Test", IndexerKind::Torznab)
+            .unwrap()
+            .remove(0);
+        assert!(!r.is_placeholder());
+        r.info_hash = None;
+        r.download = Some(format!(
+            "magnet:?xt=urn:btih:{}&dn=No+results+returned",
+            "0".repeat(40)
+        ));
+        assert!(r.is_placeholder());
+        r.download = None;
+        r.info_hash = Some("0".repeat(40));
+        assert!(r.is_placeholder());
+        r.info_hash = None;
+        assert!(!r.is_placeholder(), "no hash at all isn't a placeholder");
     }
 
     #[test]
