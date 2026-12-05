@@ -52,6 +52,7 @@ async fn install(app: &Router, manage: &str) -> String {
 #[tokio::test]
 async fn a_household_manages_its_people_and_installs_open_them() {
     let (state, dir) = common::state().await;
+    let db = state.db.clone();
     let app = build_router(state, None);
     let owner = setup_owner(&app).await;
     let (sam_id, _) = create_user(&app, &owner, "sam", "user").await;
@@ -90,8 +91,33 @@ async fn a_household_manages_its_people_and_installs_open_them() {
     )
     .await;
     assert_eq!(status, StatusCode::OK, "{sam}");
-    let (status, kid) = send(&app, Method::PUT, "/api/v1/household/people/kid-uid-1", &manage, Some(json!({ "display_name": "Kid", "max_age": 10, "pin": "1234", "library_ids": [movies, movies] }))).await;
+    let (status, kid) = send(&app, Method::PUT, "/api/v1/household/people/kid-uid-1", &manage, Some(json!({ "display_name": "Kid", "max_age": 10, "pin": "1234", "library_ids": [movies, movies], "spoken_language": "fr-FR", "content_language": "fr-CA" }))).await;
     assert_eq!(status, StatusCode::OK, "{kid}");
+    let languages = || {
+        sqlx::query_as::<_, (Option<String>, Option<String>)>(
+            "SELECT spoken_language, content_language FROM users WHERE person_uid = 'kid-uid-1'",
+        )
+        .fetch_one(&db)
+    };
+    assert_eq!(
+        languages().await.unwrap(),
+        (Some("fr-FR".into()), Some("fr-CA".into()))
+    );
+    // Missing keeps the languages, empty clears one, a malformed one is refused.
+    let (status, _) = send(&app, Method::PUT, "/api/v1/household/people/kid-uid-1", &manage, Some(json!({ "display_name": "Kid", "max_age": 10, "library_ids": [movies], "content_language": "" }))).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(languages().await.unwrap(), (Some("fr-FR".into()), None));
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/household/people/kid-uid-1",
+        &manage,
+        Some(
+            json!({ "display_name": "Kid", "library_ids": [movies], "spoken_language": "french" }),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
     assert_eq!(kid["has_pin"], true);
     assert_eq!(kid["library_ids"], json!([movies]));
     let (status, _) = send(

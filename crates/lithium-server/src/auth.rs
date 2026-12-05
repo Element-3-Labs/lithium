@@ -100,6 +100,10 @@ pub struct User {
     pub subtitle_mode: SubtitleMode,
     /// Preferred subtitle language (ISO 639-2) for `subtitle_mode` `always`.
     pub subtitle_language: Option<String>,
+    /// Language they speak (`fr-FR`): what speech is recognized and spoken in. Null: the device's.
+    pub spoken_language: Option<String>,
+    /// Language of descriptions and metadata (`fr-FR`). Null: the device's.
+    pub content_language: Option<String>,
     /// Whether a PIN is set for switching to this profile on shared devices.
     pub has_pin: bool,
     /// Profile photo URL; it changes whenever the photo does. Without a photo but with an email,
@@ -123,7 +127,9 @@ pub const USER_COLUMNS: &str = "users.id AS id, users.uid AS uid, users.kind AS 
     users.keep_finished_in_later AS keep_finished_in_later,
     users.email AS email,
     users.audio_language AS audio_language, users.subtitle_mode AS subtitle_mode,
-    users.subtitle_language AS subtitle_language, users.pin_hash IS NOT NULL AS has_pin,
+    users.subtitle_language AS subtitle_language,
+    users.spoken_language AS spoken_language, users.content_language AS content_language,
+    users.pin_hash IS NOT NULL AS has_pin,
     users.max_age AS max_age, users.requests AS requests,
     COALESCE(users.downloads, users.kind = 'local') AS downloads,
     (COALESCE(users.downloads, users.kind = 'local')
@@ -241,6 +247,27 @@ pub fn validate_language(code: &str) -> Result<Option<String>, ApiError> {
             "languages are three-letter ISO 639-2 codes, like eng or fre".into(),
         )),
     }
+}
+
+/// A language tag like `en` or `en-US` (the region upper case); empty means none.
+pub fn validate_locale(tag: &str) -> Result<Option<String>, ApiError> {
+    let tag = tag.trim();
+    if tag.is_empty() {
+        return Ok(None);
+    }
+    let two = |s: &str, case: fn(&char) -> bool| s.len() == 2 && s.chars().all(|c| case(&c));
+    let valid = match tag.split_once('-') {
+        None => two(tag, char::is_ascii_lowercase),
+        Some((lang, region)) => {
+            two(lang, char::is_ascii_lowercase) && two(region, char::is_ascii_uppercase)
+        }
+    };
+    if !valid {
+        return Err(ApiError::BadRequest(
+            "language must look like en or en-US".into(),
+        ));
+    }
+    Ok(Some(tag.to_owned()))
 }
 
 // ---- Passwords ----
@@ -574,6 +601,12 @@ mod tests {
             &format!("{}@b.ch", "x".repeat(250)),
         ] {
             assert!(validate_email(bad).is_err(), "{bad}");
+        }
+        assert_eq!(validate_locale(" ").unwrap(), None);
+        assert_eq!(validate_locale("fr-FR").unwrap().as_deref(), Some("fr-FR"));
+        assert_eq!(validate_locale("de").unwrap().as_deref(), Some("de"));
+        for bad in ["fr_FR", "FR-fr", "fra", "fr-FRA", "f"] {
+            assert!(validate_locale(bad).is_err(), "{bad}");
         }
         assert_eq!(validate_language("").unwrap(), None);
         assert_eq!(validate_language("FRE").unwrap().as_deref(), Some("fre"));

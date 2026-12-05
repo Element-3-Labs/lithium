@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { bestLocale, unwrap } from '@lithium/core'
 import { Check, Plus } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import Choice from '@/components/Choice'
@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api, deviceName, setToken } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { localeChoices } from '@/lib/language'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
 import { createHousehold, savePerson } from '@/lib/household'
@@ -38,6 +39,7 @@ export default function Setup() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [account, setAccount] = useState({ display_name: '', username: '', password: '' })
+  const [languages, setLanguages] = useState(() => ({ spoken: bestLocale(navigator.language), content: bestLocale(navigator.language) }))
   const [kind, setKind] = useState<Schemas['LibraryKind']>('movies')
   const [name, setName] = useState('Movies')
   const [folders, setFolders] = useState<string[]>([])
@@ -64,7 +66,9 @@ export default function Setup() {
     run(event, async () => {
       const created = await unwrap(api().POST('/api/v1/setup', { body: { ...account, device_name: deviceName() } }))
       setToken(created.token)
-      session.user.set(created.user)
+      session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { spoken_language: languages.spoken, content_language: languages.content } })))
+      // Library metadata is fetched once for the whole server: in the owner's language.
+      await unwrap(api().PUT('/api/v1/settings/metadata', { body: { language: languages.content } }))
       session.needsSetup.set(false)
       setStep('library')
     })
@@ -156,6 +160,18 @@ export default function Setup() {
               />
               <p className="text-sm text-muted-foreground">At least 8 characters.</p>
             </div>
+            <div className="grid gap-6 sm:grid-cols-2">
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="spoken-language">Language you speak</Label>
+                <Choice id="spoken-language" value={languages.spoken} onChange={(spoken) => setLanguages({ ...languages, spoken })} options={localeChoices} aria-label="Language you speak" />
+                <p className="text-sm text-muted-foreground">For voice commands, dictation and spoken replies.</p>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="content-language">Language of descriptions</Label>
+                <Choice id="content-language" value={languages.content} onChange={(content) => setLanguages({ ...languages, content })} options={localeChoices} aria-label="Language of descriptions" />
+                <p className="text-sm text-muted-foreground">Titles and summaries of movies, shows and music.</p>
+              </div>
+            </div>
             {errorText}
             <Button type="submit" size="lg" className="self-end" disabled={busy}>
               Continue
@@ -195,7 +211,7 @@ export default function Setup() {
             </div>
           </form>
         ) : step === 'household' ? (
-          <HouseholdStep password={account.password} onDone={() => setStep('plex')} />
+          <HouseholdStep password={account.password} language={session.user.get()?.spoken_language || bestLocale(navigator.language)} onDone={() => setStep('plex')} />
         ) : step === 'plex' ? (
           <div className="flex flex-col gap-6">
             <h2 className="text-xl font-semibold">Bring your Plex history</h2>
@@ -223,12 +239,12 @@ export default function Setup() {
   )
 }
 
-type Draft = { name: string; pin: string; age: string }
+type Draft = { name: string; pin: string; age: string; language: string }
 
 /** The household: its name and the family, with a PIN and a kids limit each. This server keeps it. */
-function HouseholdStep({ password, onDone }: { password: string; onDone: () => void }) {
+function HouseholdStep({ password, language, onDone }: { password: string; language: string; onDone: () => void }) {
   const [name, setName] = useState('Home')
-  const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none' }])
+  const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none', language }])
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -245,7 +261,7 @@ function HouseholdStep({ password, onDone }: { password: string; onDone: () => v
       await createHousehold(name, key, password || typed, [{ key, url: server.url || location.origin, name: server.name, api: api(), user: server.user! }])
       const libraryIds = (await unwrap(api().GET('/api/v1/libraries'))).map((l) => l.id)
       for (const person of people.filter((p) => p.name.trim())) {
-        await savePerson({ uid: crypto.randomUUID(), name: person.name.trim(), role: 'person', max_age: person.age === 'none' ? null : Number(person.age), has_pin: false, libraries: { [key]: libraryIds } }, person.pin || undefined)
+        await savePerson({ uid: crypto.randomUUID(), name: person.name.trim(), role: 'person', max_age: person.age === 'none' ? null : Number(person.age), has_pin: false, language: person.language, libraries: { [key]: libraryIds } }, person.pin || undefined)
       }
       onDone()
     } catch (e) {
@@ -284,10 +300,14 @@ function HouseholdStep({ password, onDone }: { password: string; onDone: () => v
                 aria-label={`Person ${i + 1} age limit`}
               />
             </div>
+            <div className="flex flex-col gap-2">
+              <span className="text-sm font-medium">Language</span>
+              <Choice className="w-48" value={person.language} onChange={(language) => set(i, { language })} options={localeChoices} aria-label={`Person ${i + 1} language`} />
+            </div>
           </li>
         ))}
       </ul>
-      <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none' }])}>
+      <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none', language }])}>
         <Plus /> Someone else
       </Button>
       {!password && (

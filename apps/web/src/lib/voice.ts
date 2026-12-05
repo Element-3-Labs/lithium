@@ -1,10 +1,12 @@
-import { type HereAction, interpret, type PlayerCommand } from '@lithium/core'
+import { type HereAction, interpret, type PlayerCommand, type Reply, reply } from '@lithium/core'
 import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
 import { shell } from './connection'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
+import { spokenLanguage } from './language'
+import { speak } from './speak'
 
 /**
  * Voice: hold ⌥ Space (or the mic button), speak, release. Player commands act at once; anything
@@ -17,8 +19,9 @@ export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: strin
 export const voice = createStore<VoiceState | null>(null)
 
 let clearing: ReturnType<typeof setTimeout> | undefined
-/** The command is done: says what happened ("Playing Daft Punk"), then the pill goes. */
-export function voiceDone(result: string) {
+/** The command is done: shows what happened ("Playing Daft Punk") and says `spoken` aloud in the spoken language, then the pill goes. */
+export function voiceDone(result: string, spoken?: Reply) {
+  if (spoken) speak(reply(spokenLanguage(), spoken))
   clearTimeout(clearing)
   voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
   clearing = setTimeout(() => voice.set(null), 2500)
@@ -54,7 +57,7 @@ function browserRecognizer(): Recognizer | null {
   return {
     start(onHeard) {
       const recognition = new Recognition()
-      recognition.lang = navigator.language
+      recognition.lang = spokenLanguage()
       recognition.interimResults = true
       recognition.continuous = true
       let text = ''
@@ -148,7 +151,7 @@ export async function stopListening(act = true) {
   try {
     actOnSpeech(heard)
   } catch (e) {
-    voiceDone('That didn’t work')
+    answer({ key: 'failed' })
     toast.error((e as Error).message)
   }
 }
@@ -170,15 +173,18 @@ const HERE_MATCH: Record<HereAction, (item: { id: string; label: string }) => bo
 }
 
 /** What "play" and "shuffle" do where the page offers nothing: the music. What they say back. */
-const ELSEWHERE: Partial<Record<HereAction, () => string>> = {
+const ELSEWHERE: Partial<Record<HereAction, () => Reply>> = {
   play: () => {
     const state = queue.get()
-    if (!state) return 'Nothing to play here'
+    if (!state) return { key: 'nothing-to-play' }
     if (state.paused) (playerToggle.current ?? resume)()
-    return 'Playing'
+    return { key: 'playing' }
   },
-  shuffle: () => (queue.get() ? (shuffleQueue(), 'Queue shuffled') : 'Nothing to shuffle here'),
+  shuffle: () => ({ key: queue.get() ? (shuffleQueue(), 'queue-shuffled') : 'nothing-to-shuffle' }),
 }
+
+/** What a page's action says once done ("play" on an artist's page: "Playing"). */
+const HERE_REPLY: Record<HereAction, Reply['key']> = { play: 'play', shuffle: 'shuffle', start: 'from-start', queue: 'queue', 'play next': 'play-next', watched: 'watched', favorite: 'favorite', later: 'later', download: 'download' }
 
 /** How long a page's action may take before the pill says so and goes. */
 const ACTION_MS = 6000
@@ -190,44 +196,47 @@ function actHere(action: HereAction) {
     const run = found.run
     const late = new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), ACTION_MS))
     return void Promise.race([Promise.resolve().then(run), late]).then(
-      (outcome) => voiceDone(outcome === 'late' ? `Still working on “${found.label}”` : found.label),
+      (outcome) => (outcome === 'late' ? voiceDone(`Still working on “${found.label}”`, { key: 'still-working' }) : voiceDone(found.label, { key: HERE_REPLY[action] })),
       (e: Error) => {
-        voiceDone('That didn’t work')
+        answer({ key: 'failed' })
         toast.error(e.message)
       },
     )
   }
   const elsewhere = ELSEWHERE[action]
-  if (elsewhere) return voiceDone(elsewhere())
-  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`)
+  if (elsewhere) return answer(elsewhere())
+  voiceDone(`Nothing here to ${action === 'watched' ? 'mark watched' : action === 'favorite' ? 'add to Favorites' : action === 'later' ? 'save for later' : action}`, { key: 'nothing-here' })
 }
 
 /** A volume change asked by voice, for the player to apply (with when, so the same change twice counts). */
 export const voiceVolume = createStore<{ by?: number; mute?: boolean; at: number } | null>(null)
 
-const PLAYER: Record<PlayerCommand, () => string> = {
+/** Shows a reply in English (the UI's language) and says it in the spoken one. */
+const answer = (spoken: Reply) => voiceDone(reply('en', spoken).text, spoken)
+
+const PLAYER: Record<PlayerCommand, () => Reply> = {
   pause: () => {
     if (queue.get() && !queue.get()!.paused) playerToggle.current?.()
-    return 'Paused'
+    return { key: 'paused' }
   },
-  next: () => (step(1) ? 'Next song' : 'Nothing after this one'),
-  previous: () => (step(-1) ? 'Previous song' : 'Nothing before this one'),
+  next: () => ({ key: step(1) ? 'next' : 'nothing-after' }),
+  previous: () => ({ key: step(-1) ? 'previous' : 'nothing-before' }),
   stop: () => {
     stop()
-    return 'Stopped'
+    return { key: 'stopped' }
   },
-  'repeat-all': () => (queue.get() ? (setRepeat('all'), 'Repeat all') : 'Nothing playing'),
-  'repeat-one': () => (queue.get() ? (setRepeat('one'), 'Repeat this song') : 'Nothing playing'),
-  'repeat-off': () => (queue.get() ? (setRepeat('off'), 'Repeat off') : 'Nothing playing'),
-  louder: () => (voiceVolume.set({ by: 0.15, at: Date.now() }), 'Louder'),
-  softer: () => (voiceVolume.set({ by: -0.15, at: Date.now() }), 'Softer'),
-  mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), 'Muted'),
+  'repeat-all': () => ({ key: queue.get() ? (setRepeat('all'), 'repeat-all') : 'nothing-playing' }),
+  'repeat-one': () => ({ key: queue.get() ? (setRepeat('one'), 'repeat-one') : 'nothing-playing' }),
+  'repeat-off': () => ({ key: queue.get() ? (setRepeat('off'), 'repeat-off') : 'nothing-playing' }),
+  louder: () => (voiceVolume.set({ by: 0.15, at: Date.now() }), { key: 'louder' }),
+  softer: () => (voiceVolume.set({ by: -0.15, at: Date.now() }), { key: 'softer' }),
+  mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), { key: 'muted' }),
 }
 
 /** Acts on spoken words: the player at once, else the quick finder. */
 export function actOnSpeech(said: string) {
   const what = interpret(said)
-  if (what.kind === 'player') return voiceDone(PLAYER[what.command]())
+  if (what.kind === 'player') return answer(PLAYER[what.command]())
   if (what.kind === 'here') return actHere(what.action)
   spoken.set({ text: what.text, at: Date.now() })
   setPaletteOpen(true)

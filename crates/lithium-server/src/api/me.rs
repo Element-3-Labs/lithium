@@ -37,6 +37,10 @@ pub struct ProfileFields {
     pub subtitle_mode: Option<SubtitleMode>,
     /// Preferred subtitle language, ISO 639-2.
     pub subtitle_language: Option<String>,
+    /// Language they speak, like `fr-FR`.
+    pub spoken_language: Option<String>,
+    /// Language of descriptions and metadata, like `fr-FR`.
+    pub content_language: Option<String>,
 }
 
 /// Validates and stores `fields` for `user` (inside the caller's transaction).
@@ -65,13 +69,25 @@ pub(crate) async fn apply_profile(
         .as_deref()
         .map(auth::validate_language)
         .transpose()?;
+    let spoken = fields
+        .spoken_language
+        .as_deref()
+        .map(auth::validate_locale)
+        .transpose()?;
+    let content = fields
+        .content_language
+        .as_deref()
+        .map(auth::validate_locale)
+        .transpose()?;
     sqlx::query(
         "UPDATE users SET
             email = CASE WHEN ?1 THEN ?2 ELSE email END,
             audio_language = CASE WHEN ?3 THEN ?4 ELSE audio_language END,
             subtitle_mode = coalesce(?5, subtitle_mode),
-            subtitle_language = CASE WHEN ?6 THEN ?7 ELSE subtitle_language END
-         WHERE id = ?8",
+            subtitle_language = CASE WHEN ?6 THEN ?7 ELSE subtitle_language END,
+            spoken_language = CASE WHEN ?8 THEN ?9 ELSE spoken_language END,
+            content_language = CASE WHEN ?10 THEN ?11 ELSE content_language END
+         WHERE id = ?12",
     )
     .bind(email.is_some())
     .bind(email.flatten())
@@ -80,6 +96,10 @@ pub(crate) async fn apply_profile(
     .bind(fields.subtitle_mode)
     .bind(subtitles.is_some())
     .bind(subtitles.flatten())
+    .bind(spoken.is_some())
+    .bind(spoken.flatten())
+    .bind(content.is_some())
+    .bind(content.flatten())
     .bind(user.id)
     .execute(conn)
     .await

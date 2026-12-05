@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -15,10 +16,12 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 import java.util.ArrayList;
+import java.util.Locale;
 
 /**
  * Speech to text with the device's recognizer (Google's on Android TV and Google TV; none on Fire TV).
  * Posts `heard` events {text, final, error}: partial words while speaking, then the final ones.
+ * Also says short replies aloud with the device's text-to-speech (the web view has none).
  */
 @CapacitorPlugin(
     name = "Speech",
@@ -26,6 +29,10 @@ import java.util.ArrayList;
 )
 public class SpeechPlugin extends Plugin {
     private SpeechRecognizer recognizer;
+    private TextToSpeech tts;
+    /** The engine is ready (it starts asynchronously); what to say once it is. */
+    private boolean ttsReady;
+    private Runnable afterInit;
 
     @PluginMethod
     public void available(PluginCall call) {
@@ -80,9 +87,39 @@ public class SpeechPlugin extends Plugin {
         });
     }
 
+    /** Says `text` in `language` (`fr-FR`), replacing what was being said; silent when the device has no voice for it. */
+    @PluginMethod
+    public void speak(PluginCall call) {
+        String text = call.getString("text", "");
+        String language = call.getString("language", "en-US");
+        call.resolve();
+        Runnable say = () -> {
+            int found = tts.setLanguage(Locale.forLanguageTag(language));
+            if (found != TextToSpeech.LANG_MISSING_DATA && found != TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "lithium-reply");
+            }
+        };
+        getActivity().runOnUiThread(() -> {
+            if (ttsReady) {
+                say.run();
+                return;
+            }
+            // Starting (asynchronously): the latest reply is said once it's ready.
+            afterInit = say;
+            if (tts != null) return;
+            tts = new TextToSpeech(getContext(), (status) -> getActivity().runOnUiThread(() -> {
+                ttsReady = status == TextToSpeech.SUCCESS;
+                Runnable next = afterInit;
+                afterInit = null;
+                if (ttsReady && next != null) next.run();
+            }));
+        });
+    }
+
     @Override
     protected void handleOnDestroy() {
         end();
+        if (tts != null) tts.shutdown();
     }
 
     /** On the UI thread. */

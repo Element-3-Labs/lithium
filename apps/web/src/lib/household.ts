@@ -21,6 +21,8 @@ export type Person = {
   role: Role
   max_age: number | null
   has_pin: boolean
+  /** The language they speak and read descriptions in (`fr-FR`); null: their device's; missing: left as they set it. */
+  language?: string | null
   /** By server key: the libraries they see there; a server missing here isn't theirs. Owners and admins see all. */
   libraries: Record<string, number[]>
 }
@@ -254,7 +256,15 @@ async function pushPerson(shared: Shared, vault: Vault, key: string, person: Per
   await unwrap(
     client(server, token).PUT('/api/v1/household/people/{uid}', {
       ...path,
-      body: { display_name: person.name, max_age: person.max_age, pin: vault.pins[person.uid] ?? '', library_ids: libraries, adopt_user_id: adopt ?? null },
+      body: {
+        display_name: person.name,
+        max_age: person.max_age,
+        pin: vault.pins[person.uid] ?? '',
+        library_ids: libraries,
+        adopt_user_id: adopt ?? null,
+        // shortcut: a retry to an unreachable server re-sends this, overriding a language the person changed since; a per-field "changed" mark would avoid it.
+        ...(person.language !== undefined && { spoken_language: person.language ?? '', content_language: person.language ?? '' }),
+      },
     }),
   )
 }

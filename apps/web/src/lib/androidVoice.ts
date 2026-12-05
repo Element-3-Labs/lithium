@@ -3,6 +3,7 @@ import type { PluginListenerHandle } from '@capacitor/core'
 import { toast } from 'sonner'
 import { shell } from './connection'
 import { setRecognizer } from './voice'
+import { spokenLanguage } from './language'
 
 type Heard = { text: string; final: boolean; error?: string }
 type SpeechPlugin = {
@@ -10,13 +11,16 @@ type SpeechPlugin = {
   start(options: { language: string }): Promise<void>
   stop(): Promise<void>
   cancel(): Promise<void>
+  speak(options: { text: string; language: string }): Promise<void>
   addListener(event: 'heard', listener: (heard: Heard) => void): Promise<PluginListenerHandle>
 }
 
+/** The Android app's speech plugin: recognition and text-to-speech. */
+export const speech = shell()?.platform === 'android' ? registerPlugin<SpeechPlugin>('Speech') : null
+
 /** The Android app: the device's speech recognition (Android TV, Google TV), for dictation and voice commands. */
 export async function installAndroidVoice() {
-  if (shell()?.platform !== 'android') return
-  const speech = registerPlugin<SpeechPlugin>('Speech')
+  if (!speech) return
   if (!(await speech.available().then(({ value }) => value, () => false))) return
 
   setRecognizer({
@@ -31,7 +35,7 @@ export async function installAndroidVoice() {
         onHeard(text)
         if (heard.final) finished()
       })
-      const started = hearing.then(() => speech.start({ language: navigator.language }))
+      const started = hearing.then(() => speech.start({ language: spokenLanguage() }))
       void started.catch((e: Error) => {
         toast.error(e.message)
         finished()
