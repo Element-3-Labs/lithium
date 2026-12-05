@@ -1,0 +1,30 @@
+---
+// The one-time import: each title from Sonarr or Radarr gets a library suggested, with the reason.
+const rows = [
+  { title: 'Big Buck Bunny', kind: 'Movie', into: 'Kids', why: 'Animation, Family' },
+  { title: 'Nosferatu', kind: 'Movie', into: 'Classics', why: 'Studio: Prana Film' },
+  { title: 'Elephants Dream', kind: 'Movie', into: 'Short films', why: 'Asked the AI model', ai: true },
+  { title: 'Sintel', kind: 'Movie', into: 'Already here', why: '', here: true },
+]
+---
+<figure class="diagram" role="img" aria-label="Importing from Radarr. Big Buck Bunny is suggested for the Kids library because of its genres, Nosferatu for Classics because of its studio, Elephants Dream for Short films as chosen by an AI model. Sintel is already in Lithium and is skipped.">
+  <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
+    <span class="font-medium">Import from Radarr</span>
+    <span class="flex gap-2"><span class="chip bg-primary/15 text-primary">Only missing</span><span class="chip">Select all</span></span>
+  </div>
+  <ul class="mt-4 divide-y divide-border">
+    {rows.map((r) => (
+      <li class:list={['flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3 text-sm', r.here && 'opacity-50']}>
+        <span class="flex items-center gap-3">
+          <span class:list={['grid size-4 place-items-center rounded-sm text-[10px]', r.here ? 'ring-1 ring-border' : 'bg-primary text-primary-foreground']} aria-hidden="true">{r.here ? '' : '✓'}</span>
+          <span><span class="font-medium">{r.title}</span> <span class="text-muted-foreground">· {r.kind}</span></span>
+        </span>
+        <span class="flex items-center gap-2">
+          {r.why && <span class:list={['text-xs', r.ai ? 'text-primary' : 'text-muted-foreground']}>{r.why}</span>}
+          <span class="rounded-md bg-surface-raised px-2.5 py-1 text-xs">{r.into}</span>
+        </span>
+      </li>
+    ))}
+  </ul>
+  <p class="mt-4 flex items-center gap-2 text-sm"><span class="inline-flex h-4 w-7 items-center rounded-full bg-primary p-0.5"><span class="ml-auto size-3 rounded-full bg-primary-foreground"></span></span>Monitored <span class="text-muted-foreground">on each title, afterwards</span></p>
+</figure>

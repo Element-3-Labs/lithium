@@ -1,0 +1,20 @@
+---
+// A streaming library: the title plays from your sources, only the file played is fetched, Keep makes it yours.
+const steps = [
+  { k: 'Pick a title', t: 'from a streaming library' },
+  { k: 'Plays as it arrives', t: 'only the file you watch is fetched', on: true },
+  { k: 'Keep', t: 'fetched in full and imported into a folder library' },
+]
+---
+<figure class="diagram" role="img" aria-label="In a streaming library, you pick a title and it starts playing as it arrives: Lithium finds a release in the sources you set up and fetches only the file you watch. Nothing is kept unless you choose Keep, which downloads it in full and imports it into a folder library.">
+  <ol class="grid gap-3 sm:grid-cols-3">
+    {steps.map((s, i) => (
+      <li class:list={['rounded-lg p-4', s.on ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+        <p class="text-xs text-muted-foreground">Step {i + 1}</p>
+        <p class="mt-2 font-medium">{s.k}</p>
+        <p class="mt-1.5 text-sm text-muted-foreground">{s.t}</p>
+      </li>
+    ))}
+  </ol>
+  <p class="mt-5 text-sm text-muted-foreground">From the sources you set up. Nothing stays on your disk unless you keep it.</p>
+</figure>

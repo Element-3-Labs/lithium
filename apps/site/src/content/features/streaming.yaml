@@ -11,6 +11,14 @@ sections:
       - Hardware acceleration where the computer has it
     shot: player
     alt: The video player with its controls
+  - heading: Cast to any screen
+    body: One Cast button reaches every screen in the house. Another Lithium app on the TV, an Apple TV over AirPlay, a Chromecast, or a smart TV or console over DLNA. Control it from where you are.
+    points:
+      - AirPlay, Chromecast and DLNA (Samsung, LG, Sony, Xbox)
+      - Or a Lithium app on another screen of the household
+      - Pause, seek and volume from your phone or computer
+    diagram: CastTargets
+    alt: The Cast menu listing a Lithium TV app, an Apple TV, a Chromecast, a Samsung TV and an Xbox
   - heading: Subtitles in your language
     body: Lithium uses the subtitles inside the file or next to it, and can search for more in the language you choose, right from the player.
     points:
@@ -28,3 +36,10 @@ sections:
   - heading: Take it with you
     body: Download a movie or a season to your computer and watch it offline, on a plane or wherever the connection is poor.
     points: []
+  - heading: Play without keeping
+    body: A streaming library plays titles straight from the sources you set up, fetching only the file you watch. Nothing stays on your disk unless you choose Keep, which downloads it in full into a folder library.
+    points:
+      - Starts playing as it arrives
+      - Keep turns a title into a normal download
+    diagram: StreamOnly
+    alt: Pick a title, it plays as it arrives, and Keep imports it into a folder library

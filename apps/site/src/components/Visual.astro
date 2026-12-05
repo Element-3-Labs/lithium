@@ -12,8 +12,15 @@ import DiscoverRows from './diagrams/DiscoverRows.astro'
 import UpNext from './diagrams/UpNext.astro'
 import VoiceCommand from './diagrams/VoiceCommand.astro'
 import WatchWhileDownloading from './diagrams/WatchWhileDownloading.astro'
+import AgentDrive from './diagrams/AgentDrive.astro'
+import TokenScopes from './diagrams/TokenScopes.astro'
+import ImportSuggest from './diagrams/ImportSuggest.astro'
+import GrabResult from './diagrams/GrabResult.astro'
+import FileDestinations from './diagrams/FileDestinations.astro'
+import CastTargets from './diagrams/CastTargets.astro'
+import StreamOnly from './diagrams/StreamOnly.astro'
 
-const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading }
+const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading, AgentDrive, TokenScopes, ImportSuggest, GrabResult, FileDestinations, CastTargets, StreamOnly }
 
 interface Props { shot?: string; diagram?: keyof typeof diagrams; alt?: string; eager?: boolean }
 const { shot, diagram, alt = '', eager } = Astro.props

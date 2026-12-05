@@ -1,0 +1,29 @@
+---
+// A wanted title's releases, ranked by your quality profile; Grab takes the best and says what happened.
+const releases = [
+  { name: 'Sintel 2010 2160p HDR', q: '4K HDR', size: '9.8 GB', best: true },
+  { name: 'Sintel 2010 1080p', q: '1080p', size: '2.4 GB' },
+  { name: 'Sintel 2010 720p', q: '720p', size: '0.9 GB', state: 'In Downloads' },
+]
+---
+<figure class="diagram" role="img" aria-label="The releases found for Sintel, ranked by the quality profile: a 4K HDR one first, then 1080p and 720p. The 720p one is already in Downloads and can't be grabbed again. Grab takes the best match, and Lithium says it started downloading.">
+  <div class="flex items-center justify-between text-sm">
+    <span class="font-medium">Sintel · Releases</span>
+    <span class="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground">Grab the best match</span>
+  </div>
+  <ul class="mt-4 space-y-2">
+    {releases.map((r) => (
+      <li class:list={['flex flex-wrap items-center justify-between gap-2 rounded-lg px-4 py-3 text-sm', r.best ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+        <span class="font-mono text-xs sm:text-sm">{r.name}</span>
+        <span class="flex items-center gap-3 text-xs text-muted-foreground">
+          <span class="chip">{r.q}</span>{r.size}
+          {r.state && <span class="text-foreground/80">{r.state}</span>}
+        </span>
+      </li>
+    ))}
+  </ul>
+  <div class="mt-5 rounded-lg bg-black/60 px-4 py-3 text-sm">
+    <p class="font-medium">Downloading Sintel 2010 2160p HDR</p>
+    <p class="mt-0.5 text-muted-foreground">Or, when nothing fits yet: “Nothing to grab right now. Lithium keeps looking.”</p>
+  </div>
+</figure>

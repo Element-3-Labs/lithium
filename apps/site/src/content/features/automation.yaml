@@ -22,9 +22,24 @@ sections:
       - A queue, live details and a weekly speed schedule
       - Seeding limits by share ratio or time
       - Watch while it downloads
+  - heading: Grab, and see what happened
+    body: A wanted title lists the releases found for it as soon as you open it, ranked by your quality profile. Grab takes the best match and says plainly what happened. A release already in Downloads can't be grabbed twice.
+    points:
+      - '"Downloading", or "Nothing to grab right now" and why'
+      - Each download shows its size, speed and peers
+    diagram: GrabResult
+    alt: Releases for Sintel ranked by quality, the best one highlighted, and the result of Grab
   - heading: Requests from the household
     body: Everyone in your home can ask for a movie or a show. You approve with one click, or let trusted people's requests go through on their own.
     points: []
   - heading: Sources are yours to choose
     body: Lithium ships with no content sources. You decide where it looks, by adding the sources you have the right to use, such as your own media, public-domain and Creative Commons collections, or services you subscribe to.
     points: []
+  - heading: Coming from Plex or the *arrs
+    body: Bring what you had in one go. From Plex, watch history, playlists and ratings. From Sonarr, Radarr and Lidarr, the titles you followed. Lithium suggests a library for each title from its genres and studio, or asks an AI model, and shows only what's missing first.
+    points:
+      - A one-time import, then Lithium takes over
+      - A Monitored switch on every movie, show, album and artist
+      - Followed artists get their new albums
+    diagram: ImportSuggest
+    alt: Titles imported from Radarr, each with a suggested library and the reason

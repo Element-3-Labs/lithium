@@ -23,6 +23,13 @@ sections:
     points:
       - Choose the library it goes to, music included
       - Lithium files and renames it there once it's done
+  - heading: Know where every file lands
+    body: Before a download is imported, each of its files shows the folder and name it will get in its library, from your naming templates. Nothing is renamed by surprise.
+    points:
+      - Samples and extras are left out
+      - A magnet not started yet gets a guess, marked as one
+    diagram: FileDestinations
+    alt: A download's files and the folder and name each will get in the Movies library
   - heading: It looks after itself
     body: Lithium watches a folder for new .torrent files, stops before your disk fills up, clears finished downloads from the list if you like, and tells you when a download stalls or fails.
     points:

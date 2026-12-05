@@ -1,0 +1,27 @@
+---
+// One Cast button, every screen in the house.
+const targets = [
+  { name: 'Living-room TV', how: 'Lithium app', picked: true },
+  { name: 'Apple TV', how: 'AirPlay' },
+  { name: 'Bedroom', how: 'Chromecast' },
+  { name: 'Samsung TV', how: 'DLNA' },
+  { name: 'Xbox', how: 'DLNA' },
+]
+---
+<figure class="diagram" role="img" aria-label="The Cast menu lists every screen in the house: a Lithium app on the living-room TV, an Apple TV over AirPlay, a Chromecast, a Samsung TV and an Xbox over DLNA. Sintel plays on the living-room TV, controlled from the phone.">
+  <div class="grid gap-5 sm:grid-cols-[1fr_1.1fr] sm:items-start">
+    <div class="rounded-lg bg-black/60 p-4">
+      <p class="text-sm font-medium">Sintel</p>
+      <div class="mt-3 h-1.5 rounded-full bg-surface-raised"><div class="h-full w-[40%] rounded-full bg-primary"></div></div>
+      <p class="mt-3 text-xs text-muted-foreground">Playing on Living-room TV · pause, seek and volume from here</p>
+    </div>
+    <ul class="space-y-1.5 rounded-lg bg-surface-raised p-2">
+      <li class="px-2 pt-1 pb-2 text-xs text-muted-foreground">Cast to</li>
+      {targets.map((t) => (
+        <li class:list={['flex items-center justify-between rounded-md px-3 py-2 text-sm', t.picked && 'bg-primary/15 ring-1 ring-primary/60']}>
+          <span>{t.name}</span><span class="text-xs text-muted-foreground">{t.how}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+</figure>

@@ -155,7 +155,7 @@ for (const [q, year] of [['Coffee Run', 2020], ['Glass Half', 2015], ['Caminande
   if (hit) await api('/api/v1/wanted', 'POST', { library_id: moviesLib, kind: 'movie', provider_id: String(hit.provider_id ?? hit.id ?? hit.tmdb_id), search: false })
   else console.log(`  not found: ${q}`)
 }
-const serverKey = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key)
+const serverKey = (await api('/api/v1/health')).body.public_key
 await page.goto(`${base}/server/${encodeURIComponent(serverKey)}/wanted`)
 await page.waitForLoadState('networkidle')
 console.log('  wanted page:', page.url())
