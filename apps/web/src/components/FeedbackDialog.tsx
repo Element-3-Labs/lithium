@@ -6,10 +6,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { buildReport } from '@/lib/diagnostics'
+import { session } from '@/lib/session'
 import { feedbackOpen, feedbackPlatform, sendFeedback, serverDiagnostics } from '@/lib/feedback'
 
-const textarea = 'rounded-md border bg-transparent px-3 py-2 text-base md:text-sm'
 const optional = <span className="font-normal text-muted-foreground">(optional)</span>
 const fresh = () => ({ title: '', description: '', what: '', steps: '', email: '' })
 
@@ -33,7 +34,7 @@ export default function FeedbackDialog() {
     setWas(open)
     if (open) {
       opener.current = open.opener
-      setForm(fresh())
+      setForm({ ...fresh(), email: session.user.get()?.email ?? '' })
       setError('')
       setSent(false)
       setIncludeReport(true)
@@ -104,18 +105,18 @@ export default function FeedbackDialog() {
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="fb-description">What would it do for you?</Label>
-                  <textarea id="fb-description" required maxLength={TEXT_MAX} rows={5} className={textarea} value={form.description} onChange={(e) => set({ description: e.target.value })} />
+                  <Textarea id="fb-description" required maxLength={TEXT_MAX} rows={5} value={form.description} onChange={(e) => set({ description: e.target.value })} />
                 </div>
               </>
             ) : (
               <>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="fb-what">What happened?</Label>
-                  <textarea id="fb-what" ref={first} data-arrival required maxLength={TEXT_MAX} rows={4} className={textarea} value={form.what} onChange={(e) => set({ what: e.target.value })} />
+                  <Textarea id="fb-what" ref={first} data-arrival required maxLength={TEXT_MAX} rows={4} value={form.what} onChange={(e) => set({ what: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="fb-steps">How can we see it too? {optional}</Label>
-                  <textarea id="fb-steps" maxLength={TEXT_MAX} rows={3} placeholder="1. Open… 2. Play…" className={textarea} value={form.steps} onChange={(e) => set({ steps: e.target.value })} />
+                  <Textarea id="fb-steps" maxLength={TEXT_MAX} rows={3} placeholder="1. Open… 2. Play…" value={form.steps} onChange={(e) => set({ steps: e.target.value })} />
                 </div>
               </>
             )}

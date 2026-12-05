@@ -28,6 +28,19 @@ try {
   // One failed call, as a broken server would answer, for the report's failed calls.
   await page.route('**/api/v1/me/continue*', (route) => route.fulfill({ status: 500, contentType: 'application/json', headers: { 'x-request-id': 'req-e2e-500', 'access-control-expose-headers': 'x-request-id' }, body: '{"title":"boom"}' }))
 
+  // The profile has an email, whatever the server says, for the prefilled email field.
+  const withEmail = (user) => user && { ...user, email: 'alex@example.com' }
+  await page.route('**/api/v1/me', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue()
+    const response = await route.fetch()
+    await route.fulfill({ response, json: withEmail(await response.json()) })
+  })
+  await page.route('**/api/v1/auth/login', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({ response, json: { ...body, user: withEmail(body.user) } })
+  })
+
   await page.goto(`${base}/login`)
   await page.getByLabel('Username').fill('alex')
   await page.getByLabel('Password').fill('a long password')
@@ -78,6 +91,7 @@ try {
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   await page.waitForFunction(() => document.activeElement?.id === 'fb-what', null, { timeout: 2000 }).catch(() => fail('"What happened?" is not focused'))
   if (await dialog.getByLabel('Where?').count()) fail('the dialog still asks where it happened')
+  if ((await dialog.locator('#fb-email').inputValue()) !== 'alex@example.com') fail('the email is not the profile’s')
   if (await dialog.getByLabel(/Version/).count()) fail('the dialog still asks for the version')
   await page.screenshot({ path: `${out}/feedback-${engine}-issue.png` })
 

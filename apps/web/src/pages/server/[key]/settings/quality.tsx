@@ -7,6 +7,7 @@ import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import Choice from '@/components/Choice'
@@ -257,13 +258,12 @@ export default function Page() {
             <Label htmlFor="profile-preferred">
               Preferred words <span className="font-normal text-muted-foreground">(one per line, “word = points”)</span>
             </Label>
-            <textarea
+            <Textarea
               id="profile-preferred"
               value={form.preferred}
               onChange={(e) => set({ preferred: e.target.value })}
               rows={3}
               placeholder={'Atmos = 30\nHDR10+ = 20'}
-              className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
             />
           </div>
           <div className="flex flex-col gap-2">
