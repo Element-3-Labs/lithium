@@ -24,6 +24,7 @@ import { type CastControl, type Incoming, REPORT_EVERY, reportDue } from '@/lib/
 import { useMediaSession } from '@/lib/mediaSession'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
+import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { formatDuration, timeAgo } from '@lithium/core'
@@ -192,6 +193,8 @@ export default function MediaPlayer(props: Props) {
   const [audioStream, setAudioStream, audioRef] = useLive<number | null>(null)
   const [subtitle, setSubtitle, subtitleRef] = useLive<number | null>(null)
   const [quality, setQuality, qualityRef] = useLive<number | null>(null)
+  /** How the media plays, for issue reports. */
+  const engine = useRef<PlayerInfo['engine']>('video')
   const [finding, setFinding, findingRef] = useLive(false)
   /** Cast mode: "Cast from …" shows for a few seconds. */
   const [castFrom, setCastFrom] = useState(!!props.cast)
@@ -225,6 +228,31 @@ export default function MediaPlayer(props: Props) {
       ? { title, subtitle: meta?.subtitle, poster: meta?.poster ?? item?.poster_url, server: server ?? undefined, paused, position, duration, toggle, seek, next: next ? () => next.play() : undefined, previous: props.previous, stop: close }
       : null,
   )
+  // What issue reports say about this player; gone with it.
+  const [diagnosticsElement] = useState(() => () => media.current)
+  useEffect(() => {
+    playerDiagnostics.set({
+      item: item ? { id: item.id, kind: item.kind, title: item.title } : null,
+      engine: engine.current,
+      session: session && { id: session.session_id, method: session.method, reasons: session.reasons, start: session.start, duration: session.duration ?? null, audio: audioStream, subtitle },
+      quality,
+      error,
+      paused,
+      position: () => positionRef.current,
+      element: diagnosticsElement,
+    })
+  }, [item, session, audioStream, subtitle, quality, error, paused])
+  useEffect(() => () => playerDiagnostics.set((now) => (now?.element === diagnosticsElement ? null : now)), [])
+  useEffect(() => {
+    if (session) recordPlayer(paused ? 'pause' : 'play', { position: Math.round(positionRef.current) })
+  }, [paused])
+  useEffect(() => {
+    if (error) recordPlayer('player-error', { message: error })
+  }, [error])
+  useEffect(() => {
+    if (session) recordPlayer('tracks', { audio: audioStream, subtitle, quality })
+  }, [audioStream, subtitle, quality])
+
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
   const intro = markers?.intro
@@ -316,7 +344,9 @@ export default function MediaPlayer(props: Props) {
       setSubtitle(chosen ?? initialSubtitle(current.subtitle_tracks, language, entry(server)?.user ?? { subtitle_mode: 'forced' }))
     }
     setPosition(at)
+    recordPlayer('session', { method: current.method, reasons: current.reasons, start: at })
     if (nativePlayer) {
+      engine.current = 'exoplayer'
       void playNative(current, at, run)
       return current
     }
@@ -327,17 +357,21 @@ export default function MediaPlayer(props: Props) {
       // Already set and buffering: it plays now (from the start, if it played before).
       if (element.currentTime > 0) element.currentTime = 0
     } else if (current.method === 'direct') {
+      engine.current = 'video'
       element.src = url
       element.addEventListener('loadedmetadata', () => (element.currentTime = at), { once: true })
     } else if (preferNativeHls(element) && !attached(element) && !equalizers.get()[server ?? '']?.enabled) {
       // (With the equalizer on, hls.js: Safari's own HLS gives Web Audio silence.)
+      engine.current = 'native-hls'
       element.src = url
     } else {
       const { default: HlsPlayer } = await import('hls.js')
       if (run !== generation.current) return null
       const player = new HlsPlayer({ startPosition: 0, maxBufferLength: 30 })
       hls.current = player
+      engine.current = 'hls.js'
       player.on(HlsPlayer.Events.ERROR, (_event, data) => {
+        recordPlayer('hls-error', { type: data.type, details: data.details, fatal: data.fatal, response: data.response?.code })
         if (!data.fatal) return
         if (data.type === HlsPlayer.ErrorTypes.NETWORK_ERROR && playOnFromDevice()) return
         setError('Playback stopped: the stream couldn’t be read.')
@@ -449,6 +483,7 @@ export default function MediaPlayer(props: Props) {
     const element = media.current
     const current = sessionRef.current
     if (!element || !current) return
+    recordPlayer('seek', { from: Math.round(positionRef.current), to: Math.round(target) })
     target = Math.max(0, Math.min(current.duration || target, target))
     const local = target - offset()
     const ready = element.seekable.length ? element.seekable.end(element.seekable.length - 1) : 0
@@ -821,6 +856,7 @@ export default function MediaPlayer(props: Props) {
     },
     onProgress: updateBuffered,
     onEnded: () => {
+      recordPlayer('ended')
       void report(true)
       setEnded(true)
       reveal()

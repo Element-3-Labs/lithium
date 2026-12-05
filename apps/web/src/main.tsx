@@ -4,6 +4,7 @@ import { RouterProvider } from 'react-router'
 import { router } from './router'
 import { externalLink, isDesktop } from './lib/desktop'
 import { installTv } from './lib/tv'
+import { installDiagnostics } from './lib/diagnosticsLog'
 import { installBleedDim } from './lib/bleedDim'
 import { installSmoothScroll } from './lib/smoothScroll'
 import { installFloatingUi } from './lib/floatingUi'
@@ -13,6 +14,8 @@ import './styles.css'
 
 installTv(() => history.back())
 // The Mac app draws under its own title bar (the window buttons float over the sidebar): see styles.css.
+// First, so errors while the app starts are recorded for issue reports.
+installDiagnostics()
 if (isDesktop && navigator.userAgent.includes('Mac')) document.documentElement.classList.add('mac-app')
 installBleedDim()
 installSmoothScroll()

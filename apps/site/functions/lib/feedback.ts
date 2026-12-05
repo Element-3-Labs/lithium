@@ -4,9 +4,9 @@ import type { Attachment } from './mime'
 import { feedbackHtml } from './emailHtml'
 
 // The file itself, not the package index, which pulls in the API client.
-import { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@lithium/core/src/feedback'
+import { DIAGNOSTICS_MAX, PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@lithium/core/src/feedback'
 
-export { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX }
+export { DIAGNOSTICS_MAX, PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX }
 
 export type Feedback =
   | { kind: 'feature'; title: string; description: string; email: string }
@@ -23,9 +23,6 @@ export const cleanText = (value: unknown): string =>
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const len = (s: string) => [...s].length
-
-/** The app's diagnostic report, as sent (JSON): attached to the email, never shown in its HTML. */
-export const DIAGNOSTICS_MAX = 256 * 1024
 
 /** `diagnostics`: whether this endpoint takes the app's diagnostic report (the website's doesn't). */
 export function checkFeedback(input: unknown, { diagnostics: takesDiagnostics = false } = {}): Checked {
