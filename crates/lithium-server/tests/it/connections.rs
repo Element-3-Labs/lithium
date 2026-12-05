@@ -1,5 +1,5 @@
-//! Connections to other media apps: keys kept secret, tests, and syncing the *arr apps'
-//! monitored titles into the wanted list (stub Radarr and Sonarr servers).
+//! Connections to other media apps: keys kept secret, tests, Plex's sync, and importing the
+//! *arr apps' monitored titles once (stub Radarr, Sonarr and Lidarr servers).
 
 use crate::common;
 
@@ -11,8 +11,9 @@ use common::{call, json, setup_owner};
 use lithium_server::{AppState, build_router};
 use serde_json::{Value, json};
 
-/// A Radarr (v3) or Sonarr stub answering with key "secret": its profiles, movies or series.
-async fn arr(movies: Value, series: Value) -> String {
+/// A Radarr, Sonarr (v3) and Lidarr (v1) stub answering with key "secret": profiles, movies,
+/// series and artists.
+async fn arr(movies: Value, series: Value, artists: Value) -> String {
     let guarded = |body: Value| {
         move |headers: HeaderMap| {
             let body = body.clone();
@@ -24,31 +25,31 @@ async fn arr(movies: Value, series: Value) -> String {
             }
         }
     };
+    let profiles = json!([{ "id": 4, "name": "1080p" }, { "id": 7, "name": "Mine" }]);
     let app = Router::new()
         .route(
             "/api/v3/system/status",
             get(guarded(json!({ "appName": "Radarr", "version": "5.9.1" }))),
         )
-        .route(
-            "/api/v3/qualityprofile",
-            get(guarded(
-                json!([{ "id": 4, "name": "1080p" }, { "id": 7, "name": "Mine" }]),
-            )),
-        )
+        .route("/api/v3/qualityprofile", get(guarded(profiles.clone())))
+        .route("/api/v1/qualityprofile", get(guarded(profiles)))
         .route("/api/v3/movie", get(guarded(movies)))
-        .route("/api/v3/series", get(guarded(series)));
+        .route("/api/v3/series", get(guarded(series)))
+        .route("/api/v1/artist", get(guarded(artists)));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(axum::serve(listener, app).into_future());
     url
 }
 
-async fn wait_synced(state: &AppState) {
-    state.connections.wait_idle().await;
+async fn post(app: &Router, token: &str, path: &str, body: Value) -> (StatusCode, Value) {
+    let response = call(app, Method::POST, path, Some(token), Some(body)).await;
+    let status = response.status();
+    (status, json(response).await)
 }
 
 #[tokio::test]
-async fn the_arr_apps_monitored_titles_become_wanted() {
+async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
     let data = tempfile::tempdir().unwrap();
     let state = AppState::open_with(data.path(), crate::streaming::providers().await)
         .await
@@ -63,43 +64,61 @@ async fn the_arr_apps_monitored_titles_become_wanted() {
         Some(json!({ "tmdb_api_key": "test-key" })),
     )
     .await;
-    let (movies_dir, shows_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let movies = common::create_library(&app, &owner, "movies", movies_dir.path()).await["id"]
-        .as_i64()
-        .unwrap();
-    let shows = common::create_library(&app, &owner, "shows", shows_dir.path()).await["id"]
-        .as_i64()
-        .unwrap();
+    let dirs = [(); 3].map(|_| tempfile::tempdir().unwrap());
+    let mut libraries = Vec::new();
+    for (kind, dir) in ["movies", "shows", "music"].iter().zip(&dirs) {
+        libraries.push(
+            common::create_library(&app, &owner, kind, dir.path()).await["id"]
+                .as_i64()
+                .unwrap(),
+        );
+    }
+    let [movies, shows, music] = libraries[..] else {
+        unreachable!()
+    };
+    let matrix: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'The Matrix', 'Matrix', 'movie:matrix', '2026-01-01T00:00:00Z', '{\"tmdb\":\"603\"}') RETURNING id",
+    )
+    .bind(movies)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
 
     let url = arr(
         json!([
-            { "title": "The Matrix", "year": 1999, "tmdbId": 603, "monitored": true, "qualityProfileId": 4 },
-            { "title": "Unknown", "year": 2020, "tmdbId": 424242, "monitored": true, "qualityProfileId": 7 },
-            { "title": "Ignored", "year": 2001, "tmdbId": 604, "monitored": false, "qualityProfileId": 4 },
+            { "id": 1, "title": "The Matrix", "year": 1999, "tmdbId": 603, "monitored": true, "hasFile": true, "qualityProfileId": 4,
+              "images": [{ "coverType": "poster", "remoteUrl": "https://img/matrix.jpg" }] },
+            { "id": 2, "title": "Unknown", "year": 2020, "tmdbId": 424242, "monitored": true, "hasFile": false, "qualityProfileId": 7 },
+            { "id": 3, "title": "Ignored", "year": 2001, "tmdbId": 604, "monitored": false },
+            { "id": 4, "title": "Elsewhere", "year": 2010, "tmdbId": 777, "monitored": true, "hasFile": true },
         ]),
-        json!([{ "title": "Breaking Bad", "tvdbId": 81189, "monitored": true, "qualityProfileId": 7,
+        json!([{ "id": 9, "title": "Breaking Bad", "tvdbId": 81189, "monitored": true, "qualityProfileId": 7,
+                 "statistics": { "episodeFileCount": 0 },
                  "seasons": [{ "seasonNumber": 1, "monitored": false }] }]),
+        json!([{ "id": 5, "artistName": "Sia", "foreignArtistId": "a-sia", "monitored": true,
+                 "statistics": { "trackFileCount": 0 } }]),
     )
     .await;
 
     // A wrong key: the test says so; the right one: the app and its version. The key never comes back.
-    let created = call(&app, Method::POST, "/api/v1/integrations", Some(&owner),
-        Some(json!({ "kind": "radarr", "url": format!("{url}/"), "secret": "wrong", "options": { "library_id": movies } }))).await;
-    assert_eq!(created.status(), StatusCode::CREATED);
-    let radarr = json(created).await;
+    let (status, radarr) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "radarr", "url": format!("{url}/"), "secret": "wrong" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
     assert_eq!(radarr["secret_set"], true);
     assert!(radarr.get("secret").is_none());
     assert_eq!(radarr["url"], url, "no trailing slash");
     let id = radarr["id"].as_i64().unwrap();
-    let test = json(
-        call(
-            &app,
-            Method::POST,
-            &format!("/api/v1/integrations/{id}/test"),
-            Some(&owner),
-            None,
-        )
-        .await,
+    let (_, test) = post(
+        &app,
+        &owner,
+        &format!("/api/v1/integrations/{id}/test"),
+        json!(null),
     )
     .await;
     assert_eq!(test["error"], "it refused the API key");
@@ -111,90 +130,103 @@ async fn the_arr_apps_monitored_titles_become_wanted() {
         Some(json!({ "secret": "secret" })),
     )
     .await;
-    let test = json(
-        call(
-            &app,
-            Method::POST,
-            &format!("/api/v1/integrations/{id}/test"),
-            Some(&owner),
-            None,
-        )
-        .await,
+    let (_, test) = post(
+        &app,
+        &owner,
+        &format!("/api/v1/integrations/{id}/test"),
+        json!(null),
     )
     .await;
     assert_eq!(test["app"], "Radarr 5.9.1");
 
-    // Radarr: monitored movies are wanted (profile by name), unknown ones listed; twice is once.
-    call(
+    // It doesn't sync: it imports.
+    let (status, _) = post(
         &app,
-        Method::POST,
+        &owner,
         &format!("/api/v1/integrations/{id}/sync"),
-        Some(&owner),
-        None,
+        json!(null),
     )
     .await;
-    wait_synced(&state).await;
-    let card = json(
-        call(
-            &app,
-            Method::GET,
-            "/api/v1/integrations",
-            Some(&owner),
-            None,
-        )
-        .await,
-    )
-    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // The list: in a library (monitor), no files (want), files but in no library (elsewhere).
+    let list_path = format!("/api/v1/integrations/{id}/import");
+    let list = json(call(&app, Method::GET, &list_path, Some(&owner), None).await).await;
+    let states: Vec<(i64, &str)> = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|r| (r["key"].as_i64().unwrap(), r["state"].as_str().unwrap()))
+        .collect();
     assert_eq!(
-        card[0]["last_result"]["counts"],
-        json!({ "added": 1, "unmatched": 1 }),
-        "{card}"
+        states,
+        [(1, "monitor"), (2, "want"), (4, "elsewhere")],
+        "{list}"
     );
+    assert_eq!(list[0]["item_id"], matrix);
+    assert_eq!(list[0]["library_id"], movies);
+    assert_eq!(list[0]["poster"], "https://img/matrix.jpg");
+
+    // A wanted title needs a library.
+    let (status, _) = post(&app, &owner, &list_path, json!({ "items": [{ "key": 2 }] })).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Import: The Matrix is monitored in its library (profile by name), Unknown isn't at TMDB.
+    let (status, result) = post(&app, &owner, &list_path,
+        json!({ "items": [{ "key": 1 }, { "key": 2, "library_id": movies }, { "key": 4, "library_id": movies }] })).await;
+    assert_eq!(status, StatusCode::OK, "{result}");
     assert_eq!(
-        card[0]["last_result"]["unmatched"],
-        json!(["Unknown (2020)"])
+        result["counts"],
+        json!({ "monitored": 1, "unmatched": 1, "skipped": 1 }),
+        "{result}"
     );
-    let wanted: (String, Option<String>) = sqlx::query_as(
-        "SELECT w.title, p.name FROM wanted w LEFT JOIN quality_profiles p ON p.id = w.quality_profile_id WHERE w.kind = 'movie'",
+    assert_eq!(result["unmatched"], json!(["Unknown (2020)"]));
+    let wanted: (String, i64, String, Option<String>) = sqlx::query_as(
+        "SELECT w.title, w.library_id, w.monitor, p.name FROM wanted w LEFT JOIN quality_profiles p ON p.id = w.quality_profile_id WHERE w.kind = 'movie'",
     )
     .fetch_one(&state.db)
     .await
     .unwrap();
-    assert_eq!(wanted, ("The Matrix".into(), Some("1080p".into())));
-    call(
-        &app,
-        Method::POST,
-        &format!("/api/v1/integrations/{id}/sync"),
-        Some(&owner),
-        None,
-    )
-    .await;
-    wait_synced(&state).await;
-    let card = json(
-        call(
-            &app,
-            Method::GET,
-            "/api/v1/integrations",
-            Some(&owner),
-            None,
+    assert_eq!(
+        wanted,
+        (
+            "The Matrix".into(),
+            movies,
+            "all".into(),
+            Some("1080p".into())
         )
-        .await,
-    )
-    .await;
-    assert_eq!(card[0]["last_result"]["counts"]["already"], 1);
+    );
+    let list = json(call(&app, Method::GET, &list_path, Some(&owner), None).await).await;
+    assert_eq!(list[0]["state"], "monitored");
 
-    // Sonarr: the show by its TheTVDB id, with its unmonitored season off.
-    let sonarr = json(call(&app, Method::POST, "/api/v1/integrations", Some(&owner),
-        Some(json!({ "kind": "sonarr", "url": url, "secret": "secret", "options": { "library_id": shows } }))).await).await;
-    call(
+    // Sonarr: the show isn't in a library; a movie library is refused, the shows one takes it,
+    // with its unmonitored season off.
+    let (_, sonarr) = post(
         &app,
-        Method::POST,
-        &format!("/api/v1/integrations/{}/sync", sonarr["id"]),
-        Some(&owner),
-        None,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "sonarr", "url": url, "secret": "secret" }),
     )
     .await;
-    wait_synced(&state).await;
+    let sonarr_path = format!("/api/v1/integrations/{}/import", sonarr["id"]);
+    let list = json(call(&app, Method::GET, &sonarr_path, Some(&owner), None).await).await;
+    assert_eq!(list[0]["state"], "want", "{list}");
+    let (status, _) = post(
+        &app,
+        &owner,
+        &sonarr_path,
+        json!({ "items": [{ "key": 9, "library_id": movies }] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (_, result) = post(
+        &app,
+        &owner,
+        &sonarr_path,
+        json!({ "items": [{ "key": 9, "library_id": shows }] }),
+    )
+    .await;
+    assert_eq!(result["counts"], json!({ "added": 1 }), "{result}");
     let monitored: Vec<(i64, bool)> = sqlx::query_as(
         "SELECT e.season, e.monitored FROM wanted_episodes e JOIN wanted w ON w.id = e.wanted_id WHERE w.kind = 'show' AND e.season = 1",
     )
@@ -206,9 +238,36 @@ async fn the_arr_apps_monitored_titles_become_wanted() {
         "{monitored:?}"
     );
 
+    // Lidarr: the artist is followed, for all their albums.
+    let (_, lidarr) = post(
+        &app,
+        &owner,
+        "/api/v1/integrations",
+        json!({ "kind": "lidarr", "url": url, "secret": "secret" }),
+    )
+    .await;
+    let lidarr_path = format!("/api/v1/integrations/{}/import", lidarr["id"]);
+    let (_, result) = post(
+        &app,
+        &owner,
+        &lidarr_path,
+        json!({ "items": [{ "key": 5, "library_id": music }] }),
+    )
+    .await;
+    assert_eq!(result["counts"], json!({ "monitored": 1 }), "{result}");
+    let followed: (String, i64, String) = sqlx::query_as(
+        "SELECT name, library_id, monitor FROM monitored_artists WHERE mbid = 'a-sia'",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    assert_eq!(followed, ("Sia".into(), music, "all".into()));
+
     // A person who isn't an admin sees nothing of it.
     let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
     let refused = call(&app, Method::GET, "/api/v1/integrations", Some(&sam), None).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let refused = call(&app, Method::GET, &list_path, Some(&sam), None).await;
     assert_eq!(refused.status(), StatusCode::FORBIDDEN);
 }
 

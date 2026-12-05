@@ -1,6 +1,6 @@
-//! Other media apps Lithium syncs from, one way: Plex (people's watch state, history, playlists,
-//! ratings) and Sonarr, Radarr, Lidarr (monitored titles become wanted). Nothing is written to
-//! them, and nothing a sync brought is removed when it leaves them.
+//! Other media apps Lithium reads, one way: Plex syncs (people's watch state, history, playlists,
+//! ratings); Sonarr, Radarr and Lidarr are imported once, when an admin asks (`arr`). Nothing is
+//! written to them, and nothing they brought is removed when it leaves them.
 
 pub mod arr;
 pub mod plex;
@@ -100,14 +100,7 @@ pub async fn check(connection: &Connection) -> Result<String> {
     }
 }
 
-async fn run(state: &AppState, connection: &Connection) -> Result<SyncResult> {
-    match connection.kind {
-        AppKind::Plex => plex::sync(state, connection).await,
-        _ => arr::sync(state, connection).await,
-    }
-}
-
-/// Runs the syncs: one at a time per connection, hourly, and when asked.
+/// Runs the Plex syncs: one at a time per connection, hourly, and when asked.
 #[derive(Default)]
 pub struct Syncer {
     running: Mutex<HashSet<i64>>,
@@ -164,7 +157,10 @@ async fn sync_one(state: &AppState, id: i64) -> Result<()> {
     let Some(connection) = load(state, id).await? else {
         return Ok(());
     };
-    let outcome = run(state, &connection).await;
+    if connection.kind != AppKind::Plex {
+        return Ok(());
+    }
+    let outcome = plex::sync(state, &connection).await;
     let (result, error) = match &outcome {
         Ok(result) => (Some(serde_json::to_string(result)?), None),
         Err(e) => (None, Some(format!("{e:#}"))),
@@ -185,16 +181,17 @@ async fn sync_one(state: &AppState, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Syncs every connection each hour.
+/// Syncs every Plex connection each hour.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
         let mut hourly = tokio::time::interval(Duration::from_secs(60 * 60));
         loop {
             hourly.tick().await;
-            let ids: Vec<i64> = sqlx::query_scalar("SELECT id FROM app_connections")
-                .fetch_all(&state.db)
-                .await
-                .unwrap_or_default();
+            let ids: Vec<i64> =
+                sqlx::query_scalar("SELECT id FROM app_connections WHERE kind = 'plex'")
+                    .fetch_all(&state.db)
+                    .await
+                    .unwrap_or_default();
             for id in ids {
                 state.connections.request(&state, id);
             }

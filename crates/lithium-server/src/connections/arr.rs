@@ -1,26 +1,21 @@
-//! Sonarr, Radarr and Lidarr: their monitored shows (with seasons), movies and albums become
-//! Lithium's wanted titles, in the library the admin chose, with quality profiles mapped by name.
+//! Sonarr, Radarr and Lidarr, imported once: their monitored shows, movies and artists are
+//! monitored in Lithium when a library has them, or added to the wanted list in the library the
+//! admin chose for each. Quality profiles are mapped by name. Nothing is written to them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use anyhow::{Result, anyhow, bail};
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use sqlx::types::Json as DbJson;
+use utoipa::ToSchema;
 
 use super::{AppKind, Connection, SyncResult, client};
 use crate::AppState;
 use crate::acquire::monitor::Job;
+use crate::api::monitoring::follow_artist;
+use crate::api::wanted::{self, Monitoring, monitor_title};
 use crate::error::ApiError;
-
-/// What an *arr connection does: where its titles go, and whether they're searched when added.
-#[derive(Debug, Default, Deserialize)]
-pub struct Options {
-    /// The Lithium library its titles are added to.
-    pub library_id: Option<i64>,
-    /// Search new wanted titles right away (off: the *arr app still downloads them).
-    #[serde(default)]
-    pub search: bool,
-}
 
 fn api_root(kind: AppKind) -> &'static str {
     if kind == AppKind::Lidarr {
@@ -75,12 +70,18 @@ struct Profile {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Movie {
-    title: String,
-    year: Option<i64>,
-    tmdb_id: Option<i64>,
-    monitored: bool,
-    quality_profile_id: Option<i64>,
+struct Image {
+    cover_type: String,
+    remote_url: Option<String>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Statistics {
+    #[serde(default)]
+    episode_file_count: i64,
+    #[serde(default)]
+    track_file_count: i64,
 }
 
 #[derive(Deserialize)]
@@ -90,57 +91,260 @@ struct Season {
     monitored: bool,
 }
 
+/// A movie, series or artist as Radarr, Sonarr or Lidarr list them (the fields Lithium reads).
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Series {
-    title: String,
+struct Record {
+    id: i64,
+    title: Option<String>,
+    artist_name: Option<String>,
+    year: Option<i64>,
+    monitored: bool,
+    quality_profile_id: Option<i64>,
+    tmdb_id: Option<i64>,
     tvdb_id: Option<i64>,
     imdb_id: Option<String>,
-    monitored: bool,
-    quality_profile_id: Option<i64>,
+    foreign_artist_id: Option<String>,
+    #[serde(default)]
+    has_file: bool,
+    #[serde(default)]
+    statistics: Option<Statistics>,
     #[serde(default)]
     seasons: Vec<Season>,
+    #[serde(default)]
+    images: Vec<Image>,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Artist {
-    artist_name: Option<String>,
-    quality_profile_id: Option<i64>,
+/// What importing a title does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportState {
+    /// In a Lithium library: it becomes monitored.
+    Monitor,
+    /// Already monitored in Lithium: nothing to do.
+    Monitored,
+    /// No files in the app and in no Lithium library: added to the wanted list.
+    Want,
+    /// Files in the app but in no Lithium library (add that folder as a library): not imported.
+    Elsewhere,
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Album {
-    title: String,
-    foreign_album_id: Option<String>,
-    monitored: bool,
-    artist: Option<Artist>,
+/// A monitored title of the app, and what importing it does.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ImportRow {
+    /// The app's id for it, to import it.
+    pub key: i64,
+    /// `movie`, `show` or `artist`.
+    pub kind: String,
+    pub title: String,
+    pub year: Option<i64>,
+    /// Its poster as the app found it online.
+    pub poster: Option<String>,
+    pub state: ImportState,
+    /// The Lithium item it is (`monitor` and `monitored`).
+    pub item_id: Option<i64>,
+    /// That item's library.
+    pub library_id: Option<i64>,
 }
 
-/// One monitored title to add: Lithium's kind and provider id, its *arr profile, its label.
-struct Title {
-    kind: &'static str,
-    provider_id: String,
-    profile: Option<i64>,
-    label: String,
-    /// Shows: seasons the *arr app doesn't monitor.
-    unmonitored_seasons: Vec<i64>,
+struct Candidate {
+    row: ImportRow,
+    record: Record,
+    /// The item's TVmaze id (shows).
+    tvmaze: Option<String>,
 }
 
-/// Adds the app's monitored titles to Lithium's wanted list.
-pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResult> {
-    let options: Options = serde_json::from_value(connection.options.clone()).unwrap_or_default();
-    let library_id = options
-        .library_id
-        .ok_or_else(|| anyhow!("choose the Lithium library its titles go to"))?;
-    let profiles: Vec<Profile> = get(connection, "/qualityprofile").await?;
+fn records_path(kind: AppKind) -> &'static str {
+    match kind {
+        AppKind::Radarr => "/movie",
+        AppKind::Sonarr => "/series",
+        _ => "/artist",
+    }
+}
+
+/// An item's id, library and external ids.
+type Item = (i64, i64, BTreeMap<String, String>);
+
+/// The Lithium item a record is, matched by its TMDB, TheTVDB or IMDb, or MusicBrainz id.
+async fn library_item(state: &AppState, kind: &str, record: &Record) -> Result<Option<Item>> {
+    let ids: Vec<(&str, String)> = match kind {
+        "movie" => record
+            .tmdb_id
+            .map(|id| ("tmdb", id.to_string()))
+            .into_iter()
+            .collect(),
+        "show" => record
+            .tvdb_id
+            .map(|id| ("thetvdb", id.to_string()))
+            .into_iter()
+            .chain(record.imdb_id.clone().map(|id| ("imdb", id)))
+            .collect(),
+        _ => record
+            .foreign_artist_id
+            .clone()
+            .map(|id| ("musicbrainz", id))
+            .into_iter()
+            .collect(),
+    };
+    for (key, id) in ids {
+        let found: Option<(i64, i64, DbJson<_>)> = sqlx::query_as(&format!(
+            "SELECT id, library_id, external_ids FROM items WHERE kind = ? AND json_extract(external_ids, '$.{key}') = ? LIMIT 1"
+        ))
+        .bind(kind)
+        .bind(&id)
+        .fetch_optional(&state.db)
+        .await?;
+        if let Some((item, library, DbJson(external))) = found {
+            return Ok(Some((item, library, external)));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether Lithium monitors the title: a monitored wanted entry, or a followed artist.
+async fn is_monitored(state: &AppState, kind: &str, provider_id: Option<&str>) -> Result<bool> {
+    let Some(id) = provider_id else {
+        return Ok(false);
+    };
+    let found: Option<i64> = if kind == "artist" {
+        sqlx::query_scalar("SELECT id FROM monitored_artists WHERE mbid = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+    } else {
+        sqlx::query_scalar("SELECT id FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ? AND monitor != 'none'")
+            .bind(kind)
+            .bind(wanted::provider(kind))
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+    };
+    Ok(found.is_some())
+}
+
+/// The app's monitored titles, each with what importing it does. Shows not in a library aren't
+/// looked up at TVmaze here (that waits for the import), so one already wanted reads `want`.
+async fn candidates(state: &AppState, connection: &Connection) -> Result<Vec<Candidate>> {
+    let kind = match connection.kind {
+        AppKind::Radarr => "movie",
+        AppKind::Sonarr => "show",
+        AppKind::Lidarr => "artist",
+        AppKind::Plex => bail!("not an *arr app"),
+    };
+    let records: Vec<Record> = get(connection, records_path(connection.kind)).await?;
+    let mut out = Vec::new();
+    for record in records.into_iter().filter(|r| r.monitored) {
+        let item = library_item(state, kind, &record).await?;
+        let tvmaze = item
+            .as_ref()
+            .and_then(|(_, _, ids)| ids.get("tvmaze").cloned());
+        let provider_id = match kind {
+            "movie" => record.tmdb_id.map(|id| id.to_string()),
+            "show" => tvmaze.clone(),
+            _ => record.foreign_artist_id.clone(),
+        };
+        let monitored = is_monitored(state, kind, provider_id.as_deref()).await?;
+        let stats = record.statistics.as_ref();
+        let has_files = record.has_file
+            || stats.is_some_and(|s| s.episode_file_count > 0 || s.track_file_count > 0);
+        let state = match (&item, monitored) {
+            (_, true) => ImportState::Monitored,
+            (Some(_), false) => ImportState::Monitor,
+            (None, false) if has_files => ImportState::Elsewhere,
+            (None, false) => ImportState::Want,
+        };
+        let row = ImportRow {
+            key: record.id,
+            kind: kind.to_owned(),
+            title: record
+                .title
+                .clone()
+                .or_else(|| record.artist_name.clone())
+                .unwrap_or_default(),
+            year: record.year.filter(|y| *y > 0),
+            poster: record
+                .images
+                .iter()
+                .find(|i| i.cover_type == "poster")
+                .and_then(|i| i.remote_url.clone()),
+            state,
+            item_id: item.as_ref().map(|(id, _, _)| *id),
+            library_id: item.as_ref().map(|(_, library, _)| *library),
+        };
+        out.push(Candidate {
+            row,
+            record,
+            tvmaze,
+        });
+    }
+    Ok(out)
+}
+
+/// The app's monitored titles and what importing each does.
+pub async fn import_list(state: &AppState, connection: &Connection) -> Result<Vec<ImportRow>> {
+    Ok(candidates(state, connection)
+        .await?
+        .into_iter()
+        .map(|c| c.row)
+        .collect())
+}
+
+/// A title to import: `library_id` is where a wanted one goes.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ImportChoice {
+    pub key: i64,
+    pub library_id: Option<i64>,
+}
+
+/// Imports the chosen titles: those in a library become monitored there, the others are added
+/// to the wanted list in their chosen library; `search` looks for them right away (an artist's
+/// albums are always searched). Counts `monitored`, `added`, `already`, `skipped`, `unmatched`.
+pub async fn import(
+    state: &AppState,
+    connection: &Connection,
+    choices: &[ImportChoice],
+    search: bool,
+) -> Result<SyncResult, ApiError> {
+    let map = |e: anyhow::Error| ApiError::BadRequest(format!("{e:#}"));
+    let chosen: HashMap<i64, Option<i64>> = choices.iter().map(|c| (c.key, c.library_id)).collect();
+    let candidates: Vec<Candidate> = candidates(state, connection)
+        .await
+        .map_err(map)?
+        .into_iter()
+        .filter(|c| chosen.contains_key(&c.row.key))
+        .collect();
+    // Every wanted title has a library of its kind before anything changes.
+    for c in candidates
+        .iter()
+        .filter(|c| c.row.state == ImportState::Want)
+    {
+        let library = chosen[&c.row.key]
+            .ok_or_else(|| ApiError::BadRequest(format!("choose a library for {}", c.row.title)))?;
+        let kind = if c.row.kind == "artist" {
+            "album"
+        } else {
+            &c.row.kind
+        };
+        wanted::check_library(state, library, kind).await?;
+    }
+    let profiles: Vec<Profile> = get(connection, "/qualityprofile").await.map_err(map)?;
     let profile_names: HashMap<i64, String> =
         profiles.into_iter().map(|p| (p.id, p.name)).collect();
     let mut result = SyncResult::default();
-    let titles = monitored(state, connection, &mut result).await?;
-    for title in titles {
-        let profile = match title.profile.and_then(|id| profile_names.get(&id)) {
+    for c in candidates {
+        let library = match c.row.state {
+            ImportState::Monitor => c.row.library_id.expect("an item's library"),
+            ImportState::Want => chosen[&c.row.key].expect("checked above"),
+            _ => {
+                result.count("skipped");
+                continue;
+            }
+        };
+        let profile = match c
+            .record
+            .quality_profile_id
+            .and_then(|id| profile_names.get(&id))
+        {
             Some(name) => {
                 sqlx::query_scalar("SELECT id FROM quality_profiles WHERE lower(name) = lower(?)")
                     .bind(name)
@@ -149,133 +353,62 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             }
             None => None,
         };
-        match crate::api::wanted::create_entry(
-            state,
-            title.kind,
-            &title.provider_id,
-            library_id,
-            "all",
-            profile,
-        )
-        .await
-        {
-            Ok(id) => {
-                result.count("added");
-                if !title.unmonitored_seasons.is_empty() {
-                    let seasons = serde_json::to_string(&title.unmonitored_seasons)?;
+        let label = match c.row.year {
+            Some(year) => format!("{} ({year})", c.row.title),
+            None => c.row.title.clone(),
+        };
+        if c.row.kind == "artist" {
+            let Some(mbid) = &c.record.foreign_artist_id else {
+                result.unmatched(label);
+                continue;
+            };
+            let followed =
+                follow_artist(state, mbid, &c.row.title, library, "all", profile).await?;
+            result.count(if followed { "monitored" } else { "already" });
+            continue;
+        }
+        let provider_id = match c.row.kind.as_str() {
+            "movie" => c.record.tmdb_id.map(|id| id.to_string()),
+            _ => match c.tvmaze {
+                Some(id) => Some(id),
+                None => {
+                    let tvdb = c.record.tvdb_id.map(|id| id.to_string());
+                    wanted::show_tvmaze(state, tvdb.as_deref(), c.record.imdb_id.as_deref()).await
+                }
+            },
+        };
+        let Some(provider_id) = provider_id else {
+            result.unmatched(label);
+            continue;
+        };
+        match monitor_title(state, &c.row.kind, &provider_id, library, profile).await {
+            Ok((id, outcome)) => {
+                result.count(match outcome {
+                    Monitoring::AlreadyMonitored => "already",
+                    _ if c.row.state == ImportState::Monitor => "monitored",
+                    _ => "added",
+                });
+                let off: Vec<i64> = c
+                    .record
+                    .seasons
+                    .iter()
+                    .filter(|s| !s.monitored)
+                    .map(|s| s.season_number)
+                    .collect();
+                if outcome == Monitoring::Added && !off.is_empty() {
                     sqlx::query("UPDATE wanted_episodes SET monitored = 0 WHERE wanted_id = ? AND season IN (SELECT value FROM json_each(?))")
                         .bind(id)
-                        .bind(seasons)
+                        .bind(serde_json::to_string(&off).expect("numbers"))
                         .execute(&state.db)
                         .await?;
                 }
-                if options.search {
+                if search && outcome != Monitoring::AlreadyMonitored {
                     state.monitor.request(state, Job::Entry(id));
                 }
             }
-            Err(ApiError::Conflict(_)) => result.count("already"),
-            Err(ApiError::NotFound | ApiError::BadRequest(_)) => result.unmatched(title.label),
-            Err(e) => return Err(anyhow!("{e}")),
+            Err(ApiError::NotFound | ApiError::BadRequest(_)) => result.unmatched(label),
+            Err(e) => return Err(e),
         }
     }
     Ok(result)
-}
-
-/// The app's monitored titles, as Lithium names them (shows mapped from TheTVDB or IMDb to TVmaze).
-async fn monitored(
-    state: &AppState,
-    connection: &Connection,
-    result: &mut SyncResult,
-) -> Result<Vec<Title>> {
-    let label = |title: &str, year: Option<i64>| {
-        year.map_or_else(|| title.to_owned(), |y| format!("{title} ({y})"))
-    };
-    Ok(match connection.kind {
-        AppKind::Radarr => {
-            let movies: Vec<Movie> = get(connection, "/movie").await?;
-            movies
-                .into_iter()
-                .filter(|m| m.monitored)
-                .filter_map(|m| match m.tmdb_id {
-                    Some(id) => Some(Title {
-                        kind: "movie",
-                        provider_id: id.to_string(),
-                        profile: m.quality_profile_id,
-                        label: label(&m.title, m.year),
-                        unmonitored_seasons: vec![],
-                    }),
-                    None => {
-                        result.unmatched(label(&m.title, m.year));
-                        None
-                    }
-                })
-                .collect()
-        }
-        AppKind::Sonarr => {
-            let series: Vec<Series> = get(connection, "/series").await?;
-            let mut titles = Vec::new();
-            for show in series.into_iter().filter(|s| s.monitored) {
-                let http = &state.metadata.http;
-                let mut found = None;
-                if let Some(tvdb) = show.tvdb_id {
-                    found = crate::metadata::tvmaze::lookup(http, "thetvdb", &tvdb.to_string())
-                        .await
-                        .ok()
-                        .flatten();
-                }
-                if found.is_none()
-                    && let Some(imdb) = &show.imdb_id
-                {
-                    found = crate::metadata::tvmaze::lookup(http, "imdb", imdb)
-                        .await
-                        .ok()
-                        .flatten();
-                }
-                match found {
-                    Some(id) => titles.push(Title {
-                        kind: "show",
-                        provider_id: id,
-                        profile: show.quality_profile_id,
-                        label: show.title.clone(),
-                        unmonitored_seasons: show
-                            .seasons
-                            .iter()
-                            .filter(|s| !s.monitored)
-                            .map(|s| s.season_number)
-                            .collect(),
-                    }),
-                    None => result.unmatched(show.title),
-                }
-            }
-            titles
-        }
-        AppKind::Lidarr => {
-            let albums: Vec<Album> = get(connection, "/album").await?;
-            albums
-                .into_iter()
-                .filter(|a| a.monitored)
-                .filter_map(|a| {
-                    let artist = a.artist.as_ref().and_then(|x| x.artist_name.clone());
-                    let name = artist.map_or_else(
-                        || a.title.clone(),
-                        |artist| format!("{artist} · {}", a.title),
-                    );
-                    match a.foreign_album_id {
-                        Some(id) => Some(Title {
-                            kind: "album",
-                            provider_id: id,
-                            profile: a.artist.and_then(|x| x.quality_profile_id),
-                            label: name,
-                            unmonitored_seasons: vec![],
-                        }),
-                        None => {
-                            result.unmatched(name);
-                            None
-                        }
-                    }
-                })
-                .collect()
-        }
-        AppKind::Plex => bail!("not an *arr app"),
-    })
 }

@@ -1,5 +1,5 @@
 //! Connections to other media apps (Plex, Sonarr, Radarr, Lidarr), for admins: their address
-//! and key (never sent back), a test, a sync now, and how the last sync went.
+//! and key (never sent back), a test, Plex's sync now and how it went, the *arr apps' import.
 
 use axum::Json;
 use axum::extract::State;
@@ -10,6 +10,7 @@ use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
+use crate::connections::arr::{self, ImportChoice, ImportRow};
 use crate::connections::{self, AppKind, SyncResult};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
@@ -21,7 +22,7 @@ pub struct AppConnection {
     pub url: String,
     /// Whether its key or token is saved (it's never sent back).
     pub secret_set: bool,
-    /// What syncs and where: `library_id` and `search` for the *arr apps.
+    /// Plex: the playlists it copies.
     #[schema(value_type = Object)]
     pub options: Value,
     pub last_sync_at: Option<String>,
@@ -129,7 +130,7 @@ pub struct NewConnection {
     pub options: Option<Value>,
 }
 
-/// Adds a connection; it syncs within the hour, or now when asked.
+/// Adds a connection; Plex syncs within the hour, or now when asked.
 #[utoipa::path(post, path = "/integrations", operation_id = "create_integration", tag = "connections",
     request_body = NewConnection,
     responses((status = 201, body = AppConnection), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
@@ -278,7 +279,7 @@ pub async fn test(
     }))
 }
 
-/// Syncs a connection now (in the background); its card follows.
+/// Syncs a Plex connection now (in the background); its card follows. The *arr apps import instead.
 #[utoipa::path(post, path = "/integrations/{id}/sync", operation_id = "sync_integration", tag = "connections",
     params(("id" = i64, Path, description = "Connection id")),
     responses((status = 202, body = AppConnection), (status = 404, body = crate::error::Problem)))]
@@ -288,9 +289,68 @@ pub async fn sync(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<(StatusCode, Json<AppConnection>), ApiError> {
     current.require_admin()?;
-    found(&state, id).await?;
+    if found(&state, id).await?.kind != AppKind::Plex {
+        return Err(ApiError::BadRequest(
+            "Sonarr, Radarr and Lidarr import instead".into(),
+        ));
+    }
     state.connections.request(&state, id);
     Ok((StatusCode::ACCEPTED, Json(found(&state, id).await?)))
+}
+
+async fn arr_connection(state: &AppState, id: i64) -> Result<connections::Connection, ApiError> {
+    let connection = connections::load(state, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    if connection.kind == AppKind::Plex {
+        return Err(ApiError::BadRequest("Plex syncs: it doesn't import".into()));
+    }
+    Ok(connection)
+}
+
+/// An *arr app's monitored movies, shows or artists, and what importing each does (read from the app).
+#[utoipa::path(get, path = "/integrations/{id}/import", operation_id = "integration_import_list", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    responses((status = 200, body = Vec<ImportRow>), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn import_list(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<Vec<ImportRow>>, ApiError> {
+    current.require_admin()?;
+    let connection = arr_connection(&state, id).await?;
+    Ok(Json(
+        arr::import_list(&state, &connection)
+            .await
+            .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?,
+    ))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ImportRequest {
+    pub items: Vec<ImportChoice>,
+    /// Search the titles right away (off: monitoring finds them on its rounds).
+    #[serde(default)]
+    pub search: bool,
+}
+
+/// Imports an *arr app's chosen titles once: monitored where a library has them, else wanted in
+/// the library chosen for each.
+#[utoipa::path(post, path = "/integrations/{id}/import", operation_id = "import_integration", tag = "connections",
+    params(("id" = i64, Path, description = "Connection id")),
+    request_body = ImportRequest,
+    responses((status = 200, body = SyncResult), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn import(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<ImportRequest>,
+) -> Result<Json<SyncResult>, ApiError> {
+    current.require_admin()?;
+    let connection = arr_connection(&state, id).await?;
+    Ok(Json(
+        arr::import(&state, &connection, &body.items, body.search).await?,
+    ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

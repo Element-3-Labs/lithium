@@ -26,7 +26,7 @@ mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
 mod models;
-mod monitoring;
+pub(crate) mod monitoring;
 mod offline;
 mod organize;
 mod people;
@@ -285,6 +285,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(connections::update, connections::delete))
         .routes(routes!(connections::test))
         .routes(routes!(connections::sync))
+        .routes(routes!(connections::import_list, connections::import))
         .routes(routes!(connections::plex_pin))
         .routes(routes!(connections::plex_pin_status))
         .routes(routes!(connections::people, connections::map_person))

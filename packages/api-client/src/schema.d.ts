@@ -1189,7 +1189,7 @@ export interface paths {
         /** The connections, for admins. */
         get: operations["list_integrations"];
         put?: never;
-        /** Adds a connection; it syncs within the hour, or now when asked. */
+        /** Adds a connection; Plex syncs within the hour, or now when asked. */
         post: operations["create_integration"];
         delete?: never;
         options?: never;
@@ -1252,6 +1252,27 @@ export interface paths {
         patch: operations["update_integration"];
         trace?: never;
     };
+    "/api/v1/integrations/{id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An *arr app's monitored movies, shows or artists, and what importing each does (read from the app). */
+        get: operations["integration_import_list"];
+        put?: never;
+        /**
+         * Imports an *arr app's chosen titles once: monitored where a library has them, else wanted in
+         *     the library chosen for each.
+         */
+        post: operations["import_integration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/integrations/{id}/people": {
         parameters: {
             query?: never;
@@ -1296,7 +1317,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Syncs a connection now (in the background); its card follows. */
+        /** Syncs a Plex connection now (in the background); its card follows. The *arr apps import instead. */
         post: operations["sync_integration"];
         delete?: never;
         options?: never;
@@ -3774,7 +3795,7 @@ export interface components {
             last_result?: null | components["schemas"]["SyncResult"];
             last_sync_at?: string | null;
             name: string;
-            /** @description What syncs and where: `library_id` and `search` for the *arr apps. */
+            /** @description Plex: the playlists it copies. */
             options: Record<string, never>;
             /** @description Whether its key or token is saved (it's never sent back). */
             secret_set: boolean;
@@ -4704,6 +4725,49 @@ export interface components {
             /** Format: int64 */
             year?: number | null;
         };
+        /** @description A title to import: `library_id` is where a wanted one goes. */
+        ImportChoice: {
+            /** Format: int64 */
+            key: number;
+            /** Format: int64 */
+            library_id?: number | null;
+        };
+        ImportRequest: {
+            items: components["schemas"]["ImportChoice"][];
+            /** @description Search the titles right away (off: monitoring finds them on its rounds). */
+            search?: boolean;
+        };
+        /** @description A monitored title of the app, and what importing it does. */
+        ImportRow: {
+            /**
+             * Format: int64
+             * @description The Lithium item it is (`monitor` and `monitored`).
+             */
+            item_id?: number | null;
+            /**
+             * Format: int64
+             * @description The app's id for it, to import it.
+             */
+            key: number;
+            /** @description `movie`, `show` or `artist`. */
+            kind: string;
+            /**
+             * Format: int64
+             * @description That item's library.
+             */
+            library_id?: number | null;
+            /** @description Its poster as the app found it online. */
+            poster?: string | null;
+            state: components["schemas"]["ImportState"];
+            title: string;
+            /** Format: int64 */
+            year?: number | null;
+        };
+        /**
+         * @description What importing a title does.
+         * @enum {string}
+         */
+        ImportState: "monitor" | "monitored" | "want" | "elsewhere";
         /** @description An indexer as returned by the API; the key itself is never returned. */
         Indexer: {
             api_key_set: boolean;
@@ -10092,6 +10156,86 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AppConnection"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    integration_import_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportRow"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    import_integration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Connection id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncResult"];
                 };
             };
             400: {

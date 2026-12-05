@@ -6,8 +6,8 @@
 
 ## 2. Import (server)
 
-- [ ] 2.1 *arr connections stop syncing; drop `library_id` and `search` options
-- [ ] 2.2 `GET`/`POST /integrations/{id}/import`; tests in `tests/it/connections.rs`
+- [x] 2.1 *arr connections stop syncing; drop `library_id` and `search` options
+- [x] 2.2 `GET`/`POST /integrations/{id}/import`; tests in `tests/it/connections.rs`
 
 ## 3. Web
 
