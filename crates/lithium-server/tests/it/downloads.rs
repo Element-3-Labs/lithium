@@ -194,6 +194,11 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
     let view = list(&app, &owner).await;
     assert_eq!(view["downloads"][0]["progress"], 1.0);
     assert!(view["downloads"][0]["completed_at"].is_string());
+    // With no library to go to, importing it records nothing: it isn't a failure.
+    lithium_server::acquire::import::import(&state, id)
+        .await
+        .unwrap();
+    assert!(list(&app, &owner).await["downloads"][0]["import_error"].is_null());
 
     // Pause and resume.
     let uri = format!("/api/v1/downloads/{id}");

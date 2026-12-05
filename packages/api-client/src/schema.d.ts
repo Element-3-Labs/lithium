@@ -4118,6 +4118,11 @@ export interface components {
             library_name?: string | null;
             name: string;
             /**
+             * Format: int64
+             * @description Peers connected now, and how many of them have the whole torrent (seeds).
+             */
+            peers: number;
+            /**
              * Format: double
              * @description 0 to 1.
              */
@@ -4127,6 +4132,8 @@ export interface components {
             release_title?: string | null;
             /** Format: int64 */
             season?: number | null;
+            /** Format: int64 */
+            seeds: number;
             /** Format: int64 */
             size?: number | null;
             /** @description queued, downloading, seeding, paused, completed or failed. */

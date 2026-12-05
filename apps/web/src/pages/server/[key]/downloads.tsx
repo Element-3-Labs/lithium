@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { FileUp, Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
+import { ArrowDown, ArrowUp, Clock, FileUp, Pause, Play, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -260,10 +260,9 @@ export default function Downloads() {
                   <p className={cn('text-sm', d.state === 'failed' ? 'text-danger' : 'text-muted-foreground')}>
                     {stateLabel[d.state] ?? d.state}
                     {d.state === 'failed' && d.error && ` · ${d.error}`}
-                    {!!d.size && ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`}
-                    {d.state === 'downloading' && formatSpeed(d.download_speed) && ` · ${formatSpeed(d.download_speed)} · ${formatEta(d.eta_seconds)}`}
-                    {['seeding', 'completed'].includes(d.state) && ` · shared ${d.ratio.toFixed(2)}×`}
+                    {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
                   </p>
+                  <Stats d={d} />
                 </div>
                 {d.state !== 'failed' && d.state !== 'queued' && (
                   <Button variant="ghost" size="icon" aria-label={`Play ${d.name}`} onClick={() => void play(d)}>
@@ -283,19 +282,29 @@ export default function Downloads() {
                   <Trash2 />
                 </Button>
               </div>
-              {d.import_error ? (
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-danger" role="alert">
-                  Not added to {d.library_name ?? 'your library'}: {d.import_error}
+              {!d.wanted_id ? (
+                // No library chosen: a choice to make, not a failure (an old import error is ignored).
+                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+                  Not in a library yet
+                  <Button variant="secondary" size="sm" onClick={() => setPlacing(d)}>
+                    Choose a library…
+                  </Button>
+                </p>
+              ) : d.import_error ? (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+                  <p className="text-danger" role="alert">
+                    Not added to {d.library_name ?? 'your library'}: {d.import_error}
+                  </p>
                   <Button variant="secondary" size="sm" onClick={() => void retryImport(d)}>
                     Try again
                   </Button>
                   <Button variant="ghost" size="sm" onClick={() => setPlacing(d)}>
-                    Change library…
+                    Choose a library…
                   </Button>
-                </p>
+                </div>
               ) : d.imported_at ? (
                 <p className="text-sm text-success">Added to {destination(d) || 'your library'}</p>
-              ) : d.wanted_id ? (
+              ) : (
                 <p className="text-sm text-muted-foreground">
                   {d.completed_at ? 'Adding to' : 'Goes to'} {destination(d)}
                   {!d.completed_at && (
@@ -303,13 +312,6 @@ export default function Downloads() {
                       Change
                     </Button>
                   )}
-                </p>
-              ) : (
-                <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
-                  Not added to a library
-                  <Button variant="secondary" size="sm" onClick={() => setPlacing(d)}>
-                    Choose library…
-                  </Button>
                 </p>
               )}
               <div className="h-1.5 overflow-hidden rounded-full bg-surface-raised" role="progressbar" aria-valuenow={Math.round(d.progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label={`${d.name} progress`}>
@@ -370,5 +372,29 @@ export default function Downloads() {
         </AlertDialogContent>
       </AlertDialog>
     </div>
+  )
+}
+
+/** Live numbers: speeds, time left, peers; while seeding, what was shared. */
+function Stats({ d }: { d: Schemas['Download'] }) {
+  if (!['downloading', 'seeding', 'queued'].includes(d.state)) return null
+  const downloading = d.state !== 'seeding'
+  const items = [
+    downloading && { icon: ArrowDown, label: 'Download speed', text: formatSpeed(d.download_speed) || '0 B/s' },
+    { icon: ArrowUp, label: 'Upload speed', text: formatSpeed(d.upload_speed) || '0 B/s' },
+    downloading && d.eta_seconds != null && { icon: Clock, label: 'Time left', text: formatEta(d.eta_seconds) },
+    { icon: Users, label: 'Peers', text: `${d.peers} ${d.peers === 1 ? 'peer' : 'peers'} · ${d.seeds} ${d.seeds === 1 ? 'seed' : 'seeds'}` },
+    !downloading && { icon: ArrowUp, label: 'Shared', text: `${formatBytes(d.uploaded)} shared · ratio ${d.ratio.toFixed(2)}` },
+  ].filter((i) => !!i)
+  return (
+    <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground tabular-nums">
+      {items.map((i) => (
+        <li key={i.label} className="flex items-center gap-1.5" title={i.label}>
+          <i.icon className="size-3.5" aria-hidden="true" />
+          <span className="sr-only">{i.label}: </span>
+          {i.text}
+        </li>
+      ))}
+    </ul>
   )
 }

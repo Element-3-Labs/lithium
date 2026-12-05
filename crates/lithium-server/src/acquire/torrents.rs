@@ -139,6 +139,9 @@ pub struct Download {
     pub download_speed: i64,
     pub upload_speed: i64,
     pub eta_seconds: Option<i64>,
+    /// Peers connected now, and how many of them have the whole torrent (seeds).
+    pub peers: i64,
+    pub seeds: i64,
     pub ratio: f64,
     pub added_at: String,
     pub completed_at: Option<String>,
@@ -740,6 +743,8 @@ impl Engine {
                     uploaded: up,
                     download_speed: live.map_or(0, |l| speed(l.download_speed.mbps)),
                     upload_speed: live.map_or(0, |l| speed(l.upload_speed.mbps)),
+                    peers: live.map_or(0, |l| l.snapshot.peer_stats.live as i64),
+                    seeds: live.map_or(0, |l| l.snapshot.peer_stats.live_seeders as i64),
                     eta_seconds: live.filter(|l| l.download_speed.mbps > 0.0).map(|l| {
                         ((total - done).max(0) as f64 / (l.download_speed.mbps * 1_048_576.0))
                             as i64
