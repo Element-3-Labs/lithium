@@ -34,9 +34,7 @@ jobs:
           - { os: macos-15, triple: aarch64-apple-darwin }
           - { os: macos-15-intel, triple: x86_64-apple-darwin }
           - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu }
-          # shortcut: Windows waits for its FFmpeg build to be pinned (lithium-ffmpeg); then add back
-          # `- { os: windows-latest, triple: x86_64-pc-windows-msvc }` and run lithium-release for
-          # the current version to add it to that release.
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
