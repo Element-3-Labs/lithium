@@ -846,6 +846,8 @@ async fn torznab(titles: &'static [&'static str]) -> String {
         .iter()
         .enumerate()
         .map(|(n, title)| {
+            // From 1: an all-zero hash is a site's "no results" placeholder.
+            let n = n + 1;
             format!(r#"<item><title>{title}</title><guid>g{n}</guid><link>magnet:?xt=urn:btih:{n:040}</link><size>8589934592</size>
 <torznab:attr name="seeders" value="10"/></item>"#)
         })
