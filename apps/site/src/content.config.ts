@@ -42,7 +42,7 @@ const media = defineCollection({
 /** Documentation pages; `group` sets their place in the sidebar, `order` within it. */
 const docs = defineCollection({
   loader: glob({ pattern: '*.md', base: './src/content/docs' }),
-  schema: z.object({ title: z.string(), description: z.string(), group: z.enum(['Get started', 'Run it', 'Build on it']), order: z.number() }),
+  schema: z.object({ title: z.string(), description: z.string(), group: z.enum(['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it']), order: z.number() }),
 })
 
 export const collections = { features, legal, media, docs }

@@ -13,7 +13,7 @@ interface Props {
 const { title, description, wide = false } = Astro.props
 const path = Astro.url.pathname
 
-const groups = ['Get started', 'Run it', 'Build on it'] as const
+const groups = ['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it'] as const
 const pages = (await getCollection('docs')).sort((a, b) => groups.indexOf(a.data.group) - groups.indexOf(b.data.group) || a.data.order - b.data.order)
 const href = (id: string) => (id === 'index' ? '/docs/' : `/docs/${id}/`)
 // The reference is generated, not Markdown: it follows the REST API page.

@@ -26,6 +26,15 @@ Everything it keeps is in one **data folder**: the database, its keys, artwork, 
 
 Apps find servers on your network by themselves. Away from home they reach yours directly and encrypted, without port forwarding (see [Networking & remote access](/docs/networking/)).
 
+## Understand Lithium
+
+Plain-language guides to the ideas behind the apps:
+
+- **The big picture**: [how it fits together](/docs/how-it-fits/), [household, profiles and users](/docs/household/), [several servers and friends' servers](/docs/friends-servers/), [using it away from home](/docs/away-from-home/).
+- **Watching**: [offline](/docs/offline/), [playing as is or converting](/docs/playback/), [casting and remote control](/docs/casting/), [streaming libraries](/docs/streaming-libraries/).
+- **Getting new media**: [wanted and monitoring](/docs/wanted/), [quality profiles and release rules](/docs/quality/), [indexers and sites](/docs/indexers/), [downloads and seeding](/docs/downloads/).
+- **Looking after the library**: [matches and AI matches](/docs/matches/), [requests](/docs/requests/), [network shares](/docs/network-shares/), [connections: Plex and the *arr apps](/docs/connections/).
+
 ## For developers and agents
 
 Everything the apps do goes through the same **REST API**. You can use it too:

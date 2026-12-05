@@ -1,0 +1,69 @@
+---
+title: Playing as is, or converting
+description: "Why a file sometimes plays exactly as it is and sometimes gets converted by the server, and what that changes."
+group: Watching
+order: 2
+---
+
+Video files come in many formats, and your TV, laptop and web browser don't all play the same ones. When you press play, the app tells the server what it can handle, and the server picks the simplest way to get the file to your screen with the most quality.
+
+## The three ways a file plays
+
+- **Direct play.** The device plays the file exactly as it is. You get the full picture and sound, and the server barely works.
+- **Direct stream.** The picture suits the device, but the file's packaging doesn't. The server repackages it on the fly without touching the picture. Sometimes the sound is converted too. It costs the server little.
+- **Converting.** The device can't play the picture, so the server converts it live. This is the only case where the server works hard.
+
+The server only converts what it must. It doesn't lower the resolution, drop HDR or make lossless sound lossy unless the screen needs it.
+
+## Why a file gets converted
+
+- The device can't decode the video format.
+- The screen doesn't show HDR, so the picture is converted to standard range.
+- The picture is bigger than the device can show, like a 4K file on a 1080p device.
+- The device can't play the sound format, or has fewer speakers than the file has channels (only the sound is converted).
+- You picked a lower quality in the player.
+- You turned on subtitles that are pictures rather than text. They are drawn into the picture.
+
+## What converting changes
+
+- **Starting time.** Direct play starts almost at once. Converting takes a few more seconds.
+- **The server's work.** Converting video is heavy. A computer whose graphics chip can encode video does it much faster, and the server uses one on its own when it finds one. See [Configuration](/docs/configuration/).
+- **Quality.** Converted video is close to the original, but not identical.
+
+## Choosing quality
+
+In the player, press **Settings**. Under **Quality**, choose **Original**, **20 Mb/s**, **8 Mb/s**, **4 Mb/s** or **2 Mb/s**.
+
+**Original** is the default and the best choice at home. Pick a lower one on a slow connection, like a phone network away from home. A lower quality always means converting. The video restarts from where you were.
+
+## Audio and subtitles
+
+The player's **Settings** panel also has:
+
+- **Audio**: the file's audio tracks, when there are several. A track other than the main one makes the server repackage the file, without converting the picture.
+- **Subtitles**: **Off**, or one of the tracks. Forced tracks are marked "forced".
+- **Find subtitles…**: search for more subtitles and download them.
+- **Subtitle size**: how big subtitles look on this device.
+
+Text subtitles are shown by the device, so you can switch them freely. Picture subtitles have to be drawn into the video by the server: turning them on or off converts the video and restarts it from where you were.
+
+Your usual languages are in **Settings**, under **Languages**: **Audio**, and **Subtitles** (**Off**, **Only for foreign dialogue and signs**, or **Always**). The player starts with these.
+
+## What Stream info shows
+
+Press **Stream info** at the top of the player:
+
+- **Playback**: **Direct play**, **Direct stream** or **Converting**.
+- **Why**: the reasons in plain words, like "This screen doesn't show HDR, so the picture is converted to standard range."
+- **Quality**, and the **Server** it comes from.
+- The file itself: **Container**, **Video**, **HDR**, **Audio**, **Bitrate** and **Size**.
+
+If you run the server, its **Overview** page shows what's playing now, who is watching, and how each title plays.
+
+## Common questions
+
+**Is converting bad?**
+No. It's what lets any screen play any file. It just takes more of the server's effort and a few more seconds to start.
+
+**Several people watch at once and it stutters. What can I do?**
+Each conversion keeps the server busy. Watch on devices that play the files as they are, or run the server on a computer whose graphics chip can encode video.
