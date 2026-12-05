@@ -202,6 +202,8 @@ async fn downloads_a_torrent_from_a_peer_and_manages_it() {
 
     // While it seeds, it says towards what.
     assert!(view["downloads"][0]["seed_goal"].is_object(), "{view}");
+    // Its .mkv can be played.
+    assert_eq!(view["downloads"][0]["playable"], true);
 
     // Its details: the file, done, and fetched.
     let uri = format!("/api/v1/downloads/{id}");
@@ -1072,6 +1074,8 @@ async fn orders_the_queue_removes_finished_and_saves_limits() {
     assert!(seeding["seed_goal"]["seeded_minutes"].as_i64().unwrap() > 0);
     assert!(view["port"]["port"].as_i64().unwrap() > 0, "{view}");
     assert_eq!(view["speed_limited"], false);
+    // Files not known (no engine has them): nothing to play.
+    assert_eq!(seeding["playable"], false);
 
     // Removing what finished keeps the rest.
     let removed = json(

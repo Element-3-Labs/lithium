@@ -4235,6 +4235,8 @@ export interface components {
              * @description Peers connected now, and how many of them have the whole torrent (seeds).
              */
             peers: number;
+            /** @description It has a video the player can play (false while its files aren't known). */
+            playable: boolean;
             /** @description The poster (or album cover) of the title it's for, when known. */
             poster_url?: string | null;
             /**

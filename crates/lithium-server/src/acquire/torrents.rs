@@ -205,6 +205,8 @@ pub struct Download {
     pub queue_place: Option<i64>,
     /// Its position (0 first) among the unfinished downloads, the order they run in.
     pub queue_position: Option<i64>,
+    /// It has a video the player can play (false while its files aren't known).
+    pub playable: bool,
 }
 
 /// What a finished download seeds towards: a share ratio and/or a time (0: none).
@@ -928,9 +930,21 @@ impl Engine {
         Ok(rows
             .into_iter()
             .map(|row| {
-                let stats = session.as_ref().and_then(|s| {
+                let handle = session.as_ref().and_then(|s| {
                     let key = TorrentIdOrHash::try_from(row.info_hash.as_str()).ok()?;
-                    s.get(key).map(|h| h.stats())
+                    s.get(key)
+                });
+                let stats = handle.as_ref().map(|h| h.stats());
+                let playable = handle.as_ref().is_some_and(|h| {
+                    h.with_metadata(|m| {
+                        m.file_infos.iter().any(|f| {
+                            super::streaming::is_video(
+                                &f.relative_filename.to_string_lossy(),
+                                f.len,
+                            )
+                        })
+                    })
+                    .unwrap_or(false)
                 });
                 let (total, done, up) = stats.as_ref().map_or((row.size.unwrap_or(0), 0, 0), |s| {
                     (
@@ -995,6 +1009,7 @@ impl Engine {
                     seed_goal: goal,
                     queue_place: place(row.id),
                     queue_position: position(row.id),
+                    playable,
                 }
             })
             .collect())

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Library, Pause, Play, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Library, Pause, Play, Plus, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -107,6 +107,7 @@ export default function Downloads() {
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('added')
   const [query, setQuery] = useState('')
+  const [addOpen, setAddOpen] = useState(false)
   const downloads = view?.downloads ?? []
   const count = (states: string[]) => (states.length ? downloads.filter((d) => states.includes(d.state)).length : downloads.length)
   const states = FILTERS.find((f) => f.id === filter)?.states ?? []
@@ -148,6 +149,7 @@ export default function Downloads() {
 
   function add(e: FormEvent) {
     e.preventDefault()
+    setAddOpen(false)
     const link = magnet.trim()
     ask({ name: linkName(link), link })
     setMagnet('')
@@ -263,7 +265,7 @@ export default function Downloads() {
   /** A download's actions, for its ⋯ menu and its right-click menu. */
   function menu(d: Schemas['Download'], Item: MenuItem, Separator: ComponentType) {
     const actions = [
-      canPlay(d) && { label: 'Play', icon: TvMinimalPlay, run: () => play(d) },
+      canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !d.playable, run: () => play(d) },
       PAUSABLE.includes(d.state) && { label: 'Pause', icon: Pause, run: () => act(d, 'pause') },
       RESUMABLE.includes(d.state) && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
@@ -301,9 +303,14 @@ export default function Downloads() {
           <h2 className="text-2xl font-semibold tracking-tight">Downloads</h2>
           <p className="mt-2 text-muted-foreground">What the built-in torrent client is fetching and sharing.</p>
         </div>
-        <Link to={serverPath(key, '/settings/downloads')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-          Download settings
-        </Link>
+        <div className="flex items-center gap-5">
+          <Link to={serverPath(key, '/settings/downloads')} className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Download settings
+          </Link>
+          <Button onClick={() => setAddOpen(true)}>
+            <Plus /> Add a torrent
+          </Button>
+        </div>
       </header>
 
       {view?.engine_error && (
@@ -312,27 +319,47 @@ export default function Downloads() {
         </p>
       )}
 
-      <form className="flex flex-wrap gap-3" onSubmit={(e) => void add(e)}>
-        <Input value={magnet} onChange={(e) => setMagnet(e.target.value)} required aria-label="Magnet link or .torrent URL" placeholder="Paste a magnet link or .torrent URL" spellCheck={false} className="h-11 min-w-0 flex-1" />
-        <Button type="submit" className="h-11">
-          Add
-        </Button>
-        <input
-          ref={torrentFile}
-          type="file"
-          accept=".torrent,application/x-bittorrent"
-          className="sr-only"
-          tabIndex={-1}
-          aria-hidden="true"
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            if (file) void read(file)
-          }}
-        />
-        <Button type="button" variant="secondary" className="h-11" onClick={() => torrentFile.current?.click()}>
-          <FileUp /> Upload .torrent
-        </Button>
-      </form>
+      {/* Outside the dialog: it closes before the file is chosen. */}
+      <input
+        ref={torrentFile}
+        type="file"
+        accept=".torrent,application/x-bittorrent"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          if (file) void read(file)
+        }}
+      />
+      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+        <DialogContent className="p-8 sm:max-w-xl">
+          <DialogHeader>
+            <DialogTitle>Add a torrent</DialogTitle>
+            <DialogDescription>Next, choose the library it goes to. You can also drop .torrent files anywhere in the app.</DialogDescription>
+          </DialogHeader>
+          <form className="flex gap-3" onSubmit={(e) => add(e)}>
+            <Input value={magnet} onChange={(e) => setMagnet(e.target.value)} required autoFocus aria-label="Magnet link or .torrent URL" placeholder="Paste a magnet link or .torrent URL" spellCheck={false} className="h-11 min-w-0 flex-1" />
+            <Button type="submit" className="h-11">
+              Add
+            </Button>
+          </form>
+          <div className="flex items-center gap-3 text-sm text-muted-foreground" aria-hidden="true">
+            <span className="h-px flex-1 bg-border" /> or <span className="h-px flex-1 bg-border" />
+          </div>
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-11"
+            onClick={() => {
+              setAddOpen(false)
+              torrentFile.current?.click()
+            }}
+          >
+            <FileUp /> Upload a .torrent file
+          </Button>
+        </DialogContent>
+      </Dialog>
 
       {!!downloads.length && view && <Summary view={view} onLimit={(on) => void limitSpeed(on)} />}
 
@@ -395,7 +422,7 @@ export default function Downloads() {
           {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
         </div>
       ) : !downloads.length ? (
-        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload or drop a .torrent file.</p>
+        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, use Add a torrent, or drop a .torrent file anywhere.</p>
       ) : !shown.length ? (
         <p className="text-muted-foreground">{query.trim() ? `No download matches “${query.trim()}”.` : 'No download here.'}</p>
       ) : (
@@ -411,7 +438,7 @@ export default function Downloads() {
                         {d.release_title ?? d.name}
                       </p>
                       {canPlay(d) && (
-                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Play ${d.name}`} onClick={() => void play(d)}>
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Play ${d.name}`} disabled={!d.playable} title={d.playable ? undefined : 'Nothing to play in this download'} onClick={() => void play(d)}>
                           <TvMinimalPlay />
                         </Button>
                       )}
