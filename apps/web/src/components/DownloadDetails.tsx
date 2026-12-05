@@ -39,7 +39,7 @@ export default function DownloadDetails({ download }: { download: Schemas['Downl
   return (
     <Popover onOpenChange={(open) => open && void load()}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label={`Details of ${download.name}`}>
+        <Button variant="ghost" size="icon" className="size-8" aria-label={`Details of ${download.name}`}>
           <Info />
         </Button>
       </PopoverTrigger>
