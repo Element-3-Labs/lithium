@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Library, Pause, Play, RefreshCw, Router, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
+import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, Clock, Ellipsis, FileUp, Film, HardDrive, Library, Pause, Play, RefreshCw, Router, Search, Sprout, Trash2, TvMinimalPlay, Users } from 'lucide-react'
 import { type ComponentType, type FormEvent, Fragment, type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -106,10 +106,19 @@ export default function Downloads() {
   const [choosing, setChoosing] = useState<{ download: Schemas['Download']; videos: Schemas['TorrentFile'][] } | null>(null)
   const [filter, setFilter] = useState('all')
   const [sort, setSort] = useState('added')
+  const [query, setQuery] = useState('')
   const downloads = view?.downloads ?? []
   const count = (states: string[]) => (states.length ? downloads.filter((d) => states.includes(d.state)).length : downloads.length)
   const states = FILTERS.find((f) => f.id === filter)?.states ?? []
-  const shown = useMemo(() => downloads.filter((d) => !states.length || states.includes(d.state)).sort(SORTS[sort]!.compare), [downloads, states, sort])
+  const shown = useMemo(() => {
+    // Every word must appear in its name, release, title or library.
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+    const matches = (d: Schemas['Download']) => {
+      const text = [d.name, d.release_title, d.wanted_title, d.library_name].join(' ').toLowerCase()
+      return words.every((w) => text.includes(w))
+    }
+    return downloads.filter((d) => (!states.length || states.includes(d.state)) && matches(d)).sort(SORTS[sort]!.compare)
+  }, [downloads, states, sort, query])
   const unfinished = downloads.filter((d) => d.queue_position != null).length
 
   async function load() {
@@ -343,6 +352,10 @@ export default function Downloads() {
               </button>
             ))}
           </div>
+          <div className="relative">
+            <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search downloads" aria-label="Search downloads" spellCheck={false} className="h-9 w-56 pl-9" />
+          </div>
           <Select value={sort} onValueChange={setSort}>
             <SelectTrigger className="h-9 w-40" aria-label="Sort by">
               <SelectValue />
@@ -384,7 +397,7 @@ export default function Downloads() {
       ) : !downloads.length ? (
         <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload or drop a .torrent file.</p>
       ) : !shown.length ? (
-        <p className="text-muted-foreground">No download here.</p>
+        <p className="text-muted-foreground">{query.trim() ? `No download matches “${query.trim()}”.` : 'No download here.'}</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {shown.map((d) => (
