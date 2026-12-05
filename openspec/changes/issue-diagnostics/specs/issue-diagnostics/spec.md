@@ -31,11 +31,11 @@ The report SHALL NOT contain passwords, access tokens, query string values, or w
 - **THEN** it contains no access token of any server
 
 ### Requirement: Server diagnostics
-The server SHALL answer `GET /api/v1/diagnostics` for signed-in users with its version, OS, architecture, uptime, FFmpeg (found, version, working), database size, free space in its data folder, remote-access state, usage counts and running or recently failed jobs. For owners and admins it SHALL also return its last warning and error log lines (up to 200), each with time, level, target, message, fields and request id. Other users SHALL NOT receive log lines.
+The server SHALL answer `GET /api/v1/diagnostics` for signed-in users with its version, OS, architecture and FFmpeg (version, whether ffprobe works). For owners and admins it SHALL also return its live stats (CPU, memory, uptime, usage counts), its jobs, its remote-access state, its database size and free space, and its last warning and error log lines (up to 200), each with time, level, target, message, fields and request id. Other users SHALL NOT receive any of these admin details.
 
 #### Scenario: A user without admin rights
 - **WHEN** a signed-in user who is not an admin asks for diagnostics
-- **THEN** the answer has no log lines
+- **THEN** the answer has versions and FFmpeg, and no stats, jobs, storage or log lines
 
 ### Requirement: Request ids
 Every server response SHALL carry an `x-request-id` header, readable by the app across origins, and the server's log lines for that request SHALL carry the same id.

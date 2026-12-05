@@ -2,6 +2,7 @@
 
 mod common;
 mod connections;
+mod diagnostics;
 
 mod api;
 mod auth;

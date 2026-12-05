@@ -48,7 +48,11 @@ impl LogBuffer {
     /// The last `n` lines, oldest first.
     pub fn last(&self, n: usize) -> Vec<LogLine> {
         let lines = self.lines.lock().unwrap_or_else(|e| e.into_inner());
-        lines.iter().skip(lines.len().saturating_sub(n)).cloned().collect()
+        lines
+            .iter()
+            .skip(lines.len().saturating_sub(n))
+            .cloned()
+            .collect()
     }
 }
 
@@ -74,7 +78,10 @@ struct RequestId(String);
 
 fn cut(mut s: String) -> String {
     if s.len() > MAX_TEXT {
-        let end = (0..=MAX_TEXT).rev().find(|&i| s.is_char_boundary(i)).unwrap_or(0);
+        let end = (0..=MAX_TEXT)
+            .rev()
+            .find(|&i| s.is_char_boundary(i))
+            .unwrap_or(0);
         s.truncate(end);
         s.push('…');
     }
@@ -94,7 +101,11 @@ impl Visit for Fields {
             "message" => self.message = value.to_owned(),
             "request_id" => self.request_id = Some(value.to_owned()),
             name => {
-                let _ = write!(self.rest, "{}{name}={value:?}", if self.rest.is_empty() { "" } else { " " });
+                let _ = write!(
+                    self.rest,
+                    "{}{name}={value:?}",
+                    if self.rest.is_empty() { "" } else { " " }
+                );
             }
         }
     }
@@ -105,7 +116,11 @@ impl Visit for Fields {
             // `%id` arrives as Debug of a Display wrapper: no quotes.
             "request_id" => self.request_id = Some(format!("{value:?}")),
             name => {
-                let _ = write!(self.rest, "{}{name}={value:?}", if self.rest.is_empty() { "" } else { " " });
+                let _ = write!(
+                    self.rest,
+                    "{}{name}={value:?}",
+                    if self.rest.is_empty() { "" } else { " " }
+                );
             }
         }
     }

@@ -207,7 +207,9 @@ pub struct UpdateRemote {
     pub relay: Option<String>,
 }
 
-async fn remote_status(state: &AppState) -> Result<crate::remote::RemoteStatus, ApiError> {
+pub(crate) async fn remote_status(
+    state: &AppState,
+) -> Result<crate::remote::RemoteStatus, ApiError> {
     let enabled = crate::remote::enabled(&state.db).await?;
     let relay = crate::metadata::setting(&state.db, crate::remote::SETTING_RELAY).await?;
     Ok(state

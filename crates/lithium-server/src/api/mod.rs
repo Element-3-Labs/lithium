@@ -7,6 +7,7 @@ mod calendar;
 pub mod cast;
 pub mod cast_dlna;
 mod connections;
+mod diagnostics;
 mod downloads;
 pub(crate) mod equalizer;
 mod federation;
@@ -239,6 +240,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(matches::list))
         .routes(routes!(matches::check))
         .routes(routes!(activity::list))
+        .routes(routes!(diagnostics::diagnostics))
         .routes(routes!(activity::cancel))
         .routes(routes!(activity::pause))
         .routes(routes!(activity::resume))
