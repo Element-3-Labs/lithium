@@ -1,13 +1,17 @@
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // A static SPA served by lithium-server; in dev, /api is proxied to a local server.
 const server = process.env.LITHIUM_URL ?? 'http://localhost:8730'
+// The release version (root Cargo.toml, bumped with every release): what feedback reports.
+const version = /^version\s*=\s*"([^"]+)"/m.exec(readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8'))?.[1] ?? 'unknown'
 
 export default defineConfig(({ mode }) => ({
   plugins: [react(), tailwindcss()],
+  define: { __APP_VERSION__: JSON.stringify(version) },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: { port: 5180, strictPort: true, proxy: { '/api': { target: server, changeOrigin: true, ws: true } } },
   test: { environment: 'happy-dom' },
