@@ -3637,7 +3637,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Searches the indexers for what this entry is missing, in the background. */
+        /** Searches the indexers now for what the entry is missing and grabs what fits; answers once done. */
         post: operations["search_wanted"];
         delete?: never;
         options?: never;
@@ -4669,6 +4669,8 @@ export interface components {
         /** @description A release with the quality profile's decision on it, when one was asked for. */
         FoundRelease: components["schemas"]["Release"] & {
             decision?: null | components["schemas"]["Decision"];
+            /** @description Already in Downloads (the same torrent, by its hash or the grab that added it). */
+            in_downloads: boolean;
         };
         /** @description A music genre and how many tracks have it. */
         Genre: {
@@ -6307,6 +6309,14 @@ export interface components {
             /** @description e.g. `Muse · Origin of Symmetry`, `Breaking Bad · S05E14`; null for top-level titles. */
             context?: string | null;
             item: components["schemas"]["Item"];
+        };
+        /**
+         * @description Searches the indexers for what this entry is missing, in the background.
+         *     What a search found.
+         */
+        SearchOutcome: {
+            /** @description The releases grabbed (now in Downloads); none when nothing fits yet. */
+            grabbed: string[];
         };
         /** @description A person seen in at least one title the caller can see. */
         SearchPerson: {
@@ -16803,12 +16813,21 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Search queued */
-            202: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SearchOutcome"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
             };
             404: {
                 headers: {

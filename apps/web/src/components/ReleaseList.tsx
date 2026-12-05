@@ -2,15 +2,20 @@ import type { Schemas } from '@lithium/api-client'
 import { formatBytes, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
+import GrabButton, { toastGrabbed } from '@/components/GrabButton'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
+import { useNav } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
 
 /** Releases for a wanted movie, episode or season, judged by its profile, each grabbable. */
 export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { wantedId: number; season?: number | null; episode?: number | null; onGrabbed?: () => void }) {
   const [releases, setReleases] = useState<Schemas['FoundRelease'][] | null>(null)
   const [error, setError] = useState('')
   const [grabbing, setGrabbing] = useState<string | null>(null)
+  const [grabbed, setGrabbed] = useState<Set<string>>(new Set())
+  const navigate = useNav()
+  const key = useServerKey()
 
   useEffect(() => {
     const query = { season: season ?? undefined, episode: episode ?? undefined }
@@ -36,6 +41,8 @@ export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { 
           },
         }),
       )
+      setGrabbed((done) => new Set(done).add(r.guid))
+      toastGrabbed(r.title, () => void navigate(serverPath(key, '/downloads')))
       onGrabbed?.()
     } catch (e) {
       toast.error((e as Error).message)
@@ -63,9 +70,7 @@ export default function ReleaseList({ wantedId, season, episode, onGrabbed }: { 
               {r.seeders != null && <span className="text-muted-foreground tabular-nums">{plural(r.seeders, 'seeder')}</span>}
               <span className="text-muted-foreground">{r.indexer}</span>
               {r.download && r.protocol === 'torrent' ? (
-                <Button type="button" variant={r.decision?.accepted ? 'default' : 'secondary'} size="sm" disabled={grabbing === r.guid} onClick={() => void grab(r)}>
-                  Grab
-                </Button>
+                <GrabButton primary={r.decision?.accepted} state={grabbed.has(r.guid) ? 'added' : r.in_downloads ? 'in-downloads' : grabbing === r.guid ? 'busy' : 'idle'} onClick={() => void grab(r)} />
               ) : (
                 <span className="text-xs text-muted-foreground">Usenet isn't supported yet</span>
               )}

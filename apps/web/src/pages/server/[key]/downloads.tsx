@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import DownloadDetails from '@/components/DownloadDetails'
 import DownloadPlan, { usePlan } from '@/components/DownloadPlan'
+import DownloadStats from '@/components/DownloadStats'
 import MediaPlayer from '@/components/MediaPlayer'
 import {
   AlertDialog,
@@ -479,7 +480,7 @@ export default function Downloads() {
                         {!!d.size && (d.progress >= 1 ? ` · ${formatBytes(d.size)}` : ` · ${formatBytes(d.downloaded)} of ${formatBytes(d.size)}`)}
                       </span>
                       {d.stalled_minutes != null && <span className="text-warning">No peers for {formatRuntime(d.stalled_minutes)}</span>}
-                      <Stats d={d} />
+                      <DownloadStats d={d} />
                       {!d.wanted_id ? (
                         // No library chosen: a choice to make, not a failure (an old import error is ignored).
                         <span>
@@ -588,32 +589,6 @@ function PlannedFolder({ d }: { d: Schemas['Download'] }) {
       {plan.library}
       {plan.folder && <span className="font-mono text-xs"> / {plan.folder}</span>}
     </>
-  )
-}
-
-/** Live numbers: speeds, time left, peers; while seeding, what was shared. */
-function Stats({ d }: { d: Schemas['Download'] }) {
-  if (!['downloading', 'seeding', 'queued'].includes(d.state)) return null
-  const downloading = d.state !== 'seeding'
-  const items = [
-    downloading && { icon: ArrowDown, label: 'Download speed', text: formatSpeed(d.download_speed) || '0 B/s' },
-    { icon: ArrowUp, label: 'Upload speed', text: formatSpeed(d.upload_speed) || '0 B/s' },
-    downloading && d.eta_seconds != null && { icon: Clock, label: 'Time left', text: formatEta(d.eta_seconds) },
-    { icon: Users, label: 'Peers', text: `${d.peers} ${d.peers === 1 ? 'peer' : 'peers'} · ${d.seeds} ${d.seeds === 1 ? 'seed' : 'seeds'}` },
-    !downloading && { icon: ArrowUp, label: 'Shared', text: `${formatBytes(d.uploaded)} shared · ratio ${d.ratio.toFixed(2)}` },
-    !downloading && d.seed_goal && { icon: Sprout, label: 'Seed goal', text: seedLeft(d, d.seed_goal) },
-  ].filter((i) => !!i)
-  return (
-    // Its items join the row's line of facts.
-    <ul className="contents">
-      {items.map((i) => (
-        <li key={i.label} className="flex items-center gap-1.5" title={i.label}>
-          <i.icon className="size-3.5" aria-hidden="true" />
-          <span className="sr-only">{i.label}: </span>
-          {i.text}
-        </li>
-      ))}
-    </ul>
   )
 }
 

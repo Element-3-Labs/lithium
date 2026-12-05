@@ -723,6 +723,43 @@ pub struct FoundRelease {
     #[serde(flatten)]
     pub release: Release,
     pub decision: Option<crate::acquire::decide::Decision>,
+    /// Already in Downloads (the same torrent, by its hash or the grab that added it).
+    pub in_downloads: bool,
+}
+
+/// Marks the releases already in Downloads: their torrent's hash (given, or in their magnet
+/// link) is a download's, or an earlier grab of the same release (its guid) added one.
+pub async fn mark_downloading(
+    state: &AppState,
+    found: &mut [FoundRelease],
+) -> Result<(), ApiError> {
+    let hashes: std::collections::HashSet<String> =
+        sqlx::query_scalar("SELECT lower(info_hash) FROM downloads WHERE purpose != 'stream'")
+            .fetch_all(&state.db)
+            .await?
+            .into_iter()
+            .collect();
+    let guids: std::collections::HashSet<String> = sqlx::query_scalar(
+        "SELECT g.guid FROM grab_history g JOIN downloads d ON lower(d.info_hash) = lower(g.info_hash)
+         WHERE g.guid IS NOT NULL AND d.purpose != 'stream'",
+    )
+    .fetch_all(&state.db)
+    .await?
+    .into_iter()
+    .collect();
+    for f in found.iter_mut() {
+        let magnet_hash = f.release.download.as_deref().and_then(|link| {
+            let at = link.to_ascii_lowercase().find("xt=urn:btih:")? + "xt=urn:btih:".len();
+            Some(link[at..].split('&').next()?.to_ascii_lowercase())
+        });
+        f.in_downloads = guids.contains(&f.release.guid)
+            || f.release
+                .info_hash
+                .iter()
+                .chain(magnet_hash.iter())
+                .any(|h| hashes.contains(&h.to_ascii_lowercase()));
+    }
+    Ok(())
 }
 
 /// Judges releases with a profile: accepted first, best score first.
@@ -736,6 +773,7 @@ pub fn judge(
         .map(|release| FoundRelease {
             decision: rules.map(|r| crate::acquire::decide::evaluate(&release, r, runtime, None)),
             release,
+            in_downloads: false,
         })
         .collect();
     if rules.is_some() {
@@ -784,7 +822,9 @@ pub async fn search(
             110
         });
     let releases = search_all(&state, &query, Origin::Direct, None).await?;
-    Ok(Json(judge(releases, rules.as_ref(), runtime)))
+    let mut found = judge(releases, rules.as_ref(), runtime);
+    mark_downloading(&state, &mut found).await?;
+    Ok(Json(found))
 }
 
 /// Settings shared by all indexers.

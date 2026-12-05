@@ -574,15 +574,16 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert_eq!(f.wanted(&entry["id"]).await["status"], "upgradable");
-    let (status, _) = f
+    // Search now answers what it grabbed: nothing.
+    let (status, outcome) = f
         .send(
             Method::POST,
             &format!("/api/v1/wanted/{}/search", entry["id"]),
             None,
         )
         .await;
-    assert_eq!(status, StatusCode::ACCEPTED);
-    f.state.monitor.wait_idle().await;
+    assert_eq!(status, StatusCode::OK, "{outcome}");
+    assert_eq!(outcome["grabbed"], json!([]));
     assert!(f.downloads().await.is_empty());
 
     // Manual search shows every release with its decision; a rejected one can still be grabbed.
@@ -604,6 +605,17 @@ async fn movies_are_upgraded_once_and_never_grab_the_same_release_twice() {
     let (status, download) = f.send(Method::POST, "/api/v1/downloads", Some(grab)).await;
     assert_eq!(status, StatusCode::CREATED, "{download}");
     assert_eq!(download["wanted_id"], entry["id"]);
+    // Listed again, it reads as already in Downloads; the others don't.
+    let (_, releases) = f
+        .send(
+            Method::GET,
+            &format!("/api/v1/wanted/{}/releases", entry["id"]),
+            None,
+        )
+        .await;
+    for r in releases.as_array().unwrap() {
+        assert_eq!(r["in_downloads"], r["info_hash"] == hash('a'), "{r}");
+    }
 
     // Removing the wanted entry keeps the download.
     let (status, _) = f

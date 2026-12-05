@@ -4,6 +4,8 @@ import { ChevronLeft, Search, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router'
 import { toast } from 'sonner'
+import { DownloadLine } from '@/components/DownloadStats'
+import { toastGrabbed } from '@/components/GrabButton'
 import ReleaseList from '@/components/ReleaseList'
 import {
   AlertDialog,
@@ -48,9 +50,15 @@ export default function WantedEntry() {
 
   useTitle(`${entry?.title ?? 'Wanted'} · Lithium`)
 
+  /** Its downloads under way, shown in place of "Downloading". */
+  const [downloads, setDownloads] = useState<Schemas['Download'][]>([])
   async function load() {
-    setEntry(await unwrap(api().GET('/api/v1/wanted/{id}', { params: { path: { id } } })))
+    const [e, all] = await Promise.all([unwrap(api().GET('/api/v1/wanted/{id}', { params: { path: { id } } })), unwrap(api().GET('/api/v1/downloads'))])
+    setEntry(e)
+    setDownloads(all.downloads.filter((d) => d.wanted_id === id && ['queued', 'waiting', 'downloading', 'paused'].includes(d.state)))
   }
+  /** The download bringing an episode: its own, or its season's pack. */
+  const downloadOf = (e: Schemas['TargetStatus']) => downloads.find((d) => d.season === e.season && (!d.episodes.length || d.episodes.includes(e.episode ?? -1)))
   useEffect(() => {
     void (async () => {
       const [p, l] = await Promise.all([
@@ -97,8 +105,20 @@ export default function WantedEntry() {
       return null
     }
   }
+  const [searching, setSearching] = useState(false)
+  /** Searches the indexers now and says what came of it. */
   async function searchNow() {
-    await unwrap(api().POST('/api/v1/wanted/{id}/search', { params: { path: { id } } }))
+    setSearching(true)
+    try {
+      const { grabbed } = await unwrap(api().POST('/api/v1/wanted/{id}/search', { params: { path: { id } } }))
+      if (grabbed.length) toastGrabbed(grabbed.join(', '), () => void navigate(serverPath(key, '/downloads')))
+      else toast('Nothing to grab right now', { description: 'No release fits its quality yet, or nothing is missing. Lithium keeps looking.' })
+      void load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      setSearching(false)
+    }
   }
   async function remove() {
     await unwrap(api().DELETE('/api/v1/wanted/{id}', { params: { path: { id } } }))
@@ -130,10 +150,14 @@ export default function WantedEntry() {
                   {entry.title} {!!entry.year && <span className="font-normal text-muted-foreground">{entry.year}</span>}
                 </h2>
                 {entry.artist && <p className="mt-1 text-lg text-muted-foreground">{entry.artist}</p>}
-                <p className={cn('mt-2', WANTED_STATUS[entry.status].tone)}>
-                  {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
-                  {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
-                </p>
+                {entry.kind !== 'show' && entry.status === 'downloading' && downloads.length ? (
+                  downloads.map((d) => <DownloadLine key={d.id} d={d} className="mt-2 text-base" />)
+                ) : (
+                  <p className={cn('mt-2', WANTED_STATUS[entry.status].tone)}>
+                    {entry.kind === 'show' && entry.missing ? `${plural(entry.missing, 'episode')} missing` : WANTED_STATUS[entry.status].label}
+                    {qualityLabel(entry.quality) && ` · ${qualityLabel(entry.quality)}`}
+                  </p>
+                )}
               </div>
               <div className="flex flex-wrap gap-x-8 gap-y-4">
                 <div className="flex flex-col gap-2">
@@ -171,8 +195,8 @@ export default function WantedEntry() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button disabled={entry.monitor === 'none'} onClick={() => void searchNow()}>
-                  <Search /> Search now
+                <Button disabled={entry.monitor === 'none' || searching} onClick={() => void searchNow()}>
+                  <Search /> {searching ? 'Searching…' : 'Search now'}
                 </Button>
                 {entry.kind !== 'show' && (
                   <Button variant="secondary" aria-expanded={releasesFor === 'movie'} onClick={() => toggleReleases('movie')}>
@@ -210,6 +234,7 @@ export default function WantedEntry() {
               <ul className="flex flex-col rounded-xl bg-surface">
                 {episodes.map((e) => {
                   const status = episodeStatus(e)
+                  const download = e.status === 'downloading' ? downloadOf(e) : undefined
                   const key = `s${e.season}e${e.episode}`
                   return (
                     <li key={`${e.season}-${e.episode}`} className="border-b px-5 py-3 last:border-b-0">
@@ -226,10 +251,14 @@ export default function WantedEntry() {
                             <span className="mr-3 text-sm text-muted-foreground tabular-nums">{episodeCode(e.season, e.episode)}</span>
                             {e.title}
                           </p>
-                          <p className={cn('text-sm', status.tone)}>
-                            {status.label}
-                            {qualityLabel(e.quality) && ` · ${qualityLabel(e.quality)}`}
-                          </p>
+                          {download ? (
+                            <DownloadLine d={download} />
+                          ) : (
+                            <p className={cn('text-sm', status.tone)}>
+                              {status.label}
+                              {qualityLabel(e.quality) && ` · ${qualityLabel(e.quality)}`}
+                            </p>
+                          )}
                         </div>
                         <Button variant="ghost" size="sm" aria-expanded={releasesFor === key} onClick={() => toggleReleases(key)}>
                           Releases

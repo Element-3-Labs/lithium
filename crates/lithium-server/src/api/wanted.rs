@@ -750,18 +750,31 @@ pub async fn remove(
 }
 
 /// Searches the indexers for what this entry is missing, in the background.
+/// What a search found.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct SearchOutcome {
+    /// The releases grabbed (now in Downloads); none when nothing fits yet.
+    pub grabbed: Vec<String>,
+}
+
+/// Searches the indexers now for what the entry is missing and grabs what fits; answers once done.
 #[utoipa::path(operation_id = "search_wanted", post, path = "/wanted/{id}/search", tag = "monitoring",
     params(("id" = i64, Path, description = "Wanted id")),
-    responses((status = 202, description = "Search queued"), (status = 404, body = crate::error::Problem)))]
+    responses((status = 200, body = SearchOutcome), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
 pub async fn search_one(
     State(state): State<AppState>,
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<SearchOutcome>, ApiError> {
     current.require_admin()?;
     found(&state, id).await?;
-    state.monitor.request(&state, Job::Entry(id));
-    Ok(StatusCode::ACCEPTED)
+    let wanted = monitor::find(&state.db, id)
+        .await?
+        .ok_or(ApiError::NotFound)?;
+    let grabbed = monitor::search_entry(&state, &wanted)
+        .await
+        .map_err(|e| ApiError::BadRequest(format!("{e:#}")))?;
+    Ok(Json(SearchOutcome { grabbed }))
 }
 
 /// Searches for everything missing on the wanted list, in the background.
@@ -849,8 +862,10 @@ pub async fn releases(
             decide::evaluate(&release, r, runtime, existing)
         }),
         release,
+        in_downloads: false,
     })
     .collect();
+    crate::api::indexers::mark_downloading(&state, &mut found).await?;
     found.sort_by_key(|f| {
         f.decision
             .as_ref()

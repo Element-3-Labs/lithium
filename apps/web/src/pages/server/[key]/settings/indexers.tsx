@@ -4,6 +4,7 @@ import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
+import GrabButton, { toastGrabbed } from '@/components/GrabButton'
 import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -14,6 +15,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { useNav } from '@/lib/nav'
+import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { initialValues, type SettingValues, settingsBody } from '@/lib/indexerSites'
 import { useAdvanced } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -51,6 +54,11 @@ export default function Page() {
   const [searching, setSearching] = useState(false)
   /** The release being grabbed, while its library is chosen. */
   const [grabbing, setGrabbing] = useState<Schemas['FoundRelease'] | null>(null)
+  /** Releases being sent, and those added (by guid). */
+  const [sending, setSending] = useState<string | null>(null)
+  const [grabbed, setGrabbed] = useState<Set<string>>(new Set())
+  const navigate = useNav()
+  const serverKey = useServerKey()
 
   const set = (patch: Partial<ReturnType<typeof blank>>) => setForm((f) => ({ ...f, ...patch }))
 
@@ -168,8 +176,9 @@ export default function Page() {
     const r = grabbing
     setGrabbing(null)
     if (!r?.download) return
+    setSending(r.guid)
     try {
-      const added = await unwrap(
+      await unwrap(
         api().POST('/api/v1/downloads', {
           body: {
             link: r.download,
@@ -182,8 +191,12 @@ export default function Page() {
           },
         }),
       )
+      setGrabbed((done) => new Set(done).add(r.guid))
+      toastGrabbed(r.title, () => void navigate(serverPath(serverKey, '/downloads')))
     } catch (e) {
       toast.error((e as Error).message)
+    } finally {
+      setSending(null)
     }
   }
 
@@ -503,9 +516,7 @@ export default function Page() {
                   {r.seeders != null && <span className="text-muted-foreground tabular-nums">{r.seeders} seeders</span>}
                   <span className="text-muted-foreground">{r.indexer}</span>
                   {r.download && r.protocol === 'torrent' && (
-                    <Button type="button" variant="secondary" size="sm" onClick={() => setGrabbing(r)}>
-                      Grab
-                    </Button>
+                    <GrabButton state={grabbed.has(r.guid) ? 'added' : r.in_downloads ? 'in-downloads' : sending === r.guid ? 'busy' : 'idle'} onClick={() => setGrabbing(r)} />
                   )}
                   {r.decision && (
                     <span className={cn('w-full text-xs', r.decision.accepted ? 'text-success' : 'text-muted-foreground')}>
