@@ -42,10 +42,13 @@
       "appimage"
     ],
     "externalBin": [
-      "binaries/lithium-server"
+      "binaries/lithium-server",
+      "binaries/ffmpeg",
+      "binaries/ffprobe"
     ],
     "resources": {
-      "../../web/dist/": "web/"
+      "../../web/dist/": "web/",
+      "licenses/": "licenses/"
     },
     "icon": [
       "icons/32x32.png",

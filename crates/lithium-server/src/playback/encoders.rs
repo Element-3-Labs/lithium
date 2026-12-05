@@ -27,7 +27,15 @@ pub const ZSCALE_TONEMAP: &str = "zscale=t=linear:npl=100,format=gbrpf32le,zscal
 pub const SCALE_TONEMAP: &str =
     "scale=out_transfer=bt709:out_primaries=bt709:out_color_matrix=bt709:out_range=tv";
 
-const H264: [&str; 4] = ["h264_videotoolbox", "h264_nvenc", "h264_qsv", "libx264"];
+/// Hardware first; then x264 (a GPL FFmpeg someone installed), then OpenH264 (BSD: the software
+/// encoder of the FFmpeg Lithium ships).
+const H264: [&str; 5] = [
+    "h264_videotoolbox",
+    "h264_nvenc",
+    "h264_qsv",
+    "libx264",
+    "libopenh264",
+];
 const HEVC: [&str; 4] = ["hevc_videotoolbox", "hevc_nvenc", "hevc_qsv", "libx265"];
 
 /// Tries a two-frame encode with each candidate and keeps the first that works.

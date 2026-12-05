@@ -55,13 +55,15 @@ pub struct Cli {
     /// Log format [default: pretty]
     #[arg(long, env = "LITHIUM_LOG_FORMAT", value_enum)]
     pub log_format: Option<LogFormat>,
-    /// ffprobe program used to read media information [default: ffprobe on PATH]
+    /// ffprobe program used to read media information [default: the one bundled with Lithium,
+    /// else downloaded, else on PATH]
     #[arg(long, env = "LITHIUM_FFPROBE")]
     pub ffprobe: Option<PathBuf>,
     /// Advertise the server on the local network (mDNS) [default: true]
     #[arg(long, env = "LITHIUM_DISCOVERY")]
     pub discovery: Option<bool>,
-    /// ffmpeg program used for direct stream and transcoding [default: ffmpeg on PATH]
+    /// ffmpeg program used for direct stream and transcoding [default: the one bundled with
+    /// Lithium, else downloaded, else on PATH]
     #[arg(long, env = "LITHIUM_FFMPEG")]
     pub ffmpeg: Option<PathBuf>,
     /// Use hardware video encoders when available [default: auto]
@@ -123,8 +125,13 @@ impl Config {
                 }
             }
         };
+        let data_dir = cli
+            .data_dir
+            .clone()
+            .or(file.data_dir.clone())
+            .unwrap_or(base_dir);
         Ok(Self {
-            data_dir: cli.data_dir.or(file.data_dir).unwrap_or(base_dir),
+            data_dir: data_dir.clone(),
             host: cli
                 .host
                 .or(file.host)
@@ -133,15 +140,9 @@ impl Config {
             ui_dir: cli.ui_dir.or(file.ui_dir),
             log: cli.log.or(file.log).unwrap_or_else(|| "info".into()),
             log_format: cli.log_format.or(file.log_format).unwrap_or_default(),
-            ffprobe: cli
-                .ffprobe
-                .or(file.ffprobe)
-                .unwrap_or_else(|| "ffprobe".into()),
+            ffprobe: crate::tools::locate("ffprobe", cli.ffprobe.or(file.ffprobe), &data_dir),
             discovery: cli.discovery.or(file.discovery).unwrap_or(true),
-            ffmpeg: cli
-                .ffmpeg
-                .or(file.ffmpeg)
-                .unwrap_or_else(|| "ffmpeg".into()),
+            ffmpeg: crate::tools::locate("ffmpeg", cli.ffmpeg.or(file.ffmpeg), &data_dir),
             hardware_acceleration: cli
                 .hardware_acceleration
                 .or(file.hardware_acceleration)

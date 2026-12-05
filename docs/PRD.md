@@ -344,7 +344,7 @@ No central Lithium service exists. Relays only forward encrypted traffic they ca
 - **Secrets:** indexer/client credentials are encrypted at rest (key derived from a server secret). They are never returned to the UI in clear text.
 - **Torrent safety:** interface/proxy binding with kill-switch behavior (FR-7). Private-tracker compliance.
 - **Legal posture:** the core is content-neutral: it ships no indexers, tracker definitions, debrid integrations or content catalogs. Addons are installed by the user. The UI shows a disclaimer when an addon is installed. Documentation recommends legal use (own media, public-domain and Creative Commons content, legitimately licensed sources).
-- **Licenses:** FFmpeg is used as a separate process with an LGPL build (no GPL-only encoders bundled by default). Lithium is licensed FSL-1.1-ALv2 (source-available; each release becomes Apache-2.0 after two years).
+- **Licenses:** FFmpeg is used as a separate process: Lithium ships and downloads only its own LGPL build (no x264/x265; OpenH264 for software H.264), with the LGPL text, the build flags and the source address. Anyone can point the server at their own FFmpeg (`--ffmpeg`, `--ffprobe`). Lithium is licensed FSL-1.1-ALv2 (source-available; each release becomes Apache-2.0 after two years).
 
 ---
 
@@ -366,7 +366,7 @@ Trade-off: slower iteration than Go/TS. This is mitigated with a modular crate l
 | DB | SQLite via sqlx (WAL mode); Postgres optional **[later]** |
 | Torrent | librqbit |
 | P2P | iroh |
-| Media probe / transcode | FFmpeg / ffprobe (bundled binaries, driven as a child process) |
+| Media probe / transcode | FFmpeg / ffprobe 9.1: Lithium's LGPL build (VideoToolbox, VAAPI, NVENC; OpenH264 and libwebp), bundled next to the server, downloaded (SHA-256 pinned) when missing; driven as a child process (`scripts/ffmpeg/build.sh`) |
 | Discovery | mdns-sd; igd-next / NAT-PMP for port mapping |
 | Jobs | in-process scheduler (tokio) with persisted job table |
 | Logging | tracing + tracing-subscriber (JSON + pretty) |

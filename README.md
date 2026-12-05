@@ -15,7 +15,12 @@ Lithium's core is content-neutral: it ships no indexers, trackers or debrid inte
 - Project status: `openspec list`
 
 ## Requirements
-Rust (stable), Node ≥ 22, pnpm 10, FFmpeg.
+Rust (stable), Node ≥ 22, pnpm 10. FFmpeg on the PATH while developing (any build).
+
+People never install FFmpeg: the desktop app and server releases ship Lithium's own LGPL build
+of `ffmpeg` and `ffprobe` next to the server, and a server that finds none downloads it once
+(SHA-256 checked). `scripts/ffmpeg/build.sh` builds it for this machine (the desktop sidecars, its
+license notice, and the files releases carry); `scripts/desktop-sidecar.sh` runs it when needed.
 
 ## License
 Source-available under the [Functional Source License 1.1, Apache 2.0 future license](LICENSE)

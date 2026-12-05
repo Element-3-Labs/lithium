@@ -22,6 +22,7 @@ pub mod public_name;
 pub mod remote;
 pub mod share;
 pub mod subtitles;
+pub mod tools;
 mod ui;
 pub mod zip;
 
@@ -224,10 +225,18 @@ pub async fn run_until(
     config: Config,
     shutdown: impl Future<Output = ()> + Send + 'static,
 ) -> Result<()> {
-    let mut state = AppState::open(&config.data_dir).await?;
-    state.ffprobe = config.ffprobe.clone();
-    state.transcoder = playback::session::Transcoder::new(
+    // FFmpeg comes with Lithium: downloaded now when it's nowhere to be found.
+    let (ffmpeg, ffprobe) = tools::ensure(
         config.ffmpeg.clone(),
+        config.ffprobe.clone(),
+        &config.data_dir,
+    )
+    .await;
+    tracing::info!(ffmpeg = %ffmpeg.display(), ffprobe = %ffprobe.display(), "FFmpeg");
+    let mut state = AppState::open(&config.data_dir).await?;
+    state.ffprobe = ffprobe;
+    state.transcoder = playback::session::Transcoder::new(
+        ffmpeg,
         config.data_dir.join("transcode"),
         config.hardware_acceleration,
         config.max_transcodes,
