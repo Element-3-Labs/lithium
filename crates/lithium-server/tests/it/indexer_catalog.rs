@@ -582,3 +582,32 @@ async fn a_signed_in_site_signs_in_again_and_resolves_its_download_pages() {
             .contains("no torrent or magnet")
     );
 }
+
+/// A definition stored as unsupported is judged again with this engine, though its file didn't
+/// change (on start): XML answers once couldn't be read.
+#[tokio::test]
+async fn stored_definitions_are_judged_again() {
+    let (state, _dir) = common::state().await;
+    let xml = include_str!("../fixtures/cardigann/xml-site.yml");
+    sqlx::query(
+        "INSERT INTO indexer_definitions (id, sha, yaml, name, description, language, type, unsupported, fetched_at)
+         VALUES ('examplexml', 'old', ?, 'Example XML', '', 'en-US', 'public', 'xml responses', '2026-01-01')",
+    )
+    .bind(xml)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let source = lithium_server::acquire::cardigann::source::recheck;
+    assert_eq!(source(&state.db).await.unwrap(), 1);
+    let unsupported: Option<String> =
+        sqlx::query_scalar("SELECT unsupported FROM indexer_definitions WHERE id = 'examplexml'")
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(unsupported, None);
+    assert_eq!(
+        source(&state.db).await.unwrap(),
+        0,
+        "nothing left to change"
+    );
+}

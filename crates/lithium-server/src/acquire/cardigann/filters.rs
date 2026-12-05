@@ -1,5 +1,6 @@
 //! Field filters: the fixed table site definitions may use. An unknown filter, or a regular
-//! expression Rust can't run (lookaround, backreferences), makes the definition unsupported.
+//! expression that doesn't compile, makes the definition unsupported. Patterns run on
+//! fancy-regex, so lookaround and backreferences work as in .NET.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, Mutex};
@@ -37,10 +38,11 @@ pub const KNOWN: &[&str] = &[
     "base64decode",
 ];
 
-static REGEXES: LazyLock<Mutex<HashMap<String, Regex>>> = LazyLock::new(Default::default);
+static REGEXES: LazyLock<Mutex<HashMap<String, fancy_regex::Regex>>> =
+    LazyLock::new(Default::default);
 
 /// Compiles a .NET-flavoured pattern (as definitions write them), with a size limit.
-pub fn regex(pattern: &str) -> Result<Regex> {
+pub fn regex(pattern: &str) -> Result<fancy_regex::Regex> {
     if let Some(re) = REGEXES.lock().expect("regexes").get(pattern) {
         return Ok(re.clone());
     }
@@ -48,8 +50,8 @@ pub fn regex(pattern: &str) -> Result<Regex> {
     let rust = pattern
         .replace("\\p{IsCJKUnifiedIdeographs}", "\\p{Han}")
         .replace("\\p{Is", "\\p{");
-    let re = regex::RegexBuilder::new(&rust)
-        .size_limit(1 << 20)
+    let re = fancy_regex::RegexBuilder::new(&rust)
+        .delegate_size_limit(1 << 20)
         .build()
         .with_context(|| format!("unsupported regular expression `{pattern}`"))?;
     let mut cache = REGEXES.lock().expect("regexes");
@@ -82,13 +84,13 @@ pub fn apply(name: &str, args: &[String], value: &str, ctx: &Context) -> Result<
     let arg = |i: usize| args.get(i).map_or("", String::as_str);
     Ok(match name {
         "re_replace" => regex(arg(0))?
-            .replace_all(value, replacement(arg(1)).as_str())
+            .try_replacen(value, 0, replacement(arg(1)).as_str())?
             .into_owned(),
         "replace" => value.replace(arg(0), arg(1)),
         "append" => format!("{value}{}", template::render(arg(0), ctx)?),
         "prepend" => format!("{}{value}", template::render(arg(0), ctx)?),
         "regexp" => regex(arg(0))?
-            .captures(value)
+            .captures(value)?
             .map(|c| {
                 c.get(1)
                     .or_else(|| c.get(0))
@@ -121,7 +123,7 @@ pub fn apply(name: &str, args: &[String], value: &str, ctx: &Context) -> Result<
         "urlencode" => form_encode(value),
         "htmldecode" => html_decode(value),
         "querystring" => query_param(value, arg(0)),
-        "dateparse" | "timeparse" => go_date(value.trim(), arg(0))
+        "dateparse" | "timeparse" => layout_date(value.trim(), arg(0))
             .map(rfc3339)
             .unwrap_or_default(),
         "timeago" => time_ago(value).map(rfc3339).unwrap_or_default(),
@@ -227,14 +229,88 @@ pub fn rfc3339(at: DateTime<Utc>) -> String {
     at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
 }
 
-/// Translates a Go layout (`2006-01-02 15:04:05`) to chrono's, then parses.
-fn go_date(value: &str, layout: &str) -> Option<DateTime<Utc>> {
+/// Parses a date by a layout, as definitions write them: Go's (`2006-01-02 15:04:05`, always with
+/// digits) or .NET's (`yyyy-MM-dd HH:mm:ss zzz`, never with any).
+fn layout_date(value: &str, layout: &str) -> Option<DateTime<Utc>> {
+    let format = if layout.chars().any(|c| c.is_ascii_digit()) {
+        go_format(layout)
+    } else {
+        dotnet_format(layout)
+    };
+    parse_date(value, format)
+}
+
+/// A .NET custom date format in chrono's.
+fn dotnet_format(layout: &str) -> String {
+    // Longest first; chrono's numeric fields take one or two digits when parsing.
+    const TOKENS: &[(&str, &str)] = &[
+        ("yyyy", "%Y"),
+        ("yy", "%y"),
+        ("MMMM", "%B"),
+        ("MMM", "%b"),
+        ("MM", "%m"),
+        ("M", "%m"),
+        ("dddd", "%A"),
+        ("ddd", "%a"),
+        ("dd", "%d"),
+        ("d", "%d"),
+        ("HH", "%H"),
+        ("H", "%H"),
+        ("hh", "%I"),
+        ("h", "%I"),
+        ("mm", "%M"),
+        ("m", "%M"),
+        ("ss", "%S"),
+        ("s", "%S"),
+        ("fff", "%.3f"),
+        ("tt", "%p"),
+        ("zzz", "%z"),
+        ("zz", "%z"),
+        ("z", "%z"),
+    ];
+    let mut format = String::new();
+    let mut rest = layout;
+    'outer: while let Some(c) = rest.chars().next() {
+        // 'literal' text and \x escapes.
+        if c == '\'' {
+            let quoted = &rest[1..];
+            let (literal, after) = quoted.split_once('\'').unwrap_or((quoted, ""));
+            format.push_str(&literal.replace('%', "%%"));
+            rest = after;
+            continue;
+        }
+        if c == '\\' && rest.len() > 1 {
+            let next = rest[1..].chars().next().expect("len > 1");
+            format.push(next);
+            rest = &rest[1 + next.len_utf8()..];
+            continue;
+        }
+        for (token, chrono) in TOKENS {
+            if let Some(after) = rest.strip_prefix(token) {
+                format.push_str(chrono);
+                rest = after;
+                continue 'outer;
+            }
+        }
+        if c == '%' {
+            format.push_str("%%");
+        } else {
+            format.push(c);
+        }
+        rest = &rest[c.len_utf8()..];
+    }
+    format
+}
+
+/// A Go layout in chrono's format.
+fn go_format(layout: &str) -> String {
     const TOKENS: &[(&str, &str)] = &[
         ("January", "%B"),
         ("Monday", "%A"),
         ("2006", "%Y"),
-        ("-07:00", "%:z"),
-        ("Z07:00", "%:z"),
+        // chrono's `%z` takes "+0000" and "+00:00" alike, as .NET's `zzz` does (feeds send both).
+        ("-07:00", "%z"),
+        ("Z07:00", "%z"),
         ("-0700", "%z"),
         ("Jan", "%b"),
         ("Mon", "%a"),
@@ -275,6 +351,11 @@ fn go_date(value: &str, layout: &str) -> Option<DateTime<Utc>> {
         }
         rest = &rest[c.len_utf8()..];
     }
+    format
+}
+
+/// Parses `value` by a chrono format; without a year, this year's.
+fn parse_date(value: &str, format: String) -> Option<DateTime<Utc>> {
     let has_year = format.contains("%Y") || format.contains("%y");
     let (value, format) = if has_year {
         (value.to_owned(), format)
@@ -457,6 +538,17 @@ mod tests {
         assert_eq!(run("replace", &["[", ""], "[HD] Film"), "HD] Film");
         assert_eq!(run("regexp", &["id=(\\d+)"], "/t?id=42&x"), "42");
         assert_eq!(run("regexp", &["nope(\\d)"], "abc"), "");
+        // Lookaround, as definitions write it (.NET).
+        let multi = "(?i)\\b(MULTI(?!.*(?:FRENCH|ENGLISH)))\\b";
+        assert_eq!(
+            run("re_replace", &[multi, "MULTi.FRENCH"], "Film MULTI 1080p"),
+            "Film MULTi.FRENCH 1080p"
+        );
+        assert_eq!(
+            run("re_replace", &[multi, "x"], "Film MULTI FRENCH"),
+            "Film MULTI FRENCH"
+        );
+        assert_eq!(run("regexp", &["(?<=id=)(\\d+)"], "/t?id=42"), "42");
         assert_eq!(run("split", &["/", "-1"], "a/b/c"), "c");
         assert_eq!(run("split", &["/", "1"], "a/b/c"), "b");
         assert_eq!(run("trim", &[], "  x  "), "x");
@@ -496,6 +588,37 @@ mod tests {
         );
         assert!(run("dateparse", &["Jan 2 15:04"], "Mar 5 07:08").ends_with("-03-05T07:08:00Z"));
         assert_eq!(run("dateparse", &["2006"], "not a date"), "");
+        // .NET layouts, as most definitions write them; offsets with or without a colon.
+        let rfc = "ddd, dd MMM yyyy HH:mm:ss zzz";
+        assert_eq!(
+            run("dateparse", &[rfc], "Sun, 18 Jan 2026 04:05:41 +0000"),
+            "2026-01-18T04:05:41Z"
+        );
+        assert_eq!(
+            run(
+                "dateparse",
+                &["yyyy-MM-dd HH:mm:ss zzz"],
+                "2024-03-05 07:08:09 +02:00"
+            ),
+            "2024-03-05T05:08:09Z"
+        );
+        assert_eq!(
+            run(
+                "dateparse",
+                &["MM/dd/yyyy HH:mm:ss zzz"],
+                "03/05/2024 07:08:09 -0100"
+            ),
+            "2024-03-05T08:08:09Z"
+        );
+        assert_eq!(
+            run("dateparse", &["dd.MM.yyyy"], "05.03.2024"),
+            "2024-03-05T00:00:00Z"
+        );
+        assert_eq!(
+            run("dateparse", &["MMM d yyyy hh:mm tt"], "Mar 5 2024 07:08 PM"),
+            "2024-03-05T19:08:00Z"
+        );
+        assert_eq!(run("dateparse", &["yyyy'T'HH"], "2024T07"), "");
         let ago = time_ago("3 hours ago").unwrap();
         assert!((Utc::now() - ago - Duration::hours(3)).num_seconds().abs() < 5);
         let ago = time_ago("1 day, 2 hours ago").unwrap();
@@ -524,7 +647,8 @@ mod tests {
     #[test]
     fn validation() {
         assert!(validate("re_replace", &["(\\d+)".into()]).is_ok());
-        assert!(validate("re_replace", &["(?<=x)y".into()]).is_err());
+        assert!(validate("re_replace", &["(?<=x)y".into()]).is_ok());
+        assert!(validate("re_replace", &["(unclosed".into()]).is_err());
         assert!(validate("re_replace", &["\\p{IsCJKUnifiedIdeographs}".into()]).is_ok());
         assert!(validate("magic", &[]).is_err());
     }

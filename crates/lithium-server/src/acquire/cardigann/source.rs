@@ -321,9 +321,41 @@ pub fn refresh_in_background(state: &AppState) {
     });
 }
 
-/// Refreshes on start when the last refresh is a day old, then daily.
+/// Judges the stored definitions again with this engine: a definition that couldn't run may now
+/// (or the reverse), though its file didn't change. Returns how many changed.
+pub async fn recheck(db: &SqlitePool) -> Result<usize> {
+    let rows: Vec<(String, String, Option<String>)> =
+        sqlx::query_as("SELECT id, yaml, unsupported FROM indexer_definitions")
+            .fetch_all(db)
+            .await?;
+    let mut changed = 0;
+    for (id, yaml, before) in rows {
+        let Ok(definition) = Definition::parse(&yaml) else {
+            continue;
+        };
+        let now = definition.unsupported();
+        if now != before {
+            sqlx::query("UPDATE indexer_definitions SET unsupported = ? WHERE id = ?")
+                .bind(&now)
+                .bind(&id)
+                .execute(db)
+                .await?;
+            update_sites(db, &id).await?;
+            changed += 1;
+        }
+    }
+    Ok(changed)
+}
+
+/// On start, judges the definitions again (this engine may run more of them); refreshes when the
+/// last refresh is a day old, then daily.
 pub fn spawn(state: AppState) {
     tokio::spawn(async move {
+        match recheck(&state.db).await {
+            Ok(0) => {}
+            Ok(n) => info!(definitions = n, "indexer definitions judged again"),
+            Err(e) => warn!(error = %format!("{e:#}"), "indexer definitions not judged again"),
+        }
         let mut every = tokio::time::interval(Duration::from_secs(3600));
         loop {
             every.tick().await;

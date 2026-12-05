@@ -1,10 +1,73 @@
-//! Selecting rows and values: CSS selectors on HTML (with `:contains` and `:has`), and the dotted
+//! Selecting rows and values: CSS selectors on HTML or XML (with `:contains` and `:has`), and the dotted
 //! paths definitions use on JSON (`data.items`, `files[0].name`, `..title` for the parent, and
 //! `:has(…)`, `:not(…)`, `:contains(…)` predicates).
 
 use anyhow::{Result, anyhow, bail};
 use dom_query::{Document, Matcher, Selection};
 use serde_json::Value as Json;
+
+/// An XML answer (an RSS feed, say) as a tree the CSS selectors run on. It's built as written,
+/// not parsed as HTML, which would empty `<link>` and drop CDATA. Names are lowercased, as HTML's
+/// are, so `pubDate` matches.
+pub fn xml(body: &str) -> Result<Document> {
+    use quick_xml::events::Event;
+    let doc = Document::default();
+    let mut open = vec![doc.root()];
+    let mut reader = quick_xml::Reader::from_str(body);
+    let element = |e: &quick_xml::events::BytesStart| {
+        let name = String::from_utf8_lossy(e.name().as_ref()).to_lowercase();
+        let node = doc.tree.new_element(&name);
+        for a in e.attributes().flatten() {
+            let key = String::from_utf8_lossy(a.key.as_ref()).to_lowercase();
+            node.set_attr(
+                &key,
+                &a.normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                    .unwrap_or_default(),
+            );
+        }
+        node
+    };
+    let text = |open: &[dom_query::NodeRef], t: &str| {
+        if let Some(parent) = open.last() {
+            parent.append_child(&doc.tree.new_text(t));
+        }
+    };
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let node = element(&e);
+                open.last().expect("the root stays").append_child(&node);
+                open.push(node);
+            }
+            Ok(Event::Empty(e)) => open
+                .last()
+                .expect("the root stays")
+                .append_child(&element(&e)),
+            Ok(Event::End(_)) if open.len() > 1 => {
+                open.pop();
+            }
+            Ok(Event::Text(e)) => text(&open, &e.decode().unwrap_or_default()),
+            Ok(Event::CData(e)) => text(&open, &e.decode().unwrap_or_default()),
+            Ok(Event::GeneralRef(e)) => {
+                let name = e.decode().unwrap_or_default();
+                let resolved = match e.resolve_char_ref() {
+                    Ok(Some(c)) => c.to_string(),
+                    _ => quick_xml::escape::resolve_predefined_entity(&name)
+                        .unwrap_or_default()
+                        .to_owned(),
+                };
+                text(&open, &resolved);
+            }
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(e) => bail!("not XML: {e}"),
+        }
+    }
+    if open.len() == 1 && doc.root().first_element_child().is_none() {
+        bail!("not XML: no element");
+    }
+    Ok(doc)
+}
 
 /// A selector as the HTML engine takes it: definitions often leave `:contains(…)` unquoted.
 pub fn css(selector: &str) -> String {

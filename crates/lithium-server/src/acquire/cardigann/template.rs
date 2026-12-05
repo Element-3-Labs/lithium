@@ -356,10 +356,11 @@ fn eval(e: &Expr, ctx: &Context, dot: Option<&str>) -> Result<Value> {
                 "re_replace" => {
                     let re = super::filters::regex(&values[1].text())?;
                     Value::Str(
-                        re.replace_all(
+                        re.try_replacen(
                             &values[0].text(),
+                            0,
                             super::filters::replacement(&values[2].text()).as_str(),
-                        )
+                        )?
                         .into_owned(),
                     )
                 }

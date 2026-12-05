@@ -383,7 +383,7 @@ impl Definition {
             if kind != self.response_kind() {
                 bail!("search paths mix response types");
             }
-            if !matches!(kind, "html" | "json") {
+            if !matches!(kind, "html" | "json" | "xml") {
                 bail!("{kind} responses");
             }
             if let Some(method) = &p.method
@@ -689,12 +689,12 @@ mod tests {
         assert!(reason.contains("magic"), "{reason}");
         let reason = with(HTML_SITE, "{{ .Keywords }}", "{{ printf .Keywords }}").unwrap();
         assert!(reason.contains("printf"), "{reason}");
-        let reason = with(JSON_SITE, "type: json", "type: xml").unwrap();
-        assert!(reason.contains("xml"), "{reason}");
+        let reason = with(JSON_SITE, "type: json", "type: yaml").unwrap();
+        assert!(reason.contains("yaml"), "{reason}");
         let reason = with(
             HTML_SITE,
             "args: [\"\\\\s+\", \" \"]",
-            "args: [\"(?<=a)b\", \" \"]",
+            "args: [\"(unclosed\", \" \"]",
         )
         .unwrap();
         assert!(reason.contains("regular expression"), "{reason}");

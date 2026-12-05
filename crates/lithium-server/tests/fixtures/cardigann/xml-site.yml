@@ -1,0 +1,55 @@
+# A synthetic site for tests: a Torznab-style XML feed, read with CSS selectors.
+id: examplexml
+name: Example XML
+description: A synthetic XML site for tests
+language: en-US
+type: public
+encoding: UTF-8
+links:
+  - https://xml.example/
+caps:
+  categorymappings:
+    - {id: 2000, cat: Movies, desc: "Movies"}
+  modes:
+    search: [q]
+    movie-search: [q, imdbid]
+search:
+  paths:
+    - path: api/torznab
+      response:
+        type: xml
+  inputs:
+    t: search
+    q: "{{ .Keywords }}"
+  rows:
+    selector: rss > channel > item
+  fields:
+    category:
+      selector: "[name=category]"
+      attribute: value
+    title:
+      selector: title
+      filters:
+        - name: re_replace
+          args: ["(?i)\\b(MULTI(?!.*(?:FRENCH|ENGLISH)))\\b", "MULTi.FRENCH"]
+    details:
+      selector: link
+    download:
+      selector: enclosure
+      attribute: url
+    infohash:
+      selector: "[name=infohash]"
+      attribute: value
+    date:
+      selector: pubDate
+      filters:
+        - name: dateparse
+          args: "ddd, dd MMM yyyy HH:mm:ss zzz"
+    size:
+      selector: size
+    seeders:
+      selector: "[name=seeders]"
+      attribute: value
+    leechers:
+      selector: "[name=peers]"
+      attribute: value

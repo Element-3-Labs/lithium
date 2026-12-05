@@ -557,7 +557,11 @@ impl Site {
             }
             return Ok(out);
         }
-        let doc = Document::from(body);
+        let doc = if self.def.response_kind() == "xml" {
+            select::xml(body).map_err(|_| self.not_results(body))?
+        } else {
+            Document::from(body)
+        };
         if let Some(message) = page_error(body, &self.def.search.error) {
             bail!("the site answered: {message}");
         }
@@ -854,6 +858,7 @@ mod tests {
 
     const HTML_SITE: &str = include_str!("../../../tests/fixtures/cardigann/html-site.yml");
     const JSON_SITE: &str = include_str!("../../../tests/fixtures/cardigann/json-site.yml");
+    const XML_SITE: &str = include_str!("../../../tests/fixtures/cardigann/xml-site.yml");
 
     fn site(yaml: &str) -> Site {
         Site::new(
@@ -912,6 +917,50 @@ mod tests {
         assert_eq!(r.guid, "https://json.example/description.php?id=7");
         assert_eq!(r.published.as_deref(), Some("2023-11-14T22:13:20Z"));
         assert!(site.rows("<html>not json</html>", &ctx).is_err());
+    }
+
+    #[test]
+    fn xml_rows_as_written() {
+        let site = site(XML_SITE);
+        let ctx = site.query_context(&params("matrix")).unwrap();
+        let body = r#"<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:torznab="http://torznab.com/schemas/2015/feed">
+  <channel>
+    <title>Example</title>
+    <item>
+      <title><![CDATA[The.Matrix.1999.MULTI.1080p & more]]></title>
+      <link>https://xml.example/details/7</link>
+      <size>1000</size>
+      <pubDate>Sun, 18 Jan 2026 04:05:41 +0000</pubDate>
+      <enclosure url="https://xml.example/dl/7.torrent?k=a&amp;b=c" length="1000" type="application/x-bittorrent"/>
+      <torznab:attr name="category" value="2000"/>
+      <torznab:attr name="seeders" value="12"/>
+      <torznab:attr name="peers" value="15"/>
+      <torznab:attr name="infohash" value="ABCDEF0123"/>
+    </item>
+  </channel>
+</rss>"#;
+        let releases = site.rows(body, &ctx).unwrap();
+        assert_eq!(releases.len(), 1);
+        let r = &releases[0];
+        assert_eq!(r.title, "The.Matrix.1999.MULTi.FRENCH.1080p & more");
+        assert_eq!(
+            r.guid, "https://xml.example/details/7",
+            "<link> keeps its text"
+        );
+        assert_eq!(
+            r.download.as_deref(),
+            Some("https://xml.example/dl/7.torrent?k=a&b=c")
+        );
+        assert_eq!(r.info_hash.as_deref(), Some("abcdef0123"));
+        assert_eq!(
+            (r.seeders, r.peers),
+            (Some(12), Some(27)),
+            "peers: seeders and leechers"
+        );
+        assert_eq!(r.size, Some(1000));
+        assert_eq!(r.published.as_deref(), Some("2026-01-18T04:05:41Z"));
+        assert!(site.rows("not xml at all", &ctx).is_err());
     }
 
     #[test]
