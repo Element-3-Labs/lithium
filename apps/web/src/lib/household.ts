@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { type ApiClient, createClient, unwrap } from '@lithium/core'
 import { useEffect } from 'react'
 import { deviceName } from './connection'
+import { isOwnServer, shareServer } from './desktop'
 import { useEvents } from './events'
 import { flushProgress } from './offline/progress'
 import { putServer, removeServer, servers } from './servers'
@@ -125,6 +126,8 @@ export const unlocked = createStore<{ uid: string; keys: Keys; vault: Vault } | 
 const client = (server: HouseholdServer, token: string): ApiClient => createClient(server.url, token)
 const master = (shared: Shared) => shared.servers.find((s) => s.key === shared.master)
 const anyManage = (vault: Vault, key: string) => Object.values(vault.manage[key] ?? {})[0]
+/** A computer's own server, not shared on the network, is only reached from that computer: other devices leave it out. */
+const reachableHere = (server: HouseholdServer) => !isOwnServer(server.url) || servers.get().some((s) => s.key === server.key)
 
 async function readBlob(shared: Shared, token?: string): Promise<{ version: number; blob: Blob | null }> {
   const server = master(shared)
@@ -141,7 +144,7 @@ export async function sync(): Promise<void> {
   if (!blob || version === local.version) return
   const shared = await unseal<Shared>(local.household, blob.shared)
   household.set({ ...local, version, shared })
-  for (const server of shared.servers) if (!servers.get().some((s) => s.key === server.key)) putServer({ key: server.key, url: server.url, name: server.name, token: null, user: null })
+  for (const server of shared.servers) if (!servers.get().some((s) => s.key === server.key) && reachableHere(server)) putServer({ key: server.key, url: server.url, name: server.name, token: null, user: null })
 }
 
 /**
@@ -189,7 +192,7 @@ export async function enter(uid: string, pin?: string): Promise<void> {
   if (!person) throw new Error('No such person.')
   const open = unlocked.get()
   const opened: [HouseholdServer, Session][] = []
-  for (const server of local.shared.servers) {
+  for (const server of local.shared.servers.filter(reachableHere)) {
     const own = open?.uid === uid ? open.vault.manage[server.key]?.[uid] : undefined
     if (person.role === 'person' && !person.libraries[server.key]) continue
     if (person.role !== 'person' && !own) continue
@@ -370,17 +373,23 @@ export async function createHousehold(name: string, masterKey: string, password:
   unlocked.set({ uid: owner, keys, vault })
 }
 
+type HomeServer = { key: string; url: string; name: string; household: string | null }
+
 /**
- * Sets this install up from a household's master: an owner or admin signs in there with their
- * password, which also opens the household. They're then in on every server.
+ * Opens a home server's household on this install with its owner's or an admin's password: made
+ * there first when it keeps none. Other accounts can't. Nobody is in yet.
  */
-export async function setUpFrom(url: string, username: string, password: string): Promise<void> {
-  const login = createClient(url)
-  const { data, response } = await login.POST('/api/v1/auth/login', { body: { username, password, device_name: deviceName() } })
+async function openHome(server: HomeServer, username: string, password: string): Promise<void> {
+  // This device's server from now on, even at an address only this computer reaches.
+  if (!servers.get().some((s) => s.key === server.key)) putServer({ key: server.key, url: server.url, name: server.name, token: null, user: null })
+  const { data, response } = await createClient(server.url).POST('/api/v1/auth/login', { body: { username, password, device_name: deviceName() } })
   if (!response.ok || !data) throw new Error(response.status === 429 ? 'Too many tries: wait a few minutes.' : 'Wrong username or password.')
-  const signedIn = createClient(url, data.token)
+  const signed = createClient(server.url, data.token)
   try {
-    const config = await unwrap(signedIn.GET('/api/v1/household/config'))
+    const user = await unwrap(signed.GET('/api/v1/me'))
+    if (user.role === 'user') throw new Error(`Only the owner or an admin of ${server.name || 'this server'} connects a device: ask them to.`)
+    if (!server.household) return await createHousehold('Home', server.key, password, [{ key: server.key, url: server.url, name: server.name, api: signed, user }])
+    const config = await unwrap(signed.GET('/api/v1/household/config'))
     if (!config.config) throw new Error('This server keeps no household.')
     const blob = JSON.parse(config.config) as Blob
     const { uid, keys } = await unlockBlob(blob, password)
@@ -388,9 +397,129 @@ export async function setUpFrom(url: string, username: string, password: string)
     household.set({ household: keys.household, version: config.version, shared, current: null })
     unlocked.set({ uid, keys, vault: await unseal<Vault>(keys.vault, blob.vault) })
   } finally {
-    await signedIn.POST('/api/v1/auth/logout').catch(() => {})
+    await signed.POST('/api/v1/auth/logout').catch(() => {})
   }
+}
+
+/** Connects this install to a home server (its owner or an admin signs in): they're then in on every server. */
+export async function connectHome(server: HomeServer, username: string, password: string): Promise<void> {
+  await openHome(server, username, password)
   await enter(unlocked.get()!.uid)
+}
+
+/** What becomes of a profile of this computer when its household joins a home one. */
+export type Fate = { kind: 'same'; uid: string } | { kind: 'new' } | { kind: 'remove' }
+
+const folded = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .trim()
+    .toLowerCase()
+
+/** Each profile of this computer: the home profile of the same name (each once), else a new person. */
+export function defaultFates(mine: Person[], home: Person[]): Record<string, Fate> {
+  const taken = new Set<string>()
+  return Object.fromEntries(
+    mine.map((person): [string, Fate] => {
+      const same = home.find((h) => h.role === 'person' && !taken.has(h.uid) && folded(h.name) === folded(person.name))
+      if (same) taken.add(same.uid)
+      return [person.uid, same ? { kind: 'same', uid: same.uid } : { kind: 'new' }]
+    }),
+  )
+}
+
+/** The home household's people, to choose each profile's fate before joining: this install doesn't change. */
+export async function peekHome(server: HomeServer, username: string, password: string): Promise<Person[]> {
+  const before = { household: household.get(), unlocked: unlocked.get(), known: servers.get().some((s) => s.key === server.key) }
+  try {
+    if (!server.household) {
+      // Only checks the account may connect: the household is made when joining.
+      const { data, response } = await createClient(server.url).POST('/api/v1/auth/login', { body: { username, password, device_name: deviceName() } })
+      if (!response.ok || !data) throw new Error(response.status === 429 ? 'Too many tries: wait a few minutes.' : 'Wrong username or password.')
+      const signed = createClient(server.url, data.token)
+      const user = await unwrap(signed.GET('/api/v1/me')).finally(() => signed.POST('/api/v1/auth/logout').catch(() => {}))
+      if (user.role === 'user') throw new Error(`Only the owner or an admin of ${server.name || 'this server'} connects a device: ask them to.`)
+      return []
+    }
+    await openHome(server, username, password)
+    return household.get()!.shared.people
+  } finally {
+    household.set(before.household)
+    unlocked.set(before.unlocked)
+    if (!before.known) removeServer(server.key)
+  }
+}
+
+/**
+ * This computer's household joins a home one. Its own server becomes one of the home household's
+ * servers, its owner the home person who signs in, and each profile the home person chosen, a new
+ * person, or removed with its history (`fates`). Kept profiles keep their history here.
+ */
+export async function joinHome(server: HomeServer, username: string, password: string, fates: Record<string, Fate>, ownSecret: string, share: boolean): Promise<void> {
+  const mine = household.get()
+  if (!mine) throw new Error('This computer has no household.')
+  const before = { household: mine, unlocked: unlocked.get() }
+  const here = master(mine.shared)!
+  const owner = mine.shared.people.find((p) => p.role === 'owner')!
+  let own: { vault: Vault }
+  try {
+    await unlock(ownSecret)
+    own = unlocked.get()!
+    await openHome(server, username, password)
+  } catch (e) {
+    household.set(before.household)
+    unlocked.set(before.unlocked)
+    throw e
+  }
+  const ownerManage = own.vault.manage[here.key]?.[owner.uid]
+  if (!ownerManage) throw new Error('This computer’s server can’t be changed from here.')
+  const home = unlocked.get()!
+  // This computer's server leaves its own household; who was who comes back, to be adopted.
+  const session = await unwrap(client(here, ownerManage).POST('/api/v1/household/people/{uid}/session', { params: { path: { uid: owner.uid } }, body: { pin: null, device_name: deviceName() } }))
+  const signed = createClient(here.url, session.token)
+  // Shared: the household's other devices reach it by its address on the home network.
+  let url = here.url
+  if (share) {
+    await shareServer(true)
+    url = (await unwrap(signed.GET('/api/v1/cast/lan'))).url ?? here.url
+  }
+  const former = await unwrap(signed.DELETE('/api/v1/household'))
+  const accountOf = (uid: string) => former.find((f) => f.uid === uid)?.user_id
+  const profiles = mine.shared.people.filter((p) => p.role === 'person')
+  for (const person of profiles.filter((p) => fates[p.uid]?.kind === 'remove')) {
+    const id = accountOf(person.uid)
+    if (id) await unwrap(signed.DELETE('/api/v1/users/{id}', { params: { path: { id } } }))
+  }
+  // It joins the home household; its owner is the home person who signed in.
+  const { token: manage } = await unwrap(signed.POST('/api/v1/household/link', { body: { household_id: household.get()!.shared.id, person_uid: home.uid, name: deviceName() } }))
+  const { token: install } = await unwrap(createClient(here.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }))
+  await signed.POST('/api/v1/auth/logout').catch(() => {})
+  const uids = new Map(
+    profiles.map((p) => {
+      const fate = fates[p.uid]
+      return [p.uid, fate?.kind === 'same' ? fate.uid : crypto.randomUUID()]
+    }),
+  )
+  await write(async (shared, vault) => {
+    shared.servers = [...shared.servers.filter((s) => s.key !== here.key), { key: here.key, url, name: here.name, install }]
+    vault.manage[here.key] = { [home.uid]: manage }
+    for (const person of profiles) {
+      if (fates[person.uid]?.kind === 'remove') continue
+      const uid = uids.get(person.uid)!
+      let target = shared.people.find((p) => p.uid === uid)
+      if (!target) {
+        target = { uid, name: person.name, role: 'person', max_age: person.max_age, has_pin: false, language: person.language, libraries: {} }
+        shared.people.push(target)
+        const pin = own.vault.pins[person.uid]
+        if (pin) vault.pins[uid] = pin
+      }
+      target.libraries = { ...target.libraries, [here.key]: person.libraries[here.key] ?? [] }
+      target.has_pin = !!vault.pins[uid]
+      await pushPerson(shared, vault, here.key, target, accountOf(person.uid))
+    }
+  })
+  await enter(home.uid)
 }
 
 /** Leaves the household on this install (the household and its servers stay). */

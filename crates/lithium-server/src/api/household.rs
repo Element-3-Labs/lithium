@@ -180,26 +180,39 @@ pub async fn link(
     Ok(Json(HouseholdToken { token }))
 }
 
+/// An account that was a person of the household: another household can adopt it.
+#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+pub struct FormerPerson {
+    pub uid: String,
+    pub user_id: i64,
+}
+
 /// Forgets this server's household (its owner only), so the server can join another one: its
-/// config and tokens go, and its accounts stay, with their history, in no household.
+/// config and tokens go, and its accounts stay, with their history, in no household. Answers who
+/// was who, for the next household to adopt them.
 #[utoipa::path(
     operation_id = "leave_household",
     delete,
     path = "/household",
     tag = "household",
     responses(
-        (status = 204, description = "No household here any more"),
+        (status = 200, body = Vec<FormerPerson>),
         (status = 403, description = "Not the owner", body = crate::error::Problem),
     )
 )]
 pub async fn leave(
     State(state): State<AppState>,
     current: CurrentUser,
-) -> Result<StatusCode, ApiError> {
+) -> Result<Json<Vec<FormerPerson>>, ApiError> {
     if current.user.role != Role::Owner {
         return Err(ApiError::Forbidden);
     }
     let mut tx = crate::db::begin_write(&state.db).await?;
+    let former: Vec<FormerPerson> = sqlx::query_as(
+        "SELECT person_uid AS uid, id AS user_id FROM users WHERE person_uid IS NOT NULL ORDER BY id",
+    )
+    .fetch_all(&mut *tx)
+    .await?;
     sqlx::query("DELETE FROM household_tokens")
         .execute(&mut *tx)
         .await?;
@@ -212,7 +225,7 @@ pub async fn leave(
         .execute(&mut *tx)
         .await?;
     tx.commit().await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(former))
 }
 
 #[derive(Debug, Deserialize, ToSchema)]

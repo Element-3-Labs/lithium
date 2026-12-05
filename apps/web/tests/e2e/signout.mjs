@@ -22,7 +22,7 @@ const signIn = async () => {
 
 step('connect and sign in')
 await page.goto(`${app}/`)
-await page.getByRole('button', { name: /A Lithium at home or elsewhere/ }).click()
+await page.getByRole('button', { name: /Connect to my home server/ }).click()
 await page.getByLabel('Server address').fill(server)
 await page.getByRole('button', { name: 'Connect' }).click()
 await signIn()

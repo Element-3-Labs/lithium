@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api, setToken } from '@/lib/connection'
+import { isOwnServer, localSecret } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { enter, household, unlock } from '@/lib/household'
 import { refreshLibraries } from '@/lib/libraries'
@@ -17,7 +18,7 @@ import { cn } from '@/lib/utils'
 export const layout = 'bare'
 
 /** A profile; in a household, its people (owners and admins enter with their password). */
-type Choosable = Schemas['Profile'] & { password?: boolean }
+type Choosable = Schemas['Profile'] & { password?: boolean; owner?: boolean }
 
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
@@ -36,7 +37,7 @@ export default function Profiles() {
   const [password, setPassword] = useState('')
   useEffect(() => {
     const people: Promise<Choosable[]> = local
-      ? Promise.resolve(local.shared.people.map((p, i) => ({ id: i + 1, uid: p.uid, display_name: p.name, avatar_url: null, has_pin: p.has_pin, password: p.role !== 'person' })))
+      ? Promise.resolve(local.shared.people.map((p, i) => ({ id: i + 1, uid: p.uid, display_name: p.name, avatar_url: null, has_pin: p.has_pin, password: p.role !== 'person', owner: p.role === 'owner' })))
       : unwrap(api().GET('/api/v1/profiles'))
     void people.then((found) => {
       setProfiles(found)
@@ -94,6 +95,12 @@ export default function Profiles() {
   async function choose(profile: Choosable) {
     setError('')
     setPin('')
+    // This computer's own household: its owner's password is in the keychain, never typed.
+    const master = local?.shared.servers.find((s) => s.key === local.shared.master)
+    if (profile.owner && master && isOwnServer(master.url)) {
+      const secret = await localSecret().catch(() => null)
+      if (secret) return switchTo(profile, secret)
+    }
     if (profile.has_pin || profile.password) setChosen(profile)
     else await switchTo(profile, '')
   }

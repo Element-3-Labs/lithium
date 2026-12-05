@@ -9,7 +9,7 @@ import { useNav } from '@/lib/nav'
 import { normalizeAddress } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
-import { household, setUpFrom } from '@/lib/household'
+import { connectHome, household } from '@/lib/household'
 import { session } from '@/lib/session'
 import { checkServer, probeServer, putServer, useAllServers } from '@/lib/servers'
 
@@ -30,13 +30,13 @@ export default function Connect() {
   /** First launch: what the person wants. Adding a server later goes straight to its address. */
   const [choice, setChoice] = useState<Choice | null>(() => (known.length || new URLSearchParams(location.search).has('address') ? 'server' : null))
 
-  /** A household's master found: offered first (this device then gets the whole household). */
+  /** The home server to sign in to: at first launch, or a household's master added later. */
   const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
 
   /** Remembers the server, then its setup (no owner yet) or its sign-in. */
   async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true, localOnly = false) {
-    if (offer && server.household && !household.get()) return setMaster(server)
-    if (choice === 'household') return setError(`No household lives on ${server.name || 'that server'}. Type the address of the server that keeps it.`)
+    // A home server signs in its owner or an admin, who brings its household (made there if needed).
+    if (offer && !server.needsSetup && !household.get() && (choice === 'home' || server.household)) return setMaster(server)
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
@@ -104,7 +104,7 @@ export default function Connect() {
     }
   }
 
-  if (master) return <FromMaster server={master} onSkip={() => void add(master, false)} onDone={() => location.assign('/')} />
+  if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => location.assign('/')} />
   if (!choice) return <Welcome busy={busy === 'local'} error={error} onChoose={(c) => (c === 'local' ? void local() : setChoice(c))} />
   const back = !known.length && (
     <Button type="button" variant="ghost" className="self-start" onClick={() => setChoice(null)}>
@@ -117,12 +117,8 @@ export default function Connect() {
       {choice !== 'device' && (
       <form className="flex flex-col gap-6" onSubmit={submit}>
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{choice === 'household' ? 'Join your household' : known.length ? 'Add a server' : 'Where is your Lithium?'}</h1>
-          <p className="mt-2 text-sm text-muted-foreground">
-            {choice === 'household'
-              ? 'Pick the server that keeps your household below, or type its address. The owner or an admin signs in once, and everyone’s profiles come along.'
-              : 'Pick it below, or type its address: it’s shown in the server’s web page, under Server → Server settings.'}
-          </p>
+          <h1 className="text-2xl font-semibold tracking-tight">{choice === 'home' ? 'Where is your home server?' : 'Add a server'}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">Pick it below, or type its address: it’s shown in the server’s web page, under Server → Server settings.</p>
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="server-address">Server address</Label>
@@ -196,8 +192,8 @@ export default function Connect() {
   )
 }
 
-/** Sets this Lithium up from a household's master: an owner or admin signs in, and everyone comes along. */
-function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: string }; onSkip: () => void; onDone: () => void }) {
+/** Signs in to a home server: its owner or an admin, once; the household's people then pick their profile here. */
+function HomeSignIn({ server, onSkip, onDone }: { server: { url: string; key: string; name: string; household: string | null }; onSkip?: () => void; onDone: () => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -207,7 +203,7 @@ function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: s
     setBusy(true)
     setError('')
     try {
-      await setUpFrom(server.url, username, password)
+      await connectHome(server, username, password)
       onDone()
     } catch (e) {
       setError((e as Error).message)
@@ -217,8 +213,8 @@ function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: s
   return (
     <form className="flex w-full max-w-md flex-col gap-5" onSubmit={submit}>
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">A household lives on {server.name || 'this server'}</h1>
-        <p className="mt-2 text-muted-foreground">Set this Lithium up from it: its people, their profiles and its servers come along. The owner or an admin signs in once.</p>
+        <h1 className="text-2xl font-semibold tracking-tight">Sign in to {server.name || 'your home server'}</h1>
+        <p className="mt-2 text-muted-foreground">The owner or an admin signs in once. Then everyone in the household picks their profile on this device, without a password.</p>
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="master-username">Username</Label>
@@ -234,23 +230,25 @@ function FromMaster({ server, onSkip, onDone }: { server: { url: string; name: s
         </p>
       )}
       <Button type="submit" size="lg" disabled={busy}>
-        {busy ? 'Setting up…' : 'Set up from the household'}
+        {busy ? 'Signing in…' : 'Sign in'}
       </Button>
-      <Button type="button" variant="ghost" onClick={onSkip}>
-        Just add this server
-      </Button>
+      {onSkip && (
+        <Button type="button" variant="ghost" onClick={onSkip}>
+          Just add this server
+        </Button>
+      )}
     </form>
   )
 }
 
-type Choice = 'local' | 'server' | 'household' | 'device'
+/** First launch: a home server, or this computer's own (desktop), or another device's servers. `server`: one added later. */
+type Choice = 'home' | 'local' | 'device' | 'server'
 
 /** The first screen: what this Lithium is for, in plain words. */
 function Welcome({ busy, error, onChoose }: { busy: boolean; error: string; onChoose: (choice: Choice) => void }) {
   const options: { id: Choice; title: string; text: string }[] = [
-    ...(isDesktop ? [{ id: 'local' as const, title: 'My files on this computer', text: 'Pick the folders with your movies, shows and music. Nothing else to set up.' }] : []),
-    { id: 'server', title: 'A Lithium at home or elsewhere', text: 'Found on your network, or by its address.' },
-    { id: 'household', title: 'Join my household', text: 'Your family already uses Lithium: get everyone’s profiles here.' },
+    { id: 'home', title: 'Connect to my home server', text: 'Your Lithium server, at home or elsewhere: everyone in the household gets their profile here.' },
+    ...(isDesktop ? [{ id: 'local' as const, title: 'Start on this computer', text: 'No server yet: Lithium runs here. Tell it your name and pick the folders with your media.' }] : []),
     { id: 'device', title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
   ]
   return (

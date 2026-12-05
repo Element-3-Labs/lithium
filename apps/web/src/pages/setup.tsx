@@ -12,7 +12,8 @@ import { useTitle } from '@/lib/head'
 import { localeChoices } from '@/lib/language'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
-import { createHousehold, savePerson } from '@/lib/household'
+import { saveLocalSecret } from '@/lib/desktop'
+import { createHousehold, newKey, savePerson } from '@/lib/household'
 import { PlexCard } from '@/pages/server/[key]/settings/connections'
 import { activeKey, entry } from '@/lib/servers'
 import { session } from '@/lib/session'
@@ -28,13 +29,25 @@ const allSteps = [
   { id: 'plex', label: 'Plex' },
 ] as const
 type Step = (typeof allSteps)[number]['id'] | 'done'
-/** "My files on this computer": no server talk, and no household (one computer, its own). */
-const localOnly = new URLSearchParams(location.search).has('local')
-const steps = allSteps.filter((s) => !(localOnly && s.id === 'household'))
-const afterPosters: Step = localOnly ? 'plex' : 'household'
+
+/** A username from a name: letters and digits only ("Edgar Black" → "edgarblack"). */
+export const usernameOf = (name: string) =>
+  name
+    .normalize('NFD')
+    .replace(/[^A-Za-z0-9._-]/g, '')
+    .toLowerCase()
+    .slice(0, 64) || 'me'
 
 export default function Setup() {
   useTitle('Set up Lithium')
+  /**
+   * "Start on this computer": no server talk. Only a name is asked: the owner's password is
+   * generated and kept in the system keychain, and the household (this computer's) made at once.
+   * Read here, not when the module loads: that can be before the address says so.
+   */
+  const localOnly = new URLSearchParams(location.search).has('local')
+  const steps = allSteps.filter((s) => !(localOnly && s.id === 'household'))
+  const afterPosters: Step = localOnly ? 'plex' : 'household'
   const [step, setStep] = useState<Step>(session.user.get() ? 'library' : 'account')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -64,11 +77,20 @@ export default function Setup() {
 
   const createAccount = (event: FormEvent) =>
     run(event, async () => {
-      const created = await unwrap(api().POST('/api/v1/setup', { body: { ...account, device_name: deviceName() } }))
+      const body = localOnly ? { display_name: account.display_name, username: usernameOf(account.display_name), password: newKey() } : account
+      // Kept before the account exists: an account nobody can open would be worse than a spare secret.
+      if (localOnly) await saveLocalSecret(body.password)
+      const created = await unwrap(api().POST('/api/v1/setup', { body: { ...body, device_name: deviceName() } }))
       setToken(created.token)
-      session.user.set(await unwrap(api().PATCH('/api/v1/me', { body: { spoken_language: languages.spoken, content_language: languages.content } })))
+      const user = await unwrap(api().PATCH('/api/v1/me', { body: { spoken_language: languages.spoken, content_language: languages.content } }))
+      session.user.set(user)
       // Library metadata is fetched once for the whole server: in the owner's language.
       await unwrap(api().PUT('/api/v1/settings/metadata', { body: { language: languages.content } }))
+      if (localOnly) {
+        const key = activeKey()!
+        const server = entry(key)!
+        await createHousehold('Home', key, body.password, [{ key, url: server.url, name: server.name, api: api(), user }])
+      }
       session.needsSetup.set(false)
       setStep('library')
     })
@@ -118,9 +140,9 @@ export default function Setup() {
       <section className="rounded-xl bg-surface p-8 sm:p-10">
         {step === 'account' ? (
           <form className="flex flex-col gap-6" onSubmit={createAccount}>
-            <h2 className="text-xl font-semibold">Create your account</h2>
+            <h2 className="text-xl font-semibold">{localOnly ? 'What’s your name?' : 'Create your account'}</h2>
             <p className="-mt-3 text-sm text-muted-foreground">
-              {localOnly ? 'Your password lets you manage Lithium; your family won’t need it.' : 'You’ll own this server. Your family gets profiles in a moment.'}
+              {localOnly ? 'Lithium runs on this computer: no account or password to make. Add your family’s profiles whenever you like.' : 'You’ll own this server. Your family gets profiles in a moment.'}
             </p>
             <div className="flex flex-col gap-2">
               <Label htmlFor="display-name">Your name</Label>
@@ -133,6 +155,8 @@ export default function Setup() {
                 className="h-11"
               />
             </div>
+            {!localOnly && (
+              <>
             <div className="flex flex-col gap-2">
               <Label htmlFor="username">Username</Label>
               <Input
@@ -160,6 +184,8 @@ export default function Setup() {
               />
               <p className="text-sm text-muted-foreground">At least 8 characters.</p>
             </div>
+              </>
+            )}
             <div className="grid gap-6 sm:grid-cols-2">
               <div className="flex flex-col gap-2">
                 <Label htmlFor="spoken-language">Language you speak</Label>

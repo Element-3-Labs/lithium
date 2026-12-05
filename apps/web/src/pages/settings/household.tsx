@@ -4,10 +4,12 @@ import { Plus, Trash2 } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import JoinHome from '@/components/JoinHome'
 import SettingsLayout from '@/components/SettingsLayout'
 import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { isOwnServer, localSecret } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { localeChoices } from '@/lib/language'
 import { addServer, createHousehold, household, leaveHousehold, type Person, removePerson, savePerson, unlock, unlocked } from '@/lib/household'
@@ -22,8 +24,10 @@ export default function Page() {
   useTitle('Household · Lithium')
   const local = household.use()
   const open = unlocked.use()
+  const onThisComputer = !!local && isOwnServer(local.shared.servers.find((s) => s.key === local.shared.master)?.url ?? '')
   return (
     <SettingsLayout title="Household" description="The people who share this Lithium. Each one has their own profile, history and libraries on every server; family members enter with a PIN, the owner and admins with their password.">
+      {onThisComputer && <JoinHome />}
       {!local ? <Create /> : !open ? <Unlock /> : <People />}
     </SettingsLayout>
   )
@@ -79,6 +83,13 @@ function Unlock() {
   const local = household.use()!
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  // This computer's own household opens with its owner's password from the keychain.
+  useEffect(() => {
+    if (!isOwnServer(local.shared.servers.find((s) => s.key === local.shared.master)?.url ?? '')) return
+    void localSecret()
+      .then((secret) => (secret ? unlock(secret) : undefined))
+      .catch(() => {})
+  }, [])
   async function submit(event: FormEvent) {
     event.preventDefault()
     setBusy(true)

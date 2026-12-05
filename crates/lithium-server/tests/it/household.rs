@@ -419,8 +419,15 @@ async fn a_server_leaves_its_household_and_joins_another_keeping_history() {
     // Only the owner makes the server leave.
     let (status, _) = send(&app, Method::DELETE, "/api/v1/household", &sam, None).await;
     assert_eq!(status, StatusCode::FORBIDDEN);
-    let (status, _) = send(&app, Method::DELETE, "/api/v1/household", &owner, None).await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, former) = send(&app, Method::DELETE, "/api/v1/household", &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let sam_was = former
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["uid"] == "sam-uid-1")
+        .unwrap();
+    assert_eq!(sam_was["user_id"], sam_id);
 
     // The old household's tokens are gone; the accounts stay, in no household.
     let (status, _) = send(&app, Method::GET, "/api/v1/household/people", &manage, None).await;

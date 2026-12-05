@@ -945,7 +945,8 @@ export interface paths {
         post?: never;
         /**
          * Forgets this server's household (its owner only), so the server can join another one: its
-         *     config and tokens go, and its accounts stay, with their history, in no household.
+         *     config and tokens go, and its accounts stay, with their history, in no household. Answers who
+         *     was who, for the next household to adopt them.
          */
         delete: operations["leave_household"];
         options?: never;
@@ -4559,6 +4560,12 @@ export interface components {
             outcome: string;
             /** Format: int64 */
             started_at: number;
+        };
+        /** @description An account that was a person of the household: another household can adopt it. */
+        FormerPerson: {
+            uid: string;
+            /** Format: int64 */
+            user_id: number;
         };
         /** @description A subtitle found for a file. */
         Found: {
@@ -9201,12 +9208,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description No household here any more */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FormerPerson"][];
+                };
             };
             /** @description Not the owner */
             403: {
