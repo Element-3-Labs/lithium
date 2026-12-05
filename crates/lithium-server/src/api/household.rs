@@ -269,6 +269,10 @@ pub struct PutPerson {
     pub pin: Option<String>,
     /// The libraries they see.
     pub library_ids: Vec<i64>,
+    /// Language they speak, like `fr-FR`; empty clears it; missing keeps it.
+    pub spoken_language: Option<String>,
+    /// Language of descriptions, like `fr-FR`; empty clears it; missing keeps it.
+    pub content_language: Option<String>,
 }
 
 async fn person_id(
@@ -317,6 +321,16 @@ pub async fn put_person(
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
+    let spoken = body
+        .spoken_language
+        .as_deref()
+        .map(auth::validate_locale)
+        .transpose()?;
+    let content = body
+        .content_language
+        .as_deref()
+        .map(auth::validate_locale)
+        .transpose()?;
     let mut tx = crate::db::begin_write(&state.db).await?;
     let existing: Option<(i64, Role)> =
         sqlx::query_as("SELECT id, role FROM users WHERE household_id = ? AND person_uid = ?")
@@ -382,12 +396,21 @@ pub async fn put_person(
             .map_err(|e| if is_unique_violation(&e) { ApiError::Conflict("that person is already here".into()) } else { e.into() })?
         }
     };
-    sqlx::query("UPDATE users SET display_name = ?, max_age = ? WHERE id = ?")
-        .bind(&display_name)
-        .bind(body.max_age)
-        .bind(id)
-        .execute(&mut *tx)
-        .await?;
+    sqlx::query(
+        "UPDATE users SET display_name = ?1, max_age = ?2,
+            spoken_language = CASE WHEN ?3 THEN ?4 ELSE spoken_language END,
+            content_language = CASE WHEN ?5 THEN ?6 ELSE content_language END
+         WHERE id = ?7",
+    )
+    .bind(&display_name)
+    .bind(body.max_age)
+    .bind(spoken.is_some())
+    .bind(spoken.flatten())
+    .bind(content.is_some())
+    .bind(content.flatten())
+    .bind(id)
+    .execute(&mut *tx)
+    .await?;
     if let Some(pin) = body.pin {
         crate::api::profiles::store_pin(&mut tx, id, Some(pin).filter(|pin| !pin.is_empty()))
             .await?;

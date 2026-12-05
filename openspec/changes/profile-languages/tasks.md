@@ -1,7 +1,7 @@
 # Tasks
 
 ## 1. Server
-- [ ] 1.1 Migration, `User` fields, `validate_locale`, `ProfileFields`, `PutPerson`; `pnpm generate:api`. Verify: `tests/it/` cases (set, clear, refuse, household put); `cargo fmt/clippy/nextest`.
+- [x] 1.1 Migration, `User` fields, `validate_locale`, `ProfileFields`, `PutPerson`; `pnpm generate:api`. Verify: `tests/it/` cases (set, clear, refuse, household put); `cargo fmt/clippy/nextest`.
 
 ## 2. Core
 - [ ] 2.1 `languages.ts` (`LOCALES`, `localeName`, `bestLocale`) and `voiceReplies.ts` (`reply`). Verify: vitest.

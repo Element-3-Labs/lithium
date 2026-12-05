@@ -5810,8 +5810,12 @@ export interface components {
         ProfileFields: {
             /** @description Preferred audio language, ISO 639-2 (e.g. `fre`). */
             audio_language?: string | null;
+            /** @description Language of descriptions and metadata, like `fr-FR`. */
+            content_language?: string | null;
             /** @description Contact email, unique on this server. Not for accounts from another server. */
             email?: string | null;
+            /** @description Language they speak, like `fr-FR`. */
+            spoken_language?: string | null;
             /** @description Preferred subtitle language, ISO 639-2. */
             subtitle_language?: string | null;
             subtitle_mode?: null | components["schemas"]["SubtitleMode"];
@@ -5867,6 +5871,8 @@ export interface components {
              * @description Adopt this existing account (role `user`, in no household): it keeps its history.
              */
             adopt_user_id?: number | null;
+            /** @description Language of descriptions, like `fr-FR`; empty clears it; missing keeps it. */
+            content_language?: string | null;
             display_name: string;
             /** @description The libraries they see. */
             library_ids: number[];
@@ -5877,6 +5883,8 @@ export interface components {
             max_age?: number | null;
             /** @description 4 to 8 digits; empty removes it; missing keeps it. */
             pin?: string | null;
+            /** @description Language they speak, like `fr-FR`; empty clears it; missing keeps it. */
+            spoken_language?: string | null;
         };
         /**
          * @description The quality a device keeps videos in.
@@ -6921,6 +6929,8 @@ export interface components {
             avatar_url?: string | null;
             /** @description Whether they can download now: their permission, and the server allows downloads. */
             can_download: boolean;
+            /** @description Language of descriptions and metadata (`fr-FR`). Null: the device's. */
+            content_language?: string | null;
             /** @description Creation time (ISO 8601, UTC). */
             created_at: string;
             display_name: string;
@@ -6949,6 +6959,8 @@ export interface components {
             setup_dismissed: boolean;
             /** @description Others see this person's avatar on what they watched (Home → Top watched). */
             share_activity: boolean;
+            /** @description Language they speak (`fr-FR`): what speech is recognized and spoken in. Null: the device's. */
+            spoken_language?: string | null;
             /** @description Preferred subtitle language (ISO 639-2) for `subtitle_mode` `always`. */
             subtitle_language?: string | null;
             subtitle_mode: components["schemas"]["SubtitleMode"];

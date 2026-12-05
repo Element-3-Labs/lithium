@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
-use crate::auth::CurrentUser;
+use crate::auth::{self, CurrentUser};
 use crate::error::{ApiError, ApiJson};
 use crate::metadata::{
     self, SETTING_LANGUAGE, SETTING_OMDB_KEY, SETTING_TMDB_KEY, SETTING_TVDB_KEY, SETTING_TVDB_PIN,
@@ -83,19 +83,12 @@ pub async fn update_metadata(
 ) -> Result<Json<MetadataSettings>, ApiError> {
     current.require_admin()?;
     if let Some(language) = &body.language {
-        let two = |s: &str, case: fn(&char) -> bool| s.len() == 2 && s.chars().all(|c| case(&c));
-        let valid = match language.split_once('-') {
-            None => two(language, char::is_ascii_lowercase),
-            Some((lang, region)) => {
-                two(lang, char::is_ascii_lowercase) && two(region, char::is_ascii_uppercase)
-            }
-        };
-        if !valid {
+        let Some(language) = auth::validate_locale(language)? else {
             return Err(ApiError::BadRequest(
                 "language must look like en or en-US".into(),
             ));
-        }
-        metadata::set_setting(&state.db, SETTING_LANGUAGE, Some(language)).await?;
+        };
+        metadata::set_setting(&state.db, SETTING_LANGUAGE, Some(&language)).await?;
     }
     let keys = [
         (SETTING_TMDB_KEY, &body.tmdb_api_key),

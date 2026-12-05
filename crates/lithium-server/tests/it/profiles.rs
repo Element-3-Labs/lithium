@@ -26,7 +26,7 @@ async fn profile_fields_are_saved_validated_and_cleared() {
     let (status, me) = patch_me(
         &app,
         &owner,
-        json!({ "email": " owner@example.com ", "audio_language": "FRE", "subtitle_mode": "always", "subtitle_language": "eng" }),
+        json!({ "email": " owner@example.com ", "audio_language": "FRE", "subtitle_mode": "always", "subtitle_language": "eng", "spoken_language": "fr-FR", "content_language": "de-DE" }),
     )
     .await;
     assert_eq!(status, StatusCode::OK);
@@ -34,17 +34,29 @@ async fn profile_fields_are_saved_validated_and_cleared() {
     assert_eq!(me["audio_language"], "fre");
     assert_eq!(me["subtitle_mode"], "always");
     assert_eq!(me["subtitle_language"], "eng");
+    assert_eq!(me["spoken_language"], "fr-FR");
+    assert_eq!(me["content_language"], "de-DE");
 
     // Omitted fields are kept; empty strings clear.
     let (_, me) = patch_me(&app, &owner, json!({ "advanced": true })).await;
     assert_eq!(me["email"], "owner@example.com");
-    let (_, me) = patch_me(&app, &owner, json!({ "email": "", "audio_language": "" })).await;
-    assert!(me["email"].is_null() && me["audio_language"].is_null());
+    let (_, me) = patch_me(
+        &app,
+        &owner,
+        json!({ "email": "", "audio_language": "", "spoken_language": "" }),
+    )
+    .await;
+    assert!(
+        me["email"].is_null() && me["audio_language"].is_null() && me["spoken_language"].is_null()
+    );
+    assert_eq!(me["content_language"], "de-DE");
     assert_eq!(me["subtitle_language"], "eng");
 
     for bad in [
         json!({ "email": "not-an-email" }),
         json!({ "audio_language": "french" }),
+        json!({ "spoken_language": "fr_FR" }),
+        json!({ "content_language": "french" }),
         json!({ "subtitle_mode": "sometimes" }),
     ] {
         let status = patch_me(&app, &owner, bad.clone()).await.0;
