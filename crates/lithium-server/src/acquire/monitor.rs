@@ -797,6 +797,8 @@ pub enum Job {
     Rss,
     /// Import a finished download into its library.
     Import(i64),
+    /// Add the new albums of monitored artists not checked for a day.
+    Artists,
 }
 
 #[derive(Default)]
@@ -869,6 +871,12 @@ async fn run(state: &AppState, job: Job) -> Result<()> {
             }
         }
         Job::Import(id) => super::import::import(state, id).await?,
+        Job::Artists => {
+            let added = super::artists::check(state).await?;
+            if added > 0 {
+                info!(added, "albums of monitored artists wanted");
+            }
+        }
         Job::Rss => {
             // Imports missed while the server was down, or whose event was dropped.
             for id in super::import::pending(&state.db).await? {
@@ -911,6 +919,7 @@ pub fn spawn(state: AppState) {
         loop {
             every.tick().await;
             state.monitor.request(&state, Job::Rss);
+            state.monitor.request(&state, Job::Artists);
         }
     });
 }

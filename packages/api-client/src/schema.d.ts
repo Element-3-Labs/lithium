@@ -1594,6 +1594,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/monitoring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether a movie, show, album or artist is monitored. */
+        get: operations["get_item_monitoring"];
+        /**
+         * Monitors a movie, show or album (its missing parts, new episodes and better quality are
+         *     searched), or follows an artist (their new albums are added to the wanted list); or stops.
+         */
+        put: operations["set_item_monitoring"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/playable": {
         parameters: {
             query?: never;
@@ -2313,6 +2334,40 @@ export interface paths {
         /** Sends the model a tiny request. */
         post: operations["test_ai_model"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/monitored-artists": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The artists followed for new albums. */
+        get: operations["list_monitored_artists"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/monitored-artists/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stops following an artist; their albums already wanted stay. */
+        delete: operations["remove_monitored_artist"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4941,6 +4996,15 @@ export interface components {
         };
         /** @enum {string} */
         ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
+        /** @description Whether an item is monitored. */
+        ItemMonitoring: {
+            monitored: boolean;
+            /**
+             * Format: int64
+             * @description Its wanted entry (movies, shows, albums), monitored or not.
+             */
+            wanted_id?: number | null;
+        };
         ItemPage: {
             items: components["schemas"]["Item"][];
             /**
@@ -5317,6 +5381,19 @@ export interface components {
             /** @description Why the service didn't list them, in its words. */
             error?: string | null;
             models: components["schemas"]["Offered"][];
+        };
+        /** @description An artist followed for new albums. */
+        MonitoredArtist: {
+            added_at: string;
+            checked_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            library_id: number;
+            mbid: string;
+            /** @description `all` (every album of theirs) or `future` (released since they were added). */
+            monitor: string;
+            name: string;
         };
         MySettings: {
             on_home?: boolean | null;
@@ -6158,6 +6235,9 @@ export interface components {
             start: number;
             /** Format: int64 */
             user_id: number;
+        };
+        SetMonitoring: {
+            monitored: boolean;
         };
         SetPin: {
             /** @description The account password, to confirm it's really you. */
@@ -10826,6 +10906,86 @@ export interface operations {
             };
         };
     };
+    get_item_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMonitoring"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    set_item_monitoring: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetMonitoring"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ItemMonitoring"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     item_playable: {
         parameters: {
             query?: {
@@ -12865,6 +13025,54 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AiModelTest"];
                 };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_monitored_artists: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitoredArtist"][];
+                };
+            };
+        };
+    };
+    remove_monitored_artist: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Monitored artist id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Not followed any more */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             404: {
                 headers: {

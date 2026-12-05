@@ -26,6 +26,7 @@ mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
 mod models;
+mod monitoring;
 mod offline;
 mod organize;
 mod people;
@@ -348,6 +349,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(wanted::search_one))
         .routes(routes!(wanted::search_every))
         .routes(routes!(wanted::releases))
+        .routes(routes!(monitoring::get, monitoring::set))
+        .routes(routes!(monitoring::artists))
+        .routes(routes!(monitoring::remove_artist))
         .routes(routes!(requests::search))
         .routes(routes!(requests::list, requests::create))
         .routes(routes!(requests::remove))

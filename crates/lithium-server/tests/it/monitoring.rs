@@ -155,7 +155,17 @@ async fn lb_fresh(Query(q): Q) -> Response {
     .into_response()
 }
 
+/// An album of Sia's out tomorrow: a monitored artist's new release.
+fn sia_next() -> Value {
+    json!({ "id": "rg-sia-next", "title": "Next", "first-release-date": day_from_today(1), "primary-type": "Album",
+            "artist-credit": [{ "name": "Sia", "joinphrase": "" }] })
+}
+
 async fn mb_release_group(Query(q): Q) -> Response {
+    // Browsing an artist's albums.
+    if q.get("artist").map(String::as_str) == Some("a-sia") {
+        return axum::Json(json!({ "release-groups": [sia_album(), sia_next()] })).into_response();
+    }
     let query = q.get("query").cloned().unwrap_or_default();
     let groups = if query.contains("1000") && query.contains("primarytype:album") {
         json!([sia_album()])
@@ -168,6 +178,8 @@ async fn mb_release_group(Query(q): Q) -> Response {
 async fn mb_release_group_by_id(Path(id): Path<String>) -> Response {
     if id == "rg-sia" {
         axum::Json(sia_album()).into_response()
+    } else if id == "rg-sia-next" {
+        axum::Json(sia_next()).into_response()
     } else {
         StatusCode::NOT_FOUND.into_response()
     }
@@ -1776,4 +1788,120 @@ async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
         folder.join("folder.jpg").exists(),
         "the cover keeps its name"
     );
+}
+
+/// An item straight into a library: `kind`, `title`, and its external ids.
+async fn library_item(f: &Fixture, library: i64, kind: &str, title: &str, ids: Value) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, ?, ?, ?, ?, '2026-01-01T00:00:00Z', ?) RETURNING id",
+    )
+    .bind(library)
+    .bind(kind)
+    .bind(title)
+    .bind(title)
+    .bind(format!("{kind}:{title}"))
+    .bind(ids.to_string())
+    .fetch_one(&f.state.db)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn monitored_turns_on_and_off_on_a_movie_and_follows_an_artist() {
+    let f = fixture(true).await;
+    let movie = library_item(
+        &f,
+        f.movies,
+        "movie",
+        "The Matrix",
+        json!({ "tmdb": "603" }),
+    )
+    .await;
+    let uri = format!("/api/v1/items/{movie}/monitoring");
+    let (status, now) = f.send(Method::GET, &uri, None).await;
+    assert_eq!(
+        (status, now["monitored"].as_bool()),
+        (StatusCode::OK, Some(false))
+    );
+
+    // On: a monitored wanted entry in the movie's library.
+    let (status, now) = f
+        .send(Method::PUT, &uri, Some(json!({ "monitored": true })))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{now}");
+    assert_eq!(now["monitored"], true);
+    let entry = f.wanted(&now["wanted_id"]).await;
+    assert_eq!(
+        (entry["monitor"].as_str(), entry["library_id"].as_i64()),
+        (Some("all"), Some(f.movies))
+    );
+
+    // Off: the entry stays, not monitored; on again, the same entry.
+    let (_, off) = f
+        .send(Method::PUT, &uri, Some(json!({ "monitored": false })))
+        .await;
+    assert_eq!(
+        (off["monitored"].as_bool(), &off["wanted_id"]),
+        (Some(false), &now["wanted_id"])
+    );
+    assert_eq!(f.wanted(&now["wanted_id"]).await["monitor"], "none");
+    let (_, again) = f
+        .send(Method::PUT, &uri, Some(json!({ "monitored": true })))
+        .await;
+    assert_eq!(
+        (again["monitored"].as_bool(), &again["wanted_id"]),
+        (Some(true), &now["wanted_id"])
+    );
+
+    // Episodes and the like aren't monitored by themselves.
+    let episode = library_item(&f, f.shows, "episode", "Pilot", json!({})).await;
+    let (status, _) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/items/{episode}/monitoring"),
+            Some(json!({ "monitored": true })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // An artist: only their album out after they were followed is wanted, in their library.
+    let artist = library_item(
+        &f,
+        f.music,
+        "artist",
+        "Sia",
+        json!({ "musicbrainz": "a-sia" }),
+    )
+    .await;
+    let (status, followed) = f
+        .send(
+            Method::PUT,
+            &format!("/api/v1/items/{artist}/monitoring"),
+            Some(json!({ "monitored": true })),
+        )
+        .await;
+    assert_eq!(
+        (status, followed["monitored"].as_bool()),
+        (StatusCode::OK, Some(true)),
+        "{followed}"
+    );
+    f.state.monitor.wait_idle().await;
+    let albums: Vec<(String, i64)> =
+        sqlx::query_as("SELECT provider_id, library_id FROM wanted WHERE kind = 'album'")
+            .fetch_all(&f.state.db)
+            .await
+            .unwrap();
+    assert_eq!(albums, vec![("rg-sia-next".to_owned(), f.music)]);
+    let (_, listed) = f.send(Method::GET, "/api/v1/monitored-artists", None).await;
+    assert_eq!(listed[0]["name"], "Sia");
+    assert!(listed[0]["checked_at"].is_string(), "checked: {listed}");
+    let (status, _) = f
+        .send(
+            Method::DELETE,
+            &format!("/api/v1/monitored-artists/{}", listed[0]["id"]),
+            None,
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
 }

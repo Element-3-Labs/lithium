@@ -508,6 +508,82 @@ pub async fn lookup(
     Ok((matched, show))
 }
 
+/// What monitoring a title did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Monitoring {
+    /// New on the wanted list.
+    Added,
+    /// Its entry was there, not monitored: it is now.
+    Monitored,
+    AlreadyMonitored,
+}
+
+/// Monitors a title: its missing parts, new episodes and better quality get searched. Its wanted
+/// entry is monitored again, or made in `library_id`. Not searched here.
+pub async fn monitor_title(
+    state: &AppState,
+    kind: &str,
+    provider_id: &str,
+    library_id: i64,
+    quality_profile_id: Option<i64>,
+) -> Result<(i64, Monitoring), ApiError> {
+    check_kind(kind)?;
+    let existing: Option<(i64, String)> = sqlx::query_as(
+        "SELECT id, monitor FROM wanted WHERE kind = ? AND provider = ? AND provider_id = ?",
+    )
+    .bind(kind)
+    .bind(provider(kind))
+    .bind(provider_id.trim())
+    .fetch_optional(&state.db)
+    .await?;
+    match existing {
+        Some((id, monitor)) if monitor != "none" => Ok((id, Monitoring::AlreadyMonitored)),
+        Some((id, _)) => {
+            let mut tx = crate::db::begin_write(&state.db).await?;
+            sqlx::query("UPDATE wanted SET monitor = 'all' WHERE id = ?")
+                .bind(id)
+                .execute(&mut *tx)
+                .await?;
+            apply_monitor(&mut tx, id, "all").await?;
+            tx.commit().await?;
+            state
+                .events
+                .publish("wanted.changed", serde_json::json!({ "id": id }));
+            Ok((id, Monitoring::Monitored))
+        }
+        None => Ok((
+            create_entry(
+                state,
+                kind,
+                provider_id.trim(),
+                library_id,
+                "all",
+                quality_profile_id,
+            )
+            .await?,
+            Monitoring::Added,
+        )),
+    }
+}
+
+/// A show's TVmaze id from its TVDB or IMDb id; None when TVmaze doesn't know it.
+pub async fn show_tvmaze(
+    state: &AppState,
+    tvdb: Option<&str>,
+    imdb: Option<&str>,
+) -> Option<String> {
+    let http = &state.metadata.http;
+    for (source, id) in [("thetvdb", tvdb), ("imdb", imdb)] {
+        if let Some(id) = id
+            && let Ok(Some(found)) = tvmaze::lookup(http, source, id).await
+        {
+            return Some(found);
+        }
+    }
+    None
+}
+
 /// Adds a title to the wanted list from its provider id; it isn't searched here.
 pub async fn create_entry(
     state: &AppState,
