@@ -12,6 +12,7 @@
     "deploy": "astro build && wrangler pages deploy dist --project-name lithium-site --branch main"
   },
   "dependencies": {
+    "@lithium/core": "workspace:*",
     "@fontsource/space-grotesk": "5",
     "lenis": "1.3.27"
   },

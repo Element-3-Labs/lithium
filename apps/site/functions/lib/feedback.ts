@@ -1,10 +1,10 @@
 import { clean } from './donation'
 import { feedbackHtml } from './emailHtml'
 
-export const PLATFORMS = ['Web browser', 'macOS', 'Windows', 'Linux', 'Android TV / Google TV', 'Fire TV', 'Apple TV', 'Samsung TV', 'LG TV', 'Xbox', 'Server'] as const
-export const TITLE_MAX = 120
-export const TEXT_MAX = 4000
-export const VERSION_MAX = 40
+// The file itself, not the package index, which pulls in the API client.
+import { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@lithium/core/src/feedback'
+
+export { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX }
 
 export type Feedback =
   | { kind: 'feature'; title: string; description: string; email: string }

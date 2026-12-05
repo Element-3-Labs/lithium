@@ -2,7 +2,7 @@
 
 ## 1. Shared constants
 
-- [ ] 1.1 Move `PLATFORMS`, `TITLE_MAX`, `TEXT_MAX`, `VERSION_MAX` to `packages/core/src/feedback.ts`; add `@lithium/core` as a workspace dependency of `apps/site`, import the file directly in `functions/lib/feedback.ts` and re-export it. Verify: `pnpm --filter site exec vitest run tests/feedback.test.ts` passes, `pnpm --filter site build` succeeds, `pnpm typecheck` passes.
+- [x] 1.1 Move `PLATFORMS`, `TITLE_MAX`, `TEXT_MAX`, `VERSION_MAX` to `packages/core/src/feedback.ts`; add `@lithium/core` as a workspace dependency of `apps/site`, import the file directly in `functions/lib/feedback.ts` and re-export it. Verify: `pnpm --filter site exec vitest run tests/feedback.test.ts` passes, `pnpm --filter site build` succeeds, `pnpm typecheck` passes.
 
 ## 2. App endpoint on lithium.stream
 
