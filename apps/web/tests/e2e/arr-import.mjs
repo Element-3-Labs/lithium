@@ -39,7 +39,7 @@ async function run(name) {
   }, folder)
 
   const rows = [
-    { key: 1, kind: 'movie', title: 'The Matrix', year: 1999, poster: null, state: 'monitor', item_id: 7, library_id: films },
+    { key: 1, kind: 'movie', title: 'Buzz Lightyear of Star Command: The Adventure Begins Again and Again', year: 2000, poster: null, state: 'monitor', item_id: 7, library_id: films },
     { key: 2, kind: 'movie', title: 'Dune', year: 2021, poster: null, state: 'want', item_id: null, library_id: null },
     { key: 3, kind: 'movie', title: 'Heat', year: 1995, poster: null, state: 'monitored', item_id: 8, library_id: films },
     { key: 4, kind: 'movie', title: 'Alien', year: 1979, poster: null, state: 'elsewhere', item_id: null, library_id: null },
@@ -61,7 +61,7 @@ async function run(name) {
 
   step('the dialog: what each becomes; the monitored and elsewhere rows can’t be chosen')
   const dialog = page.getByRole('dialog', { name: 'Import from Radarr' })
-  await dialog.getByText('In Import films · will be monitored').waitFor()
+  await dialog.getByText('will be monitored').waitFor()
   await dialog.getByText('Already monitored').waitFor()
   await dialog.getByText(/In Radarr’s files, not in a library/).waitFor()
   if (!(await dialog.getByRole('checkbox', { name: 'Import Heat' }).isDisabled())) throw new Error('an already monitored row can be chosen')

@@ -165,7 +165,8 @@ fn records_path(kind: AppKind) -> &'static str {
 /// An item's id, library and external ids.
 type Item = (i64, i64, BTreeMap<String, String>);
 
-/// The Lithium item a record is, matched by its TMDB, TheTVDB or IMDb, or MusicBrainz id.
+/// The Lithium item a record is, matched by its TMDB, TheTVDB or IMDb, or MusicBrainz id (a
+/// streaming library's copy doesn't count: it is only streamed).
 async fn library_item(state: &AppState, kind: &str, record: &Record) -> Result<Option<Item>> {
     let ids: Vec<(&str, String)> = match kind {
         "movie" => record
@@ -188,7 +189,7 @@ async fn library_item(state: &AppState, kind: &str, record: &Record) -> Result<O
     };
     for (key, id) in ids {
         let found: Option<(i64, i64, DbJson<_>)> = sqlx::query_as(&format!(
-            "SELECT id, library_id, external_ids FROM items WHERE kind = ? AND json_extract(external_ids, '$.{key}') = ? LIMIT 1"
+            "SELECT i.id, i.library_id, i.external_ids FROM items i JOIN libraries l ON l.id = i.library_id WHERE i.kind = ? AND json_extract(i.external_ids, '$.{key}') = ? AND l.source != 'indexers' LIMIT 1"
         ))
         .bind(kind)
         .bind(&id)

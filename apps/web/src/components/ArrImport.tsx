@@ -68,7 +68,7 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
 
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogScrollContent className="p-8 sm:max-w-2xl">
+      <DialogScrollContent className="grid-cols-[minmax(0,1fr)] p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">Import from {appName}</DialogTitle>
           <DialogDescription>Once: titles in a library become monitored; the others join Wanted. {appName} itself doesn’t change.</DialogDescription>
@@ -124,7 +124,7 @@ export default function ArrImport({ connection, appName, libraries, onClose }: {
                   </span>
                   {row.state === 'want' && libraries.length > 0 && (
                     <Choice
-                      className="sm:w-44"
+                      className="shrink-0 sm:w-44"
                       value={into[row.key] ?? ''}
                       onChange={(id) => setInto({ ...into, [row.key]: id })}
                       options={libraries.map((l) => ({ value: String(l.id), label: l.name }))}

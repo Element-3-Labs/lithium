@@ -85,6 +85,20 @@ async fn the_arr_apps_are_imported_once_monitored_or_wanted() {
     .await
     .unwrap();
 
+    // A streaming library's copy of Elsewhere doesn't make it "in a library".
+    let stream: i64 = sqlx::query_scalar("INSERT INTO libraries (name, kind, source, created_at) VALUES ('Stream', 'movies', 'indexers', '2026-01-01T00:00:00Z') RETURNING id")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, external_ids)
+         VALUES (?, 'movie', 'Elsewhere', 'Elsewhere', 'movie:elsewhere', '2026-01-01T00:00:00Z', '{\"tmdb\":\"777\"}')",
+    )
+    .bind(stream)
+    .execute(&state.db)
+    .await
+    .unwrap();
+
     let url = arr(
         json!([
             { "id": 1, "title": "The Matrix", "year": 1999, "tmdbId": 603, "monitored": true, "hasFile": true, "qualityProfileId": 4,
