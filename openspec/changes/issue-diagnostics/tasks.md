@@ -13,7 +13,7 @@
 ## 3. App
 
 - [x] 3.1 `lib/diagnostics.ts` (buffers, recorders, `redact`, `buildReport`), installed in `main.tsx`, fed by `router.tsx`, `pageFetch`, the Toaster and MediaPlayer (`playerDiagnostics`). Verify: `tests/diagnostics.test.ts` (limits, redaction, click recorder, report shape with no token).
-- [ ] 3.2 FeedbackDialog: "Include diagnostics" switch, "See what's sent", server diagnostics fetched on open, `diagnostics` sent only when on. Verify: e2e `tests/e2e/feedback.mjs` extended (report present with timeline, server logs and a failed call's request id; absent when switched off), Chrome and WebKit; `/impeccable audit` on the dialog.
+- [x] 3.2 FeedbackDialog: "Include diagnostics" switch, "See what's sent", server diagnostics fetched on open, `diagnostics` sent only when on. Verify: e2e `tests/e2e/feedback.mjs` extended (report present with timeline, server logs and a failed call's request id; absent when switched off), Chrome and WebKit; `/impeccable audit` on the dialog.
 
 ## 4. Integration
 

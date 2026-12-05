@@ -1,12 +1,14 @@
 import { PLATFORMS, TEXT_MAX, TITLE_MAX, VERSION_MAX } from '@lithium/core'
 import { Check } from 'lucide-react'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { feedbackOpen, feedbackPlatform, sendFeedback } from '@/lib/feedback'
+import { Switch } from '@/components/ui/switch'
+import { buildReport } from '@/lib/diagnostics'
+import { feedbackOpen, feedbackPlatform, sendFeedback, serverDiagnostics } from '@/lib/feedback'
 
 const textarea = 'rounded-md border bg-transparent px-3 py-2 text-base md:text-sm'
 const optional = <span className="font-normal text-muted-foreground">(optional)</span>
@@ -20,6 +22,10 @@ export default function FeedbackDialog() {
   const [error, setError] = useState('')
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
+  const [includeReport, setIncludeReport] = useState(true)
+  const [showReport, setShowReport] = useState(false)
+  /** Built when the dialog opens (then again with the servers' answers): what "See what's sent" shows is what's sent. */
+  const [report, setReport] = useState<Record<string, unknown> | null>(null)
   const first = useRef<HTMLInputElement & HTMLTextAreaElement>(null)
   const opener = useRef<Element | null>(null)
 
@@ -31,8 +37,17 @@ export default function FeedbackDialog() {
       setForm(fresh())
       setError('')
       setSent(false)
+      setIncludeReport(true)
+      setShowReport(false)
+      setReport(open.kind === 'issue' ? buildReport() : null)
     }
   }
+  useEffect(() => {
+    if (open?.kind !== 'issue') return
+    let current = true
+    void serverDiagnostics().then((answers) => current && setReport(buildReport(answers)))
+    return () => void (current = false)
+  }, [open])
   const kind = open?.kind ?? was?.kind ?? 'feature'
 
   async function submit(event: FormEvent) {
@@ -40,7 +55,7 @@ export default function FeedbackDialog() {
     setSending(true)
     setError('')
     const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, steps: form.steps, platform: form.platform, version: form.version }
-    const failed = await sendFeedback({ kind, ...fields, email: form.email })
+    const failed = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
     if (failed) setError(failed)
     else setSent(true)
@@ -133,6 +148,26 @@ export default function FeedbackDialog() {
               </Label>
               <Input id="fb-email" type="email" maxLength={254} autoComplete="email" value={form.email} onChange={(e) => set({ email: e.target.value })} />
             </div>
+
+            {kind === 'issue' && (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Switch id="fb-diagnostics" checked={includeReport} onCheckedChange={setIncludeReport} />
+                  <Label htmlFor="fb-diagnostics">Include diagnostics</Label>
+                  <Button type="button" variant="link" className="h-auto px-1 py-0" aria-expanded={showReport} aria-controls="fb-report" onClick={() => setShowReport((s) => !s)}>
+                    {showReport ? 'Hide what’s sent' : 'See what’s sent'}
+                  </Button>
+                </div>
+                <p className="text-sm text-muted-foreground">
+                  The app and device, what was playing, your recent pages and buttons, recent errors, and the server’s state. Never passwords or what you typed elsewhere.
+                </p>
+                {showReport && (
+                  <pre id="fb-report" tabIndex={0} aria-label="Diagnostic report" className="max-h-64 overflow-auto rounded-md border bg-surface p-3 text-xs leading-relaxed whitespace-pre-wrap break-all">
+                    {JSON.stringify(report, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
 
             {error && (
               <p className="text-sm text-danger" role="alert">
