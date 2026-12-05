@@ -4899,8 +4899,6 @@ export interface components {
             library: string;
             /** Format: int64 */
             library_id: number;
-            /** @description Whether the library renames downloads with its naming (else files keep their names). */
-            renamed: boolean;
         };
         ImportRequest: {
             items: components["schemas"]["ImportChoice"][];
@@ -5380,8 +5378,6 @@ export interface components {
              * @description Quality profile used for this library's titles by default.
              */
             quality_profile_id?: number | null;
-            /** @description Name imported downloads with the templates instead of keeping release names. */
-            rename_imports: boolean;
             /** @description After an upgrade, delete the older file when Lithium imported it and it is unchanged. */
             replace_upgrades: boolean;
             /** @description True while a scan is running. */
@@ -7211,8 +7207,6 @@ export interface components {
              * @description Quality profile used for this library's titles by default.
              */
             quality_profile_id?: number | null;
-            /** @description Name imported downloads with the templates. */
-            rename_imports?: boolean | null;
             /** @description After an upgrade, delete the older file when Lithium imported it and it is unchanged. */
             replace_upgrades?: boolean | null;
             /** @description Write .nfo files next to the media (only where none exists). */

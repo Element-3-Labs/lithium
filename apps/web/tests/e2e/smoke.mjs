@@ -347,7 +347,6 @@ await page.getByRole('button', { name: 'Options for TV Shows' }).click()
 await page.getByRole('menuitem', { name: 'Edit name and folders' }).click()
 {
   const dialog = page.getByRole('dialog')
-  await dialog.getByText('Rename downloaded files').click()
   await dialog.getByText('Remove the older version after an upgrade').click()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.getByText('Lithium will remove older versions it downloaded.').waitFor()

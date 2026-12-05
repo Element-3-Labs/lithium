@@ -452,7 +452,7 @@ async fn fixture(tmdb_key: bool) -> Fixture {
     let keep_names = |id: i64| {
         let (app, token) = (app.clone(), token.clone());
         async move {
-            let body = json!({ "rename_imports": false, "replace_upgrades": false });
+            let body = json!({ "replace_upgrades": false });
             let uri = format!("/api/v1/libraries/{id}");
             assert_eq!(
                 call(&app, Method::PATCH, &uri, Some(&token), Some(body))
@@ -845,7 +845,7 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     let downloads = f._data.path().join("downloads");
     let before = snapshot(&downloads);
 
-    // Before the import: where it goes, below the library folder, its name kept.
+    // Before the import: where it goes, below the library folder, named with the library's naming.
     let (status, plan) = f
         .send(
             Method::GET,
@@ -855,10 +855,9 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
         .await;
     assert_eq!(status, StatusCode::OK, "{plan}");
     assert_eq!(plan["library_id"], f.movies);
-    assert_eq!(plan["renamed"], false);
     assert_eq!(
         plan["files"],
-        json!([format!("The Matrix (1999)/{name}.mkv")])
+        json!(["The Matrix (1999)/The Matrix (1999) - Blu-ray 1080p.mkv"])
     );
 
     let download = f.import(id).await;
@@ -866,10 +865,14 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     assert!(download["imported_at"].is_string());
     let folder = f.folder("movies").join("The Matrix (1999)");
     assert_eq!(
-        std::fs::read_to_string(folder.join(format!("{name}.mkv"))).unwrap(),
+        std::fs::read_to_string(folder.join("The Matrix (1999) - Blu-ray 1080p.mkv")).unwrap(),
         "the movie, in 1080p"
     );
-    assert!(folder.join(format!("{name}.en.srt")).exists());
+    assert!(
+        folder
+            .join("The Matrix (1999) - Blu-ray 1080p.en.srt")
+            .exists()
+    );
     assert!(!folder.join("sample.mkv").exists(), "samples are skipped");
     assert_eq!(
         snapshot(&downloads),
@@ -880,17 +883,16 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
     assert_eq!(entry["status"], "available", "{entry}");
     assert_eq!(entry["quality"], "bluray-1080p");
 
-    // Renaming on, older versions replaced: the 1080p Lithium imported goes, the owner's own file stays.
+    // Older versions replaced: the 1080p Lithium imported goes, the owner's own file stays.
     let uri = format!("/api/v1/libraries/{}", f.movies);
     let (status, library) = f
         .send(
             Method::PATCH,
             &uri,
-            Some(json!({ "rename_imports": true, "replace_upgrades": true })),
+            Some(json!({ "replace_upgrades": true })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{library}");
-    assert_eq!(library["rename_imports"], true);
     std::fs::write(folder.join("The.Matrix.1999.720p.HDTV.mkv"), "owner's copy").unwrap();
     let better = "The.Matrix.1999.2160p.WEB-DL.x265-UHD";
     let id = f
@@ -908,7 +910,6 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
             None,
         )
         .await;
-    assert_eq!(plan["renamed"], true);
     assert_eq!(
         plan["files"],
         json!(["The Matrix (1999)/The Matrix (1999) - WEB-DL 2160p.mkv"])
@@ -920,11 +921,15 @@ async fn finished_movies_are_imported_renamed_and_upgraded_safely() {
         "the movie, in 4K"
     );
     assert!(
-        !folder.join(format!("{name}.mkv")).exists(),
+        !folder
+            .join("The Matrix (1999) - Blu-ray 1080p.mkv")
+            .exists(),
         "Lithium's older import was replaced"
     );
     assert!(
-        !folder.join(format!("{name}.en.srt")).exists(),
+        !folder
+            .join("The Matrix (1999) - Blu-ray 1080p.en.srt")
+            .exists(),
         "with its subtitles"
     );
     assert_eq!(
@@ -961,7 +966,7 @@ async fn unknown_files_are_guessed_from_the_release() {
     assert_eq!(guess["folder"], "The Matrix (1999)");
     assert_eq!(
         guess["files"],
-        json!(["The Matrix (1999)/The.Matrix.1999.1080p.BluRay.x264-GRP.mkv"])
+        json!(["The Matrix (1999)/The Matrix (1999) - Blu-ray 1080p.mkv"])
     );
 
     // A season pack: one file per wanted episode of the season, in its season folder.
@@ -976,7 +981,7 @@ async fn unknown_files_are_guessed_from_the_release() {
     let (status, guess) = f.send(Method::GET, &plan(id), None).await;
     assert_eq!(status, StatusCode::OK, "{guess}");
     assert_eq!(guess["guessed"], true);
-    assert_eq!(guess["folder"], "Breaking Bad/Season 01", "{guess}");
+    assert_eq!(guess["folder"], "Breaking Bad/01", "{guess}");
     let episodes: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM wanted_episodes WHERE wanted_id = ? AND season = 1",
     )
@@ -1032,9 +1037,10 @@ async fn packs_import_targeted_episodes_without_overwriting() {
             json!({ "library_id": f.shows, "kind": "show", "provider_id": "169", "search": false }),
         )
         .await;
-    let season = f.folder("shows").join("Breaking Bad").join("Season 01");
+    // Where the naming puts episode 2: the owner already has a file there.
+    let season = f.folder("shows").join("Breaking Bad").join("01");
     std::fs::create_dir_all(&season).unwrap();
-    std::fs::write(season.join("Breaking.Bad.S01E02.mkv"), "the owner's file").unwrap();
+    std::fs::write(season.join("E02 Cat's in the Bag.mkv"), "the owner's file").unwrap();
     let id = f
         .finished(
             &show,
@@ -1052,23 +1058,18 @@ async fn packs_import_targeted_episodes_without_overwriting() {
     let download = f.import(id).await;
     assert!(download["import_error"].is_null(), "{download}");
     assert_eq!(
-        std::fs::read_to_string(season.join("Breaking.Bad.S01E01.mkv")).unwrap(),
+        std::fs::read_to_string(season.join("E01 Pilot.mkv")).unwrap(),
         "one"
     );
     assert_eq!(
-        std::fs::read_to_string(season.join("Breaking.Bad.S01E02.mkv")).unwrap(),
+        std::fs::read_to_string(season.join("E02 Cat's in the Bag.mkv")).unwrap(),
         "the owner's file"
     );
     assert_eq!(
-        std::fs::read_to_string(season.join("Breaking.Bad.S01E02 (2).mkv")).unwrap(),
+        std::fs::read_to_string(season.join("E02 Cat's in the Bag (2).mkv")).unwrap(),
         "two"
     );
-    assert!(
-        !f.folder("shows")
-            .join("Breaking Bad")
-            .join("Season 02")
-            .exists()
-    );
+    assert!(!f.folder("shows").join("Breaking Bad").join("02").exists());
     let entry = f.wanted(&show["id"]).await;
     let statuses: Vec<&str> = entry["episodes"]
         .as_array()
@@ -1105,7 +1106,7 @@ async fn templates_with_folders_lay_out_imports() {
         .send(
             Method::PATCH,
             &format!("/api/v1/libraries/{}", f.shows),
-            Some(json!({ "rename_imports": true })),
+            Some(json!({})),
         )
         .await;
     assert_eq!(status, StatusCode::OK);
@@ -1291,7 +1292,7 @@ async fn downloads_go_to_the_library_and_title_chosen() {
     f.send(
         Method::PATCH,
         &format!("/api/v1/libraries/{kids_id}"),
-        Some(json!({ "rename_imports": false, "replace_upgrades": false })),
+        Some(json!({ "replace_upgrades": false })),
     )
     .await;
     f.state.scanner.wait_idle(kids_id).await;
@@ -1342,8 +1343,8 @@ async fn downloads_go_to_the_library_and_title_chosen() {
     assert!(download["imported_at"].is_string(), "{download}");
     let imported = kids
         .join("Breaking Bad")
-        .join("Season 01")
-        .join("Breaking.Bad.S01E02.mkv");
+        .join("01")
+        .join("E02 Cat's in the Bag.mkv");
     assert_eq!(std::fs::read_to_string(imported).unwrap(), "two");
     assert_eq!(
         f.wanted(&show["id"]).await["library_id"],
@@ -1451,7 +1452,7 @@ async fn libraries_name_imports_with_their_own_templates() {
         .send(
             Method::PATCH,
             &library,
-            Some(json!({ "rename_imports": true, "episode_template": "{show}/{season}/E{episode} {episode_title}" })),
+            Some(json!({ "episode_template": "{show}/{season}/E{episode} {episode_title}" })),
         )
         .await;
     assert_eq!(status, StatusCode::OK, "{saved}");
@@ -1842,25 +1843,21 @@ async fn albums_are_found_grabbed_in_the_best_format_and_imported() {
         .join("1000 Forms of Fear (2014)");
     // Renamed by the Tracks template (numbers and titles from the file names: no tags here);
     // the cover keeps its name.
-    // Renaming off for this library: the tracks keep their names.
     assert_eq!(
-        std::fs::read_to_string(folder.join("01 - Chandelier.flac")).unwrap(),
+        std::fs::read_to_string(folder.join("01 Chandelier.flac")).unwrap(),
         "track one"
     );
-    assert!(folder.join("02 - Big Girls Cry.flac").exists());
+    assert!(folder.join("02 Big Girls Cry.flac").exists());
     assert!(folder.join("cover.jpg").exists());
     assert!(!folder.join("rip.log").exists());
     let entry_after = f.wanted(&entry["id"]).await;
     assert_eq!(entry_after["status"], "available", "{entry_after}");
     assert_eq!(entry_after["quality"], "flac");
 
-    // Renaming on: the Tracks template names them, numbers and titles from the file names (no
-    // tags in these files); the cover keeps its name.
-    sqlx::query("UPDATE libraries SET rename_imports = 1 WHERE id = ?")
-        .bind(f.music)
-        .execute(&f.state.db)
-        .await
-        .unwrap();
+    // Other ways of writing the track numbers give the same names (the first copy's tracks are
+    // removed so the new ones take their place).
+    std::fs::remove_file(folder.join("01 Chandelier.flac")).unwrap();
+    std::fs::remove_file(folder.join("02 Big Girls Cry.flac")).unwrap();
     let again = f
         .finished(
             &entry,

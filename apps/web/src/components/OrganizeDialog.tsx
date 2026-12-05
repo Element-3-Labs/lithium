@@ -141,7 +141,7 @@ export default function OrganizeDialog({ library, open, onOpenChange }: { librar
         {!run ? (
           <div className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
-              Files go where {library.rename_imports ? 'this library’s naming' : 'the naming'} puts them
+              Files go where this library’s naming puts them
               {(library.episode_template || library.movie_template) && (
                 <>
                   : <span className="font-mono">{library.kind === 'movies' ? library.movie_template : library.episode_template}</span>

@@ -92,7 +92,6 @@ struct DownloadRow {
 #[derive(sqlx::FromRow)]
 struct LibraryRow {
     kind: LibraryKind,
-    rename_imports: bool,
     replace_upgrades: bool,
     /// None: the server's templates.
     movie_template: Option<String>,
@@ -176,7 +175,7 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
         wanted.library_id = library;
     }
     let library: LibraryRow =
-        sqlx::query_as("SELECT kind, rename_imports, replace_upgrades, movie_template, episode_template FROM libraries WHERE id = ?")
+        sqlx::query_as("SELECT kind, replace_upgrades, movie_template, episode_template FROM libraries WHERE id = ?")
             .bind(wanted.library_id)
             .fetch_one(&state.db)
             .await?;
@@ -260,7 +259,7 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
 
     let mut laid_out = Vec::new();
     for (position, planned) in plan.into_iter().enumerate() {
-        let (dir, stem) = if library.rename_imports {
+        let (dir, stem) = {
             let template = if wanted.kind == "album" {
                 &settings.track_template
             } else if wanted.kind == "movie" {
@@ -321,11 +320,6 @@ async fn layout(state: &AppState, download_id: i64, download: &DownloadRow) -> R
                 destination(state, &wanted, planned.episode, Path::new(first_folder)).await?
             };
             (dir, Some(file.clone()))
-        } else {
-            (
-                destination(state, &wanted, planned.episode, Path::new(first_folder)).await?,
-                None,
-            )
         };
         laid_out.push((planned, dir, stem));
     }
@@ -346,8 +340,6 @@ pub struct ImportPlan {
     pub library: String,
     /// Each media file's path below the library folder, e.g. `Dune (2021)/Dune (2021).mkv`.
     pub files: Vec<String>,
-    /// Whether the library renames downloads with its naming (else files keep their names).
-    pub renamed: bool,
     /// The folder the files share below the library folder ('' at its top).
     pub folder: String,
     /// The torrent's files aren't known yet (a magnet waiting for a peer): the folder is right,
@@ -395,7 +387,6 @@ pub async fn plan_of(state: &AppState, download_id: i64) -> Result<ImportPlan> {
             .iter()
             .map(|p| p.to_string_lossy().into_owned())
             .collect(),
-        renamed: layout.library.rename_imports,
         folder: folder.to_string_lossy().into_owned(),
         guessed: layout.guessed,
     })

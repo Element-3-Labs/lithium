@@ -83,8 +83,6 @@ pub struct Library {
     pub write_nfo: bool,
     /// Quality profile used for this library's titles by default.
     pub quality_profile_id: Option<i64>,
-    /// Name imported downloads with the templates instead of keeping release names.
-    pub rename_imports: bool,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: bool,
     /// People may download this library's media (when the server and their own permission allow it).
@@ -147,7 +145,6 @@ struct LibraryRow {
     artwork_quality: Option<i64>,
     write_nfo: bool,
     quality_profile_id: Option<i64>,
-    rename_imports: bool,
     replace_upgrades: bool,
     allow_downloads: bool,
     movie_template: Option<String>,
@@ -157,7 +154,7 @@ struct LibraryRow {
 }
 
 const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, last_scan_at, last_scan_error,
-    artwork_storage, artwork_quality, write_nfo, quality_profile_id, rename_imports, replace_upgrades,
+    artwork_storage, artwork_quality, write_nfo, quality_profile_id, replace_upgrades,
     allow_downloads, movie_template, episode_template, check_every_minutes, icon";
 
 async fn with_folders(
@@ -218,7 +215,6 @@ async fn with_folders(
         artwork_quality: row.artwork_quality,
         write_nfo: row.write_nfo,
         quality_profile_id: row.quality_profile_id,
-        rename_imports: row.rename_imports,
         replace_upgrades: row.replace_upgrades,
         allow_downloads: row.allow_downloads,
         movie_template: row.movie_template,

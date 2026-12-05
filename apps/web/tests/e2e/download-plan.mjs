@@ -42,11 +42,11 @@ async function run(name) {
     }),
   )
   await page.route(/\/api\/v1\/downloads\/1\/destination$/, (route) =>
-    route.fulfill({ json: { library_id: 6, library: 'Séries TV', renamed: true, guessed: false, folder: 'Breaking Bad/Season 01', files: ['Breaking Bad/Season 01/Breaking Bad - S01E01.mkv', 'Breaking Bad/Season 01/Breaking Bad - S01E02.mkv'] } }),
+    route.fulfill({ json: { library_id: 6, library: 'Séries TV', guessed: false, folder: 'Breaking Bad/Season 01', files: ['Breaking Bad/Season 01/Breaking Bad - S01E01.mkv', 'Breaking Bad/Season 01/Breaking Bad - S01E02.mkv'] } }),
   )
 
   await page.route(/\/api\/v1\/downloads\/3\/destination$/, (route) =>
-    route.fulfill({ json: { library_id: 4, library: 'Films', renamed: false, guessed: true, folder: 'A Concert (2008)', files: ['A Concert (2008)/A.Concert.2008.1080p.mkv'] } }),
+    route.fulfill({ json: { library_id: 4, library: 'Films', guessed: true, folder: 'A Concert (2008)', files: ['A Concert (2008)/A.Concert.2008.1080p.mkv'] } }),
   )
 
   step('a download going to a library says its folder there')

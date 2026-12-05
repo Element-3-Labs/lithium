@@ -51,7 +51,7 @@ export default function DownloadPlan({ download }: { download: Download }) {
           <div className="flex flex-col gap-3 text-sm">
             <div>
               <h3 className="font-medium">In {plan.library}</h3>
-              <p className="text-muted-foreground">{plan.renamed ? 'Named with the library’s naming.' : 'Renaming is off for this library: files keep their names.'}</p>
+              <p className="text-muted-foreground">Named with the library’s naming.</p>
               {plan.guessed && <p className="mt-1 text-warning">A guess: the torrent’s files aren’t known until a peer sends them. The folder is right; the names come from the release.</p>}
             </div>
             {plan.guessed && !plan.files.length && <p className="font-mono text-xs break-all">{plan.folder}/</p>}

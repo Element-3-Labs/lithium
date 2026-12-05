@@ -290,7 +290,7 @@ export default function DownloadDestinationDialog({
             )}
             {library && (
               <p className="text-sm text-muted-foreground">
-                {library.rename_imports ? 'Files are named with this library’s naming.' : `Files keep their names, in a folder for the ${kind === 'album' ? 'album' : kind === 'show' ? 'show' : 'movie'}.`}
+                Files are named with this library’s naming.
               </p>
             )}
           </div>

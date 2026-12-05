@@ -17,8 +17,7 @@ async fn admin_manages_libraries() {
     let id = library["id"].as_i64().unwrap();
     assert_eq!(library["kind"], "movies");
     assert_eq!(library["folders"], json!([media.path()]));
-    // A new library renames downloads and replaces older versions after an upgrade (only files Lithium imported).
-    assert_eq!(library["rename_imports"], true);
+    // A new library replaces older versions after an upgrade (only files Lithium imported).
     assert_eq!(library["replace_upgrades"], true);
     state.scanner.wait_idle(id).await;
 

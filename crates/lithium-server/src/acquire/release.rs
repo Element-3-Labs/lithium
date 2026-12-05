@@ -69,9 +69,10 @@ fn words(name: &str) -> Vec<String> {
     })
     .filter(|w| !w.is_empty())
     .flat_map(|w| {
-        // Keep "WEB-DL" and "DTS-HD" whole; split the group off "x264-GROUP".
+        // Keep "WEB-DL", "Blu-ray" (as Lithium names files) and "DTS-HD" whole; split the group off "x264-GROUP".
         if w.contains('-')
-            && !["web-dl", "dts-hd", "dts-x", "hdr10-plus"].contains(&w.to_lowercase().as_str())
+            && !["web-dl", "blu-ray", "dts-hd", "dts-x", "hdr10-plus"]
+                .contains(&w.to_lowercase().as_str())
         {
             w.split('-').map(str::to_lowercase).collect::<Vec<_>>()
         } else {

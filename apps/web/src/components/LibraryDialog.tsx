@@ -34,7 +34,6 @@ function initial(library: Library | undefined) {
     writeNfo: library?.write_nfo ?? false,
     qualityProfile: library?.quality_profile_id ?? null,
     // Both on for new libraries; an existing one keeps its choice.
-    renameImports: library?.rename_imports ?? true,
     replaceUpgrades: library?.replace_upgrades ?? true,
     allowDownloads: library?.allow_downloads ?? true,
     /** Advanced: minutes between optional change checks; '' for none (the default). */
@@ -151,7 +150,6 @@ export default function LibraryDialog({
                 artwork_quality: form.quality,
                 write_nfo: form.writeNfo,
                 quality_profile_id: form.qualityProfile ?? undefined,
-                rename_imports: form.renameImports,
                 replace_upgrades: form.replaceUpgrades,
                 allow_downloads: form.allowDownloads,
                 icon: form.icon,
@@ -318,29 +316,18 @@ export default function LibraryDialog({
                   />
                 </div>
               )}
-              <label className="flex cursor-pointer items-start gap-3">
-                <input type="checkbox" checked={form.renameImports} onChange={(e) => set({ renameImports: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
-                <span>
-                  Rename downloaded files
-                  <span className="block text-sm text-muted-foreground">
-                    Gives new downloads clean names and folders, like “Breaking Bad/01/E02 Cat’s in the Bag”. Files already here keep their names.
-                  </span>
-                </span>
-              </label>
-              {form.renameImports && (
-                <p className="ml-7 text-sm text-muted-foreground">
-                  Uses the server’s naming
-                  {serverTemplate && (
-                    <>
-                      : <span className="font-mono">{serverTemplate}</span>
-                    </>
-                  )}
-                  .{' '}
-                  <Link to={serverPath(serverKey, '/settings/downloads')} className="underline underline-offset-4">
-                    Change it
-                  </Link>
-                </p>
-              )}
+              <p className="text-sm text-muted-foreground">
+                Downloads are named with the server’s naming
+                {serverTemplate && (
+                  <>
+                    : <span className="font-mono">{serverTemplate}</span>
+                  </>
+                )}
+                .{' '}
+                <Link to={serverPath(serverKey, '/settings/downloads')} className="underline underline-offset-4">
+                  Change it
+                </Link>
+              </p>
               <label className="flex cursor-pointer items-start gap-3">
                 <input type="checkbox" checked={form.replaceUpgrades} onChange={(e) => set({ replaceUpgrades: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
                 <span>

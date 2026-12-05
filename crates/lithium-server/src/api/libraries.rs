@@ -102,8 +102,6 @@ pub struct UpdateLibrary {
     pub write_nfo: Option<bool>,
     /// Quality profile used for this library's titles by default.
     pub quality_profile_id: Option<i64>,
-    /// Name imported downloads with the templates.
-    pub rename_imports: Option<bool>,
     /// After an upgrade, delete the older file when Lithium imported it and it is unchanged.
     pub replace_upgrades: Option<bool>,
     /// People may download this library's media (with the server switch and their own permission).
@@ -210,8 +208,8 @@ pub async fn create(
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, created_at, rename_imports, replace_upgrades, quality_profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, 1, 1, coalesce(
+        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, created_at, replace_upgrades, quality_profile_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, 1, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
@@ -405,14 +403,12 @@ pub async fn update(
             .await?;
     }
     sqlx::query(
-        "UPDATE libraries SET rename_imports = coalesce(?1, rename_imports),
-            replace_upgrades = coalesce(?2, replace_upgrades),
-            movie_template = CASE WHEN ?3 THEN ?4 ELSE movie_template END,
-            episode_template = CASE WHEN ?5 THEN ?6 ELSE episode_template END,
-            allow_downloads = coalesce(?8, allow_downloads)
-         WHERE id = ?7",
+        "UPDATE libraries SET replace_upgrades = coalesce(?1, replace_upgrades),
+            movie_template = CASE WHEN ?2 THEN ?3 ELSE movie_template END,
+            episode_template = CASE WHEN ?4 THEN ?5 ELSE episode_template END,
+            allow_downloads = coalesce(?7, allow_downloads)
+         WHERE id = ?6",
     )
-    .bind(body.rename_imports)
     .bind(body.replace_upgrades)
     .bind(body.movie_template.is_some())
     .bind(body.movie_template.clone().flatten())

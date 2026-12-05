@@ -135,6 +135,8 @@ mod tests {
         for (title, quality) in [
             ("Movie.2020.1080p.WEB-DL.x264", "webdl-1080p"),
             ("Movie.2020.720p.BluRay.x264", "bluray-720p"),
+            // A file Lithium renamed reads back the same.
+            ("Movie (2020) - Blu-ray 1080p", "bluray-1080p"),
             ("Movie.2020.2160p.UHD.BluRay.REMUX.HEVC", "remux-2160p"),
             ("Movie.2020.BDRemux", "remux-1080p"),
             ("Show.S01E01.HDTV.x264", "sdtv"),
