@@ -776,10 +776,8 @@ async fn streams_are_neither_listed_nor_imported_as_downloads() {
         }
     };
     assert_eq!(error(stream).await, None);
-    assert!(
-        error(download).await.is_some(),
-        "a real download without a library still says so"
-    );
+    // Nor is a download without a library: it waits for one, which isn't a failure.
+    assert_eq!(error(download).await, None);
 
     // Downloads lists the download, not the stream.
     let listed = list(&app, &owner).await;
