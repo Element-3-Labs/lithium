@@ -1,0 +1,30 @@
+---
+// An agent drives an open app: a sentence in the chat, the right screen chosen, the TV plays.
+const apps = [
+  { name: 'Desktop app', who: 'Alex', page: 'Home' },
+  { name: 'Living-room TV', who: 'Alex', page: 'Movies', picked: true },
+  { name: 'Browser', who: 'Sam', page: 'Music' },
+]
+---
+<figure class="diagram" role="img" aria-label="In a chat, someone asks an AI agent to play Sintel on the living-room TV. The agent lists the open Lithium apps, picks the living-room TV and tells it to play Sintel. The TV plays it and shows that an agent is using it, with a Stop button.">
+  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+    <div class="space-y-2">
+      <p class="ml-auto w-fit max-w-[16rem] rounded-2xl rounded-br-sm bg-primary px-4 py-2.5 text-sm text-primary-foreground">Play Sintel on the living-room TV</p>
+      <p class="w-fit max-w-[16rem] rounded-2xl rounded-bl-sm bg-surface-raised px-4 py-2.5 text-sm">Playing Sintel on the living-room TV.</p>
+      <p class="pt-1 font-mono text-xs text-muted-foreground">list_apps → app_command</p>
+    </div>
+    <span class="hidden text-2xl text-muted-foreground sm:block" aria-hidden="true">→</span>
+    <ul class="space-y-2">
+      {apps.map((a) => (
+        <li class:list={['flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm', a.picked ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+          <span><span class="block font-medium">{a.name}</span><span class="text-xs text-muted-foreground">{a.who} · {a.page}</span></span>
+          {a.picked && <span class="text-xs text-primary">▶ Sintel</span>}
+        </li>
+      ))}
+    </ul>
+  </div>
+  <div class="mt-6 flex items-center justify-between gap-3 rounded-lg bg-black/60 px-4 py-3 text-sm">
+    <span class="flex items-center gap-2"><span class="size-2 rounded-full bg-primary"></span>An agent is using this app</span>
+    <span class="rounded-md bg-surface-raised px-3 py-1 text-xs">Stop</span>
+  </div>
+</figure>

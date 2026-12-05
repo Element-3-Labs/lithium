@@ -1,0 +1,36 @@
+title: Agents and your own tools
+description: Connect Claude or another AI agent to Lithium over MCP, give it a token with limits, and let it build playlists, ask for titles and drive the apps you have open. Plus a documented API for your own scripts.
+lead: Ask an AI to put something on, build a playlist or check on a download, and it does it in Lithium, as you, within the limits you set. Everything the apps do is open to your own tools too.
+order: 9
+sections:
+  - heading: Ask an agent
+    body: Lithium speaks MCP, the protocol AI agents use to work with apps. Connect Claude or another agent with one command, and it can search your libraries, build playlists, ask for a movie and check your downloads. It can even drive the Lithium app on the TV you're watching.
+    points:
+      - '"Play Sintel on the living-room TV": it finds the screen and plays it'
+      - The app shows when an agent is using it, with a Stop button
+      - A switch per device, if a screen should never be driven
+      - Admins can choose any screen in the household
+    diagram: AgentDrive
+    alt: A chat asking to play Sintel on the living-room TV, and the TV app playing it
+  - heading: Choose what it may do
+    body: Each agent gets its own token, made in Settings in a few seconds. Read only looks. Control adds everyday actions like playlists, playing and requests. Full can do whatever you can. Set when it stops working, and revoke it at once.
+    points:
+      - A token never does more than the person who made it
+      - Tokens can't make other tokens
+      - The secret is shown once and stored only as a hash
+    diagram: TokenScopes
+    alt: Three token levels, Read, Control and Full, with what each allows
+  - heading: An API for everything
+    body: Every Lithium app is built on the same documented API, and so can your scripts be. Sign in or use a token, call any of its operations, and follow live events as they happen. The reference is generated from the server itself, so it's always current.
+    points:
+      - An OpenAPI description, ready for code generators
+      - Live events over a WebSocket
+      - The same API over remote access
+  - heading: Docs written for your server
+    body: The documentation covers installing, configuration, networking, the API and MCP. Enter your server's address once, and every command and endpoint in it uses yours, ready to copy.
+    points:
+      - Every flag, variable and config setting
+      - Remote access, network shares and what leaves your network
+      - The token stays in your browser tab, never sent anywhere
+    shot: docs
+    alt: The Agents & MCP documentation page with the Your server panel filled in

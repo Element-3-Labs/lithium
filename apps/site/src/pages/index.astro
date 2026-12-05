@@ -1,6 +1,7 @@
 ---
 import PosterWall from '../components/PosterWall.astro'
 import Shot from '../components/Shot.astro'
+import Visual from '../components/Visual.astro'
 import Base from '../layouts/Base.astro'
 import Icon from '../components/Icon.astro'
 import { catalog } from '../data/catalog'
@@ -22,6 +23,8 @@ const highlightsMore = [
   { icon: 'inbox', label: 'Requests' },
   { icon: 'sharing', label: 'Kids profiles' },
   { icon: 'apps', label: 'TV apps' },
+  { icon: 'agents', label: 'AI agents' },
+  { icon: 'streaming', label: 'Cast to any screen' },
 ] as const
 const pick = (names: readonly string[]) => names.find((n) => shot(n))
 
@@ -51,6 +54,12 @@ const highlights = [
     title: 'Downloads, built in',
     text: 'A complete download client lives inside Lithium: a queue with live details, a weekly speed schedule, a watch folder and alerts. Drop a torrent anywhere and it lands in your library.',
     points: ['A speed schedule for every hour of the week', 'Stops before your disk fills up', 'Tells you when a download stalls'],
+  },
+  {
+    href: '/features/agents/', diagram: 'AgentDrive' as const, alt: 'A chat asking to play Sintel on the living-room TV, and the TV app playing it',
+    title: 'Ask an AI to put something on',
+    text: 'Connect Claude or another AI agent and it works in Lithium as you: it finds titles, builds playlists, asks for movies, and plays them on the screen you name. A token sets what it may do.',
+    points: ['Drives the apps you have open, with a Stop button on screen', 'Read, Control or Full tokens', 'A documented API and docs for your server'],
   },
 ]
 ---
@@ -154,7 +163,7 @@ const highlights = [
         </ul>
         <a href={h.href} class="btn btn-ghost mt-6 -ml-5 text-primary">Learn more <span aria-hidden="true">→</span></a>
       </div>
-      <Shot name={h.shot} alt={h.alt} class="lg:col-span-7" sizes="(min-width: 1200px) 680px, 100vw" />
+      {'diagram' in h ? <div class="lg:col-span-7"><Visual diagram={h.diagram} alt={h.alt} /></div> : <Shot name={h.shot} alt={h.alt} class="lg:col-span-7" sizes="(min-width: 1200px) 680px, 100vw" />}
     </section>
   ))}
 

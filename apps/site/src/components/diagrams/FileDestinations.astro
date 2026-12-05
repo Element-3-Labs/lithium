@@ -1,0 +1,24 @@
+---
+// Before the import: each file of a download and the folder and name it will get in its library.
+const files = [
+  { from: 'Sintel.2010.1080p.mkv', to: 'Sintel (2010)/Sintel (2010) - 1080p.mkv' },
+  { from: 'Sintel.2010.1080p.en.srt', to: 'Sintel (2010)/Sintel (2010) - 1080p.en.srt' },
+  { from: 'sample.mkv', to: 'Not imported', skip: true },
+]
+---
+<figure class="diagram" role="img" aria-label="Before a download is imported, each of its files shows where it will go: the movie file and its English subtitles get the Movies library's folder and naming template, and a sample file is left out.">
+  <div class="flex items-center justify-between text-sm">
+    <span class="font-medium">Goes to Movies</span>
+    <span class="text-muted-foreground">Named with your templates</span>
+  </div>
+  <ul class="mt-4 space-y-2">
+    {files.map((f) => (
+      <li class="grid gap-1 rounded-lg bg-surface-raised px-4 py-3 text-xs sm:grid-cols-[1fr_auto_1.4fr] sm:items-center sm:gap-3 sm:text-sm">
+        <span class="font-mono break-all text-muted-foreground">{f.from}</span>
+        <span class="hidden text-muted-foreground sm:block" aria-hidden="true">→</span>
+        <span class:list={['font-mono break-all', f.skip ? 'text-muted-foreground' : 'text-foreground']}>{f.to}</span>
+      </li>
+    ))}
+  </ul>
+  <p class="mt-4 text-sm text-[var(--warning)]">A magnet not started yet gets a guess, marked as one: the folder is right, the names follow once its files are known.</p>
+</figure>

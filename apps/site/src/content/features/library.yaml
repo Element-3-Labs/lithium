@@ -43,3 +43,18 @@ sections:
   - heading: Tidy folders, without effort
     body: When Lithium adds a file it can rename it and put it in the right folder, so your library stays neat even if you open it in another app. Preview every rename before it happens.
     points: []
+  - heading: Libraries on your NAS
+    body: Point a library at a share on your NAS, with no mounting. The server signs in to it itself, tests the connection first, and sees changes made from other computers within seconds.
+    points:
+      - SMB 2 and 3, with the password stored encrypted
+      - A share that stops answering goes Offline instead of hanging
+      - Imports and renames are written safely, never half done
+    shot: network-share
+    alt: The Add a network share form with an SMB address, a username and a password
+  - heading: Know what your server is doing
+    body: The server overview shows totals, what was added, what needs attention, who's playing now and how full the disks are. Jobs lists everything running in the background, with its progress, and lets you pause or cancel it.
+    points:
+      - Most watched and top viewers over 30 days, plus genres, decades and formats
+      - Every scan, artwork and conversion job in one list
+    shot: overview
+    alt: The server overview with collection and server totals and recently added titles
