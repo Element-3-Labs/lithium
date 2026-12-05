@@ -2,7 +2,7 @@
 
 ## 1. Server
 
-- [ ] 1.1 Log buffer layer (`src/logbuffer.rs`) installed in `init_logging`, and request ids on every response (tower-http `request-id`, id in the trace span, exposed by CORS). Verify: unit test of the buffer (WARN kept, INFO dropped, capped at 500, request id from the span); `cargo nextest run -E 'test(/logbuffer/)'`.
+- [x] 1.1 Log buffer layer (`src/logbuffer.rs`) installed in `init_logging`, and request ids on every response (tower-http `request-id`, id in the trace span, exposed by CORS). Verify: unit test of the buffer (WARN kept, INFO dropped, capped at 500, request id from the span); `cargo nextest run -E 'test(/logbuffer/)'`.
 - [ ] 1.2 `GET /api/v1/diagnostics` (`src/api/diagnostics.rs`), logs for admins only; regenerate `packages/api-client`. Verify: `tests/it/diagnostics.rs` (user without logs, admin with logs, a warning carries the response's `x-request-id`); full server checks pass.
 
 ## 2. Site

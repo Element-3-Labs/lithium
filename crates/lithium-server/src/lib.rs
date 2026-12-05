@@ -15,6 +15,7 @@ pub mod events;
 pub mod identity;
 pub mod jobs;
 pub mod library;
+pub mod logbuffer;
 pub mod media;
 pub mod metadata;
 pub mod playback;
@@ -35,9 +36,13 @@ use anyhow::{Context, Result};
 use axum::Router;
 use sqlx::SqlitePool;
 use tokio::net::TcpListener;
-use tower_http::trace::{DefaultMakeSpan, DefaultOnResponse, TraceLayer};
+use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, info, warn};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::Layer as _;
+use tracing_subscriber::layer::SubscriberExt as _;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
 use crate::config::{Config, LogFormat};
 
@@ -170,27 +175,42 @@ impl AppState {
     }
 }
 
-/// Installs the global log subscriber (stdout, pretty or JSON lines).
+/// Installs the global log subscriber: stdout (pretty or JSON lines), and the in-memory buffer
+/// of recent warnings and errors that diagnostics read.
 pub fn init_logging(config: &Config) -> Result<()> {
     let filter = EnvFilter::try_new(&config.log)
         .with_context(|| format!("invalid log filter {:?}", config.log))?;
-    let builder = tracing_subscriber::fmt().with_env_filter(filter);
-    let result = match config.log_format {
-        LogFormat::Pretty => builder.try_init(),
-        LogFormat::Json => builder.json().try_init(),
+    let stdout = match config.log_format {
+        LogFormat::Pretty => tracing_subscriber::fmt::layer().boxed(),
+        LogFormat::Json => tracing_subscriber::fmt::layer().json().boxed(),
     };
-    result.map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(stdout)
+        .with(logbuffer::BufferLayer::new(logbuffer::global()))
+        .try_init()
+        .map_err(|e| anyhow::anyhow!("cannot install logger: {e}"))
 }
 
 /// Builds the HTTP application: the API, then the web UI (if any) for every other path.
 pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
     ui::mount(api::router(state.clone()).with_state(state), ui_dir)
         .layer(cors())
+        // Every response says its request id, and that request's log lines carry it.
+        .layer(PropagateRequestIdLayer::x_request_id())
         .layer(
             TraceLayer::new_for_http()
-                .make_span_with(DefaultMakeSpan::new().level(Level::INFO))
+                .make_span_with(|request: &axum::http::Request<axum::body::Body>| {
+                    let id = request
+                        .headers()
+                        .get("x-request-id")
+                        .and_then(|v| v.to_str().ok())
+                        .unwrap_or_default();
+                    tracing::info_span!("request", method = %request.method(), uri = %request.uri(), request_id = %id)
+                })
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
+        .layer(SetRequestIdLayer::x_request_id(MakeRequestUuid))
 }
 
 /// Apps on other origins (the desktop app, web builds) call the API with bearer tokens.
@@ -211,6 +231,7 @@ fn cors() -> tower_http::cors::CorsLayer {
             header::CONTENT_RANGE,
             header::ACCEPT_RANGES,
             header::CONTENT_LENGTH,
+            header::HeaderName::from_static("x-request-id"),
         ])
         .max_age(Duration::from_secs(3600))
 }
