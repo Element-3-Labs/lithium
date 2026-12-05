@@ -411,6 +411,7 @@ async fn caster(state: &AppState, session: i64) -> Result<CurrentUser, ApiError>
     Ok(CurrentUser {
         user,
         session_id: session,
+        scope: None,
     })
 }
 

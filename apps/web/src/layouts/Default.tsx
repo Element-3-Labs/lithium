@@ -1,4 +1,5 @@
 import VoicePill from '@/components/VoicePill'
+import AgentControl from '@/components/AgentControl'
 import { installDesktopVoice } from '@/lib/desktopVoice'
 import { installAndroidVoice } from '@/lib/androidVoice'
 import { installDesktopUpdates } from '@/lib/desktop'
@@ -134,6 +135,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
       <VoicePill />
+      <AgentControl />
       <JobsPill />
       <SystemNotifications />
     </div>

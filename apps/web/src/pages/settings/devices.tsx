@@ -5,6 +5,7 @@ import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
+import { agentControl, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -17,6 +18,7 @@ export default function Page() {
   useTitle('Devices · Lithium')
   const [devices, setDevices] = useState<Schemas['Device'][]>([])
   const receiver = receiverSettings.use()
+  const agents = agentControl.use()
   const [name, setName] = useState(receiver.name)
   const load = async () => setDevices(await unwrap(api().GET('/api/v1/me/devices')))
   useEffect(() => {
@@ -87,6 +89,18 @@ export default function Page() {
             </div>
           </form>
         )}
+      </section>
+
+      <section aria-labelledby="agents-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
+        <label className="flex cursor-pointer items-start justify-between gap-6">
+          <span>
+            <span id="agents-heading" className="block font-semibold">
+              Let agents control this app
+            </span>
+            <span className="mt-1 block text-sm text-muted-foreground">AI agents with one of your API tokens can see what this app shows, open pages and play things. A note appears while they do.</span>
+          </span>
+          <Switch checked={agents.allow} onCheckedChange={setAgentControl} aria-labelledby="agents-heading" />
+        </label>
       </section>
     </SettingsLayout>
   )

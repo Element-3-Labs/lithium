@@ -1,6 +1,7 @@
 //! The versioned HTTP API under `/api/v1`.
 
 mod activity;
+pub mod apps;
 mod artwork;
 mod avatars;
 mod calendar;
@@ -46,6 +47,7 @@ mod stream;
 mod stream_items;
 pub(crate) mod subtitles;
 mod system;
+mod tokens;
 mod users;
 pub(crate) mod wanted;
 
@@ -160,6 +162,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(links::rename_current))
         .routes(routes!(links::offer))
         .routes(routes!(me::revoke_device))
+        .routes(routes!(tokens::list, tokens::create))
+        .routes(routes!(tokens::revoke))
+        .routes(routes!(apps::list))
+        .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
         .routes(routes!(profiles::list))
         .routes(routes!(profiles::switch))
@@ -375,21 +381,28 @@ pub fn openapi_document() -> String {
 /// Builds the API router. Routes are private unless registered in `public`.
 pub fn router(state: AppState) -> Router<AppState> {
     let (public, private) = routes();
-    let private = private.route_layer(middleware::from_fn_with_state(state, require_auth));
+    let private = private.route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
     let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest(PREFIX, public.merge(private))
         .split_for_parts();
 
     let json = doc.to_json().expect("OpenAPI document serializes");
-    router
+    let router = router
         .route(
             "/api/v1/openapi.json",
             get(move || async move { ([(header::CONTENT_TYPE, "application/json")], json) }),
         )
         // Unknown API paths get a problem-details 404, never the web UI.
         .route("/api", any(not_found))
-        .route("/api/{*rest}", any(not_found))
+        .route("/api/{*rest}", any(not_found));
+    // MCP tools call this same API with the caller's token (see `mcp`).
+    let inner = router.clone().with_state(state.clone());
+    router.route(
+        "/mcp",
+        axum::routing::post(move |headers, body| crate::mcp::handle(inner.clone(), headers, body))
+            .route_layer(middleware::from_fn_with_state(state, require_auth)),
+    )
 }
 
 async fn not_found() -> ApiError {

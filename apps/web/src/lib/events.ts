@@ -24,6 +24,7 @@ function connect(key: string) {
   socket.onopen = () => {
     retries.set(key, 0)
     if (announcement) socket.send(announcement)
+    if (appReport) socket.send(appReport)
   }
   socket.onmessage = (message) => {
     try {
@@ -58,6 +59,23 @@ export function announce(data: { name: string; kind: 'tv' | 'desktop' | 'browser
   if (!data && !announcement) return
   announcement = data ? message : null
   for (const socket of sockets.values()) if (socket.readyState === WebSocket.OPEN) socket.send(message)
+}
+
+/** What this app shows, for agents (see `reportApp`), sent on every socket. */
+let appReport: string | null = null
+
+/** Tells every server what this app shows, for agents (`null`: agent control off); reconnects repeat it. */
+export function reportApp(data: object | null) {
+  const message = JSON.stringify({ type: 'app', data })
+  if (!data && !appReport) return
+  appReport = data ? message : null
+  for (const socket of sockets.values()) if (socket.readyState === WebSocket.OPEN) socket.send(message)
+}
+
+/** Sends a message on server `key`'s socket, when open. */
+export function sendEvent(key: string, message: object) {
+  const socket = sockets.get(key)
+  if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
 }
 
 let watching = false

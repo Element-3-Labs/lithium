@@ -21,7 +21,9 @@ export const voice = createStore<VoiceState | null>(null)
 let clearing: ReturnType<typeof setTimeout> | undefined
 /** The command is done: shows what happened ("Playing Daft Punk") and says `spoken` aloud in the spoken language, then the pill goes. */
 export function voiceDone(result: string, spoken?: Reply) {
-  if (spoken) speak(reply(spokenLanguage(), spoken))
+  // An agent's command shows its result but never talks.
+  if (spoken && !quiet) speak(reply(spokenLanguage(), spoken))
+  quiet = false
   clearTimeout(clearing)
   voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))
   clearing = setTimeout(() => voice.set(null), 2500)
@@ -231,6 +233,33 @@ const PLAYER: Record<PlayerCommand, () => Reply> = {
   louder: () => (voiceVolume.set({ by: 0.15, at: Date.now() }), { key: 'louder' }),
   softer: () => (voiceVolume.set({ by: -0.15, at: Date.now() }), { key: 'softer' }),
   mute: () => (voiceVolume.set({ mute: true, at: Date.now() }), { key: 'muted' }),
+}
+
+/** The next result is an agent's: shown, not said aloud. */
+let quiet = false
+
+/** An agent's command in words ("play Sintel"), run like a voice command: what came of it, in words. */
+export function actForAgent(said: string, waitMs = 8000): Promise<string> {
+  quiet = true
+  const before = voice.get()
+  return new Promise((resolve) => {
+    const finish = (result: string) => {
+      clearTimeout(late)
+      unsubscribe()
+      resolve(result)
+    }
+    const late = setTimeout(() => finish('Still working on it'), waitMs)
+    const unsubscribe = voice.subscribe(() => {
+      const now = voice.get()
+      if (now !== before && now?.phase === 'done') finish(now.result ?? 'Done')
+    })
+    actOnSpeech(said)
+  })
+}
+
+/** A player control from an agent: what it did, in words (nothing said aloud). */
+export function playerForAgent(command: PlayerCommand | 'play'): string {
+  return reply('en', command === 'play' ? ELSEWHERE.play!() : PLAYER[command]()).text
 }
 
 /** Acts on spoken words: the player at once, else the quick finder. */

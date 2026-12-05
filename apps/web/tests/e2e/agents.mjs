@@ -1,0 +1,92 @@
+// Agents: a token made in Settings → Agents & API drives the open app through the MCP endpoint
+// (list_apps, app_navigate, app_command), the app shows that an agent is at work, and "Stop" turns
+// agent control off for this device.
+// Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/agents.mjs
+// A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.LITHIUM_URL ?? 'http://localhost:18817'
+const name = process.env.BROWSER ?? 'chrome'
+const out = process.env.OUT_DIR ?? '.'
+const step = (text) => console.log(`• [${name}] ${text}`)
+const fail = (message) => {
+  throw new Error(message)
+}
+
+await fetch(`${base}/api/v1/setup`, {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ username: 'alex', display_name: 'Alex', password: 'a long password' }),
+})
+
+const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+const context = await browser.newContext({ viewport: { width: 1280, height: 860 }, permissions: name === 'chrome' ? ['clipboard-read', 'clipboard-write'] : [] })
+const page = await context.newPage()
+const errors = []
+// WebKit reports requests cut short by leaving a page as errors.
+const noise = /access control checks|Load failed/
+page.on('pageerror', (e) => noise.test(e.message) || errors.push(e.message))
+await page.goto(`${base}/login`)
+await page.getByLabel('Username').fill('alex')
+await page.getByLabel('Password').fill('a long password')
+await page.getByRole('button', { name: 'Sign in' }).click()
+await page.waitForURL(`${base}/`)
+
+step('make a token in Settings → Agents & API')
+await page.goto(`${base}/settings/agents`)
+await page.getByLabel('What it’s for').fill('E2E agent')
+await page.getByRole('radio', { name: /Everyday use/ }).check()
+await page.getByRole('button', { name: 'Make a token' }).click()
+const token = await page.getByRole('textbox', { name: 'Token', exact: true }).inputValue()
+if (!token.startsWith('lit_')) fail(`no token shown: ${token}`)
+await page.getByText('claude mcp add --transport http lithium').waitFor()
+await page.getByRole('listitem').filter({ hasText: 'E2E agent' }).waitFor()
+await page.screenshot({ path: `${out}/agents-settings-${name}.png`, fullPage: true })
+
+let id = 0
+async function tool(toolName, args = {}) {
+  const response = await fetch(`${base}/mcp`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name: toolName, arguments: args } }),
+  })
+  const { result } = await response.json()
+  if (result.isError) fail(`${toolName}: ${result.content[0].text}`)
+  return JSON.parse(result.content[0].text)
+}
+
+step('the agent finds the open app')
+let apps = []
+for (let i = 0; i < 50 && apps.length === 0; i++) {
+  apps = await tool('list_apps')
+  if (!apps.length) await page.waitForTimeout(100)
+}
+if (apps.length !== 1 || apps[0].report.page !== '/settings/agents') fail(`apps: ${JSON.stringify(apps)}`)
+const app = apps[0].id
+
+step('it opens a page in the app')
+const opened = await tool('app_navigate', { app_id: app, path: '/search?q=sintel' })
+if (!opened.ok || !opened.report.page.startsWith('/search')) fail(`navigate: ${JSON.stringify(opened)}`)
+await page.waitForURL(`${base}/search?q=sintel`)
+
+step('it gives a command in words, and the app says an agent is at work')
+const paused = await tool('app_command', { app_id: app, text: 'pause' })
+if (!paused.ok || !paused.message) fail(`say: ${JSON.stringify(paused)}`)
+const chip = page.getByRole('status').filter({ hasText: 'An agent is using this app' })
+await chip.waitFor()
+if (!(await chip.textContent()).includes('E2E agent')) fail('the chip doesn’t name the token')
+await page.screenshot({ path: `${out}/agents-chip-${name}.png` })
+
+step('"Stop" turns agent control off: the app leaves the list')
+await chip.getByRole('button', { name: 'Stop' }).click()
+for (let i = 0; i < 50 && apps.length; i++) {
+  apps = await tool('list_apps')
+  if (apps.length) await page.waitForTimeout(100)
+}
+if (apps.length) fail('the app is still listed after Stop')
+await page.goto(`${base}/settings/devices`)
+if (await page.getByRole('switch', { name: 'Let agents control this app' }).isChecked()) fail('the switch is still on')
+
+if (errors.length) fail(`page errors: ${errors.join('\n')}`)
+await browser.close()
+step('done')

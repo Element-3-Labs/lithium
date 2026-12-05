@@ -4,6 +4,7 @@ mod common;
 mod connections;
 mod diagnostics;
 
+mod agents;
 mod api;
 mod auth;
 mod cast;
