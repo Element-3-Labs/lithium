@@ -113,7 +113,8 @@ esac
   # shellcheck disable=SC2086 # flags is a list of words
   PKG_CONFIG_PATH="$link/lib/pkgconfig" ./configure --prefix="$link" --pkg-config-flags=--static \
     --extra-cflags="-I$link/include" --extra-ldflags="-L$link/lib" $flags >/dev/null
-  make -j "$jobs" ffmpeg ffprobe >/dev/null
+  # Windows names its targets with their .exe.
+  make -j "$jobs" "ffmpeg$ext" "ffprobe$ext" >/dev/null
 )
 
 ffmpeg="$work/ffmpeg/ffmpeg$ext"
