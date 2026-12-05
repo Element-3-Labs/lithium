@@ -29,8 +29,6 @@ pub struct Options {
     pub playlists: bool,
     #[serde(default = "yes")]
     pub ratings: bool,
-    /// Plex library keys to read; all when absent.
-    pub sections: Option<Vec<String>>,
     /// The Plex playlists and collections to copy (their keys); all when absent. A new connection
     /// starts with none, so the person chooses before anything comes over.
     pub playlist_keys: Option<Vec<String>>,
@@ -573,12 +571,6 @@ pub async fn sync(state: &AppState, connection: &Connection) -> Result<SyncResul
             d["type"].as_str()?.to_owned(),
         ))
     })
-    .filter(|(key, _)| {
-        options
-            .sections
-            .as_ref()
-            .is_none_or(|keys| keys.contains(key))
-    })
     .collect();
 
     let mapped: Vec<(String, String, i64)> = sqlx::query_as(
@@ -786,41 +778,8 @@ pub struct PlexPlaylist {
     pub count: i64,
 }
 
-/// A Plex library, to choose which ones are read.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct PlexSection {
-    /// Plex's key for it (what `sections` holds).
-    pub key: String,
-    pub title: String,
-    /// `movie`, `show`, `artist` or `photo`.
-    pub kind: String,
-}
-
-/// The Plex server's libraries.
-pub async fn section_choices(connection: &Connection) -> Result<Vec<PlexSection>> {
-    let client_id = Options::of(connection)
-        .client_id
-        .unwrap_or_else(|| "lithium".into());
-    let answer = get(
-        &format!("{}/library/sections", connection.url),
-        &connection.secret,
-        &client_id,
-    )
-    .await?;
-    Ok(list(&answer, "Directory")
-        .into_iter()
-        .filter_map(|d| {
-            Some(PlexSection {
-                key: d["key"].as_str()?.to_owned(),
-                title: d["title"].as_str()?.to_owned(),
-                kind: d["type"].as_str()?.to_owned(),
-            })
-        })
-        .collect())
-}
-
 /// The playlists of the people mapped to Lithium accounts, and the collections of the libraries
-/// read (when the account's owner is mapped: collections come over with them), as the sync sees them.
+/// (when the account's owner is mapped: collections come over with them), as the sync sees them.
 pub async fn playlist_choices(
     state: &AppState,
     connection: &Connection,
@@ -883,13 +842,6 @@ pub async fn playlist_choices(
             else {
                 continue;
             };
-            if options
-                .sections
-                .as_ref()
-                .is_some_and(|keys| !keys.iter().any(|k| k == key))
-            {
-                continue;
-            }
             for collection in all(
                 base,
                 &format!("/library/sections/{key}/collections"),
