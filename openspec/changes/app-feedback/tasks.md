@@ -19,4 +19,5 @@
 
 ## 4. Integration
 
-- [ ] 4.1 End to end: run `wrangler pages dev` for the site and the desktop app (`pnpm dev:desktop` with `VITE_FEEDBACK_URL` pointing at it), send a feature request and an issue, confirm both emails reach devops@lithium.stream with `[App]` subjects, and that a sixth message is refused. Then the before-commit checks (`pnpm typecheck && pnpm test`) and the matching e2e scripts in Chrome. Stop the dev servers afterwards.
+- [x] 4.1 Locally: the endpoint under `wrangler pages dev` (preflight, 400, the 6th message refused), the app against a throwaway server with `tests/e2e/feedback.mjs` in Chrome and WebKit (lithium.stream intercepted), `pnpm typecheck && pnpm test`. Dev servers stopped.
+- [ ] 4.2 After the next deploy to `env/production`: send a feature request and an issue from an installed app and confirm both emails reach devops@lithium.stream with `[App]` subjects.
