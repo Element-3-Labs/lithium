@@ -1,41 +1,120 @@
-# Lithium
+<p align="center">
+  <img src="assets/lithium-logo.png" alt="Lithium logo" width="120">
+</p>
 
-One self-hosted platform that finds, fetches, organizes and streams your media, with one app on every screen.
+<h1 align="center">Lithium</h1>
 
-- **Server** (`crates/lithium-server`, Rust): libraries, monitoring and profiles, embedded torrent engine, transcoding and streaming, peer-to-peer remote access.
-- **Web UI** (`apps/web`, React): the one UI for browsing, playing and running the server. Served by the server to any browser, and the base of every app below.
-- **Apps around the web UI:** desktop (`apps/desktop`, Tauri: macOS, Windows, Linux), Android TV / Google TV / Fire TV (`apps/android`, Capacitor), Samsung (`apps/tizen`), LG (`apps/webos`), Xbox (`apps/xbox`).
-- **Apple TV** (`apps/appletv`, React Native): tvOS has no web view, so this app mirrors the web UI's TV mode natively, sharing `packages/core`.
+<p align="center">
+  <strong>Your movies, shows and music. One app to rule them all.</strong><br>
+  A self-hosted platform that organizes your media, gets what's missing, and plays it on every screen.
+</p>
 
-Lithium's core is content-neutral: it ships no indexers, trackers or debrid integrations. These are user-installed addons.
+<p align="center">
+  <a href="https://lithium.stream">Website</a> ·
+  <a href="https://lithium.stream/download/">Download</a> ·
+  <a href="https://lithium.stream/features/">Features</a> ·
+  <a href="https://github.com/Element-3-Labs/lithium/releases">Releases</a>
+</p>
 
-## Docs
+<p align="center">
+  <img src="apps/site/src/assets/screenshots/home.jpg" alt="Lithium's Home screen with rows of films and albums" width="900">
+</p>
+
+Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and a torrent client. It is one system with one set of users:
+
+- **Your library, organized.** Point it at your folders. It recognizes every movie, show and album, and fetches posters, summaries, cast and track lists. You can fix a wrong match in two clicks, or let AI matching suggest one.
+- **Press play. It plays.** Lithium sends the original file when the screen can play it, and converts only what it must, with hardware acceleration when available. Subtitles, resume, Up next.
+- **Finds what's missing.** Follow a movie, a show or an artist, and Lithium fetches new releases from the sources you set up, in the quality you want. The torrent engine is built in.
+- **Music too.** Albums, a queue, an equalizer, and smart playlists.
+- **Offline.** Keep a film or an album on your device and play it without the server.
+- **Remote access with no router setup.** Peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone.
+
+<table>
+  <tr>
+    <td><img src="apps/site/src/assets/screenshots/title.jpg" alt="A film's page, with its poster, summary and cast"></td>
+    <td><img src="apps/site/src/assets/screenshots/player.jpg" alt="The video player"></td>
+  </tr>
+  <tr>
+    <td><img src="apps/site/src/assets/screenshots/music.jpg" alt="The music library"></td>
+    <td><img src="apps/site/src/assets/screenshots/wanted.jpg" alt="The wanted list, waiting for new releases"></td>
+  </tr>
+</table>
+
+Lithium's core is **content-neutral**: it ships no indexers, trackers, debrid integrations or content catalogs. Those are addons that you install yourself.
+
+## Install
+
+### Desktop app (macOS, Windows, Linux)
+Download it from [lithium.stream/download](https://lithium.stream/download/) or the [latest release](https://github.com/Element-3-Labs/lithium/releases/latest). On first launch, choose to run a server on this computer, or connect to one on your network. The app updates itself.
+
+> [!NOTE]
+> The builds aren't code-signed yet. On macOS, right-click the app and choose **Open** the first time. On Windows, choose **More info → Run anyway** when SmartScreen warns you.
+
+### Server only (a NAS, a home server, a headless machine)
+Each release has a server archive for macOS, Windows and Linux (x64 and arm64). It holds the server, its web UI and FFmpeg, so there is nothing else to install.
+
+```sh
+tar -xzf lithium-server-<version>-<platform>.tar.gz
+cd lithium-server-<version>-<platform>
+./lithium-server
+```
+
+Then open `http://<that machine>:8730` in a browser. A short setup creates your account and your first library.
+
+| Setting | Flag | Variable | Default |
+|---|---|---|---|
+| Port | `--port` | `LITHIUM_PORT` | `8730` |
+| Data folder | `--data-dir` | `LITHIUM_DATA_DIR` | `~/Library/Application Support/Lithium`, `$XDG_DATA_HOME/lithium`, `%APPDATA%\Lithium` |
+| Config file | `--config` | `LITHIUM_CONFIG` | none |
+
+`./lithium-server --help` lists every option.
+
+## Develop
+
+**Requirements:** Rust (stable), Node ≥ 22, pnpm 10, and FFmpeg on the `PATH` (any build).
+
+```sh
+pnpm install
+cargo run -p lithium-server      # the server, on :8730
+pnpm dev:ui                      # the web UI, on :5180, proxying /api to the server
+pnpm dev:desktop                 # or: the desktop app
+```
+
+Checks: `cargo nextest run`, `pnpm typecheck`, `pnpm test`. [AGENTS.md](AGENTS.md) explains the workflow, the checks to run before each commit, and the code principles.
+
+### Repository layout
+
+| Path | What it is |
+|---|---|
+| [`crates/lithium-server`](crates/lithium-server) | The server, in Rust: libraries, monitoring, torrent engine, transcoding and streaming, peer-to-peer access. One binary with SQLite. |
+| [`apps/web`](apps/web) | The web UI (React). The server serves it to browsers, and every app below wraps it. |
+| [`apps/desktop`](apps/desktop) | Desktop app (Tauri 2): macOS, Windows, Linux. Runs a server for you if you want one. |
+| [`apps/android`](apps/android), [`apps/tizen`](apps/tizen), [`apps/webos`](apps/webos), [`apps/xbox`](apps/xbox) | TV apps around the web UI: Android TV, Google TV and Fire TV; Samsung; LG; Xbox. |
+| [`apps/appletv`](apps/appletv) | Apple TV app (React Native). tvOS has no web view, so this app rebuilds the web UI's TV mode natively. |
+| [`apps/site`](apps/site) | The website, [lithium.stream](https://lithium.stream). |
+| [`packages`](packages) | Shared TypeScript: `core`, the generated `api-client`, design `tokens`. |
+| [`openspec`](openspec) | Specs and change proposals (`openspec list`). |
+
+### FFmpeg
+Nobody who uses Lithium installs FFmpeg. The desktop app and the server archives ship Lithium's own LGPL build of `ffmpeg` and `ffprobe`. A server that finds none downloads it once and checks its SHA-256. `scripts/ffmpeg/build.sh` builds it for your machine, and `scripts/desktop-sidecar.sh` runs that script when needed.
+
+### Docs
 - [Product requirements](docs/PRD.md)
 - [Contributor and agent guide](AGENTS.md)
-- [Releasing](docs/RELEASING.md): the GitHub Actions workflows that build every desktop, and the secrets they need
-- Project status: `openspec list`
+- [Releasing](docs/RELEASING.md): the GitHub Actions workflows that test, build and publish every release
+- [Architecture notes](docs/architecture)
 
-## Requirements
-Rust (stable), Node ≥ 22, pnpm 10. FFmpeg on the PATH while developing (any build).
-
-People never install FFmpeg: the desktop app and server releases ship Lithium's own LGPL build
-of `ffmpeg` and `ffprobe` next to the server, and a server that finds none downloads it once
-(SHA-256 checked). `scripts/ffmpeg/build.sh` builds it for this machine (the desktop sidecars, its
-license notice, and the files releases carry); `scripts/desktop-sidecar.sh` runs it when needed.
+## Contributing
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it lists the contribution terms.
 
 ## License
-Source-available under the [Functional Source License 1.1, Apache 2.0 future license](LICENSE)
-(FSL-1.1-ALv2):
+Lithium's source is available under the [Functional Source License 1.1, Apache 2.0 future license](LICENSE) (FSL-1.1-ALv2):
 
-- **Allowed:** using Lithium for yourself, your household or your organization; reading,
-  changing and sharing the code for any purpose other than a competing product; education,
-  research, and services you provide to people who use Lithium.
-- **Not allowed:** offering Lithium, or a version of it, in a commercial product or service that
-  competes with it.
-- **Two years after each release**, that release also becomes available under the Apache
-  License 2.0.
+- **Allowed:** using Lithium for yourself, your household or your organization; reading, changing and sharing the code for any purpose except a competing product; education, research, and services you provide to people who use Lithium.
+- **Not allowed:** offering Lithium, or a version of it, in a commercial product or service that competes with it.
+- **Two years after each release**, that release also becomes available under the Apache License 2.0.
 
-Versions released before this change stay under the AGPL-3.0-or-later.
+Versions released before this change stay under AGPL-3.0-or-later.
 
 The name and logo aren't covered by the license: see the [trademark policy](TRADEMARKS.md).
-Contributions come under the [contribution terms](CONTRIBUTING.md).
