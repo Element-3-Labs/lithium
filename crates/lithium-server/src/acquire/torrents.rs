@@ -33,6 +33,12 @@ pub const SETTING_SPEED_LIMITED: &str = "torrent_speed_limited";
 pub const SETTING_DOWNLOAD_LIMIT: &str = "torrent_download_limit";
 pub const SETTING_UPLOAD_LIMIT: &str = "torrent_upload_limit";
 pub const SETTING_MAX_ACTIVE: &str = "torrent_max_active";
+pub const SETTING_LIMIT_SCHEDULE: &str = "torrent_limit_schedule";
+pub const SETTING_LIMIT_FROM: &str = "torrent_limit_from";
+pub const SETTING_LIMIT_TO: &str = "torrent_limit_to";
+pub const SETTING_WATCH_FOLDER: &str = "torrent_watch_folder";
+pub const SETTING_MIN_FREE_GB: &str = "torrent_min_free_gb";
+pub const SETTING_REMOVE_WHEN_DONE: &str = "torrent_remove_when_done";
 /// The movie's folder is part of the template: "Title (Year)/Title (Year) - Quality".
 pub const DEFAULT_MOVIE_TEMPLATE: &str =
     "{movie.title} ({movie.year})/{movie.title} ({movie.year}) - {release.quality}";
@@ -90,6 +96,18 @@ pub struct DownloadSettings {
     pub upload_limit: u32,
     /// At most this many downloads run at once; the others wait. 0: no limit.
     pub max_active: i64,
+    /// Turn "Limit speed" on at `limit_from` and off at `limit_to` (server local time).
+    pub limit_schedule: bool,
+    /// "HH:MM".
+    pub limit_from: String,
+    /// "HH:MM".
+    pub limit_to: String,
+    /// .torrent files saved here are added on their own (no library), then renamed `.added`.
+    pub watch_folder: Option<String>,
+    /// Downloads wait while the downloads folder has less free space than this, in GB. 0: off.
+    pub min_free_gb: i64,
+    /// A download that finished seeding and is in a library leaves the list (files kept).
+    pub remove_when_done: bool,
 }
 
 pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<DownloadSettings> {
@@ -141,7 +159,36 @@ pub async fn settings(db: &SqlitePool, data_dir: &std::path::Path) -> Result<Dow
             .await?
             .and_then(|m| m.parse().ok())
             .unwrap_or(3),
+        limit_schedule: get(SETTING_LIMIT_SCHEDULE).await?.as_deref() == Some("true"),
+        limit_from: get(SETTING_LIMIT_FROM)
+            .await?
+            .unwrap_or_else(|| "08:00".into()),
+        limit_to: get(SETTING_LIMIT_TO)
+            .await?
+            .unwrap_or_else(|| "23:00".into()),
+        watch_folder: get(SETTING_WATCH_FOLDER).await?,
+        min_free_gb: get(SETTING_MIN_FREE_GB)
+            .await?
+            .and_then(|g| g.parse().ok())
+            .unwrap_or(5),
+        remove_when_done: get(SETTING_REMOVE_WHEN_DONE).await?.as_deref() == Some("true"),
     })
+}
+
+/// Minutes since midnight of an "HH:MM" time.
+pub fn parse_hm(text: &str) -> Option<u32> {
+    let (h, m) = text.trim().split_once(':')?;
+    let (h, m): (u32, u32) = (h.parse().ok()?, m.parse().ok()?);
+    (h < 24 && m < 60).then_some(h * 60 + m)
+}
+
+/// Whether `now` (minutes since midnight) falls in [from, to), across midnight when `to` < `from`.
+pub fn in_window(now: u32, from: u32, to: u32) -> bool {
+    if from <= to {
+        (from..to).contains(&now)
+    } else {
+        now >= from || now < to
+    }
 }
 
 impl DownloadSettings {
@@ -398,6 +445,12 @@ pub struct Engine {
     /// Wakes port forwarding (the port or the session changed).
     port_wake: Arc<tokio::sync::Notify>,
     ports_started: std::sync::atomic::AtomicBool,
+    /// Downloads wait: the downloads folder is under its minimum free space.
+    pub low_disk: std::sync::atomic::AtomicBool,
+    /// Whether the speed schedule was inside its window at the last check (none: not checked).
+    schedule_inside: std::sync::Mutex<Option<bool>>,
+    /// One round of [`Engine::automate`] at a time (the monitor's and a direct call can meet).
+    automating: tokio::sync::Mutex<()>,
 }
 
 /// A file inside a download.
@@ -473,6 +526,9 @@ impl Engine {
             )),
             port_wake: Arc::new(tokio::sync::Notify::new()),
             ports_started: std::sync::atomic::AtomicBool::new(false),
+            low_disk: std::sync::atomic::AtomicBool::new(false),
+            schedule_inside: std::sync::Mutex::new(None),
+            automating: tokio::sync::Mutex::new(()),
         })
     }
 
@@ -607,16 +663,26 @@ impl Engine {
     }
 
     /// At server start: resumes the engine when downloads exist, and re-adds queued ones.
+    /// Starts the engine (and its monitor) if it isn't running.
+    pub async fn start(self: &Arc<Self>) -> Result<()> {
+        self.session().await.map(drop)
+    }
+
     pub async fn resume(self: &Arc<Self>) -> Result<()> {
         let rows: Vec<Row> = sqlx::query_as(&format!(
             "SELECT {ROW} FROM downloads WHERE state NOT IN ('completed', 'failed')"
         ))
         .fetch_all(&self.db)
         .await?;
-        if rows.is_empty() {
+        // A watch folder needs the engine's monitor running, downloads or not.
+        let watching = settings(&self.db, &self.data_dir)
+            .await?
+            .watch_folder
+            .is_some();
+        if rows.is_empty() && !watching {
             return Ok(());
         }
-        self.session().await?;
+        self.start().await?;
         for row in rows.into_iter().filter(|r| r.state == "queued") {
             let this = Arc::clone(self);
             tokio::spawn(async move {
@@ -1199,7 +1265,7 @@ impl Engine {
 
     /// Runs the first `max_active` unfinished downloads in queue order; the others wait (paused in
     /// the engine). A download paused by hand stays paused and takes no slot.
-    async fn enforce_queue(&self, session: &Arc<Session>, max_active: i64) -> Result<()> {
+    async fn enforce_queue(&self, session: &Arc<Session>, slots: Option<i64>) -> Result<()> {
         let rows: Vec<(i64, String, String)> = sqlx::query_as(
             "SELECT id, info_hash, state FROM downloads
              WHERE state IN ('queued', 'downloading', 'waiting') AND completed_at IS NULL
@@ -1209,7 +1275,7 @@ impl Engine {
         .fetch_all(&self.db)
         .await?;
         for (place, (id, hash, state)) in rows.into_iter().enumerate() {
-            let run = max_active <= 0 || (place as i64) < max_active;
+            let run = slots.is_none_or(|n| (place as i64) < n);
             let Some(handle) = TorrentIdOrHash::try_from(hash.as_str())
                 .ok()
                 .and_then(|k| session.get(k))
@@ -1346,11 +1412,16 @@ impl Engine {
         let weak: Weak<Self> = Arc::downgrade(self);
         tokio::spawn(async move {
             let mut every = tokio::time::interval(Duration::from_secs(2));
-            loop {
+            for round in 0u64.. {
                 every.tick().await;
                 let Some(engine) = weak.upgrade() else { return };
                 if let Err(e) = engine.tick().await {
                     tracing::warn!(error = format!("{e:#}"), "download monitor failed");
+                }
+                if round % 15 == 0
+                    && let Err(e) = engine.automate().await
+                {
+                    tracing::warn!(error = format!("{e:#}"), "download chores failed");
                 }
             }
         });
@@ -1362,8 +1433,17 @@ impl Engine {
             return Ok(());
         };
         let settings = settings(&self.db, &self.data_dir).await?;
+        if let Err(e) = self.follow_schedule(&settings).await {
+            tracing::warn!(error = %e, "speed schedule not applied");
+        }
+        let low = self.check_disk(&settings).await;
+        let slots = if low {
+            Some(0)
+        } else {
+            (settings.max_active > 0).then_some(settings.max_active)
+        };
         // A torrent the engine can't pause or resume yet mustn't stop the rest of the check.
-        if let Err(e) = self.enforce_queue(&session, settings.max_active).await {
+        if let Err(e) = self.enforce_queue(&session, slots).await {
             tracing::warn!(error = %e, "download queue not applied");
         }
         let rows: Vec<Row> = sqlx::query_as(&format!(
@@ -1450,6 +1530,156 @@ impl Engine {
     }
 }
 
+impl Engine {
+    /// Turns "Limit speed" on or off when the clock crosses the schedule's start or end; in
+    /// between, the switch is left as the admin set it.
+    async fn follow_schedule(&self, settings: &DownloadSettings) -> Result<()> {
+        use chrono::Timelike;
+        let window = parse_hm(&settings.limit_from).zip(parse_hm(&settings.limit_to));
+        let Some((from, to)) = window.filter(|_| settings.limit_schedule) else {
+            *self.schedule_inside.lock().expect("schedule lock") = None;
+            return Ok(());
+        };
+        let now = chrono::Local::now();
+        let inside = in_window(now.hour() * 60 + now.minute(), from, to);
+        let crossed = self
+            .schedule_inside
+            .lock()
+            .expect("schedule lock")
+            .replace(inside)
+            != Some(inside);
+        if crossed && settings.speed_limited != inside {
+            crate::metadata::set_setting(
+                &self.db,
+                SETTING_SPEED_LIMITED,
+                Some(&inside.to_string()),
+            )
+            .await?;
+            self.apply_limits().await?;
+            self.events
+                .publish("download.progress", serde_json::json!({}));
+        }
+        Ok(())
+    }
+
+    /// Whether the downloads folder is under its minimum free space (1 GB more to leave that state,
+    /// so downloads don't flap at the threshold). Records it in [`Engine::low_disk`].
+    async fn check_disk(&self, settings: &DownloadSettings) -> bool {
+        use std::sync::atomic::Ordering;
+        const GB: u64 = 1 << 30;
+        let was_low = self.low_disk.load(Ordering::Relaxed);
+        let low = if settings.min_free_gb > 0 {
+            let folder = settings.folder.clone();
+            match tokio::task::spawn_blocking(move || fs4::statvfs(folder)).await {
+                Ok(Ok(stats)) => {
+                    let need = settings.min_free_gb as u64 * GB + if was_low { GB } else { 0 };
+                    stats.available_space() < need
+                }
+                // A folder that can't be read (not created yet) doesn't hold downloads back.
+                _ => false,
+            }
+        } else {
+            false
+        };
+        if low != was_low {
+            self.low_disk.store(low, Ordering::Relaxed);
+            self.events
+                .publish("download.progress", serde_json::json!({}));
+        }
+        low
+    }
+
+    /// The slower chores: adds the watch folder's .torrent files, and removes downloads that are
+    /// done (when asked to). Run every 30 s by the monitor.
+    pub async fn automate(self: &Arc<Self>) -> Result<()> {
+        let _turn = self.automating.lock().await;
+        let settings = settings(&self.db, &self.data_dir).await?;
+        if settings.remove_when_done {
+            let done: Vec<i64> = sqlx::query_scalar(
+                "SELECT id FROM downloads WHERE state = 'completed' AND imported_at IS NOT NULL
+                   AND coalesce(purpose, '') != 'stream'",
+            )
+            .fetch_all(&self.db)
+            .await?;
+            for &id in &done {
+                self.remove(id, false).await?;
+            }
+            if !done.is_empty() {
+                self.events
+                    .publish("download.progress", serde_json::json!({}));
+            }
+        }
+        if let Some(folder) = settings.watch_folder {
+            self.watch(std::path::Path::new(&folder)).await?;
+        }
+        Ok(())
+    }
+
+    /// Adds every `*.torrent` file in `folder`, renaming it `.added`, or `.invalid` when it isn't
+    /// a torrent. A file that couldn't be added for another reason (the engine is down) stays for
+    /// the next scan.
+    async fn watch(self: &Arc<Self>, folder: &std::path::Path) -> Result<()> {
+        let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
+            return Ok(());
+        };
+        while let Some(entry) = entries.next_entry().await? {
+            let path = entry.path();
+            let is_torrent = path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("torrent"));
+            if !is_torrent || !entry.file_type().await?.is_file() {
+                continue;
+            }
+            // Same cap as an upload: a huge file isn't a torrent.
+            // Gone meanwhile (moved by the user): nothing to add.
+            let Ok(meta) = entry.metadata().await else {
+                continue;
+            };
+            let bytes = if meta.len() > 10 * 1024 * 1024 {
+                None
+            } else {
+                let Ok(bytes) = tokio::fs::read(&path).await else {
+                    continue;
+                };
+                Some(bytes)
+            };
+            let outcome = match bytes.as_deref().map(magnet_of) {
+                Some(Ok(source)) => {
+                    let new = NewDownload {
+                        source,
+                        torrent: bytes.map(axum::body::Bytes::from),
+                        release_title: None,
+                        indexer_id: None,
+                        size: None,
+                        guid: None,
+                        target: None,
+                        stream_for: None,
+                    };
+                    match self.add(new).await {
+                        Ok(_) | Err(AddError::Duplicate) => "added",
+                        Err(AddError::Invalid(why)) => {
+                            tracing::warn!(file = %path.display(), why, "watch folder: not a torrent");
+                            "invalid"
+                        }
+                        Err(AddError::Other(e)) => {
+                            tracing::warn!(file = %path.display(), error = format!("{e:#}"), "watch folder: not added yet");
+                            continue;
+                        }
+                    }
+                }
+                _ => {
+                    tracing::warn!(file = %path.display(), "watch folder: not a torrent");
+                    "invalid"
+                }
+            };
+            let mut renamed = path.clone().into_os_string();
+            renamed.push(format!(".{outcome}"));
+            tokio::fs::rename(&path, renamed).await?;
+        }
+        Ok(())
+    }
+}
+
 /// Whether a finished download may stop seeding. Globally, reaching either limit is enough (0 is no
 /// limit). An indexer with its own rules (private trackers) needs every non-zero limit met; its
 /// missing values come from the global settings. With no limit at all, it seeds on.
@@ -1503,7 +1733,25 @@ fn urlencoding_decode(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::seeding_done;
+    use super::{in_window, parse_hm, seeding_done};
+
+    #[test]
+    fn schedule_windows_cross_midnight() {
+        assert_eq!(parse_hm("08:00"), Some(480));
+        assert_eq!(parse_hm(" 23:59"), Some(1439));
+        for bad in ["24:00", "8", "08:60", "aa:bb", ""] {
+            assert_eq!(parse_hm(bad), None, "{bad}");
+        }
+        // Daytime: 08:00 to 23:00.
+        assert!(in_window(480, 480, 1380));
+        assert!(!in_window(1380, 480, 1380));
+        assert!(!in_window(100, 480, 1380));
+        // Night: 23:00 to 08:00.
+        assert!(in_window(1400, 1380, 480));
+        assert!(in_window(0, 1380, 480));
+        assert!(!in_window(480, 1380, 480));
+        assert!(!in_window(720, 1380, 480));
+    }
 
     #[test]
     fn seeding_rules() {

@@ -372,7 +372,7 @@ export default function Downloads() {
 
       {!!downloads.length && (
         <div className="flex flex-wrap items-center gap-3">
-          <div className="flex flex-1 flex-wrap gap-2" role="radiogroup" aria-label="Show">
+          <div className="flex flex-1 flex-wrap gap-1" role="radiogroup" aria-label="Show">
             {FILTERS.filter((f) => f.id === 'all' || f.id === filter || count(f.test)).map((f) => (
               <button
                 key={f.id}
@@ -380,7 +380,7 @@ export default function Downloads() {
                 role="radio"
                 aria-checked={filter === f.id}
                 onClick={() => setFilter(f.id)}
-                className={cn('rounded-full px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
+                className={cn('rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground', filter === f.id && 'bg-surface-raised font-medium text-foreground')}
               >
                 {f.label} <span className="tabular-nums opacity-70">{count(f.test)}</span>
               </button>
@@ -697,9 +697,20 @@ function Summary({ view, onLimit }: { view: Schemas['Downloads']; onLimit: (on: 
           <PortHelp port={port} />
         </PopoverContent>
       </Popover>
+      {view.low_disk && (
+        <span className="flex items-center gap-1.5 text-warning" role="status">
+          <HardDrive className="size-3.5" aria-hidden="true" />
+          Downloads wait: low disk space
+        </span>
+      )}
       <label className="ml-auto flex cursor-pointer items-center gap-2 text-foreground">
         <Switch checked={view.speed_limited} onCheckedChange={onLimit} />
         Limit speed
+        {view.schedule && (
+          <span className="text-muted-foreground">
+            · {view.speed_limited ? `until ${view.schedule.to}` : `from ${view.schedule.from}`}
+          </span>
+        )}
       </label>
     </div>
   )
