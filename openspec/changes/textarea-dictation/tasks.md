@@ -11,4 +11,4 @@
 
 ## 3. Integration
 
-- [ ] 3.1 `pnpm typecheck && pnpm test`; servers and emulators stopped.
+- [x] 3.1 `pnpm typecheck && pnpm test`; servers and emulators stopped.
