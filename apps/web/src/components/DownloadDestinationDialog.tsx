@@ -1,7 +1,7 @@
 // Props: `open` + `onOpenChange` (Vue `v-model:open`), `name`, `skipLabel`, `confirmLabel?`; `onChoose(destination | null)` (Vue `@choose`).
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Film, Tv } from 'lucide-react'
+import { Disc3, Film, Tv } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,7 +13,14 @@ import { useServerKey } from '@/lib/serverPaths'
 import Choice from '@/components/Choice'
 import { sizedSrc } from '@/lib/image'
 
-type Kind = 'movie' | 'show'
+type Kind = 'movie' | 'show' | 'album'
+
+/** Each kind's library kind, and its name in "Add a … library first". */
+const LIBRARY: Record<Kind, { kind: string; name: string }> = {
+  movie: { kind: 'movies', name: 'Movies' },
+  show: { kind: 'shows', name: 'TV Shows' },
+  album: { kind: 'music', name: 'Music' },
+}
 
 /** The library last used for each kind, so the usual one is preselected. */
 const LAST = 'lithium.download-library'
@@ -25,7 +32,7 @@ function lastLibrary(): Record<string, number> {
   }
 }
 
-const fittingFor = (list: Schemas['Library'][], kind: Kind) => list.filter((l) => l.kind === (kind === 'movie' ? 'movies' : 'shows'))
+const fittingFor = (list: Schemas['Library'][], kind: Kind) => list.filter((l) => l.kind === LIBRARY[kind].kind)
 
 /** "2", "2, 3" or "1-3" → episode numbers; empty means the whole season. */
 function parseEpisodes(episodes: string): number[] | null {
@@ -39,7 +46,7 @@ function parseEpisodes(episodes: string): number[] | null {
 }
 
 /**
- * Where a download's files go: a library, and the movie or show it is (guessed from the release
+ * Where a download's files go: a library, and the movie, show or album it is (guessed from the release
  * name, changeable). Emits the destination, or null for "don't add to a library".
  */
 export default function DownloadDestinationDialog({
@@ -91,7 +98,7 @@ export default function DownloadDestinationDialog({
       let k = kind
       try {
         const found = await unwrap(api().GET('/api/v1/releases/identify', { params: { query: { name } } }))
-        k = found.kind === 'show' ? 'show' : 'movie'
+        k = found.kind === 'show' || found.kind === 'album' ? found.kind : 'movie'
         setKind(k)
         setQuery(found.title)
         setSeason(found.season == null ? '' : String(found.season))
@@ -156,7 +163,9 @@ export default function DownloadDestinationDialog({
     return `${what} → ${library.name}`
   })()
 
-  const KindIcon = kind === 'movie' ? Film : Tv
+  const KindIcon = { movie: Film, show: Tv, album: Disc3 }[kind]
+  // Album covers are square; posters are 2:3.
+  const cover = kind === 'album' ? 'aspect-square' : 'aspect-[2/3]'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -180,6 +189,7 @@ export default function DownloadDestinationDialog({
               [
                 { v: 'movie', l: 'Movie' },
                 { v: 'show', l: 'TV show' },
+                { v: 'album', l: 'Music' },
               ] as const
             ).map((k) => (
               <label
@@ -193,7 +203,7 @@ export default function DownloadDestinationDialog({
           </fieldset>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="destination-query">Title</Label>
+            <Label htmlFor="destination-query">{kind === 'album' ? 'Album' : 'Title'}</Label>
             <div className="flex gap-3">
               <Input
                 id="destination-query"
@@ -226,14 +236,23 @@ export default function DownloadDestinationDialog({
                       onClick={() => setChosen(m)}
                     >
                       {m.poster_url ? (
-                        <img src={sizedSrc(m.poster_url, 40)} alt="" referrerPolicy="no-referrer" loading="lazy" className="aspect-[2/3] w-10 shrink-0 rounded object-cover" />
+                        <img
+                          src={sizedSrc(m.poster_url, 40)}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          loading="lazy"
+                          // Many albums have no cover (a 404): an empty tile, not a broken image.
+                          onError={(e) => e.currentTarget.removeAttribute('src')}
+                          className={`${cover} w-10 shrink-0 rounded bg-surface-raised object-cover`}
+                        />
                       ) : (
-                        <span className="grid aspect-[2/3] w-10 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground">
+                        <span className={`grid ${cover} w-10 shrink-0 place-items-center rounded bg-surface-raised text-muted-foreground`}>
                           <KindIcon className="size-4" />
                         </span>
                       )}
                       <span className="min-w-0">
                         <span className="font-medium">{m.title}</span>
+                        {m.artist ? <span className="text-muted-foreground"> · {m.artist}</span> : null}
                         {m.year ? <span className="text-muted-foreground"> ({m.year})</span> : null}
                         {m.wanted_id != null && <span className="ml-2 text-sm text-muted-foreground">On your wanted list</span>}
                       </span>
@@ -260,7 +279,7 @@ export default function DownloadDestinationDialog({
           <div className="flex flex-col gap-2">
             <Label htmlFor="destination-library">Library</Label>
             {!fitting.length ? (
-              <p className="text-sm text-danger">Add a {kind === 'movie' ? 'Movies' : 'TV Shows'} library first.</p>
+              <p className="text-sm text-danger">Add a {LIBRARY[kind].name} library first.</p>
             ) : (
               <Choice
                 id="destination-library"
@@ -271,7 +290,7 @@ export default function DownloadDestinationDialog({
             )}
             {library && (
               <p className="text-sm text-muted-foreground">
-                {library.rename_imports ? 'Files are named with this library’s naming.' : 'Files keep their names, in a folder for the movie or show.'}
+                {library.rename_imports ? 'Files are named with this library’s naming.' : `Files keep their names, in a folder for the ${kind === 'album' ? 'album' : kind === 'show' ? 'show' : 'movie'}.`}
               </p>
             )}
           </div>

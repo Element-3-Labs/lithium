@@ -323,7 +323,7 @@ pub struct IdentifyQuery {
 /// What a release name is, with the titles it may be.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct Identified {
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: String,
     /// The title as read from the name.
     pub title: String,
@@ -345,7 +345,7 @@ fn rank(matches: &mut [Discovered], title: &str, year: Option<i64>) {
     });
 }
 
-/// Guesses the movie or show a release is from its name.
+/// Guesses the movie, show or album a release is from its name.
 #[utoipa::path(operation_id = "identify_release", get, path = "/releases/identify", tag = "acquisition", params(IdentifyQuery),
     responses((status = 200, body = Identified), (status = 400, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
 pub async fn identify(
@@ -360,6 +360,8 @@ pub async fn identify(
     }
     let kind = if info.season.is_some() || !info.episodes.is_empty() {
         "show"
+    } else if info.is_music() {
+        "album"
     } else {
         "movie"
     };

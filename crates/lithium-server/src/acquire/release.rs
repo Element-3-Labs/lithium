@@ -98,6 +98,16 @@ fn language(word: &str) -> Option<&'static str> {
     })
 }
 
+impl ReleaseInfo {
+    /// A music release: an audio bitrate (`24bit`, `320`), or a music format with no video in the name.
+    pub fn is_music(&self) -> bool {
+        self.bitrate.is_some()
+            || (self.resolution.is_none()
+                && self.codec.is_none()
+                && matches!(self.audio.as_deref(), Some("flac" | "mp3" | "opus")))
+    }
+}
+
 /// Parses a release title.
 pub fn parse(name: &str) -> ReleaseInfo {
     let name = name.trim();
@@ -494,5 +504,10 @@ mod tests {
             Some("24bit")
         );
         assert_eq!(p("Movie.2020.1080p.x264").bitrate, None);
+        assert!(hi_res.is_music());
+        assert!(p("Artist - Album (2020) MP3").is_music());
+        assert!(!p("Movie.2020.1080p.x264").is_music());
+        assert!(!p("Movie.2020.1080p.BluRay.FLAC.x264-GRP").is_music());
+        assert!(!p("Some.Movie.2020").is_music());
     }
 }

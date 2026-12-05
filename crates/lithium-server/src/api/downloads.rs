@@ -44,10 +44,10 @@ pub struct AddDownload {
     pub title: Option<DownloadTitle>,
 }
 
-/// A movie (TMDB id) or show (TVmaze id).
+/// A movie (TMDB id), show (TVmaze id) or album (MusicBrainz release group id).
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 pub struct DownloadTitle {
-    /// `movie` or `show`.
+    /// `movie`, `show` or `album`.
     pub kind: String,
     pub provider_id: String,
 }
@@ -98,9 +98,9 @@ async fn resolve_destination(
             }
             Ok(Some((id, library_id)))
         }
-        (None, None) if library_id.is_some() => {
-            Err(ApiError::BadRequest("choose the movie or show too".into()))
-        }
+        (None, None) if library_id.is_some() => Err(ApiError::BadRequest(
+            "choose the movie, show or album too".into(),
+        )),
         (None, None) => Ok(None),
     }
 }

@@ -2765,7 +2765,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Guesses the movie or show a release is from its name. */
+        /** Guesses the movie, show or album a release is from its name. */
         get: operations["identify_release"];
         put?: never;
         post?: never;
@@ -4182,9 +4182,9 @@ export interface components {
             provider_file_id: string;
             release?: string;
         };
-        /** @description A movie (TMDB id) or show (TVmaze id). */
+        /** @description A movie (TMDB id), show (TVmaze id) or album (MusicBrainz release group id). */
         DownloadTitle: {
-            /** @description `movie` or `show`. */
+            /** @description `movie`, `show` or `album`. */
             kind: string;
             provider_id: string;
         };
@@ -4355,7 +4355,7 @@ export interface components {
         /** @description What a release name is, with the titles it may be. */
         Identified: {
             episodes: number[];
-            /** @description `movie` or `show`. */
+            /** @description `movie`, `show` or `album`. */
             kind: string;
             /** @description Best match first. */
             matches: components["schemas"]["Discovered"][];
