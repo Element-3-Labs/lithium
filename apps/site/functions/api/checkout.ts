@@ -35,6 +35,7 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
     'metadata[name]': d.name,
     'metadata[message]': d.message,
     'metadata[public]': String(d.public),
+    'metadata[hide_amount]': String(d.hideAmount),
     // Marks this site's donations, so the board ignores any other payment on the account.
     'metadata[source]': 'lithium-website',
   })

@@ -51,6 +51,14 @@ const presets = [5, 10, 25, 50]
           </span>
         </label>
 
+        <label class="ms-7 flex items-start gap-3 has-[:disabled]:opacity-50">
+          <input type="checkbox" name="hide_amount" disabled class="mt-1 size-4 accent-[var(--primary)]" />
+          <span>
+            Keep my amount private
+            <span class="block text-sm text-muted-foreground">You keep your place in the ranking; the board shows “Private” instead of your total.</span>
+          </span>
+        </label>
+
         <p id="donate-error" role="alert" class="text-sm text-danger empty:hidden"></p>
 
         <button type="submit" class="btn btn-primary btn-lg w-full">Continue to payment</button>
@@ -69,12 +77,20 @@ const presets = [5, 10, 25, 50]
   </div>
 
   <script>
-    type Donor = { name: string; totalUsdCents: number; message: string; donations: number }
+    type Donor = { name: string; totalUsdCents: number | null; message: string; donations: number }
 
     const form = document.getElementById('donate-form') as HTMLFormElement
     const error = document.getElementById('donate-error')!
     const custom = form.elements.namedItem('custom') as HTMLInputElement
     const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
+
+    const showOnBoard = form.elements.namedItem('public') as HTMLInputElement
+    const hideAmount = form.elements.namedItem('hide_amount') as HTMLInputElement
+    // Hiding the amount only means something on the board.
+    showOnBoard.addEventListener('change', () => {
+      hideAmount.disabled = !showOnBoard.checked
+      if (!showOnBoard.checked) hideAmount.checked = false
+    })
 
     custom.addEventListener('input', () => {
       ;(form.querySelector('input[name="preset"][value="other"]') as HTMLInputElement).checked = true
@@ -111,6 +127,7 @@ const presets = [5, 10, 25, 50]
             name: data.get('name'),
             message: data.get('message'),
             public: data.get('public') === 'on',
+            hide_amount: data.get('hide_amount') === 'on',
           }),
         })
         const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
@@ -156,8 +173,8 @@ const presets = [5, 10, 25, 50]
           who.append(msg)
         }
         const total = document.createElement('span')
-        total.className = 'shrink-0 font-medium'
-        total.textContent = usd.format(d.totalUsdCents / 100)
+        total.className = `shrink-0 ${d.totalUsdCents === null ? 'text-sm text-muted-foreground' : 'font-medium'}`
+        total.textContent = d.totalUsdCents === null ? 'Private' : usd.format(d.totalUsdCents / 100)
         li.append(rank, who, total)
         list.append(li)
       })

@@ -6,7 +6,12 @@ const valid = { amount_cents: 2500, currency: 'USD', name: 'Mia', message: 'Than
 
 describe('checkDonation', () => {
   it('accepts a valid donation and normalizes the currency', () => {
-    expect(checkDonation(valid)).toEqual({ ok: true, donation: { amountCents: 2500, currency: 'usd', name: 'Mia', message: 'Thanks!', public: true } })
+    expect(checkDonation(valid)).toEqual({ ok: true, donation: { amountCents: 2500, currency: 'usd', name: 'Mia', message: 'Thanks!', public: true, hideAmount: false } })
+  })
+
+  it('keeps the amount private only for donors on the board', () => {
+    expect(checkDonation({ ...valid, hide_amount: true })).toMatchObject({ ok: true, donation: { hideAmount: true } })
+    expect(checkDonation({ ...valid, public: false, hide_amount: true })).toMatchObject({ ok: true, donation: { hideAmount: false } })
   })
 
   it.each([
@@ -17,6 +22,7 @@ describe('checkDonation', () => {
     [{ currency: 'XYZ' }, 'in USD'],
     [{ currency: 'EUR' }, 'in USD'],
     [{ public: 'yes' }, 'not valid'],
+    [{ hide_amount: 'yes' }, 'not valid'],
     [{ name: 'x'.repeat(41) }, 'name'],
     [{ message: 'x'.repeat(141) }, 'message'],
     [{ name: '  ' }, 'Add a name'],
@@ -47,7 +53,7 @@ describe('checkDonation', () => {
 })
 
 describe('rankBoard', () => {
-  const row = (r: Partial<Row>): Row => ({ name: 'Mia', message: '', amount_cents: 1000, currency: 'usd', public: 1, hidden: 0, created_at: '2026-12-01T00:00:00Z', ...r })
+  const row = (r: Partial<Row>): Row => ({ name: 'Mia', message: '', amount_cents: 1000, currency: 'usd', public: 1, hide_amount: 0, hidden: 0, created_at: '2026-12-01T00:00:00Z', ...r })
 
   it('groups by name, case-insensitively, and ranks by total', () => {
     const board = rankBoard([
@@ -57,6 +63,15 @@ describe('rankBoard', () => {
     ])
     expect(board.donors.map((d) => [d.name, d.totalUsdCents, d.donations])).toEqual([['mia ', 4000, 2], ['Leo', 3500, 1]])
     expect(board.donors[0]!.message).toBe('Keep going')
+  })
+
+  it('ranks a private donor by their total without showing it, even if only one donation was private', () => {
+    const board = rankBoard([
+      row({ name: 'Leo', amount_cents: 3000 }),
+      row({ name: 'Mia', amount_cents: 2500 }),
+      row({ name: 'Mia', amount_cents: 2500, hide_amount: 1 }),
+    ])
+    expect(board.donors.map((d) => [d.name, d.totalUsdCents])).toEqual([['Mia', null], ['Leo', 3000]])
   })
 
   it('converts earlier CHF and EUR donations to USD', () => {
@@ -91,7 +106,7 @@ describe('sessionsToRows', () => {
 
   it('turns paid donations from this site into rows', () => {
     expect(sessionsToRows([session({})], new Set())).toEqual([
-      { name: 'Mia', message: 'Merci', amount_cents: 2500, currency: 'eur', public: 1, hidden: 0, created_at: '2027-01-15T08:00:00.000Z' },
+      { name: 'Mia', message: 'Merci', amount_cents: 2500, currency: 'eur', public: 1, hide_amount: 0, hidden: 0, created_at: '2027-01-15T08:00:00.000Z' },
     ])
   })
 
@@ -108,6 +123,10 @@ describe('sessionsToRows', () => {
     const [row] = sessionsToRows([session({ metadata: { source: 'lithium-website', name: '  \u202e ', message: 'x'.repeat(200), public: 'true' } })], new Set())
     expect(row).toMatchObject({ name: '', public: 0 })
     expect(row!.message).toHaveLength(140)
+  })
+
+  it('reads a private amount from the metadata', () => {
+    expect(sessionsToRows([session({ metadata: { source: 'lithium-website', name: 'Mia', message: '', public: 'true', hide_amount: 'true' } })], new Set())[0]!.hide_amount).toBe(1)
   })
 
   it('marks hidden sessions', () => {

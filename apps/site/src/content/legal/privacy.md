@@ -22,7 +22,7 @@ The supporters board is read from those Stripe records. Stripe also keeps what t
 
 ## What is public
 
-Only if you tick "Show me on the supporters board": your display name, the total you have given (in US dollars) and your message. If you don't tick it, nothing about you appears; you only count in the number of anonymous donations.
+Only if you tick "Show me on the supporters board": your display name, the total you have given (in US dollars) and your message. If you also tick "Keep my amount private", the board shows your name, message and place in the ranking, but not your total. If you don't tick it, nothing about you appears; you only count in the number of anonymous donations.
 
 ## How long we keep it
 

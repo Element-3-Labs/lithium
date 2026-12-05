@@ -4,15 +4,16 @@ import { clean, MESSAGE_MAX, NAME_MAX } from './donation'
 // shortcut: fixed rates, only used to rank donors; use a rate source if those ever matter.
 export const TO_USD: Record<string, number> = { usd: 1, chf: 1.25, eur: 1.17 }
 
-export type Row = { name: string; message: string; amount_cents: number; currency: string; public: number; hidden: number; created_at: string }
-export type Donor = { name: string; totalUsdCents: number; message: string; donations: number }
+export type Row = { name: string; message: string; amount_cents: number; currency: string; public: number; hide_amount: number; hidden: number; created_at: string }
+/** totalUsdCents is null when the donor asked to keep their amount private; they keep their rank. */
+export type Donor = { name: string; totalUsdCents: number | null; message: string; donations: number }
 export type Board = { donors: Donor[]; anonymous: number }
 
 export const BOARD_SIZE = 50
 
 /** Public donors grouped by display name (case-insensitive), highest total first. Hidden rows don't count. */
 export function rankBoard(rows: Row[]): Board {
-  const groups = new Map<string, Donor & { first: string; last: string }>()
+  const groups = new Map<string, Omit<Donor, 'totalUsdCents'> & { totalUsdCents: number; private: boolean; first: string; last: string }>()
   let anonymous = 0
   for (const row of rows) {
     if (row.hidden) continue
@@ -24,11 +25,13 @@ export function rankBoard(rows: Row[]): Board {
     const key = row.name.trim().toLowerCase()
     const g = groups.get(key)
     if (!g) {
-      groups.set(key, { name: row.name, totalUsdCents: usd, message: row.message, donations: 1, first: row.created_at, last: row.created_at })
+      groups.set(key, { name: row.name, totalUsdCents: usd, private: !!row.hide_amount, message: row.message, donations: 1, first: row.created_at, last: row.created_at })
       continue
     }
     g.totalUsdCents += usd
     g.donations++
+    // One private donation keeps the whole total private: it would show in the difference otherwise.
+    if (row.hide_amount) g.private = true
     if (row.created_at < g.first) g.first = row.created_at
     if (row.created_at >= g.last) {
       g.last = row.created_at
@@ -40,7 +43,7 @@ export function rankBoard(rows: Row[]): Board {
     // Equal totals: whoever gave first ranks higher.
     .sort((a, b) => b.totalUsdCents - a.totalUsdCents || a.first.localeCompare(b.first))
     .slice(0, BOARD_SIZE)
-    .map(({ name, totalUsdCents, message, donations }) => ({ name, totalUsdCents, message, donations }))
+    .map(({ name, totalUsdCents, private: hide, message, donations }) => ({ name, totalUsdCents: hide ? null : totalUsdCents, message, donations }))
   return { donors, anonymous }
 }
 
@@ -68,6 +71,7 @@ export function sessionsToRows(sessions: StripeSession[], hidden: ReadonlySet<st
         amount_cents: s.amount_total!,
         currency: s.currency!.toLowerCase(),
         public: s.metadata?.public === 'true' && name !== '' ? 1 : 0,
+        hide_amount: s.metadata?.hide_amount === 'true' ? 1 : 0,
         hidden: hidden.has(s.id) ? 1 : 0,
         created_at: new Date(s.created * 1000).toISOString(),
       }
