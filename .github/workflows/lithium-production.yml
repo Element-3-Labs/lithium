@@ -112,7 +112,13 @@ jobs:
       - name: Build the site with the released version's download links
         env:
           PUBLIC_LITHIUM_VERSION: ${{ needs.version.outputs.version }}
-        run: pnpm --filter site build
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Only files the release really has get a button (a platform missing from it stays
+          # "Coming soon").
+          PUBLIC_LITHIUM_ASSETS=$(gh release view "v$PUBLIC_LITHIUM_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')
+          export PUBLIC_LITHIUM_ASSETS
+          pnpm --filter site build
       - name: Deploy to Cloudflare Pages
         working-directory: apps/site
         env:

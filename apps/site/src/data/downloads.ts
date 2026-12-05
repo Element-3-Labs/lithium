@@ -13,19 +13,29 @@ export type Download = {
 
 const RELEASES = 'https://github.com/Element-3-Labs/lithium/releases'
 
-/** The release files of `version` (Tauri's names: Lithium_<version>_<arch>.<ext>); none without a version. */
-export function releaseLinks(version: string | undefined) {
+/**
+ * The release files of `version` (Tauri's names: Lithium_<version>_<arch>.<ext>); none without a
+ * version. With `assets` (the release's file names), only files it has are linked.
+ */
+export function releaseLinks(version: string | undefined, assets?: string[]) {
   if (!version) return null
-  const file = (name: string) => `${RELEASES}/download/v${version}/Lithium_${version}_${name}`
-  return {
-    macOS: { href: file('aarch64.dmg'), alt: { label: 'Intel Mac', href: file('x64.dmg') } },
-    Windows: { href: file('x64_en-US.msi') },
-    Linux: { href: file('amd64.AppImage'), alt: { label: '.deb', href: file('amd64.deb') } },
+  const name = (arch: string) => `Lithium_${version}_${arch}`
+  const file = (arch: string) => (!assets || assets.includes(name(arch)) ? `${RELEASES}/download/v${version}/${name(arch)}` : '')
+  const links: Record<string, { href: string; alt?: Download['alt'] }> = {
     Server: { href: `${RELEASES}/tag/v${version}` },
-  } as Record<string, { href: string; alt?: Download['alt'] }>
+  }
+  const mac = file('aarch64.dmg')
+  const intel = file('x64.dmg')
+  if (mac || intel) links.macOS = { href: mac || intel, alt: mac && intel ? { label: 'Intel Mac', href: intel } : undefined }
+  if (file('x64_en-US.msi')) links.Windows = { href: file('x64_en-US.msi') }
+  const image = file('amd64.AppImage')
+  const deb = file('amd64.deb')
+  if (image || deb) links.Linux = { href: image || deb, alt: image && deb ? { label: '.deb', href: deb } : undefined }
+  return links
 }
 
-const released = releaseLinks(import.meta.env.PUBLIC_LITHIUM_VERSION)
+const assets = import.meta.env.PUBLIC_LITHIUM_ASSETS as string | undefined
+const released = releaseLinks(import.meta.env.PUBLIC_LITHIUM_VERSION, assets ? assets.split(',') : undefined)
 
 const stores: Download[] = [
   { name: 'macOS', kind: 'desktop', note: 'Runs a server on your Mac, or connects to one.', href: '', store: 'Download for macOS' },

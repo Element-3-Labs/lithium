@@ -33,6 +33,14 @@ describe('release links', () => {
     expect(links.Linux!.alt!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_amd64.deb`)
     expect(links.Server!.href).toBe(`${base}/tag/v0.2.0`)
   })
+
+  it('link only the files the release has', () => {
+    const links = releaseLinks('0.2.0', ['Lithium_0.2.0_aarch64.dmg', 'Lithium_0.2.0_amd64.deb'])!
+    expect(links.macOS!.alt).toBeUndefined()
+    expect(links.Windows).toBeUndefined()
+    expect(links.Linux!.href).toMatch(/Lithium_0\.2\.0_amd64\.deb$/)
+    expect(links.Linux!.alt).toBeUndefined()
+  })
 })
 
 describe('built site', () => {

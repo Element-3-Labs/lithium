@@ -1,6 +1,15 @@
 # Lithium's FFmpeg builds (scripts/ffmpeg/build.sh), as the ffmpeg-9.1 release carries them.
 # The server downloads only these, and release builds check them (scripts/ffmpeg/fetch.sh).
 # Written by the lithium-ffmpeg workflow when it publishes a build: not edited by hand.
-e0f419d57f1c0f09328f245aaa6d40153297e43677ec6666a448f95ed71b471e  ffmpeg-aarch64-apple-darwin.gz
-eebe20c6cd52fa7f33a32b3f32341bb3c20bb113241f67c97635bbb7243a88aa  ffprobe-aarch64-apple-darwin.gz
-3e1731b8d6ba2c196b0ffc2e70659e35787eff385f14f4502998c477b3341f06  ffmpeg-licenses-aarch64-apple-darwin.tar.gz
+bbd802e2ac69e1bf0f1385198c30306b8e04bfa046d00538a30e68a2d9e259c6  ffmpeg-aarch64-apple-darwin.gz
+18251fdf86d02879267d89e6ff3e2a171d3cb1da36641052d1f43ef0c068cc74  ffmpeg-aarch64-unknown-linux-gnu.gz
+3757e5268f3bd2adc3535ddc2803bea394c1f0d021605dc629559c45fe6b6540  ffmpeg-licenses-aarch64-apple-darwin.tar.gz
+0b337da1647844b58997acb18008b98013ad04dbcfc6474e86121e9dabda7e27  ffmpeg-licenses-aarch64-unknown-linux-gnu.tar.gz
+1f26167b31d4d143cb6bae3c5b45afc6eba0e7e1502e5baf2170b16c9e5d4d27  ffmpeg-licenses-x86_64-apple-darwin.tar.gz
+1e00d636ce0a802c39254ddd0f58526245b917efdebe7e4ccba0e6eff91b7484  ffmpeg-licenses-x86_64-unknown-linux-gnu.tar.gz
+7c2968533cfa0b20101812fb4e27f0b7bfb259757714deff5140f52b3aa38ac0  ffmpeg-x86_64-apple-darwin.gz
+b5f386359bddc67788b3d370adeda477773ec7009f1c6c1b37b39a3ff46b165b  ffmpeg-x86_64-unknown-linux-gnu.gz
+b6fe0704460c2267281d3ab5b66899068ad2e56311bd229fe7ce6e31814a607b  ffprobe-aarch64-apple-darwin.gz
+f26f4ec3acbc42cf5a98e4cfbf9949fe680e302e5343dbb04601244fca878f21  ffprobe-aarch64-unknown-linux-gnu.gz
+55e1fb7e09de5c0e2168deb0c20d7a2cceb650b9ff935b29abf99758f81a2347  ffprobe-x86_64-apple-darwin.gz
+f56e9ae8414ef02435926651fb7b4447fa6496f102934cc740f71f1800ee8688  ffprobe-x86_64-unknown-linux-gnu.gz
