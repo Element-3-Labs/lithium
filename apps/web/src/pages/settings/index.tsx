@@ -3,7 +3,7 @@ import { crossfade, setCrossfade } from '@/lib/crossfade'
 import { isApp, type Remember, remember, setRemember } from '@/lib/remember'
 import { cn } from '@/lib/utils'
 import { offlinePrefs, offlineSupported, setOfflinePrefs } from '@/lib/offline/actions'
-import { type ApiError, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
+import { type ApiError, languageName, localeName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import AvatarPicker from '@/components/AvatarPicker'
@@ -20,6 +20,8 @@ import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
 import { session, useSession } from '@/lib/session'
 import { floatingUi, setFloatingUi } from '@/lib/floatingUi'
+import { localeChoices } from '@/lib/language'
+import { answerAloud, setAnswerAloud } from '@/lib/speak'
 import { navSound, setNavSound } from '@/lib/navSound'
 import { artworkColors, setArtworkColors } from '@/lib/artworkColors'
 import { isTv } from '@/lib/tv'
@@ -45,7 +47,7 @@ export default function Page() {
   const { user } = useSession()
   const isLocal = user?.kind !== 'remote'
   const [profile, setProfile] = useState({ display_name: '', email: '' })
-  const [languages, setLanguages] = useState({ audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
+  const [languages, setLanguages] = useState({ spoken_language: '', content_language: '', audio_language: '', subtitle_mode: 'forced' as Schemas['SubtitleMode'], subtitle_language: '' })
   const [passwords, setPasswords] = useState({ current_password: '', new_password: '' })
   const [pin, setPin] = useState(blankPin)
   const [errors, setErrors] = useState({ profile: '', password: '', pin: '' })
@@ -53,7 +55,7 @@ export default function Page() {
   useEffect(() => {
     if (!user) return
     setProfile({ display_name: user.display_name, email: user.email ?? '' })
-    setLanguages({ audio_language: user.audio_language ?? '', subtitle_mode: user.subtitle_mode, subtitle_language: user.subtitle_language ?? '' })
+    setLanguages({ spoken_language: user.spoken_language ?? '', content_language: user.content_language ?? '', audio_language: user.audio_language ?? '', subtitle_mode: user.subtitle_mode, subtitle_language: user.subtitle_language ?? '' })
   }, [user])
 
   async function reload() {
@@ -106,7 +108,7 @@ export default function Page() {
     if (user?.subtitle_mode === 'always') return `subtitles in ${languageName(user.subtitle_language ?? '') ?? 'your language'}`
     return 'subtitles for foreign dialogue'
   })()
-  const languagesStatus = `${user?.audio_language ? `${languageName(user.audio_language) ?? user.audio_language} audio` : 'Audio as the file'} · ${subtitleLine}`
+  const languagesStatus = `${user?.spoken_language ? `Speaks ${localeName(user.spoken_language)}` : 'Speaks the device’s language'} · ${user?.audio_language ? `${languageName(user.audio_language) ?? user.audio_language} audio` : 'Audio as the file'} · ${subtitleLine}`
   const playbackStatus = `${keysOn ? 'Media keys' : 'No media keys'} · ${fade.seconds ? `${fade.seconds} s crossfade` : 'No crossfade'}`
 
   return (
@@ -167,6 +169,26 @@ export default function Page() {
             }}
           >
             <div className="flex flex-col gap-2">
+              <Label htmlFor="spoken-language">Language you speak</Label>
+              <Choice
+                id="spoken-language"
+                value={languages.spoken_language}
+                onChange={(spoken_language) => setLanguages({ ...languages, spoken_language })}
+                options={[{ value: '', label: 'Same as this device' }, ...localeChoices]}
+              />
+              <p className="text-sm text-muted-foreground">Voice commands and dictation listen for it; spoken replies use it.</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="content-language">Language of descriptions</Label>
+              <Choice
+                id="content-language"
+                value={languages.content_language}
+                onChange={(content_language) => setLanguages({ ...languages, content_language })}
+                options={[{ value: '', label: 'Same as this device' }, ...localeChoices]}
+              />
+              <p className="text-sm text-muted-foreground">Titles and summaries in Discover. The app itself is in English for now.</p>
+            </div>
+            <div className="flex flex-col gap-2">
               <Label htmlFor="audio-language">Audio</Label>
               <Choice
                 id="audio-language"
@@ -208,6 +230,7 @@ export default function Page() {
               Save languages
             </Button>
           </form>
+          <AnswerAloudSwitch />
         </SettingsCard>
 
         <SettingsCard icon={<CardIcon><Music2 /></CardIcon>} title="Playback" status={playbackStatus}>
@@ -670,4 +693,18 @@ function MediaKeysAlwaysSwitch() {
 function MediaKeysSwitch() {
   const on = mediaKeys.use()
   return <Switch checked={on} onCheckedChange={setMediaKeys} aria-labelledby="media-keys-heading" />
+}
+
+/** This device's choice: voice commands answer aloud. */
+function AnswerAloudSwitch() {
+  const on = answerAloud.use()
+  return (
+    <label className="mt-6 flex cursor-pointer items-start justify-between gap-6 border-t pt-6">
+      <span>
+        <span className="block font-medium">Answer aloud on this device</span>
+        <span className="mt-1 block text-sm text-muted-foreground">Voice commands say what they did, in the language you speak (English or French; other languages hear English).</span>
+      </span>
+      <Switch checked={on} onCheckedChange={setAnswerAloud} aria-label="Answer aloud on this device" />
+    </label>
+  )
 }

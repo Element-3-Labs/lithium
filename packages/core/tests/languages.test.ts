@@ -19,6 +19,8 @@ describe('localeName', () => {
   it('names a language in itself, capitalized', () => {
     expect(localeName('fr-FR')).toMatch(/^Français/)
     expect(localeName('de-DE')).toMatch(/^Deutsch/)
+    expect(localeName('en-US')).toBe('English (United States)')
+    expect(localeName('pt-BR')).toBe('Português (Brasil)')
   })
 })
 

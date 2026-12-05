@@ -9,6 +9,7 @@ import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTitle } from '@/lib/head'
+import { localeChoices } from '@/lib/language'
 import { addServer, createHousehold, household, leaveHousehold, type Person, removePerson, savePerson, unlock, unlocked } from '@/lib/household'
 import { api } from '@/lib/servers'
 import { Link } from '@/lib/nav'
@@ -223,6 +224,17 @@ function Editor({ person, libraries, onDone }: { person: Person; libraries: Reco
           options={[{ value: 'none', label: 'No age limit' }, ...[0, 6, 10, 12, 14, 16, 18].map((age) => ({ value: String(age), label: `Up to ${age}` }))]}
           aria-label="Age limit"
         />
+      </div>
+      <div className="flex flex-col gap-2">
+        <span className="text-sm font-medium">Language</span>
+        <Choice
+          className="w-56"
+          value={draft.language ?? ''}
+          onChange={(v) => setDraft({ ...draft, language: v || null })}
+          options={[{ value: '', label: 'Same as their device' }, ...localeChoices]}
+          aria-label="Language"
+        />
+        <span className="text-sm text-muted-foreground">What they speak to Lithium, and descriptions are in.</span>
       </div>
       <fieldset className="flex flex-col gap-4">
         <legend className="mb-2 text-sm font-medium">Servers and libraries</legend>

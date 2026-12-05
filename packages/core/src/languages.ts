@@ -7,7 +7,7 @@ export const LOCALES = ['en-US', 'en-GB', 'fr-FR', 'fr-CA', 'de-DE', 'es-ES', 'e
 /** A language's name in that language, capitalized ("Français (France)"); the tag itself when unknown. */
 export function localeName(tag: string): string {
   try {
-    const name = new Intl.DisplayNames([tag], { type: 'language' }).of(tag)
+    const name = new Intl.DisplayNames([tag], { type: 'language', languageDisplay: 'standard' }).of(tag)
     return name ? name.charAt(0).toLocaleUpperCase(tag) + name.slice(1) : tag
   } catch {
     return tag

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { bringForward, spoken, voiceDone } from '@/lib/voice'
-import { unwrap } from '@lithium/core'
+import { type Reply, unwrap } from '@lithium/core'
 import { ChevronLeft, ChevronRight, Disc3, Film, Inbox, Repeat, Search, User } from 'lucide-react'
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -70,6 +70,8 @@ type Row = PaletteItem & {
   /** A recent title: its actions once the item is loaded. */
   lazy?: { server: string; id: number; ref: string }
   request?: { kind: RequestKind; candidate: Schemas['RequestCandidate'] }
+  /** What a voice command run on this row says back. */
+  said?: Reply
 }
 
 /** A title whose actions are listed: loading them (a recent title), or gone from the server. */
@@ -330,7 +332,7 @@ function Palette({
       const commands = found.flatMap((row): Row[] => {
         if (!row.subject) return []
         const action = verbAction(verb.verb, menuOf(row.subject))
-        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined }] : []
+        return action ? [{ ...row, id: `verb:${row.id}`, label: `${verbLabel[verb.verb]} ${row.label}`, to: undefined, run: action.onSelect, subject: undefined, said: { key: verb.verb === 'play next' ? 'play-next' : verb.verb, subject: row.label } }] : []
       })
       return commands.slice(0, PER_GROUP)
     }
@@ -409,7 +411,8 @@ function Palette({
     // Behind other apps (desktop): playing stays in the background; opening a page, or choosing, comes forward.
     if (!document.hasFocus() && (!clear || (!clear.run && clear.to))) bringForward()
     if (clear) choose(clear)
-    voiceDone(clear ? clear.label : 'Choose one')
+    // A page opened says its title; an action without its own reply, "done".
+    voiceDone(clear ? clear.label : 'Choose one', !clear ? { key: 'choose-one' } : (clear.said ?? (clear.to ? { key: 'title', subject: clear.label } : { key: 'done' })))
   }, [items, foundFor])
 
   /** → on a title: its actions, in place. */
