@@ -18,6 +18,7 @@ import BackButton from '@/components/BackButton'
 import CastBar from '@/components/CastBar'
 import CastReceiver from '@/components/CastReceiver'
 import CommandPalette from '@/components/CommandPalette'
+import FeedbackDialog from '@/components/FeedbackDialog'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
@@ -126,6 +127,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <CastReceiver />
       <CastBar />
       <CommandPalette />
+      <FeedbackDialog />
       <AddToPlaylistDialog />
       <Toaster richColors position="bottom-right" />
       <NearbyPrompt />
