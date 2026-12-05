@@ -64,7 +64,8 @@ const field = 'block text-sm font-medium'
       <input id="fb-email" name="email" type="email" maxlength="254" autocomplete="email" class="input" />
     </div>
 
-    <div id="fb-turnstile" class="min-h-16"></div>
+    <!-- Turnstile shows here only when Cloudflare needs the visitor to tick a box. -->
+    <div id="fb-turnstile" class="empty:hidden"></div>
     <p id="fb-error" role="alert" class="text-sm text-danger empty:hidden"></p>
 
     <div class="flex flex-wrap items-center gap-3">
@@ -83,7 +84,10 @@ const field = 'block text-sm font-medium'
 </dialog>
 
 <script>
-  type Turnstile = { render: (el: HTMLElement, o: { sitekey: string; theme: string }) => string; reset: (id: string) => void; getResponse: (id: string) => string | undefined }
+  type Turnstile = {
+    render: (el: HTMLElement, o: { sitekey: string; theme: string; appearance: string; callback: (token: string) => void; 'expired-callback': () => void }) => string
+    reset: (id: string) => void
+  }
   const w = window as unknown as { turnstile?: Turnstile }
 
   const dialog = document.getElementById('feedback') as HTMLDialogElement
@@ -94,6 +98,13 @@ const field = 'block text-sm font-medium'
   const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
   let kind: 'feature' | 'issue' = 'feature'
   let widget: string | null = null
+  // The check runs unseen once the dialog opens; its token arrives a moment later.
+  let token = ''
+  let waiting: ((token: string) => void) | null = null
+  const renew = () => {
+    token = ''
+    if (widget !== null) w.turnstile!.reset(widget)
+  }
   let loading: Promise<void> | null = null
   let opener: HTMLElement | null = null
 
@@ -142,8 +153,19 @@ const field = 'block text-sm font-medium'
       await loadTurnstile()
       const local = ['localhost', '127.0.0.1'].includes(location.hostname)
       const sitekey = local ? '1x00000000000000000000AA' : dialog.dataset.sitekey!
-      if (widget === null) widget = w.turnstile!.render(box, { sitekey, theme: 'dark' })
-      else w.turnstile!.reset(widget)
+      if (widget === null)
+        widget = w.turnstile!.render(box, {
+          sitekey,
+          theme: 'dark',
+          appearance: 'interaction-only',
+          callback: (t) => {
+            token = t
+            waiting?.(t)
+            waiting = null
+          },
+          'expired-callback': () => (token = ''),
+        })
+      else renew()
     } catch {
       error.textContent = 'The robot check couldn’t load. Check your connection, then try again.'
     }
@@ -162,10 +184,12 @@ const field = 'block text-sm font-medium'
     submit.disabled = true
     submit.textContent = 'Sending…'
     try {
+      // Sent before the check finished: wait for it (a box may need ticking), at most 30 s.
+      const check = token || (await Promise.race([new Promise<string>((resolve) => (waiting = resolve)), new Promise<string>((resolve) => setTimeout(() => resolve(''), 30_000))]))
       const res = await fetch('/api/feedback', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...data, kind, turnstile: widget === null ? '' : w.turnstile?.getResponse(widget) }),
+        body: JSON.stringify({ ...data, kind, turnstile: check }),
       })
       const body = (await res.json().catch(() => ({}))) as { error?: string; check?: boolean }
       if (res.ok) {
@@ -175,7 +199,7 @@ const field = 'block text-sm font-medium'
       } else {
         error.textContent = body.error ?? 'Something went wrong. Please try again.'
         // A token is single-use: renew it once the server has checked it (form errors come before that).
-        if (widget !== null && (body.check || res.status !== 400)) w.turnstile?.reset(widget)
+        if (body.check || res.status !== 400) renew()
       }
     } catch {
       error.textContent = 'Couldn’t send. Check your connection and try again.'
