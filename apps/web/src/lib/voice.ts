@@ -31,7 +31,7 @@ export const setBringForward = (next: () => void) => (forward = next)
 export const bringForward = () => forward()
 
 /** A way to turn speech into words on this device. */
-export type Recognizer = { start(onHeard: (text: string) => void): { stop(): Promise<string>; cancel(): void } }
+export type Recognizer = { start(onHeard: (text: string) => void, options?: { hints?: string[] }): { stop(): Promise<string>; cancel(): void } }
 
 type BrowserRecognition = {
   lang: string
@@ -89,10 +89,38 @@ const current = () => (recognizer === undefined ? (recognizer = browserRecognize
 export const canListen = () => isDesktop || !!current()
 
 let session: { stop(): Promise<string>; cancel(): void } | null = null
+let dictation: { stop(): Promise<string>; cancel(): void } | null = null
+
+/** Whether a text field can take dictation here: only with a real recognizer (the desktop app's is set at startup). */
+export const canDictate = () => !!current()
+
+/**
+ * Free dictation into a text field: hears words without acting on them, and without the voice pill.
+ * One listening at a time: null while a voice command (or another dictation) is being heard.
+ */
+export function dictate(onHeard: (text: string) => void) {
+  const source = current()
+  if (!source || session || dictation) return null
+  const listening = source.start(onHeard, { hints: [] })
+  const end = () => {
+    if (dictation === handle) dictation = null
+  }
+  const handle = {
+    stop: () => {
+      end()
+      return listening.stop()
+    },
+    cancel: () => {
+      end()
+      listening.cancel()
+    },
+  }
+  return (dictation = handle)
+}
 
 export function startListening() {
   const source = current()
-  if (!source || session) return
+  if (!source || session || dictation) return
   clearTimeout(clearing)
   voice.set({ phase: 'listening', heard: '' })
   session = source.start((heard) => voice.set({ phase: 'listening', heard }))

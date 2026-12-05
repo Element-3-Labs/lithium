@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 import UserAvatar from '@/components/UserAvatar'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { useEvents } from '@/lib/events'
@@ -464,14 +465,13 @@ function EditDialog({ server, playlist, onClose, onSaved }: { server: string; pl
           }}
         >
           <Input value={name} onChange={(event) => setName(event.target.value)} aria-label="Name" maxLength={100} required className="h-11" />
-          <textarea
+          <Textarea
             value={description}
             onChange={(event) => setDescription(event.target.value)}
             aria-label="Description"
             placeholder="What it’s for (optional)"
             maxLength={1000}
             rows={3}
-            className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
           />
           {owner && playlist.kind !== 'smart' && <KindPicker value={kinds} onChange={setKinds} />}
           {error && (

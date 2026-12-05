@@ -43,7 +43,7 @@ export async function installDesktopVoice() {
   const [{ invoke }, { listen, emitTo }, { getCurrentWindow }] = await Promise.all([import('@tauri-apps/api/core'), import('@tauri-apps/api/event'), import('@tauri-apps/api/window')])
 
   setRecognizer({
-    start(onHeard) {
+    start(onHeard, options) {
       let text = ''
       let finished = () => {}
       const final = new Promise<void>((resolve) => (finished = resolve))
@@ -57,7 +57,7 @@ export async function installDesktopVoice() {
       })
       const started = invoke<boolean>('voice_permission').then(async (granted) => {
         if (!granted) throw new Error('Lithium isn’t allowed to listen. Allow it under System Settings → Privacy & Security → Microphone and Speech Recognition.')
-        if (!(await invoke<boolean>('voice_start', { language: navigator.language, hints: expectedWords() }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
+        if (!(await invoke<boolean>('voice_start', { language: navigator.language, hints: options?.hints ?? expectedWords() }))) throw new Error('Lithium can’t listen: no microphone, or speech recognition is off for this language.')
       })
       void started.catch((e: Error) => {
         toast.error(e.message)

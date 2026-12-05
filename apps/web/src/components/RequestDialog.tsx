@@ -5,6 +5,7 @@ import RequestCover from '@/components/RequestCover'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
 import { addsDirectly, type RequestKind } from '@/lib/requests'
 import { api, type ServerEntry } from '@/lib/servers'
 import Choice from '@/components/Choice'
@@ -82,14 +83,13 @@ export default function RequestDialog({
           <Label htmlFor="request-message">
             Message <span className="font-normal text-muted-foreground">(optional)</span>
           </Label>
-          <textarea
+          <Textarea
             id="request-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             maxLength={1000}
             rows={3}
             placeholder={direct ? 'A note for the record' : 'Why you’d like it, which version…'}
-            className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
           />
           </div>
         </form>

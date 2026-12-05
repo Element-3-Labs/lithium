@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Textarea } from '@/components/ui/textarea'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
@@ -299,14 +300,13 @@ function RefuseDialog({ request, onClose, onDone }: { request: TitleRequest; onC
           <Label htmlFor="refuse-reason">
             Reason <span className="font-normal text-muted-foreground">(optional)</span>
           </Label>
-          <textarea
+          <Textarea
             id="refuse-reason"
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             maxLength={500}
             rows={3}
             placeholder="Already on another server, not in a good enough quality…"
-            className="rounded-md border bg-transparent px-3 py-2 text-base md:text-sm"
           />
         </form>
         {error && (
