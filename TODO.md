@@ -2,31 +2,22 @@
 
 - e2e tests
 - more classic display for music
-- server backup system
+- server benhance the display for secackup system
 - wanted - Add a movie + tv show + artist
 - import/export (sonarr, radarr, etc...)
-- import plex user data (history, etc...)
-- navigation sound
 - add stream directly from tracker
 - shared queue
 - quick fix view
 - roten tomatoes
 - raycast integration
-- optimize long queue display
-- shuffle all music
-- spech to text?
-- re-order sidebar?
-- make sure play state is saved once for all sources
-- choose library icon
-- OS notifications (toast)
-- Download folder name (movie, tv show, etc...)
-- enhance download folders doc
-- remember state (music position, etc...)
-- display a "check" on viewed media
-- add contextual menu in playlists (delete, etc...)
-- check default background not display in playlist
+- media keys not working anytime
+- multiple servers indicator on lirariess
+- torrent stream languages/quality
+- support "search" key (remote)
+- tray player (island?)
 
 # Later
+
 - spotify integration?
 - youtube integration?
 - IPTV integration?
@@ -38,6 +29,28 @@
 
 # Done
 
+- navigation sound
+- optimise genra detection and eq's (empire of the sun)
+- import plex user data (history, etc...)
+- Download folder name (movie, tv show, etc...)
+- optimise settings keyboard navigation
+- enhance download folders doc
+- re-order sidebar?
+- multiple profile on same tv
+- speech to text?
+- make sure play state is saved once for all sources
+- option to disable overall color
+- choose library icon
+- shuffle queue behavior
+- equalizer
+- OS notifications (toast)
+- shuffle all music
+- optimize long queue display
+- remember state (music position, etc...)
+- display a "check" on viewed media
+- add contextual menu in playlists (delete, etc...)
+- plex sync (choose playlists)
+- check default background not display in playlist
 - music folder name
 - stats (memory, cpu, bandwidth, etc...)
 - offline access (playlist, movies, etc...)
