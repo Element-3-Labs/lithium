@@ -49,12 +49,11 @@ Windows signing (to avoid SmartScreen's warning) needs a code-signing certificat
 1. Raise `FFMPEG_VERSION` and its SHA-256 in `scripts/ffmpeg/build.sh` (check the release's
    signature), and `VERSION` in `crates/lithium-server/src/tools.rs`.
 2. Run the **lithium-ffmpeg** workflow (Actions → lithium-ffmpeg → Run workflow).
-3. Copy the `SHA256SUMS` its summary shows into `crates/lithium-server/ffmpeg.sha256` (keep the
-   comment lines) and commit. Release builds refuse any FFmpeg file not pinned there, and so does
-   the server.
+3. Nothing else: when it has published the builds, it commits their SHA-256s to `main` as
+   `crates/lithium-server/ffmpeg.sha256`. Release builds and servers accept only the files pinned
+   there.
 
-The repository is private: the server's own download of FFmpeg (for a server without one) works
-once the `ffmpeg-<version>` release is public.
+The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its build from there.
 
 ## Each release
 

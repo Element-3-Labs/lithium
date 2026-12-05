@@ -2,8 +2,8 @@ name: lithium-ffmpeg
 
 # Builds Lithium's LGPL FFmpeg (scripts/ffmpeg/build.sh) on every desktop platform and publishes
 # it as the release ffmpeg-<version>: the files the desktop builds bundle and the server downloads.
-# Run it by hand once per FFmpeg version, then commit the SHA256SUMS it prints as
-# crates/lithium-server/ffmpeg.sha256 (see docs/RELEASING.md).
+# Run it by hand once per FFmpeg version: it then pins the files' SHA-256s itself, committing them
+# to main as crates/lithium-server/ffmpeg.sha256 (see docs/RELEASING.md).
 
 on:
   workflow_dispatch:
@@ -63,8 +63,11 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -82,8 +85,22 @@ jobs:
                  --notes "Lithium's LGPL build of FFmpeg $version (ffmpeg and ffprobe), made by scripts/ffmpeg/build.sh. Licenses and the build notice are in the ffmpeg-licenses archives. Source: https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
           gh release upload "ffmpeg-$version" ./* --clobber
           {
-            echo "### Commit these lines as crates/lithium-server/ffmpeg.sha256"
+            echo "### FFmpeg $version: SHA-256s pinned"
             echo '```'
             cat SHA256SUMS
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+      # The pins: what release builds and servers accept from that release, and nothing else.
+      - name: Pin the checksums on main
+        run: |
+          version=$(sed -n 's/^pub const VERSION: &str = "\(.*\)";/\1/p' crates/lithium-server/src/tools.rs)
+          pins=crates/lithium-server/ffmpeg.sha256
+          { grep '^#' "$pins"; cat dist/SHA256SUMS; } > "$pins.new" && mv "$pins.new" "$pins"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "$pins"
+          if git diff --cached --quiet; then echo "Already pinned."; exit 0; fi
+          git commit -m "chore(ffmpeg): pin the FFmpeg $version builds' SHA-256s"
+          # main may have moved while FFmpeg built.
+          git pull --rebase origin main
+          git push origin HEAD:main

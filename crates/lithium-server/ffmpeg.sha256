@@ -1,6 +1,6 @@
 # Lithium's FFmpeg builds (scripts/ffmpeg/build.sh), as the ffmpeg-9.1 release carries them.
 # The server downloads only these, and release builds check them (scripts/ffmpeg/fetch.sh).
-# Updating: run the FFmpeg workflow, then replace these lines with its SHA256SUMS.
+# Written by the lithium-ffmpeg workflow when it publishes a build: not edited by hand.
 e0f419d57f1c0f09328f245aaa6d40153297e43677ec6666a448f95ed71b471e  ffmpeg-aarch64-apple-darwin.gz
 eebe20c6cd52fa7f33a32b3f32341bb3c20bb113241f67c97635bbb7243a88aa  ffprobe-aarch64-apple-darwin.gz
 3e1731b8d6ba2c196b0ffc2e70659e35787eff385f14f4502998c477b3341f06  ffmpeg-licenses-aarch64-apple-darwin.tar.gz
