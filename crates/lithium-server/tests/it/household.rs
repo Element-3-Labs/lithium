@@ -391,3 +391,67 @@ async fn the_master_keeps_the_config_and_households_stay_apart() {
     .await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
 }
+
+#[tokio::test]
+async fn a_server_leaves_its_household_and_joins_another_keeping_history() {
+    let (state, _dir) = common::state().await;
+    let db = state.db.clone();
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
+    let manage = link(&app, &owner, H, "owner-uid-1").await;
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/household/people/sam-uid-1",
+        &manage,
+        Some(json!({ "display_name": "Sam", "adopt_user_id": sam_id, "library_ids": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    // History hangs off the account id: the account must stay as it is.
+    let account = || {
+        sqlx::query_as::<_, (i64,)>("SELECT COUNT(*) FROM users WHERE id = ?")
+            .bind(sam_id)
+            .fetch_one(&db)
+    };
+
+    // Only the owner makes the server leave.
+    let (status, _) = send(&app, Method::DELETE, "/api/v1/household", &sam, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(&app, Method::DELETE, "/api/v1/household", &owner, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    // The old household's tokens are gone; the accounts stay, in no household.
+    let (status, _) = send(&app, Method::GET, "/api/v1/household/people", &manage, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    let linked: (i64,) =
+        sqlx::query_as("SELECT COUNT(*) FROM users WHERE household_id IS NOT NULL")
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(linked.0, 0);
+    assert_eq!(account().await.unwrap().0, 1);
+
+    // Another household links it, and adopts the same account.
+    let manage = link(&app, &owner, OTHER, "owner-uid-2").await;
+    let (status, body) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/household/people/sam-uid-2",
+        &manage,
+        Some(json!({ "display_name": "Sam", "adopt_user_id": sam_id, "library_ids": [] })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let (household, uid): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT household_id, person_uid FROM users WHERE id = ?")
+            .bind(sam_id)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(
+        (household.as_deref(), uid.as_deref()),
+        (Some(OTHER), Some("sam-uid-2"))
+    );
+}

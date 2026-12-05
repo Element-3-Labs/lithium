@@ -180,6 +180,41 @@ pub async fn link(
     Ok(Json(HouseholdToken { token }))
 }
 
+/// Forgets this server's household (its owner only), so the server can join another one: its
+/// config and tokens go, and its accounts stay, with their history, in no household.
+#[utoipa::path(
+    operation_id = "leave_household",
+    delete,
+    path = "/household",
+    tag = "household",
+    responses(
+        (status = 204, description = "No household here any more"),
+        (status = 403, description = "Not the owner", body = crate::error::Problem),
+    )
+)]
+pub async fn leave(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<StatusCode, ApiError> {
+    if current.user.role != Role::Owner {
+        return Err(ApiError::Forbidden);
+    }
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    sqlx::query("DELETE FROM household_tokens")
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE users SET household_id = NULL, person_uid = NULL WHERE household_id IS NOT NULL",
+    )
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("DELETE FROM households")
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct NewInstall {
     pub name: String,

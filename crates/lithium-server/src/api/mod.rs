@@ -163,6 +163,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(profiles::list))
         .routes(routes!(profiles::switch))
         .routes(routes!(household::link))
+        .routes(routes!(household::leave))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(avatars::set_mine, avatars::delete_mine))
