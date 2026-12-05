@@ -24,7 +24,7 @@ Everything it keeps is in one **data folder**: the database, its keys, artwork, 
 - **Any browser**: open the server's address (port 8730 by default).
 - **TV apps** (Android TV, Google TV, Fire TV, Apple TV, Samsung, LG, Xbox): coming.
 
-Apps find servers on your network by themselves. Away from home they reach yours directly and encrypted, without port forwarding (see [Networking & remote access](/docs/networking/)).
+Apps find servers on your network by themselves. Away from home, they connect by an address that works from where you are. Remote access already links friends' servers to yours, directly and encrypted, without port forwarding; the apps will use it too (see [Networking & remote access](/docs/networking/)).
 
 ## Understand Lithium
 
