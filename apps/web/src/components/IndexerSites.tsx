@@ -98,15 +98,31 @@ function SourceStatus({ settings }: { settings: Settings }) {
 export function SitePicker({ entries, onChoose }: { entries: CatalogEntry[]; onChoose: (entry: CatalogEntry) => void }) {
   const [query, setQuery] = useState('')
   const shown = useMemo(() => filterCatalog(entries, query), [entries, query])
+  /** The list shows while the search field or the list has focus, like a dropdown. */
+  const [open, setOpen] = useState(true)
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      className="flex flex-col gap-3"
+      onFocus={() => setOpen(true)}
+      onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpen(false)}
+      onKeyDown={(e) => e.key === 'Escape' && open && (e.stopPropagation(), setOpen(false))}
+    >
       <Label htmlFor="site-search">Find a site</Label>
-      <Input id="site-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Name or language" autoComplete="off" className="h-11" autoFocus />
+      <Input
+        id="site-search"
+        type="search"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value)
+          setOpen(true)
+        }}
+        onClick={() => setOpen(true)} placeholder="Name or language" autoComplete="off" className="h-11" autoFocus />
       <p className="sr-only" role="status">
         {shown.length} sites
       </p>
-      {shown.length ? (
-        <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto rounded-lg bg-background p-1" aria-label="Sites">
+      {!open ? null : shown.length ? (
+        // Safari doesn't focus a clicked button: keep the focus in the picker so the list stays for the click.
+        <ul className="flex max-h-[28rem] flex-col gap-1 overflow-y-auto rounded-lg bg-background p-1" aria-label="Sites" onMouseDown={(e) => e.target !== e.currentTarget && e.preventDefault()}>
           {shown.slice(0, 200).map((e) => {
             const Icon = e.type === 'public' ? Globe : Lock
             return (

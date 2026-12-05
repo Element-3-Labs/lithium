@@ -91,6 +91,16 @@ async function run(name, site) {
     if (!(await blocked.isDisabled())) throw new Error('an unsupported site should not be choosable')
     await page.screenshot({ path: `${out}/indexer-catalog-${name}-list.png` })
 
+    step('the list closes when the focus leaves the picker or on Escape, and opens again with the field')
+    await adding.getByText('Add a site').first().click()
+    await sites.waitFor({ state: 'detached' })
+    await adding.getByLabel('Find a site').focus()
+    await sites.waitFor()
+    await page.keyboard.press('Escape')
+    await sites.waitFor({ state: 'detached' })
+    await adding.getByLabel('Find a site').click()
+    await sites.waitFor()
+
     step('find the HTML site and choose it with the keyboard')
     await adding.getByLabel('Find a site').fill('html')
     await sites.getByRole('button', { name: /Example HTML/ }).focus()
