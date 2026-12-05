@@ -242,6 +242,7 @@ pub(crate) async fn play(
         caster: CurrentUser {
             user: current.user.clone(),
             session_id: current.session_id,
+            scope: current.scope,
         },
         item: item.id,
         title: item.title.clone(),

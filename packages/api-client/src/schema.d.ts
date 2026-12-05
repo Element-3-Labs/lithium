@@ -72,6 +72,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/apps": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The apps open now that this request may see and command. */
+        get: operations["list_apps"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/apps/{id}/command": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Makes an open app do something, and waits (up to 10 s) for how it went. */
+        post: operations["command_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/artwork/palette": {
         parameters: {
             query?: never;
@@ -2297,6 +2331,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's API tokens (never the tokens themselves). */
+        get: operations["list_api_tokens"];
+        put?: never;
+        /** Makes an API token; the response carries it once. */
+        post: operations["create_api_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Revokes one of the signed-in person's API tokens. */
+        delete: operations["revoke_api_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/metadata/refresh": {
         parameters: {
             query?: never;
@@ -3811,6 +3880,38 @@ export interface components {
             message?: string | null;
             ok: boolean;
         };
+        ApiToken: {
+            created_at: string;
+            /** @description When it stops working; null: never. */
+            expires_at?: string | null;
+            /** Format: int64 */
+            id: number;
+            last_used_at: string;
+            name: string;
+            scope: components["schemas"]["Scope"];
+        };
+        AppAction: {
+            id: string;
+            label: string;
+        };
+        /** @description What to make an app do. */
+        AppCommand: {
+            path: string;
+            /** @enum {string} */
+            type: "navigate";
+        } | {
+            text: string;
+            /** @enum {string} */
+            type: "say";
+        } | {
+            command: string;
+            /** @enum {string} */
+            type: "player";
+        } | {
+            id: string;
+            /** @enum {string} */
+            type: "action";
+        };
         AppConnection: {
             /** Format: int64 */
             id: number;
@@ -3829,6 +3930,21 @@ export interface components {
         };
         /** @enum {string} */
         AppKind: "plex" | "sonarr" | "radarr" | "lidarr";
+        /** @description What the app says it shows; free-form, kept as sent (at most 32 KiB). */
+        AppReport: {
+            /** @description The actions available for what's open: `{id, label}`. */
+            actions?: components["schemas"]["AppAction"][];
+            /** @description What plays now, like "Sintel" or "Out of It · Brad Sucks". */
+            now_playing?: string | null;
+            /** @description The page's path, like `/libraries/home/3`. */
+            page: string;
+            /** @description Whether playback is paused. */
+            paused?: boolean | null;
+            /** @description Device kind: desktop, browser, tv. */
+            platform?: string | null;
+            /** @description What's open, like a title's name. */
+            title?: string | null;
+        };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
         /** @description Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`. */
@@ -4107,6 +4223,13 @@ export interface components {
             /** @description The files to fetch (their `index`); at least one. */
             files: number[];
         };
+        /** @description How a command went. */
+        CommandResult: {
+            /** @description What the app says it did, or why it couldn't. */
+            message?: string | null;
+            ok: boolean;
+            report?: null | components["schemas"]["AppReport"];
+        };
         /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
         Connection: {
             checked_at?: string | null;
@@ -4183,6 +4306,10 @@ export interface components {
             password: string;
             role?: null | components["schemas"]["Role"];
             username: string;
+        };
+        CreatedApiToken: components["schemas"]["ApiToken"] & {
+            /** @description The token itself: shown this once only. */
+            secret: string;
         };
         /** @description A person credited on an item. */
         CreditEntry: {
@@ -5527,6 +5654,16 @@ export interface components {
             url: string;
             username: string;
         };
+        NewApiToken: {
+            /**
+             * Format: int32
+             * @description Days until it expires (1 to 3650); null: never.
+             */
+            expires_days?: number | null;
+            /** @description What it's for, like "Claude on my laptop" (1 to 100 characters). */
+            name: string;
+            scope: components["schemas"]["Scope"];
+        };
         NewConnection: {
             kind: components["schemas"]["AppKind"];
             /** @description Shown on its card (default: the app's name). */
@@ -5695,6 +5832,23 @@ export interface components {
         OfflineTrack: {
             language?: string | null;
             title?: string | null;
+        };
+        /** @description An open app. */
+        OpenApp: {
+            device: string;
+            /**
+             * Format: int64
+             * @description Pass it to `/apps/{id}/command`.
+             */
+            id: number;
+            /** @description Yours (the person this request acts for). */
+            mine: boolean;
+            /** @description Whose app it is. */
+            person: string;
+            /** @description What it shows now, as it last said. */
+            report: unknown;
+            /** Format: int64 */
+            user_id: number;
         };
         OpenPerson: {
             device_name?: string | null;
@@ -6287,6 +6441,11 @@ export interface components {
             /** @description When that changes: "23:00" today, "Tue 08:00" later; none when the whole week is the same. */
             until?: string | null;
         };
+        /**
+         * @description What an API token may do, on top of the person's own rights.
+         * @enum {string}
+         */
+        Scope: "read" | "control" | "full";
         /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
         Score: {
             /**
@@ -7433,6 +7592,75 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_apps: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OpenApp"][];
+                };
+            };
+        };
+    };
+    command_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description App id, from /apps */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AppCommand"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommandResult"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            504: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -13085,6 +13313,101 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_api_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiToken"][];
+                };
+            };
+        };
+    };
+    create_api_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewApiToken"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedApiToken"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    revoke_api_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Token revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

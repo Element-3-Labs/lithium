@@ -103,6 +103,13 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
         on: false,
     };
     let local = current.user.kind == crate::auth::UserKind::Local;
+    // Agents command apps: signed-in apps of local accounts, never another API token.
+    let mut app = Reported {
+        apps: state.apps.clone(),
+        session,
+        on: false,
+    };
+    let controllable = local && current.scope.is_none();
     let mut shutdown = state.events.shutdown.subscribe();
     let hello = json!({
         "type": "hello",
@@ -143,11 +150,14 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
                 Some(Ok(Message::Pong(_))) => last_pong = Instant::now(),
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 // `{"type": "receiver", "data": {...}}` announces this device for casting; `null` withdraws.
-                Some(Ok(Message::Text(text))) if local => {
-                    if let Ok(ClientMessage::Receiver(data)) = serde_json::from_str::<ClientMessage>(&text) {
-                        receiver.set(&state, data).await;
-                    }
-                }
+                // `{"type": "app", ...}` reports what the app shows (agent control on); `null` withdraws.
+                // `{"type": "reply", ...}` answers an `app.command`.
+                Some(Ok(Message::Text(text))) if local && text.len() <= 32 * 1024 => match serde_json::from_str::<ClientMessage>(&text) {
+                    Ok(ClientMessage::Receiver(data)) => receiver.set(&state, data).await,
+                    Ok(ClientMessage::App(report)) if controllable => app.set(&state, &current, report).await,
+                    Ok(ClientMessage::Reply(reply)) if controllable => state.apps.answer(session, reply),
+                    _ => {}
+                },
                 // Other client messages are reserved for later (subscriptions).
                 Some(Ok(_)) => {}
             },
@@ -187,6 +197,47 @@ async fn close(mut socket: WebSocket, code: u16, reason: &'static str) {
 #[serde(tag = "type", content = "data", rename_all = "lowercase")]
 enum ClientMessage {
     Receiver(Option<crate::api::cast::Announcement>),
+    App(Option<Box<crate::api::apps::AppReport>>),
+    Reply(crate::api::apps::Reply),
+}
+
+/// This connection's app report, for agents.
+struct Reported {
+    apps: Arc<crate::api::apps::Apps>,
+    session: i64,
+    on: bool,
+}
+
+impl Reported {
+    async fn set(
+        &mut self,
+        state: &AppState,
+        current: &crate::auth::CurrentUser,
+        report: Option<Box<crate::api::apps::AppReport>>,
+    ) {
+        match report {
+            Some(report) => {
+                let device = crate::api::cast::receiver_name(state, self.session, "").await;
+                let user = (current.user.id, current.user.display_name.clone());
+                self.apps
+                    .report(self.session, user, device, *report, !self.on);
+                self.on = true;
+            }
+            None if self.on => {
+                self.apps.withdraw(self.session);
+                self.on = false;
+            }
+            None => {}
+        }
+    }
+}
+
+impl Drop for Reported {
+    fn drop(&mut self) {
+        if self.on {
+            self.apps.withdraw(self.session);
+        }
+    }
 }
 
 /// This connection's casting announcement.

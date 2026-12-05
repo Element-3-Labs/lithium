@@ -39,6 +39,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const sections = [
     { to: '/settings', label: 'Account' },
     { to: '/settings/devices', label: 'Devices' },
+    ...(user?.kind === 'remote' ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
     ...(user?.kind === 'remote' ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
     { to: '/settings/servers', label: 'Servers' },
     { to: '/settings/household', label: 'Household' },

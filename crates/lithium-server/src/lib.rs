@@ -16,6 +16,7 @@ pub mod identity;
 pub mod jobs;
 pub mod library;
 pub mod logbuffer;
+pub mod mcp;
 pub mod media;
 pub mod metadata;
 pub mod playback;
@@ -89,6 +90,8 @@ pub struct AppState {
     pub availability: Arc<acquire::availability::Checker>,
     /// Screens that accept casting now (see `api::cast`).
     pub receivers: Arc<api::cast::Receivers>,
+    /// The apps open now, for agents (see `api::apps`).
+    pub apps: Arc<api::apps::Apps>,
     /// DLNA renderers on the network (found when discovery is on).
     pub dlna: Arc<dlna::Dlna>,
     /// Media download links given recently (see `api::media_downloads`).
@@ -163,6 +166,7 @@ impl AppState {
             catalog: Arc::default(),
             availability: Arc::default(),
             receivers: Arc::default(),
+            apps: Arc::default(),
             dlna: Arc::default(),
             media_downloads: Arc::default(),
             offline_copies: playback::offline::Copies::new(

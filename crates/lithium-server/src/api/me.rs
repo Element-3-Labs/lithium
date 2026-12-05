@@ -231,7 +231,7 @@ pub async fn devices(
 ) -> Result<Json<Vec<Device>>, ApiError> {
     let devices = sqlx::query_as(
         "SELECT id, name, created_at, last_used_at, id = ? AS current
-         FROM sessions WHERE user_id = ? ORDER BY last_used_at DESC",
+         FROM sessions WHERE user_id = ? AND kind = 'device' ORDER BY last_used_at DESC",
     )
     .bind(current.session_id)
     .bind(current.user.id)
@@ -253,11 +253,12 @@ pub async fn revoke_device(
     current: CurrentUser,
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
-    let result = sqlx::query("DELETE FROM sessions WHERE id = ? AND user_id = ?")
-        .bind(id)
-        .bind(current.user.id)
-        .execute(&state.db)
-        .await?;
+    let result =
+        sqlx::query("DELETE FROM sessions WHERE id = ? AND user_id = ? AND kind = 'device'")
+            .bind(id)
+            .bind(current.user.id)
+            .execute(&state.db)
+            .await?;
     if result.rows_affected() == 0 {
         return Err(ApiError::NotFound);
     }
@@ -280,7 +281,7 @@ pub async fn revoke_other_devices(
     State(state): State<AppState>,
     current: CurrentUser,
 ) -> Result<StatusCode, ApiError> {
-    sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id != ?")
+    sqlx::query("DELETE FROM sessions WHERE user_id = ? AND id != ? AND kind = 'device'")
         .bind(current.user.id)
         .bind(current.session_id)
         .execute(&state.db)

@@ -148,6 +148,91 @@ pub const SWITCHABLE: &str =
 pub struct CurrentUser {
     pub user: User,
     pub session_id: i64,
+    /// An API token's scope; `None` for a device session (all of the person's rights).
+    pub scope: Option<Scope>,
+}
+
+/// What an API token may do, on top of the person's own rights.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
+#[serde(rename_all = "lowercase")]
+#[sqlx(rename_all = "lowercase")]
+pub enum Scope {
+    /// Look only: GET requests (and the few POSTs that only read).
+    Read,
+    /// Read, plus everyday actions: playback, playlists, ratings, requests, casting, the apps.
+    Control,
+    /// Everything the person may do.
+    Full,
+}
+
+/// Writes that only read (they take a body too large for a query string).
+const READ_POSTS: &[&str] = &[
+    "/items/presence",
+    "/items/present",
+    "/playlists/smart/preview",
+];
+
+/// Writes a `control` token may make, as `METHOD path` with `*` for one path segment.
+const CONTROL_WRITES: &[&str] = &[
+    "* /playlists",
+    "* /playlists/*",
+    "* /playlists/*/*",
+    "* /playlists/*/*/*",
+    "* /items/*/progress",
+    "* /items/*/watched",
+    "* /items/*/rating",
+    "POST /items/*/playback",
+    "POST /items/*/keep",
+    "POST /items/warm",
+    "POST /files/*/playback",
+    "DELETE /playback/*",
+    "* /cast/*/*",
+    "* /cast/*/*/*",
+    "PUT /cast/state",
+    "POST /requests",
+    "DELETE /requests/*",
+    "POST /requests/*/seen",
+    "POST /apps/*/command",
+];
+
+impl Scope {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Read => "read",
+            Self::Control => "control",
+            Self::Full => "full",
+        }
+    }
+
+    /// Whether this scope allows `method` on `path` (relative to `/api/v1`).
+    pub fn allows(self, method: &axum::http::Method, path: &str) -> bool {
+        use axum::http::Method;
+        let reading = matches!(*method, Method::GET | Method::HEAD | Method::OPTIONS)
+            || (*method == Method::POST && READ_POSTS.contains(&path));
+        match self {
+            Self::Full => true,
+            Self::Read => reading,
+            Self::Control => {
+                reading
+                    || CONTROL_WRITES.iter().any(|rule| {
+                        let (m, pattern) = rule.split_once(' ').expect("METHOD path");
+                        (m == "*" || m == method.as_str()) && path_matches(pattern, path)
+                    })
+            }
+        }
+    }
+}
+
+fn path_matches(pattern: &str, path: &str) -> bool {
+    let (mut p, mut s) = (pattern.split('/'), path.split('/'));
+    loop {
+        match (p.next(), s.next()) {
+            (None, None) => return true,
+            (Some("*"), Some(seg)) if !seg.is_empty() => {}
+            (Some(a), Some(b)) if a == b => {}
+            _ => return false,
+        }
+    }
 }
 
 impl CurrentUser {
@@ -383,15 +468,23 @@ pub fn device_name_from_user_agent(ua: &str) -> Option<String> {
     }
 }
 
-/// Removes sessions unused for [`SESSION_IDLE_DAYS`].
+/// When a session is over: a device session unused for [`SESSION_IDLE_DAYS`], or an API token
+/// past its expiry.
+fn expired_sql(alias: &str) -> String {
+    format!(
+        "(({alias}kind = 'device' AND {alias}last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{SESSION_IDLE_DAYS} days'))
+          OR ({alias}expires_at IS NOT NULL AND {alias}expires_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now')))"
+    )
+}
+
+/// Removes sessions that are over (see [`expired_sql`]).
 pub async fn remove_expired_sessions(db: &SqlitePool) -> Result<u64, ApiError> {
-    Ok(sqlx::query(&format!(
-        "DELETE FROM sessions
-         WHERE last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{SESSION_IDLE_DAYS} days')"
-    ))
-    .execute(db)
-    .await?
-    .rows_affected())
+    Ok(
+        sqlx::query(&format!("DELETE FROM sessions WHERE {}", expired_sql("")))
+            .execute(db)
+            .await?
+            .rows_affected(),
+    )
 }
 
 /// Creates a session for `user_id` and returns its token.
@@ -409,11 +502,38 @@ pub async fn create_session(db: &SqlitePool, user_id: i64, name: &str) -> Result
     Ok(token)
 }
 
+/// Creates an API token for `user_id`; `days` until it expires (`None`: never). Returns its id and token.
+pub async fn create_api_token(
+    db: &SqlitePool,
+    user_id: i64,
+    name: &str,
+    scope: Scope,
+    days: Option<u32>,
+) -> Result<(i64, String), ApiError> {
+    let token = new_token();
+    let id = sqlx::query_scalar(&format!(
+        "INSERT INTO sessions (user_id, name, token_hash, created_at, last_used_at, kind, scope, expires_at)
+         VALUES (?, ?, ?, {NOW}, {NOW}, 'api', ?,
+                 CASE WHEN ? IS NULL THEN NULL ELSE strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+' || ? || ' days') END)
+         RETURNING id"
+    ))
+    .bind(user_id)
+    .bind(name)
+    .bind(token_hash(&token))
+    .bind(scope)
+    .bind(days)
+    .bind(days)
+    .fetch_one(db)
+    .await?;
+    Ok((id, token))
+}
+
 #[derive(sqlx::FromRow)]
 struct SessionRow {
     session_id: i64,
     stale: bool,
     expired: bool,
+    scope: Option<Scope>,
     #[sqlx(flatten)]
     user: User,
 }
@@ -426,10 +546,12 @@ pub async fn resolve_session(
     let row: Option<SessionRow> = sqlx::query_as(&format!(
         "SELECT s.id AS session_id,
                 s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-5 minutes') AS stale,
-                s.last_used_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-{SESSION_IDLE_DAYS} days') AS expired,
+                {expired} AS expired,
+                s.scope,
                 {USER_COLUMNS}
          FROM sessions s JOIN users ON users.id = s.user_id
-         WHERE s.token_hash = ?"
+         WHERE s.token_hash = ?",
+        expired = expired_sql("s.")
     ))
     .bind(token_hash(token))
     .fetch_optional(db)
@@ -453,6 +575,7 @@ pub async fn resolve_session(
     Ok(Some(CurrentUser {
         user: row.user,
         session_id: row.session_id,
+        scope: row.scope,
     }))
 }
 
@@ -504,6 +627,22 @@ pub async fn require_auth(
     let user = resolve_session(&state.db, token)
         .await?
         .ok_or(ApiError::Unauthorized)?;
+    if let Some(scope) = user.scope {
+        // `/mcp` checks each call it makes; everything else is checked here, once for REST and MCP.
+        // Inside the API's nested router the path is already without `/api/v1`.
+        let path = request.uri().path();
+        let api = path.strip_prefix(crate::api::PREFIX).unwrap_or(path);
+        if path != "/mcp" && !scope.allows(request.method(), api) {
+            return Err(ApiError::Rejected(
+                axum::http::StatusCode::FORBIDDEN,
+                format!(
+                    "this API token's {} scope doesn't allow {} {path}",
+                    scope.name(),
+                    request.method()
+                ),
+            ));
+        }
+    }
     request.extensions_mut().insert(user);
     Ok(next.run(request).await)
 }
@@ -549,6 +688,30 @@ impl LoginThrottle {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scopes_allow_what_they_say() {
+        use axum::http::Method;
+        let (get, post, delete) = (Method::GET, Method::POST, Method::DELETE);
+        assert!(Scope::Read.allows(&get, "/libraries"));
+        assert!(Scope::Read.allows(&post, "/items/presence"));
+        assert!(!Scope::Read.allows(&post, "/playlists"));
+
+        assert!(Scope::Control.allows(&post, "/playlists"));
+        assert!(Scope::Control.allows(&post, "/playlists/4/items"));
+        assert!(Scope::Control.allows(&Method::PUT, "/items/12/progress"));
+        assert!(Scope::Control.allows(&post, "/apps/3/command"));
+        assert!(Scope::Control.allows(&post, "/requests"));
+        assert!(!Scope::Control.allows(&post, "/requests/3/accept"));
+        assert!(!Scope::Control.allows(&post, "/libraries/1/scan"));
+        assert!(!Scope::Control.allows(&delete, "/users/2"));
+        assert!(!Scope::Control.allows(&post, "/me/tokens"));
+        // `*` is one whole segment, never empty or several.
+        assert!(!Scope::Control.allows(&Method::PUT, "/items//progress"));
+        assert!(!Scope::Control.allows(&Method::PUT, "/items/1/2/progress"));
+
+        assert!(Scope::Full.allows(&delete, "/users/2"));
+    }
 
     #[tokio::test]
     async fn password_round_trip() {

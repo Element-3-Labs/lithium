@@ -1,0 +1,41 @@
+import { Bot } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { agentActivity, setAgentControl, useAgentControl } from '@/lib/agentControl'
+
+/** How long the chip stays after an agent's last command. */
+const SHOWN_MS = 10_000
+
+/** Agent control on this device, and the chip that says an agent is using the app (with a way to stop it). */
+export default function AgentControl() {
+  useAgentControl()
+  const activity = agentActivity.use()
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!activity) return
+    const timer = setTimeout(() => tick((n) => n + 1), SHOWN_MS)
+    return () => clearTimeout(timer)
+  }, [activity?.at])
+  if (!activity || Date.now() - activity.at >= SHOWN_MS) return null
+  return (
+    <div role="status" aria-live="polite" className="fixed bottom-4 left-4 z-50 flex max-w-[min(90vw,28rem)] items-center gap-3 rounded-full bg-surface-raised py-1.5 pr-1.5 pl-4 shadow-lg ring-1 ring-border lg:left-[15.5rem]">
+      <Bot className="size-4 flex-none text-primary" aria-hidden="true" />
+      <span className="min-w-0 truncate text-sm">
+        An agent is using this app <span className="text-muted-foreground">· {activity.by}</span>
+      </span>
+      <Button
+        size="sm"
+        variant="ghost"
+        className="rounded-full"
+        onClick={() => {
+          setAgentControl(false)
+          agentActivity.set(null)
+          toast('Agents can no longer control this app. Turn it back on in Settings → Devices.')
+        }}
+      >
+        Stop
+      </Button>
+    </div>
+  )
+}

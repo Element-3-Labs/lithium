@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bug, CalendarDays, Compass, EyeOff, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { ArrowLeftRight, Bot, Bug, CalendarDays, Compass, EyeOff, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
@@ -118,6 +118,7 @@ export function places(c: PaletteContext): PaletteItem[] {
       list.map((p) => go(`/playlists/${encodeURIComponent(server)}/${p.id}`, p.name, ListMusic, several ? `Playlist · ${name(server)}` : 'Playlist')),
     ),
     go('/settings', 'Settings', Settings),
+    go('/settings/agents', 'Agents & API', Bot),
     ...(c.canSwitch ? [go('/profiles', 'Switch profile', Repeat)] : []),
     ...libraryViews(c),
     ...c.servers.filter(isAdminOf).flatMap((s) => SECTIONS.map((section) => go(serverPath(s.key, section.path), section.label, Server, `Admin · ${s.name}`))),
