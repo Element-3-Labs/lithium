@@ -43,7 +43,7 @@ try {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
 
-  step('"Declare an issue" shows a mic in each text field')
+  step('"Declare an issue" shows a mic in its text field')
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
   await page.keyboard.press(`${mod}+p`)
   const palette = page.getByRole('dialog', { name: 'Search or jump to' })
@@ -53,7 +53,7 @@ try {
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   const mics = dialog.getByRole('button', { name: 'Hold to dictate' })
-  if ((await mics.count()) !== 2) fail(`expected 2 mics, found ${await mics.count()}`)
+  if ((await mics.count()) !== 1) fail(`expected 1 mic, found ${await mics.count()}`)
   const what = dialog.locator('#fb-what')
 
   step('Enter held on the mic, like OK on a remote: words appear live, release keeps them, focus at the end')
@@ -81,15 +81,14 @@ try {
   if ((await what.inputValue()) !== 'Playback: the movie stops after a minute') fail(`Escape did not restore: ${await what.inputValue()}`)
   if (!(await dialog.isVisible())) fail('Escape closed the dialog')
 
-  step('the pointer held on the mic of "Steps" dictates too')
-  const steps = dialog.locator('#fb-steps')
-  const box = await mics.nth(1).boundingBox()
+  step('the pointer held on the mic dictates too')
+  const box = await mics.first().boundingBox()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
-  await page.waitForFunction(() => document.querySelector('#fb-steps')?.value.includes('after a minute'), null, { timeout: 3000 }).catch(() => fail('pointer dictation did not start'))
+  await page.waitForFunction(() => document.querySelector('#fb-what')?.value.endsWith('minute the movie stops after a minute'), null, { timeout: 3000 }).catch(() => fail('pointer dictation did not start'))
   await page.mouse.up()
-  await page.waitForFunction(() => document.activeElement?.id === 'fb-steps', null, { timeout: 3000 }).catch(() => fail('focus did not move to Steps'))
-  if ((await steps.inputValue()) !== 'the movie stops after a minute') fail(`unexpected steps: ${await steps.inputValue()}`)
+  await page.waitForFunction(() => document.activeElement?.id === 'fb-what', null, { timeout: 3000 }).catch(() => fail('focus did not move to the field'))
+  if ((await what.inputValue()) !== 'Playback: the movie stops after a minute the movie stops after a minute') fail(`unexpected text: ${await what.inputValue()}`)
   await page.screenshot({ path: `${out}/dictation-${engine}-done.png` })
   console.log(`✓ [${engine}] dictation`)
 } finally {

@@ -6,7 +6,7 @@ Lets people send a feature request or an issue report to the Lithium team from i
 ## ADDED Requirements
 
 ### Requirement: Feedback from the app
-The app SHALL offer "Request a feature" and "Declare an issue" in the profile menu and in the command palette. Each SHALL open a dialog with the same fields as the website's: a feature request takes a title and a description; an issue takes what happened, optional steps, where it happened (from the website's fixed list) and an optional version; both take an optional email, filled in with the email of the person's profile when it has one, which they can change or clear. The dialog SHALL work with a keyboard or a D-pad alone: focus starts on its first field, Escape or Back closes it, and focus returns to what opened it.
+The app SHALL offer "Request a feature" and "Declare an issue" in the profile menu and in the command palette. Each SHALL open a dialog with the same fields as the website's: a feature request takes a title and a description; an issue takes what happened; both take an optional email, filled in with the email of the person's profile when it has one, which they can change or clear. The dialog SHALL work with a keyboard or a D-pad alone: focus starts on its first field, Escape or Back closes it, and focus returns to what opened it.
 
 #### Scenario: Request a feature from the app
 - **WHEN** a person opens "Request a feature" from the profile menu, fills in a title and a description, and sends

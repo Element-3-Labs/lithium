@@ -11,8 +11,7 @@ import { buildReport } from '@/lib/diagnostics'
 import { session } from '@/lib/session'
 import { feedbackOpen, feedbackPlatform, sendFeedback, serverDiagnostics } from '@/lib/feedback'
 
-const optional = <span className="font-normal text-muted-foreground">(optional)</span>
-const fresh = () => ({ title: '', description: '', what: '', steps: '', email: '' })
+const fresh = () => ({ title: '', description: '', what: '', email: '' })
 
 /** "Request a feature" and "Declare an issue": the website's form, sent from the app to the team. */
 export default function FeedbackDialog() {
@@ -54,7 +53,7 @@ export default function FeedbackDialog() {
     event.preventDefault()
     setSending(true)
     setError('')
-    const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, steps: form.steps, platform: feedbackPlatform(), version: __APP_VERSION__ }
+    const fields: Record<string, string> = kind === 'feature' ? { title: form.title, description: form.description } : { what: form.what, platform: feedbackPlatform(), version: __APP_VERSION__ }
     const failed = await sendFeedback({ kind, ...fields, email: form.email, ...(kind === 'issue' && includeReport && report && { diagnostics: report }) })
     setSending(false)
     if (failed) setError(failed)
@@ -109,16 +108,10 @@ export default function FeedbackDialog() {
                 </div>
               </>
             ) : (
-              <>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="fb-what">What happened?</Label>
-                  <Textarea id="fb-what" ref={first} data-arrival required maxLength={TEXT_MAX} rows={4} value={form.what} onChange={(e) => set({ what: e.target.value })} />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="fb-steps">How can we see it too? {optional}</Label>
-                  <Textarea id="fb-steps" maxLength={TEXT_MAX} rows={3} placeholder="1. Open… 2. Play…" value={form.steps} onChange={(e) => set({ steps: e.target.value })} />
-                </div>
-              </>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="fb-what">What happened?</Label>
+                <Textarea id="fb-what" ref={first} data-arrival required maxLength={TEXT_MAX} rows={4} value={form.what} onChange={(e) => set({ what: e.target.value })} />
+              </div>
             )}
 
             <div className="flex flex-col gap-2">
