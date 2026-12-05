@@ -25,6 +25,19 @@ export function externalLink(href: string, origin: string): string | null {
   }
 }
 
+/** The local server owner's generated password, from the system keychain; null when none is saved. */
+export async function localSecret(): Promise<string | null> {
+  if (!isDesktop) return null
+  const { invoke } = await import('@tauri-apps/api/core')
+  return invoke<string | null>('local_secret_get')
+}
+
+/** Saves the local server owner's password in the system keychain. */
+export async function saveLocalSecret(password: string): Promise<void> {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('local_secret_set', { password })
+}
+
 /** This computer's own server, as the device lists it. */
 export const isOwnServer = (url: string) => /^http:\/\/127\.0\.0\.1:\d+$/.test(url)
 

@@ -16,6 +16,7 @@ mod media;
 mod nearby;
 mod notify;
 mod offline;
+mod secret;
 mod updater;
 mod voice;
 
@@ -300,6 +301,8 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             start_server,
+            secret::local_secret_get,
+            secret::local_secret_set,
             nearby_state,
             nearby_set_offer,
             nearby_answer,
