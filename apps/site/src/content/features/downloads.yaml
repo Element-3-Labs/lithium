@@ -1,0 +1,34 @@
+title: Downloads, built in
+description: Lithium's own download client, with a queue, live details, a weekly speed schedule, a watch folder and alerts. Nothing else to install.
+lead: A complete download client lives inside Lithium. Add a torrent however you like, give it the hours it may use, and it lands in your library on its own.
+order: 6
+sections:
+  - heading: A full client, nothing to install
+    body: Every download in one list, with its progress, speed, peers and seeds. Open one for its files, trackers and history. Search, sort, and filter what isn't in a library yet.
+    points:
+      - Pause, resume and set how many run at once
+      - Keep sharing until a ratio or a time you choose, then stop
+      - Port status explained in plain words, and an optional VPN network interface
+    shot: downloads
+    alt: The Downloads page with a list of torrents, their progress and speed
+  - heading: A speed schedule for the week
+    body: Paint the hours of the week on a grid. Each hour runs at full speed, at the limit you set, or pauses, like the schedule of a NAS download station. Evenings stay smooth for streaming, nights go full speed.
+    points:
+      - Full speed, limited or paused, hour by hour
+      - Download and upload limits of your own
+    shot: speed-schedule
+    alt: The weekly speed schedule, a grid of hours set to full, limited or paused
+  - heading: Add a torrent your way
+    body: Drop a .torrent file anywhere on the page, upload one, or paste a magnet link. Lithium asks where it should go before it starts.
+    points:
+      - Choose the library it goes to, music included
+      - Lithium files and renames it there once it's done
+  - heading: It looks after itself
+    body: Lithium watches a folder for new .torrent files, stops before your disk fills up, clears finished downloads from the list if you like, and tells you when a download stalls or fails.
+    points:
+      - A watch folder for .torrent files
+      - Keeps the free space you ask for
+      - Alerts when a download stalls or fails
+  - heading: Part of the whole
+    body: The same client gets what you follow on your wanted list, from the sources you set up. A film can start playing before it has finished downloading.
+    points: []

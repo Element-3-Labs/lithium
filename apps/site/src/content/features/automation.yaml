@@ -17,14 +17,14 @@ sections:
       - Ready-made profiles that work out of the box
       - Every rule and reason visible when you turn on Advanced
   - heading: Downloads built in
-    body: Lithium includes its own download engine, so there's nothing else to install. If you already use a download client, connect it instead. A video can even start playing while it's still downloading.
+    body: Lithium includes its own download client, so there's nothing else to install. A video can even start playing while it's still downloading. See everything it does on the Downloads page.
     points:
-      - Built-in engine with seeding limits by share ratio or time
-      - Works with the download clients you already have
+      - A queue, live details and a weekly speed schedule
+      - Seeding limits by share ratio or time
       - Watch while it downloads
   - heading: Requests from the household
     body: Everyone in your home can ask for a movie or a show. You approve with one click, or let trusted people's requests go through on their own.
     points: []
   - heading: Sources are yours to choose
-    body: Lithium ships with no content sources. You decide where it looks, by installing addons or adding the sources you have the right to use, such as your own media, public-domain and Creative Commons collections, or services you subscribe to.
+    body: Lithium ships with no content sources. You decide where it looks, by adding the sources you have the right to use, such as your own media, public-domain and Creative Commons collections, or services you subscribe to.
     points: []

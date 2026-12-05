@@ -14,6 +14,8 @@ const highlightsMore = [
   { icon: 'navigation', label: 'Command palette' },
   { icon: 'mic', label: 'Voice commands' },
   { icon: 'sparkles', label: 'AI match' },
+  { icon: 'downloads', label: 'Speed schedule' },
+  { icon: 'mic', label: 'Dictation' },
   { icon: 'playlist', label: 'Smart playlists' },
   { icon: 'discover', label: 'Discover' },
   { icon: 'calendar', label: 'Calendar' },
@@ -42,11 +44,17 @@ const highlights = [
     href: '/features/automation/', shot: 'wanted', alt: 'The wanted list with four films waiting',
     title: 'Finds what’s missing',
     text: 'Follow a movie, a show or an artist, and Lithium gets new releases from the sources you set up, in the quality you want, and files them in your library.',
-    points: ['A calendar of upcoming episodes', 'Quality profiles that work out of the box', 'Downloads built in, or use your own client'],
+    points: ['A calendar of upcoming episodes', 'Quality profiles that work out of the box', 'Upgrades when a better version appears'],
+  },
+  {
+    href: '/features/downloads/', shot: 'downloads', alt: 'The Downloads page with torrents, their progress and speed',
+    title: 'Downloads, built in',
+    text: 'A complete download client lives inside Lithium: a queue with live details, a weekly speed schedule, a watch folder and alerts. Drop a torrent anywhere and it lands in your library.',
+    points: ['A speed schedule for every hour of the week', 'Stops before your disk fills up', 'Tells you when a download stalls'],
   },
 ]
 ---
-<Base plain title="Lithium" description="Lithium is a free, open-source media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
+<Base plain title="Lithium" description="Lithium is a free media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
   <section class="relative isolate -mt-24 overflow-hidden pt-24">
     <PosterWall />
     <div class="wrap pt-16 text-center sm:pt-24">
@@ -59,7 +67,7 @@ const highlights = [
         <a href="/features/" class="btn btn-secondary btn-lg">See every feature</a>
       </div>
       <ul class="mt-7 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm text-muted-foreground">
-        {['Free, every feature', 'Open source', 'No account', 'Runs on your own hardware'].map((t) => (
+        {['Free, every feature', 'Source available', 'No account', 'Runs on your own hardware'].map((t) => (
           <li class="flex items-center gap-2"><svg aria-hidden="true" viewBox="0 0 16 16" class="size-4 text-primary"><path fill="currentColor" d={check} /></svg>{t}</li>
         ))}
       </ul>
@@ -171,9 +179,9 @@ const highlights = [
     <div class="wrap grid items-center gap-10 py-16 lg:grid-cols-12">
       <div class="lg:col-span-5">
         <h2 id="couch" class="text-3xl font-semibold tracking-tight sm:text-4xl">Made for the couch</h2>
-        <p class="mt-5 text-lg leading-relaxed text-muted-foreground">On a TV, Lithium switches to a ten-foot layout you drive with the arrows of your remote. Big type, a focus you can always see, and the artwork of what you’re on filling the room.</p>
+        <p class="mt-5 text-lg leading-relaxed text-muted-foreground">On a TV, Lithium switches to a ten-foot layout you drive with the arrows of your remote. Big type, a focus you can always see, and the artwork of what you’re on filling the room. The desktop apps are out now; the TV apps are on their way.</p>
         <ul class="mt-7 flex flex-wrap gap-2">
-          {platforms.map((p) => <li class="rounded-full bg-surface-raised px-3.5 py-1.5 text-sm">{p}</li>)}
+          {platforms.map((p) => <li class:list={['rounded-full px-3.5 py-1.5 text-sm', p.soon ? 'border border-dashed text-muted-foreground' : 'bg-surface-raised']}>{p.name}{p.soon && <span class="ml-1.5 text-xs">· Coming</span>}</li>)}
         </ul>
         <a href="/features/apps/" class="btn btn-ghost mt-6 -ml-5 text-primary">One app on every screen <span aria-hidden="true">→</span></a>
       </div>
@@ -191,7 +199,7 @@ const highlights = [
       <div class="panel">
         <h2 id="free" class="text-2xl font-semibold tracking-tight">Free, for real</h2>
         <p class="mt-3 leading-relaxed text-muted-foreground">
-          Every feature is free, with no premium tier and no account to create. Lithium is open source under the AGPL-3.0, so anyone can read the code, check what it does and improve it.
+          Every feature is free, with no premium tier and no account to create. The code is public under the FSL-1.1-ALv2, so anyone can read it and check what it does; each version becomes open source under Apache 2.0 two years after its release.
         </p>
         <a href={repoUrl} class="btn btn-secondary mt-6">Read the source</a>
       </div>
