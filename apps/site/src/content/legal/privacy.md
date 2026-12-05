@@ -4,11 +4,11 @@ description: What this website collects, why, and how to have it removed.
 updated: 2026-12-05
 ---
 
-This policy covers the Lithium website. The Lithium apps and server are software you run yourself: they send nothing to us, and what they store stays on your own devices.
+This policy covers the Lithium website. The Lithium apps and server are software you run yourself: they have no analytics, send nothing to us, and what they store stays on your own devices.
 
 ## What this website collects
 
-**Browsing.** The site has no analytics, no advertising and no tracking. Our host, Cloudflare, processes technical data such as your IP address to deliver pages and protect against abuse, and keeps it only briefly. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+**Browsing.** The site has no advertising. Analytics load only if you choose **Accept** in the cookie banner: they count visits and pages viewed, so we can see what's useful, and are never used to advertise to you or sold. Decline, and none load (see the [cookie policy](/cookies/)). Analytics are on this website only, never in the Lithium apps or server. Our host, Cloudflare, processes technical data such as your IP address to deliver pages and protect against abuse, and keeps it only briefly. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 **Donations.** When you donate, the payment is handled by [Stripe](https://stripe.com/privacy). We never see your card details, and this website has no database: Stripe keeps the record of your donation, with:
 

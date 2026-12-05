@@ -1,12 +1,12 @@
 ---
 title: Cookie policy
 description: The cookies and storage this website uses.
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 ## In short
 
-This website sets no cookies and loads no trackers.
+Unless you choose **Accept**, this website sets no cookies and loads no analytics. The Lithium apps and server have no analytics at all.
 
 ## What we store in your browser
 
@@ -16,7 +16,7 @@ This website sets no cookies and loads no trackers.
 
 ## Optional features
 
-If we ever add optional features, such as anonymous visit counts, they will only load after you choose **Accept**. Today there are none.
+If you choose **Accept**, the site loads analytics that count visits and pages viewed, so we can see what's useful. They may store an identifier in your browser to tell visits apart. They are never used for advertising or sold. If you choose **Decline**, they don't load.
 
 ## Stripe
 
