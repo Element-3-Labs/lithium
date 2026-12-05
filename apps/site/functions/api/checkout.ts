@@ -13,7 +13,8 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   const checked = checkDonation(body)
   if (!checked.ok) return json({ error: checked.error }, 400)
   const d = checked.donation
-  const origin = new URL(request.url).origin
+  // Back to the page that asked: behind the local dev proxy, request.url is the functions server, not the site.
+  const origin = request.headers.get('origin') ?? new URL(request.url).origin
 
   const form = new URLSearchParams({
     mode: 'payment',
