@@ -7,7 +7,7 @@
 
 ## 2. Android recognizer
 
-- [ ] 2.1 `SpeechPlugin.java`, registered in `MainActivity.java`, `RECORD_AUDIO` in the manifest, `lib/androidVoice.ts` installed at startup. Verify: `./gradlew assembleDebug` builds; on an Android TV emulator or device when available.
+- [x] 2.1 `SpeechPlugin.java`, registered in `MainActivity.java`, `RECORD_AUDIO` in the manifest, `lib/androidVoice.ts` installed at startup. Verify: `./gradlew assembleDebug` builds; on an Android TV emulator or device when available.
 
 ## 3. Integration
 

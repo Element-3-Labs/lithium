@@ -1,5 +1,6 @@
 import VoicePill from '@/components/VoicePill'
 import { installDesktopVoice } from '@/lib/desktopVoice'
+import { installAndroidVoice } from '@/lib/androidVoice'
 import { installDesktopUpdates } from '@/lib/desktop'
 import { installMediaKeysAlways } from '@/lib/mediaSession'
 import { installVoiceKey } from '@/lib/voice'
@@ -80,6 +81,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useFollowHousehold()
   useEffect(installVoiceKey, [])
   useEffect(() => void installDesktopVoice(), [])
+  useEffect(() => void installAndroidVoice(), [])
   useEffect(installMediaKeysAlways, [])
   // The desktop app's updates, offered as they're found.
   useEffect(() => {

@@ -2,6 +2,7 @@ import { type HereAction, interpret, type PlayerCommand } from '@lithium/core'
 import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
+import { shell } from './connection'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 
@@ -45,9 +46,9 @@ type BrowserRecognition = {
   abort(): void
 }
 
-/** The browser's speech recognition (Chrome, Safari), when it has one; not in the desktop app, whose web view has an unreliable one. */
+/** The browser's speech recognition (Chrome, Safari), when it has one; not in the desktop or Android app, whose web views have unreliable ones (they bring their own). */
 function browserRecognizer(): Recognizer | null {
-  if (isDesktop) return null
+  if (isDesktop || shell()?.platform === 'android') return null
   const Recognition = (window as unknown as { SpeechRecognition?: new () => BrowserRecognition; webkitSpeechRecognition?: new () => BrowserRecognition }).SpeechRecognition ?? (window as unknown as { webkitSpeechRecognition?: new () => BrowserRecognition }).webkitSpeechRecognition
   if (!Recognition) return null
   return {

@@ -55,4 +55,13 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Dictation and voice commands; asked the first time the mic is held. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- To see the device's speech recognizer (Android 11+ hides other apps' services). -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
 </manifest>
