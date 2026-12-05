@@ -305,6 +305,11 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(indexers::search))
         .routes(routes!(indexers::get_settings, indexers::update_settings))
         .routes(routes!(downloads::list, downloads::add))
+        .merge(
+            OpenApiRouter::new()
+                .routes(routes!(downloads::upload))
+                .layer(DefaultBodyLimit::max(downloads::MAX_TORRENT)),
+        )
         .routes(routes!(downloads::remove))
         .routes(routes!(downloads::import))
         .routes(routes!(downloads::set_destination))

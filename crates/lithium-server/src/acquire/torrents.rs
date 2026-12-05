@@ -260,6 +260,24 @@ pub async fn resolve_link(
     ))
 }
 
+/// The magnet link of a `.torrent` file (its hash, name and trackers): an uploaded file's
+/// download source, which a restart can re-add from.
+pub fn magnet_of(bytes: &[u8]) -> Result<String, AddError> {
+    use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
+    let parsed = librqbit::torrent_from_bytes(bytes)
+        .map_err(|e| AddError::Invalid(format!("not a torrent file: {e}")))?;
+    let encode =
+        |b: &[u8]| utf8_percent_encode(&String::from_utf8_lossy(b), NON_ALPHANUMERIC).to_string();
+    let mut magnet = format!("magnet:?xt=urn:btih:{}", parsed.info_hash.as_string());
+    if let Some(name) = &parsed.info.data.name {
+        magnet += &format!("&dn={}", encode(name.as_ref()));
+    }
+    for tracker in parsed.iter_announce() {
+        magnet += &format!("&tr={}", encode(tracker.as_ref()));
+    }
+    Ok(magnet)
+}
+
 #[derive(Debug, thiserror::Error)]
 pub enum AddError {
     #[error("this torrent is already in the downloads")]
@@ -1041,5 +1059,23 @@ mod tests {
             super::urlencoding_decode("The+Matrix%20%281999%29"),
             "The Matrix (1999)"
         );
+    }
+
+    #[test]
+    fn torrent_files_become_magnets() {
+        let mut file = b"d8:announce20:http://t.example/ann4:infod6:lengthi1e4:name5:a b&c12:piece lengthi16384e6:pieces20:".to_vec();
+        file.extend([7u8; 20]);
+        file.extend(b"ee");
+        let magnet = super::magnet_of(&file).unwrap();
+        assert!(magnet.starts_with("magnet:?xt=urn:btih:"), "{magnet}");
+        assert!(
+            magnet.ends_with("&dn=a%20b%26c&tr=http%3A%2F%2Ft%2Eexample%2Fann"),
+            "{magnet}"
+        );
+        assert_eq!(
+            librqbit::Magnet::parse(&magnet).unwrap().as_id20(),
+            Some(librqbit::torrent_from_bytes(&file).unwrap().info_hash)
+        );
+        assert!(super::magnet_of(b"not a torrent").is_err());
     }
 }

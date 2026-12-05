@@ -786,3 +786,45 @@ async fn streams_are_neither_listed_nor_imported_as_downloads() {
         .collect();
     assert_eq!(ids, [download]);
 }
+
+#[tokio::test]
+async fn adds_an_uploaded_torrent_file() {
+    let seed_dir = tempfile::tempdir().unwrap();
+    let (_seeder, peer, torrent, _content) = seeder(seed_dir.path()).await;
+    let (app, state, _data, _downloads) = app_with_engine(peer).await;
+    let owner = setup_owner(&app).await;
+    let upload = |bytes: Vec<u8>| {
+        let request = axum::http::Request::builder()
+            .method(Method::POST)
+            .uri("/api/v1/downloads/torrent")
+            .header("authorization", format!("Bearer {owner}"))
+            .header("content-type", "application/x-bittorrent")
+            .body(axum::body::Body::from(bytes))
+            .unwrap();
+        tower::ServiceExt::oneshot(app.clone(), request)
+    };
+
+    let response = upload(torrent.clone()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let added = json(response).await;
+    assert_eq!(added["name"], "Test.Movie.2024.1080p.WEB-DL.x264-LITH.mkv");
+    // The source a restart re-adds it from: a magnet of the file.
+    let source: String = sqlx::query_scalar("SELECT source FROM downloads WHERE id = ?")
+        .bind(added["id"].as_i64().unwrap())
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert!(source.starts_with("magnet:?xt=urn:btih:"), "{source}");
+    assert_eq!(
+        upload(torrent).await.unwrap().status(),
+        StatusCode::CONFLICT
+    );
+    assert_eq!(
+        upload(b"not a torrent".to_vec()).await.unwrap().status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        upload(vec![0; 11 * 1024 * 1024]).await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE
+    );
+}

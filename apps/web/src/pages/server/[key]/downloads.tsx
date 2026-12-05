@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatEta, formatSpeed, unwrap } from '@lithium/core'
-import { Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
+import { FileUp, Pause, Play, Trash2, TvMinimalPlay } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -43,6 +43,7 @@ export default function Downloads() {
   useTitle('Downloads · Lithium')
   const [view, setView] = useState<Schemas['Downloads'] | null>(null)
   const [magnet, setMagnet] = useState('')
+  const torrentFile = useRef<HTMLInputElement>(null)
   const [removing, setRemoving] = useState<Schemas['Download'] | null>(null)
   const [deleteFiles, setDeleteFiles] = useState(false)
   /** The download whose library is being chosen. */
@@ -74,6 +75,25 @@ export default function Downloads() {
       setPlacing(added)
     } catch (e) {
       toast.error((e as Error).message)
+    }
+  }
+
+  async function upload(file: File) {
+    try {
+      // The raw file is the body (application/x-bittorrent), not JSON.
+      const added = await unwrap(
+        api().POST('/api/v1/downloads/torrent', {
+          body: file as unknown as number[],
+          bodySerializer: (body) => body as unknown as File,
+          headers: { 'Content-Type': 'application/x-bittorrent' },
+        }),
+      )
+      await load()
+      setPlacing(added)
+    } catch (e) {
+      toast.error((e as Error).message)
+    } finally {
+      if (torrentFile.current) torrentFile.current.value = ''
     }
   }
 
@@ -147,6 +167,21 @@ export default function Downloads() {
         <Button type="submit" className="h-11">
           Add
         </Button>
+        <input
+          ref={torrentFile}
+          type="file"
+          accept=".torrent,application/x-bittorrent"
+          className="sr-only"
+          tabIndex={-1}
+          aria-hidden="true"
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            if (file) void upload(file)
+          }}
+        />
+        <Button type="button" variant="secondary" className="h-11" onClick={() => torrentFile.current?.click()}>
+          <FileUp /> Upload .torrent
+        </Button>
       </form>
 
       {!view ? (
@@ -154,7 +189,7 @@ export default function Downloads() {
           {[1, 2].map((n) => <Skeleton key={n} className="h-24 rounded-xl" />)}
         </div>
       ) : !view.downloads.length ? (
-        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, or paste a magnet link above.</p>
+        <p className="text-muted-foreground">Nothing is downloading. Grab a release from a search, paste a magnet link above, or upload a .torrent file.</p>
       ) : (
         <ul className="flex flex-col gap-3">
           {view.downloads.map((d) => (

@@ -1,7 +1,9 @@
 //! Downloads through the embedded torrent engine, and their settings (admins).
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
@@ -224,6 +226,41 @@ pub async fn add(
         size: body.size,
         guid: body.guid,
         target,
+        stream_for: None,
+    };
+    let download = state.torrents.add(new).await.map_err(adding)?;
+    Ok((StatusCode::CREATED, Json(download)))
+}
+
+/// The largest `.torrent` file an upload takes.
+pub const MAX_TORRENT: usize = 10 * 1024 * 1024;
+
+/// Starts a download from an uploaded `.torrent` file (its raw bytes, up to 10 MB).
+#[utoipa::path(operation_id = "upload_torrent", post, path = "/downloads/torrent", tag = "acquisition",
+    request_body(content = Vec<u8>, content_type = "application/x-bittorrent", description = "A .torrent file"),
+    responses(
+        (status = 201, body = Download),
+        (status = 400, description = "Not a torrent file", body = crate::error::Problem),
+        (status = 409, description = "Already downloading", body = crate::error::Problem),
+        (status = 413, description = "Larger than 10 MB", body = crate::error::Problem),
+        (status = 503, description = "The engine can't run", body = crate::error::Problem),
+    ))]
+pub async fn upload(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<(StatusCode, Json<Download>), ApiError> {
+    current.require_admin()?;
+    let bytes = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
+    let new = NewDownload {
+        // A magnet, so a restart can re-add it before the engine has the file.
+        source: torrents::magnet_of(&bytes).map_err(adding)?,
+        torrent: Some(bytes),
+        release_title: None,
+        indexer_id: None,
+        size: None,
+        guid: None,
+        target: None,
         stream_for: None,
     };
     let download = state.torrents.add(new).await.map_err(adding)?;
