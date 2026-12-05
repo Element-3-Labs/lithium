@@ -1,4 +1,5 @@
-export const CURRENCIES = ['chf', 'eur', 'usd'] as const
+// Donations are taken in USD only.
+export const CURRENCIES = ['usd'] as const
 export type Currency = (typeof CURRENCIES)[number]
 export const MIN_CENTS = 100
 export const MAX_CENTS = 1_000_000
@@ -20,7 +21,7 @@ export function checkDonation(input: unknown): Checked {
   if (amount < MIN_CENTS) return { ok: false, error: 'The minimum donation is 1.00.' }
   if (amount > MAX_CENTS) return { ok: false, error: 'The maximum donation is 10,000.00.' }
   const currency = typeof body.currency === 'string' ? body.currency.toLowerCase() : ''
-  if (!(CURRENCIES as readonly string[]).includes(currency)) return { ok: false, error: 'Choose CHF, EUR or USD.' }
+  if (!(CURRENCIES as readonly string[]).includes(currency)) return { ok: false, error: 'Donations are in USD.' }
   if (typeof body.public !== 'boolean') return { ok: false, error: 'The request is not valid.' }
   const name = clean(body.name)
   const message = clean(body.message)

@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 description: What this website collects, why, and how to have it removed.
-updated: 2026-12-04
+updated: 2026-12-05
 ---
 
 This policy covers the Lithium website. The Lithium apps and server are software you run yourself: they send nothing to us, and what they store stays on your own devices.
@@ -22,7 +22,7 @@ The supporters board is read from those Stripe records. Stripe also keeps what t
 
 ## What is public
 
-Only if you tick "Show me on the supporters board": your display name, the total you have given (converted to Swiss francs) and your message. If you don't tick it, nothing about you appears; you only count in the number of anonymous donations.
+Only if you tick "Show me on the supporters board": your display name, the total you have given (in US dollars) and your message. If you don't tick it, nothing about you appears; you only count in the number of anonymous donations.
 
 ## How long we keep it
 

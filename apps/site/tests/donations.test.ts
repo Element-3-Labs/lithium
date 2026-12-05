@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest'
 import { hiddenIds, type Row, rankBoard, sessionsToRows, type StripeSession } from '../functions/lib/board'
 import { checkDonation } from '../functions/lib/donation'
 
-const valid = { amount_cents: 2500, currency: 'EUR', name: 'Mia', message: 'Thanks!', public: true }
+const valid = { amount_cents: 2500, currency: 'USD', name: 'Mia', message: 'Thanks!', public: true }
 
 describe('checkDonation', () => {
   it('accepts a valid donation and normalizes the currency', () => {
-    expect(checkDonation(valid)).toEqual({ ok: true, donation: { amountCents: 2500, currency: 'eur', name: 'Mia', message: 'Thanks!', public: true } })
+    expect(checkDonation(valid)).toEqual({ ok: true, donation: { amountCents: 2500, currency: 'usd', name: 'Mia', message: 'Thanks!', public: true } })
   })
 
   it.each([
@@ -14,7 +14,8 @@ describe('checkDonation', () => {
     [{ amount_cents: 1_000_001 }, 'maximum'],
     [{ amount_cents: 25.5 }, 'amount'],
     [{ amount_cents: '2500' }, 'amount'],
-    [{ currency: 'XYZ' }, 'CHF, EUR or USD'],
+    [{ currency: 'XYZ' }, 'in USD'],
+    [{ currency: 'EUR' }, 'in USD'],
     [{ public: 'yes' }, 'not valid'],
     [{ name: 'x'.repeat(41) }, 'name'],
     [{ message: 'x'.repeat(141) }, 'message'],
@@ -46,7 +47,7 @@ describe('checkDonation', () => {
 })
 
 describe('rankBoard', () => {
-  const row = (r: Partial<Row>): Row => ({ name: 'Mia', message: '', amount_cents: 1000, currency: 'chf', public: 1, hidden: 0, created_at: '2026-12-01T00:00:00Z', ...r })
+  const row = (r: Partial<Row>): Row => ({ name: 'Mia', message: '', amount_cents: 1000, currency: 'usd', public: 1, hidden: 0, created_at: '2026-12-01T00:00:00Z', ...r })
 
   it('groups by name, case-insensitively, and ranks by total', () => {
     const board = rankBoard([
@@ -54,12 +55,12 @@ describe('rankBoard', () => {
       row({ name: 'Leo', amount_cents: 3500 }),
       row({ name: 'mia ', amount_cents: 3000, created_at: '2026-12-02', message: 'Keep going' }),
     ])
-    expect(board.donors.map((d) => [d.name, d.totalChfCents, d.donations])).toEqual([['mia ', 4000, 2], ['Leo', 3500, 1]])
+    expect(board.donors.map((d) => [d.name, d.totalUsdCents, d.donations])).toEqual([['mia ', 4000, 2], ['Leo', 3500, 1]])
     expect(board.donors[0]!.message).toBe('Keep going')
   })
 
-  it('converts currencies to CHF', () => {
-    expect(rankBoard([row({ currency: 'eur', amount_cents: 1000 })]).donors[0]!.totalChfCents).toBe(940)
+  it('converts earlier CHF and EUR donations to USD', () => {
+    expect(rankBoard([row({ currency: 'eur', amount_cents: 1000 })]).donors[0]!.totalUsdCents).toBe(1170)
   })
 
   it('counts anonymous donations without listing them', () => {

@@ -1,10 +1,11 @@
-import { clean, type Currency, MESSAGE_MAX, NAME_MAX } from './donation'
+import { clean, MESSAGE_MAX, NAME_MAX } from './donation'
 
-// shortcut: fixed rates, only used to rank donors; use a rate source if non-CHF volume grows.
-export const TO_CHF: Record<Currency, number> = { chf: 1, eur: 0.94, usd: 0.8 }
+// Donations are taken in USD; earlier ones in CHF or EUR still count, converted.
+// shortcut: fixed rates, only used to rank donors; use a rate source if those ever matter.
+export const TO_USD: Record<string, number> = { usd: 1, chf: 1.25, eur: 1.17 }
 
 export type Row = { name: string; message: string; amount_cents: number; currency: string; public: number; hidden: number; created_at: string }
-export type Donor = { name: string; totalChfCents: number; message: string; donations: number }
+export type Donor = { name: string; totalUsdCents: number; message: string; donations: number }
 export type Board = { donors: Donor[]; anonymous: number }
 
 export const BOARD_SIZE = 50
@@ -19,14 +20,14 @@ export function rankBoard(rows: Row[]): Board {
       anonymous++
       continue
     }
-    const chf = Math.round(row.amount_cents * (TO_CHF[row.currency as Currency] ?? 0))
+    const usd = Math.round(row.amount_cents * (TO_USD[row.currency] ?? 0))
     const key = row.name.trim().toLowerCase()
     const g = groups.get(key)
     if (!g) {
-      groups.set(key, { name: row.name, totalChfCents: chf, message: row.message, donations: 1, first: row.created_at, last: row.created_at })
+      groups.set(key, { name: row.name, totalUsdCents: usd, message: row.message, donations: 1, first: row.created_at, last: row.created_at })
       continue
     }
-    g.totalChfCents += chf
+    g.totalUsdCents += usd
     g.donations++
     if (row.created_at < g.first) g.first = row.created_at
     if (row.created_at >= g.last) {
@@ -37,9 +38,9 @@ export function rankBoard(rows: Row[]): Board {
   }
   const donors = [...groups.values()]
     // Equal totals: whoever gave first ranks higher.
-    .sort((a, b) => b.totalChfCents - a.totalChfCents || a.first.localeCompare(b.first))
+    .sort((a, b) => b.totalUsdCents - a.totalUsdCents || a.first.localeCompare(b.first))
     .slice(0, BOARD_SIZE)
-    .map(({ name, totalChfCents, message, donations }) => ({ name, totalChfCents, message, donations }))
+    .map(({ name, totalUsdCents, message, donations }) => ({ name, totalUsdCents, message, donations }))
   return { donors, anonymous }
 }
 
