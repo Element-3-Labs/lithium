@@ -34,13 +34,19 @@ pub(crate) async fn connect((addr, token): &(SocketAddr, String)) -> Client {
     connect_async(request).await.unwrap().0
 }
 
+/// The next event, past "activity": the jobs page's refresh ping, which background work sends at any time.
 pub(crate) async fn next_json(client: &mut Client) -> Value {
-    let message = timeout(Duration::from_secs(5), client.next())
-        .await
-        .expect("event within 5 s")
-        .unwrap()
-        .unwrap();
-    serde_json::from_str(message.to_text().unwrap()).unwrap()
+    loop {
+        let message = timeout(Duration::from_secs(5), client.next())
+            .await
+            .expect("event within 5 s")
+            .unwrap()
+            .unwrap();
+        let event: Value = serde_json::from_str(message.to_text().unwrap()).unwrap();
+        if event["type"] != "activity" {
+            return event;
+        }
+    }
 }
 
 #[tokio::test]
