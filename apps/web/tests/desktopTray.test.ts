@@ -1,0 +1,64 @@
+import { describe, expect, it, vi } from 'vitest'
+import { trayFind, trayState } from '../src/lib/desktopTray'
+
+const searched = vi.hoisted(() => ({ items: [] as unknown[] }))
+vi.mock('../src/lib/servers', async (real) => ({
+  ...(await real<object>()),
+  api: () => ({ GET: async () => ({ data: { items: searched.items, people: [] }, response: new Response() }) }),
+}))
+import type { NowPlaying } from '../src/lib/mediaSession'
+import type { OpenApp } from '../src/lib/remote'
+
+const now: NowPlaying = { title: 'Song', subtitle: 'Artist · Album', poster: '/art.jpg', server: 'home', paused: false, position: 30, duration: 200, kind: 'video', volume: 0.5, toggle: vi.fn(), seek: vi.fn(), next: vi.fn() }
+const app = (id: number, report: unknown): OpenApp => ({ id, device: `App ${id}`, person: 'Alex', user_id: 1, mine: true, this_app: false, report: report as OpenApp['report'] })
+
+describe('what the tray’s mini player shows', () => {
+  it('nothing playing and no other app', () => {
+    expect(trayState(null, null, null, null)).toEqual({ here: null, hereServer: null, queue: [], apps: [], appsServer: null })
+  })
+
+  it('what plays here, as a remote sees it, from the last published reading', () => {
+    const state = trayState({ now, at: 1_000 }, null, [], 'home')
+    expect(state.hereServer).toBe('home')
+    expect(state.here).toMatchObject({ title: 'Song', subtitle: 'Artist · Album', poster: '/art.jpg', paused: false, position: 30, at: 1_000, duration: 200, volume: 0.5 })
+    expect(state.here?.can).toEqual({ next: true, previous: false, seek: true })
+    // Plain data only: it crosses to another window.
+    expect(JSON.parse(JSON.stringify(state))).toEqual(state)
+  })
+
+  it('what comes after the playing song, each with its place in the whole queue and its length', () => {
+    const song = (id: number, title: string, length?: number) => ({ key: `k${id}`, server: 'home', item: { id, title, poster_url: null, length } as never, artist: 'Artist', album: 'Album' })
+    const music = { items: [song(1, 'One'), song(2, 'Two'), song(3, 'Three', 185), song(4, 'Four')], index: 1, paused: false, repeat: 'off' as const }
+    const state = trayState({ now: { ...now, kind: 'music' }, at: 0 }, music, [], 'home')
+    expect(state.queue.map((s) => [s.index, s.title, s.length, s.line])).toEqual([
+      [2, 'Three', 185, 'Artist · Album'],
+      [3, 'Four', 0, 'Artist · Album'],
+    ])
+    // A queue restored at start (marked closed) whose music plays: listed too.
+    expect(trayState({ now: { ...now, kind: 'music' }, at: 0 }, { ...music, closed: true }, [], 'home').queue).toHaveLength(2)
+    // A video plays: no queue.
+    expect(trayState({ now, at: 0 }, music, [], 'home').queue).toEqual([])
+  })
+
+  it('the other apps: what each plays, or that it is too old to control', () => {
+    const playing = { ref: 's-home-1', title: 'Film', kind: 'video', position: 10, at: 0, duration: 100, paused: true, volume: 1 }
+    const state = trayState(null, null, [app(2, { playing }), app(3, { now_playing: 'Old song' }), app(4, null)], 'home')
+    expect(state.apps).toEqual([
+      { id: 2, device: 'App 2', playing, tooOld: false },
+      { id: 3, device: 'App 3', playing: null, tooOld: true },
+      { id: 4, device: 'App 4', playing: null, tooOld: false },
+    ])
+    expect(state.appsServer).toBe('home')
+  })
+
+  it('music found to add: songs, albums and artists only, with what places them', async () => {
+    const hit = (id: number, kind: string, context?: string) => ({ item: { id, kind, title: `T${id}`, poster_url: null }, context })
+    searched.items = [hit(1, 'movie'), hit(2, 'artist'), hit(3, 'track', 'Muse · Origin'), hit(4, 'show'), hit(5, 'album', 'Muse')]
+    expect(await trayFind('home', ' mu ')).toEqual([
+      { id: 2, kind: 'artist', title: 'T2', line: null, poster: null, server: 'home' },
+      { id: 3, kind: 'track', title: 'T3', line: 'Muse · Origin', poster: null, server: 'home' },
+      { id: 5, kind: 'album', title: 'T5', line: 'Muse', poster: null, server: 'home' },
+    ])
+    expect(await trayFind('home', '  ')).toEqual([])
+  })
+})
