@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_VIEW, parseView, viewParams, viewQuery } from '../src/lib/librarySort'
+import { parseRatingSource } from '../src/lib/ratingPrefs'
 
 describe('library view', () => {
   it('reads the address first, then the saved view, then the default', () => {
@@ -16,6 +17,15 @@ describe('library view', () => {
     expect(viewParams(DEFAULT_VIEW)).toEqual({})
     expect(viewParams({ sort: 'year', order: 'desc', unwatched: false, fresh: false, genre: '' })).toEqual({ sort: 'year' })
     expect(viewParams({ sort: 'year', order: 'asc', unwatched: true, fresh: true, genre: 'Crime' })).toEqual({ sort: 'year', order: 'asc', unwatched: '1', fresh: '1', genre: 'Crime' })
-    expect(viewQuery(DEFAULT_VIEW)).toEqual({ sort: 'title', order: 'asc', unwatched: undefined, fresh: undefined, genre: undefined })
+    expect(viewQuery(DEFAULT_VIEW)).toEqual({ sort: 'title', order: 'asc', unwatched: undefined, fresh: undefined, genre: undefined, rating_source: undefined })
+  })
+  it('sends the rating source only with the rating sort, and not for the best score', () => {
+    const rating = { ...DEFAULT_VIEW, sort: 'rating' as const, order: 'desc' as const }
+    expect(viewQuery(rating, 'imdb').rating_source).toBe('imdb')
+    expect(viewQuery(rating, 'best').rating_source).toBeUndefined()
+    expect(viewQuery(DEFAULT_VIEW, 'imdb').rating_source).toBeUndefined()
+    expect(parseRatingSource('metacritic')).toBe('metacritic')
+    expect(parseRatingSource('letterboxd')).toBe('best')
+    expect(parseRatingSource(null)).toBe('best')
   })
 })

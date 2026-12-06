@@ -1,3 +1,5 @@
+import type { RatingSource } from './ratingPrefs'
+
 /** How a library page is ordered and filtered; kept in the address and remembered per library. */
 export type Sort = 'title' | 'added' | 'year' | 'rating' | 'rotten_tomatoes' | 'played'
 export type Order = 'asc' | 'desc'
@@ -42,8 +44,19 @@ export function viewParams(view: LibraryView): Record<string, string> {
 }
 
 /** The API query for a view. */
-export function viewQuery(view: LibraryView): { sort: Sort; order: Order; unwatched?: boolean; fresh?: boolean; genre?: string } {
-  return { sort: view.sort, order: view.order, unwatched: view.unwatched || undefined, fresh: view.fresh || undefined, genre: view.genre || undefined }
+export function viewQuery(
+  view: LibraryView,
+  source: RatingSource = 'best',
+): { sort: Sort; order: Order; unwatched?: boolean; fresh?: boolean; genre?: string; rating_source?: Exclude<RatingSource, 'best'> } {
+  return {
+    sort: view.sort,
+    order: view.order,
+    unwatched: view.unwatched || undefined,
+    fresh: view.fresh || undefined,
+    genre: view.genre || undefined,
+    // The "Rating" sort by one source, as chosen in Appearance.
+    rating_source: view.sort === 'rating' && source !== 'best' ? source : undefined,
+  }
 }
 
 const key = (library: string) => `lithium-library-view:${library}`

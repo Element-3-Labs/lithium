@@ -8,6 +8,7 @@ import { mediaKeys, mediaKeysAlways, setMediaKeys, setMediaKeysAlways } from '@/
 import { navSound, setNavSound } from '@/lib/navSound'
 import { notifications, requestNotificationPermission, setNotifications } from '@/lib/notifications'
 import { offlinePrefs, setOfflinePrefs } from '@/lib/offline/actions'
+import { scoreIcons, setScoreIcons } from '@/lib/ratingPrefs'
 import { isApp, type Remember, remember, setRemember } from '@/lib/remember'
 import { answerAloud, setAnswerAloud } from '@/lib/speak'
 import { cn } from '@/lib/utils'
@@ -39,6 +40,11 @@ export function RememberSettings() {
 export function ArtworkColorsSwitch() {
   const on = artworkColors.use()
   return <Switch checked={on} onCheckedChange={setArtworkColors} aria-labelledby="artwork-colors-heading" />
+}
+
+export function ScoreIconsSwitch() {
+  const on = scoreIcons.use()
+  return <Switch checked={on} onCheckedChange={setScoreIcons} aria-labelledby="score-icons-heading" />
 }
 
 export function NotificationsSwitch() {

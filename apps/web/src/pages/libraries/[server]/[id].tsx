@@ -14,6 +14,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { RATING_SOURCES, ratingSource } from '@/lib/ratingPrefs'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { playableOf, playNow } from '@/lib/queue'
@@ -52,7 +53,8 @@ export default function Page() {
   const admin = useAdministered().some((s) => s.key === server)
   const streaming = library?.source === 'indexers'
   const unavailable = admin && streaming && searchParams.get('unavailable') === '1'
-  const viewKey = JSON.stringify(view) + unavailable
+  const source = ratingSource.use()
+  const viewKey = JSON.stringify(view) + unavailable + source
   const filtered = view.unwatched || view.fresh || !!view.genre
 
   /** Changes the view: kept in the address (Back and links keep it) and remembered for this library. */
@@ -87,7 +89,7 @@ export default function Page() {
     try {
       const page = await unwrap(
         api(server).GET('/api/v1/libraries/{id}/items', {
-          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view), unavailable: unavailable || undefined } },
+          params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view, source), unavailable: unavailable || undefined } },
         }),
       )
       if (mine !== generation.current) return
@@ -109,7 +111,7 @@ export default function Page() {
     requested.current = new Set()
     setLoading(true)
     // The current titles stay on screen until the new first page replaces them.
-    void unwrap(api(server).GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view), unavailable: unavailable || undefined } } })).then(
+    void unwrap(api(server).GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view, source), unavailable: unavailable || undefined } } })).then(
       (groups) => mine === generation.current && setIndex(groups),
       () => setIndex([]),
     )
@@ -255,7 +257,7 @@ export default function Page() {
             <SelectContent>
               {SORTS.filter((s) => scored || s.value !== 'rotten_tomatoes').map((s) => (
                 <SelectItem key={s.value} value={s.value}>
-                  {music && s.value === 'played' ? 'Recently played' : s.label}
+                  {music && s.value === 'played' ? 'Recently played' : s.value === 'rating' && source !== 'best' ? `Rating (${RATING_SOURCES.find((r) => r.value === source)?.label})` : s.label}
                 </SelectItem>
               ))}
             </SelectContent>

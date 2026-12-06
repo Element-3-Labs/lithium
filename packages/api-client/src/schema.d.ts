@@ -12603,6 +12603,8 @@ export interface operations {
                 genre?: string;
                 /** @description Only titles with a Rotten Tomatoes score of 60% or more ("fresh"). */
                 fresh?: boolean;
+                /** @description With `sort=rating`: rate by this source only, instead of each title's best score. */
+                rating_source?: "tmdb" | "tvmaze" | "imdb" | "rotten_tomatoes" | "metacritic";
                 /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
                 unavailable?: boolean;
             };
@@ -12658,6 +12660,8 @@ export interface operations {
                 genre?: string;
                 /** @description Only titles with a Rotten Tomatoes score of 60% or more ("fresh"). */
                 fresh?: boolean;
+                /** @description With `sort=rating`: rate by this source only, instead of each title's best score. */
+                rating_source?: "tmdb" | "tvmaze" | "imdb" | "rotten_tomatoes" | "metacritic";
                 /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
                 unavailable?: boolean;
             };
