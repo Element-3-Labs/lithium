@@ -1,13 +1,14 @@
 ---
-// The three token levels, each allowing more than the one before.
+// The four token levels, each allowing more than the one before.
 const tiers = [
   { name: 'Read', for: 'Looks, never changes', can: ['Search and browse', 'Downloads and wanted list', 'What the apps show'] },
   { name: 'Control', for: 'Everyday agents', can: ['Playlists and ratings', 'Play, cast, ask for titles', 'Drive open apps'], picked: true },
-  { name: 'Full', for: 'Trusted scripts', can: ['Everything you can do', 'Libraries, downloads, settings'] },
+  { name: 'Manage', for: 'Raycast, an admin’s agent', can: ['Downloads and jobs', 'Decide requests', 'Scans and the wanted list'] },
+  { name: 'Full', for: 'Trusted scripts', can: ['Everything you can do', 'Libraries and settings'] },
 ]
 ---
-<figure class="diagram" role="img" aria-label="Three token levels. Read looks and never changes anything. Control adds everyday actions: playlists, ratings, playing, casting, requests and driving open apps. Full can do everything its owner can. Tokens expire when you choose and can be revoked at once.">
-  <ol class="grid gap-3 sm:grid-cols-3">
+<figure class="diagram" role="img" aria-label="Four token levels. Read looks and never changes anything. Control adds everyday actions: playlists, ratings, playing, casting, requests and driving open apps. Manage, for admins, adds running the server: downloads, jobs, deciding requests, scans and the wanted list. Full can do everything its owner can. Tokens expire when you choose and can be revoked at once.">
+  <ol class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
     {tiers.map((t) => (
       <li class:list={['rounded-lg p-4', t.picked ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
         <p class="font-medium">{t.name}</p>

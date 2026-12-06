@@ -1,8 +1,9 @@
-// Every feature on /features/, grouped. Only what the app does today (specs + web UI);
-// planned work stays off this list. Content-neutral: sources are what the owner sets up.
+// Every feature on /features/, grouped. Only what the app does today (specs + web UI), or what
+// is built and about to ship (`soon`); planned work stays off this list. Content-neutral: sources are what the owner sets up.
 import type { IconName } from '../components/icons'
 
-export type Feature = { title: string; text: string; href?: string }
+/** `soon`: announced, not out yet (shown with a "Coming soon" tag). */
+export type Feature = { title: string; text: string; href?: string; soon?: boolean }
 export type Group = { id: string; title: string; icon: IconName; features: Feature[] }
 
 export const catalog: Group[] = [
@@ -12,6 +13,7 @@ export const catalog: Group[] = [
     icon: 'navigation',
     features: [
       { title: 'Command palette', text: 'Press ⌘P or Ctrl+P to jump to any title, page or setting, from every server at once.', href: '/features/navigation/' },
+      { title: 'Lithium in Raycast', text: 'The palette’s commands in Raycast on a Mac: the player, search, and downloads, requests and jobs.', href: '/features/navigation/', soon: true },
       { title: 'Commands that do things', text: 'Type “play”, “shuffle”, “queue” or “resume” and a title becomes a ready command.', href: '/features/navigation/' },
       { title: 'Commands for what’s open', text: 'On a title, in the player or while music plays, its own actions are one search away.', href: '/features/navigation/' },
       { title: 'Voice commands', text: 'Hold ⌥ Space or press the mic and say “play Sintel” or “next”. English and French.', href: '/features/navigation/' },
@@ -36,7 +38,7 @@ export const catalog: Group[] = [
       { title: 'Pages for everything', text: 'Details, cast, scores and seasons even for titles you don’t have yet.', href: '/features/discover/' },
       { title: 'Calendar', text: 'A week of releases and episode air dates, for your libraries or everything coming out.', href: '/features/discover/' },
       { title: 'Requests', text: 'Anyone can ask for a title; admins approve it in one step and it shows up as Now available.', href: '/features/discover/' },
-      { title: 'A Home that’s yours', text: 'Continue watching, Next up, Recently added, Rediscover, Coming this week: pick your rows.', href: '/features/discover/' },
+      { title: 'A Home that’s yours', text: 'Continue watching, Next up, Recently added, Top listened, Rediscover, Coming this week: pick your rows.', href: '/features/discover/' },
     ],
   },
   {
@@ -53,6 +55,7 @@ export const catalog: Group[] = [
       { title: 'Subtitles', text: 'Embedded and external tracks, search by language, and automatic downloads in your languages.', href: '/movies/' },
       { title: 'Audio language', text: 'Each person picks preferred audio and subtitle languages once.' },
       { title: 'Cast to any screen', text: 'AirPlay, Chromecast, Samsung, LG and Sony TVs, Xbox and other DLNA players, or another Lithium app.', href: '/features/streaming/' },
+      { title: 'Every app is a remote', text: 'See what your other open apps play, and drive any of them from this app’s player and queue.', href: '/features/streaming/' },
       { title: 'Streaming libraries', text: 'Titles played straight from your sources, only the file you watch fetched; Keep makes one yours.', href: '/features/streaming/' },
       { title: 'Keep a copy', text: 'Download a movie, a season or an album to keep, when the owner allows it.' },
     ],
@@ -89,6 +92,9 @@ export const catalog: Group[] = [
     features: [
       { title: 'Folders and network shares', text: 'Add folders on this computer or SMB shares from your NAS, with a connection test.', href: '/features/library/' },
       { title: 'Automatic matching', text: 'TMDB, TVmaze and MusicBrainz, with scores from IMDb, Rotten Tomatoes and Metacritic.', href: '/features/library/' },
+      { title: 'Scores for the whole library', text: 'IMDb, Rotten Tomatoes and Metacritic filled in with a free OMDb key, a little each day, kept fresh.', href: '/features/library/' },
+      { title: 'Sort by the score you trust', text: 'Rate a library by one source, sort by Rotten Tomatoes, or keep only fresh titles.', href: '/features/library/' },
+      { title: 'Rating icons', text: 'Scores shown as small icons or as names, your choice.', href: '/features/library/' },
       { title: 'AI match, if you want it', text: 'For file names nothing can read, a model you choose suggests a cleaner title. Off by default.', href: '/features/library/' },
       { title: 'Matches page', text: 'Every unmatched or doubtful title in one place, fixed one by one from the keyboard.', href: '/features/library/' },
       { title: 'AI guesses you can review', text: 'Each AI guess shows the model’s confidence and what it cost; Claude, OpenAI, Gemini, Mistral, OpenRouter, or Ollama and LM Studio on your network.', href: '/features/library/' },
@@ -111,6 +117,9 @@ export const catalog: Group[] = [
       { title: 'Sources you choose', text: 'Add Torznab and Newznab feeds, or a source of site definitions you trust. None are included.', href: '/features/automation/' },
       { title: 'Safe imports', text: 'Imported files are renamed and filed without ever overwriting what you have.' },
       { title: 'Grab the best match', text: 'A wanted title lists its releases on arrival; Grab takes the best and says what happened.', href: '/features/automation/' },
+      { title: 'Languages per source', text: 'Each person picks the languages they want, for each source and streaming library.', href: '/features/automation/' },
+      { title: 'Streaming allowed, per source', text: 'Each source says whether its releases may be played without keeping them.', href: '/features/automation/' },
+      { title: 'Wanted, on your schedule', text: 'Choose how often the wanted list is checked; found titles leave it on their own.', href: '/features/automation/' },
       { title: 'Monitored switch', text: 'Follow or stop following any movie, show, album or artist from its page; artists bring their new albums.', href: '/features/automation/' },
       { title: 'Bring your Plex and *arr data', text: 'A one-time import of Plex history, playlists and ratings and of Sonarr, Radarr and Lidarr titles, each with a suggested library.', href: '/features/automation/' },
     ],
@@ -154,13 +163,14 @@ export const catalog: Group[] = [
       { title: 'TV apps, coming', text: 'Android TV, Google TV, Fire TV, Apple TV, Samsung, LG and Xbox are on their way.', href: '/features/apps/' },
       { title: 'TV mode', text: 'A ten-foot layout driven by the arrows of a remote, with focus always visible.', href: '/features/apps/' },
       { title: 'Desktop app', text: 'macOS, Windows and Linux; it can run your server too.', href: '/features/apps/' },
-      { title: 'Updates itself', text: 'The desktop apps install new versions on their own.', href: '/features/apps/' },
+      { title: 'Updates itself', text: 'The desktop apps install new versions on their own, with a progress bar while they do.', href: '/features/apps/' },
+      { title: 'Tray mini player', text: 'What’s playing and the queue in your menu bar; the music keeps going when the window closes.', href: '/features/apps/' },
       { title: 'Tell us from the app', text: 'Request a feature or declare an issue from the app, with a diagnostic report you can read before it’s sent.', href: '/features/apps/' },
       { title: 'Several servers, one app', text: 'Every server you sign in to, its libraries side by side.' },
       { title: 'Found on your network', text: 'Servers at home show up on their own; no address to type.' },
       { title: 'Sign in with a code', text: 'Link a TV with a QR code or a 6-digit code, or approve it from a nearby app.' },
       { title: 'Remote access without ports', text: 'Servers reach each other directly and encrypted, with no router setup. For the apps: coming.', href: '/features/sharing/' },
-      { title: 'Notifications', text: 'Now playing, finished downloads, new titles and requests, per device.' },
+      { title: 'Notifications where you are', text: 'Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email, a webhook or this device, each person choosing.', href: '/features/apps/' },
     ],
   },
   {
@@ -183,7 +193,8 @@ export const catalog: Group[] = [
     features: [
       { title: 'AI agents over MCP', text: 'Connect Claude or another agent: it searches, builds playlists, asks for titles and checks downloads.', href: '/features/agents/' },
       { title: 'Agents drive your apps', text: '“Play Sintel on the TV”: an agent can command the Lithium apps you have open, with a Stop button on screen.', href: '/features/agents/' },
-      { title: 'Tokens with limits', text: 'Read, Control or Full, with an expiry; revoke any at once.', href: '/features/agents/' },
+      { title: 'Tokens with limits', text: 'Read, Control, Manage or Full, with an expiry; revoke any at once.', href: '/features/agents/' },
+      { title: 'Agents fill your queue', text: 'An agent can add songs to the queue of an app you have open.', href: '/features/agents/' },
       { title: 'Open API', text: 'A documented API with live events and an OpenAPI description, for your own scripts and tools.', href: '/docs/api/' },
       { title: 'Docs for your server', text: 'Install, configuration, networking, API and MCP, with commands filled in for your server.', href: '/docs/' },
     ],

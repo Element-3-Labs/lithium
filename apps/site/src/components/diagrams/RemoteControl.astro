@@ -1,0 +1,32 @@
+---
+// Every open Lithium app is a remote for the others: the Remote panel, and a player that drives
+// the TV.
+const apps = [
+  { name: 'Living-room TV', who: 'TV app', now: '▶ Sintel', picked: true },
+  { name: 'Office Mac', who: 'Desktop app · this one', now: 'Idle' },
+  { name: 'Bedroom laptop', who: 'Browser', now: '❚❚ Spring' },
+]
+---
+<figure class="diagram" role="img" aria-label="The Remote panel of the desktop app lists the open Lithium apps: the living-room TV playing Sintel, this Mac, and a browser on the bedroom laptop with Spring paused. The living-room TV is picked, and the desktop app's own player now controls it: Sintel at 40 percent, with pause, skip and volume.">
+  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+    <ul class="space-y-1.5 rounded-lg bg-surface-raised p-2">
+      <li class="px-2 pt-1 pb-2 text-xs text-muted-foreground">Your other apps</li>
+      {apps.map((a) => (
+        <li class:list={['flex items-center justify-between gap-3 rounded-md px-3 py-2 text-sm', a.picked && 'bg-primary/15 ring-1 ring-primary/60']}>
+          <span><span class="block font-medium">{a.name}</span><span class="text-xs text-muted-foreground">{a.who}</span></span>
+          <span class:list={['text-xs', a.picked ? 'text-primary' : 'text-muted-foreground']}>{a.now}</span>
+        </li>
+      ))}
+    </ul>
+    <span class="hidden text-2xl text-muted-foreground sm:block" aria-hidden="true">→</span>
+    <div class="rounded-lg bg-black/60 p-4">
+      <p class="text-xs text-primary">Controlling Living-room TV</p>
+      <p class="mt-2 text-sm font-medium">Sintel</p>
+      <div class="mt-3 h-1.5 rounded-full bg-surface-raised"><div class="h-full w-[40%] rounded-full bg-primary"></div></div>
+      <div class="mt-4 flex items-center justify-center gap-5 text-muted-foreground" aria-hidden="true">
+        <span>⏮</span><span class="grid size-9 place-items-center rounded-full bg-foreground text-background">❚❚</span><span>⏭</span>
+      </div>
+      <p class="mt-4 text-xs text-muted-foreground">Pause, seek, skip and volume, from this app’s own player</p>
+    </div>
+  </div>
+</figure>

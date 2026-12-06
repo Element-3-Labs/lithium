@@ -1,0 +1,58 @@
+---
+title: Notifications
+description: "Hear about requests, new episodes and downloads on Telegram, Discord, Slack, email, ntfy, a webhook or this device. Each person chooses what and where."
+group: The big picture
+order: 5
+---
+
+Lithium can tell you when something happens, even with every app closed: what you asked for has arrived, a new episode of your show is in, someone shared a playlist with you. Each person chooses what they hear about and where it goes. Open **Settings → Notifications**.
+
+## What you get
+
+**What you get** lists every notification, each with a switch. **For you**:
+
+| Notification | When |
+|---|---|
+| **Request accepted or declined** | An admin answered what you asked for. |
+| **Request available** | What you asked for has arrived. |
+| **New episode** | A new episode of a show you watched lately or asked for. |
+| **New in libraries** | New titles after a scan, one summary per library. |
+| **Shared with you** | Someone shared a playlist with you. |
+
+Admins also get **For admins**: **New request**, **Download done**, **Download failed**, **Server problem** (a scan or sync failed, a share went offline, or storage is almost full) and **Update available**.
+
+The switch at the top turns them all off without losing your choices.
+
+## Where they go
+
+Under **Where they go**, press **Add a channel** and pick one. Each channel gets the notifications turned on above, unless you choose otherwise for it.
+
+| Channel | What to enter |
+|---|---|
+| **This device** | Nothing. Your system shows them while Lithium runs here. |
+| **Telegram** | A **Bot token** and a **Chat id**. Create a bot with @BotFather and copy its token. Send your bot a message, then get your chat id from @userinfobot. |
+| **Discord** | A **Webhook URL**: in a channel's settings, Integrations, Webhooks, New Webhook, then Copy Webhook URL. |
+| **Slack** | A **Webhook URL**: create a Slack app with Incoming Webhooks turned on, add a webhook to a channel, and copy its URL. |
+| **Email** | **Your address**. Mail goes through the server's email, which an admin sets up first. |
+| **ntfy** | A **Topic**: pick a name that's hard to guess, and subscribe to it in the ntfy app. With **Advanced** on, you can use your own ntfy server and an access token. |
+| **Webhook** | A **URL**. Lithium posts JSON to it: `{key, title, body, link}`. Home Assistant, n8n and others take it. |
+
+Each channel has a **Test** button, and says when it last sent something. When a delivery fails, it shows **Last try failed** with the reason.
+
+Tokens and webhook URLs are kept on your server and never shown again.
+
+## Email for the server
+
+Before anyone can add **Email**, an admin opens the server's **Email** settings and fills in **Mail server**: the SMTP server, **Sent from**, the security and port, and a username and password when the mail server needs them. **Send a test** checks that mail arrives.
+
+## Pop-ups on this device
+
+**Pop-ups on this device** is a separate switch. When it's on, your system shows what starts playing and what you cast here. Your notifications reach this device only once you add **This device** as a channel.
+
+## Common questions
+
+**I added Telegram but nothing arrives.**
+Press **Test**. Telegram only delivers to a chat that has messaged the bot first, so send your bot a message, then check the chat id.
+
+**Can other people see my channels?**
+No. Each person's channels and choices are their own, admins included.

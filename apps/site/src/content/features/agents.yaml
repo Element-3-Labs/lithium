@@ -10,16 +10,17 @@ sections:
       - The app shows when an agent is using it, with a Stop button
       - A switch per device, if a screen should never be driven
       - Admins can choose any screen in the household
+      - It can add songs to the queue of an app you have open
     diagram: AgentDrive
     alt: A chat asking to play Sintel on the living-room TV, and the TV app playing it
   - heading: Choose what it may do
-    body: Each agent gets its own token, made in Settings in a few seconds. Read only looks. Control adds everyday actions like playlists, playing and requests. Full can do whatever you can. Set when it stops working, and revoke it at once.
+    body: Each agent gets its own token, made in Settings in a few seconds. Read only looks. Control adds everyday actions like playlists, playing and requests. Manage, for admins, adds running the server, downloads, requests and jobs. Full can do whatever you can. Set when it stops working, and revoke it at once.
     points:
       - A token never does more than the person who made it
       - Tokens can't make other tokens
       - The secret is shown once and stored only as a hash
     diagram: TokenScopes
-    alt: Three token levels, Read, Control and Full, with what each allows
+    alt: Four token levels, Read, Control, Manage and Full, with what each allows
   - heading: An API for everything
     body: Every Lithium app is built on the same documented API, and so can your scripts be. Sign in or use a token, call any of its operations, and follow live events as they happen. The reference is generated from the server itself, so it's always current.
     points:

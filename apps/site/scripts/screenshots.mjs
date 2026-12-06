@@ -169,7 +169,7 @@ const shootEl = async (name, locator) => {
 }
 
 step('equalizer, switched on')
-await go('/settings')
+await go('/settings/playback')
 const eqCard = page.getByRole('region', { name: /^Equalizer/ })
 await eqCard.getByRole('button', { name: /^Equalizer/ }).click()
 const eqSwitch = eqCard.getByRole('switch', { name: 'Equalizer' })

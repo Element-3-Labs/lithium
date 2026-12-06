@@ -19,6 +19,15 @@ sections:
       - Pause, seek and volume from your phone or computer
     diagram: CastTargets
     alt: The Cast menu listing a Lithium TV app, an Apple TV, a Chromecast, a Samsung TV and an Xbox
+  - heading: Every app is a remote
+    body: Each Lithium app you have open, on the TV, the computer or in a browser, says what it's playing, and any other can take the controls. Open the Remote panel, pick the living-room TV, and your own player now drives it.
+    points:
+      - The Remote panel lists your other open apps and what each one plays
+      - Play, pause, seek, skip and volume from this app's own player
+      - Its queue too, to reorder, remove, shuffle and repeat
+      - Only your own apps, nobody else's
+    diagram: RemoteControl
+    alt: The Remote panel listing the living-room TV playing Sintel, and the desktop app's player controlling it
   - heading: Subtitles in your language
     body: Lithium uses the subtitles inside the file or next to it, and can search for more in the language you choose, right from the player.
     points:

@@ -4,6 +4,7 @@ import Shot from '../components/Shot.astro'
 import Visual from '../components/Visual.astro'
 import Base from '../layouts/Base.astro'
 import Icon from '../components/Icon.astro'
+import type { IconName } from '../components/icons'
 import { catalog } from '../data/catalog'
 import { media, platforms, replaces, repoUrl } from '../data/site'
 import { shot } from '../lib/shots'
@@ -25,7 +26,12 @@ const highlightsMore = [
   { icon: 'apps', label: 'TV apps' },
   { icon: 'agents', label: 'AI agents' },
   { icon: 'streaming', label: 'Cast to any screen' },
-] as const
+  { icon: 'library', label: 'Rotten Tomatoes scores' },
+  { icon: 'laptop', label: 'Tray mini player' },
+  { icon: 'inbox', label: 'Notifications' },
+  { icon: 'music', label: 'Top listened' },
+  { icon: 'navigation', label: 'Raycast', soon: true },
+] as { icon: IconName; label: string; soon?: boolean }[]
 const pick = (names: readonly string[]) => names.find((n) => shot(n))
 
 const check = 'M6.3 11.3 3 8l1.1-1.1 2.2 2.2 5.6-5.6L13 4.6z'
@@ -44,6 +50,18 @@ const highlights = [
     points: ['Original quality first, hardware acceleration when available', 'Subtitles in your language', 'Continue watching and Up next'],
   },
   {
+    href: '/features/streaming/', diagram: 'RemoteControl' as const, alt: 'The Remote panel listing the living-room TV playing Sintel, and the desktop app’s player controlling it',
+    title: 'Every screen is a remote',
+    text: 'Every Lithium app you have open shows what it’s playing, and any other can take the controls. Pause the TV from your computer, rearrange its queue, or keep the music at hand in your menu bar.',
+    points: ['The Remote panel: your other apps, and what each one plays', 'A mini player in the menu bar or tray, still playing when the window closes', 'Raycast on the Mac, coming soon'],
+  },
+  {
+    href: '/features/apps/', diagram: 'NotifyChannels' as const, alt: 'A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord',
+    title: 'Hear the moment it’s ready',
+    text: 'Your request is in, a new episode landed, someone shared a playlist with you: Lithium tells each person on the channels they choose, even with every app closed.',
+    points: ['ntfy, Telegram, Discord, Slack, email or a webhook', 'Each person picks what they hear about', 'Admins hear about downloads and server problems'],
+  },
+  {
     href: '/features/automation/', shot: 'wanted', alt: 'The wanted list with four films waiting',
     title: 'Finds what’s missing',
     text: 'Follow a movie, a show or an artist, and Lithium gets new releases from the sources you set up, in the quality you want, and files them in your library.',
@@ -59,7 +77,7 @@ const highlights = [
     href: '/features/agents/', diagram: 'AgentDrive' as const, alt: 'A chat asking to play Sintel on the living-room TV, and the TV app playing it',
     title: 'Ask an AI to put something on',
     text: 'Connect Claude or another AI agent and it works in Lithium as you: it finds titles, builds playlists, asks for movies, and plays them on the screen you name. A token sets what it may do.',
-    points: ['Drives the apps you have open, with a Stop button on screen', 'Read, Control or Full tokens', 'A documented API and docs for your server'],
+    points: ['Drives the apps you have open, with a Stop button on screen', 'Read, Control, Manage or Full tokens', 'A documented API and docs for your server'],
   },
 ]
 ---
@@ -117,7 +135,11 @@ const highlights = [
         <p class="mt-2 text-muted-foreground">Over {total} features, all free. See them all <span aria-hidden="true">→</span></p>
       </div>
       <ul class="flex flex-wrap gap-2">
-        {highlightsMore.map((h) => <li class="chip py-2 text-sm"><Icon name={h.icon} class="size-4 text-primary" />{h.label}</li>)}
+        {highlightsMore.map((h) => (
+          <li class:list={['chip py-2 text-sm', h.soon && 'border border-dashed border-white/25 bg-transparent text-muted-foreground']}>
+            <Icon name={h.icon} class="size-4 text-primary" />{h.label}{h.soon && <span class="text-xs">· Coming soon</span>}
+          </li>
+        ))}
       </ul>
     </a>
   </section>

@@ -17,6 +17,13 @@ sections:
       - Actions for what's open, on a title, in the player or while music plays
       - Switch profile or server, sign out, scan libraries
       - Shortcut hints right in the list
+  - heading: Lithium in Raycast
+    body: On a Mac, Raycast gets every command of Lithium's palette. Control the player and the queue, find a title and play it, and on the servers you run, keep an eye on downloads, requests and jobs, all without switching to Lithium.
+    points:
+      - Search your servers, then play, queue or open
+      - Pause, resume and reorder downloads, accept or refuse requests
+      - A token made for it in a few seconds, with only the access it needs
+    soon: true
   - heading: Say it
     body: Hold ⌥ Space or press the mic and say what you want. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette. Lithium answers aloud, in your language.
     points:

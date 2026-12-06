@@ -36,7 +36,7 @@ const backdrop = firstShot ? shot(firstShot) : undefined
   </div>
 
   {shown.map((s, i) => (
-    <FeatureRow heading={s.heading} body={s.body} points={s.points} flip={i % 2 === 1}>
+    <FeatureRow heading={s.heading} body={s.body} points={s.points} flip={i % 2 === 1} soon={s.soon}>
       <Visual shot={s.shot} diagram={s.diagram} alt={s.alt} eager={i === 0} />
     </FeatureRow>
   ))}

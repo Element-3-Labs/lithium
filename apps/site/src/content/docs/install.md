@@ -20,6 +20,16 @@ The server it starts runs in the background while the app is open:
   - Linux: `~/.local/share/computer.lithium.desktop/server`.
 - Its log is `server.log` in the app's log folder.
 
+### The tray player
+
+The desktop app puts a mini player in the menu bar on a Mac, or the system tray on Windows and Linux. Click the Lithium icon to see what's playing, with play, pause and skip, and the queue:
+
+- each song with its length;
+- drag a song to move it;
+- **Add** searches your libraries and adds a song at the end or plays it next.
+
+The mini player takes on the colors of the album that's playing. While it's on, closing the window keeps Lithium running and the music playing, and the server with it. Quit from the tray icon's menu. To turn it off, open **Settings → Playback → Tray player**: closing the window then quits Lithium.
+
 ## The standalone server
 
 Each release has a server archive per platform, on the [releases page](https://github.com/Element-3-Labs/lithium/releases):
@@ -110,5 +120,5 @@ Artwork, thumbnails and the rest can be fetched or made again, so a backup can s
 
 ## Updates
 
-- **Desktop app:** it looks for a new version each time it starts, and offers to install it. Updates are signed: the app refuses one that isn't.
+- **Desktop app:** it looks for a new version each time it starts, and offers to install it. A progress bar shows the download and the install, then the app restarts. Updates are signed: the app refuses one that isn't.
 - **Standalone server:** for now, by hand. Stop the server, unpack the new archive over the old one, and start it again. The database is upgraded on start. Back it up first.

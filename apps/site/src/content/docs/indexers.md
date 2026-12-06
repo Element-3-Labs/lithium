@@ -56,6 +56,15 @@ Release names usually say their language: FRENCH, VFF, MULTi, GERMAN. A name tha
 - **Language of untagged releases**: what a release with no language counts as on this indexer. On a French tracker, choose French.
 - **Only keep releases in** (with **Advanced** on): only releases in these languages are kept from this indexer. MULTi releases always are. Lithium doesn't search it for a library that wants none of them.
 
+## Streaming
+
+Many private trackers forbid streaming: playing a torrent while it downloads fetches its pieces out of order, and they ban accounts that do it. Each indexer has **Allow streaming**. It starts on for feeds and public sites, and off for private sites.
+
+When it's off:
+
+- [streaming libraries](/docs/streaming-libraries/) don't search this indexer, and titles they found on it look again elsewhere;
+- a download from it can't play until it has finished downloading.
+
 ## Try a search
 
 At the bottom of the page, **Try a search** searches every enabled indexer at once. Pick a profile next to it to see which results it would accept and why the others are refused. You can grab a result from there too.
