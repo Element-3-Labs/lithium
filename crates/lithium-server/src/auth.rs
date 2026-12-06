@@ -161,12 +161,16 @@ pub enum Scope {
     Read,
     /// Read, plus everyday actions: playback, playlists, ratings, requests, casting, the apps.
     Control,
+    /// Control, plus running the server: downloads, request decisions, jobs, scans, info
+    /// refreshes and wanted (admins only, like the endpoints). Never settings, users or tokens.
+    Manage,
     /// Everything the person may do.
     Full,
 }
 
 /// Writes that only read (they take a body too large for a query string).
 const READ_POSTS: &[&str] = &[
+    "/items/playable",
     "/items/presence",
     "/items/present",
     "/playlists/smart/preview",
@@ -195,11 +199,28 @@ const CONTROL_WRITES: &[&str] = &[
     "POST /apps/*/command",
 ];
 
+/// Writes a `manage` token may make besides [`CONTROL_WRITES`].
+const MANAGE_WRITES: &[&str] = &[
+    "* /downloads",
+    "* /downloads/*",
+    "* /downloads/*/*",
+    "POST /requests/*/accept",
+    "POST /requests/*/refuse",
+    "POST /activity/*/*",
+    "POST /libraries/*/scan",
+    "POST /libraries/*/metadata/refresh",
+    "POST /metadata/refresh",
+    "* /wanted",
+    "* /wanted/*",
+    "* /wanted/*/*",
+];
+
 impl Scope {
     pub fn name(self) -> &'static str {
         match self {
             Self::Read => "read",
             Self::Control => "control",
+            Self::Manage => "manage",
             Self::Full => "full",
         }
     }
@@ -212,15 +233,21 @@ impl Scope {
         match self {
             Self::Full => true,
             Self::Read => reading,
-            Self::Control => {
+            Self::Control => reading || any_rule(CONTROL_WRITES, method, path),
+            Self::Manage => {
                 reading
-                    || CONTROL_WRITES.iter().any(|rule| {
-                        let (m, pattern) = rule.split_once(' ').expect("METHOD path");
-                        (m == "*" || m == method.as_str()) && path_matches(pattern, path)
-                    })
+                    || any_rule(CONTROL_WRITES, method, path)
+                    || any_rule(MANAGE_WRITES, method, path)
             }
         }
     }
+}
+
+fn any_rule(rules: &[&str], method: &axum::http::Method, path: &str) -> bool {
+    rules.iter().any(|rule| {
+        let (m, pattern) = rule.split_once(' ').expect("METHOD path");
+        (m == "*" || m == method.as_str()) && path_matches(pattern, path)
+    })
 }
 
 fn path_matches(pattern: &str, path: &str) -> bool {
@@ -711,6 +738,23 @@ mod tests {
         assert!(!Scope::Control.allows(&Method::PUT, "/items/1/2/progress"));
 
         assert!(Scope::Full.allows(&delete, "/users/2"));
+
+        assert!(Scope::Manage.allows(&post, "/apps/3/command"));
+        assert!(Scope::Manage.allows(&post, "/downloads/7/pause"));
+        assert!(Scope::Manage.allows(&post, "/downloads/pause-all"));
+        assert!(Scope::Manage.allows(&delete, "/downloads/7"));
+        assert!(Scope::Manage.allows(&Method::PUT, "/downloads/7/position"));
+        assert!(Scope::Manage.allows(&post, "/requests/3/accept"));
+        assert!(Scope::Manage.allows(&post, "/requests/3/refuse"));
+        assert!(Scope::Manage.allows(&post, "/activity/scan/cancel"));
+        assert!(Scope::Manage.allows(&post, "/libraries/1/scan"));
+        assert!(Scope::Manage.allows(&post, "/libraries/1/metadata/refresh"));
+        assert!(Scope::Manage.allows(&post, "/metadata/refresh"));
+        assert!(Scope::Manage.allows(&post, "/wanted"));
+        assert!(!Scope::Manage.allows(&Method::PUT, "/settings/general"));
+        assert!(!Scope::Manage.allows(&delete, "/libraries/1"));
+        assert!(!Scope::Manage.allows(&delete, "/users/2"));
+        assert!(!Scope::Manage.allows(&post, "/me/tokens"));
     }
 
     #[tokio::test]

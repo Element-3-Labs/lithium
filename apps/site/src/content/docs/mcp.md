@@ -69,11 +69,11 @@ Each tool is one or two calls to the [REST API](/docs/api/) with the agent's tok
 | `find_to_request` | Find a movie, show or album to ask for, and whether it's already here or coming. | Read |
 | `request_title` | Ask for a title the server doesn't have. | Control |
 | `list_requests` | Your requests (admins: everyone's). | Read |
-| `follow_title` | Add a movie or show to a library's wanted list. | Full, admins |
+| `follow_title` | Add a movie or show to a library's wanted list. | Manage, admins |
 | `list_wanted` | The wanted list and each entry's status. | Read |
 | `list_downloads` | Downloads with their live progress. | Read |
-| `add_download` | Start a download from a magnet link or a `.torrent` URL. | Full, admins |
-| `scan_library` | Look for new, changed or removed files in a library. | Full, admins |
+| `add_download` | Start a download from a magnet link or a `.torrent` URL. | Manage, admins |
+| `scan_library` | Look for new, changed or removed files in a library. | Manage, admins |
 | `server_status` | The server's name, version and health. | Read |
 | `list_apps` | The Lithium apps open now that you may drive. | Read |
 | `app_navigate` | Open a page in an app. | Control |
@@ -90,14 +90,18 @@ Each tool is one or two calls to the [REST API](/docs/api/) with the agent's tok
 Every Lithium app that's signed in and open reports what it shows to the server: the page, the title, what plays, and the actions available. An agent can then command it.
 
 1. `list_apps` returns each open app with an `id`, the device's name, whose app it is, and its report.
-2. The agent sends one of four commands to an `id`:
+2. The agent sends a command to an `id`:
    - **navigate**: open a page, like `/search?q=sintel` or `/title/<server>:<id>`;
    - **say**: a sentence, as said to the app's voice control: "play Sintel", "shuffle Out of It", "resume", "mark watched" (English or French);
    - **player**: pause, play, next, previous, stop, louder, softer or mute;
-   - **action**: one of the actions the app listed.
+   - **action**: one of the actions the app listed: those of what's open (a title, the player), then the command palette's pages (`go:<path>`) and actions (`do:<action>`). Signing out isn't one;
+   - **play**: songs by reference (`s-<server key>-<id>`, at most 500), as a new queue, from an `index` and a `position`;
+   - **queue**: edit the queue the app reported: `move`, `remove`, `clear`, `shuffle`, `unshuffle`, `repeat`; or add songs without replacing what plays, with `next` (right after the current one) or `append` (at the end) and their `refs`.
 3. The app carries it out and answers with what happened and its new report. If it doesn't answer within 10 seconds, the call fails with `504`.
 
 Without MCP, the same goes through the API: `GET /api/v1/apps`, then `POST /api/v1/apps/{id}/command` with `{"type": "say", "text": "play Sintel"}`.
+
+To drive them by hand from your Mac, see [Raycast](/docs/raycast/).
 
 ### Whose apps
 

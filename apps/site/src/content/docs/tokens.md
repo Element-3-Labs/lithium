@@ -1,6 +1,6 @@
 ---
 title: API tokens & scopes
-description: "Give a script or an AI agent its own token, limited to reading, to everyday use, or to everything you can do."
+description: "Give a script or an AI agent its own token, limited to reading, to everyday use, to running the server, or to everything you can do."
 group: Build on it
 order: 3
 ---
@@ -26,14 +26,16 @@ A token can never do more than its owner. The scope narrows that further:
 |---|---|---|
 | **Read** | Dashboards, reports, an agent that only looks | Read everything its owner can see. Change nothing. |
 | **Control** | Everyday agents and automations | Read, plus everyday actions: playlists, watched state and ratings, playing, casting, requests, and commanding open apps. |
+| **Manage** | [Raycast](/docs/raycast/), an admin's agent | Control, plus running the server: downloads, deciding requests, jobs, scans and info refreshes, the wanted list. For admins only. |
 | **Full** | Admin scripts, trusted agents | Everything its owner can do. An admin's full token can manage the server. |
 
 A request outside the scope gets `403 Forbidden`.
 
 ### Read
 
-`GET`, `HEAD` and `OPTIONS` on any operation, plus three `POST`s that only read:
+`GET`, `HEAD` and `OPTIONS` on any operation, plus four `POST`s that only read:
 
+- `POST /items/playable`
 - `POST /items/presence`
 - `POST /items/present`
 - `POST /playlists/smart/preview`
@@ -64,7 +66,20 @@ Everything Read allows, plus these writes. Paths are relative to `/api/v1`. `*` 
 | `POST` | `/requests/*/seen` | Hiding a request from "Now available" |
 | `POST` | `/apps/*/command` | [Commanding an open app](/docs/mcp/#driving-open-apps) |
 
-Everything else needs a Full token: scanning or changing libraries, downloads, the wanted list, users and server settings.
+### Manage
+
+Everything Control allows, plus these writes. They're admin operations, so the token's owner must be an admin of the server.
+
+| Method | Path | What it covers |
+|---|---|---|
+| `*` | `/downloads`, `/downloads/*`, `/downloads/*/*` | Adding, pausing, resuming, ordering and removing downloads |
+| `POST` | `/requests/*/accept`, `/requests/*/refuse` | Deciding requests |
+| `POST` | `/activity/*/*` | Cancelling, pausing and resuming jobs |
+| `POST` | `/libraries/*/scan` | Scanning a library |
+| `POST` | `/libraries/*/metadata/refresh`, `/metadata/refresh` | Refreshing info |
+| `*` | `/wanted`, `/wanted/*`, `/wanted/*/*` | The wanted list |
+
+Everything else needs a Full token: changing libraries, users and server settings.
 
 ## What tokens can't do
 

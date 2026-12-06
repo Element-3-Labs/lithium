@@ -87,6 +87,11 @@ pub async fn create(
             "expires_days must be 1 to 3650".into(),
         ));
     }
+    if body.scope == Scope::Manage && !current.is_admin() {
+        return Err(ApiError::BadRequest(
+            "the manage level is for admins: it runs the server".into(),
+        ));
+    }
     let (id, secret) = auth::create_api_token(
         &state.db,
         current.user.id,

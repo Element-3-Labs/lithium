@@ -14427,7 +14427,7 @@
           },
           {
             "type": "object",
-            "description": "Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at\n`index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the\nsongs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`\nwith `mode` (`off`, `all`, `one`).",
+            "description": "Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at\n`index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the\nsongs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`\nwith `mode` (`off`, `all`, `one`); `next` (play after the current one) or `append` (at the\nend) the items `refs` (at most 500), as `play` takes them.",
             "required": [
               "action",
               "type"
@@ -22209,6 +22209,7 @@
         "enum": [
           "read",
           "control",
+          "manage",
           "full"
         ]
       },

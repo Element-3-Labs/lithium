@@ -6756,7 +6756,7 @@ export interface components {
          * @description What an API token may do, on top of the person's own rights.
          * @enum {string}
          */
-        Scope: "read" | "control" | "full";
+        Scope: "read" | "control" | "manage" | "full";
         /** @description A score from one source, e.g. TMDB 7.8 / 10 or Rotten Tomatoes 88 / 100. */
         Score: {
             /**

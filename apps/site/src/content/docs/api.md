@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer {{token}}" {{server}}/api/v1/libraries
 
 There are two kinds of token:
 
-- **API tokens**, for scripts and agents. Make one in the app under **Settings → Agents & API**. Pick its scope (read, control or full) and an expiry. See [API tokens & scopes](/docs/tokens/).
+- **API tokens**, for scripts and agents. Make one in the app under **Settings → Agents & API**. Pick its scope (read, control, manage or full) and an expiry. See [API tokens & scopes](/docs/tokens/).
 - **Device tokens**, which the apps get when someone signs in. Use these only for something that acts like an app.
 
 A device token comes from signing in:

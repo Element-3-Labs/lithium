@@ -320,7 +320,8 @@ pub enum AppCommand {
     /// Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at
     /// `index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the
     /// songs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`
-    /// with `mode` (`off`, `all`, `one`).
+    /// with `mode` (`off`, `all`, `one`); `next` (play after the current one) or `append` (at the
+    /// end) the items `refs` (at most 500), as `play` takes them.
     Queue {
         action: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -386,7 +387,7 @@ impl AppCommand {
                 refs_ok
                     && match action.as_str() {
                         "move" => index.is_some() && to.is_some() && refs.len() == 1,
-                        "remove" => !refs.is_empty(),
+                        "remove" | "next" | "append" => !refs.is_empty(),
                         "clear" | "shuffle" | "unshuffle" => true,
                         "repeat" => matches!(mode.as_deref(), Some("off" | "all" | "one")),
                         _ => false,
@@ -409,7 +410,7 @@ impl AppCommand {
                 Self::Play { .. } => {
                     "play needs 1 to 500 items, an index among them and a position from 0".into()
                 }
-                Self::Queue { .. } => "queue needs an action (move with index, to and the song's ref; remove with 1 to 500 refs; clear; shuffle; unshuffle; repeat with mode off, all or one)".into(),
+                Self::Queue { .. } => "queue needs an action (move with index, to and the song's ref; remove, next or append with 1 to 500 refs; clear; shuffle; unshuffle; repeat with mode off, all or one)".into(),
             }))
         }
     }
@@ -567,6 +568,8 @@ mod tests {
         assert!(queue("remove", None, None, 2).validate().is_ok());
         assert!(queue("remove", None, None, 0).validate().is_err());
         assert!(queue("remove", None, None, 501).validate().is_err());
+        assert!(queue("next", None, None, 3).validate().is_ok());
+        assert!(queue("append", None, None, 0).validate().is_err());
         assert!(queue("clear", None, None, 0).validate().is_ok());
         assert!(queue("shred", None, None, 1).validate().is_err());
         assert!(queue("shuffle", None, None, 0).validate().is_ok());

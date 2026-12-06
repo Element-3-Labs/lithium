@@ -418,6 +418,60 @@ async fn agents_command_the_apps_they_may_see() {
     panic!("the app stayed listed after disconnecting");
 }
 
+#[tokio::test]
+async fn manage_tokens_run_the_server_but_not_its_settings() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = common::setup_owner(&app).await;
+    let manage = token(&app, &owner, "manage").await;
+    let control = token(&app, &owner, "control").await;
+
+    // Past the scope check: the handlers answer (here, about things that don't exist).
+    for (method, uri) in [
+        (Method::POST, "/api/v1/downloads/999/pause"),
+        (Method::POST, "/api/v1/requests/999/refuse"),
+        (Method::POST, "/api/v1/activity/nothing/cancel"),
+    ] {
+        assert_ne!(
+            status(&app, method.clone(), uri, &manage, Some(json!({}))).await,
+            StatusCode::FORBIDDEN,
+            "{uri}"
+        );
+        assert_eq!(
+            status(&app, method, uri, &control, Some(json!({}))).await,
+            StatusCode::FORBIDDEN,
+            "{uri}"
+        );
+    }
+    assert_eq!(
+        status(
+            &app,
+            Method::PUT,
+            "/api/v1/settings/metadata",
+            &manage,
+            Some(json!({}))
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status(&app, Method::DELETE, "/api/v1/libraries/1", &manage, None).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // Only admins make one.
+    let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
+    let refused = call(
+        &app,
+        Method::POST,
+        "/api/v1/me/tokens",
+        Some(&sam),
+        Some(json!({ "name": "x", "scope": "manage" })),
+    )
+    .await;
+    assert_eq!(refused.status(), StatusCode::BAD_REQUEST);
+}
+
 /// What `connect` opens for a device token other than the owner's first one.
 async fn connect_as(addr: std::net::SocketAddr, token: &str) -> crate::events::Client {
     connect(&(addr, token.to_owned())).await
