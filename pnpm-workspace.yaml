@@ -1,3 +1,5 @@
 packages:
   - "apps/*"
+  # A Raycast extension stands alone (npm, its own lockfile): the Raycast Store builds it that way.
+  - "!apps/raycast"
   - "packages/*"

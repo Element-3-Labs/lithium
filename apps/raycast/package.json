@@ -1,0 +1,132 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "lithium",
+  "title": "Lithium",
+  "description": "Control Lithium from Raycast: the player and the queue, titles to play, and, on servers you run, downloads, requests, jobs and stats.",
+  "icon": "icon.png",
+  "author": "lithium",
+  "categories": [
+    "Media"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "lithium",
+      "title": "Control Lithium",
+      "subtitle": "Lithium",
+      "description": "Everything Lithium's command palette offers: the player, the queue, titles, and each server you run.",
+      "mode": "view"
+    },
+    {
+      "name": "search",
+      "title": "Search Lithium",
+      "subtitle": "Lithium",
+      "description": "Find titles on your servers to play, queue or open; ask for what's missing.",
+      "mode": "view"
+    },
+    {
+      "name": "downloads",
+      "title": "Lithium Downloads",
+      "subtitle": "Lithium",
+      "description": "Downloads of the servers you run: pause, resume, reorder and remove them.",
+      "mode": "view"
+    },
+    {
+      "name": "requests",
+      "title": "Lithium Requests",
+      "subtitle": "Lithium",
+      "description": "Requests waiting on the servers you run: accept or refuse them.",
+      "mode": "view"
+    },
+    {
+      "name": "jobs",
+      "title": "Lithium Jobs",
+      "subtitle": "Lithium",
+      "description": "What the servers you run are working on: pause, resume or cancel it.",
+      "mode": "view"
+    },
+    {
+      "name": "stats",
+      "title": "Lithium Server Stats",
+      "subtitle": "Lithium",
+      "description": "CPU, memory, network, downloads and disks of the servers you run, live.",
+      "mode": "view"
+    },
+    {
+      "name": "now-playing",
+      "title": "Lithium Now Playing",
+      "subtitle": "Lithium",
+      "description": "What plays, in the menu bar, with the player, the queue and Move playback.",
+      "mode": "menu-bar",
+      "interval": "10s"
+    },
+    {
+      "name": "activity",
+      "title": "Lithium Activity",
+      "subtitle": "Lithium",
+      "description": "Download speed, requests waiting and jobs running, in the menu bar.",
+      "mode": "menu-bar",
+      "interval": "10s"
+    },
+    {
+      "name": "play-pause",
+      "title": "Play or Pause",
+      "subtitle": "Lithium",
+      "description": "Play or pause what your Lithium app plays.",
+      "mode": "no-view"
+    },
+    {
+      "name": "next",
+      "title": "Next Track",
+      "subtitle": "Lithium",
+      "description": "Skip to the next song or episode in your Lithium app.",
+      "mode": "no-view"
+    },
+    {
+      "name": "previous",
+      "title": "Previous Track",
+      "subtitle": "Lithium",
+      "description": "Go back to the previous song or episode in your Lithium app.",
+      "mode": "no-view"
+    },
+    {
+      "name": "ask",
+      "title": "Ask Lithium",
+      "subtitle": "Lithium",
+      "description": "Tell your Lithium app what to do, like a voice command: “play Daft Punk”, “pause”, “joue Muse”.",
+      "mode": "no-view",
+      "arguments": [
+        {
+          "name": "text",
+          "placeholder": "play Daft Punk",
+          "type": "text",
+          "required": true
+        }
+      ]
+    },
+    {
+      "name": "manage-servers",
+      "title": "Manage Lithium Servers",
+      "subtitle": "Lithium",
+      "description": "Add your Lithium servers, each with an API token.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.15.1"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.0.0",
+    "eslint": "^9.22.0",
+    "prettier": "^3.5.0",
+    "typescript": "^5.8.0"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "lint": "ray lint",
+    "test": "node --test test/*.test.ts"
+  }
+}
