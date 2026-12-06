@@ -1,11 +1,11 @@
 ---
-title: Several servers and friends' servers
-description: "Use more than one server on a device, and share libraries with friends who run their own."
+title: Several servers
+description: "Use more than one server on a device, and share your libraries with a friend."
 group: The big picture
 order: 3
 ---
 
-One device can use several Lithium servers, say a NAS and the desktop app's own server. And friends who run their own server can get access to some of your libraries.
+One device can use several Lithium servers, say a NAS and the desktop app's own server.
 
 ## Several servers on one device
 
@@ -31,39 +31,10 @@ A [household](/docs/household/) can span several servers you own or manage: sign
 
 Open **Settings → Servers → Link a device**: it shows an address and a code. On the new device, choose **From another device** and type them. The code works once, for 10 minutes. The new device gets its own sign-in on each server, which you can remove in [Your devices](/docs/away-from-home/#your-devices).
 
-## Sharing with a friend who has their own server
-
-A friend invite gives a friend access to the libraries you choose, from their own server. They don't make an account on yours and don't get a password for it.
-
-On your side:
-
-1. In your server's **Users**, choose **Invite someone**, pick **Watch** and the libraries they'll see, then **Create link**.
-2. Copy the second link, under **Or, for a friend with their own Lithium server**, and send it to them. It starts with `lithium://join/`.
-
-On their side:
-
-1. They open **Settings → Shared with me**, paste the link under **Accept an invite**, and choose **Join**.
-2. Their server contacts yours directly and encrypted, and both prove who they are. Your server then shows in their list as **Connected**.
-
-The link works once, and stops working after the time you chose. Your server needs **Remote access** turned on for their server to reach it (see [Using Lithium away from home](/docs/away-from-home/)).
-
-## What each side sees
-
-- **You** see your friend in **Users**, marked **from** *their server's name*. A friend can only watch, never manage. **Edit** changes their libraries; they can't download media unless you allow it there.
-- **Your friend** sees only the libraries you chose. They have their own progress and history on your server, separate from your household's.
-- Your household stays private. Your friend doesn't see your people, and you don't see theirs.
-
-To stop sharing, choose **Remove** next to them in **Users**: their access ends at once. On their side, **Remove** in **Shared with me** forgets your server; getting access back takes a new invite.
-
-The Lithium apps don't list a friend's libraries yet: for now, **Shared with me** sets up and checks the access.
-
 ## Common questions
 
-**Does my friend need a Lithium account?**
-No. There are no Lithium accounts. Their own server vouches for them.
+**How do I share my libraries with a friend?**
+In your server's **Users**, choose **Invite someone**, pick the libraries they'll see, then **Create link** and send it. It opens your server's address in a browser, where they create an account on your server. That address must be one they can reach from where they are. See [Household, profiles and users](/docs/household/).
 
-**Can a friend without a server watch my libraries?**
-Send them the first link from **Invite someone** instead. It opens your server's address in a browser, where they create an account on your server. That address must be one they can reach from where they are.
-
-**Why does a friend's server show "Can't be reached right now"?**
-Their server or its computer is off, or its remote access is off. It shows **Connected** again once it answers.
+**Can a friend who runs their own Lithium server use it to watch mine?**
+Not yet. Linking friends' servers is coming.

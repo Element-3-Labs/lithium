@@ -67,6 +67,3 @@ Yes, in a recent Chrome, Edge, Firefox or Safari. If the browser can't keep file
 
 **Why does it say "Not enough space on this device"?**
 The title is bigger than the free space. Remove something on the **Offline** page, or choose **Save space**.
-
-**Does a friend's server work too?**
-Yes, if its owner allows downloads for you. See [Friends' servers](/docs/friends-servers/).

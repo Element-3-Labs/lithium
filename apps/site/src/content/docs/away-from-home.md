@@ -23,7 +23,7 @@ Under the switch, **Status** tells you where things stand:
 - **Reachable on the local network; looking for a relay**: it's still connecting. If it stays this way, check the server's internet connection.
 - **Starting…**: it has just been turned on.
 
-Today, remote access is what lets a [friend's server](/docs/friends-servers/) reach yours. Your own apps connect to your server by its address, so away from home they need an address that works from where you are.
+The apps don't use remote access yet; they will. For now, they connect to your server by its address, so away from home they need an address that works from where you are.
 
 With **Advanced** settings on, you can use a relay of your own. The **Server** settings also offer a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
 
@@ -44,25 +44,23 @@ Go through these in order:
 2. **Is remote access on, and Reachable?** Look at **Status** in the server's **Server** settings, from a device at home.
 3. **Is there an error under the switch?** Turning remote access off and on again restarts it.
 4. **Does the device have internet?** Try another network, such as your phone's.
-5. **For a friend's server**, look at **Settings → Shared with me** on their side. **Can't be reached right now** means one of the steps above. **Access removed by its owner** means they need a new invite.
 
 ## What leaves your network
 
 While remote access is on, your server talks to:
 
 - **the relays** and the address lookup service run by n0, the makers of the connection technology Lithium uses (or your own relay, if you set one). They help the two sides find each other, and pass encrypted traffic they can't read;
-- **your router**, asked to open the way for direct connections;
-- **friends' servers** you share with.
+- **your router**, asked to open the way for direct connections.
 
 There is no Lithium-run service in between, and no account anywhere. For everything else the server talks to, see [What leaves your network](/docs/networking/#what-leaves-your-network).
 
 ## Common questions
 
 **Do I need to open a port on my router?**
-No. Remote access finds its way through on its own.
+Not for remote access: it finds its way through on its own. But until the apps use it, they need an address for your server that works from where you are.
 
 **Is it safe to leave remote access on?**
 Connections are encrypted, and the server asks for the same sign-in as at home. Knowing your server's key isn't enough to see anything.
 
 **What happens if I lose my server's key?**
-It's kept in the data folder. If you rebuild the server without it, friends' servers no longer recognize yours. Back up the data folder, as [How Lithium fits together](/docs/how-it-fits/#backing-it-up) explains.
+It's kept in the data folder. If you rebuild the server without it, the server gets a new key. Back up the data folder, as [How Lithium fits together](/docs/how-it-fits/#backing-it-up) explains.

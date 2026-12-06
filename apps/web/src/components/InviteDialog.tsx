@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { expiresIn, inviteLink, unwrap } from '@lithium/core'
 import { Check, Copy } from 'lucide-react'
-import { type FormEvent, type MouseEvent, useEffect, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -30,9 +30,6 @@ export default function InviteDialog({ open, onOpenChange, onCreated }: { open: 
   const [form, setForm] = useState(fresh)
   const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }))
   const [link, setLink] = useState('')
-  /** For a friend with their own Lithium server; empty for admin invites. */
-  const [friendLink, setFriendLink] = useState('')
-  const [friendCopied, setFriendCopied] = useState(false)
   const [expiresAt, setExpiresAt] = useState('')
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
@@ -45,10 +42,8 @@ export default function InviteDialog({ open, onOpenChange, onCreated }: { open: 
     if (open) {
       setForm(fresh())
       setLink('')
-      setFriendLink('')
       setError('')
       setCopied(false)
-      setFriendCopied(false)
     }
   }
   useEffect(() => {
@@ -68,7 +63,6 @@ export default function InviteDialog({ open, onOpenChange, onCreated }: { open: 
       )
       // App mode: the link must point at the server, not at the app's own origin.
       setLink(inviteLink(entry()?.url || window.location.origin, invite.code ?? ''))
-      setFriendLink(form.role === 'user' ? (invite.friend_link ?? '') : '')
       setExpiresAt(invite.expires_at)
       onCreated?.()
     } catch (e) {
@@ -76,13 +70,6 @@ export default function InviteDialog({ open, onOpenChange, onCreated }: { open: 
     } finally {
       setSaving(false)
     }
-  }
-
-  async function copyFriend(event: MouseEvent<HTMLButtonElement>) {
-    const input = event.currentTarget.parentElement?.querySelector('input') ?? undefined
-    const ok = await copyText(friendLink, input)
-    setFriendCopied(ok)
-    if (!ok) toast('Link selected. Press Ctrl+C (or ⌘C) to copy it.')
   }
 
   async function copy() {
@@ -115,20 +102,6 @@ export default function InviteDialog({ open, onOpenChange, onCreated }: { open: 
               </Button>
             </div>
             <p className="text-sm text-muted-foreground">For people at home: it opens this server’s address in a browser.</p>
-            {friendLink && (
-              <>
-                <Label htmlFor="friend-link" className="mt-4">
-                  Or, for a friend with their own Lithium server
-                </Label>
-                <div className="flex gap-3">
-                  <Input id="friend-link" value={friendLink} readOnly className="h-11 font-mono text-sm" onFocus={(e) => e.target.select()} />
-                  <Button variant="secondary" className="h-11" onClick={(e) => void copyFriend(e)}>
-                    {friendCopied ? <Check /> : <Copy />} {friendCopied ? 'Copied' : 'Copy'}
-                  </Button>
-                </div>
-                <p className="text-sm text-muted-foreground">They paste it in Settings → Shared with me on their own server, and keep their own account. Either link works once.</p>
-              </>
-            )}
           </div>
         ) : (
           <form id="invite-form" className="flex flex-col gap-6 py-2" onSubmit={(e) => void create(e)}>

@@ -75,4 +75,4 @@ No. Without one, each device signs in to each server with a username and passwor
 Open **Settings → Household**, choose **Manage the household**, then **Edit** next to them, and type a new PIN or choose **Remove the PIN**.
 
 **Can a friend outside my home use my libraries?**
-Yes, with a friend invite. See [Several servers and friends' servers](/docs/friends-servers/).
+Yes: invite them from **Users**, and they get an account on your server with the libraries you choose. They need an address for your server that works from where they are.
