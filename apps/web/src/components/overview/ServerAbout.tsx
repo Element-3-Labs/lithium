@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { BarList, LiveRow, Panel } from '@/components/overview/charts'
 import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { Link } from '@/lib/nav'
@@ -29,10 +30,25 @@ function Copyable({ text, label }: { text: string; label: string }) {
 export default function ServerAbout() {
   const key = useServerKey()
   const [about, setAbout] = useState<Schemas['ServerAbout'] | null>(null)
+  const [error, setError] = useState('')
   useEffect(() => {
-    unwrap(api().GET('/api/v1/stats/server')).then(setAbout, () => setAbout(null))
+    unwrap(api().GET('/api/v1/stats/server')).then(setAbout, (e: Error) => setError(e.message))
   }, [])
-  if (!about) return null
+  if (error)
+    return (
+      <p className="text-danger" role="alert">
+        {error}
+      </p>
+    )
+  // Walking the data folder takes a moment the first time: the four panels' shapes meanwhile.
+  if (!about)
+    return (
+      <div className="grid gap-4 lg:grid-cols-2" aria-busy="true" aria-label="Loading about this server">
+        {['h-80', 'h-80', 'h-96', 'h-72'].map((height, i) => (
+          <Skeleton key={i} className={`${height} rounded-xl`} />
+        ))}
+      </div>
+    )
   const { setup, storage, conversion, addresses } = about
   const used = storage.parts.reduce((n, p) => n + p.bytes, 0)
   const { encoders } = conversion
