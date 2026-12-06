@@ -14,7 +14,7 @@ const app = (id: number, report: unknown): OpenApp => ({ id, device: `App ${id}`
 
 describe('what the tray’s mini player shows', () => {
   it('nothing playing and no other app', () => {
-    expect(trayState(null, null, null, null)).toEqual({ here: null, hereServer: null, queue: [], apps: [], appsServer: null })
+    expect(trayState(null, null, null, null)).toEqual({ here: null, hereServer: null, queue: [], apps: [], appsServer: null, colors: null })
   })
 
   it('what plays here, as a remote sees it, from the last published reading', () => {
@@ -34,6 +34,11 @@ describe('what the tray’s mini player shows', () => {
       [2, 'Three', 185, 'Artist · Album'],
       [3, 'Four', 0, 'Artist · Album'],
     ])
+    // The playing song's artwork palette; none without one.
+    const palette = { background: '#101820', accent: '#f0a020', text: '#000000' }
+    const coloured = { ...music, items: music.items.map((s, i) => (i === 1 ? { ...s, item: { ...(s.item as object), colors: palette } as never } : s)) }
+    expect(trayState({ now: { ...now, kind: 'music' }, at: 0 }, coloured, [], 'home').colors).toEqual(palette)
+    expect(state.colors).toBeNull()
     // A queue restored at start (marked closed) whose music plays: listed too.
     expect(trayState({ now: { ...now, kind: 'music' }, at: 0 }, { ...music, closed: true }, [], 'home').queue).toHaveLength(2)
     // A video plays: no queue.

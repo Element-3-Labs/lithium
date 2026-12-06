@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import type { Playing } from '@/lib/agentControl'
 import type { TrayApp, TrayCommand, TrayFound, TraySong, TrayState, TrayWhere } from '@/lib/desktopTray'
+import { applyArtwork } from '@/hooks/useArtworkTheme'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
 import { ServerImg } from '@/lib/image'
 import { positionNow } from '@/lib/remote'
@@ -91,6 +92,9 @@ export default function TrayWindow() {
   const here = state?.here ?? null
   const apps = state?.apps ?? []
   const queue = state?.queue ?? []
+  // The panel takes on the playing song's artwork colours, as the app does.
+  const colors = state?.colors
+  useEffect(() => applyArtwork(colors), [colors?.background, colors?.accent, colors?.text])
   useEffect(() => {
     if (view === 'apps') requestAnimationFrame(() => backRef.current?.focus())
   }, [view])
@@ -100,7 +104,7 @@ export default function TrayWindow() {
   }, [apps.length])
 
   return (
-    <main ref={panelRef} tabIndex={-1} className="flex h-dvh select-none flex-col overflow-hidden rounded-2xl border border-border bg-surface text-foreground outline-none">
+    <main ref={panelRef} tabIndex={-1} className="flex h-dvh select-none flex-col overflow-hidden rounded-2xl border border-border bg-surface text-foreground outline-none transition-colors duration-300">
       <section aria-label="Playing in Lithium" className="flex flex-col gap-3 px-5 pb-4 pt-5">
         {here ? (
           <Here playing={here} server={state?.hereServer ?? undefined} clock={clock} send={send} />
