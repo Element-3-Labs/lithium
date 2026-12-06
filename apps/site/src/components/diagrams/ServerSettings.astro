@@ -1,0 +1,20 @@
+---
+// Every part of the server is a setting in the app.
+const items = ['Libraries', 'Indexers', 'Quality', 'Downloads', 'Subtitles', 'Users', 'Remote access']
+---
+<figure class="diagram" role="img" aria-label="The server settings: Libraries, Indexers, Quality, Downloads, Subtitles, Users and Remote access. Quality is picked: 1080p preferred, upgrade to 4K when found. The Advanced switch is off.">
+  <div class="grid gap-4 sm:grid-cols-[11rem_1fr]">
+    <ul class="space-y-1 rounded-lg bg-surface-raised p-2 text-sm">
+      {items.map((i) => <li class:list={['rounded-md px-3 py-1.5', i === 'Quality' ? 'bg-primary/15 text-foreground ring-1 ring-primary/60' : 'text-muted-foreground']}>{i}</li>)}
+    </ul>
+    <div class="space-y-3 rounded-lg bg-black/60 p-4 text-sm">
+      <p class="text-xs text-muted-foreground">Quality · Movies</p>
+      <p class="flex items-center justify-between rounded-md bg-surface-raised px-3 py-2"><span>Preferred</span><span class="font-medium">1080p</span></p>
+      <p class="flex items-center justify-between rounded-md bg-surface-raised px-3 py-2"><span>Upgrade when found</span><span class="font-medium text-primary">4K</span></p>
+      <p class="flex items-center justify-between px-1 pt-2">
+        <span class="text-muted-foreground">Advanced</span>
+        <span aria-hidden="true" class="flex h-5 w-9 items-center rounded-full bg-surface-raised p-0.5"><span class="size-4 rounded-full bg-muted-foreground"></span></span>
+      </p>
+    </div>
+  </div>
+</figure>

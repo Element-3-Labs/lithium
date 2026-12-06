@@ -38,7 +38,8 @@ const next = at >= 0 ? links[at + 1] : undefined
       </nav>
     </details>
 
-    <nav aria-label="Documentation" class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto lg:block">
+    <!-- data-lenis-prevent: Lenis smooth scrolling would otherwise take the wheel and scroll the page instead. -->
+    <nav aria-label="Documentation" data-lenis-prevent class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto lg:block">
       {groups.map((g) => (
         <div class="mb-6">
           <p class="px-3 pb-2 text-xs font-medium tracking-wide text-primary uppercase">{g}</p>

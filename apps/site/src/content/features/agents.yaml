@@ -1,7 +1,7 @@
 title: Agents and your own tools
 description: Connect Claude or another AI agent to Lithium over MCP, give it a token with limits, and let it build playlists, ask for titles and drive the apps you have open. Plus a documented API for your own scripts.
 lead: Ask an AI to put something on, build a playlist or check on a download, and it does it in Lithium, as you, within the limits you set. Everything the apps do is open to your own tools too.
-order: 9
+order: 10
 sections:
   - heading: Ask an agent
     body: Lithium speaks MCP, the protocol AI agents use to work with apps. Connect Claude or another agent with one command, and it can search your libraries, build playlists, ask for a movie and check your downloads. It can even drive the Lithium app on the TV you're watching.
