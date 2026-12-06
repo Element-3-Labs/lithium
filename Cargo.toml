@@ -6,7 +6,7 @@ exclude = ["apps/desktop/src-tauri"]
 [workspace.package]
 edition = "2024"
 version = "0.2.0"
-license = "FSL-1.1-ALv2"
+license = "Apache-2.0"
 rust-version = "1.91"
 
 # Full debug info made each dev build ~500 MB; line tables still give backtraces with line numbers.

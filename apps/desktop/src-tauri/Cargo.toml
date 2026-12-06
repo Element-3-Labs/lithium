@@ -3,7 +3,7 @@ name = "lithium-desktop"
 version = "0.2.0"
 edition = "2024"
 rust-version = "1.91"
-license = "FSL-1.1-ALv2"
+license = "Apache-2.0"
 publish = false
 
 # Its own workspace: Tauri's desktop dependencies stay out of the server's builds and CI.

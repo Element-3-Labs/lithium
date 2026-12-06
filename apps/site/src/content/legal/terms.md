@@ -6,7 +6,7 @@ updated: 2026-12-05
 
 ## The software
 
-Lithium is free to use, and its code is public under the [Functional Source License 1.1, Apache 2.0 Future License (FSL-1.1-ALv2)](https://github.com/Element-3-Labs/lithium/blob/main/LICENSE): you may use, change and share it for anything but a competing product, and each version becomes available under the Apache License 2.0 two years after its release. The license, not these terms, sets what you may do with the software. It comes with no warranty.
+Lithium is free to use, and its code is open source under the [Apache License 2.0](https://github.com/Element-3-Labs/lithium/blob/main/LICENSE): you may use, change and share it for any purpose. The license, not these terms, sets what you may do with the software. It comes with no warranty.
 
 ## Your content, your responsibility
 
