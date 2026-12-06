@@ -29,3 +29,26 @@ The Overview page SHALL end with an "About this server" section showing them as 
 - **WHEN** a person listens to tracks of an album
 - **THEN** "Most listened" lists the album with its artist and the time listened
 - **AND** "Most watched" doesn't list the tracks
+
+## MODIFIED Requirements
+
+### Requirement: Overview page
+The web UI SHALL open a server's administration on an Overview page in four tabs, the chosen one kept in the address (`?tab=`), Status by default:
+- **Status**: the machine's health, the collection and server figures, Needs attention, Now playing and Recently added;
+- **Activity**: plays over time, Most watched, Most listened and Top viewers;
+- **Collection**: libraries and disks, quality (resolution, video, audio, files) and insights (genres, decades, actors, directors);
+- **System**: About this server.
+
+Every panel SHALL be readable without charts (values written as text). The tabs and every panel SHALL be usable with a D-pad: arrows move between tabs.
+
+#### Scenario: Open a server
+- **WHEN** an administrator selects a server in the sidebar
+- **THEN** the Overview opens on Status, with its health and totals
+
+#### Scenario: Something to fix
+- **WHEN** a film is unmatched
+- **THEN** Needs attention on Status lists it, linked to its page
+
+#### Scenario: A tab is kept
+- **WHEN** an administrator opens the Collection tab and reloads the page
+- **THEN** the Overview opens on Collection

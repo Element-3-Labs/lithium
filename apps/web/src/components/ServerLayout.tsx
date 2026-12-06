@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { unwrap } from '@lithium/core'
-import { useLocation } from 'react-router'
+import { useLocation, useSearchParams } from 'react-router'
 import AdvancedToggle from '@/components/AdvancedToggle'
 import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
@@ -61,6 +61,21 @@ export const SETTINGS = SETTING_GROUPS.flatMap((g) => g.pages)
 /** Every section, for the quick finder. */
 export const SECTIONS = [...MAIN, ...SETTINGS]
 
+/** The Overview's tabs, in `?tab=` (Status has none). */
+export const OVERVIEW_TABS = [
+  { value: 'status', label: 'Status' },
+  { value: 'activity', label: 'Activity' },
+  { value: 'collection', label: 'Collection' },
+  { value: 'system', label: 'System' },
+] as const
+export type OverviewTab = (typeof OVERVIEW_TABS)[number]['value']
+
+/** The Overview tab in the address. */
+export function useOverviewTab(): OverviewTab {
+  const [params] = useSearchParams()
+  return OVERVIEW_TABS.find((t) => t.value === params.get('tab'))?.value ?? 'status'
+}
+
 const pill = 'rounded-full px-4 py-2 text-sm text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const pillHere = 'bg-surface-raised font-medium text-foreground'
 
@@ -76,6 +91,7 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
   }
   const currentGroup = SETTING_GROUPS.find((g) => g.pages.some((p) => isHere(p.path)))
   const inSettings = !!currentGroup
+  const overviewTab = useOverviewTab()
 
   return (
     <div className="flex flex-col gap-10">
@@ -90,6 +106,13 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
           ))}
           <SectionLink to={serverPath(key, SETTINGS[0]!.path)} label="Settings" here={inSettings} badge={pending} />
         </nav>
+        {isHere('') && (
+          <nav className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3" aria-label="Overview sections">
+            {OVERVIEW_TABS.map((t) => (
+              <SectionLink key={t.value} to={serverPath(key, t.value === 'status' ? '' : `?tab=${t.value}`)} label={t.label} here={t.value === overviewTab} replace small />
+            ))}
+          </nav>
+        )}
         {inSettings && (
           <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
             <nav className="flex flex-wrap gap-1" aria-label="Settings groups">
@@ -128,9 +151,9 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
 }
 
 /** A section's link: the one shown is marked, with a count waiting when there is one. */
-function SectionLink({ to, label, here, badge = 0, small }: { to: string; label: string; here: boolean; badge?: number; small?: boolean }) {
+function SectionLink({ to, label, here, badge = 0, small, replace }: { to: string; label: string; here: boolean; badge?: number; small?: boolean; replace?: boolean }) {
   return (
-    <Link to={to} className={cn(pill, small && 'px-3 py-1.5', here && pillHere)} aria-current={here ? 'page' : undefined}>
+    <Link to={to} replace={replace} className={cn(pill, small && 'px-3 py-1.5', here && pillHere)} aria-current={here ? 'page' : undefined}>
       {label}
       {badge > 0 && (
         <span className="ml-2 rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-foreground tabular-nums">

@@ -25,7 +25,7 @@ function Copyable({ text, label }: { text: string; label: string }) {
   )
 }
 
-/** The bottom of the overview: where the server keeps its data, how it was started, FFmpeg, and its addresses. */
+/** The overview's System tab: where the server keeps its data, how it was started, FFmpeg, and its addresses. */
 export default function ServerAbout() {
   const key = useServerKey()
   const [about, setAbout] = useState<Schemas['ServerAbout'] | null>(null)
@@ -37,63 +37,58 @@ export default function ServerAbout() {
   const used = storage.parts.reduce((n, p) => n + p.bytes, 0)
   const { encoders } = conversion
   return (
-    <section aria-labelledby="server-about" className="flex flex-col gap-4">
-      <h2 id="server-about" className="text-xl font-semibold">
-        About this server
-      </h2>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Data folder" note={storage.free_bytes != null ? `${formatBytes(used)} · ${formatBytes(storage.free_bytes)} free on its disk` : formatBytes(used)}>
-          <Copyable text={setup.data_dir} label="Data folder" />
-          <p className="text-sm text-muted-foreground">{dataFolderHint(setup.data_dir_source, setup.config_file)}</p>
-          <BarList rows={storage.parts.map((p) => ({ label: storagePartLabel(p.name), count: p.bytes }))} format={formatBytes} />
-        </Panel>
+    <section aria-label="About this server" className="grid gap-4 lg:grid-cols-2">
+      <Panel title="Data folder" note={storage.free_bytes != null ? `${formatBytes(used)} · ${formatBytes(storage.free_bytes)} free on its disk` : formatBytes(used)}>
+        <Copyable text={setup.data_dir} label="Data folder" />
+        <p className="text-sm text-muted-foreground">{dataFolderHint(setup.data_dir_source, setup.config_file)}</p>
+        <BarList rows={storage.parts.map((p) => ({ label: storagePartLabel(p.name), count: p.bytes }))} format={formatBytes} />
+      </Panel>
 
-        <Panel title="Setup">
-          <dl className="-my-2.5 flex flex-col">
-            <LiveRow label="Version" value={`v${setup.version}`} />
-            <LiveRow label="System" value={OS[setup.os] ?? setup.os} detail={setup.arch} />
-            <LiveRow label="Listening on" value={setup.listen} detail={setup.listen.startsWith('127.') ? 'this computer only' : undefined} />
-            <LiveRow label="Config file" value={setup.config_file ?? 'None, defaults'} />
-            <LiveRow label="Log level" value={setup.log_level} />
-            <LiveRow label="LAN discovery" value={setup.discovery ? 'On' : 'Off'} />
-          </dl>
-        </Panel>
+      <Panel title="Setup">
+        <dl className="-my-2.5 flex flex-col">
+          <LiveRow label="Version" value={`v${setup.version}`} />
+          <LiveRow label="System" value={OS[setup.os] ?? setup.os} detail={setup.arch} />
+          <LiveRow label="Listening on" value={setup.listen} detail={setup.listen.startsWith('127.') ? 'this computer only' : undefined} />
+          <LiveRow label="Config file" value={setup.config_file ?? 'None, defaults'} />
+          <LiveRow label="Log level" value={setup.log_level} />
+          <LiveRow label="LAN discovery" value={setup.discovery ? 'On' : 'Off'} />
+        </dl>
+      </Panel>
 
-        <Panel title="Playback conversion">
-          <dl className="-my-2.5 flex flex-col">
-            <LiveRow label="FFmpeg" value={conversion.ffmpeg_version?.replace(/^ffmpeg version /, '').split(' ')[0] ?? 'Not working'} detail={conversion.ffmpeg} />
-            <LiveRow label="ffprobe" value={conversion.ffprobe_works ? 'Working' : 'Not working'} detail={conversion.ffprobe} />
-            <LiveRow label="Hardware acceleration" value={conversion.hardware_acceleration === 'auto' ? 'Auto' : 'Off'} />
-            <LiveRow label="Video encoders" value={encoders.h264} detail={encoders.hevc ? `HEVC ${encoders.hevc}` : 'no HEVC'} />
-            <LiveRow label="HDR to SDR" value={encoders.tonemap ? 'Available' : 'Washed-out colours'} detail={encoders.tonemap ? undefined : 'install an FFmpeg with zimg'} />
-            <LiveRow label="Burned-in subtitles" value={encoders.text_subtitles ? 'Available' : 'Not available'} />
-            <LiveRow label="Simultaneous conversions" value={String(conversion.max_transcodes)} />
-          </dl>
-        </Panel>
+      <Panel title="Playback conversion">
+        <dl className="-my-2.5 flex flex-col">
+          <LiveRow label="FFmpeg" value={conversion.ffmpeg_version?.replace(/^ffmpeg version /, '').split(' ')[0] ?? 'Not working'} detail={conversion.ffmpeg} />
+          <LiveRow label="ffprobe" value={conversion.ffprobe_works ? 'Working' : 'Not working'} detail={conversion.ffprobe} />
+          <LiveRow label="Hardware acceleration" value={conversion.hardware_acceleration === 'auto' ? 'Auto' : 'Off'} />
+          <LiveRow label="Video encoders" value={encoders.h264} detail={encoders.hevc ? `HEVC ${encoders.hevc}` : 'no HEVC'} />
+          <LiveRow label="HDR to SDR" value={encoders.tonemap ? 'Available' : 'Washed-out colours'} detail={encoders.tonemap ? undefined : 'install an FFmpeg with zimg'} />
+          <LiveRow label="Burned-in subtitles" value={encoders.text_subtitles ? 'Available' : 'Not available'} />
+          <LiveRow label="Simultaneous conversions" value={String(conversion.max_transcodes)} />
+        </dl>
+      </Panel>
 
-        <Panel title="Addresses">
-          {addresses.local.length > 0 ? (
-            <div className="flex flex-col gap-2">
-              <p className="text-sm text-muted-foreground">Apps on your network reach the server at</p>
-              {addresses.local.map((url) => (
-                <Copyable key={url} text={url} label={`Address ${url}`} />
-              ))}
-            </div>
-          ) : (
-            <p className="text-sm text-muted-foreground">{setup.listen.startsWith('127.') ? 'It listens on this computer only: other devices can’t reach it on the network.' : 'This computer has no network address right now.'}</p>
-          )}
+      <Panel title="Addresses">
+        {addresses.local.length > 0 ? (
           <div className="flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">Server ID</p>
-            <Copyable text={addresses.server_id} label="Server ID" />
+            <p className="text-sm text-muted-foreground">Apps on your network reach the server at</p>
+            {addresses.local.map((url) => (
+              <Copyable key={url} text={url} label={`Address ${url}`} />
+            ))}
           </div>
-          <p className="text-sm text-muted-foreground">
-            Remote access is {addresses.remote_enabled ? 'on' : 'off'}.{' '}
-            <Link to={serverPath(key, '/settings/server')} className="underline">
-              Change it
-            </Link>
-          </p>
-        </Panel>
-      </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{setup.listen.startsWith('127.') ? 'It listens on this computer only: other devices can’t reach it on the network.' : 'This computer has no network address right now.'}</p>
+        )}
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-muted-foreground">Server ID</p>
+          <Copyable text={addresses.server_id} label="Server ID" />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Remote access is {addresses.remote_enabled ? 'on' : 'off'}.{' '}
+          <Link to={serverPath(key, '/settings/server')} className="underline">
+            Change it
+          </Link>
+        </p>
+      </Panel>
     </section>
   )
 }

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { BarList, Meter, Panel, PlaysChart } from '@/components/overview/charts'
 import ServerAbout from '@/components/overview/ServerAbout'
 import ServerHealth from '@/components/overview/ServerHealth'
+import { useOverviewTab } from '@/components/ServerLayout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -32,32 +33,35 @@ const ATTENTION: Record<string, { label: string; help: string }> = {
   no_thumbnails: { label: 'No preview thumbnails', help: 'FFmpeg couldn’t make seek previews for these files.' },
 }
 
-/** A server's homepage: what the collection holds, its quality, and what people watch. */
+/** A server's homepage, in tabs: its status now, what people watch, what the libraries hold, and the server itself. */
 export default function Page() {
   useTitle('Overview · Lithium')
-  const key = useServerKey()
+  // The tabs are links in the server's header (ServerLayout), so the arrows move through them like any section.
+  const tab = useOverviewTab()
   const [stats, setStats] = useState<Stats | null>(null)
   const [activity, setActivity] = useState<Activity | null>(null)
   const [error, setError] = useState('')
+  const live = tab === 'status' || tab === 'activity'
 
   useEffect(() => {
     unwrap(api().GET('/api/v1/stats')).then(setStats, (e: Error) => setError(e.message))
   }, [])
   useEffect(() => {
-    let live = true
+    if (!live) return
+    let on = true
     const load = () =>
       unwrap(api().GET('/api/v1/stats/activity', { params: { query: { days: 30 } } })).then(
-        (a) => live && setActivity(a),
+        (a) => on && setActivity(a),
         () => {},
       )
     void load()
-    // Now playing moves: refresh while the page is open.
+    // Now playing moves: refresh while it's on screen.
     const timer = setInterval(load, 10_000)
     return () => {
-      live = false
+      on = false
       clearInterval(timer)
     }
-  }, [])
+  }, [live])
 
   if (error)
     return (
@@ -65,6 +69,8 @@ export default function Page() {
         {error}
       </p>
     )
+  if (tab === 'system') return <ServerAbout />
+  if (tab === 'activity') return <ActivityTab activity={activity} />
   if (!stats)
     return (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6" aria-busy="true">
@@ -73,14 +79,16 @@ export default function Page() {
         ))}
       </div>
     )
+  return tab === 'collection' ? <CollectionTab stats={stats} /> : <StatusTab stats={stats} activity={activity} />
+}
 
+const titlePath = (key: string, id: number) => `/title/s-${encodeURIComponent(key)}-${id}`
+
+function StatusTab({ stats, activity }: { stats: Stats; activity: Activity | null }) {
+  const key = useServerKey()
   const count = (kind: string) => stats.counts.find((c) => c.label === kind)?.count ?? 0
   const tiles = KINDS.filter((k) => count(k.kind) > 0)
-  const title = (id: number) => `/title/s-${encodeURIComponent(key)}-${id}`
-  const analysedNote = stats.analysed < stats.files ? `${stats.analysed.toLocaleString('en-US')} of ${stats.files.toLocaleString('en-US')} files analysed so far` : undefined
-  const videoTotal = stats.resolutions.reduce((n, r) => n + r.count, 0)
-  const days = activity?.days ?? []
-
+  const title = (id: number) => titlePath(key, id)
   return (
     <div className="flex flex-col gap-8">
       <ServerHealth
@@ -91,22 +99,6 @@ export default function Page() {
           ...tiles.map((k) => ({ label: k.label, value: count(k.kind).toLocaleString('en-US') })),
         ]}
       />
-
-      {stats.recently_added.length > 0 && (
-        <Panel title="Recently added">
-          <ul className="flex gap-4 overflow-x-auto pb-2">
-            {stats.recently_added.map((t) => (
-              <li key={t.id} className="w-28 flex-none">
-                <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
-                  {t.poster_url ? <ServerImg server={key} src={t.poster_url} width={112} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
-                  <span className="truncate text-sm">{t.show ?? t.title}</span>
-                  <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Panel>
-      )}
 
       {stats.attention.length > 0 && (
         <Panel title="Needs attention">
@@ -161,10 +153,68 @@ export default function Page() {
         </Panel>
       )}
 
+      {stats.recently_added.length > 0 && (
+        <Panel title="Recently added">
+          <ul className="flex gap-4 overflow-x-auto pb-2">
+            {stats.recently_added.map((t) => (
+              <li key={t.id} className="w-28 flex-none">
+                <Link to={title(t.id)} className="flex flex-col gap-2 rounded-md">
+                  {t.poster_url ? <ServerImg server={key} src={t.poster_url} width={112} alt="" className="aspect-[2/3] w-full rounded-md object-cover" /> : <div className="aspect-[2/3] w-full rounded-md bg-surface-raised" />}
+                  <span className="truncate text-sm">{t.show ?? t.title}</span>
+                  <span className="-mt-2 truncate text-xs text-muted-foreground">{t.show ? t.title : new Date(t.added_at).toLocaleDateString()}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      )}
+    </div>
+  )
+}
+
+function ActivityTab({ activity }: { activity: Activity | null }) {
+  const key = useServerKey()
+  const title = (id: number) => titlePath(key, id)
+  const days = activity?.days ?? []
+  return (
+    <div className="flex flex-col gap-8">
       <Panel title="Plays over time" note="Last 30 days, counted since this update">
         {activity ? <PlaysChart days={days} /> : <Skeleton className="h-40" />}
       </Panel>
 
+      <div className="grid gap-8 lg:grid-cols-2 xl:grid-cols-3">
+        <Panel title="Most watched" note="Last 30 days">
+          {activity?.top_titles.length ? (
+            <BarList rows={activity.top_titles.map((t) => ({ label: t.title, count: t.seconds, href: title(t.id) }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing watched yet.</p>
+          )}
+        </Panel>
+        <Panel title="Most listened" note="Last 30 days">
+          {activity?.top_albums.length ? (
+            <BarList rows={activity.top_albums.map((a) => ({ label: a.artist ? `${a.title} · ${a.artist}` : a.title, count: a.seconds, href: title(a.id) }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing listened to yet.</p>
+          )}
+        </Panel>
+        <Panel title="Top viewers" note="Last 30 days">
+          {activity?.top_users.length ? (
+            <BarList rows={activity.top_users.map((u) => ({ label: u.name, count: u.seconds }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nobody has watched anything yet.</p>
+          )}
+        </Panel>
+      </div>
+    </div>
+  )
+}
+
+function CollectionTab({ stats }: { stats: Stats }) {
+  const key = useServerKey()
+  const analysedNote = stats.analysed < stats.files ? `${stats.analysed.toLocaleString('en-US')} of ${stats.files.toLocaleString('en-US')} files analysed so far` : undefined
+  const videoTotal = stats.resolutions.reduce((n, r) => n + r.count, 0)
+  return (
+    <div className="flex flex-col gap-8">
       <div className="grid gap-8 xl:grid-cols-2">
         <Panel title="Libraries">
           <ul className="flex flex-col gap-4">
@@ -211,30 +261,6 @@ export default function Page() {
         </Panel>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2 xl:grid-cols-3">
-        <Panel title="Most watched" note="Last 30 days">
-          {activity?.top_titles.length ? (
-            <BarList rows={activity.top_titles.map((t) => ({ label: t.title, count: t.seconds, href: title(t.id) }))} format={formatLong} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Nothing watched yet.</p>
-          )}
-        </Panel>
-        <Panel title="Most listened" note="Last 30 days">
-          {activity?.top_albums.length ? (
-            <BarList rows={activity.top_albums.map((a) => ({ label: a.artist ? `${a.title} · ${a.artist}` : a.title, count: a.seconds, href: title(a.id) }))} format={formatLong} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Nothing listened to yet.</p>
-          )}
-        </Panel>
-        <Panel title="Top viewers" note="Last 30 days">
-          {activity?.top_users.length ? (
-            <BarList rows={activity.top_users.map((u) => ({ label: u.name, count: u.seconds }))} format={formatLong} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Nobody has watched anything yet.</p>
-          )}
-        </Panel>
-      </div>
-
       <div className="grid gap-8 lg:grid-cols-2">
         <Panel title="Genres">
           <BarList rows={stats.genres} />
@@ -249,8 +275,6 @@ export default function Page() {
           <BarList rows={stats.directors.map((p) => ({ label: p.name, count: p.count, href: `/people/${encodeURIComponent(key)}/${p.id}` }))} />
         </Panel>
       </div>
-
-      <ServerAbout />
 
       <p className="text-sm text-muted-foreground">
         Manage the libraries in <Link to={serverPath(key, '/libraries')} className="underline">Libraries</Link>.

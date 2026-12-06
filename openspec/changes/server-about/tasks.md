@@ -10,4 +10,5 @@
 
 ## 3. Docs and checks
 - [x] 3.1 README mentions it.
+- [x] 3.3 The Overview in four tabs (Status, Activity, Collection, System), kept in `?tab=`; e2e updated.
 - [ ] 3.2 Pre-commit checks; check by hand on 8730 and in the desktop app.
