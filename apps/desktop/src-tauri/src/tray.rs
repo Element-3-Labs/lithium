@@ -2,7 +2,9 @@
 //! page. The page is a view only: the main window sends it what plays (`tray-state`) and runs
 //! its commands (`tray-command`), so it opens no server connection of its own.
 
+use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use tauri::menu::{Menu, MenuItem};
@@ -20,6 +22,22 @@ const HEIGHT: f64 = 540.0;
 const REOPEN_GRACE: Duration = Duration::from_millis(300);
 
 static HIDDEN_AT: Mutex<Option<Instant>> = Mutex::new(None);
+/// The tray player is on (the default): its icon shows, and closing the window keeps Lithium running.
+static ENABLED: AtomicBool = AtomicBool::new(true);
+/// Present when the person turned the tray player off (read at start, before any page loads).
+const OFF_MARKER: &str = "tray-off";
+
+fn marker(app: &AppHandle) -> Option<PathBuf> {
+    app.path()
+        .app_data_dir()
+        .ok()
+        .map(|dir| dir.join(OFF_MARKER))
+}
+
+/// Whether the tray player is on.
+pub fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
 
 /// The tray icon and its menu, and the mini player's window (hidden until asked for).
 pub fn install(app: &AppHandle) -> tauri::Result<()> {
@@ -56,6 +74,12 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    if marker(app).is_some_and(|path| path.exists()) {
+        ENABLED.store(false, Ordering::Relaxed);
+        if let Some(icon) = app.tray_by_id("main") {
+            icon.set_visible(false)?;
+        }
+    }
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("tray".into()))
         .title("Lithium")
         .inner_size(WIDTH, HEIGHT)
@@ -163,6 +187,37 @@ pub fn open_main(app: &AppHandle) {
         let _ = main.show();
         let _ = main.set_focus();
     }
+}
+
+/// Whether the tray player is on (Settings).
+#[tauri::command]
+pub fn tray_enabled() -> bool {
+    enabled()
+}
+
+/// Turns the tray player on or off (Settings), and remembers it.
+#[tauri::command]
+pub fn tray_enable(app: AppHandle, on: bool) -> Result<(), String> {
+    let path = marker(&app).ok_or("no data folder")?;
+    if on {
+        match std::fs::remove_file(&path) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                return Err(error.to_string());
+            }
+            _ => {}
+        }
+    } else {
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(&path, b"").map_err(|e| e.to_string())?;
+        hide(&app);
+    }
+    ENABLED.store(on, Ordering::Relaxed);
+    if let Some(icon) = app.tray_by_id("main") {
+        icon.set_visible(on).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 /// From the player: the main window.

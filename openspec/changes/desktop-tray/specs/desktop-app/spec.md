@@ -37,3 +37,14 @@ Closing the desktop app's window SHALL hide it, without stopping playback or the
 #### Scenario: Quit from the tray
 - **WHEN** the person chooses "Quit Lithium" in the tray menu
 - **THEN** the app ends, and the local server it started stops
+
+### Requirement: Tray player setting
+The desktop app SHALL offer a "Tray player" setting, on by default. Off, the tray icon SHALL be gone and closing the main window SHALL quit Lithium. The choice SHALL be kept by the desktop app, so the icon never shows at start when it is off.
+
+#### Scenario: Turn the tray player off
+- **WHEN** the person turns the tray player off in the settings and closes the window
+- **THEN** the tray icon is gone and Lithium quits, its server stopped
+
+#### Scenario: Off after a restart
+- **WHEN** the person opens Lithium again with the tray player off
+- **THEN** no tray icon appears, not even briefly

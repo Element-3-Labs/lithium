@@ -6,6 +6,7 @@ import { unwrap } from '@lithium/core'
 import { addToQueue, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
 import { activeKey, api } from './servers'
 import { isDesktop } from './desktop'
+import { createStore } from './store'
 
 /**
  * The desktop tray's mini player (`pages/tray.tsx`) is a view: this side, in the main window,
@@ -101,6 +102,23 @@ function run(asked: TrayCommand) {
     if (state && asked.key && asked.index != null && asked.index > state.index && asked.index < state.items.length) move(asked.key, asked.index)
   }
   else playerControl(body, currentNow(), queue.get())
+}
+
+/** The tray player setting, as the desktop app keeps it (null until read). */
+export const trayPlayer = createStore<boolean | null>(null)
+
+/** Reads the tray player setting from the desktop app. */
+export async function loadTrayPlayer() {
+  if (!isDesktop) return
+  const { invoke } = await import('@tauri-apps/api/core')
+  trayPlayer.set(await invoke<boolean>('tray_enabled'))
+}
+
+/** Turns the tray player on or off: its icon, and whether closing the window keeps Lithium running. */
+export async function setTrayPlayer(on: boolean) {
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('tray_enable', { on })
+  trayPlayer.set(on)
 }
 
 const NOTED = 'lithium-tray-noted'
