@@ -3,7 +3,7 @@ import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, 
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
 import logo from '@/assets/logo.png'
-import { Badge } from '@/components/ui/badge'
+import BetaBadge from '@/components/BetaBadge'
 import { paletteShortcut } from '@/components/CommandPalette'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
 import UserAvatar from '@/components/UserAvatar'
@@ -125,11 +125,13 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
-      {/* The logo (44 px) is centred on the entries' icons below (20 px, 12 px in: centres 22 px in). */}
-      <Link to="/" className="mb-5 flex items-center gap-3 self-start rounded-md py-1 font-logo text-2xl font-medium tracking-tight" onClick={onNavigate}>
-        <img src={logo} alt="" className="size-11" />
-        Lithium
-        <Badge variant="outline" className="border-primary/40 font-sans text-primary">Beta</Badge>
+      {/* The logo (32 px, 6 px in) is centred on the entries' icons below (centres 22 px in); the name starts where their labels do (44 px in). */}
+      <Link to="/" className="mb-5 ml-1.5 flex items-center gap-1.5 self-start rounded-md py-1 font-logo text-xl font-medium tracking-tight" onClick={onNavigate}>
+        <img src={logo} alt="" className="size-8" />
+        <span className="flex items-center gap-2">
+          Lithium
+          <BetaBadge />
+        </span>
       </Link>
 
       {/* Search and the places beside the libraries: equal icon buttons, named in their tooltips; keys enter the row at Search. */}
