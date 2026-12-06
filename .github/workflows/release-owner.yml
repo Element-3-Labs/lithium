@@ -1,0 +1,48 @@
+name: release-owner
+
+# One-off: republishes what still names the repo's former owner, from github-actions[bot].
+# latest.json of v0.1.0 and v0.2.0 links to the old repo URL; ffmpeg-9.1 was published by hand.
+# Removed once it has run.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  republish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: latest.json links to this repo
+        run: |
+          for tag in v0.1.0 v0.2.0; do
+            dir=$(mktemp -d)
+            gh release download "$tag" -p latest.json -D "$dir"
+            sed -i "s#github.com/olivierbossel/lithium/#github.com/$GH_REPO/#g" "$dir/latest.json"
+            if grep -q olivierbossel "$dir/latest.json"; then echo "still named in $tag"; exit 1; fi
+            jq -e . "$dir/latest.json" > /dev/null
+            gh release upload "$tag" "$dir/latest.json" --clobber
+          done
+      - name: Download ffmpeg-9.1
+        run: |
+          mkdir ffmpeg
+          gh release download ffmpeg-9.1 -D ffmpeg
+          gh release view ffmpeg-9.1 --json name -q .name > title.txt
+          gh release view ffmpeg-9.1 --json body -q .body > notes.md
+      # A copy to restore from if the steps below fail after the release is deleted.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-9.1
+          path: ffmpeg/*
+          if-no-files-found: error
+      - name: Republish ffmpeg-9.1 (same tag, files and notes)
+        run: |
+          count=$(ls ffmpeg | wc -l)
+          gh release delete ffmpeg-9.1 --yes
+          gh release create ffmpeg-9.1 --verify-tag --prerelease --title "$(cat title.txt)" --notes-file notes.md ffmpeg/*
+          test "$(gh release view ffmpeg-9.1 --json assets -q '.assets | length')" = "$count"
