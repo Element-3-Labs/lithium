@@ -10,4 +10,4 @@
 
 ## 3. Setting
 - [x] 3.1 `tray.rs`: `tray_enabled` / `tray_enable` (an empty `tray-off` file in the app's data folder; read at start); off hides the icon and makes closing the main window quit (`main.rs`). `lib/desktopTray.ts`: `trayPlayer`, `loadTrayPlayer`, `setTrayPlayer`; `TrayPlayerSwitch`. Verify: `cargo clippy`, `pnpm typecheck`, and a manual check.
-- [x] 3.2 The switch on the desktop settings page (Settings → Devices, "Tray player"), with the settings rework.
+- [x] 3.2 The switch on the desktop settings page (Settings → Playback, "Tray player"), with the settings rework.

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { AppWindow, Bot, Cast, Mic, MonitorSmartphone } from 'lucide-react'
+import { Bot, Cast, Mic, MonitorSmartphone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
@@ -14,8 +14,6 @@ import { isDesktop } from '@/lib/desktop'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { CardGrid } from '@/components/SettingsCard'
 import VoiceKey from '@/components/settings/VoiceKey'
-import { TrayPlayerSwitch } from '@/components/settings/TrayPlayerSwitch'
-import { trayPlayer } from '@/lib/desktopTray'
 
 /** Each server's settings are their own: choosing another server reloads the page. */
 export const keyByFullPath = true
@@ -25,7 +23,6 @@ export default function Page() {
   useTitle('Devices · Lithium')
   const [devices, setDevices] = useState<Schemas['Device'][]>([])
   const receiver = receiverSettings.use()
-  const tray = trayPlayer.use()
   const agents = agentControl.use()
   const [name, setName] = useState(receiver.name)
   const current = devices.find((d) => d.current)
@@ -143,14 +140,6 @@ export default function Page() {
         </SettingsSection>
       )}
 
-      {isDesktop && (
-        <SettingsSection icon={AppWindow} title="Tray player" scope="device" status={tray === null ? undefined : tray ? 'On' : 'Off'} description="A mini player in the menu bar (the system tray on Windows and Linux). On, closing the window keeps Lithium running and the music playing; off, closing the window quits Lithium.">
-          <label className="flex cursor-pointer items-center justify-between gap-6">
-            <span id="tray-player-heading">Show the tray player</span>
-            <TrayPlayerSwitch labelledBy="tray-player-heading" />
-          </label>
-        </SettingsSection>
-      )}
       </CardGrid>
     </SettingsLayout>
   )
