@@ -16,6 +16,8 @@ sections:
     points:
       - Choose exactly which libraries each friend sees
       - Remove access at any time
+    diagram: FriendsReach
+    alt: Your server connected to Alex's server, directly and encrypted or through a relay, sharing Movies and Shows; your own apps from anywhere are coming soon
   - heading: Away from home
     body: Away from home, the apps connect to your server by an address that works from where you are. Remote access already links servers directly and securely, with no Lithium cloud in the middle and nothing to configure on your router; your apps using it is coming.
     points:

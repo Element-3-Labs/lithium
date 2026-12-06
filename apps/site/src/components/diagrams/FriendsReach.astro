@@ -1,0 +1,21 @@
+---
+// A friend's server reaches yours with no router setup; your own apps from anywhere are next.
+---
+<figure class="diagram" role="img" aria-label="Your server, with remote access reachable, connects to Alex's server directly and encrypted, or through a relay. Alex's server is connected and sees the Movies and Shows libraries you shared. Your own apps reaching your server from anywhere is coming soon.">
+  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+    <div class="rounded-lg bg-surface-raised p-4">
+      <p class="font-medium">Your server</p>
+      <p class="mt-1 text-xs text-muted-foreground">Remote access · <span class="text-primary">Reachable</span></p>
+    </div>
+    <div class="text-center">
+      <span class="text-2xl text-muted-foreground" aria-hidden="true">⇄</span>
+      <p class="text-xs">Direct · encrypted</p>
+      <p class="text-xs text-muted-foreground">or through a relay</p>
+    </div>
+    <div class="rounded-lg bg-primary/15 p-4 ring-1 ring-primary/60">
+      <p class="flex items-center justify-between font-medium">Alex’s server<span class="text-xs text-primary">Connected</span></p>
+      <p class="mt-1 text-xs text-muted-foreground">Shared with Alex: Movies · Shows</p>
+    </div>
+  </div>
+  <p class="mt-5 text-center"><span class="inline-block rounded-full border border-dashed border-white/25 px-3 py-1 text-xs text-muted-foreground">Your apps, from anywhere · Coming soon</span></p>
+</figure>
