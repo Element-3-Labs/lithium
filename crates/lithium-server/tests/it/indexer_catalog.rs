@@ -445,6 +445,10 @@ async fn sites_search_alongside_each_other_and_keep_secrets() {
     .await;
     assert_eq!(status, StatusCode::CREATED);
     assert_eq!(
+        json_site["allow_streaming"], true,
+        "a public site allows streaming"
+    );
+    assert_eq!(
         json_site["caps"]["tv"],
         json!(["q", "season", "ep"]),
         "{json_site}"
@@ -541,6 +545,10 @@ async fn a_signed_in_site_signs_in_again_and_resolves_its_download_pages() {
     )
     .await;
     assert_eq!(site["last_error"], Value::Null, "{site}");
+    assert_eq!(
+        site["allow_streaming"], false,
+        "a private site starts without streaming"
+    );
     let logins = mock.logins.load(Ordering::SeqCst);
 
     // The session ends: the search signs in again and goes on.

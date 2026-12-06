@@ -1981,7 +1981,7 @@
             }
           },
           "409": {
-            "description": "Still looking for peers",
+            "description": "Still looking for peers, or its indexer doesn't allow streaming until it has downloaded",
             "content": {
               "application/json": {
                 "schema": {
@@ -15910,7 +15910,8 @@
           "ratio",
           "added_at",
           "episodes",
-          "playable"
+          "playable",
+          "streaming_allowed"
         ],
         "properties": {
           "added_at": {
@@ -16085,6 +16086,10 @@
           "state": {
             "type": "string",
             "description": "queued, downloading, seeding, paused, completed or failed."
+          },
+          "streaming_allowed": {
+            "type": "boolean",
+            "description": "Its indexer lets it play while it downloads (see `Indexer::allow_streaming`)."
           },
           "upload_speed": {
             "type": "integer",
@@ -17232,12 +17237,17 @@
           "priority",
           "caps",
           "searches_per_hour",
+          "allow_streaming",
           "settings",
           "secrets_set",
           "setting_fields",
           "links"
         ],
         "properties": {
+          "allow_streaming": {
+            "type": "boolean",
+            "description": "Whether its torrents may be streamed (streaming libraries, playing a download while it\ndownloads). Private sites start without it: their trackers often forbid it."
+          },
           "api_key_set": {
             "type": "boolean"
           },
@@ -17365,6 +17375,13 @@
       "IndexerInput": {
         "type": "object",
         "properties": {
+          "allow_streaming": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether its torrents may be streamed; new indexers allow it unless they are private sites."
+          },
           "api_key": {
             "type": [
               "string",

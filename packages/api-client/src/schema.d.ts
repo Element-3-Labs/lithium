@@ -4622,6 +4622,8 @@ export interface components {
             stalled_minutes?: number | null;
             /** @description queued, downloading, seeding, paused, completed or failed. */
             state: string;
+            /** @description Its indexer lets it play while it downloads (see `Indexer::allow_streaming`). */
+            streaming_allowed: boolean;
             /** Format: int64 */
             upload_speed: number;
             /** Format: int64 */
@@ -5038,6 +5040,11 @@ export interface components {
         ImportState: "monitor" | "monitored" | "want" | "elsewhere";
         /** @description An indexer as returned by the API; the key itself is never returned. */
         Indexer: {
+            /**
+             * @description Whether its torrents may be streamed (streaming libraries, playing a download while it
+             *     downloads). Private sites start without it: their trackers often forbid it.
+             */
+            allow_streaming: boolean;
             api_key_set: boolean;
             caps: components["schemas"]["Caps"];
             categories: number[];
@@ -5086,6 +5093,8 @@ export interface components {
             username?: string | null;
         };
         IndexerInput: {
+            /** @description Whether its torrents may be streamed; new indexers allow it unless they are private sites. */
+            allow_streaming?: boolean | null;
             /** @description Write-only; an empty string removes it. */
             api_key?: string | null;
             categories?: number[] | null;
@@ -9030,7 +9039,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Still looking for peers */
+            /** @description Still looking for peers, or its indexer doesn't allow streaming until it has downloaded */
             409: {
                 headers: {
                     [name: string]: unknown;
