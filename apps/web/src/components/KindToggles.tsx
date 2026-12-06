@@ -1,4 +1,4 @@
-import { HOME_KINDS, type HomeKind, homeSections, type KindsKey, setHomeSections } from '@/lib/homeSections'
+import { type HomeKind, homeSections, type KindsKey, ROW_KINDS, setHomeSections } from '@/lib/homeSections'
 import { cn } from '@/lib/utils'
 
 const LABELS: Record<HomeKind, string> = { movie: 'Movies', show: 'TV Shows', music: 'Music' }
@@ -8,7 +8,7 @@ export default function KindToggles({ setting }: { setting: KindsKey }) {
   const kinds = homeSections.use()[setting]
   return (
     <span role="group" aria-label="Show" className="flex gap-1">
-      {HOME_KINDS.map((kind) => {
+      {ROW_KINDS[setting].map((kind) => {
         const on = kinds.includes(kind)
         // The last kind on stays on: with none, the row would be empty.
         const last = on && kinds.length === 1
@@ -18,7 +18,7 @@ export default function KindToggles({ setting }: { setting: KindsKey }) {
             type="button"
             aria-pressed={on}
             aria-disabled={last || undefined}
-            onClick={() => !last && setHomeSections({ [setting]: on ? kinds.filter((k) => k !== kind) : HOME_KINDS.filter((k) => k === kind || kinds.includes(k)) })}
+            onClick={() => !last && setHomeSections({ [setting]: on ? kinds.filter((k) => k !== kind) : ROW_KINDS[setting].filter((k) => k === kind || kinds.includes(k)) })}
             className={cn('rounded-full px-3 py-1 text-sm transition-colors', on ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', last && 'cursor-default')}
           >
             {LABELS[kind]}

@@ -25,19 +25,22 @@ const BADGES: i64 = 5;
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct HomeQuery {
-    /// Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,
-    /// `playlists` (default all).
+    /// Comma-separated rows to compute: `available`, `top`, `listened`, `recent`, `next`,
+    /// `rediscover`, `playlists` (default all).
     pub sections: Option<String>,
     /// Titles per row, 1–100 (default 20).
     pub limit: Option<i64>,
     /// Titles of each row to skip, for the next page: 0–900 (default 0).
     pub offset: Option<i64>,
-    /// Comma-separated kinds Top watched keeps: `movie`, `show`, `music` (default all).
-    /// Videos are always kept.
+    /// Comma-separated kinds Top watched keeps: `movie`, `show` (default both; `music` is
+    /// ignored, music is in `listened`). Videos are always kept.
     pub top_kinds: Option<String>,
     /// The same, for Recently added.
     pub recent_kinds: Option<String>,
 }
+
+/// The music kinds in a `kept_kinds` list.
+const MUSIC: &str = ", 'album', 'track', 'artist'";
 
 /// The item kinds a `*_kinds` list keeps, quoted for SQL (fixed strings only).
 fn kept_kinds(kinds: Option<&str>) -> Result<String, ApiError> {
@@ -50,7 +53,7 @@ fn kept_kinds(kinds: Option<&str>) -> Result<String, ApiError> {
         match part {
             "movie" => kept.push("'movie'"),
             "show" => kept.push("'show'"),
-            "music" => kept.extend(["'album'", "'track'", "'artist'"]),
+            "music" => kept.push(&MUSIC[2..]),
             "" => {}
             other => return Err(ApiError::BadRequest(format!("unknown kind: {other}"))),
         }
@@ -113,6 +116,8 @@ pub struct Home {
     /// The caller's requests that became available (until dismissed).
     pub available: Vec<AvailableTitle>,
     pub top: Vec<WatchedTitle>,
+    /// Top listened: the albums most played in the last 30 days (a track counts for its album).
+    pub listened: Vec<WatchedTitle>,
     pub recent: Vec<RecentTitle>,
     pub next: Vec<NextEpisode>,
     pub rediscover: Vec<Item>,
@@ -160,7 +165,8 @@ pub async fn home(
         )));
     }
     let (top_kinds, recent_kinds) = (
-        kept_kinds(query.top_kinds.as_deref())?,
+        // Music has its own row (`listened`).
+        kept_kinds(query.top_kinds.as_deref())?.replace(MUSIC, ""),
         kept_kinds(query.recent_kinds.as_deref())?,
     );
     let mut home = Home::default();
@@ -174,6 +180,9 @@ pub async fn home(
     }
     if wanted("top") {
         home.top = top(&state, &current, &top_kinds, limit, offset).await?;
+    }
+    if wanted("listened") {
+        home.listened = top(&state, &current, "'album'", limit, offset).await?;
     }
     if wanted("recent") {
         home.recent = recent(&state, &current, &recent_kinds, limit, offset).await?;
@@ -190,7 +199,8 @@ pub async fn home(
     Ok(Json(home))
 }
 
-/// Most watched in the last 30 days by everyone on this server; episodes count for their show.
+/// Most played in the last 30 days by everyone on this server; episodes count for their show,
+/// tracks for their album.
 async fn top(
     state: &AppState,
     current: &CurrentUser,
@@ -202,6 +212,7 @@ async fn top(
         "WITH p AS (
            SELECT p.user_id, CASE WHEN e.kind = 'episode'
              THEN coalesce((SELECT c.parent_id FROM items c WHERE c.id = e.parent_id), e.id)
+             WHEN e.kind = 'track' THEN coalesce(e.parent_id, e.id)
              ELSE e.id END AS title_id
            FROM plays p JOIN items e ON e.id = p.item_id
            WHERE julianday(p.started_at) >= julianday('now', '-30 days'))
@@ -225,7 +236,7 @@ async fn top(
         let badges: Vec<Badge> = sqlx::query_as(&format!(
             "SELECT u.display_name AS name, {} AS avatar_url
              FROM plays p JOIN items e ON e.id = p.item_id JOIN users u ON u.id = p.user_id
-             WHERE (e.id = ?1 OR e.parent_id IN (SELECT c.id FROM items c WHERE c.parent_id = ?1))
+             WHERE (e.id = ?1 OR e.parent_id = ?1 OR e.parent_id IN (SELECT c.id FROM items c WHERE c.parent_id = ?1))
                AND julianday(p.started_at) >= julianday('now', '-30 days') AND u.share_activity = 1
              GROUP BY u.id ORDER BY max(p.started_at) DESC LIMIT ?2",
             AVATAR_URL

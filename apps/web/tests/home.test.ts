@@ -5,7 +5,7 @@ import { parseSections } from '../src/lib/homeSections'
 
 type Item = Schemas['Item']
 const item = (id: number, tmdb?: string, kind: Item['kind'] = 'movie') => ({ id, kind, title: `T${id}`, external_ids: tmdb ? { tmdb } : {} }) as unknown as Item
-const empty = { available: [], top: [], recent: [], next: [], rediscover: [], playlists: [] }
+const empty = { available: [], top: [], listened: [], recent: [], next: [], rediscover: [], playlists: [] }
 const home = (server: string, part: Partial<Schemas['Home']>): ServerHome => ({ server, home: { ...empty, ...part } })
 
 describe('home rows across servers', () => {
@@ -48,13 +48,14 @@ describe('home rows across servers', () => {
     expect(watchedBy(['Alex', 'Sam', 'Kim'], 5)).toBe('Watched by Alex, Sam and 3 others')
     expect(watchedBy(['Alex'], 2)).toBe('Watched by Alex and 1 other')
     expect(watchedBy([], 3)).toBe('Watched by 3 people')
+    expect(watchedBy(['Alex'], 1, 'Played')).toBe('Played by Alex')
   })
 })
 
 describe('home sections on this device', () => {
   it('starts with every row on and keeps valid saved choices only', () => {
-    expect(parseSections(null)).toEqual({ available: true, top: true, recent: true, next: true, coming: true, rediscover: true, perRow: 20, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show', 'music'], recentKinds: ['movie', 'show', 'music'] })
-    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, recent: true, next: true, coming: true, rediscover: true, perRow: 30, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show', 'music'], recentKinds: ['movie', 'show', 'music'] })
+    expect(parseSections(null)).toEqual({ available: true, top: true, listened: true, recent: true, next: true, coming: true, rediscover: true, perRow: 20, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show'], recentKinds: ['movie', 'show', 'music'] })
+    expect(parseSections('{"top":false,"recent":"no","hiddenLibraries":["a:1",3],"perRow":30}')).toEqual({ available: true, top: false, listened: true, recent: true, next: true, coming: true, rediscover: true, perRow: 30, comingKinds: ['movie', 'show'], topKinds: ['movie', 'show'], recentKinds: ['movie', 'show', 'music'] })
     expect(parseSections('{"perRow":7}').perRow).toBe(20)
     expect(parseSections('not json').top).toBe(true)
     expect(parseSections('{"coming":false}').coming).toBe(false)
@@ -62,6 +63,8 @@ describe('home sections on this device', () => {
   it('keeps the saved kinds of each row, at least one, music off by default in Coming this week', () => {
     expect(parseSections('{"comingKinds":["music","nope","movie"]}').comingKinds).toEqual(['movie', 'music'])
     expect(parseSections('{"topKinds":["show"]}').topKinds).toEqual(['show'])
+    // Music left Top watched for Top listened: a saved choice of it alone falls back.
+    expect(parseSections('{"topKinds":["music"]}').topKinds).toEqual(['movie', 'show'])
     expect(parseSections('{"recentKinds":[]}').recentKinds).toEqual(['movie', 'show', 'music'])
     expect(parseSections('{"comingKinds":[]}').comingKinds).toEqual(['movie', 'show'])
     expect(parseSections('{"comingKinds":"movie"}').comingKinds).toEqual(['movie', 'show'])

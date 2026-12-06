@@ -61,7 +61,7 @@ Each person has their own:
 - **Favorites**, **Later** and playlists;
 - languages, for descriptions, subtitles and speaking to Lithium.
 
-What someone watches counts toward **Top watched** on Home, with their photo. Anyone can turn that off in **Settings → Account → Privacy** (**Show what I watch to others**); their plays then count without their name.
+What someone watches counts toward **Top watched** on Home, and what they listen to toward **Top listened** (albums), with their photo. Anyone can turn that off in **Settings → Account → Privacy** (**Show what I watch to others**); their plays then count without their name.
 
 ## Common questions
 

@@ -19,7 +19,7 @@ import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
-import { homeSections, PER_ROW } from '@/lib/homeSections'
+import { homeSections, PER_ROW, ROW_KINDS } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { Link } from '@/lib/nav'
@@ -31,7 +31,7 @@ import { cn } from '@/lib/utils'
 import PlaylistRows from '@/components/playlists/PlaylistRows'
 
 type Item = Schemas['Item']
-const SECTIONS = ['available', 'top', 'recent', 'next', 'rediscover'] as const
+const SECTIONS = ['available', 'top', 'listened', 'recent', 'next', 'rediscover'] as const
 type Section = (typeof SECTIONS)[number]
 type Expandable = Section | 'continue'
 /** Titles per row asked of each server: the largest "Titles per row" choice, so changing it needs no reload. */
@@ -179,12 +179,12 @@ export default function Page() {
         if (!page) return
         const at = lists.findIndex((h) => h.server === server)
         if (at < 0) lists.push({ server, home: page })
-        else lists[at] = { server, home: { ...lists[at]!.home, [row]: [...lists[at]!.home[row], ...page[row]] } }
+        else lists[at] = { server, home: { ...lists[at]!.home, [row]: [...(lists[at]!.home[row] ?? []), ...(page[row] ?? [])] } }
       })
       return { ...current, [row]: lists }
     })
     const left = asked.flatMap(([server, offset], i): [string, number][] =>
-      pages[i] && pages[i]![row].length === FULL && offset + FULL <= MAX_OFFSET ? [[server, offset + FULL]] : [],
+      pages[i] && pages[i]![row]?.length === FULL && offset + FULL <= MAX_OFFSET ? [[server, offset + FULL]] : [],
     )
     setFullNext((current) => ({ ...current, [row]: Object.fromEntries(left) }))
   }
@@ -217,6 +217,7 @@ export default function Page() {
 
   const next = sections.next ? mergeNext(...source('next')) : []
   const top = sections.top ? mergeTop(...source('top')) : []
+  const listened = sections.listened ? mergeTop(...source('listened'), 'listened') : []
   const recent = sections.recent ? mergeRecent(...source('recent')) : []
   const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
   const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(`${a.server}:${a.request_id}`)) : []
@@ -341,7 +342,7 @@ export default function Page() {
         />
       )}
 
-      {(top.length > 0 || sections.topKinds.length < 3) && (
+      {(top.length > 0 || sections.topKinds.length < ROW_KINDS.topKinds.length) && (
         <Row
           id="top"
           title="Top watched"
@@ -365,6 +366,26 @@ export default function Page() {
               />
             )),
           )}
+        />
+      )}
+
+      {listened.length > 0 && (
+        <Row
+          id="listened"
+          title="Top listened"
+          expanded={expanded.has('listened')}
+          end={fullEnd('listened')}
+          more={more('listened', listened.length)}
+          tiles={listened.map(({ server, item, badges, viewers }) => (
+            <PosterTile
+              key={titleRef(item, server)}
+              item={item}
+              server={server}
+              showProgress={false}
+              badges={<ViewerBadges badges={badges} viewers={viewers} verb="Played" />}
+              onFeature={feature}
+            />
+          ))}
         />
       )}
 

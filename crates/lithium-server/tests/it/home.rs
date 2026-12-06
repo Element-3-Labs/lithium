@@ -344,3 +344,41 @@ fn titles_of(row: &Value) -> Vec<String> {
         .map(|t| t["title"].as_str().unwrap().to_owned())
         .collect()
 }
+
+#[tokio::test]
+async fn top_listened_counts_tracks_for_their_album_apart_from_top_watched() {
+    let media = tempfile::tempdir().unwrap();
+    touch(
+        media.path(),
+        &[
+            "Daft Punk/Discovery/01 - One More Time.mp3",
+            "Daft Punk/Discovery/02 - Aerodynamic.mp3",
+        ],
+    );
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let library = create_library(&app, &owner, "music", media.path()).await;
+    state
+        .scanner
+        .wait_idle(library["id"].as_i64().unwrap())
+        .await;
+    let tracks: Vec<i64> = sqlx::query_scalar("SELECT id FROM items WHERE kind = 'track'")
+        .fetch_all(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(tracks.len(), 2);
+    for track in tracks {
+        progress(&app, &owner, track, 10.0).await;
+    }
+
+    let home = home(&app, &owner).await;
+    assert_eq!(titles(&home["listened"], "item"), ["Discovery"]);
+    assert_eq!(home["listened"][0]["plays"], 2);
+    assert_eq!(home["listened"][0]["badges"].as_array().unwrap().len(), 1);
+    // Music is no longer in Top watched, even when asked for.
+    assert_eq!(home["top"], json!([]));
+    let uri = "/api/v1/home?top_kinds=movie,show,music";
+    let asked = json(call(&app, Method::GET, uri, Some(&owner), None).await).await;
+    assert_eq!(asked["top"], json!([]));
+}

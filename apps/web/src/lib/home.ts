@@ -24,10 +24,11 @@ function groups<T extends Source>(rows: T[]): T[][] {
   return mergeTitles(rows) as T[][]
 }
 
-/** Top watched across servers: counts added up, badges combined (one per name), most viewers first. */
-export function mergeTop(homes: ServerHome[], limit = 20): TopRow[] {
+/** Top watched (or listened) across servers: counts added up, badges combined (one per name), most viewers first. */
+export function mergeTop(homes: ServerHome[], limit = 20, row: 'top' | 'listened' = 'top'): TopRow[] {
   const rows: TopRow[] = homes.flatMap(({ server, home }) =>
-    home.top.map((t) => ({ server, item: t.item, plays: t.plays, viewers: t.viewers, badges: t.badges.map((b) => ({ ...b, server })) })),
+    // An older server has no Top listened.
+    (home[row] ?? []).map((t) => ({ server, item: t.item, plays: t.plays, viewers: t.viewers, badges: t.badges.map((b) => ({ ...b, server })) })),
   )
   return groups(rows)
     .map((group) => {
@@ -74,13 +75,13 @@ export function mergeRediscover(homes: ServerHome[], limit = 20): Source[] {
 }
 
 /** "Watched by Alex", "Watched by Alex and Sam", "Watched by Alex, Sam and 2 others". */
-export function watchedBy(names: string[], viewers: number): string {
+export function watchedBy(names: string[], viewers: number, verb = 'Watched'): string {
   const others = Math.max(0, viewers - names.length)
   const shown = names.slice(0, 2)
   const rest = others + Math.max(0, names.length - shown.length)
-  if (!shown.length) return `Watched by ${viewers} ${viewers === 1 ? 'person' : 'people'}`
-  if (!rest) return `Watched by ${shown.join(' and ')}`
-  return `Watched by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
+  if (!shown.length) return `${verb} by ${viewers} ${viewers === 1 ? 'person' : 'people'}`
+  if (!rest) return `${verb} by ${shown.join(' and ')}`
+  return `${verb} by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
 }
 
 const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video' } as const

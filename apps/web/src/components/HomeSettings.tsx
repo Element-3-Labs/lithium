@@ -9,7 +9,8 @@ const ROWS = [
   { key: 'available', label: 'Now available', help: 'What you asked for that has arrived.' },
   { key: 'next', label: 'New episodes for you', help: 'The next episode of shows you’re watching.' },
   { key: 'coming', label: 'Coming this week', help: 'New episodes and movies from your libraries in the next 7 days.' },
-  { key: 'top', label: 'Top watched', help: 'What people watched most in the last 30 days.' },
+  { key: 'top', label: 'Top watched', help: 'The movies and shows people watched most in the last 30 days.' },
+  { key: 'listened', label: 'Top listened', help: 'The albums people played most in the last 30 days.' },
   { key: 'recent', label: 'Recently added', help: 'The newest movies and episodes.' },
   { key: 'rediscover', label: 'Rediscover', help: 'Well-rated titles you haven’t watched, new each day.' },
 ] as const
