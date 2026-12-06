@@ -1,21 +1,21 @@
 ---
-// A friend's server reaches yours with no router setup; your own apps from anywhere are next.
+// A friend gets an account on your server, sees only the libraries you picked, and watches in the
+// app. Friends' own servers and your apps from anywhere are not usable yet.
 ---
-<figure class="diagram" role="img" aria-label="Your server, with remote access reachable, connects to Alex's server directly and encrypted, or through a relay. Alex's server is connected and sees the Movies and Shows libraries you shared. Your own apps reaching your server from anywhere is coming soon.">
-  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+<figure class="diagram" role="img" aria-label="Your server shares Movies and Shows with Alex, who has a watch-only account on it and watches in the Lithium app. Coming soon: friends' own servers, and your apps from anywhere.">
+  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1.3fr] sm:items-center">
     <div class="rounded-lg bg-surface-raised p-4">
       <p class="font-medium">Your server</p>
-      <p class="mt-1 text-xs text-muted-foreground">Remote access · <span class="text-primary">Reachable</span></p>
+      <p class="mt-1 text-xs text-muted-foreground">Invite link · 7 days</p>
     </div>
-    <div class="text-center">
-      <span class="text-2xl text-muted-foreground" aria-hidden="true">⇄</span>
-      <p class="text-xs">Direct · encrypted</p>
-      <p class="text-xs text-muted-foreground">or through a relay</p>
-    </div>
+    <span class="hidden text-2xl text-muted-foreground sm:block" aria-hidden="true">→</span>
     <div class="rounded-lg bg-primary/15 p-4 ring-1 ring-primary/60">
-      <p class="flex items-center justify-between font-medium">Alex’s server<span class="text-xs text-primary">Connected</span></p>
-      <p class="mt-1 text-xs text-muted-foreground">Shared with Alex: Movies · Shows</p>
+      <p class="flex items-center justify-between font-medium">Alex<span class="text-xs text-primary">Watching</span></p>
+      <p class="mt-1 text-xs text-muted-foreground">In the Lithium app · sees Movies and Shows</p>
     </div>
   </div>
-  <p class="mt-5 text-center"><span class="inline-block rounded-full border border-dashed border-white/25 px-3 py-1 text-xs text-muted-foreground">Your apps, from anywhere · Coming soon</span></p>
+  <p class="mt-5 flex flex-wrap justify-center gap-2 text-xs text-muted-foreground">
+    <span class="rounded-full border border-dashed border-white/25 px-3 py-1">Friends’ own servers · Coming soon</span>
+    <span class="rounded-full border border-dashed border-white/25 px-3 py-1">Your apps, from anywhere · Coming soon</span>
+  </p>
 </figure>
