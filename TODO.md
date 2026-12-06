@@ -8,6 +8,7 @@
 - shared queue
 - media keys not working anytime
 - raycast: when open in lithium, change space if not in current
+- connect servers and share libraries
 
 # Later
 
