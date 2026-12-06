@@ -1,4 +1,4 @@
-import { clean } from './donation'
+import { clean } from './text'
 import { type Env, json } from './env'
 import type { Attachment } from './mime'
 import { feedbackHtml } from './emailHtml'

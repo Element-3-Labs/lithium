@@ -119,16 +119,6 @@ jobs:
           PUBLIC_LITHIUM_ASSETS=$(gh release view "v$PUBLIC_LITHIUM_VERSION" --repo "$GITHUB_REPOSITORY" --json assets --jq '[.assets[].name] | join(",")')
           export PUBLIC_LITHIUM_ASSETS
           pnpm --filter site build
-      - name: Stripe key for the site's functions
-        # The GitHub secret is the source; Cloudflare keeps its own copy. Without the secret, Cloudflare's stays.
-        working-directory: apps/site
-        env:
-          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_SECRET_KEY }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          [ -n "$STRIPE_SECRET_KEY" ] || exit 0
-          printf '%s' "$STRIPE_SECRET_KEY" | pnpm exec wrangler pages secret put STRIPE_SECRET_KEY --project-name lithium-site
       - name: Deploy to Cloudflare Pages
         working-directory: apps/site
         env:

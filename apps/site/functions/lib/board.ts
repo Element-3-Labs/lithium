@@ -1,82 +1,46 @@
-import { clean, MESSAGE_MAX, NAME_MAX } from './donation'
+import { clean } from './text'
 
-// Donations are taken in USD; earlier ones in CHF or EUR still count, converted.
-// shortcut: fixed rates, only used to rank donors; use a rate source if those ever matter.
-export const TO_USD: Record<string, number> = { usd: 1, chf: 1.25, eur: 1.17 }
-
-export type Row = { name: string; message: string; amount_cents: number; currency: string; public: number; hide_amount: number; hidden: number; created_at: string }
-/** totalUsdCents is null when the donor asked to keep their amount private; they keep their rank. */
-export type Donor = { name: string; totalUsdCents: number | null; message: string; donations: number }
-export type Board = { donors: Donor[]; anonymous: number }
-
+export const COLLECTIVE = 'lithium-stream'
+export const NAME_MAX = 40
+export const MESSAGE_MAX = 140
 export const BOARD_SIZE = 50
 
-/** Public donors grouped by display name (case-insensitive), highest total first. Hidden rows don't count. */
-export function rankBoard(rows: Row[]): Board {
-  const groups = new Map<string, Omit<Donor, 'totalUsdCents'> & { totalUsdCents: number; private: boolean; first: string; last: string }>()
+export type Donor = { name: string; totalUsdCents: number; message: string }
+export type Board = { donors: Donor[]; anonymous: number }
+
+/** What the board needs from an Open Collective backer (account.members in the GraphQL v2 API). */
+export type Member = {
+  account: { slug: string; name: string | null; isIncognito: boolean }
+  totalDonations: { valueInCents: number; currency: string }
+  publicMessage: string | null
+  createdAt: string
+}
+
+/**
+ * Backers with a public profile, highest total first; incognito backers are only counted.
+ * `hidden` holds account slugs a maintainer took off the board.
+ */
+export function rankBoard(members: Member[], hidden: ReadonlySet<string>): Board {
   let anonymous = 0
-  for (const row of rows) {
-    if (row.hidden) continue
-    if (!row.public) {
+  const donors: (Donor & { since: string })[] = []
+  for (const m of members) {
+    if (hidden.has(m.account.slug) || m.totalDonations.valueInCents <= 0) continue
+    // shortcut: the host takes USD, so other currencies are skipped; convert them if the host ever changes.
+    if (m.totalDonations.currency !== 'USD') continue
+    // Names and messages are written by backers on Open Collective; check them before showing them.
+    const name = [...clean(m.account.name)].slice(0, NAME_MAX).join('')
+    if (m.account.isIncognito || !name) {
       anonymous++
       continue
     }
-    const usd = Math.round(row.amount_cents * (TO_USD[row.currency] ?? 0))
-    const key = row.name.trim().toLowerCase()
-    const g = groups.get(key)
-    if (!g) {
-      groups.set(key, { name: row.name, totalUsdCents: usd, private: !!row.hide_amount, message: row.message, donations: 1, first: row.created_at, last: row.created_at })
-      continue
-    }
-    g.totalUsdCents += usd
-    g.donations++
-    // One private donation keeps the whole total private: it would show in the difference otherwise.
-    if (row.hide_amount) g.private = true
-    if (row.created_at < g.first) g.first = row.created_at
-    if (row.created_at >= g.last) {
-      g.last = row.created_at
-      g.name = row.name
-      if (row.message) g.message = row.message
-    }
+    const message = [...clean(m.publicMessage)].slice(0, MESSAGE_MAX).join('')
+    donors.push({ name, totalUsdCents: m.totalDonations.valueInCents, message, since: m.createdAt })
   }
-  const donors = [...groups.values()]
+  donors
     // Equal totals: whoever gave first ranks higher.
-    .sort((a, b) => b.totalUsdCents - a.totalUsdCents || a.first.localeCompare(b.first))
-    .slice(0, BOARD_SIZE)
-    .map(({ name, totalUsdCents, private: hide, message, donations }) => ({ name, totalUsdCents: hide ? null : totalUsdCents, message, donations }))
-  return { donors, anonymous }
+    .sort((a, b) => b.totalUsdCents - a.totalUsdCents || a.since.localeCompare(b.since))
+  return { donors: donors.slice(0, BOARD_SIZE).map(({ name, totalUsdCents, message }) => ({ name, totalUsdCents, message })), anonymous }
 }
 
-/** What the board needs from a Stripe Checkout session (GET /v1/checkout/sessions). */
-export type StripeSession = {
-  id: string
-  amount_total: number | null
-  currency: string | null
-  payment_status: string
-  created: number
-  metadata: Record<string, string> | null
-}
-
-/** Paid donations from this site, as board rows. `hidden` holds session ids a maintainer took off the board. */
-export function sessionsToRows(sessions: StripeSession[], hidden: ReadonlySet<string>): Row[] {
-  return sessions
-    .filter((s) => s.payment_status === 'paid' && s.amount_total && s.currency && s.metadata?.source === 'lithium-website')
-    .map((s) => {
-      // Metadata came from the visitor through the checkout endpoint; check it again before showing it.
-      const name = [...clean(s.metadata?.name)].slice(0, NAME_MAX).join('')
-      const message = [...clean(s.metadata?.message)].slice(0, MESSAGE_MAX).join('')
-      return {
-        name,
-        message,
-        amount_cents: s.amount_total!,
-        currency: s.currency!.toLowerCase(),
-        public: s.metadata?.public === 'true' && name !== '' ? 1 : 0,
-        hide_amount: s.metadata?.hide_amount === 'true' ? 1 : 0,
-        hidden: hidden.has(s.id) ? 1 : 0,
-        created_at: new Date(s.created * 1000).toISOString(),
-      }
-    })
-}
-
-/** HIDDEN_DONATIONS: Stripe session ids separated by commas, spaces or new lines. */
-export const hiddenIds = (value: string | undefined) => new Set((value ?? '').split(/[\s,]+/).filter(Boolean))
+/** HIDDEN_BACKERS: Open Collective account slugs separated by commas, spaces or new lines. */
+export const hiddenSlugs = (value: string | undefined) => new Set((value ?? '').split(/[\s,]+/).filter(Boolean))

@@ -14,9 +14,9 @@ Lithium is a tool for organizing and playing media. It ships with no content and
 
 ## Donations
 
-Donations are voluntary gifts to support the development of Lithium. They buy no product, service, license or priority support, and are not tax-deductible unless stated otherwise. Because a donation is a gift, it is not refundable, except where the law requires it or if you donated by mistake and write to us within 14 days.
+Donations are voluntary gifts to support the development of Lithium, made on [Open Collective](https://opencollective.com/lithium-stream) to Lithium's collective, hosted by Open Source Collective. Open Collective's [terms](https://opencollective.com/tos) apply to the payment. They buy no product, service, license or priority support, and are not tax-deductible unless stated otherwise. Because a donation is a gift, it is not refundable, except where the law requires it or if you donated by mistake and ask within 14 days, through Open Collective or the address in the [legal notice](/legal/).
 
-Your display name and message on the supporters board must not be offensive, impersonate anyone, or advertise. We may remove any entry without notice; the donation itself is unaffected.
+The name and message shown on the supporters board must not be offensive, impersonate anyone, or advertise. We may remove any entry without notice; the donation itself is unaffected.
 
 ## This website
 

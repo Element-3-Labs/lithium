@@ -1,8 +1,7 @@
 export type Env = {
-  STRIPE_SECRET_KEY: string
   TURNSTILE_SECRET: string
-  /** Stripe session ids taken off the supporters board (comma or line separated). */
-  HIDDEN_DONATIONS?: string
+  /** Open Collective account slugs taken off the supporters board (comma or line separated). */
+  HIDDEN_BACKERS?: string
   /** The mailer Worker (workers/mailer), which sends feedback emails. */
   MAILER?: Fetcher
 }

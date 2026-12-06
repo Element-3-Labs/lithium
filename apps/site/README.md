@@ -1,6 +1,6 @@
 # Lithium website
 
-The public site: landing, feature pages, compare, download, donations and legal pages. Astro (static) + Tailwind v4, hosted on Cloudflare Pages, with Pages Functions for donations and feedback. The site has no database: Stripe holds donations, and feedback goes out by email. Spec: `openspec/changes/marketing-website/` (later `openspec/specs/website`, `openspec/specs/donations`).
+The public site: landing, feature pages, compare, download, donations and legal pages. Astro (static) + Tailwind v4, hosted on Cloudflare Pages, with Pages Functions for donations and feedback. The site has no database: donations are made on Open Collective (opencollective.com/lithium-stream), and feedback goes out by email. Spec: `openspec/changes/marketing-website/` (later `openspec/specs/website`, `openspec/specs/donations`).
 
 ## Develop
 
@@ -15,7 +15,7 @@ With donations and feedback, locally (secrets in `apps/site/.dev.vars`, never co
 
 ```sh
 cd apps/site
-printf 'STRIPE_SECRET_KEY=sk_test_…\nTURNSTILE_SECRET=1x0000000000000000000000000000000AA\n' > .dev.vars
+printf 'TURNSTILE_SECRET=1x0000000000000000000000000000000AA\n' > .dev.vars
 pnpm dev:mailer        # the mailer, sending real emails through Cloudflare (needs `pnpm exec wrangler login`)
 pnpm dev:api           # in another terminal: the functions on :8788, which `pnpm dev` sends /api to
 pnpm preview           # or instead: the built site with its functions on http://127.0.0.1:8788
@@ -31,7 +31,7 @@ Already set up: the Pages project `lithium-site` and the mailer Worker `lithium-
 pnpm deploy            # builds, then wrangler pages deploy dist --project-name lithium-site --branch main
 ```
 
-Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`, `STRIPE_SECRET_KEY`, and optionally `HIDDEN_DONATIONS`.
+Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`, and optionally `HIDDEN_BACKERS`.
 
 Store links live in `src/data/downloads.ts`: fill a `href` and its "Coming soon" becomes a button.
 
@@ -48,10 +48,10 @@ Already set up in Cloudflare:
 
 ## Moderating the supporters board
 
-The board is read from Stripe (completed Checkout sessions made by this site), cached 5 minutes. To take an entry off it, add its Stripe Checkout session id (`cs_…`, in the Stripe dashboard) to the `HIDDEN_DONATIONS` secret, separated by commas, and redeploy:
+The board is read from the collective's public backers on Open Collective, cached 5 minutes. To take an entry off it, add the backer's Open Collective profile slug (the end of their profile URL) to the `HIDDEN_BACKERS` secret, separated by commas, and redeploy:
 
 ```sh
-pnpm exec wrangler pages secret put HIDDEN_DONATIONS --project-name lithium-site
+pnpm exec wrangler pages secret put HIDDEN_BACKERS --project-name lithium-site
 ```
 
 ## Screenshots

@@ -2,8 +2,10 @@
 import Base from '../../layouts/Base.astro'
 
 const presets = [5, 10, 25, 50]
+// Open Collective's contribution flow, amount in dollars: https://documentation.opencollective.com/collectives/raising-money/creating-custom-fundraising-urls
+const donateUrl = 'https://opencollective.com/lithium-stream/donate'
 ---
-<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount, and appear on the supporters board if you like.">
+<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount through Open Collective, and appear on the supporters board if you like.">
   <div class="wrap grid gap-12 pt-16 lg:grid-cols-[1fr_1fr] lg:gap-16">
     <section aria-labelledby="donate-title">
       <h1 id="donate-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Support Lithium</h1>
@@ -11,7 +13,7 @@ const presets = [5, 10, 25, 50]
         Lithium is free and will stay free. Donations pay for development time, TVs and devices to test on, and app store fees. Give what feels right.
       </p>
 
-      <form id="donate-form" class="panel mt-8 space-y-6" novalidate>
+      <form id="donate-form" action={donateUrl} method="get" class="panel mt-8 space-y-6" novalidate>
         <fieldset>
           <legend class="mb-3 font-medium">Amount</legend>
           <div class="grid grid-cols-5 gap-2">
@@ -33,36 +35,12 @@ const presets = [5, 10, 25, 50]
           </div>
         </fieldset>
 
-        <div class="space-y-2">
-          <label for="name" class="block font-medium">Display name <span class="font-normal text-muted-foreground">(optional)</span></label>
-          <input id="name" name="name" maxlength="40" autocomplete="nickname" class="input" />
-        </div>
-
-        <div class="space-y-2">
-          <label for="message" class="block font-medium">Message <span class="font-normal text-muted-foreground">(optional)</span></label>
-          <textarea id="message" name="message" maxlength="140" rows="2" class="input h-auto py-2.5"></textarea>
-        </div>
-
-        <label class="flex items-start gap-3">
-          <input type="checkbox" name="public" class="mt-1 size-4 accent-[var(--primary)]" />
-          <span>
-            Show me on the supporters board
-            <span class="block text-sm text-muted-foreground">Your display name, total and message become public. Off by default.</span>
-          </span>
-        </label>
-
-        <label class="ms-7 flex items-start gap-3 has-[:disabled]:opacity-50">
-          <input type="checkbox" name="hide_amount" disabled class="mt-1 size-4 accent-[var(--primary)]" />
-          <span>
-            Keep my amount private
-            <span class="block text-sm text-muted-foreground">You keep your place in the ranking; the board shows “Private” instead of your total.</span>
-          </span>
-        </label>
-
         <p id="donate-error" role="alert" class="text-sm text-danger empty:hidden"></p>
 
-        <button type="submit" class="btn btn-primary btn-lg w-full">Continue to payment</button>
-        <p class="text-center text-sm text-muted-foreground">Secure payment by Stripe. We never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a></p>
+        <button type="submit" class="btn btn-primary btn-lg w-full">Continue on Open Collective</button>
+        <p class="text-center text-sm text-muted-foreground">
+          Donations go through <a href="https://opencollective.com/lithium-stream" class="underline underline-offset-2">Open Collective</a>, where you choose your name and an optional message, or give incognito. Your name, message and amount are public there and on the board below, unless you give incognito. We never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a>
+        </p>
       </form>
     </section>
 
@@ -78,71 +56,40 @@ const presets = [5, 10, 25, 50]
 
   <script>
     import { track } from '../../lib/track'
-    type Donor = { name: string; totalUsdCents: number | null; message: string; donations: number }
+    type Donor = { name: string; totalUsdCents: number; message: string }
 
     const form = document.getElementById('donate-form') as HTMLFormElement
     const error = document.getElementById('donate-error')!
     const custom = form.elements.namedItem('custom') as HTMLInputElement
-    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]')!
-
-    const showOnBoard = form.elements.namedItem('public') as HTMLInputElement
-    const hideAmount = form.elements.namedItem('hide_amount') as HTMLInputElement
-    // Hiding the amount only means something on the board.
-    showOnBoard.addEventListener('change', () => {
-      hideAmount.disabled = !showOnBoard.checked
-      if (!showOnBoard.checked) hideAmount.checked = false
-    })
 
     custom.addEventListener('input', () => {
       ;(form.querySelector('input[name="preset"][value="other"]') as HTMLInputElement).checked = true
       custom.removeAttribute('aria-invalid')
     })
 
-    const amountCents = () => {
+    const amount = () => {
       const preset = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement | null)?.value
       const raw = preset === 'other' ? custom.value.trim().replace(',', '.') : preset
       if (!raw || !/^\d+(\.\d{1,2})?$/.test(raw)) return NaN
-      return Math.round(Number(raw) * 100)
+      return Number(raw)
     }
 
-    form.addEventListener('submit', async (e) => {
+    form.addEventListener('submit', (e) => {
       e.preventDefault()
       error.textContent = ''
-      const cents = amountCents()
-      if (!Number.isFinite(cents)) {
-        error.textContent = 'Enter an amount, like 15 or 12.50.'
+      const value = amount()
+      if (!Number.isFinite(value) || value < 1) {
+        error.textContent = Number.isFinite(value) ? 'The minimum donation is 1.00.' : 'Enter an amount, like 15 or 12.50.'
         custom.setAttribute('aria-invalid', 'true')
         custom.focus()
         return
       }
-      const data = new FormData(form)
-      submit.disabled = true
-      submit.textContent = 'Opening payment…'
-      try {
-        const res = await fetch('/api/checkout', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            amount_cents: cents,
-            currency: 'usd',
-            name: data.get('name'),
-            message: data.get('message'),
-            public: data.get('public') === 'on',
-            hide_amount: data.get('hide_amount') === 'on',
-          }),
-        })
-        const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string }
-        if (res.ok && body.url) {
-          track('donate_started', { amount: cents / 100, preset: data.get('preset') !== 'other' }, true)
-          location.assign(body.url)
-          return
-        }
-        error.textContent = body.error ?? 'Something went wrong. Please try again.'
-      } catch {
-        error.textContent = 'Couldn’t reach the payment service. Check your connection and try again.'
-      }
-      submit.disabled = false
-      submit.textContent = 'Continue to payment'
+      const url = new URL(form.action)
+      url.searchParams.set('amount', String(value))
+      url.searchParams.set('interval', 'oneTime')
+      url.searchParams.set('redirect', new URL('/donate/thanks/', location.href).href)
+      track('donate_started', { amount: value, preset: (form.querySelector('input[name="preset"]:checked') as HTMLInputElement | null)?.value !== 'other' }, true)
+      location.assign(url.href)
     })
 
     const status = document.getElementById('board-status')!
@@ -175,12 +122,12 @@ const presets = [5, 10, 25, 50]
           who.append(msg)
         }
         const total = document.createElement('span')
-        total.className = `shrink-0 ${d.totalUsdCents === null ? 'text-sm text-muted-foreground' : 'font-medium'}`
-        total.textContent = d.totalUsdCents === null ? 'Private' : usd.format(d.totalUsdCents / 100)
+        total.className = 'shrink-0 font-medium'
+        total.textContent = usd.format(d.totalUsdCents / 100)
         li.append(rank, who, total)
         list.append(li)
       })
-      if (board.anonymous) anonymous.textContent = `And ${board.anonymous} anonymous ${board.anonymous === 1 ? 'donation' : 'donations'}. Thank you too.`
+      if (board.anonymous) anonymous.textContent = `And ${board.anonymous} incognito ${board.anonymous === 1 ? 'supporter' : 'supporters'}. Thank you too.`
     } catch {
       status.textContent = 'The supporters board couldn’t load right now. You can still donate.'
       status.classList.replace('text-muted-foreground', 'text-danger')

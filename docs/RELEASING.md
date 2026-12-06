@@ -36,7 +36,6 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns |
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
-| `STRIPE_SECRET_KEY` | The website's Stripe key for donations: a live restricted key with **Checkout Sessions: Write**. Each deploy copies it to the Cloudflare project | Cloudflare keeps the key it already has |
 
 The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`plugins.updater.pubkey`).
 **Keep the private key and its password safe, outside the repository**: losing them means installed

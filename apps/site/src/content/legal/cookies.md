@@ -20,9 +20,9 @@ This website sets no cookies. Unless you choose **Accept**, it loads no analytic
 
 Visit counts load only after you choose **Accept**. They're processed by [PostHog](https://posthog.com/privacy) in the European Union, as described in the [privacy policy](/privacy/), and are never used for advertising or sold. Choosing **Decline**, now or later, stops them and deletes PostHog's identifier from your browser.
 
-## Stripe
+## Open Collective
 
-When you donate, you leave this site for Stripe's checkout page, which sets its own cookies to process the payment and prevent fraud. See [Stripe's cookie policy](https://stripe.com/cookie-settings).
+When you donate, you leave this site for Open Collective, which sets its own cookies to process the payment and prevent fraud. See [Open Collective's privacy policy](https://opencollective.com/privacypolicy).
 
 ## Feedback forms
 
