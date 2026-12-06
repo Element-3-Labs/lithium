@@ -40,6 +40,8 @@ export default function TrayWindow() {
 
   useEffect(() => {
     document.documentElement.classList.add('tray-window')
+    // The window blurs what's behind it there (see `tray.rs`): the panel lets it show through.
+    if (!navigator.userAgent.includes('Linux')) document.documentElement.classList.add('tray-glass')
     const stops: (() => void)[] = []
     void Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core'), import('@tauri-apps/api/window')]).then(
       async ([{ listen, emitTo }, { invoke }, { getCurrentWindow }]) => {
