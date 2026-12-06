@@ -1,13 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { useEffect } from 'react'
 import { useLocation } from 'react-router'
-import { paletteCommands } from './commandPalette'
+import { paletteCommands, paletteRows } from './commandPalette'
 import { shell } from './connection'
 import { isDesktop } from './desktop'
 import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
 import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSession'
-import { clearUpcoming, current, type Entry, jump, move, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
+import { addToQueue, clearUpcoming, current, type Entry, jump, move, playNext, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
 import { api, servers } from './servers'
 import { createStore } from './store'
 import { unwrap } from '@lithium/core'
@@ -48,11 +48,15 @@ export const agentActivity = createStore<{ by: string; person: string; at: numbe
 /** An action of what's open, as agents see it: `<registrant>:<item id>`. */
 type Action = { id: string; label: string; run: () => unknown }
 
-/** The actions of what's open (the title page, the players), runnable. */
+/**
+ * The actions of what's open (the title page, the players), then the palette's fixed rows (Go to,
+ * views, actions: `go:<path>`, `view:…`, `do:<action>`), runnable.
+ */
 export function openActions(): Action[] {
-  return Object.entries(paletteCommands.get()).flatMap(([key, group]) =>
+  const open = Object.entries(paletteCommands.get()).flatMap(([key, group]) =>
     group.items.flatMap((item) => (item.run ? [{ id: `${key}:${item.id}`, label: item.label, run: item.run }] : [])),
   )
+  return [...open, ...paletteRows.get()]
 }
 
 export type Playing = Schemas['AppPlaying']
@@ -216,6 +220,15 @@ type QueueCommand = Extract<AppCommand, { type: 'queue' }>
 /** Another app's edit of this queue, counted in what the report showed (`sameServerSongs`). */
 export async function editQueue(command: QueueCommand, music: Queue | null): Promise<Result> {
   const refs = command.refs ?? []
+  if (command.action === 'next' || command.action === 'append') {
+    const first = parseRef(refs[0] ?? '')
+    if (!first || !signedIn(first.server)) return { ok: false, message: "This app isn't signed in to that server" }
+    const entries = await findHere(refs, first.server)
+    if (!entries.length) return { ok: false, message: 'None of these can play here' }
+    ;(command.action === 'next' ? playNext : addToQueue)(entries)
+    const what = entries.length === 1 ? entries[0]!.item.title : `${entries.length} songs`
+    return { ok: true, message: `${command.action === 'next' ? 'Playing next' : 'Added to the queue'}: ${what}${outOf(entries.length, refs.length)}` }
+  }
   const songs = sameServerSongs(music)
   if (!songs.length) return { ok: false, message: 'Nothing is queued' }
   const changed = { ok: false, message: 'The queue changed; try again' }
@@ -295,6 +308,18 @@ export async function runCommand(command: AppCommand, levers: Levers): Promise<{
   }
 }
 
+/** What runs commands in this app: its player, queue, pages and actions. */
+export function localLevers(navigate: (path: string) => unknown): Levers {
+  return {
+    navigate: (path) => void navigate(path),
+    say: (text) => actForAgent(text),
+    player: (command) => playerControl(command, currentNow(), queue.get()),
+    play: playHere,
+    queue: (command) => editQueue(command, queue.get()),
+    actions: openActions,
+  }
+}
+
 /** Who sent a command: an agent (an API token), or one of this person's other apps. */
 export type From = 'agent' | 'app'
 /** Agents need "Let agents control this app"; the person's own apps don't. */
@@ -316,6 +341,7 @@ export function useAgentControl() {
   const navigate = useNav()
   const page = location.pathname + location.search
   const commands = paletteCommands.use()
+  const rows = paletteRows.use()
   const music = queue.use()
   // What plays changed in a way a remote shows (not every second).
   const shared = nowPlaying.use()
@@ -326,16 +352,9 @@ export function useAgentControl() {
     const timer = setTimeout(() => reportApp(appReport(page)), 300)
     return () => clearTimeout(timer)
     // Any change of the queue (order, songs, shuffle, repeat) is a new state to show.
-  }, [allow, page, commands, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed, shared?.at])
+  }, [allow, page, commands, rows, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed, shared?.at])
 
-  const levers: Levers = {
-    navigate: (path) => void navigate(path),
-    say: (text) => actForAgent(text),
-    player: (command) => playerControl(command, currentNow(), queue.get()),
-    play: playHere,
-    queue: (command) => editQueue(command, queue.get()),
-    actions: openActions,
-  }
+  const levers = localLevers(navigate)
 
   useEvents((event) => {
     if (event.type !== 'app.command') return

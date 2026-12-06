@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { actions, filterItems, fuzzyScore, libraryViews, type PaletteContext, parseVerb, places, recentTitles, rememberTitle, withRecent } from '../src/lib/commandPalette'
+import { actions, filterItems, fuzzyScore, libraryViews, type PaletteContext, parseVerb, places, reportedRows, recentTitles, rememberTitle, withRecent } from '../src/lib/commandPalette'
 
 const user = (role: 'owner' | 'admin' | 'user', requests = 'allowed') => ({ role, requests }) as never
 const context = (role: 'owner' | 'user', requests = 'allowed'): PaletteContext => ({
@@ -45,6 +45,18 @@ describe('places and actions', () => {
     expect(places(context('user')).map((i) => i.label)).toContain('Requests')
     expect(actions(context('user')).map((i) => i.label)).not.toContain('Play music')
     expect(actions({ ...context('user'), music: { paused: true } }).map((i) => i.label)).toContain('Play music')
+  })
+})
+
+describe('rows other apps and agents may run', () => {
+  it('are the places, views and actions, without those that need someone at the screen', () => {
+    const ids = reportedRows({ ...context('owner'), music: { paused: false } }).map((r) => r.id)
+    expect(ids).toEqual(expect.arrayContaining(['go:/', 'go:/settings', 'go:/libraries/den/1', 'view:den:1:unwatched', 'do:toggle-music', 'do:scan-all']))
+    for (const local of ['do:sign-out', 'do:feedback-feature', 'do:feedback-issue', 'do:remote']) expect(ids).not.toContain(local)
+  })
+
+  it('leave administration to admins', () => {
+    expect(reportedRows(context('user')).map((r) => r.id)).not.toContain('do:scan-all')
   })
 })
 

@@ -69,6 +69,14 @@ const opened = await tool('app_navigate', { app_id: app, path: '/search?q=sintel
 if (!opened.ok || !opened.report.page.startsWith('/search')) fail(`navigate: ${JSON.stringify(opened)}`)
 await page.waitForURL(`${base}/search?q=sintel`)
 
+step('the palette’s Go to and actions are its actions too, without sign out')
+const listed = (await tool('list_apps')).find((a) => a.id === app).report.actions.map((a) => a.id)
+if (!listed.includes('go:/settings') || !listed.some((a) => a.startsWith('do:'))) fail(`actions: ${listed.join(', ')}`)
+if (listed.includes('do:sign-out')) fail('sign out is offered to agents')
+const went = await tool('app_action', { app_id: app, action_id: 'go:/settings' })
+if (!went.ok) fail(`go to: ${JSON.stringify(went)}`)
+await page.waitForURL(`${base}/settings`)
+
 step('it gives a command in words, and the app says an agent is at work')
 const paused = await tool('app_command', { app_id: app, text: 'pause' })
 if (!paused.ok || !paused.message) fail(`say: ${JSON.stringify(paused)}`)

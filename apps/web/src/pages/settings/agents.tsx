@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
-import { entry } from '@/lib/servers'
+import { entry, isAdminOf } from '@/lib/servers'
 import { useAdvanced } from '@/lib/session'
 
 /** Each server's tokens are their own: choosing another server reloads the page. */
@@ -22,6 +22,7 @@ type Scope = Schemas['Scope']
 const LEVELS: { value: Scope; label: string; description: string }[] = [
   { value: 'read', label: 'Look only', description: 'See your libraries, playlists, requests and open apps.' },
   { value: 'control', label: 'Everyday use', description: 'Also play, make playlists, rate, request titles and drive your open apps.' },
+  { value: 'manage', label: 'Run the server', description: 'Also downloads, requests to decide, jobs, scans and the wanted list. Not settings, people or libraries.' },
   { value: 'full', label: 'Everything you can do', description: 'Also change settings, libraries and downloads, as you can.' },
 ]
 const EXPIRY = [
@@ -91,7 +92,7 @@ export default function Page() {
         </div>
         <fieldset className="flex flex-col gap-2">
           <legend className="mb-2 text-sm font-medium">What it may do</legend>
-          {LEVELS.map((level) => (
+          {LEVELS.filter((level) => level.value !== 'manage' || isAdminOf(entry(key))).map((level) => (
             <label key={level.value} className="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 hover:bg-foreground/5 has-focus-visible:ring-2 has-focus-visible:ring-ring">
               <input type="radio" name="scope" value={level.value} checked={scope === level.value} onChange={() => setScope(level.value)} className="mt-1 size-4 accent-primary" />
               <span>

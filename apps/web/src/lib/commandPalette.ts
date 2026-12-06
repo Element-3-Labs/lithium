@@ -164,6 +164,17 @@ export function actions(c: PaletteContext): PaletteItem[] {
   ]
 }
 
+/** Actions that need someone at this screen: other apps and agents don't get them. */
+const LOCAL_ONLY: PaletteAction[] = ['sign-out', 'feedback-feature', 'feedback-issue', 'remote']
+
+/** The palette's fixed rows other apps and agents may run here: its places, views and actions. */
+export function reportedRows(c: PaletteContext): PaletteItem[] {
+  return [...places(c), ...actions(c)].filter((row) => !row.action || !LOCAL_ONLY.includes(row.action))
+}
+
+/** `reportedRows`, runnable, as this app offers them now (kept by `CommandPalette`). */
+export const paletteRows = createStore<{ id: string; label: string; run: () => unknown }[]>([])
+
 /** Folds case and accents away. */
 const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 
