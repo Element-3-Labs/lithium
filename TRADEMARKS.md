@@ -1,6 +1,6 @@
 # Lithium trademark policy
 
-"Lithium", the Lithium logo and the app icons (the "Marks") belong to Edgar Black. The
+"Lithium", the Lithium logo and the app icons (the "Marks") belong to Olivier Bossel. The
 [license](LICENSE) covers the code only: its Trademarks clause gives no right to use the Marks.
 
 ## What you may do without asking

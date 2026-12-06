@@ -6,10 +6,8 @@ updated: 2026-12-06
 
 ## Operator
 
-<!-- shortcut: the postal address is still a placeholder; Swiss law asks a site taking payments for one (an association or company address keeps a person's home off it). -->
-**Lithium**
-[Street and number]
-[Postcode and city]
+<!-- shortcut: no postal address, on purpose. Swiss law asks one of sites selling online; add an association or company address (never a home) if the site ever does. -->
+**Olivier Bossel**
 Switzerland
 
 Email: [hello@lithium.stream](mailto:hello@lithium.stream)
