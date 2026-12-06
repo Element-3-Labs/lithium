@@ -1548,6 +1548,140 @@ async fn a_streaming_library_searches_only_its_indexers() {
 }
 
 #[tokio::test]
+async fn an_indexer_without_streaming_is_never_streamed_from() {
+    let data = tempfile::tempdir().unwrap();
+    let state = AppState::open_with(data.path(), providers().await)
+        .await
+        .unwrap();
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    call(
+        &app,
+        Method::PUT,
+        "/api/v1/settings/metadata",
+        Some(&owner),
+        Some(json!({ "tmdb_api_key": "test-key" })),
+    )
+    .await;
+    let add = |name: &str, url: String| {
+        let app = app.clone();
+        let owner = owner.clone();
+        let body = json!({ "name": name, "kind": "torznab", "url": url });
+        async move {
+            json(
+                call(
+                    &app,
+                    Method::POST,
+                    "/api/v1/indexers",
+                    Some(&owner),
+                    Some(body),
+                )
+                .await,
+            )
+            .await
+        }
+    };
+    let set_streaming = |id: &Value, allow: bool| {
+        let (app, owner, uri) = (app.clone(), owner.clone(), format!("/api/v1/indexers/{id}"));
+        async move {
+            let r = call(
+                &app,
+                Method::PATCH,
+                &uri,
+                Some(&owner),
+                Some(json!({ "allow_streaming": allow })),
+            )
+            .await;
+            assert_eq!(r.status(), StatusCode::OK);
+            json(r).await
+        }
+    };
+    let movies =
+        json!({ "name": "Stream", "kind": "movies", "source": "indexers", "catalog_lists": false });
+
+    // A feed allows streaming by default; with none that does, no streaming library.
+    let b = add(
+        "B",
+        torznab(&["The.Matrix.1999.1080p.BluRay.x264-GRP"]).await,
+    )
+    .await;
+    assert_eq!(b["allow_streaming"], true);
+    assert_eq!(
+        set_streaming(&b["id"], false).await["allow_streaming"],
+        false
+    );
+    let (status, _) = create(&app, &owner, movies.clone()).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    set_streaming(&b["id"], true).await;
+    add(
+        "A",
+        torznab(&["Breaking.Bad.S02E03.1080p.WEB-DL.x264-GRP"]).await,
+    )
+    .await;
+    let (status, library) = create(&app, &owner, movies).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // B has the release: the title is available from it.
+    let title = json(
+        call(
+            &app,
+            Method::POST,
+            &format!("/api/v1/libraries/{}/titles", library["id"]),
+            Some(&owner),
+            Some(json!({ "provider": "tmdb", "id": "603" })),
+        )
+        .await,
+    )
+    .await;
+    let id = title["id"].as_i64().unwrap();
+    state.metadata.wait_idle().await;
+    state.availability.request(&state);
+    state.availability.wait_idle().await;
+    let state_of = || {
+        let db = state.db.clone();
+        async move {
+            sqlx::query_scalar::<_, String>("SELECT state FROM availability WHERE item_id = ?")
+                .bind(id)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+        }
+    };
+    assert_eq!(state_of().await, "available");
+
+    // B stops allowing streaming: the title looks again, on A only, and finds nothing.
+    set_streaming(&b["id"], false).await;
+    state.availability.wait_idle().await;
+    assert_eq!(state_of().await, "unavailable");
+
+    // A download from B can't play until it has downloaded.
+    let download: i64 = sqlx::query_scalar(
+        "INSERT INTO downloads (info_hash, name, source, indexer_id, state, added_at)
+         VALUES ('aa', 'The Matrix', 'magnet:?xt=urn:btih:aa', ?, 'downloading', '2026-01-01T00:00:00Z')
+         RETURNING id",
+    )
+    .bind(b["id"].as_i64())
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let r = call(
+        &app,
+        Method::POST,
+        &format!("/api/v1/downloads/{download}/playback"),
+        Some(&owner),
+        Some(json!({ "capabilities": {} })),
+    )
+    .await;
+    assert_eq!(r.status(), StatusCode::CONFLICT);
+    assert!(
+        json(r).await["detail"]
+            .as_str()
+            .unwrap()
+            .contains("doesn't allow streaming")
+    );
+}
+
+#[tokio::test]
 async fn a_stream_with_its_own_copy_is_no_stream_to_its_viewer() {
     let data = tempfile::tempdir().unwrap();
     let state = AppState::open_with(data.path(), providers().await)

@@ -225,7 +225,7 @@ export default function LibraryDialog({
                   <input type="radio" name="library-indexers" checked={form.onlyIndexers === null} onChange={() => set({ onlyIndexers: null })} className="size-4 accent-[var(--primary)]" />
                   <span>
                     All indexers
-                    <span className="block text-sm text-muted-foreground">Including the ones you add later.</span>
+                    <span className="block text-sm text-muted-foreground">Those that allow streaming, including the ones you add later.</span>
                   </span>
                 </label>
                 <label className="flex cursor-pointer items-center gap-3">
@@ -233,7 +233,7 @@ export default function LibraryDialog({
                     type="radio"
                     name="library-indexers"
                     checked={form.onlyIndexers !== null}
-                    onChange={() => set({ onlyIndexers: indexers.filter((i) => i.enabled).map((i) => i.id) })}
+                    onChange={() => set({ onlyIndexers: indexers.filter((i) => i.enabled && i.allow_streaming).map((i) => i.id) })}
                     className="size-4 accent-[var(--primary)]"
                   />
                   Only these
@@ -245,6 +245,7 @@ export default function LibraryDialog({
                         <input
                           type="checkbox"
                           checked={form.onlyIndexers?.includes(i.id) ?? false}
+                          disabled={!i.allow_streaming && !form.onlyIndexers?.includes(i.id)}
                           onChange={(e) =>
                             set({ onlyIndexers: e.target.checked ? [...(form.onlyIndexers ?? []), i.id] : (form.onlyIndexers ?? []).filter((id) => id !== i.id) })
                           }
@@ -254,10 +255,11 @@ export default function LibraryDialog({
                         <span className="text-muted-foreground">
                           {i.kind === 'cardigann' ? 'Site' : 'Feed'}
                           {i.enabled ? '' : ' (off)'}
+                          {i.allow_streaming ? '' : ' (doesn’t allow streaming)'}
                         </span>
                       </label>
                     ))}
-                    {!form.onlyIndexers?.some((id) => indexers.some((i) => i.id === id && i.enabled)) && (
+                    {!form.onlyIndexers?.some((id) => indexers.some((i) => i.id === id && i.enabled && i.allow_streaming)) && (
                       <p className="text-sm text-warning" role="status">
                         This library has no indexer to search: its titles wait until you choose one.
                       </p>

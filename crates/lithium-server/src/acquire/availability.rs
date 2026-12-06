@@ -149,12 +149,14 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
     Ok(checked)
 }
 
-/// Whether a background search would reach at least one enabled indexer (of `only`) now.
+/// Whether a background search would reach at least one enabled indexer that allows streaming
+/// (of `only`) now.
 async fn any_indexer_free(state: &AppState, only: Option<&[i64]>) -> Result<bool> {
-    let indexers: Vec<(i64, i64)> =
-        sqlx::query_as("SELECT id, searches_per_hour FROM indexers WHERE enabled")
-            .fetch_all(&state.db)
-            .await?;
+    let indexers: Vec<(i64, i64)> = sqlx::query_as(
+        "SELECT id, searches_per_hour FROM indexers WHERE enabled AND allow_streaming",
+    )
+    .fetch_all(&state.db)
+    .await?;
     Ok(indexers
         .into_iter()
         .filter(|(id, _)| only.is_none_or(|ids| ids.contains(id)))
@@ -318,7 +320,7 @@ pub async fn accepted(
     if let Some((season, _)) = episode {
         query.season = Some(season);
     }
-    let releases = crate::api::indexers::search_all(state, &query, origin, title.only())
+    let releases = crate::api::indexers::search_all(state, &query, origin, title.only(), true)
         .await
         .map_err(|e| anyhow::anyhow!("{e}"))?;
     let rules = match title.profile_id {

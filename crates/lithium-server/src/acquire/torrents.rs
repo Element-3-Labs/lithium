@@ -282,6 +282,8 @@ pub struct Download {
     pub playable: bool,
     /// How long it has found no peer, once that's 30 minutes or more.
     pub stalled_minutes: Option<i64>,
+    /// Its indexer lets it play while it downloads (see `Indexer::allow_streaming`).
+    pub streaming_allowed: bool,
 }
 
 /// What a finished download seeds towards: a share ratio and/or a time (0: none).
@@ -353,6 +355,8 @@ struct Row {
     queue_order: Option<i64>,
     #[sqlx(default)]
     stalled_minutes: Option<i64>,
+    #[sqlx(default)]
+    streaming_forbidden: bool,
 }
 
 const ROW: &str = "id, info_hash, name, source, release_title, indexer_id, size, state, error, added_at, completed_at,
@@ -1037,7 +1041,8 @@ impl Engine {
                 (SELECT seed_minutes FROM indexers WHERE id = downloads.indexer_id) AS indexer_seed_minutes,
                 CAST((julianday('now') - julianday(completed_at)) * 1440 AS INTEGER) AS seeded_minutes,
                 coalesce(queue_position, id) AS queue_order,
-                CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes
+                CAST((julianday('now') - julianday(stalled_since)) * 1440 AS INTEGER) AS stalled_minutes,
+                coalesce((SELECT NOT allow_streaming FROM indexers WHERE id = downloads.indexer_id), 0) AS streaming_forbidden
              FROM downloads ORDER BY id DESC"
         ))
         .fetch_all(&self.db)
@@ -1142,6 +1147,7 @@ impl Engine {
                     queue_position: position(row.id),
                     playable,
                     stalled_minutes: row.stalled_minutes.filter(|&m| m >= STALLED_MINUTES),
+                    streaming_allowed: !row.streaming_forbidden,
                 }
             })
             .collect())

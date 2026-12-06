@@ -24,7 +24,7 @@ import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
-const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60' })
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60', allow_streaming: true })
 
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
@@ -99,6 +99,7 @@ export default function Page() {
       seed_ratio: indexer.seed_ratio == null ? '' : String(indexer.seed_ratio),
       seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
       searches_per_hour: String(indexer.searches_per_hour),
+      allow_streaming: indexer.allow_streaming,
     })
     setSiteValues(initialValues(indexer.setting_fields, indexer.settings))
     setEditing(indexer)
@@ -114,6 +115,7 @@ export default function Page() {
       seed_ratio: form.seed_ratio === '' ? null : Number(form.seed_ratio),
       seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
       ...(form.searches_per_hour !== '' && { searches_per_hour: Math.round(Number(form.searches_per_hour)) }),
+      allow_streaming: form.allow_streaming,
     }
     try {
       const site = editing?.kind === 'cardigann'
@@ -310,6 +312,17 @@ export default function Page() {
             <SecretField id="indexer-key" value={form.api_key} onChange={(api_key) => set({ api_key })} saved={!!editing?.api_key_set} what="indexer API key" />
           </div>
           </>
+          )}
+          {form.kind !== 'newznab' && (
+            <label className="flex cursor-pointer items-start gap-3 px-1">
+              <Switch checked={form.allow_streaming} onCheckedChange={(on) => set({ allow_streaming: on })} className="mt-0.5" />
+              <span>
+                <span className="text-sm font-medium">Allow streaming</span>
+                <span className="block text-sm text-muted-foreground">
+                  Streaming libraries and “Play” on unfinished downloads fetch pieces out of order. Private trackers often forbid that and may ban your account: turn it on only if this tracker allows it.
+                </span>
+              </span>
+            </label>
           )}
           {advanced && (
             <fieldset className="flex flex-col gap-5 rounded-lg border p-5">

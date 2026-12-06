@@ -53,7 +53,8 @@ fn present_ids<'de, D: serde::Deserializer<'de>>(
     Option::<Vec<i64>>::deserialize(d).map(Some)
 }
 
-/// A streaming library holds movies or shows, has no folders, and needs an enabled indexer.
+/// A streaming library holds movies or shows, has no folders, and needs an enabled indexer that
+/// allows streaming.
 async fn check_streaming(state: &AppState, body: &CreateLibrary) -> Result<(), ApiError> {
     if !matches!(body.kind, LibraryKind::Movies | LibraryKind::Shows) {
         return Err(ApiError::BadRequest(
@@ -68,12 +69,13 @@ async fn check_streaming(state: &AppState, body: &CreateLibrary) -> Result<(), A
     if let Some(ids) = &body.indexer_ids {
         check_indexer_ids(state, ids).await?;
     }
-    let indexers: i64 = sqlx::query_scalar("SELECT count(*) FROM indexers WHERE enabled")
-        .fetch_one(&state.db)
-        .await?;
+    let indexers: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM indexers WHERE enabled AND allow_streaming")
+            .fetch_one(&state.db)
+            .await?;
     if indexers == 0 {
         return Err(ApiError::BadRequest(
-            "a streaming library needs an enabled indexer first".into(),
+            "a streaming library needs an enabled indexer that allows streaming first".into(),
         ));
     }
     Ok(())

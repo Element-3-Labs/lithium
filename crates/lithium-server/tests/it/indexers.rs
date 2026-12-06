@@ -451,7 +451,7 @@ async fn background_searches_keep_to_each_indexers_budget_and_rest() {
 
     // A's budget of 2 is spent after two background searches; B goes on.
     for _ in 0..3 {
-        search_all(&state, &query("x"), Origin::Background, None)
+        search_all(&state, &query("x"), Origin::Background, None, false)
             .await
             .unwrap();
     }
@@ -472,7 +472,7 @@ async fn background_searches_keep_to_each_indexers_budget_and_rest() {
     assert!(resumes(&b["id"]).is_null());
 
     // A person's search reaches every indexer anyway.
-    search_all(&state, &query("y"), Origin::Direct, None)
+    search_all(&state, &query("y"), Origin::Direct, None, false)
         .await
         .unwrap();
     assert_eq!(answered("y"), 2);

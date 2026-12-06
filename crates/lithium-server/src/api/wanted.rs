@@ -850,6 +850,7 @@ pub async fn releases(
         &search,
         crate::acquire::budget::Origin::Direct,
         None,
+        false,
     )
     .await?
     .into_iter()

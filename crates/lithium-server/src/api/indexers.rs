@@ -41,6 +41,9 @@ pub struct Indexer {
     pub last_checked_at: Option<String>,
     /// Searches the server may make on its own per rolling hour (streaming libraries' checks).
     pub searches_per_hour: i64,
+    /// Whether its torrents may be streamed (streaming libraries, playing a download while it
+    /// downloads). Private sites start without it: their trackers often forbid it.
+    pub allow_streaming: bool,
     /// When the server's own searches resume (after a rest or a spent budget); none: now.
     #[sqlx(skip)]
     pub resumes_at: Option<String>,
@@ -66,7 +69,7 @@ pub struct Indexer {
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
     cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
-    last_checked_at, searches_per_hour, definition_id, settings, definition";
+    last_checked_at, searches_per_hour, allow_streaming, definition_id, settings, definition";
 
 /// Fills in when each indexer's background searches resume, and leaves sites' secrets out.
 async fn with_resume(
@@ -139,6 +142,8 @@ pub struct IndexerInput {
     pub priority: Option<i64>,
     /// Searches the server may make on its own per rolling hour, 1 to 1000 (default 60).
     pub searches_per_hour: Option<i64>,
+    /// Whether its torrents may be streamed; new indexers allow it unless they are private sites.
+    pub allow_streaming: Option<bool>,
     /// Sites: the catalog definition to add (with `kind: "cardigann"`).
     pub definition_id: Option<String>,
     /// Sites: values for the definition's settings, by name (`sitelink`: another of its links).
@@ -401,8 +406,8 @@ pub async fn create(
     };
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO indexers (name, kind, url, api_key, username, password, cookie, seed_ratio, seed_minutes,
-            categories, enabled, priority, searches_per_hour, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            categories, enabled, priority, searches_per_hour, allow_streaming, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     ))
     .bind(name.trim())
     .bind(kind)
@@ -426,6 +431,7 @@ pub async fn create(
     .bind(input.enabled.unwrap_or(true))
     .bind(input.priority.unwrap_or(25))
     .bind(input.searches_per_hour.unwrap_or(60))
+    .bind(input.allow_streaming.unwrap_or(true))
     .fetch_one(&state.db)
     .await?;
     // Ids are reused: a new indexer doesn't inherit a removed one's rest.
@@ -464,8 +470,8 @@ async fn create_site(
         .to_owned();
     let id: i64 = sqlx::query_scalar(&format!(
         "INSERT INTO indexers (name, kind, url, definition_id, definition, settings, seed_ratio, seed_minutes,
-            categories, enabled, priority, searches_per_hour, created_at)
-         VALUES (?, 'cardigann', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+            categories, enabled, priority, searches_per_hour, allow_streaming, created_at)
+         VALUES (?, 'cardigann', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
     ))
     .bind(name.chars().take(100).collect::<String>())
     .bind(url)
@@ -478,6 +484,11 @@ async fn create_site(
     .bind(input.enabled.unwrap_or(true))
     .bind(input.priority.unwrap_or(25))
     .bind(input.searches_per_hour.unwrap_or(60))
+    .bind(
+        input
+            .allow_streaming
+            .unwrap_or(definition.kind != "private"),
+    )
     .fetch_one(&state.db)
     .await?;
     state.budgets.forget(id);
@@ -547,7 +558,8 @@ pub async fn update(
             cookie = CASE WHEN ?11 IS NULL THEN cookie WHEN ?11 = '' THEN NULL ELSE ?11 END,
             seed_ratio = CASE WHEN ?12 THEN ?13 ELSE seed_ratio END,
             seed_minutes = CASE WHEN ?14 THEN ?15 ELSE seed_minutes END,
-            searches_per_hour = coalesce(?16, searches_per_hour)
+            searches_per_hour = coalesce(?16, searches_per_hour),
+            allow_streaming = coalesce(?17, allow_streaming)
          WHERE id = ?8",
     )
     .bind(input.name.as_deref().map(str::trim))
@@ -566,8 +578,19 @@ pub async fn update(
     .bind(input.seed_minutes.is_some())
     .bind(input.seed_minutes.flatten())
     .bind(input.searches_per_hour)
+    .bind(input.allow_streaming)
     .execute(&state.db)
     .await?;
+    // Streaming turned off: titles that would stream from it look for another release.
+    if input.allow_streaming == Some(false) && existing.allow_streaming {
+        sqlx::query(&format!(
+            "UPDATE availability SET state = 'pending', next_check_at = {NOW} WHERE indexer_id = ?"
+        ))
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+        state.availability.request(&state);
+    }
     let credentials = input.username.is_some()
         || input.password.is_some()
         || input.cookie.is_some()
@@ -628,11 +651,13 @@ pub async fn test(
 
 /// Searches every enabled indexer in parallel. Background searches skip indexers that are resting
 /// or over their budget (see [`crate::acquire::budget`]); every search counts toward it.
+/// `streaming`: only the indexers whose torrents may be streamed.
 pub async fn search_all(
     state: &AppState,
     query: &SearchQuery,
     origin: Origin,
     only: Option<&[i64]>,
+    streaming: bool,
 ) -> Result<Vec<Release>, ApiError> {
     #[derive(sqlx::FromRow)]
     struct Row {
@@ -651,8 +676,9 @@ pub async fn search_all(
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority,
                 searches_per_hour, definition, settings
-         FROM indexers WHERE enabled ORDER BY priority, id",
+         FROM indexers WHERE enabled AND (allow_streaming OR NOT ?) ORDER BY priority, id",
     )
+    .bind(streaming)
     .fetch_all(&state.db)
     .await?;
     // Only these indexers (a streaming library's), before any budget is spent.
@@ -822,7 +848,7 @@ pub async fn search(
         } else {
             110
         });
-    let releases = search_all(&state, &query, Origin::Direct, None).await?;
+    let releases = search_all(&state, &query, Origin::Direct, None, false).await?;
     let mut found = judge(releases, rules.as_ref(), runtime);
     mark_downloading(&state, &mut found).await?;
     Ok(Json(found))

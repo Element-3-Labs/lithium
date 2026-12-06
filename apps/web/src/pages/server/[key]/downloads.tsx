@@ -76,6 +76,9 @@ const SORTS: Record<string, { label: string; compare: (a: Schemas['Download'], b
 const PAUSABLE = ['downloading', 'seeding', 'queued', 'waiting']
 const RESUMABLE = ['paused', 'completed']
 const canPlay = (d: Schemas['Download']) => !['failed', 'queued', 'waiting'].includes(d.state)
+/** Why a download can't play now, if it can't. */
+const noPlay = (d: Schemas['Download']) =>
+  !d.playable ? 'Nothing to play in this download' : !d.streaming_allowed && !d.completed_at ? 'This indexer doesn’t allow streaming: play it once it has downloaded' : undefined
 
 type MenuItem = ComponentType<{ disabled?: boolean; onSelect?: () => void; 'data-variant'?: string; children: ReactNode }>
 
@@ -279,7 +282,7 @@ export default function Downloads() {
   /** A download's actions, for its ⋯ menu and its right-click menu. */
   function menu(d: Schemas['Download'], Item: MenuItem, Separator: ComponentType) {
     const actions = [
-      canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !d.playable, run: () => play(d) },
+      canPlay(d) && { label: 'Play', icon: TvMinimalPlay, disabled: !!noPlay(d), run: () => play(d) },
       PAUSABLE.includes(d.state) && { label: 'Pause', icon: Pause, run: () => act(d, 'pause') },
       RESUMABLE.includes(d.state) && { label: 'Resume', icon: Play, run: () => act(d, 'resume') },
       d.queue_position != null && { label: 'Move up', icon: ChevronUp, disabled: d.queue_position === 0, run: () => move(d, -1) },
@@ -453,7 +456,7 @@ export default function Downloads() {
                         {d.release_title ?? d.name}
                       </p>
                       {canPlay(d) && (
-                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Play ${d.name}`} disabled={!d.playable} title={d.playable ? undefined : 'Nothing to play in this download'} onClick={() => void play(d)}>
+                        <Button variant="ghost" size="icon" className="size-8" aria-label={`Play ${d.name}`} disabled={!!noPlay(d)} title={noPlay(d)} onClick={() => void play(d)}>
                           <TvMinimalPlay />
                         </Button>
                       )}

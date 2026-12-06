@@ -443,9 +443,15 @@ pub fn search_query(wanted: &Wanted) -> SearchQuery {
 }
 
 async fn search(state: &AppState, query: SearchQuery) -> Result<Vec<Release>> {
-    crate::api::indexers::search_all(state, &query, crate::acquire::budget::Origin::Direct, None)
-        .await
-        .map_err(|e| anyhow::anyhow!("{e}"))
+    crate::api::indexers::search_all(
+        state,
+        &query,
+        crate::acquire::budget::Origin::Direct,
+        None,
+        false,
+    )
+    .await
+    .map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 /// Searches the indexers for everything an entry is missing, and grabs what fits. Returns the grabbed titles.

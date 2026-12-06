@@ -611,7 +611,7 @@ pub async fn files(
         (status = 200, body = crate::api::stream::PlaybackSession),
         (status = 400, description = "No video in this download", body = crate::error::Problem),
         (status = 404, body = crate::error::Problem),
-        (status = 409, description = "Still looking for peers", body = crate::error::Problem),
+        (status = 409, description = "Still looking for peers, or its indexer doesn't allow streaming until it has downloaded", body = crate::error::Problem),
         (status = 422, description = "This device cannot play the file", body = crate::error::Problem),
         (status = 503, description = "The start of the file hasn't arrived yet, or FFmpeg is missing", body = crate::error::Problem),
     ))]
@@ -622,6 +622,19 @@ pub async fn play(
     ApiJson(body): ApiJson<DownloadPlayback>,
 ) -> Result<Json<crate::api::stream::PlaybackSession>, ApiError> {
     current.require_admin()?;
+    // Playing an unfinished download fetches pieces out of order, which some trackers forbid.
+    let forbidden: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM downloads d JOIN indexers i ON i.id = d.indexer_id
+                        WHERE d.id = ? AND d.completed_at IS NULL AND NOT i.allow_streaming)",
+    )
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    if forbidden {
+        return Err(ApiError::Conflict(
+            "This indexer doesn't allow streaming: play it once it has downloaded".into(),
+        ));
+    }
     let (url, file) = state
         .torrents
         .prepare_stream(id, body.file)
