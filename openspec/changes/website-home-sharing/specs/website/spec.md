@@ -2,9 +2,9 @@
 
 ## ADDED Requirements
 
-### Requirement: Homepage features sharing and remote access
-The homepage SHALL have a big section, with a visual, about sharing libraries with friends and remote access with no router setup. Anything not built yet, such as the apps reaching the server away from home, SHALL be marked as coming soon.
+### Requirement: Homepage features sharing with friends
+The homepage SHALL have a big section, with a visual, about sharing libraries with friends through invites. Anything not usable yet SHALL be marked as coming soon, such as watching through a friend's linked server or the apps reaching the server away from home.
 
 #### Scenario: Away from home
 - **WHEN** a visitor reads the sharing section
-- **THEN** reaching the server from your own apps away from home is marked "coming soon"
+- **THEN** friends' own servers and reaching the server from your own apps away from home are marked "coming soon"
