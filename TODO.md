@@ -6,16 +6,7 @@
 - wanted - Add a movie + tv show + artist
 - import/export (sonarr, radarr, etc...)
 - shared queue
-- roten tomatoes
-- raycast integration
 - media keys not working anytime
-- support "search" key (remote)
-- tray player (island?)
-- server API/MCP
-- app MCP
-- whatsapp?
-- telegram?
-- slack?
 
 # Later
 
@@ -30,6 +21,15 @@
 
 # Done
 
+- support "search" key (remote)
+- tray player (island?)
+- roten tomatoes
+- raycast integration
+- whatsapp?
+- telegram?
+- slack?
+- server API/MCP
+- app MCP
 - quick fix view
 - add stream directly from tracker
 - torrent stream languages/quality
