@@ -7,7 +7,7 @@ import { clearNextUp, prepareNext } from '@/lib/nextUp'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
-import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { Cast, Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
@@ -24,6 +24,7 @@ import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { dockedBar } from '@/lib/floatingUi'
+import { openRemote, otherApps } from '@/lib/remote'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
@@ -31,6 +32,7 @@ const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Rep
 /** Repeat, shuffle and the queue panel: in the music bar, the video controls and the put-away bar. */
 export function QueueButtons() {
   const state = queue.use()
+  const others = otherApps.use()
   if (!state) return null
   const RepeatIcon = state.repeat === 'one' ? Repeat1 : Repeat
   return (
@@ -51,6 +53,11 @@ export function QueueButtons() {
       <Button variant="ghost" size="icon" aria-label="Queue (Q)" aria-haspopup="dialog" data-queue-button onClick={() => queuePanel.set(true)}>
         <ListMusic className="size-5" />
       </Button>
+      {!!others?.length && (
+        <Button variant="ghost" size="icon" aria-label="Play on another app" aria-haspopup="dialog" onClick={() => openRemote(true)}>
+          <Cast className="size-5" />
+        </Button>
+      )}
     </>
   )
 }

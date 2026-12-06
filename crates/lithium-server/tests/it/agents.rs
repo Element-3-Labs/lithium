@@ -473,6 +473,14 @@ async fn a_persons_apps_follow_and_command_each_other_only() {
     // The laptop lists only its person's apps and seeks the desktop: the command says it's from an app.
     let apps = json(call(&app, Method::GET, "/api/v1/apps", Some(&laptop), None).await).await;
     assert!(apps.as_array().unwrap().iter().all(|a| a["mine"] == true));
+    let mut own: Vec<bool> = apps
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["this_app"].as_bool().unwrap())
+        .collect();
+    own.sort_unstable();
+    assert_eq!(own, [false, true], "the laptop is told which app is itself");
     let sent = {
         let (app, laptop) = (app.clone(), laptop.clone());
         tokio::spawn(async move {

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -24,6 +24,7 @@ import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { canListen, startListening, stopListening, voice } from '@/lib/voice'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
+import { openRemote, otherApps } from '@/lib/remote'
 
 const item = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
@@ -118,6 +119,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { shown } = arrange(entries, prefs)
   const listening = voice.use()?.phase === 'listening'
 
+  const others = otherApps.use()
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
@@ -159,6 +161,20 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             onClick={() => (listening ? void stopListening() : startListening())}
           >
             <Mic className="size-5" />
+          </button>
+        )}
+        {!!others?.length && (
+          <button
+            type="button"
+            aria-label={`Your other apps (${others.length})`}
+            title="Control your other apps"
+            className={rowButton}
+            onClick={() => {
+              onNavigate?.()
+              openRemote()
+            }}
+          >
+            <MonitorSmartphone className="size-5" />
           </button>
         )}
         {headerLinks.map((link) => (

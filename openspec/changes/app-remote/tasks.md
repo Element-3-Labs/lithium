@@ -37,11 +37,12 @@
 
 ## 3. Web: the Remote panel
 
-- [ ] 3.1 `components/RemotePanel.tsx` in a `Sheet`, opened through the `remotePanel` store.
+- [x] 3.1 `components/RemotePanel.tsx` in a `Sheet`, opened through the `remotePanel` store.
   - The list of your other apps is live through `app.report`, with a moving position (`livePosition`), "Nothing playing", and "Update this app to control it".
   - The controls view has play/pause, scrubber, previous/next and volume, and shows an answer that isn't ok. Pull a shared `RemoteControls` out of `CastBar` if it fits.
   - Verify: vitest of the list's merge of `app.report` events.
-- [ ] 3.2 "Send here" and "Send to…":
+  - A command's answer (which carries the app's report) updates the panel at once, before the next `app.report`.
+- [x] 3.2 "Send here" and "Send to…":
   - music moves through `play` and `queue.playNow`;
   - video goes through `castTo` (send to) or by opening the player at the position (send here);
   - the source is paused afterwards.
@@ -52,12 +53,13 @@
   - a cast button in `QueuePlayer` that opens the panel on "Send to…".
   - The first app is marked `data-arrival`.
   - Verify: a D-pad walk-through in TV mode, plus `/impeccable audit` on the panel.
-- [ ] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then "Send here".
+  - Done: the ways in, focus on the first app, and the keyboard alone through the e2e (OK opens, OK adjusts the scrubber). Still to do: the walk-through on a TV app and `/impeccable audit`.
+- [x] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then "Send here".
   - Verify: `BROWSERS=chrome node apps/web/tests/e2e/remote.mjs` passes.
 
 ## 4. Docs
 
-- [ ] 4.1 Site docs:
+- [x] 4.1 Site docs:
   - `apps/site/src/content/docs/casting.md` gets a "Control your other apps" section: the panel, Send here and Send to, whose apps;
   - `mcp.md` notes that "Let agents control this app" now gates only agents, plus the new player controls.
   - Verify: `pnpm --filter site build` passes.

@@ -37,6 +37,7 @@ import { mergeTitles, titleRef } from '@/lib/titles'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 import { openFeedback } from '@/lib/feedback'
+import { openRemote } from '@/lib/remote'
 
 type Item = Schemas['Item']
 
@@ -381,6 +382,9 @@ function Palette({
       case 'feedback-feature':
       case 'feedback-issue':
         openFeedback(action === 'feedback-feature' ? 'feature' : 'issue', paletteOpener())
+        break
+      case 'remote':
+        openRemote()
         break
       case 'switch-server':
         if (item.server) setActive(item.server)

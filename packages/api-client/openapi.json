@@ -19579,6 +19579,7 @@
           "person",
           "user_id",
           "mine",
+          "this_app",
           "report"
         ],
         "properties": {
@@ -19600,6 +19601,10 @@
           },
           "report": {
             "description": "What it shows now, as it last said."
+          },
+          "this_app": {
+            "type": "boolean",
+            "description": "The app asking (its own device session)."
           },
           "user_id": {
             "type": "integer",

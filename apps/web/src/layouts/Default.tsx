@@ -29,6 +29,7 @@ import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
+import RemotePanel from '@/components/RemotePanel'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
 import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
@@ -129,6 +130,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <QueuePlayer />
       <CastReceiver />
       <CastBar />
+      <RemotePanel />
       <CommandPalette />
       <FeedbackDialog />
       <AddToPlaylistDialog />

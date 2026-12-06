@@ -242,6 +242,8 @@ pub struct OpenApp {
     pub user_id: i64,
     /// Yours (the person this request acts for).
     pub mine: bool,
+    /// The app asking (its own device session).
+    pub this_app: bool,
     /// What it shows now, as it last said.
     pub report: Value,
 }
@@ -266,6 +268,7 @@ pub async fn list(State(state): State<AppState>, current: CurrentUser) -> Json<V
             person: app.person.clone(),
             user_id: app.user_id,
             mine: app.user_id == current.user.id,
+            this_app: *id == current.session_id,
             report: app.report.clone(),
         })
         .collect();

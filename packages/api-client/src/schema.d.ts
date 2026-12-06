@@ -5922,6 +5922,8 @@ export interface components {
             person: string;
             /** @description What it shows now, as it last said. */
             report: unknown;
+            /** @description The app asking (its own device session). */
+            this_app: boolean;
             /** Format: int64 */
             user_id: number;
         };

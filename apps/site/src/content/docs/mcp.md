@@ -78,7 +78,7 @@ Each tool is one or two calls to the [REST API](/docs/api/) with the agent's tok
 | `list_apps` | The Lithium apps open now that you may drive. | Read |
 | `app_navigate` | Open a page in an app. | Control |
 | `app_command` | Tell an app what to do in words, as with its voice control. | Control |
-| `app_player` | Pause, play, next, previous, stop, louder, softer, mute. | Control |
+| `app_player` | Pause, play, toggle, next, previous, stop, louder, softer, mute; seek, volume and jump with a `value` (seconds, 0 to 1, a queue index). | Control |
 | `app_action` | Run one of the actions an app lists for what it shows. | Control |
 | `api_operations` | Every operation of the API, optionally by tag. | Read |
 | `api_call` | Call any operation of the API. | The operation's |
@@ -108,7 +108,7 @@ Without MCP, the same goes through the API: `GET /api/v1/apps`, then `POST /api/
 ### On the screen
 
 - When an agent commands an app, the app shows a notice saying so, with a **Stop** button. Stop turns agent control off on that device.
-- Each device has a **Let agents control this app** switch in **Settings → Devices**. It's on by default. When it's off, the app doesn't appear in `list_apps`.
+- Each device has a **Let agents control this app** switch in **Settings → Devices**. It's on by default. When it's off, the app still appears in `list_apps` (its report says `agents: false`), but it refuses agents' commands. Your own other apps can still control it (see [Casting and remote control](/docs/casting/)).
 
 ## Security
 
