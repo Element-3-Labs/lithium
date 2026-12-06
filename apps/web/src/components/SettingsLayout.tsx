@@ -24,11 +24,11 @@ export function usePersonalServer() {
 }
 
 /** Settings pages saved on one server (the others are this device's, or the person's everywhere). */
-const PER_SERVER = ['/settings', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/connections']
+const PER_SERVER = ['/settings', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 
-/** Servers, the household and friends' servers: where the person's content comes from. */
-const SERVER_PAGES = ['/settings/servers', '/settings/household', '/settings/connections']
+/** Servers and the household: where the person's content comes from. */
+const SERVER_PAGES = ['/settings/servers', '/settings/household']
 
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
@@ -55,7 +55,6 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const serverPages = [
     { to: '/settings/servers', label: 'Your servers' },
     { to: '/settings/household', label: 'Household' },
-    ...(remote ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
   ]
 
   return (

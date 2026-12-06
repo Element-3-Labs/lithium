@@ -169,7 +169,7 @@ export const catalog: Group[] = [
       { title: 'Several servers, one app', text: 'Every server you sign in to, its libraries side by side.' },
       { title: 'Found on your network', text: 'Servers at home show up on their own; no address to type.' },
       { title: 'Sign in with a code', text: 'Link a TV with a QR code or a 6-digit code, or approve it from a nearby app.' },
-      { title: 'Remote access without ports', text: 'Servers reach each other directly and encrypted, with no router setup. For the apps: coming.', href: '/features/sharing/' },
+      { title: 'Remote access without ports', text: 'Your apps reach your server from anywhere, directly and encrypted, with no router setup.', href: '/features/sharing/', soon: true },
       { title: 'Notifications where you are', text: 'Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email, a webhook or this device, each person choosing.', href: '/features/apps/' },
     ],
   },

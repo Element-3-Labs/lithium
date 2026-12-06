@@ -93,7 +93,7 @@ What's in it:
 | Name | What |
 |---|---|
 | `lithium.db` | The database: accounts, libraries, watch history, settings. |
-| `identity.key` | The server's identity. Friends' servers and remote apps know your server by it. |
+| `identity.key` | The server's identity, its key for remote access. |
 | `secrets.key` | Encrypts the passwords of network shares stored in the database. |
 | `lithium.toml` | The config file, when you make one. |
 | `images`, `thumbnails`, `subtitles` | Artwork, preview thumbnails and subtitles the server saved. |
@@ -107,7 +107,7 @@ Your media stays where it is. The server never moves it into the data folder.
 
 Back up `lithium.db`, `identity.key` and `secrets.key` together:
 
-- Without `identity.key`, friends' servers no longer recognize yours, and remote apps must find it again.
+- Without `identity.key`, the server gets a new key for remote access.
 - Without `secrets.key`, the passwords of network shares must be entered again.
 
 To copy the database while the server runs, use SQLite's backup command rather than copying the file:

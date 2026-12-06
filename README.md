@@ -28,7 +28,7 @@ Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and 
 - **Music too.** Albums, a queue, an equalizer, and smart playlists. On the desktop, a mini player in the menu bar keeps playing when the window closes.
 - **Scores you can trust.** TMDB, IMDb, Rotten Tomatoes and Metacritic on every movie and show, filled in with a free OMDb key. Sort a library by the source you trust.
 - **Offline.** Keep a film or an album on your device and play it without the server.
-- **Remote access with no router setup.** Peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **Remote access with no router setup (coming soon).** Your apps will reach your server from anywhere over peer-to-peer connections (iroh), with no Lithium account and no central service.
 - **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
 - **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email or a webhook. Each person chooses what and where.
 - **AI agents and your own tools.** Connect Claude or another agent over MCP, with a token that sets what it may do (Read, Control, Manage or Full), and a documented REST API for scripts. A Raycast extension is coming soon.

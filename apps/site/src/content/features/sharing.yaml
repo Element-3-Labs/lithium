@@ -1,5 +1,5 @@
 title: Share with your people
-description: Profiles for everyone at home, invites for friends, and server-to-server connections that need no router setup and no account.
+description: Profiles for everyone at home, and invites that give friends the libraries you choose.
 lead: Lithium is built for a household, not a single person. Everyone gets their own profile and history, and friends get the libraries you choose.
 order: 8
 sections:
@@ -12,14 +12,13 @@ sections:
     shot: household
     alt: The "Who's watching?" screen with household profiles
   - heading: Invite friends in two minutes
-    body: Send an invite link. A friend without a server creates an account on yours, at an address they can reach. A friend with their own Lithium server joins from it, with no port to open on your router and no account anywhere; seeing your libraries in their apps is coming.
+    body: Send an invite link. Your friend creates an account on your server, at an address they can reach, and sees only the libraries you picked. Friends who run their own Lithium server will be able to link it to yours; that's coming.
     points:
       - Choose exactly which libraries each friend sees
       - Remove access at any time
     diagram: FriendsReach
     alt: Your server sharing Movies and Shows with Alex, who watches in the Lithium app; friends' own servers and your apps from anywhere are coming soon
   - heading: Away from home
-    body: Away from home, the apps connect to your server by an address that works from where you are. Remote access already links servers directly and securely, with no Lithium cloud in the middle and nothing to configure on your router; your apps using it is coming.
+    body: Away from home, the apps connect to your server by an address that works from where you are. Soon, remote access will let them reach it from anywhere, directly and encrypted, with no Lithium cloud in the middle and nothing to configure on your router.
     points:
-      - Encrypted, direct connections between servers
       - Automatic discovery of servers on your home network

@@ -1,6 +1,6 @@
 ---
 title: Networking & remote access
-description: "Ports, how apps find the server, reaching it from anywhere, friends' servers, network shares, and what leaves your network."
+description: "Ports, how apps find the server, reaching it from anywhere, network shares, and what leaves your network."
 group: Run it
 order: 2
 ---
@@ -27,9 +27,9 @@ The server also finds smart TVs, game consoles and Kodi on the network (DLNA, ov
 
 ## Remote access
 
-Remote access lets friends' servers reach yours directly and encrypted, without port forwarding, a VPN or an account with Lithium. It is on unless you turn it off in the server's **Server** settings.
+Remote access lets your server be reached by its key, directly and encrypted, without port forwarding, a VPN or an account with Lithium. It is on unless you turn it off in the server's **Server** settings.
 
-The apps don't use it yet: away from home, they connect to your server by an address that works from where you are.
+The apps don't use it yet; they will. For now, away from home, they connect to your server by an address that works from where you are.
 
 How it works:
 
@@ -48,12 +48,11 @@ _lithium.{{host}}  TXT  "lithium=1 key=<your server key>"
 
 The **Server** settings show the exact record to add, and whether it checks out. The name only points to the key, and the key is what's verified. A hijacked DNS record can at worst send someone to a server that isn't yours, and the connection then fails visibly.
 
-## Household and friends
+## Invites
 
 - **Household:** an invite link (`{{server}}/join/<code>`) opens a page where the person creates an account on your server.
-- **Friends with their own server:** a friend invite (`lithium://join/<server key or name>/<code>`) is pasted into the friend's own server. Their server connects to yours by key, and both sides prove who they are in the encrypted handshake. Your server then makes a *remote account* for the friend, limited to the libraries you chose. Their apps show your libraries next to theirs, streaming from your server directly.
 
-Invites are single-use and expire (1 to 30 days, 7 by default). Pending ones can be revoked. Removing a friend's account cuts their access at once.
+Invites are single-use and expire (1 to 30 days, 7 by default). Pending ones can be revoked. Removing an account cuts its access at once.
 
 ## Network shares
 

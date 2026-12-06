@@ -44,7 +44,7 @@ Everything the server keeps lives in one place, its **data folder**: the databas
 
 ### Backing it up
 
-Copy the data folder to another disk now and then. If you keep only part of it, keep the database and the two keys together: without the identity key, friends' servers no longer recognize yours, and without the other one, network share passwords must be typed again. Posters can be fetched again. [Install & run](/docs/install/#backups) has the details.
+Copy the data folder to another disk now and then. If you keep only part of it, keep the database and the two keys together: without the identity key, the server gets a new key for remote access, and without the other one, network share passwords must be typed again. Posters can be fetched again. [Install & run](/docs/install/#backups) has the details.
 
 Your media isn't in the data folder. Back it up the way you already do.
 
@@ -54,7 +54,7 @@ Your media isn't in the data folder. Back it up the way you already do.
 No. If your server runs on a NAS or another computer, any browser on your network can use it. The desktop app is handy when the computer you use is also where your media lives.
 
 **Can I have more than one server?**
-Yes, and one device can use several. See [Several servers and friends' servers](/docs/friends-servers/).
+Yes, and one device can use several. See [Several servers](/docs/friends-servers/).
 
 **What happens when the server's computer is off?**
 The apps can't reach it, so nothing plays, except titles you saved for offline (see [Offline](/docs/offline/)).

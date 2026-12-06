@@ -213,7 +213,7 @@ export default function Page() {
             <span>
               <span className="font-medium">Reach this server from anywhere</span>
               <span className="block text-sm text-muted-foreground">
-                Friends’ servers connect to it by its key, peer to peer and encrypted, with no port to open. Lithium apps will too; for now, away from home they use the server’s address. When a direct path isn’t possible, traffic goes through a relay that can’t read it.
+                Lets Lithium apps reach this server by its key from anywhere, peer to peer and encrypted, with no port to open. Coming to the apps: for now, away from home they use the server’s address. When a direct path isn’t possible, traffic goes through a relay that can’t read it.
               </span>
             </span>
           </label>
