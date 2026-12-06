@@ -106,6 +106,7 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
     // Agents command apps: signed-in apps of local accounts, never another API token.
     let mut app = Reported {
         apps: state.apps.clone(),
+        events: state.events.clone(),
         session,
         on: false,
     };
@@ -150,12 +151,12 @@ async fn stream(mut socket: WebSocket, state: AppState, current: crate::auth::Cu
                 Some(Ok(Message::Pong(_))) => last_pong = Instant::now(),
                 Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                 // `{"type": "receiver", "data": {...}}` announces this device for casting; `null` withdraws.
-                // `{"type": "app", ...}` reports what the app shows (agent control on); `null` withdraws.
+                // `{"type": "app", ...}` reports what the app shows and plays; `null` withdraws.
                 // `{"type": "reply", ...}` answers an `app.command`.
                 Some(Ok(Message::Text(text))) if local && text.len() <= 32 * 1024 => match serde_json::from_str::<ClientMessage>(&text) {
                     Ok(ClientMessage::Receiver(data)) => receiver.set(&state, data).await,
                     Ok(ClientMessage::App(report)) if controllable => app.set(&state, &current, report).await,
-                    Ok(ClientMessage::Reply(reply)) if controllable => state.apps.answer(session, reply),
+                    Ok(ClientMessage::Reply(reply)) if controllable => state.apps.answer(&state.events, session, *reply),
                     _ => {}
                 },
                 // Other client messages are reserved for later (subscriptions).
@@ -198,12 +199,13 @@ async fn close(mut socket: WebSocket, code: u16, reason: &'static str) {
 enum ClientMessage {
     Receiver(Option<crate::api::cast::Announcement>),
     App(Option<Box<crate::api::apps::AppReport>>),
-    Reply(crate::api::apps::Reply),
+    Reply(Box<crate::api::apps::Reply>),
 }
 
-/// This connection's app report, for agents.
+/// This connection's app report, for agents and the person's other apps.
 struct Reported {
     apps: Arc<crate::api::apps::Apps>,
+    events: EventBus,
     session: i64,
     on: bool,
 }
@@ -220,11 +222,11 @@ impl Reported {
                 let device = crate::api::cast::receiver_name(state, self.session, "").await;
                 let user = (current.user.id, current.user.display_name.clone());
                 self.apps
-                    .report(self.session, user, device, *report, !self.on);
+                    .report(&self.events, self.session, user, device, *report, !self.on);
                 self.on = true;
             }
             None if self.on => {
-                self.apps.withdraw(self.session);
+                self.apps.withdraw(&self.events, self.session);
                 self.on = false;
             }
             None => {}
@@ -235,7 +237,7 @@ impl Reported {
 impl Drop for Reported {
     fn drop(&mut self) {
         if self.on {
-            self.apps.withdraw(self.session);
+            self.apps.withdraw(&self.events, self.session);
         }
     }
 }

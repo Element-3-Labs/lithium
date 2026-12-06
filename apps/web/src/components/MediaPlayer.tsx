@@ -226,7 +226,25 @@ export default function MediaPlayer(props: Props) {
   // The keyboard's media keys, headphones and the system's Now Playing drive this player.
   useMediaSession(
     session && !error
-      ? { title, subtitle: meta?.subtitle, poster: meta?.poster ?? item?.poster_url, server: server ?? undefined, paused, position, duration, toggle, seek, next: next ? () => next.play() : undefined, previous: props.previous, stop: close }
+      ? {
+          title,
+          subtitle: meta?.subtitle,
+          poster: meta?.poster ?? item?.poster_url,
+          server: server ?? undefined,
+          paused,
+          position,
+          duration,
+          toggle,
+          seek,
+          next: next ? () => next.play() : undefined,
+          previous: props.previous,
+          stop: close,
+          // Downloads and previews aren't library items: other apps can't take them over.
+          ref: item && server && !download ? `s-${server}-${item.id}` : undefined,
+          kind: audioOnly ? 'music' : 'video',
+          volume: muted ? 0 : volume,
+          setVolume: changeVolume,
+        }
       : null,
   )
   // What issue reports say about this player; gone with it.

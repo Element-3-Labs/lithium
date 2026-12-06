@@ -4717,6 +4717,50 @@
         }
       }
     },
+    "/api/v1/items/playable": {
+      "post": {
+        "tags": [
+          "items"
+        ],
+        "summary": "These tracks and videos, in the order given, to queue (another app's queue moved here): the\nones the person may not see, or that aren't tracks or videos, are left out.",
+        "operationId": "playable_by_ids",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlayableIds"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Playable"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/presence": {
       "post": {
         "tags": [
@@ -13911,7 +13955,7 @@
           },
           {
             "type": "object",
-            "description": "A player control: pause, play, next, previous, stop, louder, softer, mute.",
+            "description": "A player control: pause, play, toggle, next, previous, stop, louder, softer, mute; `seek`\n(with `position`, seconds), `volume` (with `level`, 0 to 1), `jump` (with `index` in the queue).",
             "required": [
               "command",
               "type"
@@ -13919,6 +13963,28 @@
             "properties": {
               "command": {
                 "type": "string"
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "level": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double"
+              },
+              "position": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double"
               },
               "type": {
                 "type": "string",
@@ -13943,6 +14009,39 @@
                 "type": "string",
                 "enum": [
                   "action"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Play these items (references, at most 500) as a queue, from `index`, at `position` seconds.",
+            "required": [
+              "items",
+              "type"
+            ],
+            "properties": {
+              "index": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "position": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "format": "double"
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "play"
                 ]
               }
             }
@@ -14020,6 +14119,84 @@
           "lidarr"
         ]
       },
+      "AppPlaying": {
+        "type": "object",
+        "description": "What an app plays, as a remote shows it.",
+        "required": [
+          "ref",
+          "title",
+          "kind",
+          "position",
+          "at",
+          "duration",
+          "paused",
+          "volume"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When `position` was read (epoch ms); the server's own time when the app's is far off."
+          },
+          "can": {
+            "$ref": "#/components/schemas/Can"
+          },
+          "duration": {
+            "type": "number",
+            "format": "double"
+          },
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PlayingKind"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "position": {
+            "type": "number",
+            "format": "double",
+            "description": "Seconds, as read at `at`."
+          },
+          "poster": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "queue": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Music: the queue's items (at most 500) and the current one's index."
+          },
+          "ref": {
+            "type": "string",
+            "description": "The item's reference, as the app plays it."
+          },
+          "subtitle": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "\"Artist · Album\", or the show and episode."
+          },
+          "title": {
+            "type": "string"
+          },
+          "volume": {
+            "type": "number",
+            "format": "double",
+            "description": "0 to 1."
+          }
+        }
+      },
       "AppReport": {
         "type": "object",
         "description": "What the app says it shows; free-form, kept as sent (at most 32 KiB).",
@@ -14033,6 +14210,13 @@
               "$ref": "#/components/schemas/AppAction"
             },
             "description": "The actions available for what's open: `{id, label}`."
+          },
+          "agents": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Whether agents may command the app (\"Let agents control this app\")."
           },
           "now_playing": {
             "type": [
@@ -14058,6 +14242,17 @@
               "null"
             ],
             "description": "Device kind: desktop, browser, tv."
+          },
+          "playing": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AppPlaying",
+                "description": "What plays now, for remotes; `null` when nothing does."
+              }
+            ]
           },
           "title": {
             "type": [
@@ -14337,6 +14532,21 @@
           "downloading",
           "missing"
         ]
+      },
+      "Can": {
+        "type": "object",
+        "description": "The controls that apply to what plays.",
+        "properties": {
+          "next": {
+            "type": "boolean"
+          },
+          "previous": {
+            "type": "boolean"
+          },
+          "seek": {
+            "type": "boolean"
+          }
+        }
       },
       "Capabilities": {
         "type": "object",
@@ -19745,6 +19955,23 @@
         ],
         "description": "A track or video to queue, with the album and artist it belongs to."
       },
+      "PlayableIds": {
+        "type": "object",
+        "description": "Items to queue, by id.",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "1 to 500 track or video ids, in queue order."
+          }
+        }
+      },
       "PlaybackRequest": {
         "type": "object",
         "required": [
@@ -19891,6 +20118,13 @@
             "description": "The account that cast it."
           }
         }
+      },
+      "PlayingKind": {
+        "type": "string",
+        "enum": [
+          "video",
+          "music"
+        ]
       },
       "Playlist": {
         "allOf": [

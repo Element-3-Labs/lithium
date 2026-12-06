@@ -1,7 +1,9 @@
 //! The apps open now, for agents: each app (a device session of a local account, with agent
 //! control on) reports what it shows on its event connection, and runs the commands sent to it
-//! there (`app.command`), answering with `reply`. People see and command their own apps; the
-//! owner and admins (signed in, or with a `full` token) those of every local account.
+//! there (`app.command`), answering with `reply`. A person's apps (signed-in devices) see and
+//! command that person's other apps only; agents (API tokens) their person's, and with a `full`
+//! token of the owner or an admin, those of every local account. Each report goes, as `app.report`,
+//! to the person's other apps, so their remote follows it live.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -19,6 +21,7 @@ use utoipa::ToSchema;
 use crate::AppState;
 use crate::auth::{CurrentUser, Scope};
 use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::events::EventBus;
 
 /// How long a command waits for the app's answer.
 const REPLY_TIMEOUT: Duration = Duration::from_secs(10);
@@ -48,6 +51,78 @@ pub struct AppReport {
     pub actions: Vec<AppAction>,
     /// Device kind: desktop, browser, tv.
     pub platform: Option<String>,
+    /// What plays now, for remotes; `null` when nothing does.
+    #[serde(default)]
+    pub playing: Option<AppPlaying>,
+    /// Whether agents may command the app ("Let agents control this app").
+    pub agents: Option<bool>,
+}
+
+/// What an app plays, as a remote shows it.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+pub struct AppPlaying {
+    /// The item's reference, as the app plays it.
+    #[serde(rename = "ref")]
+    pub item: String,
+    pub title: String,
+    /// "Artist · Album", or the show and episode.
+    pub subtitle: Option<String>,
+    pub poster: Option<String>,
+    pub kind: PlayingKind,
+    /// Seconds, as read at `at`.
+    pub position: f64,
+    /// When `position` was read (epoch ms); the server's own time when the app's is far off.
+    pub at: i64,
+    pub duration: f64,
+    pub paused: bool,
+    /// 0 to 1.
+    pub volume: f64,
+    #[serde(default)]
+    pub can: Can,
+    /// Music: the queue's items (at most 500) and the current one's index.
+    #[serde(default)]
+    pub queue: Vec<String>,
+    pub index: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum PlayingKind {
+    Video,
+    Music,
+}
+
+/// The controls that apply to what plays.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Can {
+    #[serde(default)]
+    pub next: bool,
+    #[serde(default)]
+    pub previous: bool,
+    #[serde(default)]
+    pub seek: bool,
+}
+
+/// The queue a report may carry.
+const QUEUE_MAX: usize = 500;
+/// How far an app's clock may be from the server's before its `at` is replaced.
+const SKEW_MS: i64 = 5_000;
+
+/// The report as kept: the queue capped, `at` on the server's clock when the app's is off.
+fn settle(mut report: AppReport, now_ms: i64) -> AppReport {
+    if let Some(playing) = &mut report.playing {
+        playing.queue.truncate(QUEUE_MAX);
+        if (playing.at - now_ms).abs() > SKEW_MS {
+            playing.at = now_ms;
+        }
+    }
+    report
+}
+
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as i64)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -76,12 +151,14 @@ impl Apps {
     /// Session `session` reports what it shows, on one more connection when `new`.
     pub fn report(
         &self,
+        events: &EventBus,
         session: i64,
         user: (i64, String),
         device: String,
         report: AppReport,
         new: bool,
     ) {
+        let report = settle(report, now_ms());
         let mut live = self.live.lock().expect("apps lock");
         let entry = live.entry(session).or_insert(Live {
             user_id: user.0,
@@ -95,21 +172,43 @@ impl Apps {
         if new {
             entry.connections += 1;
         }
+        let report = entry.report.clone();
+        Self::tell_others(&live, events, session, report);
+    }
+
+    /// Sends `app.report` for `session` to its person's other apps.
+    fn tell_others(live: &HashMap<i64, Live>, events: &EventBus, session: i64, report: Value) {
+        let Some(user) = live.get(&session).map(|app| app.user_id) else {
+            return;
+        };
+        let others: Vec<i64> = live
+            .iter()
+            .filter(|(id, app)| app.user_id == user && **id != session)
+            .map(|(id, _)| *id)
+            .collect();
+        if !others.is_empty() {
+            events.publish_to(
+                &others,
+                "app.report",
+                json!({ "id": session, "report": report }),
+            );
+        }
     }
 
     /// One of session `session`'s reporting connections is gone or turned agent control off.
-    pub fn withdraw(&self, session: i64) {
+    pub fn withdraw(&self, events: &EventBus, session: i64) {
         let mut live = self.live.lock().expect("apps lock");
         if let Some(entry) = live.get_mut(&session) {
             entry.connections = entry.connections.saturating_sub(1);
             if entry.connections == 0 {
+                Self::tell_others(&live, events, session, Value::Null);
                 live.remove(&session);
             }
         }
     }
 
     /// An app answers a command; only the app the command went to may.
-    pub fn answer(&self, session: i64, reply: Reply) {
+    pub fn answer(&self, events: &EventBus, session: i64, reply: Reply) {
         let waiting = {
             let mut pending = self.pending.lock().expect("apps lock");
             match pending.get(&reply.id) {
@@ -117,10 +216,14 @@ impl Apps {
                 _ => None,
             }
         };
-        if let Some(report) = &reply.report
-            && let Some(entry) = self.live.lock().expect("apps lock").get_mut(&session)
-        {
-            entry.report = serde_json::to_value(report).unwrap_or_default();
+        if let Some(report) = &reply.report {
+            let mut live = self.live.lock().expect("apps lock");
+            if let Some(entry) = live.get_mut(&session) {
+                entry.report =
+                    serde_json::to_value(settle(report.clone(), now_ms())).unwrap_or_default();
+                let report = entry.report.clone();
+                Self::tell_others(&live, events, session, report);
+            }
         }
         if let Some((_, tx)) = waiting {
             let _ = tx.send(reply);
@@ -143,9 +246,10 @@ pub struct OpenApp {
     pub report: Value,
 }
 
-/// The owner and admins may command everyone's apps when signed in or with a `full` token.
+/// Agents of the owner and admins may command everyone's apps, with a `full` token. A person's own
+/// apps (signed in, no token) reach only that person's other apps.
 fn sees_all(current: &CurrentUser) -> bool {
-    current.is_admin() && matches!(current.scope, None | Some(Scope::Full))
+    current.is_admin() && matches!(current.scope, Some(Scope::Full))
 }
 
 /// The apps open now that this request may see and command.
@@ -183,15 +287,38 @@ pub enum AppCommand {
     /// A command in words, as said to the app's voice control: "play Sintel", "shuffle Out of It",
     /// "resume", "mark watched". English or French.
     Say { text: String },
-    /// A player control: pause, play, next, previous, stop, louder, softer, mute.
-    Player { command: String },
+    /// A player control: pause, play, toggle, next, previous, stop, louder, softer, mute; `seek`
+    /// (with `position`, seconds), `volume` (with `level`, 0 to 1), `jump` (with `index` in the queue).
+    Player {
+        command: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<u32>,
+    },
     /// One of the actions the app listed for what's open (its `id`).
     Action { id: String },
+    /// Play these items (references, at most 500) as a queue, from `index`, at `position` seconds.
+    Play {
+        items: Vec<String>,
+        #[serde(default)]
+        index: usize,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        position: Option<f64>,
+    },
 }
 
 const PLAYER: &[&str] = &[
-    "pause", "play", "next", "previous", "stop", "louder", "softer", "mute",
+    "pause", "play", "toggle", "next", "previous", "stop", "louder", "softer", "mute", "seek",
+    "volume", "jump",
 ];
+
+/// A position in seconds: finite, from 0.
+fn seconds(value: Option<f64>) -> bool {
+    value.is_some_and(|s| s.is_finite() && s >= 0.0)
+}
 
 impl AppCommand {
     fn validate(&self) -> Result<(), ApiError> {
@@ -200,8 +327,28 @@ impl AppCommand {
                 path.starts_with('/') && !path.starts_with("//") && path.len() <= 500
             }
             Self::Say { text } => (1..=200).contains(&text.trim().chars().count()),
-            Self::Player { command } => PLAYER.contains(&command.as_str()),
+            Self::Player {
+                command,
+                position,
+                level,
+                index,
+            } => match command.as_str() {
+                "seek" => seconds(*position),
+                "volume" => level.is_some_and(|l| (0.0..=1.0).contains(&l)),
+                "jump" => index.is_some(),
+                other => PLAYER.contains(&other),
+            },
             Self::Action { id } => (1..=200).contains(&id.len()),
+            Self::Play {
+                items,
+                index,
+                position,
+            } => {
+                (1..=QUEUE_MAX).contains(&items.len())
+                    && items.iter().all(|i| (1..=200).contains(&i.len()))
+                    && *index < items.len()
+                    && (position.is_none() || seconds(*position))
+            }
         };
         if ok {
             Ok(())
@@ -209,8 +356,16 @@ impl AppCommand {
             Err(ApiError::BadRequest(match self {
                 Self::Navigate { .. } => "path must be an app path starting with /".into(),
                 Self::Say { .. } => "text must be 1 to 200 characters".into(),
-                Self::Player { .. } => format!("command must be one of: {}", PLAYER.join(", ")),
+                Self::Player { command, .. } => match command.as_str() {
+                    "seek" => "seek needs a position in seconds, from 0".into(),
+                    "volume" => "volume needs a level from 0 to 1".into(),
+                    "jump" => "jump needs an index in the queue".into(),
+                    _ => format!("command must be one of: {}", PLAYER.join(", ")),
+                },
                 Self::Action { .. } => "id must be one of the app's actions".into(),
+                Self::Play { .. } => {
+                    "play needs 1 to 500 items, an index among them and a position from 0".into()
+                }
             }))
         }
     }
@@ -265,10 +420,16 @@ pub async fn command(
         .lock()
         .expect("apps lock")
         .insert(request, (id, tx));
+    // A person's own app (no token) or an agent: apps refuse agents while "Let agents control" is off.
+    let from = if current.scope.is_none() {
+        "app"
+    } else {
+        "agent"
+    };
     state.events.publish_to(
         &[id],
         "app.command",
-        json!({ "id": request, "command": body, "by": by, "person": current.user.display_name }),
+        json!({ "id": request, "command": body, "by": by, "from": from, "person": current.user.display_name }),
     );
     let reply = tokio::time::timeout(REPLY_TIMEOUT, rx).await;
     state
@@ -287,5 +448,63 @@ pub async fn command(
             StatusCode::GATEWAY_TIMEOUT,
             "the app didn't answer in time".into(),
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(at: i64, queue: usize) -> AppReport {
+        serde_json::from_value(json!({ "page": "/", "playing": {
+            "ref": "a", "title": "A", "kind": "music", "position": 1.0, "at": at,
+            "duration": 9.0, "paused": false, "volume": 1.0,
+            "queue": vec!["q"; queue], "index": 0 } }))
+        .unwrap()
+    }
+
+    #[test]
+    fn settle_keeps_a_close_clock_and_replaces_a_far_one() {
+        let close = settle(report(1_000_000 + 4_000, 1), 1_000_000);
+        assert_eq!(close.playing.unwrap().at, 1_004_000);
+        let far = settle(report(1_000_000 - 60_000, 1), 1_000_000);
+        assert_eq!(far.playing.unwrap().at, 1_000_000);
+    }
+
+    #[test]
+    fn settle_caps_the_queue() {
+        assert_eq!(
+            settle(report(0, 600), 0).playing.unwrap().queue.len(),
+            QUEUE_MAX
+        );
+    }
+
+    #[test]
+    fn player_values_are_checked() {
+        let player = |command: &str, position, level, index| AppCommand::Player {
+            command: command.into(),
+            position,
+            level,
+            index,
+        };
+        assert!(player("seek", Some(600.0), None, None).validate().is_ok());
+        assert!(player("seek", Some(-1.0), None, None).validate().is_err());
+        assert!(player("seek", None, None, None).validate().is_err());
+        assert!(player("volume", None, Some(0.5), None).validate().is_ok());
+        assert!(player("volume", None, Some(3.0), None).validate().is_err());
+        assert!(player("jump", None, None, Some(2)).validate().is_ok());
+        assert!(player("jump", None, None, None).validate().is_err());
+        assert!(player("toggle", None, None, None).validate().is_ok());
+        assert!(player("explode", None, None, None).validate().is_err());
+        let play = |n: usize, index, position| AppCommand::Play {
+            items: vec!["track:1".into(); n],
+            index,
+            position,
+        };
+        assert!(play(3, 2, Some(40.0)).validate().is_ok());
+        assert!(play(3, 3, None).validate().is_err());
+        assert!(play(0, 0, None).validate().is_err());
+        assert!(play(501, 0, None).validate().is_err());
+        assert!(play(3, 0, Some(f64::NAN)).validate().is_err());
     }
 }

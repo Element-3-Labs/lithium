@@ -796,7 +796,7 @@ pub struct PlayableQuery {
 }
 
 /// A track or video to queue, with the album and artist it belongs to.
-#[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
+#[derive(Debug, Clone, Serialize, ToSchema, sqlx::FromRow)]
 pub struct Playable {
     #[serde(flatten)]
     #[sqlx(flatten)]
@@ -885,6 +885,56 @@ pub async fn library_playable(
     library::visible_library(&state, &current, id).await?;
     Ok(Json(
         playable(&state, &current, "i.library_id = ?2", id, query.shuffle).await?,
+    ))
+}
+
+/// Items to queue, by id.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PlayableIds {
+    /// 1 to 500 track or video ids, in queue order.
+    pub ids: Vec<i64>,
+}
+
+/// These tracks and videos, in the order given, to queue (another app's queue moved here): the
+/// ones the person may not see, or that aren't tracks or videos, are left out.
+#[utoipa::path(
+    operation_id = "playable_by_ids",
+    post,
+    path = "/items/playable",
+    tag = "items",
+    request_body = PlayableIds,
+    responses((status = 200, body = Vec<Playable>), (status = 400, body = crate::error::Problem))
+)]
+pub async fn playable_by_ids(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<PlayableIds>,
+) -> Result<Json<Vec<Playable>>, ApiError> {
+    if !(1..=500).contains(&body.ids.len()) {
+        return Err(ApiError::BadRequest("ids must hold 1 to 500 items".into()));
+    }
+    let ids = serde_json::to_string(&body.ids).expect("ids serialize");
+    let rows: Vec<Playable> = sqlx::query_as(&item_select_with(
+        ", al.title AS album, al.id AS album_id, ar.title AS artist, ar.id AS artist_id",
+        &format!(
+            "LEFT JOIN items al ON al.id = i.parent_id AND al.kind = 'album'
+             LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
+             WHERE i.kind IN ('track', 'video') AND i.id IN (SELECT value FROM json_each(?2)) AND {}",
+            library::item_visible("i", &current)
+        ),
+    ))
+    .bind(current.user.id)
+    .bind(ids)
+    .fetch_all(&state.db)
+    .await?;
+    let found: std::collections::HashMap<i64, Playable> =
+        rows.into_iter().map(|p| (p.item.id, p)).collect();
+    // The queue's order, an item queued twice included.
+    Ok(Json(
+        body.ids
+            .iter()
+            .filter_map(|id| found.get(id).cloned())
+            .collect(),
     ))
 }
 

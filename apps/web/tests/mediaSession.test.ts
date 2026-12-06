@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { actionHandlers, applyMediaSession, leaveMediaSession, type NowPlaying, positionState } from '@/lib/mediaSession'
+import { actionHandlers, applyMediaSession, jumped, leaveMediaSession, type NowPlaying, positionState } from '@/lib/mediaSession'
 
 const playing = (over: Partial<NowPlaying> = {}): NowPlaying => ({ title: 'One More Time', paused: false, position: 40, duration: 300, toggle: vi.fn(), seek: vi.fn(), ...over })
 
@@ -92,5 +92,18 @@ describe('between two songs', () => {
     ;(handlers.get('play') as () => void)()
     expect(next.toggle).toHaveBeenCalledOnce()
     vi.useRealTimers()
+  })
+})
+
+describe('telling remotes about a seek', () => {
+  it('counts a jump away from where playback should be, not playing on', () => {
+    const mark = { position: 40, at: 0, paused: false }
+    // 10 s later, playing: about 50.
+    expect(jumped(mark, 50.5, 10_000)).toBe(false)
+    expect(jumped(mark, 600, 10_000)).toBe(true)
+    expect(jumped(mark, 0, 10_000)).toBe(true)
+    // Paused, it stays put.
+    expect(jumped({ ...mark, paused: true }, 40, 10_000)).toBe(false)
+    expect(jumped({ ...mark, paused: true }, 50, 10_000)).toBe(true)
   })
 })

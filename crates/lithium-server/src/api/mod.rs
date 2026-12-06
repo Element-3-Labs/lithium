@@ -239,6 +239,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(items::get))
         .routes(routes!(items::children))
         .routes(routes!(items::item_playable))
+        .routes(routes!(items::playable_by_ids))
         .routes(routes!(items::library_playable))
         .routes(routes!(items::image))
         .routes(routes!(items::refresh))

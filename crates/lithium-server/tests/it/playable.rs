@@ -91,6 +91,38 @@ async fn plays_an_artist_album_by_album_and_a_library_whole() {
     assert!(response.status().is_success());
     let (status, _) = get(format!("/api/v1/items/{artist}/playable"), other.clone()).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
-    let (status, _) = get(format!("/api/v1/libraries/{library}/playable"), other).await;
+    let (status, _) = get(
+        format!("/api/v1/libraries/{library}/playable"),
+        other.clone(),
+    )
+    .await;
     assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Another app's queue, by ids: in that order (a repeat kept), the album an artist aren't ids.
+    let ids = json!({ "ids": [whole[2]["id"], track, whole[2]["id"], album] });
+    async fn post(app: &axum::Router, token: &str, body: Value) -> axum::response::Response {
+        call(
+            app,
+            Method::POST,
+            "/api/v1/items/playable",
+            Some(token),
+            Some(body),
+        )
+        .await
+    }
+    let moved = json(post(&app, &owner, ids.clone()).await).await;
+    assert_eq!(titles(&moved), ["Zulu", "Yankee", "Zulu"]);
+    assert_eq!(moved[1]["album"], "Early");
+    // Hidden from someone without access; an empty or huge list is refused.
+    assert_eq!(json(post(&app, &other, ids).await).await, json!([]));
+    assert_eq!(
+        post(&app, &owner, json!({ "ids": [] })).await.status(),
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post(&app, &owner, json!({ "ids": vec![track; 501] }))
+            .await
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
 }

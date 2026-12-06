@@ -235,8 +235,10 @@ fn tools() -> Vec<Value> {
         ),
         tool(
             "app_player",
-            "Control what an app plays: pause, play, next, previous, stop, louder, softer, mute. Control.",
-            json!({ "app_id": id("From list_apps"), "command": text("The control") }),
+            "Control what an app plays: pause, play, toggle, next, previous, stop, louder, softer, mute; \
+            seek (value: seconds), volume (value: 0 to 1), jump (value: index in the queue). Control.",
+            json!({ "app_id": id("From list_apps"), "command": text("The control"),
+                "value": { "type": "number", "description": "For seek, volume and jump" } }),
             &["app_id", "command"],
         ),
         tool(
@@ -394,10 +396,19 @@ fn request_for(name: &str, args: &Map<String, Value>) -> Result<Call, String> {
             args,
             json!({ "type": "say", "text": string(args, "text")? }),
         ),
-        "app_player" => app(
-            args,
-            json!({ "type": "player", "command": string(args, "command")? }),
-        ),
+        "app_player" => {
+            let command = string(args, "command")?;
+            let mut body = json!({ "type": "player", "command": command });
+            if let Some(value) = args.get("value").and_then(Value::as_f64) {
+                match command {
+                    "seek" => body["position"] = json!(value),
+                    "volume" => body["level"] = json!(value),
+                    // A queue index is whole: 2.0 is 2.
+                    _ => body["index"] = json!(value.max(0.0) as u64),
+                }
+            }
+            app(args, body)
+        }
         "app_action" => app(
             args,
             json!({ "type": "action", "id": string(args, "action_id")? }),

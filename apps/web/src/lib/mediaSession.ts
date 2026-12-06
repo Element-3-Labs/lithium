@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { sizedSrc, useImageSrc } from './image'
 import { notify } from './notifications'
 import { isDesktop } from './desktop'
@@ -23,6 +23,56 @@ export type NowPlaying = {
   next?: () => void
   previous?: () => void
   stop?: () => void
+  /** For remotes: the item (`s-<server key>-<id>`), what it is, the volume (0 to 1) and how to set it. */
+  ref?: string
+  kind?: 'video' | 'music'
+  volume?: number
+  setVolume?: (level: number) => void
+}
+
+// ---------- what plays here, for remotes (other apps, the desktop tray) ----------
+
+/** The playing player's latest render (fresh position and handlers), and which player it is. */
+let latest: { player: number; now: NowPlaying } | null = null
+let sharedPlayers = 0
+/** What plays here now, with its latest values; `null` when nothing does. */
+export const currentNow = (): NowPlaying | null => latest?.now ?? null
+/** Set when what a remote shows changes (a new item, pause, a seek, the volume): not every second. */
+export const nowPlaying = createStore<{ now: NowPlaying; at: number } | null>(null)
+/** A position this far (s) from where it should be is a seek. */
+const SEEK_JUMP = 3
+
+/** Where it should be now, from the last mark, and whether `position` jumped away from it. */
+export function jumped(mark: { position: number; at: number; paused: boolean }, position: number, at: number): boolean {
+  const should = mark.position + (mark.paused ? 0 : (at - mark.at) / 1000)
+  return Math.abs(position - should) > SEEK_JUMP
+}
+
+function useSharedNowPlaying(now: NowPlaying | null) {
+  const [player] = useState(() => ++sharedPlayers)
+  if (now) latest = { player, now }
+  const mark = useRef({ position: 0, at: 0, paused: true })
+  const publish = () => latest?.player === player && nowPlaying.set({ now: latest.now, at: Date.now() })
+  const second = Math.floor(now?.position ?? 0)
+  useEffect(() => {
+    if (!now) return
+    const at = Date.now()
+    const seeked = jumped(mark.current, now.position, at)
+    mark.current = { position: now.position, at, paused: now.paused }
+    if (seeked) publish()
+  }, [second])
+  useEffect(() => {
+    if (now) publish()
+  }, [!!now, now?.ref, now?.title, now?.paused, now?.volume, now?.duration, !!now?.next, !!now?.previous])
+  useEffect(() => {
+    if (!now) return
+    return () => {
+      // The next song's player may already have taken over (it renders before this one goes).
+      if (latest?.player !== player) return
+      latest = null
+      nowPlaying.set(null)
+    }
+  }, [!!now])
 }
 
 const KEY = 'lithium-media-keys'
@@ -145,6 +195,7 @@ export function leaveMediaSession(session: MediaSession) {
  * Playing, the lock screen) play, pause, skip and seek it, unless this device turned them off.
  */
 export function useMediaSession(now: NowPlaying | null) {
+  useSharedNowPlaying(now)
   const on = mediaKeys.use()
   // The desktop app reports to the Mac's Now Playing itself (its web view's media session doesn't reliably).
   useDesktopNowPlaying(on && !!now && isDesktop ? now : null)
@@ -217,7 +268,7 @@ export function desktopKey(now: NowPlaying, command: string, position = 0, at = 
   if (command === 'seek') return now.seek(position)
 }
 
-async function nowPlaying(now: NowPlaying | null) {
+async function tellMac(now: NowPlaying | null) {
   const { invoke } = await import('@tauri-apps/api/core')
   await invoke('media_update', {
     title: now?.title ?? '',
@@ -249,7 +300,7 @@ function useDesktopNowPlaying(now: NowPlaying | null) {
         listen<{ command: string; position: number }>('media-key', ({ payload }) => desktopNow && mediaKeys.get() && desktopKey(desktopNow.now, payload.command, payload.position)),
       )
     }
-    void nowPlaying(now).catch(() => {})
+    void tellMac(now).catch(() => {})
   }, [!!now, now?.title, now?.subtitle, now?.paused, second, now?.duration, !!now?.next, !!now?.previous])
   useEffect(() => {
     if (!now) return
@@ -257,7 +308,7 @@ function useDesktopNowPlaying(now: NowPlaying | null) {
       const mine = ++desktopOwner
       // The next song's player may already have taken over (it renders before this one goes).
       if (desktopNow?.player === player) desktopNow = null
-      setTimeout(() => mine === desktopOwner && void nowPlaying(null).catch(() => {}), BETWEEN_MS)
+      setTimeout(() => mine === desktopOwner && void tellMac(null).catch(() => {}), BETWEEN_MS)
     }
   }, [!!now])
 }

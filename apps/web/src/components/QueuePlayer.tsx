@@ -272,6 +272,7 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
           next: canNext ? () => step(1) : undefined,
           previous: canPrevious ? () => step(-1) : undefined,
           stop,
+          kind: 'music',
         },
   )
   useEffect(() => {

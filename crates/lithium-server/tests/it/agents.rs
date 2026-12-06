@@ -417,3 +417,147 @@ async fn agents_command_the_apps_they_may_see() {
     }
     panic!("the app stayed listed after disconnecting");
 }
+
+/// What `connect` opens for a device token other than the owner's first one.
+async fn connect_as(addr: std::net::SocketAddr, token: &str) -> crate::events::Client {
+    connect(&(addr, token.to_owned())).await
+}
+
+async fn report(client: &mut crate::events::Client, paused: bool) {
+    client
+        .send(Message::text(
+            json!({ "type": "app", "data": { "page": "/", "actions": [], "agents": false,
+            "playing": { "ref": "track:1", "title": "Out of It", "subtitle": "Brad Sucks", "kind": "music",
+                "position": 72.0, "at": 0, "duration": 200.0, "paused": paused, "volume": 1.0,
+                "can": { "next": true }, "queue": ["track:1", "track:2"], "index": 0 } } })
+            .to_string(),
+        ))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_persons_apps_follow_and_command_each_other_only() {
+    let (state, _dir) = common::state().await;
+    let server = serve(state.clone()).await;
+    let app = build_router(state.clone(), None);
+    let owner = server.1.clone();
+    let laptop = common::login(&app, "owner", common::PASSWORD).await;
+    let (_, sam) = common::create_user(&app, &owner, "sam", "user").await;
+    let (_, ada) = common::create_user(&app, &owner, "ada", "admin").await;
+
+    let mut desktop = connect(&server).await;
+    let mut other = connect_as(server.0, &laptop).await;
+    let mut sams = connect_as(server.0, &sam).await;
+    for client in [&mut desktop, &mut other, &mut sams] {
+        assert_eq!(next_json(client).await["type"], "hello");
+    }
+    // The laptop reports first, so it is listed when the desktop's report fans out.
+    report(&mut other, true).await;
+    report(&mut sams, false).await;
+    // Let both land before the desktop reports.
+    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    report(&mut desktop, false).await;
+
+    // The laptop follows the desktop live; the server's clock replaced the far-off `at`.
+    let event = loop {
+        let event = next_json(&mut other).await;
+        if event["type"] == "app.report" {
+            break event;
+        }
+    };
+    assert_eq!(event["data"]["report"]["playing"]["title"], "Out of It");
+    assert!(event["data"]["report"]["playing"]["at"].as_i64().unwrap() > 0);
+    let desktop_id = event["data"]["id"].as_i64().unwrap();
+
+    // The laptop lists only its person's apps and seeks the desktop: the command says it's from an app.
+    let apps = json(call(&app, Method::GET, "/api/v1/apps", Some(&laptop), None).await).await;
+    assert!(apps.as_array().unwrap().iter().all(|a| a["mine"] == true));
+    let sent = {
+        let (app, laptop) = (app.clone(), laptop.clone());
+        tokio::spawn(async move {
+            call(
+                &app,
+                Method::POST,
+                &format!("/api/v1/apps/{desktop_id}/command"),
+                Some(&laptop),
+                Some(json!({ "type": "player", "command": "seek", "position": 600.0 })),
+            )
+            .await
+            .status()
+        })
+    };
+    let command = loop {
+        let event = next_json(&mut desktop).await;
+        if event["type"] == "app.command" {
+            break event;
+        }
+    };
+    assert_eq!(command["data"]["from"], "app");
+    assert_eq!(
+        command["data"]["command"],
+        json!({ "type": "player", "command": "seek", "position": 600.0 })
+    );
+    desktop
+        .send(Message::text(
+            json!({ "type": "reply", "data": { "id": command["data"]["id"], "ok": true } })
+                .to_string(),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(sent.await.unwrap(), StatusCode::OK);
+
+    // Bad values never reach the app.
+    for bad in [
+        json!({ "type": "player", "command": "volume", "level": 3.0 }),
+        json!({ "type": "player", "command": "seek", "position": -1.0 }),
+        json!({ "type": "play", "items": ["track:1"], "index": 1 }),
+    ] {
+        assert_eq!(
+            status(
+                &app,
+                Method::POST,
+                &format!("/api/v1/apps/{desktop_id}/command"),
+                &laptop,
+                Some(bad)
+            )
+            .await,
+            StatusCode::BAD_REQUEST
+        );
+    }
+
+    // An admin's own app neither lists nor commands another person's app.
+    let listed = json(call(&app, Method::GET, "/api/v1/apps", Some(&ada), None).await).await;
+    assert_eq!(listed, json!([]));
+    assert_eq!(
+        status(
+            &app,
+            Method::POST,
+            &format!("/api/v1/apps/{desktop_id}/command"),
+            &ada,
+            Some(json!({ "type": "player", "command": "pause" }))
+        )
+        .await,
+        StatusCode::NOT_FOUND
+    );
+
+    // Sam heard nothing about the owner's apps; the laptop hears the desktop go away.
+    drop(desktop);
+    let gone = loop {
+        let event = next_json(&mut other).await;
+        if event["type"] == "app.report" && event["data"]["report"].is_null() {
+            break event;
+        }
+    };
+    assert_eq!(gone["data"]["id"], desktop_id);
+    let quiet = tokio::time::timeout(std::time::Duration::from_millis(300), async {
+        loop {
+            let event = next_json(&mut sams).await;
+            if event["type"] == "app.report" {
+                return event;
+            }
+        }
+    })
+    .await;
+    assert!(quiet.is_err(), "Sam got another person's app.report");
+}

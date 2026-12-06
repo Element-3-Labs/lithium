@@ -250,6 +250,14 @@ let restoredAt: Position | null = null
 let position: Position | null = null
 let savedAt = 0
 
+/** Plays `entries` from `index`, its song starting at `seconds` (a queue moved here from another app). */
+export function playNowFrom(entries: Entry[], index: number, seconds: number) {
+  const entry = entries[index]
+  if (!entry) return
+  restoredAt = seconds > 0 ? { key: entry.key, seconds } : null
+  queue.set((previous) => fresh(entries, index, previous))
+}
+
 /** Where the restored queue's song was (once, for entry `key`); nothing after that. */
 export function takeRestoredAt(key: string): number | undefined {
   if (restoredAt?.key !== key) return undefined

@@ -2,7 +2,7 @@ import { Bot } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import { agentActivity, setAgentControl, useAgentControl } from '@/lib/agentControl'
+import { agentActivity, remoteActivity, remoteNotice, setAgentControl, useAgentControl } from '@/lib/agentControl'
 
 /** How long the chip stays after an agent's last command. */
 const SHOWN_MS = 10_000
@@ -11,6 +11,11 @@ const SHOWN_MS = 10_000
 export default function AgentControl() {
   useAgentControl()
   const activity = agentActivity.use()
+  // Another of this person's apps acted here: a brief notice, not the agent chip.
+  const remote = remoteActivity.use()
+  useEffect(() => {
+    if (remote) toast(remoteNotice(remote.by, remote.message), { id: 'remote-control' })
+  }, [remote?.at])
   const [, tick] = useState(0)
   useEffect(() => {
     if (!activity) return

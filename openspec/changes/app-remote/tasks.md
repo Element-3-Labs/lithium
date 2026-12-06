@@ -1,0 +1,63 @@
+# Tasks
+
+## 1. Server: reports, commands, rules
+
+- [x] 1.1 `api/apps.rs`: add `AppReport.playing` and `agents`.
+  - `playing` holds ref, title, subtitle, poster, kind, position, at, duration, paused, volume, can next/previous/seek, and queue refs (music, at most 500).
+  - The server stamps `at` when the app's own value is more than 5 s off.
+  - Verify: a unit test of the stamp rule; `cargo nextest run -E 'test(/apps/)'`.
+- [x] 1.2 Rules for who may command which app.
+  - A device session (`scope` None) lists and commands only its person's apps; tokens keep `sees_all`.
+  - `app.command` carries `from: "app" | "agent"`.
+  - Verify: integration tests in `tests/it/apps.rs`: an admin's device gets `404` on Sam's app; an admin token still lists every account's apps.
+- [x] 1.3 New commands and their validation.
+  - `Player` gains `toggle`, `seek {position}`, `volume {level}` and `jump {index}`.
+  - New `Play {items, index, position}`.
+  - MCP's `app_player` takes the new controls.
+  - `POST /items/playable {ids}` turns a moved queue's item ids back into queue entries, in order, leaving out what the person may not see (tested in `tests/it/playable.rs`).
+  - Verify: tests for each `400` (volume 3, negative seek, index past the items, 501 items) and a valid round trip through a test app socket.
+- [x] 1.4 The `app.report` event goes to the person's other reporting sessions on each report and on withdraw (with a `null` report).
+  - Verify: an integration test with two sessions of Alex and one of Sam: Alex's second session gets the event and Sam gets nothing.
+- [x] 1.5 Regenerate the OpenAPI schema and `packages/api-client`.
+  - Verify: `pnpm typecheck` passes.
+
+## 2. Web: what plays, and obeying commands
+
+- [x] 2.1 `lib/mediaSession.ts`: the `nowPlaying` store replaces `desktopNow`.
+  - `NowPlaying` gains `ref`, `kind`, `volume`, `setVolume`, `queueRefs` and `index`.
+  - `QueuePlayer.tsx` and `MediaPlayer.tsx` fill them.
+  - Verify: vitest of the seek detection (`jumped`, `tests/mediaSession.test.ts`); the store being set and cleared is covered by the e2e (3.4), since the web tests don't render components. The Mac's Now Playing keeps its own `desktopNow` (unchanged), which the tray change will fold into this store.
+- [x] 2.2 `lib/agentControl.ts`:
+  - reports are sent always, with `playing` and `agents`, and again on discrete changes (item, paused, a seek of more than 3 s, volume);
+  - player commands act through `nowPlaying` (video included); `play` calls `queue.playNow`; a default case answers unknown commands `ok: false`;
+  - agent commands are refused while the agent setting is off.
+  - Verify: vitest `runCommand` cases for seek, volume, jump, toggle with nothing playing, play, an agent command with agents off, and an unknown type.
+- [x] 2.3 `AgentControl.tsx` shows its chip only for agents; a command from another app shows a toast naming that app ("Paused from Office Mac").
+  - Verify: vitest of the from → chip/toast choice.
+
+## 3. Web: the Remote panel
+
+- [ ] 3.1 `components/RemotePanel.tsx` in a `Sheet`, opened through the `remotePanel` store.
+  - The list of your other apps is live through `app.report`, with a moving position (`livePosition`), "Nothing playing", and "Update this app to control it".
+  - The controls view has play/pause, scrubber, previous/next and volume, and shows an answer that isn't ok. Pull a shared `RemoteControls` out of `CastBar` if it fits.
+  - Verify: vitest of the list's merge of `app.report` events.
+- [ ] 3.2 "Send here" and "Send to…":
+  - music moves through `play` and `queue.playNow`;
+  - video goes through `castTo` (send to) or by opening the player at the position (send here);
+  - the source is paused afterwards.
+  - Verify: vitest with a mocked API showing the order of calls (start first, then pause the source) and no pause when starting fails.
+- [ ] 3.3 Ways in:
+  - a Devices button in `AppNav`, shown only while another app is open;
+  - the palette action "Control another app";
+  - a cast button in `QueuePlayer` that opens the panel on "Send to…".
+  - The first app is marked `data-arrival`.
+  - Verify: a D-pad walk-through in TV mode, plus `/impeccable audit` on the panel.
+- [ ] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then "Send here".
+  - Verify: `BROWSERS=chrome node apps/web/tests/e2e/remote.mjs` passes.
+
+## 4. Docs
+
+- [ ] 4.1 Site docs:
+  - `apps/site/src/content/docs/casting.md` gets a "Control your other apps" section: the panel, Send here and Send to, whose apps;
+  - `mcp.md` notes that "Let agents control this app" now gates only agents, plus the new player controls.
+  - Verify: `pnpm --filter site build` passes.

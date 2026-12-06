@@ -1452,6 +1452,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/playable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * These tracks and videos, in the order given, to queue (another app's queue moved here): the
+         *     ones the person may not see, or that aren't tracks or videos, are left out.
+         */
+        post: operations["playable_by_ids"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/presence": {
         parameters: {
             query?: never;
@@ -3905,12 +3925,25 @@ export interface components {
             type: "say";
         } | {
             command: string;
+            /** Format: int32 */
+            index?: number | null;
+            /** Format: double */
+            level?: number | null;
+            /** Format: double */
+            position?: number | null;
             /** @enum {string} */
             type: "player";
         } | {
             id: string;
             /** @enum {string} */
             type: "action";
+        } | {
+            index?: number;
+            items: string[];
+            /** Format: double */
+            position?: number | null;
+            /** @enum {string} */
+            type: "play";
         };
         AppConnection: {
             /** Format: int64 */
@@ -3930,10 +3963,44 @@ export interface components {
         };
         /** @enum {string} */
         AppKind: "plex" | "sonarr" | "radarr" | "lidarr";
+        /** @description What an app plays, as a remote shows it. */
+        AppPlaying: {
+            /**
+             * Format: int64
+             * @description When `position` was read (epoch ms); the server's own time when the app's is far off.
+             */
+            at: number;
+            can?: components["schemas"]["Can"];
+            /** Format: double */
+            duration: number;
+            index?: number | null;
+            kind: components["schemas"]["PlayingKind"];
+            paused: boolean;
+            /**
+             * Format: double
+             * @description Seconds, as read at `at`.
+             */
+            position: number;
+            poster?: string | null;
+            /** @description Music: the queue's items (at most 500) and the current one's index. */
+            queue?: string[];
+            /** @description The item's reference, as the app plays it. */
+            ref: string;
+            /** @description "Artist · Album", or the show and episode. */
+            subtitle?: string | null;
+            title: string;
+            /**
+             * Format: double
+             * @description 0 to 1.
+             */
+            volume: number;
+        };
         /** @description What the app says it shows; free-form, kept as sent (at most 32 KiB). */
         AppReport: {
             /** @description The actions available for what's open: `{id, label}`. */
             actions?: components["schemas"]["AppAction"][];
+            /** @description Whether agents may command the app ("Let agents control this app"). */
+            agents?: boolean | null;
             /** @description What plays now, like "Sintel" or "Out of It · Brad Sucks". */
             now_playing?: string | null;
             /** @description The page's path, like `/libraries/home/3`. */
@@ -3942,6 +4009,7 @@ export interface components {
             paused?: boolean | null;
             /** @description Device kind: desktop, browser, tv. */
             platform?: string | null;
+            playing?: null | components["schemas"]["AppPlaying"];
             /** @description What's open, like a title's name. */
             title?: string | null;
         };
@@ -4021,6 +4089,12 @@ export interface components {
         };
         /** @enum {string} */
         CalendarStatus: "upcoming" | "available" | "downloading" | "missing";
+        /** @description The controls that apply to what plays. */
+        Can: {
+            next?: boolean;
+            previous?: boolean;
+            seek?: boolean;
+        };
         /** @description What the client can play, as it reports it. */
         Capabilities: {
             /** @description e.g. `aac`, `flac`, `opus`, `mp3`, `ac3`, `eac3`, `alac`. */
@@ -5961,6 +6035,11 @@ export interface components {
             /** Format: int64 */
             artist_id?: number | null;
         };
+        /** @description Items to queue, by id. */
+        PlayableIds: {
+            /** @description 1 to 500 track or video ids, in queue order. */
+            ids: number[];
+        };
         PlaybackRequest: {
             /**
              * Format: int64
@@ -6028,6 +6107,8 @@ export interface components {
              */
             user_id: number;
         };
+        /** @enum {string} */
+        PlayingKind: "video" | "music";
         Playlist: components["schemas"]["PlaylistSummary"] & {
             entries: components["schemas"]["PlaylistEntry"][];
             members: components["schemas"]["PlaylistMember"][];
@@ -10932,6 +11013,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Item"][];
+                };
+            };
+        };
+    };
+    playable_by_ids: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlayableIds"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Playable"][];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };
