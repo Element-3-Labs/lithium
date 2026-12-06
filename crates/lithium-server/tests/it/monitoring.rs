@@ -1401,6 +1401,9 @@ async fn a_title_downloaded_by_hand_is_wanted_without_monitoring() {
     assert_eq!(f.downloads().await.len(), 1, "nothing grabbed by itself");
     let download = f.downloads().await.remove(0);
     assert!(download["imported_at"].is_string(), "{download}");
+    // In the library and not monitored: Wanted doesn't list it.
+    let (_, list) = f.send(Method::GET, "/api/v1/wanted", None).await;
+    assert_eq!(list, json!([]), "{list}");
 
     // Cleared before import: it goes nowhere, and the entry stays.
     let other = f

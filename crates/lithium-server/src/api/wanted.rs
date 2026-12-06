@@ -394,7 +394,13 @@ pub async fn list(
     .await?;
     let mut out = Vec::with_capacity(rows.len());
     for row in rows {
-        out.push(entry(&state, row, false).await?);
+        let entry = entry(&state, row, false).await?;
+        // Not monitored and already here: nothing is wanted, not even an upgrade. A missing one stays, "not wanted for now".
+        if entry.monitor == "none" && matches!(entry.status, Status::Available | Status::Upgradable)
+        {
+            continue;
+        }
+        out.push(entry);
     }
     Ok(Json(out))
 }
