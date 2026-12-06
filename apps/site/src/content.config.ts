@@ -2,7 +2,7 @@ import { defineCollection } from 'astro:content'
 import { glob } from 'astro/loaders'
 import { z } from 'astro/zod'
 
-const diagram = z.enum(['AiMatch', 'DiscoverRows', 'VoiceCommand', 'CalendarWeek', 'Crossfade', 'EpisodeMonitor', 'GenreEq', 'PlaybackDecision', 'QualityLadder', 'UpNext', 'WatchWhileDownloading', 'AgentDrive', 'TokenScopes', 'ImportSuggest', 'GrabResult', 'FileDestinations', 'CastTargets', 'StreamOnly', 'RemoteControl', 'NotifyChannels'])
+const diagram = z.enum(['AiMatch', 'DiscoverRows', 'VoiceCommand', 'CalendarWeek', 'Crossfade', 'EpisodeMonitor', 'GenreEq', 'PlaybackDecision', 'QualityLadder', 'UpNext', 'WatchWhileDownloading', 'AgentDrive', 'TokenScopes', 'ImportSuggest', 'GrabResult', 'FileDestinations', 'CastTargets', 'StreamOnly', 'RemoteControl', 'NotifyChannels', 'ScoreSources', 'RaycastCommands'])
 
 const features = defineCollection({
   loader: glob({ pattern: '*.yaml', base: './src/content/features' }),

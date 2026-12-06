@@ -1,0 +1,26 @@
+---
+// A Mac launcher running Lithium's commands: search, play, and the servers at a glance.
+const results = [
+  { label: 'Play Discovery', sub: 'Daft Punk · album', picked: true },
+  { label: 'Queue Discovery', sub: 'Play after the current song' },
+  { label: 'Ask Lithium', sub: '“play Daft Punk”' },
+]
+const commands = ['Now Playing', 'Downloads', 'Requests']
+---
+<figure class="diagram" role="img" aria-label="A launcher window on a Mac. Typing play daft finds the album Discovery by Daft Punk, to play or queue, or asks Lithium to play Daft Punk. Below, Lithium's commands: Now Playing, Downloads and Requests.">
+  <div class="mx-auto max-w-md overflow-hidden rounded-xl bg-surface-raised ring-1 ring-white/10">
+    <p class="border-b border-white/10 px-4 py-3 text-sm">play daft<span class="ml-0.5 inline-block h-4 w-px translate-y-0.5 bg-primary" aria-hidden="true"></span></p>
+    <ul class="space-y-1 p-2">
+      {results.map((r) => (
+        <li class:list={['flex items-center justify-between gap-3 rounded-md px-3 py-2 text-sm', r.picked && 'bg-primary/15 ring-1 ring-primary/60']}>
+          <span><span class="block font-medium">{r.label}</span><span class="text-xs text-muted-foreground">{r.sub}</span></span>
+          {r.picked && <span class="text-xs text-primary">↵</span>}
+        </li>
+      ))}
+    </ul>
+    <p class="px-5 pt-1 pb-1 text-xs text-muted-foreground">Lithium</p>
+    <ul class="flex flex-wrap gap-2 px-4 pb-4">
+      {commands.map((c) => <li class="rounded-full bg-black/40 px-3 py-1 text-xs">{c}</li>)}
+    </ul>
+  </div>
+</figure>

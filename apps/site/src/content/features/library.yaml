@@ -39,6 +39,8 @@ sections:
       - Sort a library by the source you trust, or keep only fresh titles
       - Scores on titles you don't have yet, in Discover and requests
       - Settings show how much of your library is scored
+    diagram: ScoreSources
+    alt: The film Sintel with its TMDB, IMDb, Rotten Tomatoes and Metacritic scores, and a library sorted by Rotten Tomatoes with Fresh only on
   - heading: Music that sounds right
     body: Lithium plays your music library with a queue you control and a ten-band equalizer. Lossless files stay lossless.
     points:
