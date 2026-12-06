@@ -302,12 +302,17 @@ fn main() {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            // Closing the window leaves Lithium running in the tray: music plays on, and the
-            // server keeps serving the household. Quit ends it.
+            // With the tray player on (the default), closing the window leaves Lithium running in
+            // the tray: music plays on, and the server keeps serving the household. Quit ends it.
+            // Off, there's no way back but opening the app again: closing quits.
             tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
-                let _ = window.hide();
-                let _ = window.emit("window-hidden", ());
+                if tray::enabled() {
+                    let _ = window.hide();
+                    let _ = window.emit("window-hidden", ());
+                } else {
+                    window.app_handle().exit(0);
+                }
             }
             tauri::WindowEvent::Focused(false) if window.label() == "tray" => {
                 tray::blurred(window.app_handle());
@@ -340,6 +345,8 @@ fn main() {
             offline::offline_base,
             updater::install_update,
             tray::tray_open_main,
+            tray::tray_enabled,
+            tray::tray_enable,
             tray::tray_hide,
             tray::tray_quit
         ])
