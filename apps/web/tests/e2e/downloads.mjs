@@ -49,6 +49,7 @@ try {
 
   step('the owner allows downloads on the server')
   await alex.goto(`${base}/server/${key}/settings/server`)
+  await alex.getByRole('button', { name: /^Downloads/ }).click()
   const allow = alex.getByRole('switch', { name: /Allow people to download media/ })
   await allow.waitFor()
   if ((await allow.getAttribute('aria-checked')) !== 'false') throw new Error('downloads are on by default')

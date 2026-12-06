@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils'
  * A settings card: an icon, a name and a one-line status; opens to its settings, across both
  * columns of the grid it sits in.
  */
-export default function SettingsCard({ icon, title, status, warning, defaultOpen = false, children }: { icon: ReactNode; title: string; status: ReactNode; warning?: boolean; defaultOpen?: boolean; children: ReactNode }) {
+export default function SettingsCard({ icon, title, badge, status, warning, defaultOpen = false, children }: { icon: ReactNode; title: string; badge?: ReactNode; status: ReactNode; warning?: boolean; defaultOpen?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(defaultOpen)
   const id = useId()
   return (
@@ -20,8 +20,11 @@ export default function SettingsCard({ icon, title, status, warning, defaultOpen
       >
         {icon}
         <span className="flex min-w-0 flex-1 flex-col">
-          <span id={`${id}-name`} className="font-semibold">
-            {title}
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span id={`${id}-name`} className="font-semibold">
+              {title}
+            </span>
+            {badge}
           </span>
           <span className={cn('truncate text-sm', warning ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">
             {status}
@@ -41,4 +44,9 @@ export default function SettingsCard({ icon, title, status, warning, defaultOpen
 /** A card's icon, for settings without an app logo. */
 export function CardIcon({ children }: { children: ReactNode }) {
   return <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-raised text-foreground [&>svg]:size-5">{children}</span>
+}
+
+/** The grid settings cards sit in: one column, two on wide screens. */
+export function CardGrid({ children }: { children: ReactNode }) {
+  return <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">{children}</div>
 }

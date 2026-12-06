@@ -1,9 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { CircleAlert, CircleCheck, CircleX, Copy } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Globe, Tag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -96,7 +98,9 @@ export default function Page() {
   }
 
   return (
-    <ServerSettingsLayout title="Server" description="How this server is named for the people who use it and the apps that find it.">
+    <ServerSettingsLayout title="Server" description="How this server is named for the people who use it and the apps that find it." cards>
+      <CardGrid>
+      <SettingsSection icon={Tag} title="Name" status={settings?.name ?? 'Loading…'} defaultOpen>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -113,9 +117,16 @@ export default function Page() {
           </Button>
         </div>
       </form>
+      </SettingsSection>
 
+      <SettingsSection
+        icon={Globe}
+        title="Your domain"
+        status={settings?.public_name ? `${settings.public_name}${settings.public_name_status === 'verified' ? '' : ' · not checked yet'}` : 'None'}
+        warning={!!settings?.public_name && settings.public_name_status !== 'verified'}
+      >
       <form
-        className="mt-10 flex flex-col gap-3 border-t pt-10"
+        className="flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault()
           void save({ public_name: publicName }, publicName ? 'Public name saved.' : 'Public name removed.')
@@ -141,7 +152,7 @@ export default function Page() {
       </form>
 
       {settings?.public_name && status && (
-        <div className="mt-6 flex flex-col gap-5">
+        <div className="mt-2 flex flex-col gap-5">
           <p className="flex items-start gap-3" role="status">
             <status.icon className={cn('mt-0.5 size-5 shrink-0', status.tone)} aria-hidden="true" />
             <span>{status.text}</span>
@@ -170,12 +181,10 @@ export default function Page() {
           </div>
         </div>
       )}
+      </SettingsSection>
 
       {settings && (
-        <section aria-labelledby="downloads-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <h3 id="downloads-heading" className="font-semibold">
-            Downloads
-          </h3>
+        <SettingsSection icon={Download} title="Downloads" status={settings.downloads ? 'People can download media' : 'Off'}>
           <label className="flex cursor-pointer items-start gap-3">
             <Switch
               checked={settings.downloads}
@@ -190,14 +199,11 @@ export default function Page() {
               </span>
             </span>
           </label>
-        </section>
+        </SettingsSection>
       )}
 
       {remote && (
-        <section aria-labelledby="remote-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-          <h3 id="remote-heading" className="font-semibold">
-            Remote access
-          </h3>
+        <SettingsSection icon={Earth} title="Remote access" status={remote.error ? 'Not working' : remote.enabled ? (remote.relay ? 'Reachable from anywhere' : 'Starting…') : 'Off'} warning={!!remote.error}>
           <label className="flex cursor-pointer items-start gap-3">
             <Switch
               checked={remote.enabled}
@@ -256,18 +262,18 @@ export default function Page() {
               {remoteError}
             </p>
           )}
-        </section>
+        </SettingsSection>
       )}
 
       {advanced && settings && (
-        <div className="mt-10 flex flex-col gap-2 border-t pt-10">
-          <h3 className="font-semibold">Server key</h3>
+        <SettingsSection icon={Fingerprint} title="Server key" status={`${settings.public_key.slice(0, 12)}…`}>
           <p className="text-sm text-muted-foreground">
             Identifies this server to apps and other servers. It never changes; back up <code className="font-mono">identity.key</code> in the data folder to keep it.
           </p>
           <p className="font-mono text-sm break-all">{settings.public_key}</p>
-        </div>
+        </SettingsSection>
       )}
+      </CardGrid>
       {error && (
         <p className="mt-4 text-sm text-danger" role="alert">
           {error}

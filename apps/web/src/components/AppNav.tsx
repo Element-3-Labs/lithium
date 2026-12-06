@@ -200,7 +200,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               <MenuLink to="/settings" icon={Settings} onNavigate={onNavigate}>
                 Settings
               </MenuLink>
-              <MenuLink to="/settings/sidebar" icon={PanelLeft} onNavigate={onNavigate}>
+              <MenuLink to="/settings/appearance" icon={PanelLeft} onNavigate={onNavigate}>
                 Customize the sidebar
               </MenuLink>
               {offlineRoots && (

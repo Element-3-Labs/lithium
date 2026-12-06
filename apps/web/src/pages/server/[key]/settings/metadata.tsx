@@ -1,8 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
+import { Film, Languages, Star, Tv } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -47,9 +50,10 @@ export default function Page() {
   }
 
   return (
-    <ServerSettingsLayout title="Posters and info" description="Where Lithium gets artwork and descriptions. TV shows and music need nothing from you.">
+    <ServerSettingsLayout title="Posters and info" description="Where Lithium gets artwork and descriptions. TV shows and music need nothing from you." cards>
+      <CardGrid>
+      <SettingsSection icon={Film} title="Movies (TMDB)" status={!settings ? 'Loading…' : settings.tmdb_api_key_set ? 'Key saved' : 'No key: movies have no posters'} warning={!!settings && !settings.tmdb_api_key_set} defaultOpen={settings ? !settings.tmdb_api_key_set : false}>
       <form className="flex flex-col gap-4" onSubmit={submit(() => ({ tmdb_api_key: key.trim() }))}>
-        <h3 className="font-semibold">Movies (TMDB)</h3>
         <p className="text-muted-foreground">
           {settings?.tmdb_api_key_set ? (
             'Movie posters and info come with your TMDB key.'
@@ -78,15 +82,10 @@ export default function Page() {
           The key also brings age ratings for movies and shows. Kids profiles only see rated titles, so without a key they see no movies or shows unless you rate them by hand.
         </p>
       </form>
-      <section aria-labelledby="extra-sources" className="mt-10 flex flex-col gap-8 border-t pt-10">
-        <div>
-          <h3 id="extra-sources" className="font-semibold">
-            Extra sources <span className="font-normal text-muted-foreground">(optional)</span>
-          </h3>
-          <p className="mt-2 text-muted-foreground">Each adds more info to your movies and shows. Keys stay on this server and are never shown again.</p>
-        </div>
+      </SettingsSection>
+      <SettingsSection icon={Star} title="Scores (OMDb)" status={settings?.omdb_api_key_set ? 'Key saved' : 'Optional'} description="IMDb, Rotten Tomatoes and Metacritic scores for movies and shows. The key stays on this server and is never shown again.">
         <form className="flex flex-col gap-3" onSubmit={submit(() => ({ omdb_api_key: extra.omdb_api_key.trim() }))}>
-          <Label htmlFor="omdb-key">OMDb: IMDb, Rotten Tomatoes and Metacritic scores</Label>
+          <Label htmlFor="omdb-key">OMDb API key</Label>
           <p className="text-sm text-muted-foreground">
             {settings?.omdb_api_key_set ? (
               'The free key allows 1,000 titles a day; Lithium waits a day when it runs out.'
@@ -119,11 +118,13 @@ export default function Page() {
             </Button>
           )}
         </form>
+      </SettingsSection>
+      <SettingsSection icon={Tv} title="Shows (TheTVDB)" status={settings?.tvdb_api_key_set ? 'Key saved' : 'Optional'} description="Cast and age ratings for shows. The key stays on this server and is never shown again.">
         <form
           className="flex flex-col gap-3"
           onSubmit={submit(() => ({ tvdb_api_key: extra.tvdb_api_key.trim() || undefined, tvdb_pin: extra.tvdb_pin.trim() || undefined }))}
         >
-          <Label htmlFor="tvdb-key">TheTVDB: cast and age ratings for shows</Label>
+          <Label htmlFor="tvdb-key">TVDB API key and PIN</Label>
           <p className="text-sm text-muted-foreground">
             {settings?.tvdb_api_key_set ? (
               'The API key and, for most keys, your subscriber PIN.'
@@ -165,10 +166,11 @@ export default function Page() {
             </Button>
           )}
         </form>
-      </section>
+      </SettingsSection>
       {advanced && (
-        <form className="mt-10 flex flex-col gap-3 border-t pt-10" onSubmit={submit(() => ({ language }))}>
-          <Label htmlFor="metadata-language">Language for movie info</Label>
+        <SettingsSection icon={Languages} title="Language for movie info" status={settings?.language ?? language}>
+        <form className="flex flex-col gap-3" onSubmit={submit(() => ({ language }))}>
+          <Label htmlFor="metadata-language">Language code</Label>
           <div className="flex gap-3">
             <Input
               id="metadata-language"
@@ -184,7 +186,9 @@ export default function Page() {
             </Button>
           </div>
         </form>
+        </SettingsSection>
       )}
+      </CardGrid>
       {error && (
         <p className="mt-4 text-sm text-danger" role="alert">
           {error}

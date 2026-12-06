@@ -38,6 +38,7 @@ async function run(name) {
 
   step('search; a refused grab says why and stays a Grab')
   await page.goto(`${base}/server/${encodeURIComponent(key)}/settings/indexers`)
+  await page.getByRole('button', { name: /^Search/ }).click()
   await page.getByLabel('Try a search').fill('release')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: 'Grab' }).nth(1).click()

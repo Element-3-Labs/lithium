@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
+import { Bot, Cast, Mic, MonitorSmartphone } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
@@ -9,6 +10,10 @@ import { agentControl, reportNow, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { isDesktop } from '@/lib/desktop'
+import SettingsSection from '@/components/settings/SettingsSection'
+import { CardGrid } from '@/components/SettingsCard'
+import VoiceKey from '@/components/settings/VoiceKey'
 
 /** Each server's settings are their own: choosing another server reloads the page. */
 export const keyByFullPath = true
@@ -55,9 +60,11 @@ export default function Page() {
   }
 
   return (
-    <SettingsLayout title="Your devices" description="Everywhere you’re signed in. Sign out anything you don’t recognize. Devices unused for 90 days are signed out on their own.">
+    <SettingsLayout title="Your devices" description="Where you’re signed in, and what this device lets others do." cards>
+      <CardGrid>
+      <SettingsSection icon={MonitorSmartphone} title="Signed in" scope="account" status={`${devices.length} ${devices.length === 1 ? 'device' : 'devices'}`} description="Sign out anything you don’t recognize. Devices unused for 90 days are signed out on their own." defaultOpen>
       {current && (
-        <form className="mb-8 flex flex-col gap-2" onSubmit={(event) => void rename(event)}>
+        <form className="mb-4 flex flex-col gap-2" onSubmit={(event) => void rename(event)}>
           <label htmlFor="device-name" className="text-sm font-medium">
             This device’s name
           </label>
@@ -88,19 +95,15 @@ export default function Page() {
         ))}
       </ul>
       {devices.length > 1 && (
-        <Button variant="secondary" className="mt-6" onClick={() => void signOutOthers()}>
+        <Button variant="secondary" className="self-start" onClick={() => void signOutOthers()}>
           Sign out all other devices
         </Button>
       )}
+      </SettingsSection>
 
-      <section aria-labelledby="cast-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <label className="flex cursor-pointer items-start justify-between gap-6">
-          <span>
-            <span id="cast-heading" className="block font-semibold">
-              Allow casting to this screen
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">People at home can play titles here from their phone or computer, and control them from there.</span>
-          </span>
+      <SettingsSection icon={Cast} title="Casting to this screen" scope="device" status={receiver.allow ? 'Allowed' : 'Off'} description="People at home can play titles here from their phone or computer, and control them from there.">
+        <label className="flex cursor-pointer items-center justify-between gap-6">
+          <span id="cast-heading">Allow casting to this screen</span>
           <Switch checked={receiver.allow} onCheckedChange={(allow) => setReceiverSettings({ ...receiver, allow })} aria-labelledby="cast-heading" />
         </label>
         {receiver.allow && (
@@ -122,19 +125,21 @@ export default function Page() {
             </div>
           </form>
         )}
-      </section>
+      </SettingsSection>
 
-      <section aria-labelledby="agents-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <label className="flex cursor-pointer items-start justify-between gap-6">
-          <span>
-            <span id="agents-heading" className="block font-semibold">
-              Let agents control this app
-            </span>
-            <span className="mt-1 block text-sm text-muted-foreground">AI agents with one of your API tokens can see what this app shows, open pages and play things. A note appears while they do.</span>
-          </span>
+      <SettingsSection icon={Bot} title="Agents" scope="device" status={agents.allow ? 'Allowed' : 'Off'} description="AI agents with one of your API tokens can see what this app shows, open pages and play things. A note appears while they do.">
+        <label className="flex cursor-pointer items-center justify-between gap-6">
+          <span id="agents-heading">Let agents control this app</span>
           <Switch checked={agents.allow} onCheckedChange={setAgentControl} aria-labelledby="agents-heading" />
         </label>
-      </section>
+      </SettingsSection>
+
+      {isDesktop && (
+        <SettingsSection icon={Mic} title="Voice key" scope="device" status="Hold it and speak" description="Hold the voice key, say what you want (“Daft Punk”, “joue Muse”, “pause”), and let go. Music plays in the background; a page opens in Lithium.">
+          <VoiceKey />
+        </SettingsSection>
+      )}
+      </CardGrid>
     </SettingsLayout>
   )
 }

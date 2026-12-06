@@ -23,8 +23,12 @@ export function usePersonalServer() {
   return key
 }
 
-/** Settings pages that apply to one server (the others are this device's or the person's). */
-const perServerPage = (to: string) => !['/settings/servers', '/settings/household', '/settings/sidebar', '/settings/voice'].includes(to)
+/** Settings pages saved on one server (the others are this device's, or the person's everywhere). */
+const PER_SERVER = ['/settings', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/connections']
+const perServerPage = (to: string) => PER_SERVER.includes(to)
+
+/** Servers, the household and friends' servers: where the person's content comes from. */
+const SERVER_PAGES = ['/settings/servers', '/settings/household', '/settings/connections']
 
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
@@ -36,15 +40,22 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const perServer = perServerPage(pathname)
   const current = signedIn.find((s) => s.key === searchParams.get('server'))?.key ?? signedIn[0]?.key
   const query = perServer && signedIn.length > 1 && current ? `?server=${encodeURIComponent(current)}` : ''
+  const remote = user?.kind === 'remote'
   const sections = [
     { to: '/settings', label: 'Account' },
+    { to: '/settings/languages', label: 'Languages' },
+    { to: '/settings/playback', label: 'Playback' },
+    ...(remote ? [] : [{ to: '/settings/notifications', label: 'Notifications' }]),
+    { to: '/settings/appearance', label: 'Appearance' },
     { to: '/settings/devices', label: 'Devices' },
-    ...(user?.kind === 'remote' ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
-    ...(user?.kind === 'remote' ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
+    ...(remote ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
     { to: '/settings/servers', label: 'Servers' },
+  ]
+  const inServers = SERVER_PAGES.includes(pathname)
+  const serverPages = [
+    { to: '/settings/servers', label: 'Your servers' },
     { to: '/settings/household', label: 'Household' },
-    { to: '/settings/sidebar', label: 'Sidebar' },
-    ...(isDesktop ? [{ to: '/settings/voice', label: 'Voice' }] : []),
+    ...(remote ? [] : [{ to: '/settings/connections', label: 'Shared with me' }]),
   ]
 
   return (
@@ -55,20 +66,37 @@ export default function SettingsLayout({ title, description, cards, children }: 
           <AdvancedToggle />
         </div>
         <nav className="mt-6 flex flex-wrap gap-2" aria-label="Settings sections">
-          {sections.map((s) => (
-            <Link
-              key={s.to}
-              to={perServerPage(s.to) ? s.to + query : s.to}
-              className={cn(pill, pathname === s.to && 'bg-surface-raised text-foreground font-medium')}
-              aria-current={pathname === s.to ? 'page' : undefined}
-            >
-              {s.label}
-            </Link>
-          ))}
+          {sections.map((s) => {
+            const here = pathname === s.to || (s.to === '/settings/servers' && inServers)
+            return (
+              <Link
+                key={s.to}
+                to={perServerPage(s.to) ? s.to + query : s.to}
+                className={cn(pill, here && 'bg-surface-raised text-foreground font-medium')}
+                aria-current={here ? 'page' : undefined}
+              >
+                {s.label}
+              </Link>
+            )
+          })}
         </nav>
+        {inServers && (
+          <nav className="mt-4 flex flex-wrap gap-2 border-l-2 pl-3" aria-label="Servers">
+            {serverPages.map((s) => (
+              <Link
+                key={s.to}
+                to={perServerPage(s.to) ? s.to + query : s.to}
+                className={cn(pill, 'py-1.5', pathname === s.to && 'bg-surface-raised text-foreground font-medium')}
+                aria-current={pathname === s.to ? 'page' : undefined}
+              >
+                {s.label}
+              </Link>
+            ))}
+          </nav>
+        )}
         {perServer && signedIn.length > 1 && (
           <nav className="mt-6 flex flex-wrap items-center gap-2" aria-label="Server">
-            <span className="mr-2 text-sm text-muted-foreground">On server</span>
+            <span className="mr-2 text-sm text-muted-foreground">Settings for</span>
             {signedIn.map((s) => (
               <Link
                 key={s.key}

@@ -1,31 +1,42 @@
 import { isDesktop } from '@/lib/desktop'
 import { createStore } from '@/lib/store'
 
-/** What can show a system notification. */
-export type NotificationGroup = 'playback' | 'downloads' | 'library' | 'requests'
+/** What this device shows on its own; `server` is the person's notifications, sent to its This device channel. */
+export type NotificationGroup = 'playback' | 'casting' | 'server'
 
-/** This device's system notifications: on at all, when, and which groups. */
-export type NotificationSettings = { on: boolean; when: 'background' | 'always' } & Record<NotificationGroup, boolean>
+/** This device's own system notifications: on at all, when, and which groups. */
+export type NotificationSettings = { on: boolean; when: 'background' | 'always'; playback: boolean; casting: boolean }
 
 const KEY = 'lithium-notifications'
-export const GROUPS: NotificationGroup[] = ['playback', 'downloads', 'library', 'requests']
 // Off until turned on: it needs the system's permission.
-const DEFAULTS: NotificationSettings = { on: false, when: 'background', playback: true, downloads: true, library: true, requests: true }
+const DEFAULTS: NotificationSettings = { on: false, when: 'background', playback: true, casting: true }
+
+/** Groups this device had before they became the server's notifications. */
+const LEGACY = ['downloads', 'library', 'requests'] as const
 
 export function parseNotifications(raw: string | null): NotificationSettings {
   try {
-    const saved = raw ? (JSON.parse(raw) as Partial<NotificationSettings>) : {}
-    const flag = (key: 'on' | NotificationGroup) => (typeof saved[key] === 'boolean' ? saved[key] : DEFAULTS[key])
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    const flag = (key: string, fallback: boolean) => (typeof saved[key] === 'boolean' ? (saved[key] as boolean) : fallback)
     return {
-      on: flag('on'),
+      on: flag('on', DEFAULTS.on),
       when: saved.when === 'always' ? 'always' : 'background',
-      playback: flag('playback'),
-      downloads: flag('downloads'),
-      library: flag('library'),
-      requests: flag('requests'),
+      playback: flag('playback', true),
+      // Casting was part of "Requests and casting".
+      casting: flag('casting', flag('requests', true)),
     }
   } catch {
     return DEFAULTS
+  }
+}
+
+/** Whether saved settings from before had downloads, library or request pop-ups showing. */
+export function hadServerGroups(raw: string | null): boolean {
+  try {
+    const saved = raw ? (JSON.parse(raw) as Record<string, unknown>) : {}
+    return saved.on === true && LEGACY.some((key) => saved[key] !== false)
+  } catch {
+    return false
   }
 }
 
@@ -48,9 +59,13 @@ export function setNotifications(change: Partial<NotificationSettings>) {
   }
 }
 
-/** Whether a notification of `group` shows now: on, its group on, and the app not in front (unless always). */
+/**
+ * Whether a notification of `group` shows now: the app not in front (unless always), and for the
+ * device's own groups, on with the group on. The person's own come when they added This device.
+ */
 export function shouldNotify(settings: NotificationSettings, group: NotificationGroup, inFront: boolean): boolean {
-  return settings.on && settings[group] && (settings.when === 'always' || !inFront)
+  const wanted = group === 'server' || (settings.on && settings[group])
+  return wanted && (settings.when === 'always' || !inFront)
 }
 
 const inFront = () => typeof document !== 'undefined' && !document.hidden && document.hasFocus()
@@ -95,3 +110,14 @@ export async function notify(group: NotificationGroup, message: { title: string;
 // The desktop app asks again at start when they're on: a new app identity (a dev run, an update)
 // needs the permission once, and asking again answers at once.
 if (isDesktop && notifications.get().on) void requestNotificationPermission()
+
+/**
+ * Once: a device that showed downloads, library or request pop-ups gets a This device channel on
+ * each server (`add`), and the old switches go.
+ */
+export async function moveServerGroups(add: () => Promise<void>) {
+  const raw = read()
+  if (!raw || !LEGACY.some((key) => raw.includes(`"${key}"`))) return
+  if (hadServerGroups(raw)) await add()
+  setNotifications({})
+}

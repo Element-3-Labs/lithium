@@ -66,7 +66,8 @@ async function run(name) {
   const pill = admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Settings\s*1 waiting/ })
   await pill.waitFor()
   await pill.click()
-  await admin.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
+  await admin.getByRole('navigation', { name: 'Settings groups' }).getByRole('link', { name: /People\s*1 waiting/ }).click()
+  await admin.getByRole('navigation', { name: 'People settings' }).getByRole('link', { name: /Requests\s*1 waiting/ }).click()
   await admin.getByText('“The spy one, please”').waitFor()
   await admin.screenshot({ path: `${out}/requests-${name}-admin.png` })
 

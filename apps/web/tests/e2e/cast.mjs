@@ -32,6 +32,7 @@ try {
 
   step('the TV tab allows casting (off by default in a browser)')
   await tv.goto(`${base}/settings/devices`)
+  await tv.getByRole('button', { name: /^Casting to this screen/ }).click()
   const allow = tv.getByRole('switch', { name: 'Allow casting to this screen' })
   if ((await allow.getAttribute('aria-checked')) !== 'false') throw new Error('casting is on by default in a browser')
   await allow.click()

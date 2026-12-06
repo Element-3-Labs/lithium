@@ -1,8 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
+import { Download, KeyRound, UserRound } from 'lucide-react'
 import { type FormEvent, useEffect, useState } from 'react'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { api } from '@/lib/connection'
@@ -43,9 +46,10 @@ export default function Page() {
   }
 
   return (
-    <ServerSettingsLayout title="Subtitles" description="Find subtitles on OpenSubtitles from the player, and get them automatically for new downloads.">
+    <ServerSettingsLayout title="Subtitles" description="Find subtitles on OpenSubtitles from the player, and get them automatically for new downloads." cards>
+      <CardGrid>
+      <SettingsSection icon={KeyRound} title="OpenSubtitles" status={!settings ? 'Loading…' : settings.api_key_set ? 'Key saved' : 'No key yet'} warning={!!settings && !settings.api_key_set} defaultOpen={!!settings && !settings.api_key_set}>
       <form className="flex flex-col gap-4" onSubmit={submit(() => ({ api_key: key.trim() }))}>
-        <h3 className="font-semibold">OpenSubtitles</h3>
         <p className="text-muted-foreground">
           {settings?.api_key_set ? (
             'Searching uses your OpenSubtitles API key.'
@@ -71,11 +75,10 @@ export default function Page() {
           </Button>
         )}
       </form>
+      </SettingsSection>
 
-      <form className="mt-10 flex flex-col gap-4 border-t pt-10" onSubmit={submit(() => ({ username: account.username.trim(), password: account.password || undefined }))}>
-        <h3 className="font-semibold">
-          Account <span className="font-normal text-muted-foreground">(optional)</span>
-        </h3>
+      <SettingsSection icon={UserRound} title="Account" status={settings?.username ? `Signed in as ${settings.username}` : 'Optional'}>
+      <form className="flex flex-col gap-4" onSubmit={submit(() => ({ username: account.username.trim(), password: account.password || undefined }))}>
         <p className="text-sm text-muted-foreground">
           Without an account, OpenSubtitles allows a few downloads a day. Your account raises that limit. The password stays on this server and is never shown again.
         </p>
@@ -106,9 +109,15 @@ export default function Page() {
           </Button>
         )}
       </form>
+      </SettingsSection>
 
-      <form className="mt-10 flex flex-col gap-4 border-t pt-10" onSubmit={submit(() => ({ languages }), 'Saved. New downloads get these subtitles when they’re missing.')}>
-        <h3 className="font-semibold">Get automatically</h3>
+      <SettingsSection
+        icon={Download}
+        title="Get automatically"
+        status={settings?.languages.length ? settings.languages.map((c) => languageName(c) ?? c).join(', ') : 'Off'}
+        warning={!settings?.api_key_set && languages.length > 0}
+      >
+      <form className="flex flex-col gap-4" onSubmit={submit(() => ({ languages }), 'Saved. New downloads get these subtitles when they’re missing.')}>
         <p className="text-sm text-muted-foreground">
           When a movie or episode arrives, Lithium downloads subtitles in these languages if the file doesn't have them. Only subtitles made for that exact file or title are taken.
         </p>
@@ -135,6 +144,8 @@ export default function Page() {
           Save languages
         </Button>
       </form>
+      </SettingsSection>
+      </CardGrid>
       {error && (
         <p className="mt-4 text-sm text-danger" role="alert">
           {error}

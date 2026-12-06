@@ -85,6 +85,7 @@ for (let i = 0; i < 50 && apps.length; i++) {
 }
 if (apps.length) fail('the app is still listed after Stop')
 await page.goto(`${base}/settings/devices`)
+await page.getByRole('button', { name: /^Agents/ }).click()
 if (await page.getByRole('switch', { name: 'Let agents control this app' }).isChecked()) fail('the switch is still on')
 
 if (errors.length) fail(`page errors: ${errors.join('\n')}`)

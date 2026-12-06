@@ -17,22 +17,46 @@ const MAIN = [
   { path: '/wanted', label: 'Wanted' },
 ]
 
-/** Under Settings: how it's set up and looked after. */
-export const SETTINGS = [
-  { path: '/settings/server', label: 'Server' },
-  { path: '/matches', label: 'Matches' },
-  { path: '/ai-matches', label: 'AI matches' },
-  { path: '/requests', label: 'Requests' },
-  { path: '/users', label: 'Users' },
-  { path: '/settings/metadata', label: 'Posters and info' },
-  { path: '/settings/models', label: 'AI models' },
-  { path: '/settings/indexers', label: 'Indexers' },
-  { path: '/settings/quality', label: 'Release rules' },
-  { path: '/settings/downloads', label: 'Download settings' },
-  { path: '/settings/subtitles', label: 'Subtitles' },
-  { path: '/settings/shares', label: 'Network shares' },
-  { path: '/settings/connections', label: 'Connections' },
+/** Under Settings, by what an admin is doing: how it's set up and looked after. */
+const SETTING_GROUPS = [
+  {
+    label: 'Libraries',
+    pages: [
+      { path: '/settings/metadata', label: 'Posters and info' },
+      { path: '/matches', label: 'Matches' },
+      { path: '/ai-matches', label: 'AI matches' },
+    ],
+  },
+  {
+    label: 'Downloads',
+    pages: [
+      { path: '/settings/indexers', label: 'Indexers' },
+      { path: '/settings/quality', label: 'Release rules' },
+      { path: '/settings/downloads', label: 'Download settings' },
+      { path: '/settings/subtitles', label: 'Subtitles' },
+    ],
+  },
+  {
+    label: 'People',
+    pages: [
+      { path: '/users', label: 'Users' },
+      { path: '/requests', label: 'Requests' },
+    ],
+  },
+  {
+    label: 'Server',
+    pages: [
+      { path: '/settings/server', label: 'Name and access' },
+      { path: '/settings/shares', label: 'Network shares' },
+      { path: '/settings/connections', label: 'Connections' },
+      { path: '/settings/email', label: 'Email' },
+      { path: '/settings/models', label: 'AI models' },
+    ],
+  },
 ]
+
+/** Every settings page. */
+export const SETTINGS = SETTING_GROUPS.flatMap((g) => g.pages)
 
 /** Every section, for the quick finder. */
 export const SECTIONS = [...MAIN, ...SETTINGS]
@@ -50,7 +74,8 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
     const section = serverPath(key, path)
     return pathname === section || (path !== '' && pathname.startsWith(`${section}/`))
   }
-  const inSettings = SETTINGS.some((s) => isHere(s.path))
+  const currentGroup = SETTING_GROUPS.find((g) => g.pages.some((p) => isHere(p.path)))
+  const inSettings = !!currentGroup
 
   return (
     <div className="flex flex-col gap-10">
@@ -66,18 +91,34 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
           <SectionLink to={serverPath(key, SETTINGS[0]!.path)} label="Settings" here={inSettings} badge={pending} />
         </nav>
         {inSettings && (
-          <nav className="mt-3 flex flex-wrap gap-1 border-t border-border pt-3" aria-label="Settings sections">
-            {SETTINGS.map((section) => (
-              <SectionLink
-                key={section.path}
-                to={serverPath(key, section.path)}
-                label={section.label}
-                here={isHere(section.path)}
-                badge={section.path === '/requests' ? pending : 0}
-                small
-              />
-            ))}
-          </nav>
+          <div className="mt-3 flex flex-col gap-3 border-t border-border pt-3">
+            <nav className="flex flex-wrap gap-1" aria-label="Settings groups">
+              {SETTING_GROUPS.map((group) => (
+                <SectionLink
+                  key={group.label}
+                  to={serverPath(key, group.pages[0]!.path)}
+                  label={group.label}
+                  here={group === currentGroup}
+                  badge={group.label === 'People' ? pending : 0}
+                  small
+                />
+              ))}
+            </nav>
+            {currentGroup && (
+              <nav className="flex flex-wrap gap-1 border-l-2 pl-3" aria-label={`${currentGroup.label} settings`}>
+                {currentGroup.pages.map((section) => (
+                  <SectionLink
+                    key={section.path}
+                    to={serverPath(key, section.path)}
+                    label={section.label}
+                    here={isHere(section.path)}
+                    badge={section.path === '/requests' ? pending : 0}
+                    small
+                  />
+                ))}
+              </nav>
+            )}
+          </div>
         )}
       </header>
       {/* A server's page opens on its content, not its section links. */}

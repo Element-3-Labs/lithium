@@ -1,14 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Plus, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { ArrowDown, ArrowUp, Plus, Trash2, X } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
-import SettingsCard, { CardIcon } from '@/components/SettingsCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, presetName, setEqualizer } from '@/lib/equalizer'
+import { BANDS, type Equalizer, equalizers, loadEqualizer, MAX_GAIN, OFF, PRESETS, presetCurve, setEqualizer } from '@/lib/equalizer'
 import { activeKey, api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
@@ -22,7 +21,7 @@ function presetId(name: string) {
 }
 
 /** The account's equalizer: on or off, the preset for all music, its curve, and presets by music style. */
-export default function EqualizerCard() {
+export default function EqualizerSettings() {
   const server = activeKey() ?? ''
   const all = equalizers.use()
   const eq = all[server] ?? OFF
@@ -68,13 +67,11 @@ export default function EqualizerCard() {
     setStyles(next)
   }
 
-  const status = eq.enabled ? [presetName(eq, eq.preset), styles.length ? `${styles.length} ${styles.length === 1 ? 'style' : 'styles'}` : null, eq.genre_presets ? 'genre presets' : null].filter(Boolean).join(' · ') : 'Off'
   return (
-    <SettingsCard icon={<CardIcon><SlidersHorizontal /></CardIcon>} title="Equalizer" status={status}>
+    <>
       <label className="flex cursor-pointer items-start justify-between gap-6">
         <span>
-          <span className="block font-semibold">Equalizer</span>
-          <span className="mt-1 block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use. Not when casting, nor in the Android and Apple TV apps’ own players.</span>
+          <span className="block text-sm text-muted-foreground">Shapes the sound of the music you play here, on every device you use. Not when casting, nor in the Android and Apple TV apps’ own players.</span>
         </span>
         <Switch checked={eq.enabled} onCheckedChange={(enabled) => change({ ...eq, enabled })} aria-label="Equalizer" />
       </label>
@@ -202,6 +199,6 @@ export default function EqualizerCard() {
           <Switch checked={!!eq.genre_presets} onCheckedChange={(genre_presets) => change({ ...eq, genre_presets })} aria-label="Use the genre presets" />
         </label>
       </fieldset>
-    </SettingsCard>
+    </>
   )
 }

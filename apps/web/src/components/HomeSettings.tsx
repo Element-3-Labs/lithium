@@ -68,7 +68,7 @@ export default function HomeSettings({ open, onOpenChange }: { open: boolean; on
         <h3 className={heading}>Library shelves</h3>
         <p className="text-sm text-muted-foreground">
           In the sidebar’s order, without the libraries it hides.{' '}
-          <Link to="/settings/sidebar" className="text-primary underline underline-offset-4" onClick={() => onOpenChange(false)}>
+          <Link to="/settings/appearance" className="text-primary underline underline-offset-4" onClick={() => onOpenChange(false)}>
             Customize the sidebar
           </Link>
         </p>

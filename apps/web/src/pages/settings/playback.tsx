@@ -1,0 +1,49 @@
+import { CloudDownload, History, Keyboard, Shuffle, SlidersVertical } from 'lucide-react'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsLayout from '@/components/SettingsLayout'
+import { CrossfadeSettings, MediaKeysAlwaysSwitch, MediaKeysSwitch, OfflineSettings, RememberSettings } from '@/components/settings/DeviceControls'
+import EqualizerSettings from '@/components/settings/EqualizerSettings'
+import SettingsSection from '@/components/settings/SettingsSection'
+import { crossfade } from '@/lib/crossfade'
+import { isDesktop } from '@/lib/desktop'
+import { equalizers, OFF } from '@/lib/equalizer'
+import { useTitle } from '@/lib/head'
+import { mediaKeys } from '@/lib/mediaSession'
+import { offlineSupported } from '@/lib/offline/actions'
+import { activeKey } from '@/lib/servers'
+
+const onOff = (on: boolean) => (on ? 'On' : 'Off')
+
+export default function Page() {
+  useTitle('Playback · Lithium')
+  const keysOn = mediaKeys.use()
+  const { seconds } = crossfade.use()
+  const eq = equalizers.use()[activeKey() ?? ''] ?? OFF
+  return (
+    <SettingsLayout title="Playback" description="How music and videos play, sound, and are kept for offline." cards>
+      <CardGrid>
+        <SettingsSection icon={Keyboard} title="Media keys" scope="device" status={onOff(keysOn)} description="Play, pause, next and previous keys, headphones and your system’s media controls. Turn off to leave them to other apps.">
+          <label className="flex cursor-pointer items-center justify-between gap-6">
+            <span id="media-keys-heading">Control playback with media keys</span>
+            <MediaKeysSwitch />
+          </label>
+          {isDesktop && keysOn && <MediaKeysAlwaysSwitch />}
+        </SettingsSection>
+        <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="device" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
+          <CrossfadeSettings />
+        </SettingsSection>
+        <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)}>
+          <EqualizerSettings />
+        </SettingsSection>
+        <SettingsSection icon={History} title="Remember" scope="device" status="The queue, the page, where you were" description="What Lithium keeps when it closes and opens again, or when you go back.">
+          <RememberSettings />
+        </SettingsSection>
+        {offlineSupported() && (
+          <SettingsSection icon={CloudDownload} title="Offline" scope="device" status="Video quality and episodes kept" description="How titles you keep offline download here. Changes apply to what you keep next, and to shows as they get new episodes.">
+            <OfflineSettings />
+          </SettingsSection>
+        )}
+      </CardGrid>
+    </SettingsLayout>
+  )
+}

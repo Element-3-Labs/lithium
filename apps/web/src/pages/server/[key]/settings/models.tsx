@@ -4,7 +4,10 @@ import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import SecretField from '@/components/SecretField'
+import { BrainCircuit, Pencil } from 'lucide-react'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -158,12 +161,14 @@ export default function Page() {
     <ServerSettingsLayout
       title="AI models"
       description="Models Lithium can ask to recognize titles its providers don’t find from the file name. Only the end of those files’ paths goes to the model’s service; a model on your network keeps them at home. Choose the one that helps in Matches."
+      cards
     >
       {unsupported ? (
         <p className="text-muted-foreground">This server doesn’t have AI models yet. Update Lithium on it to use them.</p>
       ) : (
-      <div className="flex flex-col gap-6">
-        {models?.length === 0 && !draft && <p className="text-muted-foreground">No model yet.</p>}
+      <CardGrid>
+      <SettingsSection icon={BrainCircuit} title="Models" status={!models ? 'Loading…' : models.length ? `${models.length} ${models.length === 1 ? 'model' : 'models'}` : 'None yet'} defaultOpen>
+        {models?.length === 0 && <p className="text-muted-foreground">No model yet.</p>}
         {models && models.length > 0 && (
           <ul className="flex flex-col gap-3">
             {models.map((m) => {
@@ -212,16 +217,22 @@ export default function Page() {
             })}
           </ul>
         )}
+        {!draft && (
+          <Button className="self-start" onClick={() => setDraft(fresh('anthropic'))}>
+            Add a model
+          </Button>
+        )}
+      </SettingsSection>
 
-        {draft && kind ? (
+        {draft && kind && (
+          <SettingsSection key={draft.id ?? 'new'} icon={Pencil} title={draft.id == null ? 'Add a model' : `Edit ${draft.name}`} status={kind.label} defaultOpen>
           <form
-            className="flex flex-col gap-5 rounded-lg border border-border p-5"
+            className="flex flex-col gap-5"
             onSubmit={(e) => {
               e.preventDefault()
               void save()
             }}
           >
-            <h3 className="font-semibold">{draft.id == null ? 'Add a model' : `Edit ${draft.name}`}</h3>
             <div className="flex flex-col gap-2">
               <Label htmlFor="model-kind">Service</Label>
               <Choice
@@ -288,12 +299,9 @@ export default function Page() {
               </Button>
             </div>
           </form>
-        ) : (
-          <Button className="self-start" onClick={() => setDraft(fresh('anthropic'))}>
-            Add a model
-          </Button>
+          </SettingsSection>
         )}
-      </div>
+      </CardGrid>
       )}
     </ServerSettingsLayout>
   )

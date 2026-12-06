@@ -1,9 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
+import { Bot, KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
+import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { copyText } from '@/lib/clipboard'
@@ -75,7 +78,10 @@ export default function Page() {
     <SettingsLayout
       title="Agents & API"
       description="Let AI agents and scripts use Lithium for you: find and play titles, make playlists, ask for movies, and drive your open apps. Each token acts as you, within the level you choose."
+      cards
     >
+      <CardGrid>
+      <SettingsSection icon={KeyRound} title="New token" scope="account" status="For an agent, a script or an app" defaultOpen>
       <form onSubmit={(e) => void create(e)} className="flex flex-col gap-6" data-arrival>
         <div className="flex flex-col gap-2">
           <label htmlFor="token-name" className="text-sm font-medium">
@@ -105,7 +111,7 @@ export default function Page() {
       </form>
 
       {made && (
-        <section aria-labelledby="made-heading" className="mt-8 flex flex-col gap-4 rounded-lg bg-background p-5">
+        <section aria-labelledby="made-heading" className="mt-4 flex flex-col gap-4 rounded-lg bg-background p-5">
           <h2 id="made-heading" className="font-semibold">
             Your token for “{made.name}”
           </h2>
@@ -132,11 +138,9 @@ export default function Page() {
           </div>
         </section>
       )}
+      </SettingsSection>
 
-      <section aria-labelledby="tokens-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <h2 id="tokens-heading" className="font-semibold">
-          Your tokens
-        </h2>
+      <SettingsSection icon={Bot} title="Your tokens" scope="account" status={tokens.length ? `${tokens.length} ${tokens.length === 1 ? 'token' : 'tokens'}` : 'None yet'} defaultOpen>
         {tokens.length === 0 ? (
           <p className="text-sm text-muted-foreground">None yet.</p>
         ) : (
@@ -157,9 +161,10 @@ export default function Page() {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsSection>
+      </CardGrid>
 
-      <p className="mt-10 text-sm text-muted-foreground">
+      <p className="mt-8 text-sm text-muted-foreground">
         Every tool, the API and what each level allows:{' '}
         <a href={`https://lithium.stream/docs/mcp/#server=${encodeURIComponent(serverUrl(key))}`} target="_blank" rel="noopener" className="text-primary underline underline-offset-2">
           the documentation

@@ -1,7 +1,10 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
+import { Ticket, Users } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { CardGrid } from '@/components/SettingsCard'
 import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
+import SettingsSection from '@/components/settings/SettingsSection'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -70,7 +73,9 @@ export default function Page() {
   }
 
   return (
-    <SettingsLayout title="Shared with me" description="Lithium servers of friends who invited you. Your apps show their libraries next to this server’s.">
+    <SettingsLayout title="Shared with me" description="Lithium servers of friends who invited you. Your apps show their libraries next to this server’s." cards>
+      <CardGrid>
+      <SettingsSection icon={Ticket} title="Join a friend’s server" scope="account" status="Paste a friend link" defaultOpen>
       <form
         className="flex flex-col gap-3"
         onSubmit={(e) => {
@@ -101,11 +106,9 @@ export default function Page() {
           </p>
         )}
       </form>
+      </SettingsSection>
 
-      <section aria-labelledby="shared-heading" className="mt-10 flex flex-col gap-4 border-t pt-10">
-        <h3 id="shared-heading" className="font-semibold">
-          Servers
-        </h3>
+      <SettingsSection icon={Users} title="Friends’ servers" scope="account" status={!connections ? 'Loading…' : connections.length ? `${connections.length} shared with you` : 'None yet'} defaultOpen>
         {!connections ? (
           <div className="flex flex-col gap-2" aria-busy="true">
             {[1, 2].map((n) => (
@@ -132,7 +135,8 @@ export default function Page() {
             ))}
           </ul>
         )}
-      </section>
+      </SettingsSection>
+      </CardGrid>
 
       <AlertDialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
         <AlertDialogContent className="p-8">

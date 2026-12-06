@@ -1,9 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { languageName, PREFERRED_LANGUAGES, plural, unwrap } from '@lithium/core'
-import { Plus } from 'lucide-react'
+import { ListChecks, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -128,7 +130,9 @@ export default function Page() {
   const allowedInOrder = ladder.filter((q) => form.qualities.includes(q.id))
 
   return (
-    <ServerSettingsLayout title="Release rules" description="Each library follows one set of rules for what Lithium grabs: which qualities and audio languages, how big, and when a file is good enough to stop upgrading.">
+    <ServerSettingsLayout title="Release rules" description="Each library follows one set of rules for what Lithium grabs: which qualities and audio languages, how big, and when a file is good enough to stop upgrading." cards>
+      <CardGrid>
+      <SettingsSection icon={ListChecks} title="Profiles" status={`${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}`} defaultOpen>
       <ul className="flex flex-col gap-2">
         {profiles.map((profile) => (
           <li key={profile.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
@@ -152,20 +156,21 @@ export default function Page() {
         ))}
       </ul>
       {!editing && (
-        <Button variant="secondary" className="mt-6" onClick={() => edit('new')}>
+        <Button variant="secondary" className="self-start" onClick={() => edit('new')}>
           <Plus /> New profile
         </Button>
       )}
+      </SettingsSection>
 
       {editing && (
+        <SettingsSection key={editing === 'new' ? 'new' : editing.id} icon={Pencil} title={editing === 'new' ? 'New profile' : `Edit ${editing.name}`} status="Qualities, languages, sizes" defaultOpen>
         <form
-          className="mt-8 flex flex-col gap-6 border-t pt-8"
+          className="flex flex-col gap-6"
           onSubmit={(e) => {
             e.preventDefault()
             void save()
           }}
         >
-          <h3 className="font-semibold">{editing === 'new' ? 'New profile' : `Edit ${editing.name}`}</h3>
           <div className="flex flex-col gap-2">
             <Label htmlFor="profile-name">Name</Label>
             <Input id="profile-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={60} className="h-11" />
@@ -285,7 +290,9 @@ export default function Page() {
             </Button>
           </div>
         </form>
+        </SettingsSection>
       )}
+      </CardGrid>
     </ServerSettingsLayout>
   )
 }

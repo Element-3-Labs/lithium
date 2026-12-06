@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, unwrap } from '@lithium/core'
-import { CircleAlert, CircleCheck, Plus } from 'lucide-react'
+import { BookOpen, CircleAlert, CircleCheck, Plus, Radar, Search, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
@@ -8,6 +8,8 @@ import GrabButton, { toastGrabbed } from '@/components/GrabButton'
 import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
+import { CardGrid } from '@/components/SettingsCard'
+import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -217,7 +219,16 @@ export default function Page() {
     <ServerSettingsLayout
       title="Indexers"
       description="Where Lithium looks for releases: sites, added from their definitions, and Torznab or Newznab feeds, for example from Prowlarr or Jackett. Lithium comes with none."
+      cards
     >
+      <CardGrid>
+      <SettingsSection
+        icon={Radar}
+        title="Your indexers"
+        status={!loaded ? 'Loading…' : indexers.length ? `${indexers.filter((i) => i.enabled).length} of ${indexers.length} in use${indexers.some((i) => i.last_error) ? ' · some fail' : ''}` : 'None yet'}
+        warning={indexers.some((i) => !!i.last_error)}
+        defaultOpen
+      >
       {!loaded ? (
         <div className="flex flex-col gap-3">
           {[1, 2].map((n) => (
@@ -264,7 +275,7 @@ export default function Page() {
 
       {adding ? (
         <form
-          className="mt-8 flex flex-col gap-5 border-t pt-8"
+          className="mt-4 flex flex-col gap-5 border-t pt-6"
           onSubmit={(e) => {
             e.preventDefault()
             void save()
@@ -469,15 +480,18 @@ export default function Page() {
         </div>
       )}
 
+      </SettingsSection>
+
       {advanced && (
+        <SettingsSection icon={ShieldCheck} title="Challenge solver" status={solverUrl || 'Off'}>
         <form
-          className="mt-10 flex flex-col gap-3 border-t pt-8"
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void saveSolver()
           }}
         >
-          <Label htmlFor="solver-url">Challenge solver</Label>
+          <Label htmlFor="solver-url">Solver address</Label>
           <div className="flex gap-3">
             <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
             <Button type="submit" variant="secondary" className="h-11">
@@ -489,17 +503,19 @@ export default function Page() {
             included. Leave empty to turn it off.
           </p>
         </form>
+        </SettingsSection>
       )}
 
       {advanced && settings && (
-        <div className="mt-10 border-t pt-8">
+        <SettingsSection icon={BookOpen} title="Site definitions" status="Where site definitions come from">
           <DefinitionsSource settings={settings} onSaved={setSettings} />
-        </div>
+        </SettingsSection>
       )}
 
       {indexers.length > 0 && (
+        <SettingsSection icon={Search} title="Search" status="See what your indexers find">
         <form
-          className="mt-10 flex flex-col gap-4 border-t pt-8"
+          className="flex flex-col gap-4"
           onSubmit={(e) => {
             e.preventDefault()
             void search()
@@ -541,7 +557,9 @@ export default function Page() {
             </ul>
           ) : null}
         </form>
+        </SettingsSection>
       )}
+      </CardGrid>
       <DownloadDestinationDialog
         open={!!grabbing}
         onOpenChange={(v) => !v && setGrabbing(null)}

@@ -35,7 +35,7 @@ async function run(name) {
   await page.request.put(`${base}/api/v1/me/equalizer`, { data: { enabled: false, preset: 'flat', bands: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], preamp: 0 } })
 
   const openCard = async () => {
-    await page.goto(`${base}/settings`)
+    await page.goto(`${base}/settings/playback`)
     await page.getByRole('button', { name: /^Equalizer/ }).click()
   }
 

@@ -51,8 +51,9 @@ if ((await notes()).length) throw new Error(`notified while off: ${JSON.stringif
 const settings = async () => {
   await page.getByRole('button', { name: /profile, settings and servers/ }).click()
   await page.getByRole('menuitem', { name: 'Settings', exact: true }).click()
-  await page.getByRole('button', { name: /^Notifications/ }).click()
-  await page.getByRole('switch', { name: 'Notifications', exact: true }).waitFor()
+  await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Notifications' }).click()
+  await page.getByRole('button', { name: /^Pop-ups on this device/ }).click()
+  await page.getByRole('switch', { name: 'Show pop-ups', exact: true }).waitFor()
 }
 const bar = () => page.getByRole('region', { name: /Now playing/ })
 const skip = async (name) => {
@@ -62,8 +63,8 @@ const skip = async (name) => {
 
 step('turned on in Settings: the group switches appear')
 await settings()
-await page.getByRole('switch', { name: 'Notifications', exact: true }).click()
-for (const name of ['Playback', 'Downloads', 'Library', 'Requests and casting']) await page.getByRole('switch', { name, exact: true }).waitFor()
+await page.getByRole('switch', { name: 'Show pop-ups', exact: true }).click()
+for (const name of ['Playback', 'Casting']) await page.getByRole('switch', { name, exact: true }).waitFor()
 
 step('a new song, while Lithium is not in front: title and artist · album')
 await page.evaluate(() => (window.__front = false))
