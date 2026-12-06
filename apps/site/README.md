@@ -1,6 +1,6 @@
 # Lithium website
 
-The public site: landing, feature pages, compare, download, donations and legal pages. Astro (static) + Tailwind v4, hosted on Cloudflare Pages, with Pages Functions for donations and feedback. The site has no database: donations are made on Open Collective (opencollective.com/lithium-stream), and feedback goes out by email. Spec: `openspec/changes/marketing-website/` (later `openspec/specs/website`, `openspec/specs/donations`).
+The public site: landing, feature pages, compare, download, donations and legal pages. Astro (static) + Tailwind v4, hosted on Cloudflare Pages, with Pages Functions for feedback. The site has no database: donations are made on GitHub Sponsors (github.com/sponsors/Element-3-Labs), and feedback goes out by email. Spec: `openspec/changes/marketing-website/` (later `openspec/specs/website`, `openspec/specs/donations`).
 
 ## Develop
 
@@ -11,7 +11,7 @@ pnpm --filter site typecheck    # astro check + functions
 pnpm --filter site test         # builds, then unit tests and link checks
 ```
 
-With donations and feedback, locally (secrets in `apps/site/.dev.vars`, never committed):
+With feedback, locally (secrets in `apps/site/.dev.vars`, never committed):
 
 ```sh
 cd apps/site
@@ -31,7 +31,7 @@ Already set up: the Pages project `lithium-site` and the mailer Worker `lithium-
 pnpm deploy            # builds, then wrangler pages deploy dist --project-name lithium-site --branch main
 ```
 
-Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`, and optionally `HIDDEN_BACKERS`.
+Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`.
 
 Store links live in `src/data/downloads.ts`: fill a `href` and its "Coming soon" becomes a button.
 
@@ -45,14 +45,6 @@ Already set up in Cloudflare:
 - **Email Sending** on `notify.lithium.stream` (DNS records only under that subdomain: the root domain's MX and SPF stay with Infomaniak). The mailer sends from `website@notify.lithium.stream`.
 - **devops@lithium.stream** is a verified destination address (Email Sending on the free plan only sends to verified addresses).
 - **Local dev sends real emails too**: `pnpm dev:mailer` uses Cloudflare's real send binding (`remote = true`), and `wrangler pages dev` reaches it as `MAILER`.
-
-## Moderating the supporters board
-
-The board is read from the collective's public backers on Open Collective, cached 5 minutes. To take an entry off it, add the backer's Open Collective profile slug (the end of their profile URL) to the `HIDDEN_BACKERS` secret, separated by commas, and redeploy:
-
-```sh
-pnpm exec wrangler pages secret put HIDDEN_BACKERS --project-name lithium-site
-```
 
 ## Screenshots
 

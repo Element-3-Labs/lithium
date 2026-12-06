@@ -1,7 +1,7 @@
 ---
 title: Cookie policy
 description: The cookies and storage this website uses.
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 ## In short
@@ -20,9 +20,9 @@ This website sets no cookies. Unless you choose **Accept**, it loads no analytic
 
 Visit counts load only after you choose **Accept**. They're processed by [PostHog](https://posthog.com/privacy) in the European Union, as described in the [privacy policy](/privacy/), and are never used for advertising or sold. Choosing **Decline**, now or later, stops them and deletes PostHog's identifier from your browser.
 
-## Open Collective
+## GitHub Sponsors
 
-When you donate, you leave this site for Open Collective, which sets its own cookies to process the payment and prevent fraud. See [Open Collective's privacy policy](https://opencollective.com/privacypolicy).
+When you donate, you leave this site for GitHub, which sets its own cookies to sign you in and process the payment. See [GitHub's cookie policy](https://docs.github.com/site-policy/privacy-policies/github-cookies).
 
 ## Feedback forms
 

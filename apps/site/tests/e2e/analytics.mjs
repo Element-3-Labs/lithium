@@ -44,7 +44,7 @@ const until = async (fn) => {
   await page.waitForTimeout(1500)
   assert.equal(events.length, 0)
   await banner.getByRole('button', { name: 'Decline' }).click()
-  await page.goto(base + '/donate/thanks/')
+  await page.goto(base + '/donate/')
   await page.waitForTimeout(1500)
   assert.equal(events.length, 0)
   assert.equal(await page.evaluate(() => window.posthog?.__loaded), undefined)
@@ -68,8 +68,6 @@ const until = async (fn) => {
   assert.deepEqual([dl.app, dl.platform, dl.arch, dl.format, dl.location], ['desktop', 'macos', 'arm64', 'dmg', '/download/'])
   console.log('• download clicks carry platform, arch and format')
 
-  await page.goto(base + '/donate/thanks/')
-  assert.ok(await until(() => named(events, 'donate_completed').length), 'donate_completed (sent from a page script before PostHog loads)')
   await page.goto(base + '/no-such-page/')
   assert.ok(await until(() => named(events, 'page_not_found').some((e) => e.properties.path === '/no-such-page/')))
   console.log('• page events are queued until PostHog loads, then sent')

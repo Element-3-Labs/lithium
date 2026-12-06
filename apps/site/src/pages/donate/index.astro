@@ -2,10 +2,11 @@
 import Base from '../../layouts/Base.astro'
 
 const presets = [5, 10, 25, 50]
-// Open Collective's contribution flow, amount in dollars: https://documentation.opencollective.com/collectives/raising-money/creating-custom-fundraising-urls
-const donateUrl = 'https://opencollective.com/lithium-stream/donate'
+const sponsors = 'https://github.com/sponsors/Element-3-Labs'
+// GitHub Sponsors' checkout with a one-time custom amount, in whole dollars.
+const donateUrl = `${sponsors}/sponsorships`
 ---
-<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount through Open Collective, and appear on the supporters board if you like.">
+<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount through GitHub Sponsors.">
   <div class="wrap grid gap-12 pt-16 lg:grid-cols-[1fr_1fr] lg:gap-16">
     <section aria-labelledby="donate-title">
       <h1 id="donate-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Support Lithium</h1>
@@ -14,123 +15,78 @@ const donateUrl = 'https://opencollective.com/lithium-stream/donate'
       </p>
 
       <form id="donate-form" action={donateUrl} method="get" class="panel mt-8 space-y-6" novalidate>
+        <input type="hidden" name="frequency" value="one-time" />
         <fieldset>
           <legend class="mb-3 font-medium">Amount</legend>
           <div class="grid grid-cols-5 gap-2">
             {presets.map((p) => (
               <label class="relative">
-                <input type="radio" name="preset" value={p} checked={p === 25} class="peer sr-only" />
+                <input type="radio" name="amount" value={p} checked={p === 25} class="peer sr-only" />
                 <span class="btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring">{p}</span>
               </label>
             ))}
             <label class="relative">
-              <input type="radio" name="preset" value="other" class="peer sr-only" />
+              <input type="radio" name="amount" value="other" class="peer sr-only" />
               <span class="btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring">Other</span>
             </label>
           </div>
           <div class="mt-3 grid grid-cols-[1fr_auto] gap-2">
             <label class="sr-only" for="custom">Other amount</label>
-            <input id="custom" name="custom" inputmode="decimal" autocomplete="off" placeholder="Other amount" class="input" />
+            <input id="custom" inputmode="numeric" autocomplete="off" placeholder="Other amount" class="input" />
             <span class="self-center px-2 text-muted-foreground">USD</span>
           </div>
         </fieldset>
 
         <p id="donate-error" role="alert" class="text-sm text-danger empty:hidden"></p>
 
-        <button type="submit" class="btn btn-primary btn-lg w-full">Continue on Open Collective</button>
+        <button type="submit" class="btn btn-primary btn-lg w-full">Continue on GitHub Sponsors</button>
         <p class="text-center text-sm text-muted-foreground">
-          Donations go through <a href="https://opencollective.com/lithium-stream" class="underline underline-offset-2">Open Collective</a>, where you choose your name and an optional message, or give incognito. Your name, message and amount are public there and on the board below, unless you give incognito. We never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a>
+          Donations go through <a href={sponsors} class="underline underline-offset-2">GitHub Sponsors</a> and need a GitHub account. You choose there whether your sponsorship is public or private; amounts are never shown. GitHub takes the payment, so we never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a>
         </p>
       </form>
     </section>
 
     <section id="board" aria-labelledby="board-title" class="lg:pt-2">
       <h2 id="board-title" class="text-2xl font-semibold tracking-tight">Supporters</h2>
-      <p class="mt-2 text-sm text-muted-foreground">Ranked by total given, in US dollars. Thank you all.</p>
-      <p id="board-status" role="status" class="mt-6 text-sm text-muted-foreground">Loading the supporters…</p>
-      <ol id="board-list" class="mt-6 space-y-2"></ol>
-      <p id="board-anonymous" class="mt-6 text-sm text-muted-foreground"></p>
-      <noscript><p class="mt-6 text-sm text-muted-foreground">Turn on JavaScript to see the supporters board.</p></noscript>
+      <p class="mt-2 max-w-[56ch] text-muted-foreground">Everyone who sponsors Lithium publicly is listed on its GitHub Sponsors page. Thank you all, the private ones too.</p>
+      <a href={sponsors} class="btn btn-secondary mt-6">See the supporters on GitHub</a>
     </section>
   </div>
 
   <script>
     import { track } from '../../lib/track'
-    type Donor = { name: string; totalUsdCents: number; message: string }
 
     const form = document.getElementById('donate-form') as HTMLFormElement
     const error = document.getElementById('donate-error')!
-    const custom = form.elements.namedItem('custom') as HTMLInputElement
+    const custom = document.getElementById('custom') as HTMLInputElement
+    const chosen = () => (form.querySelector('input[name="amount"]:checked') as HTMLInputElement | null)?.value
 
     custom.addEventListener('input', () => {
-      ;(form.querySelector('input[name="preset"][value="other"]') as HTMLInputElement).checked = true
+      ;(form.querySelector('input[name="amount"][value="other"]') as HTMLInputElement).checked = true
       custom.removeAttribute('aria-invalid')
     })
 
+    // GitHub Sponsors takes whole dollars, from 1.
     const amount = () => {
-      const preset = (form.querySelector('input[name="preset"]:checked') as HTMLInputElement | null)?.value
-      const raw = preset === 'other' ? custom.value.trim().replace(',', '.') : preset
-      if (!raw || !/^\d+(\.\d{1,2})?$/.test(raw)) return NaN
-      return Number(raw)
+      const raw = chosen() === 'other' ? custom.value.trim() : chosen()
+      return raw && /^\d+$/.test(raw) ? Number(raw) : NaN
     }
 
     form.addEventListener('submit', (e) => {
       e.preventDefault()
       error.textContent = ''
       const value = amount()
-      if (!Number.isFinite(value) || value < 1) {
-        error.textContent = Number.isFinite(value) ? 'The minimum donation is 1.00.' : 'Enter an amount, like 15 or 12.50.'
+      if (!(value >= 1)) {
+        error.textContent = Number.isFinite(value) ? 'The minimum donation is 1 dollar.' : 'Enter a whole amount in dollars, like 15.'
         custom.setAttribute('aria-invalid', 'true')
         custom.focus()
         return
       }
       const url = new URL(form.action)
+      url.searchParams.set('frequency', 'one-time')
       url.searchParams.set('amount', String(value))
-      url.searchParams.set('interval', 'oneTime')
-      url.searchParams.set('redirect', new URL('/donate/thanks/', location.href).href)
-      track('donate_started', { amount: value, preset: (form.querySelector('input[name="preset"]:checked') as HTMLInputElement | null)?.value !== 'other' }, true)
+      track('donate_started', { amount: value, preset: chosen() !== 'other' }, true)
       location.assign(url.href)
     })
-
-    const status = document.getElementById('board-status')!
-    const list = document.getElementById('board-list')!
-    const anonymous = document.getElementById('board-anonymous')!
-    const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })
-
-    try {
-      const res = await fetch('/api/board')
-      if (!res.ok) throw new Error(String(res.status))
-      const board = (await res.json()) as { donors: Donor[]; anonymous: number }
-      status.textContent = board.donors.length ? '' : 'No one is on the board yet. Yours could be the first name.'
-      status.classList.toggle('hidden', board.donors.length > 0)
-      board.donors.forEach((d, i) => {
-        const li = document.createElement('li')
-        li.className = 'flex items-start gap-4 rounded-xl bg-surface px-5 py-4'
-        const rank = document.createElement('span')
-        rank.className = `w-6 shrink-0 text-lg font-semibold ${i < 3 ? 'text-primary' : 'text-muted-foreground'}`
-        rank.textContent = String(i + 1)
-        const who = document.createElement('div')
-        who.className = 'min-w-0 flex-1'
-        const name = document.createElement('p')
-        name.className = 'truncate font-medium'
-        name.textContent = d.name
-        who.append(name)
-        if (d.message) {
-          const msg = document.createElement('p')
-          msg.className = 'mt-0.5 text-sm break-words text-muted-foreground'
-          msg.textContent = `“${d.message}”`
-          who.append(msg)
-        }
-        const total = document.createElement('span')
-        total.className = 'shrink-0 font-medium'
-        total.textContent = usd.format(d.totalUsdCents / 100)
-        li.append(rank, who, total)
-        list.append(li)
-      })
-      if (board.anonymous) anonymous.textContent = `And ${board.anonymous} incognito ${board.anonymous === 1 ? 'supporter' : 'supporters'}. Thank you too.`
-    } catch {
-      status.textContent = 'The supporters board couldn’t load right now. You can still donate.'
-      status.classList.replace('text-muted-foreground', 'text-danger')
-    }
   </script>
 </Base>

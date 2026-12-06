@@ -1,7 +1,7 @@
 ---
 title: Terms of use
 description: The terms for using the Lithium website and making a donation.
-updated: 2026-12-05
+updated: 2026-12-06
 ---
 
 ## The software
@@ -14,9 +14,7 @@ Lithium is a tool for organizing and playing media. It ships with no content and
 
 ## Donations
 
-Donations are voluntary gifts to support the development of Lithium, made on [Open Collective](https://opencollective.com/lithium-stream) to Lithium's collective, hosted by Open Source Collective. Open Collective's [terms](https://opencollective.com/tos) apply to the payment. They buy no product, service, license or priority support, and are not tax-deductible unless stated otherwise. Because a donation is a gift, it is not refundable, except where the law requires it or if you donated by mistake and ask within 14 days, through Open Collective or the address in the [legal notice](/legal/).
-
-The name and message shown on the supporters board must not be offensive, impersonate anyone, or advertise. We may remove any entry without notice; the donation itself is unaffected.
+Donations are voluntary gifts to support the development of Lithium, made through [GitHub Sponsors](https://github.com/sponsors/Element-3-Labs). The [GitHub Sponsors additional terms](https://docs.github.com/site-policy/github-terms/github-sponsors-additional-terms) apply to the payment. They buy no product, service, license or priority support, and are not tax-deductible unless stated otherwise. Because a donation is a gift, it is not refundable, except where the law requires it or if you donated by mistake and ask within 14 days, through GitHub support or the address in the [legal notice](/legal/).
 
 ## This website
 
