@@ -1,0 +1,168 @@
+diff --git a/apps/appletv/src/app/_layout.tsx b/apps/appletv/src/app/_layout.tsx
+index 4b6eaa8..fbd135b 100644
+--- a/apps/appletv/src/app/_layout.tsx
++++ b/apps/appletv/src/app/_layout.tsx
+@@ -1,5 +1,6 @@
+-import { Stack } from 'expo-router'
++import { router, Stack, usePathname } from 'expo-router'
+ import { StatusBar } from 'expo-status-bar'
++import { useTVEventHandler } from 'react-native'
+ import { useCastReceiver } from '@/lib/cast'
+ import { SessionProvider, useSession } from '@/lib/session'
+ import { colors } from '@/theme'
+@@ -9,6 +10,7 @@ export default function Layout() {
+     <SessionProvider>
+       <StatusBar hidden />
+       <CastReceiver />
++      <SearchShortcut />
+       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'fade' }} />
+     </SessionProvider>
+   )
+@@ -20,3 +22,13 @@ function CastReceiver() {
+   useCastReceiver(server, token)
+   return null
+ }
++
++/** Holding Play/Pause opens Search, whose field takes the Siri button's dictation. Not during playback, where Play/Pause belongs to the player. */
++function SearchShortcut() {
++  const { token } = useSession()
++  const path = usePathname()
++  useTVEventHandler((event) => {
++    if (event.eventType === 'longPlayPause' && token && path !== '/search' && !path.startsWith('/play')) router.push('/search')
++  })
++  return null
++}
+diff --git a/apps/appletv/src/app/index.tsx b/apps/appletv/src/app/index.tsx
+index 4c72f72..782dafe 100644
+--- a/apps/appletv/src/app/index.tsx
++++ b/apps/appletv/src/app/index.tsx
+@@ -51,6 +51,7 @@ export default function Home() {
+           <Body muted>{user?.display_name}</Body>
+         </View>
+         <View style={{ flexDirection: 'row', gap: space.md }}>
++          <Button label="Search (hold ⏯)" onPress={() => router.push('/search')} />
+           <Button label="Switch profile" onPress={() => router.push('/profiles')} />
+           <Button label="Sign out" onPress={async () => { await signOut(); router.replace('/sign-in') }} />
+         </View>
+diff --git a/apps/appletv/src/app/item/[id].tsx b/apps/appletv/src/app/item/[id].tsx
+index 4f1926a..9974435 100644
+--- a/apps/appletv/src/app/item/[id].tsx
++++ b/apps/appletv/src/app/item/[id].tsx
+@@ -10,6 +10,8 @@ import { formatDuration, formatRuntime, unwrap } from '@lithium/core'
+ import { useSession } from '@/lib/session'
+ import { colors, radius, space, type } from '@/theme'
+ 
++const CHILDREN: Record<string, string> = { show: 'Seasons', artist: 'Albums', album: 'Tracks' }
++
+ export default function Item() {
+   const { id } = useLocalSearchParams<{ id: string }>()
+   const { api } = useSession()
+@@ -72,8 +74,8 @@ export default function Item() {
+       </View>
+       {children.length > 0 && (
+         <View style={{ gap: space.md, marginTop: space.lg }}>
+-          <Text style={{ color: colors.foreground, fontSize: type.title, fontWeight: '600' }}>{item.kind === 'show' ? 'Seasons' : 'Episodes'}</Text>
+-          {item.kind === 'show' ? (
++          <Text style={{ color: colors.foreground, fontSize: type.title, fontWeight: '600' }}>{CHILDREN[item.kind] ?? 'Episodes'}</Text>
++          {item.kind === 'show' || item.kind === 'artist' ? (
+             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.md }}>
+               {children.map((season, n) => (
+                 <Poster key={season.id} item={season} autoFocus={!file && n === 0} onPress={() => router.push({ pathname: '/item/[id]', params: { id: String(season.id) } })} />
+diff --git a/apps/appletv/src/app/search.tsx b/apps/appletv/src/app/search.tsx
+new file mode 100644
+index 0000000..278c9a8
+--- /dev/null
++++ b/apps/appletv/src/app/search.tsx
+@@ -0,0 +1,53 @@
++import type { Schemas } from '@lithium/api-client'
++import { unwrap } from '@lithium/core'
++import { router } from 'expo-router'
++import { useEffect, useRef, useState } from 'react'
++import { View } from 'react-native'
++import { Shelf } from '@/components/Shelf'
++import { Body, ErrorText, Field, Screen, Title } from '@/components/ui'
++import { searchRows } from '@/lib/search'
++import { useSession } from '@/lib/session'
++import { space } from '@/theme'
++
++/** Search the library. Its field opens focused: holding the remote's Siri button dictates into it. */
++export default function Search() {
++  const { api } = useSession()
++  const [q, setQ] = useState('')
++  const [rows, setRows] = useState<ReturnType<typeof searchRows> | null>(null)
++  const [error, setError] = useState('')
++  const latest = useRef(0)
++
++  useEffect(() => {
++    const text = q.trim()
++    const asked = ++latest.current
++    if (text.length < 2) {
++      setRows(null)
++      return
++    }
++    // Ask once typing (or dictation) pauses; only the latest answer counts.
++    const timer = setTimeout(() => {
++      unwrap(api.GET('/api/v1/search/everything', { params: { query: { q: text, limit: 40 } } })).then(
++        (found) => {
++          if (asked !== latest.current) return
++          setError('')
++          setRows(searchRows(found.items))
++        },
++        (e) => asked === latest.current && setError((e as Error).message),
++      )
++    }, 300)
++    return () => clearTimeout(timer)
++  }, [api, q])
++
++  const open = (item: Schemas['Item']) => router.push({ pathname: '/item/[id]', params: { id: String(item.id) } })
++  return (
++    <Screen>
++      <Title>Search</Title>
++      <Field label="Titles, shows, music" placeholder="Hold the Siri button and speak, or type" value={q} onChangeText={setQ} autoFocus returnKeyType="search" />
++      <ErrorText>{error}</ErrorText>
++      {rows && !rows.length && <Body muted>Nothing found for “{q.trim()}”.</Body>}
++      <View style={{ gap: space.xl }}>
++        {rows?.map((row, n) => <Shelf key={row.title} title={row.title} items={row.items} onOpen={open} autoFocus={n === 0} />)}
++      </View>
++    </Screen>
++  )
++}
+diff --git a/apps/appletv/src/lib/search.ts b/apps/appletv/src/lib/search.ts
+new file mode 100644
+index 0000000..7074194
+--- /dev/null
++++ b/apps/appletv/src/lib/search.ts
+@@ -0,0 +1,12 @@
++import type { Schemas } from '@lithium/api-client'
++
++const ROWS = ['Movies & shows', 'Episodes', 'Albums & tracks'] as const
++
++const rowOf = (kind: string) => (kind === 'album' || kind === 'track' || kind === 'artist' ? 2 : kind === 'season' || kind === 'episode' ? 1 : 0)
++
++/** Search hits as shelves by kind, in a fixed order; empty shelves left out. */
++export function searchRows(hits: { item: Schemas['Item'] }[]): { title: string; items: Schemas['Item'][] }[] {
++  const rows = ROWS.map((title) => ({ title, items: [] as Schemas['Item'][] }))
++  for (const { item } of hits) rows[rowOf(item.kind)]!.items.push(item)
++  return rows.filter((row) => row.items.length)
++}
+diff --git a/apps/appletv/src/lib/search.test.ts b/apps/appletv/src/lib/search.test.ts
+new file mode 100644
+index 0000000..8aee2fc
+--- /dev/null
++++ b/apps/appletv/src/lib/search.test.ts
+@@ -0,0 +1,15 @@
++import { describe, expect, it } from 'vitest'
++import { searchRows } from './search'
++
++const hit = (id: number, kind: string) => ({ item: { id, kind, title: `t${id}` } as never })
++
++describe('searchRows', () => {
++  it('groups hits by kind in a fixed order and drops empty rows', () => {
++    const rows = searchRows([hit(1, 'track'), hit(2, 'movie'), hit(3, 'artist'), hit(4, 'show')])
++    expect(rows.map((r) => [r.title, r.items.map((i) => i.id)])).toEqual([
++      ['Movies & shows', [2, 4]],
++      ['Albums & tracks', [1, 3]],
++    ])
++    expect(searchRows([])).toEqual([])
++  })
++})
