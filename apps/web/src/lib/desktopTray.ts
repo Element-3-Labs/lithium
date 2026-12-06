@@ -1,9 +1,11 @@
+import type { Schemas } from '@lithium/api-client'
 import type { NowPlaying } from './mediaSession'
 import { currentNow, nowPlaying } from './mediaSession'
 import { type Playing, playerControl, playingReport } from './agentControl'
 import { command, type OpenApp, otherApps, playingOf, tell, tooOld } from './remote'
 import { unwrap } from '@lithium/core'
-import { addToQueue, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
+import { artworkColors } from './artworkColors'
+import { addToQueue, current, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
 import { activeKey, api } from './servers'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
@@ -26,6 +28,8 @@ export type TrayState = {
   /** The person's other open apps, on `appsServer`. */
   apps: TrayApp[]
   appsServer: string | null
+  /** The playing entry's artwork palette, for the mini player to take on (null: the default theme). */
+  colors: Schemas['Palette'] | null
 }
 /** A song, album or artist found to add (`line`: what places it, e.g. `Artist · Album`). */
 export type TrayFound = { id: number; kind: string; title: string; line: string | null; poster: string | null; server: string }
@@ -63,6 +67,7 @@ export function trayState(
         : [],
     apps: (apps ?? []).map((app) => ({ id: app.id, device: app.device, playing: playingOf(app), tooOld: tooOld(app) })),
     appsServer: server,
+    colors: (entry && current(music)?.item.colors) || null,
   }
 }
 
@@ -129,7 +134,11 @@ const SETTLE_MS = 150
 export async function installDesktopTray(): Promise<(() => void) | undefined> {
   if (!isDesktop) return
   const [{ listen, emitTo }, { invoke }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core')])
-  const sendNow = () => void emitTo('tray', 'tray-state', trayState(nowPlaying.get(), queue.get(), otherApps.get(), activeKey())).catch(() => {})
+  const sendNow = () => {
+    const state = trayState(nowPlaying.get(), queue.get(), otherApps.get(), activeKey())
+    // Artwork colours turned off on this device: the mini player keeps the default theme too.
+    void emitTo('tray', 'tray-state', artworkColors.get() ? state : { ...state, colors: null }).catch(() => {})
+  }
   // A song change moves the queue, then swaps the player (briefly paused, with no duration yet):
   // one message once it settles, not each step, or the mini player flickers.
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -137,7 +146,7 @@ export async function installDesktopTray(): Promise<(() => void) | undefined> {
     clearTimeout(timer)
     timer = setTimeout(sendNow, SETTLE_MS)
   }
-  const stops: (() => void)[] = [nowPlaying.subscribe(send), otherApps.subscribe(send), queue.subscribe(send), () => clearTimeout(timer)]
+  const stops: (() => void)[] = [nowPlaying.subscribe(send), otherApps.subscribe(send), queue.subscribe(send), artworkColors.subscribe(send), () => clearTimeout(timer)]
   stops.push(await listen('tray-hello', sendNow))
   stops.push(
     await listen<TrayCommand>('tray-command', ({ payload }) => {
