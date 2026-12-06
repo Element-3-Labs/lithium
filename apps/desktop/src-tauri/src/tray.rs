@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::window::{Effect, EffectState, EffectsBuilder};
 use tauri::{
     AppHandle, Manager, PhysicalPosition, Rect, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
@@ -65,6 +66,15 @@ pub fn install(app: &AppHandle) -> tauri::Result<()> {
         .visible(false)
         // The page draws its own rounded panel (see `pages/tray.tsx`); the corners show through.
         .transparent(true)
+        // What's behind the panel shows blurred (macOS, Windows 11; Linux has no such effect),
+        // rounded like the panel. Active: it doesn't fade while the window has no focus.
+        .effects(
+            EffectsBuilder::new()
+                .effects([Effect::Popover, Effect::Acrylic])
+                .state(EffectState::Active)
+                .radius(16.0)
+                .build(),
+        )
         .visible_on_all_workspaces(true)
         .build()?;
     Ok(())

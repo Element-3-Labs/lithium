@@ -192,4 +192,5 @@ html[data-navigating] main { opacity: 0; transition: opacity 150ms 120ms; }
 html { scroll-padding-top: 10rem; scroll-padding-bottom: 4rem; }
 /* The desktop tray's window is transparent: its page draws a rounded panel (pages/tray.tsx). */
 html.tray-window, html.tray-window body { background: transparent; }
+html.tray-glass main { background: color-mix(in oklab, var(--surface) 50%, transparent); }
 html:has([role='region'][aria-label^='Now playing']) { scroll-padding-bottom: 10rem; }

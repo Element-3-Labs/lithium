@@ -23,8 +23,9 @@ export default function AgentControl() {
     return () => clearTimeout(timer)
   }, [activity?.at])
   if (!activity || Date.now() - activity.at >= SHOWN_MS) return null
+  // At the top, centred on the page: the player and its bar stay clear along the bottom.
   return (
-    <div role="status" aria-live="polite" className="fixed bottom-4 left-4 z-50 flex max-w-[min(90vw,28rem)] items-center gap-3 rounded-full bg-surface-raised py-1.5 pr-1.5 pl-4 shadow-lg ring-1 ring-border lg:left-[15.5rem]">
+    <div role="status" aria-live="polite" className="fixed top-3 left-1/2 z-50 flex max-w-[min(90vw,28rem)] -translate-x-1/2 items-center gap-3 rounded-full bg-surface-raised py-1.5 pr-1.5 pl-4 shadow-lg ring-1 ring-border lg:left-[calc(50%+7.25rem)]">
       <Bot className="size-4 flex-none text-primary" aria-hidden="true" />
       <span className="min-w-0 truncate text-sm">
         An agent is using this app <span className="text-muted-foreground">· {activity.by}</span>
