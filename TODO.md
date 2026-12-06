@@ -7,6 +7,7 @@
 - import/export (sonarr, radarr, etc...)
 - shared queue
 - media keys not working anytime
+- raycast: when open in lithium, change space if not in current
 
 # Later
 
