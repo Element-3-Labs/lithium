@@ -125,7 +125,7 @@
   },
   "scripts": {
     "build": "ray build",
-    "dev": "ray develop",
+    "dev": "node scripts/watch-core.mjs & ray develop",
     "lint": "ray lint",
     "test": "node --test test/*.test.ts"
   }
