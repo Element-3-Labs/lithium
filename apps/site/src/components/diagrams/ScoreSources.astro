@@ -1,0 +1,32 @@
+---
+// Every score on a title, and the library sorted by the one you trust.
+const scores = [
+  { src: 'TMDB', value: '7.1' },
+  { src: 'IMDb', value: '7.4' },
+  { src: 'RT', value: '88%', note: 'Fresh' },
+  { src: 'Metacritic', value: '70' },
+]
+---
+<figure class="diagram" role="img" aria-label="The film Sintel shows four scores: TMDB 7.1, IMDb 7.4, Rotten Tomatoes 88 percent and fresh, and Metacritic 70. Beside it, the library is sorted by Rotten Tomatoes, with Fresh only turned on.">
+  <div class="grid gap-4 sm:grid-cols-[1.3fr_1fr] sm:items-center">
+    <div class="rounded-lg bg-surface-raised p-4">
+      <p class="text-xs text-muted-foreground">Film · 2010 · 15 min</p>
+      <p class="mt-1 text-lg font-semibold">Sintel</p>
+      <ul class="mt-4 flex flex-wrap gap-2">
+        {scores.map((s) => (
+          <li class="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-sm">
+            <span class="font-semibold text-primary">{s.src}</span><span>{s.value}</span>{s.note && <span class="text-xs text-muted-foreground">{s.note}</span>}
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="space-y-2 rounded-lg bg-black/60 p-4 text-sm">
+      <p class="text-xs text-muted-foreground">Sort by rating</p>
+      <p class="flex items-center justify-between rounded-md bg-primary/15 px-3 py-2 ring-1 ring-primary/60"><span>Rotten Tomatoes</span><span aria-hidden="true" class="text-xs text-primary">▾</span></p>
+      <p class="flex items-center justify-between px-1 pt-1">
+        <span>Fresh only</span>
+        <span aria-hidden="true" class="flex h-5 w-9 items-center justify-end rounded-full bg-primary p-0.5"><span class="size-4 rounded-full bg-background"></span></span>
+      </p>
+    </div>
+  </div>
+</figure>

@@ -23,6 +23,8 @@ sections:
       - Search your servers, then play, queue or open
       - Pause, resume and reorder downloads, accept or refuse requests
       - A token made for it in a few seconds, with only the access it needs
+    diagram: RaycastCommands
+    alt: A Mac launcher finding the album Discovery by Daft Punk to play or queue, with Lithium's Now Playing, Downloads and Requests commands
     soon: true
   - heading: Say it
     body: Hold ⌥ Space or press the mic and say what you want. Player commands like "pause", "next" or "louder" work anywhere; "play Sintel" or "mark watched" act on what you mean; anything else goes through the palette. Lithium answers aloud, in your language.

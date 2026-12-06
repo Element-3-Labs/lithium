@@ -44,6 +44,12 @@ const highlights = [
     points: ['Movies, shows, music and home videos', 'Fix a wrong match in two clicks', 'Playlists, including smart ones'],
   },
   {
+    href: '/features/library/', diagram: 'ScoreSources' as const, alt: 'The film Sintel with its TMDB, IMDb, Rotten Tomatoes and Metacritic scores, and a library sorted by Rotten Tomatoes with Fresh only on',
+    title: 'Scores you can trust',
+    text: 'TMDB, IMDb, Rotten Tomatoes and Metacritic on every title, filled in by themselves with a free OMDb key. Show them as their logos or as plain names, and sort your library by the one you trust.',
+    points: ['Rotten Tomatoes, with a Fresh only filter', 'Sort by the score you choose', 'Scores on titles you don’t have yet'],
+  },
+  {
     href: '/features/streaming/', shot: 'player', alt: 'The video player playing Sintel',
     title: 'Press play. It plays.',
     text: 'Lithium sends the original file whenever the screen can play it, and converts only what it must when it can’t. Resume where you stopped, on any device.',
@@ -53,7 +59,25 @@ const highlights = [
     href: '/features/streaming/', diagram: 'RemoteControl' as const, alt: 'The Remote panel listing the living-room TV playing Sintel, and the desktop app’s player controlling it',
     title: 'Every screen is a remote',
     text: 'Every Lithium app you have open shows what it’s playing, and any other can take the controls. Pause the TV from your computer, rearrange its queue, or keep the music at hand in your menu bar.',
-    points: ['The Remote panel: your other apps, and what each one plays', 'A mini player in the menu bar or tray, still playing when the window closes', 'Raycast on the Mac, coming soon'],
+    points: ['The Remote panel: your other apps, and what each one plays', 'A mini player in the menu bar or tray, still playing when the window closes', 'Its queue too: reorder, shuffle and repeat'],
+  },
+  {
+    href: '/features/library/', shot: 'music', alt: 'An album page with its track list and the music player',
+    title: 'Music that sounds right',
+    text: 'Your music library with a queue you control, a ten-band equalizer, and lossless files kept lossless. Home shows what you listen to most.',
+    points: ['A queue that mixes songs and videos', 'Smart playlists that fill themselves', 'A mini player in your menu bar'],
+  },
+  {
+    href: '/features/navigation/', diagram: 'RaycastCommands' as const, alt: 'A Mac launcher finding the album Discovery by Daft Punk to play or queue, with Lithium’s Now Playing, Downloads and Requests commands',
+    title: 'Lithium in Raycast', soon: true,
+    text: 'On a Mac, Raycast gets everything Lithium’s command palette offers. Play, pause and skip, find a title and queue it, or just type what you want, like “play Daft Punk”, without switching apps.',
+    points: ['What’s playing, in the menu bar', 'Downloads, requests and jobs of the servers you run', 'A token with only the access it needs'],
+  },
+  {
+    href: '/features/sharing/', shot: 'household', alt: 'The “Who’s watching?” screen with household profiles',
+    title: 'One home, everyone their own',
+    text: 'Everyone gets their own profile, history, Continue watching and playlists. Kids see only titles for their age, and anyone can ask for a movie the admin then approves.',
+    points: ['Kids profiles and optional PINs', 'Requests, approved in one tap', 'Invite friends to the libraries you choose'],
   },
   {
     href: '/features/apps/', diagram: 'NotifyChannels' as const, alt: 'A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord',
@@ -176,7 +200,7 @@ const highlights = [
   {highlights.map((h, i) => (
     <section class="wrap grid items-center gap-10 py-16 lg:grid-cols-12 lg:gap-14 lg:py-20">
       <div class:list={['lg:col-span-5', i % 2 === 1 && 'lg:order-2']}>
-        <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{h.title}</h2>
+        <h2 class="text-3xl font-semibold tracking-tight sm:text-4xl">{h.title}{h.soon && <span class="soon ml-3">Coming soon</span>}</h2>
         <p class="mt-5 text-lg leading-relaxed text-muted-foreground">{h.text}</p>
         <ul class="mt-6 space-y-3">
           {h.points.map((p) => (
