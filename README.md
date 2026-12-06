@@ -25,9 +25,13 @@ Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and 
 - **Your library, organized.** Point it at your folders. It recognizes every movie, show and album, and fetches posters, summaries, cast and track lists. You can fix a wrong match in two clicks, or let AI matching suggest one.
 - **Press play. It plays.** Lithium sends the original file when the screen can play it, and converts only what it must, with hardware acceleration when available. Subtitles, resume, Up next.
 - **Finds what's missing.** Follow a movie, a show or an artist, and Lithium fetches new releases from the sources you set up, in the quality you want. The torrent engine is built in.
-- **Music too.** Albums, a queue, an equalizer, and smart playlists.
+- **Music too.** Albums, a queue, an equalizer, and smart playlists. On the desktop, a mini player in the menu bar keeps playing when the window closes.
+- **Scores you can trust.** TMDB, IMDb, Rotten Tomatoes and Metacritic on every movie and show, filled in with a free OMDb key. Sort a library by the source you trust.
 - **Offline.** Keep a film or an album on your device and play it without the server.
 - **Remote access with no router setup.** Peer-to-peer connections (iroh), with no Lithium account and no central service.
+- **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
+- **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email or a webhook. Each person chooses what and where.
+- **AI agents and your own tools.** Connect Claude or another agent over MCP, with a token that sets what it may do (Read, Control, Manage or Full), and a documented REST API for scripts. A Raycast extension is coming soon.
 - **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone.
 
 <table>

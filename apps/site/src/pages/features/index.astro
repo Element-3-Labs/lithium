@@ -33,13 +33,13 @@ const total = catalog.reduce((n, g) => n + g.features.length, 0)
           <li data-feature data-text={`${f.title} ${f.text} ${g.title}`.toLowerCase()}>
             {f.href ? (
               <a href={f.href} class="group flex h-full flex-col rounded-xl bg-surface p-5 transition-colors hover:bg-surface-raised">
-                <span class="font-semibold group-hover:text-primary">{f.title}</span>
+                <span class="font-semibold group-hover:text-primary">{f.title}{f.soon && <span class="soon ml-2">Coming soon</span>}</span>
                 <span class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.text}</span>
                 <span class="mt-auto pt-3 text-sm text-primary">More <span aria-hidden="true">→</span></span>
               </a>
             ) : (
               <div class="flex h-full flex-col rounded-xl bg-surface p-5">
-                <span class="font-semibold">{f.title}</span>
+                <span class="font-semibold">{f.title}{f.soon && <span class="soon ml-2">Coming soon</span>}</span>
                 <span class="mt-1.5 text-sm leading-relaxed text-muted-foreground">{f.text}</span>
               </div>
             )}

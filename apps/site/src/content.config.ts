@@ -2,7 +2,7 @@ import { defineCollection } from 'astro:content'
 import { glob } from 'astro/loaders'
 import { z } from 'astro/zod'
 
-const diagram = z.enum(['AiMatch', 'DiscoverRows', 'VoiceCommand', 'CalendarWeek', 'Crossfade', 'EpisodeMonitor', 'GenreEq', 'PlaybackDecision', 'QualityLadder', 'UpNext', 'WatchWhileDownloading', 'AgentDrive', 'TokenScopes', 'ImportSuggest', 'GrabResult', 'FileDestinations', 'CastTargets', 'StreamOnly'])
+const diagram = z.enum(['AiMatch', 'DiscoverRows', 'VoiceCommand', 'CalendarWeek', 'Crossfade', 'EpisodeMonitor', 'GenreEq', 'PlaybackDecision', 'QualityLadder', 'UpNext', 'WatchWhileDownloading', 'AgentDrive', 'TokenScopes', 'ImportSuggest', 'GrabResult', 'FileDestinations', 'CastTargets', 'StreamOnly', 'RemoteControl', 'NotifyChannels'])
 
 const features = defineCollection({
   loader: glob({ pattern: '*.yaml', base: './src/content/features' }),
@@ -11,7 +11,7 @@ const features = defineCollection({
     description: z.string(),
     lead: z.string(),
     order: z.number(),
-    sections: z.array(z.object({ heading: z.string(), body: z.string(), points: z.array(z.string()).default([]), shot: z.string().optional(), diagram: diagram.optional(), alt: z.string().default('') })),
+    sections: z.array(z.object({ heading: z.string(), body: z.string(), points: z.array(z.string()).default([]), shot: z.string().optional(), diagram: diagram.optional(), alt: z.string().default(''), soon: z.boolean().default(false) })),
   }),
 })
 

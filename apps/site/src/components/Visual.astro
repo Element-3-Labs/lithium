@@ -19,8 +19,10 @@ import GrabResult from './diagrams/GrabResult.astro'
 import FileDestinations from './diagrams/FileDestinations.astro'
 import CastTargets from './diagrams/CastTargets.astro'
 import StreamOnly from './diagrams/StreamOnly.astro'
+import RemoteControl from './diagrams/RemoteControl.astro'
+import NotifyChannels from './diagrams/NotifyChannels.astro'
 
-const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading, AgentDrive, TokenScopes, ImportSuggest, GrabResult, FileDestinations, CastTargets, StreamOnly }
+const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade, EpisodeMonitor, GenreEq, PlaybackDecision, QualityLadder, UpNext, WatchWhileDownloading, AgentDrive, TokenScopes, ImportSuggest, GrabResult, FileDestinations, CastTargets, StreamOnly, RemoteControl, NotifyChannels }
 
 interface Props { shot?: string; diagram?: keyof typeof diagrams; alt?: string; eager?: boolean }
 const { shot, diagram, alt = '', eager } = Astro.props

@@ -61,6 +61,15 @@ When it searches by itself, Lithium tries a season pack first when at least thre
 
 On the **Music** tab, **Monitored artists** lists the artists you follow, with **every album** or **new albums**. Their new albums join Wanted. Press the cross next to an artist to stop following them; albums already wanted stay.
 
+## When a title leaves the list
+
+A title leaves Wanted on its own once there's nothing left to get:
+
+- a movie or an album, when its file is in the library at your profile's quality cutoff or above. One still looking for better quality stays until an upgrade reaches it;
+- a show, once it has ended and every monitored episode is in the library at the cutoff. A running show stays, to get new episodes.
+
+Lithium checks after each import and once a day. As when you remove a title yourself, its files and downloads stay.
+
 ## Removing a title
 
 Press **Remove from wanted**, then **Remove**. Lithium stops looking for it. Files in your library and downloads in progress are kept.

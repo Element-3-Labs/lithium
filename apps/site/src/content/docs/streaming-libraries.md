@@ -22,7 +22,7 @@ You confirm that you're responsible for what is streamed from your indexers and 
 
 ## How a title gets found
 
-Lithium searches your indexers for each title in the background. A title shows up once an indexer has a release your quality rules accept. Titles without one stay hidden and are checked again later.
+Lithium searches your indexers for each title in the background, only those that **Allow streaming** (see [Indexers](/docs/indexers/#streaming)). A title shows up once an indexer has a release your quality rules accept. Titles without one stay hidden and are checked again later.
 
 On posters, a **Stream** badge means the title can play. **Checking…** means the first search is still running.
 

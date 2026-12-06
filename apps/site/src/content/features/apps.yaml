@@ -17,7 +17,22 @@ sections:
       - Servers on your network show up by themselves
   - heading: Always up to date
     body: The desktop apps for macOS, Windows and Linux find new versions and install them on their own. There's nothing to check and nothing to download by hand.
-    points: []
+    points:
+      - A progress bar while an update downloads and installs
+  - heading: A mini player in your menu bar
+    body: The desktop app puts a small player in your menu bar on a Mac, or the tray on Windows and Linux. See what's playing, skip, and manage the queue without opening the window. Close the window and the music keeps going.
+    points:
+      - The queue with durations, reordering, and a search to add songs at the end or next
+      - Takes on the colors of the album that's playing
+      - Turn it off in Settings → Playback
+  - heading: Hear about it where you are
+    body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem.
+    points:
+      - ntfy, Telegram, Discord, Slack, email, a webhook, or this device
+      - Each person picks their own channels and what they hear about
+      - A test button for every channel, and its last error when one fails
+    diagram: NotifyChannels
+    alt: A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord
   - heading: Tell us from the app
     body: Something missing, or not working? Request a feature or declare an issue right from the app. An issue report can carry a diagnostic report, the app and device, what was playing and recent errors, that you can read before it's sent, and switch off.
     points:

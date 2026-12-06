@@ -32,6 +32,13 @@ sections:
       - People pages to find everything else an actor appears in
     shot: title
     alt: A movie's page with its poster, summary and cast
+  - heading: Scores you can trust
+    body: Every movie and show carries its scores from TMDB, IMDb, Rotten Tomatoes and Metacritic. Add a free OMDb key and Lithium fills them in for your whole library, a little each day within OMDb's daily limit, and keeps them fresh.
+    points:
+      - Shown as small icons or as names, your choice
+      - Sort a library by the source you trust, or keep only fresh titles
+      - Scores on titles you don't have yet, in Discover and requests
+      - Settings show how much of your library is scored
   - heading: Music that sounds right
     body: Lithium plays your music library with a queue you control and a ten-band equalizer. Lossless files stay lossless.
     points:

@@ -55,6 +55,16 @@ What it costs: each model shows what it spent this month and in all. Prices are 
 
 Under **Extra sources**, OMDb adds IMDb, Rotten Tomatoes and Metacritic scores, and TheTVDB adds cast and age ratings for shows. You can also set the **Language for movie info**.
 
+## Scores
+
+Every movie and show shows its scores on its page: TMDB's, and with an OMDb key, IMDb's, Rotten Tomatoes' and Metacritic's.
+
+- **Filling them in.** Once you save an OMDb key, Lithium asks OMDb for every movie and show in the background, then again every 90 days, since scores move. The free key allows 1,000 titles a day: when the day's limit is reached, Lithium waits and goes on the next day. The **Scores (OMDb)** card says how far it got, like "1,240 of 3,124 titles scored", and when it resumes. A new key starts over.
+- **Scores from your files.** A score in a title's NFO file stays, and a refresh never erases the scores already there.
+- **Titles you don't have yet.** In Discover and requests, a movie or show page asks your server for its scores. Your server keeps them for 30 days, so browsing doesn't use up the daily limit.
+- **How they look.** **Settings → Appearance → Ratings** shows them as small icons, or as names with **Rating icons** off. These icons are drawn for Lithium, not the providers' logos.
+- **Sorting.** In a movie or show library, sort by **Rating** or by **Rotten Tomatoes**, and press **Fresh only** to keep titles at 60% or more. **Sort by rating uses**, in the same Appearance card, picks the score **Rating** sorts by: the best score, or TMDB, IMDb, Rotten Tomatoes or Metacritic. Titles without that score come last. These settings are kept on each device.
+
 ## Common questions
 
 **Why are my movies unmatched?**

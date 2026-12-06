@@ -16,6 +16,7 @@ sections:
     points:
       - Ready-made profiles that work out of the box
       - Every rule and reason visible when you turn on Advanced
+      - Each person picks the languages they want, for each source and streaming library
   - heading: Downloads built in
     body: Lithium includes its own download client, so there's nothing else to install. A video can even start playing while it's still downloading. See everything it does on the Downloads page.
     points:
@@ -34,7 +35,10 @@ sections:
     points: []
   - heading: Sources are yours to choose
     body: Lithium ships with no content sources. You decide where it looks, by adding the sources you have the right to use, such as your own media, public-domain and Creative Commons collections, or services you subscribe to.
-    points: []
+    points:
+      - Each source says whether its releases may be streamed without keeping them
+      - Choose how often the wanted list is checked
+      - Found titles leave the wanted list on their own
   - heading: Coming from Plex or the *arrs
     body: Bring what you had in one go. From Plex, watch history, playlists and ratings. From Sonarr, Radarr and Lidarr, the titles you followed. Lithium suggests a library for each title from its genres and studio, or asks an AI model, and shows only what's missing first.
     points:

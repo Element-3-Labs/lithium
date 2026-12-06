@@ -1,0 +1,33 @@
+---
+// One event, told to each person on the channels they chose.
+const people = [
+  { who: 'Alex', channels: ['ntfy · phone', 'Telegram'] },
+  { who: 'Sam', channels: ['Email'] },
+  { who: 'Admins', channels: ['Discord · #server', 'Webhook'] },
+]
+---
+<figure class="diagram" role="img" aria-label="A notice that Sintel is ready to watch goes to each person on their own channels: Alex on ntfy on their phone and on Telegram, Sam by email, and the admins on a Discord channel and a webhook.">
+  <div class="grid gap-4 sm:grid-cols-[1fr_auto_1.2fr] sm:items-center">
+    <div class="rounded-lg bg-black/60 p-4">
+      <p class="text-xs text-muted-foreground">Request available</p>
+      <p class="mt-1.5 text-sm font-medium">Sintel is ready to watch</p>
+      <p class="mt-1 text-xs text-muted-foreground">Asked by Alex · added to Movies</p>
+    </div>
+    <span class="hidden text-2xl text-muted-foreground sm:block" aria-hidden="true">→</span>
+    <ul class="space-y-2">
+      {people.map((p, i) => (
+        <li class:list={['flex items-center justify-between gap-3 rounded-lg px-4 py-3 text-sm', i === 0 ? 'bg-primary/15 ring-1 ring-primary/60' : 'bg-surface-raised']}>
+          <span class="font-medium">{p.who}</span>
+          <span class="flex flex-wrap justify-end gap-1.5">{p.channels.map((c) => <span class="chip">{c}</span>)}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <ul class="mt-5 flex flex-wrap gap-2 text-xs">
+    <li class="chip">New episodes</li>
+    <li class="chip">Requests</li>
+    <li class="chip">New in your libraries</li>
+    <li class="chip">Downloads, for admins</li>
+    <li class="chip">Server problems, for admins</li>
+  </ul>
+</figure>
