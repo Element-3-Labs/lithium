@@ -461,12 +461,14 @@ function Palette({
     return () => clearInterval(timer)
   }, [listed])
 
-  /** Runs a catalog command: back to the list it was listed from (asked again), else the palette closes. */
+  /** Runs a catalog command: the palette closes for what plays; otherwise back to the list it was listed from (asked again), else it closes. */
   function runCatalog(command: Command, answer?: string) {
     const done = command.run!(answer).then(
       (message) => toast(message),
       (e: Error) => toast.error(e.message),
     )
+    // What acts on the player or the queue closes the palette, wherever it was run from.
+    if (command.closes) return setPaletteOpen(false)
     // A question was its own level; the actions of one row were the level above.
     const holding = levels.length - (top?.ask ? 1 : 0)
     if (holding >= 2) popTo(holding - 1)

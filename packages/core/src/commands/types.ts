@@ -60,6 +60,8 @@ export type Command = {
   danger?: boolean
   /** Asks for words first; `run` gets them (empty when optional and left blank). */
   ask?: { label: string; placeholder?: string; optional?: boolean }
+  /** It acts on what plays (the player, the queue, a title to play): the palette or launcher closes after. */
+  closes?: boolean
   /** Does it; resolves to what to tell the person, rejects with why it failed. */
   run?: (answer?: string) => Promise<string>
   /** The commands it leads to; `query` is what's typed when `searches` is set. */

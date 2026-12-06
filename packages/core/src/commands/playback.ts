@@ -26,6 +26,7 @@ export function playbackCommands(ctx: Ctx, playing: AppPlaying | null): Command[
     label,
     hint,
     icon,
+    closes: true,
     run: () => app.send(command),
   })
   const repeat = playing.repeat ?? 'off'
@@ -78,9 +79,9 @@ function queueCommand(ctx: Ctx, app: Target, playing: AppPlaying): Command {
             index === at
               ? undefined
               : async () => [
-                  { id: 'jump', group: label, label: 'Play this', icon: 'play', run: () => app.send({ type: 'player', command: 'jump', index }) },
-                  ...(index > at + 1 ? [{ id: 'next', group: label, label: 'Play next', icon: 'top' as const, run: () => app.send({ type: 'queue', action: 'move', index, to: at + 1, refs: [ref] }) }] : []),
-                  { id: 'remove', group: label, label: 'Remove from the queue', icon: 'remove', run: () => app.send({ type: 'queue', action: 'remove', refs: [ref] }) },
+                  { id: 'jump', group: label, label: 'Play this', icon: 'play', closes: true, run: () => app.send({ type: 'player', command: 'jump', index }) },
+                  ...(index > at + 1 ? [{ id: 'next', group: label, label: 'Play next', icon: 'top' as const, closes: true, run: () => app.send({ type: 'queue', action: 'move', index, to: at + 1, refs: [ref] }) }] : []),
+                  { id: 'remove', group: label, label: 'Remove from the queue', icon: 'remove', closes: true, run: () => app.send({ type: 'queue', action: 'remove', refs: [ref] }) },
                 ],
         }
       })
@@ -118,6 +119,7 @@ function moveCommand(ctx: Ctx, app: Target, playing: AppPlaying): Command {
             group: 'Move playback to',
             label: other.device,
             icon: 'devices',
+            closes: true,
             run: async () => {
               const now = (await app.playing()) ?? playing
               // Music takes its queue along; a video opens there and resumes where it was saved.

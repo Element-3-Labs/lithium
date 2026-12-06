@@ -34,7 +34,7 @@ export function titleRow(ctx: Ctx, server: CatalogServer, item: Item, group: str
 export function titleCommands(ctx: Ctx, server: CatalogServer, item: Item): Command[] {
   const group = item.title
   const ref = `s-${server.key}-${item.id}`
-  const open: Command = { id: 'open', group, label: 'Open in Lithium', icon: 'open', run: async () => (await needApp(ctx).send({ type: 'navigate', path: `/title/${ref}` }), item.title) }
+  const open: Command = { id: 'open', group, label: 'Open in Lithium', icon: 'open', closes: true, run: async () => (await needApp(ctx).send({ type: 'navigate', path: `/title/${ref}` }), item.title) }
   if (QUEUEABLE.includes(item.kind)) {
     const songs = async (shuffle = false) => {
       const found = await unwrap(server.api.GET('/api/v1/items/{id}/playable', { params: { path: { id: item.id }, query: { shuffle } } }))
@@ -43,11 +43,29 @@ export function titleCommands(ctx: Ctx, server: CatalogServer, item: Item): Comm
     }
     const play = (shuffle: boolean) => async () => needApp(ctx).send({ type: 'play', items: (await songs(shuffle)).slice(0, 500), index: 0 })
     const add = (action: 'next' | 'append') => async () => needApp(ctx).send({ type: 'queue', action, refs: (await songs()).slice(0, 500) })
+    // An artist leads to its albums, an album to its tracks: each a title with these same actions.
+    const below = item.kind === 'artist' ? 'Albums' : item.kind === 'album' ? 'Tracks' : null
+    const browse: Command[] = below
+      ? [
+          {
+            id: 'children',
+            group,
+            label: below,
+            hint: item.child_count ? String(item.child_count) : undefined,
+            icon: below === 'Albums' ? 'music' : 'queue',
+            open: async () =>
+              (await unwrap(server.api.GET('/api/v1/items/{id}/children', { params: { path: { id: item.id } } }))).map((child) =>
+                titleRow(ctx, server, child, `${below} · ${item.title}`, child.kind === 'track' ? [child.index_number, child.length ? clock(child.length) : null].filter(Boolean).join(' · ') || undefined : child.year ? String(child.year) : undefined),
+              ),
+          },
+        ]
+      : []
     return [
-      { id: 'play', group, label: 'Play', icon: 'play', run: play(false) },
-      ...(item.kind === 'track' ? [] : [{ id: 'shuffle', group, label: 'Shuffle', icon: 'shuffle' as const, run: play(true) }]),
-      { id: 'next', group, label: 'Play next', icon: 'top', run: add('next') },
-      { id: 'append', group, label: 'Add to queue', icon: 'queue', run: add('append') },
+      ...browse,
+      { id: 'play', group, label: 'Play', icon: 'play', closes: true, run: play(false) },
+      ...(item.kind === 'track' ? [] : [{ id: 'shuffle', group, label: 'Shuffle', icon: 'shuffle' as const, closes: true, run: play(true) }]),
+      { id: 'next', group, label: 'Play next', icon: 'top', closes: true, run: add('next') },
+      { id: 'append', group, label: 'Add to queue', icon: 'queue', closes: true, run: add('append') },
       open,
     ]
   }
@@ -60,14 +78,17 @@ export function titleCommands(ctx: Ctx, server: CatalogServer, item: Item): Comm
   }
   const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
   return [
-    { id: 'play', group, label: resumable ? 'Resume' : 'Play', icon: 'play', run: go('play') },
-    ...(resumable ? [{ id: 'start', group, label: 'Play from the beginning', icon: 'previous' as const, run: go('start') }] : []),
+    { id: 'play', group, label: resumable ? 'Resume' : 'Play', icon: 'play', closes: true, run: go('play') },
+    ...(resumable ? [{ id: 'start', group, label: 'Play from the beginning', icon: 'previous' as const, closes: true, run: go('start') }] : []),
     item.watched
       ? { id: 'unwatched', group, label: 'Mark unwatched', icon: 'check', run: () => watched(false) }
       : { id: 'watched', group, label: `Mark${all} watched`, icon: 'check', run: () => watched(true) },
     open,
   ]
 }
+
+/** 247 → "4:07". */
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`
 
 const groupOf = (kind: string) => (kind === 'album' || kind === 'track' ? 'Albums & tracks' : kind === 'season' || kind === 'episode' ? 'Episodes' : 'Titles')
 

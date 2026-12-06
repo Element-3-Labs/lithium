@@ -26,7 +26,7 @@ The extension isn't in the Raycast Store yet. To install it from the repository:
 | Command | What it does |
 |---|---|
 | **Control Lithium** | Everything the palette offers. **Playback** controls what plays, along with **Queue** and **Move playback**. **Library** has Continue watching and Recently added. Each server you run has its own group. Your app's own pages and actions are there too. Type to filter, or to find a title. |
-| **Search Lithium** | Titles on all your servers. Each one can **Play**, **Shuffle**, **Play next**, **Add to queue**, **Resume** or **Open in Lithium**. When nothing matches, it offers titles to request, or to add to the wanted list on servers you run. Before you type, it shows what you were watching. |
+| **Search Lithium** | Titles on all your servers. Each one can **Play**, **Shuffle**, **Play next**, **Add to queue**, **Resume** or **Open in Lithium**. An artist opens its **Albums**, and an album its **Tracks**, each with the same actions. When nothing matches, it offers titles to request, or to add to the wanted list on servers you run. Before you type, it shows what you were watching. |
 | **Lithium Downloads** | Downloads on each server you run, live. Each one can be paused, resumed, moved to the top, or removed, with or without its files. **Pause all**, **Resume all** and **Remove finished** act on all of them. |
 | **Lithium Requests** | Requests waiting for you. **Accept**, **Refuse**, or **Refuse with a reason…**. |
 | **Lithium Jobs** | What each server is working on, live: what's left, how long it will take, and what it waits for. **Pause**, **Resume** or **Cancel**, when the job allows it. |

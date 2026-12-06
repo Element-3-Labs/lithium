@@ -121,9 +121,11 @@ describe('playback commands', () => {
     const { app, sent } = fakeApp(song)
     const album = { id: 5, kind: 'album', title: 'Out of It', position: 0, watched: false } as never
     const actions = titleCommands({ servers: [server], app }, server, album)
-    expect(actions.map((a) => a.label)).toEqual(['Play', 'Shuffle', 'Play next', 'Add to queue', 'Open in Lithium'])
+    expect(actions.map((a) => a.label)).toEqual(['Tracks', 'Play', 'Shuffle', 'Play next', 'Add to queue', 'Open in Lithium'])
     await find(actions, 'Add to queue').run!()
     expect(sent).toEqual([{ type: 'queue', action: 'append', refs: ['s-k-50', 's-k-51'] }])
+    // What plays closes the palette or Raycast; marking watched doesn't.
+    expect(actions.filter((a) => a.closes).map((a) => a.label)).toEqual(['Play', 'Shuffle', 'Play next', 'Add to queue', 'Open in Lithium'])
   })
 
   it('play a movie by opening it to play, and say when no app is open', async () => {
@@ -132,9 +134,27 @@ describe('playback commands', () => {
     const movie = { id: 4, kind: 'movie', title: 'Sintel', position: 30, watched: false } as never
     const actions = titleCommands({ servers: [server], app }, server, movie)
     expect(actions.map((a) => a.label)).toEqual(['Resume', 'Play from the beginning', 'Mark watched', 'Open in Lithium'])
+    expect(actions.find((a) => a.label === 'Mark watched')?.closes).toBeUndefined()
     await actions[0]!.run!()
     expect(sent).toEqual([{ type: 'navigate', path: '/title/s-k-4?do=play' }])
     await expect(titleCommands({ servers: [server], app: null }, server, movie)[0]!.run!()).rejects.toThrow('No Lithium app is open')
+  })
+})
+
+describe('browsing music', () => {
+  it('goes from an artist to its albums, and an album to its tracks', async () => {
+    const { server, calls } = fakeServer('k', false, {
+      'GET /items/1/children': [{ id: 5, kind: 'album', title: 'Out of It', year: 2003, position: 0, watched: false }],
+      'GET /items/5/children': [{ id: 50, kind: 'track', title: 'Overreacting', index_number: 1, length: 247, position: 0, watched: false }],
+    })
+    const ctx: Ctx = { servers: [server], app: null }
+    const artist = { id: 1, kind: 'artist', title: 'Brad Sucks', position: 0, watched: false } as never
+    const albums = await find(titleCommands(ctx, server, artist), 'Albums').open!('')
+    expect(albums.map((a) => [a.label, a.hint, a.group])).toEqual([['Out of It', '2003', 'Albums · Brad Sucks']])
+    const tracks = await find(await albums[0]!.open!(''), 'Tracks').open!('')
+    expect(tracks.map((t) => [t.label, t.hint])).toEqual([['Overreacting', '1 · 4:07']])
+    expect((await tracks[0]!.open!('')).map((a) => a.label)).toEqual(['Play', 'Play next', 'Add to queue', 'Open in Lithium'])
+    expect(calls.map((c) => c.path)).toEqual(['/items/1/children', '/items/5/children'])
   })
 })
 

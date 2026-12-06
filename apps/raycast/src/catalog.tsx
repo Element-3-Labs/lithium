@@ -7,6 +7,7 @@ import {
   Icon,
   Keyboard,
   List,
+  PopToRootType,
   showHUD,
   showToast,
   Toast,
@@ -125,7 +126,8 @@ export function CatalogList({
     } else reload();
   }
 
-  async function run(command: Command, answer?: string): Promise<boolean> {
+  /** Runs a command: `closed` when Raycast closed after it (it acts on what plays), `done`, or `failed`. */
+  async function run(command: Command, answer?: string): Promise<"closed" | "done" | "failed"> {
     if (command.confirm) {
       const sure = await confirmAlert({
         title: command.confirm,
@@ -134,24 +136,25 @@ export function CatalogList({
           style: command.danger ? Alert.ActionStyle.Destructive : Alert.ActionStyle.Default,
         },
       });
-      if (!sure) return false;
+      if (!sure) return "failed";
     }
     const toast = await showToast({ style: Toast.Style.Animated, title: command.label });
     try {
       const message = await command.run!(answer);
-      if (closeOnRun) {
+      if (closeOnRun || command.closes) {
         await toast.hide();
-        await showHUD(message);
-        return true;
+        // Closed, and back at the top for next time.
+        await showHUD(message, { popToRootType: PopToRootType.Immediate });
+        return "closed";
       }
       toast.style = Toast.Style.Success;
       toast.title = message;
-      return true;
+      return "done";
     } catch (e) {
       toast.style = Toast.Style.Failure;
       toast.title = command.label;
       toast.message = explain(e);
-      return false;
+      return "failed";
     }
   }
 
@@ -219,7 +222,7 @@ export function CatalogList({
                           <AskForm
                             command={c}
                             onSubmit={async (answer) => {
-                              if (await run(c, answer)) {
+                              if ((await run(c, answer)) === "done") {
                                 pop();
                                 after();
                               }
@@ -234,7 +237,7 @@ export function CatalogList({
                         icon={c.icon ? ICONS[c.icon] : Icon.Play}
                         style={c.danger ? Action.Style.Destructive : Action.Style.Regular}
                         onAction={async () => {
-                          if ((await run(c)) && !closeOnRun) after();
+                          if ((await run(c)) === "done") after();
                         }}
                       />
                     )}

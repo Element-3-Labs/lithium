@@ -59,6 +59,7 @@ export default function Command() {
             group: groupOf(a.id),
             label: a.label,
             icon: groupOf(a.id) === "Go to" ? "open" : "play",
+            closes: true,
             run: () => ctx.app!.send({ type: "action", id: a.id }),
           }));
         const titles = query.trim().length >= 2 ? await findCommands(ctx, query) : [];
