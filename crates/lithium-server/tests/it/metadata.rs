@@ -636,7 +636,7 @@ async fn movies_wait_for_a_tmdb_key() {
     let settings = f.set_tmdb_key("test-key").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": true, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
+        json!({ "tmdb_api_key_set": true, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
     f.state.metadata.wait_idle().await;
 
@@ -1005,7 +1005,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     let settings = f.get("/api/v1/settings/metadata").await;
     assert_eq!(
         settings,
-        json!({ "tmdb_api_key_set": false, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
+        json!({ "tmdb_api_key_set": false, "language": "en-US", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
 
     let body = json!({ "tmdb_api_key": "secret-value", "language": "fr-FR" });
@@ -1021,7 +1021,7 @@ async fn metadata_settings_are_admin_only_and_key_is_write_only() {
     assert!(!text.contains("secret-value"));
     assert_eq!(
         f.get("/api/v1/settings/metadata").await,
-        json!({ "tmdb_api_key_set": true, "language": "fr-FR", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false })
+        json!({ "tmdb_api_key_set": true, "language": "fr-FR", "tvdb_api_key_set": false, "tvdb_pin_set": false, "omdb_api_key_set": false, "omdb_total": 0, "omdb_scored": 0, "omdb_paused_until": null })
     );
 
     let bad = json!({ "language": "french" });
@@ -1317,6 +1317,93 @@ async fn omdb_refusal_pauses_it_without_failing_details() {
     );
     assert_eq!(matrix["runtime"], 136);
     assert_eq!(f.requests("/omdb"), 1, "paused after the first refusal");
+    let (due,): (i64,) = sqlx::query_as("SELECT count(*) FROM items WHERE omdb_checked_at IS NULL")
+        .fetch_one(&f.state.db)
+        .await
+        .unwrap();
+    assert_eq!(due, 2, "both titles are asked again once OMDb resumes");
+}
+
+fn sources(item: &Value) -> Vec<String> {
+    item["scores"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["source"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn omdb_scores_are_kept_through_a_pause_and_a_refresh() {
+    let f = fixture().await;
+    set_keys(
+        &f,
+        json!({ "tmdb_api_key": "test-key", "omdb_api_key": "omdb-key" }),
+    )
+    .await;
+    let (id, _media) = f.library("movies", &["The Matrix (1999).mkv"]).await;
+    until(
+        &f,
+        "(SELECT omdb_checked_at IS NOT NULL FROM items WHERE title = 'The Matrix')",
+    )
+    .await;
+    let settings = f.get("/api/v1/settings/metadata").await;
+    assert_eq!(
+        (
+            settings["omdb_total"].as_i64(),
+            settings["omdb_scored"].as_i64()
+        ),
+        (Some(1), Some(1))
+    );
+
+    // A new key asks every title again; this one is refused, which pauses OMDb.
+    set_keys(&f, json!({ "omdb_api_key": "limited" })).await;
+    let settings = f.get("/api/v1/settings/metadata").await;
+    assert_eq!(settings["omdb_scored"], 0, "the new key starts over");
+    assert!(settings["omdb_paused_until"].is_string());
+
+    let matrix = f.top(id).await.remove(0);
+    let refresh = format!("/api/v1/items/{}/metadata/refresh", matrix["id"]);
+    let response = call(&f.app, Method::POST, &refresh, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    f.state.metadata.wait_idle().await;
+    let matrix = f.top(id).await.remove(0);
+    assert_eq!(
+        sources(&matrix),
+        ["tmdb", "imdb", "rotten_tomatoes", "metacritic"],
+        "a refresh while OMDb is paused keeps its scores"
+    );
+}
+
+#[tokio::test]
+async fn scores_of_titles_not_here_are_cached() {
+    let f = fixture().await;
+    let uri = "/api/v1/scores?imdb=tt0133093";
+    assert_eq!(f.get(uri).await, json!([]), "no OMDb key");
+    set_keys(&f, json!({ "omdb_api_key": "omdb-key" })).await;
+    let first = f.get(uri).await;
+    assert_eq!(
+        sources(&json!({ "scores": first })),
+        ["imdb", "rotten_tomatoes", "metacritic"]
+    );
+    assert_eq!(f.get(uri).await, first);
+    assert_eq!(
+        f.requests("/omdb"),
+        1,
+        "the second answer comes from the cache"
+    );
+
+    let bad = call(
+        &f.app,
+        Method::GET,
+        "/api/v1/scores?imdb=matrix",
+        Some(&f.token),
+        None,
+    )
+    .await;
+    assert_eq!(bad.status(), StatusCode::BAD_REQUEST);
+    let anonymous = call(&f.app, Method::GET, uri, None, None).await;
+    assert_eq!(anonymous.status(), StatusCode::UNAUTHORIZED);
 }
 
 /// Waits (up to 10 s) until `condition` (SQL, on the whole database) holds, then also for the

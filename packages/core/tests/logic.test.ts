@@ -120,7 +120,7 @@ describe('profiles', () => {
   })
 })
 
-import { formatRuntime, formatScore } from '../src/format'
+import { formatRuntime, formatScore, mergeScores, rtCaption } from '../src/format'
 
 describe('rich metadata formatting', () => {
   it('formats runtimes', () => {
@@ -134,6 +134,14 @@ describe('rich metadata formatting', () => {
     expect(formatScore({ source: 'imdb', value: 8, max: 10 })).toEqual({ source: 'IMDb', value: '8.0' })
     expect(formatScore({ source: 'rotten_tomatoes', value: 88, max: 100 })).toEqual({ source: 'Rotten Tomatoes', value: '88%' })
     expect(formatScore({ source: 'metacritic', value: 73, max: 100 })).toEqual({ source: 'Metacritic', value: '73' })
+  })
+  it('captions the Tomatometer and merges scores without duplicates', () => {
+    const tmdb = { source: 'tmdb', value: 7.1, max: 10 }
+    const rt = { source: 'rotten_tomatoes', value: 87.6, max: 100 }
+    expect(rtCaption([tmdb, rt])).toBe('RT 88%')
+    expect(rtCaption([tmdb])).toBeNull()
+    expect(rtCaption(undefined)).toBeNull()
+    expect(mergeScores([tmdb], [{ ...tmdb, value: 1 }, rt])).toEqual([tmdb, rt])
   })
 })
 

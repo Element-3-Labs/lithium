@@ -3345,6 +3345,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/scores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * IMDb, Rotten Tomatoes and Metacritic scores of any title by its IMDb id. Empty when no OMDb
+         *     key is set, OMDb paused for its daily limit, or it failed.
+         */
+        get: operations["title_scores"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/search": {
         parameters: {
             query?: never;
@@ -5870,6 +5890,18 @@ export interface components {
             language: string;
             /** @description Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores). */
             omdb_api_key_set: boolean;
+            /** @description Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339). */
+            omdb_paused_until?: string | null;
+            /**
+             * Format: int64
+             * @description Those it has scored so far (the rest come within its daily limit).
+             */
+            omdb_scored: number;
+            /**
+             * Format: int64
+             * @description Movies and shows OMDb can score (they have an IMDb id).
+             */
+            omdb_total: number;
             /** @description Whether a TMDB API key is configured. The key itself is never returned. */
             tmdb_api_key_set: boolean;
             /** @description Whether a TheTVDB API key is configured (optional: show cast and ratings). */
@@ -12556,9 +12588,10 @@ export interface operations {
                 offset?: number;
                 /**
                  * @description `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
-                 *     as a share of its scale) or `played` (the caller's latest play in it).
+                 *     as a share of its scale), `rotten_tomatoes` (the Tomatometer) or `played` (the caller's
+                 *     latest play in it).
                  */
-                sort?: "title" | "added" | "year" | "rating" | "played";
+                sort?: "title" | "added" | "year" | "rating" | "rotten_tomatoes" | "played";
                 /**
                  * @description `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
                  *     without the value (no year, rating or play) come last either way.
@@ -12568,6 +12601,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Only titles with a Rotten Tomatoes score of 60% or more ("fresh"). */
+                fresh?: boolean;
                 /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
                 unavailable?: boolean;
             };
@@ -12608,9 +12643,10 @@ export interface operations {
                 offset?: number;
                 /**
                  * @description `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
-                 *     as a share of its scale) or `played` (the caller's latest play in it).
+                 *     as a share of its scale), `rotten_tomatoes` (the Tomatometer) or `played` (the caller's
+                 *     latest play in it).
                  */
-                sort?: "title" | "added" | "year" | "rating" | "played";
+                sort?: "title" | "added" | "year" | "rating" | "rotten_tomatoes" | "played";
                 /**
                  * @description `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
                  *     without the value (no year, rating or play) come last either way.
@@ -12620,6 +12656,8 @@ export interface operations {
                 unwatched?: boolean;
                 /** @description Only titles with this genre. */
                 genre?: string;
+                /** @description Only titles with a Rotten Tomatoes score of 60% or more ("fresh"). */
+                fresh?: boolean;
                 /** @description Admins: only a streaming library's titles with no playable release, hidden otherwise. */
                 unavailable?: boolean;
             };
@@ -16254,6 +16292,36 @@ export interface operations {
             };
             /** @description No Lithium record for this name */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    title_scores: {
+        parameters: {
+            query: {
+                /** @description IMDb id of the title, e.g. `tt0133093`. */
+                imdb: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Score"][];
+                };
+            };
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

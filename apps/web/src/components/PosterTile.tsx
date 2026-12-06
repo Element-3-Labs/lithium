@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import type { ReactNode } from 'react'
-import { episodeCode, plural } from '@lithium/core'
+import { episodeCode, plural, rtCaption } from '@lithium/core'
 import { Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
@@ -65,6 +65,8 @@ export default function PosterTile({
         : item.child_count
           ? plural(item.child_count, item.kind === 'show' ? 'season' : 'item')
           : '')
+  const rt = !subtitle && !asShow ? rtCaption(item.scores) : null
+  const captionLine = [caption, rt].filter(Boolean).join(' · ')
   const actions = useItemActions(item, server, ref)
   const streamOnly = useStreamOnly()
   // A streaming library's title, unless the person has their own copy (the server says, by its
@@ -126,7 +128,7 @@ export default function PosterTile({
       </div>
       <div className="min-w-0 px-0.5">
         <p className="truncate font-medium">{name}</p>
-        {caption && <p className="truncate text-sm text-muted-foreground">{caption}</p>}
+        {captionLine && <p className="truncate text-sm text-muted-foreground">{captionLine}</p>}
       </div>
     </Link>
     </ItemContextMenu>

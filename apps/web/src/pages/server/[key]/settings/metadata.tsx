@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
+import { omdbProgress } from '@/lib/omdbProgress'
 import { useAdvanced } from '@/lib/session'
 
 const blankExtra = { tvdb_api_key: '', tvdb_pin: '', omdb_api_key: '' }
@@ -88,7 +89,7 @@ export default function Page() {
           <Label htmlFor="omdb-key">OMDb API key</Label>
           <p className="text-sm text-muted-foreground">
             {settings?.omdb_api_key_set ? (
-              'The free key allows 1,000 titles a day; Lithium waits a day when it runs out.'
+              omdbProgress(settings)
             ) : (
               <>
                 <a href="https://www.omdbapi.com/apikey.aspx" target="_blank" rel="noopener" className={linkClass}>

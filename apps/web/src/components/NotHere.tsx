@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatRuntime, isoDay } from '@lithium/core'
+import { formatRuntime, isoDay, mergeScores, unwrap } from '@lithium/core'
 import { Inbox, ListEnd, ListPlus, Play, Radio, RadioTower, Shuffle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -25,7 +25,7 @@ import { useTitle } from '@/lib/head'
 import { Link } from '@/lib/nav'
 import { addToQueue, isCurrent, playNext, playNow, previewEntry, queue as playQueue, shuffled } from '@/lib/queue'
 import { canRequest, REQUEST_STATE, type RequestKind } from '@/lib/requests'
-import { useServers } from '@/lib/servers'
+import { api, useServers } from '@/lib/servers'
 import { addToStreaming, useStreamTargets } from '@/lib/streaming'
 import { cn } from '@/lib/utils'
 import { sizedSrc } from '@/lib/image'
@@ -79,6 +79,20 @@ export default function NotHere({
   const [attempt, setAttempt] = useState(0)
   const playing = playQueue.use()
   const found = typeof detail === 'object' && detail ? detail : null
+  // IMDb, Rotten Tomatoes and Metacritic, from a server's OMDb key (cached there).
+  const [omdb, setOmdb] = useState<Detail['scores']>([])
+  const scoresFrom = servers[0]?.key
+  useEffect(() => {
+    setOmdb([])
+    if (!found?.imdb || !scoresFrom) return
+    let live = true
+    void unwrap(api(scoresFrom).GET('/api/v1/scores', { params: { query: { imdb: found.imdb } } }))
+      .then((scores) => live && setOmdb(scores))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [found?.imdb, scoresFrom])
   const { status } = useTileStatus(found?.albums ?? [])
   // Streaming libraries this title could join (movies and shows).
   const streamTargets = useStreamTargets(found?.kind ?? '')
@@ -252,7 +266,7 @@ export default function NotHere({
         after={found.next && <NextAiring next={found.next} />}
       >
         <Facts facts={facts} />
-        <ScoreChips scores={found.scores} />
+        <ScoreChips scores={mergeScores(found.scores, omdb)} />
         {found.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{found.overview}</p>}
       </TitleHeader>
 

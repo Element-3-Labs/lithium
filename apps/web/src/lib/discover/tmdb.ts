@@ -159,6 +159,7 @@ type Movie = {
   runtime?: number | null
   vote_average?: number
   vote_count?: number
+  imdb_id?: string | null
   credits?: Credits
   release_dates?: Releases
   videos?: Videos
@@ -185,6 +186,7 @@ export function parseMovie(m: Movie | null): Detail | null {
     genres: (m.genres ?? []).map((g) => g.name),
     runtime: m.runtime || null,
     scores: m.vote_count ? [{ source: 'tmdb', value: Math.round((m.vote_average ?? 0) * 10) / 10, max: 10, votes: m.vote_count }] : [],
+    imdb: m.imdb_id || null,
     cast: castOf(m.credits),
     artist: null,
     request: { kind: 'movie', providerId: String(m.id) },

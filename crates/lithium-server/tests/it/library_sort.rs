@@ -84,7 +84,7 @@ async fn libraries_sort_and_filter() {
     let (movies, shows) = (ids[0], ids[1]);
     // Delta has no year; Gamma has no rating; ratings are on different scales.
     set(db, "UPDATE items SET year = NULL WHERE title = 'Delta'").await;
-    set(db, r#"UPDATE items SET scores = '[{"source":"tmdb","value":7.0,"max":10}]' WHERE title = 'Alpha'"#).await;
+    set(db, r#"UPDATE items SET scores = '[{"source":"tmdb","value":7.0,"max":10},{"source":"rotten_tomatoes","value":40,"max":100}]' WHERE title = 'Alpha'"#).await;
     set(db, r#"UPDATE items SET scores = '[{"source":"rotten_tomatoes","value":95,"max":100},{"source":"tmdb","value":6.0,"max":10}]' WHERE title = 'Beta'"#).await;
     set(db, r#"UPDATE items SET scores = '[{"source":"tmdb","value":5.0,"max":10}]' WHERE title = 'Delta'"#).await;
     set(
@@ -127,6 +127,21 @@ async fn libraries_sort_and_filter() {
         all("sort=rating&limit=1&offset=1").await,
         (vec!["Alpha".to_owned()], 4)
     );
+    // The Tomatometer alone: Beta 95%, Alpha 40%, then those without one by title.
+    assert_eq!(
+        all("sort=rotten_tomatoes").await.0,
+        ["Beta", "Alpha", "Delta", "Gamma"]
+    );
+    assert_eq!(all("fresh=true").await, (vec!["Beta".to_owned()], 1));
+    let uri = format!("/api/v1/libraries/{movies}/items/index?sort=rotten_tomatoes");
+    let groups: Value = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+    let labels: Vec<&str> = groups
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["label"].as_str().unwrap())
+        .collect();
+    assert_eq!(labels, ["90%", "40%", "Unrated"]);
 
     // Played: most recent first, never played last; Gamma finished.
     for (title, position) in [("Gamma", 990.0), ("Beta", 10.0)] {
