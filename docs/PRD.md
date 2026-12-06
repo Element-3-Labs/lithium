@@ -344,7 +344,7 @@ No central Lithium service exists. Relays only forward encrypted traffic they ca
 - **Secrets:** indexer/client credentials are encrypted at rest (key derived from a server secret). They are never returned to the UI in clear text.
 - **Torrent safety:** interface/proxy binding with kill-switch behavior (FR-7). Private-tracker compliance.
 - **Legal posture:** the core is content-neutral: it ships no indexers, tracker definitions, debrid integrations or content catalogs. Addons are installed by the user. The UI shows a disclaimer when an addon is installed. Documentation recommends legal use (own media, public-domain and Creative Commons content, legitimately licensed sources).
-- **Licenses:** FFmpeg is used as a separate process: Lithium ships and downloads only its own LGPL build (no x264/x265; OpenH264 for software H.264), with the LGPL text, the build flags and the source address. Anyone can point the server at their own FFmpeg (`--ffmpeg`, `--ffprobe`). Lithium is licensed FSL-1.1-ALv2 (source-available; each release becomes Apache-2.0 after two years).
+- **Licenses:** FFmpeg is used as a separate process: Lithium ships and downloads only its own LGPL build (no x264/x265; OpenH264 for software H.264), with the LGPL text, the build flags and the source address. Anyone can point the server at their own FFmpeg (`--ffmpeg`, `--ffprobe`). Lithium is licensed Apache-2.0.
 
 ---
 
@@ -435,7 +435,7 @@ lithium/
 
 | # | Topic | Notes |
 |---|---|---|
-| Q1 | ~~Project license~~ | **Decided (2026-12-05): FSL-1.1-ALv2**, replacing AGPL-3.0-or-later (earlier releases stay AGPL): no competing commercial forks; each release becomes Apache-2.0 after two years. Name and logo protected by a trademark policy; contributions under contribution terms that allow relicensing. Compatible with librqbit (Apache-2.0), iroh (MIT/Apache-2.0) and FFmpeg run as a separate LGPL build. |
+| Q1 | ~~Project license~~ | **Decided (2026-12-06): Apache-2.0**, replacing FSL-1.1-ALv2 (and AGPL-3.0-or-later before it; earlier releases keep their license): forks are welcome, and an OSI license lets a fiscal host such as Open Source Collective take donations. Name and logo protected by the trademark policy; contributions come under the license itself (its section 5). Compatible with librqbit (Apache-2.0), iroh (MIT/Apache-2.0) and FFmpeg run as a separate LGPL build. |
 | Q2 | **TVDB** | The v4 API requires a paid key for commercial use. TMDB stays the default; TVDB is user-key optional. |
 | R1 | **tvOS codec limits** | AVPlayer lacks MKV, DTS, ASS/PGS. Direct stream/transcode (FR-4) and subtitle burn-in must handle this from M2. |
 | R2 | **react-native-web on desktop** | Performance and desktop UX (mouse, window sizes) need validation in an early M2 spike. Fallback: a dedicated desktop UI layer within the same repo. |

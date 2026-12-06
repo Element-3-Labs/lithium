@@ -1,7 +1,7 @@
 # Proposal
 
 ## Why
-The server needs FFmpeg and ffprobe for media information, conversions, offline copies, subtitles and pictures, and today it finds them on the system PATH: people have to install FFmpeg themselves. Lithium is FSL-1.1-ALv2, so the FFmpeg it ships must be an LGPL build (no x264/x265), run as a separate program.
+The server needs FFmpeg and ffprobe for media information, conversions, offline copies, subtitles and pictures, and today it finds them on the system PATH: people have to install FFmpeg themselves. Lithium is Apache-2.0, so the FFmpeg it ships stays an LGPL build (no x264/x265), run as a separate program.
 
 ## What Changes
 - **The server finds FFmpeg in this order:**

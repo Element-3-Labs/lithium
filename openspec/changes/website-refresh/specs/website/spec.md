@@ -3,11 +3,11 @@
 ## ADDED Requirements
 
 ### Requirement: Truthful product claims
-The website SHALL present only shipped features as available. Apps or casting targets not yet released SHALL be marked "Coming". The website SHALL state the software's license as in the repository (FSL-1.1-ALv2, source available, each version becoming Apache 2.0 two years after its release) and SHALL NOT call Lithium open source.
+The website SHALL present only shipped features as available. Apps or casting targets not yet released SHALL be marked "Coming". The website SHALL state the software's license as in the repository (Apache-2.0, open source) and SHALL NOT call Lithium open source.
 
 #### Scenario: License
 - **WHEN** a visitor reads the home page or the footer
-- **THEN** the license is FSL-1.1-ALv2 and no page says AGPL
+- **THEN** the license is Apache-2.0 and no page says AGPL or FSL
 
 #### Scenario: Unreleased TV app
 - **WHEN** a visitor reads the list of platforms

@@ -106,15 +106,9 @@ Nobody who uses Lithium installs FFmpeg. The desktop app and the server archives
 - [Architecture notes](docs/architecture)
 
 ## Contributing
-Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it lists the contribution terms.
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 
 ## License
-Lithium's source is available under the [Functional Source License 1.1, Apache 2.0 future license](LICENSE) (FSL-1.1-ALv2):
-
-- **Allowed:** using Lithium for yourself, your household or your organization; reading, changing and sharing the code for any purpose except a competing product; education, research, and services you provide to people who use Lithium.
-- **Not allowed:** offering Lithium, or a version of it, in a commercial product or service that competes with it.
-- **Two years after each release**, that release also becomes available under the Apache License 2.0.
-
-Versions released before this change stay under AGPL-3.0-or-later.
+Lithium is open source under the [Apache License 2.0](LICENSE): use it, change it and share it, for any purpose, commercial ones included. Earlier releases keep the license they were published under.
 
 The name and logo aren't covered by the license: see the [trademark policy](TRADEMARKS.md).

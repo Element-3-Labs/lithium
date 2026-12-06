@@ -78,7 +78,8 @@ describe('built site', () => {
   it('states the real license and has the Downloads page', () => {
     const home = readFileSync('dist/index.html', 'utf8')
     expect(home).not.toMatch(/AGPL/)
-    expect(home).toContain('FSL-1.1-ALv2')
+    expect(home).toContain('Apache License 2.0')
+    expect(home).not.toMatch(/FSL-1\.1/)
     expect(exists('/features/downloads/')).toBe(true)
   })
 
