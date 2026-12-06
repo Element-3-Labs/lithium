@@ -37,6 +37,7 @@ pub(crate) mod playlists;
 mod profiles;
 pub(crate) mod quality_profiles;
 pub(crate) mod requests;
+mod scores;
 mod search;
 mod server_settings;
 pub(crate) mod session;
@@ -219,6 +220,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(search::search))
         .routes(routes!(search::everything))
         .routes(routes!(search::lookup))
+        .routes(routes!(scores::scores))
         .routes(routes!(search::present))
         .routes(routes!(search::presence))
         .routes(routes!(artwork::palette))

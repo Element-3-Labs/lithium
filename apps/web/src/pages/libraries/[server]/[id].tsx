@@ -40,14 +40,20 @@ export default function Page() {
   const ref = `${server}:${id}`
   // Music isn't "watched": no Unwatched filter there.
   const music = library?.kind === 'music'
+  // Rotten Tomatoes scores movies and shows only.
+  const scored = library?.kind === 'movies' || library?.kind === 'shows'
   const asked = parseView(searchParams, savedView(ref))
-  const view = music ? { ...asked, unwatched: false } : asked
+  const view = {
+    ...asked,
+    ...(music && { unwatched: false }),
+    ...(!scored && { fresh: false, ...(asked.sort === 'rotten_tomatoes' && { sort: 'title' as const, order: 'asc' as const }) }),
+  }
   // Admins of a streaming library can list its titles without a release (address only, not saved).
   const admin = useAdministered().some((s) => s.key === server)
   const streaming = library?.source === 'indexers'
   const unavailable = admin && streaming && searchParams.get('unavailable') === '1'
   const viewKey = JSON.stringify(view) + unavailable
-  const filtered = view.unwatched || !!view.genre
+  const filtered = view.unwatched || view.fresh || !!view.genre
 
   /** Changes the view: kept in the address (Back and links keep it) and remembered for this library. */
   function setView(change: Partial<LibraryView>) {
@@ -224,6 +230,7 @@ export default function Page() {
               `${total.toLocaleString('en-US')} ${query || filtered ? 'found' : 'items'}`,
               view.genre,
               view.unwatched && 'Unwatched',
+              view.fresh && 'Fresh',
             ]
               .filter(Boolean)
               .join(' · ')}
@@ -246,7 +253,7 @@ export default function Page() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {SORTS.map((s) => (
+              {SORTS.filter((s) => scored || s.value !== 'rotten_tomatoes').map((s) => (
                 <SelectItem key={s.value} value={s.value}>
                   {music && s.value === 'played' ? 'Recently played' : s.label}
                 </SelectItem>
@@ -272,6 +279,18 @@ export default function Page() {
               onClick={() => setView({ unwatched: !view.unwatched })}
             >
               Unwatched
+            </Button>
+          )}
+          {scored && (
+            <Button
+              variant="secondary"
+              size="lg"
+              aria-pressed={view.fresh}
+              title="Rotten Tomatoes 60% or more"
+              className={cn('h-11 text-sm', view.fresh && 'bg-primary text-primary-foreground hover:bg-primary/90')}
+              onClick={() => setView({ fresh: !view.fresh })}
+            >
+              Fresh only
             </Button>
           )}
           {admin && streaming && (
@@ -336,7 +355,7 @@ export default function Page() {
             {query ? `Nothing in ${library?.name} matches “${query}”.` : filtered ? 'Nothing here matches these filters.' : 'Nothing here yet. Lithium adds items as it finds them.'}
           </p>
           {filtered && (
-            <Button variant="secondary" onClick={() => setView({ unwatched: false, genre: '' })}>
+            <Button variant="secondary" onClick={() => setView({ unwatched: false, fresh: false, genre: '' })}>
               Clear filters
             </Button>
           )}

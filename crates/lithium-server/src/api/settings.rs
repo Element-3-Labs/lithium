@@ -24,6 +24,12 @@ pub struct MetadataSettings {
     pub tvdb_pin_set: bool,
     /// Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores).
     pub omdb_api_key_set: bool,
+    /// Movies and shows OMDb can score (they have an IMDb id).
+    pub omdb_total: i64,
+    /// Those it has scored so far (the rest come within its daily limit).
+    pub omdb_scored: i64,
+    /// Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339).
+    pub omdb_paused_until: Option<String>,
 }
 
 /// Keys are write-only: send one to set it, an empty string to remove it.
@@ -39,12 +45,25 @@ pub struct UpdateMetadataSettings {
 
 async fn read(state: &AppState) -> Result<MetadataSettings, ApiError> {
     let settings = metadata::provider_settings(&state.db).await?;
+    let (omdb_total, omdb_scored): (i64, i64) = sqlx::query_as(&format!(
+        "SELECT count(*), coalesce(sum(omdb_checked_at IS NOT NULL), 0) FROM items
+         WHERE {}",
+        metadata::OMDB_SCORABLE
+    ))
+    .fetch_one(&state.db)
+    .await?;
     Ok(MetadataSettings {
         tmdb_api_key_set: settings.tmdb_key.is_some(),
         language: settings.language,
         tvdb_api_key_set: settings.tvdb_key.is_some(),
         tvdb_pin_set: settings.tvdb_pin.is_some(),
         omdb_api_key_set: settings.omdb_key.is_some(),
+        omdb_total,
+        omdb_scored,
+        omdb_paused_until: state
+            .metadata
+            .omdb_paused_until()
+            .map(|until| until.to_rfc3339_opts(chrono::SecondsFormat::Secs, true)),
     })
 }
 
@@ -108,6 +127,17 @@ pub async fn update_metadata(
         // shortcut: stored in plain text in the database (never returned by the API); see add-metadata design risks.
         metadata::set_setting(&state.db, setting, Some(value).filter(|v| !v.is_empty())).await?;
         added |= !value.is_empty();
+    }
+    if body
+        .omdb_api_key
+        .as_deref()
+        .is_some_and(|k| !k.trim().is_empty())
+    {
+        // A new OMDb key: every title is asked again, starting now.
+        sqlx::query("UPDATE items SET omdb_checked_at = NULL WHERE kind IN ('movie', 'show')")
+            .execute(&state.db)
+            .await?;
+        state.metadata.resume_omdb();
     }
     if added {
         // A new source can add details to everything matched so far.

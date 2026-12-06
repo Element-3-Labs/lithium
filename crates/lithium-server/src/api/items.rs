@@ -217,7 +217,8 @@ pub struct ItemQuery {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     /// `title` (default), `added` (a show by its newest episode), `year`, `rating` (best score
-    /// as a share of its scale) or `played` (the caller's latest play in it).
+    /// as a share of its scale), `rotten_tomatoes` (the Tomatometer) or `played` (the caller's
+    /// latest play in it).
     #[param(inline)]
     pub sort: Option<ItemSort>,
     /// `asc` or `desc`; `title` defaults to ascending, the others to descending. Titles
@@ -228,6 +229,8 @@ pub struct ItemQuery {
     pub unwatched: Option<bool>,
     /// Only titles with this genre.
     pub genre: Option<String>,
+    /// Only titles with a Rotten Tomatoes score of 60% or more ("fresh").
+    pub fresh: Option<bool>,
     /// Admins: only a streaming library's titles with no playable release, hidden otherwise.
     pub unavailable: Option<bool>,
 }
@@ -239,6 +242,8 @@ pub enum ItemSort {
     Added,
     Year,
     Rating,
+    #[serde(rename = "rotten_tomatoes")]
+    RottenTomatoes,
     Played,
 }
 
@@ -253,6 +258,11 @@ pub enum SortOrder {
 pub(crate) const RATING: &str =
     "(SELECT max(json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max'))
      FROM json_each(i.scores) sc WHERE json_extract(sc.value, '$.max') > 0)";
+
+/// Rotten Tomatoes score of item `i` (0–100); null without one.
+const ROTTEN_TOMATOES: &str =
+    "(SELECT max(json_extract(sc.value, '$.value')) FROM json_each(i.scores) sc
+     WHERE json_extract(sc.value, '$.source') = 'rotten_tomatoes')";
 
 /// The latest play by the user bound as `?1` of item `i` or of anything in it; null if never.
 const PLAYED: &str = "(SELECT max(u.last_played_at) FROM user_item_state u WHERE u.user_id = ?1 AND (
@@ -276,6 +286,7 @@ pub fn order_by(sort: ItemSort, order: Option<SortOrder>) -> String {
         ItemSort::Added => NEWEST,
         ItemSort::Year => "i.year",
         ItemSort::Rating => RATING,
+        ItemSort::RottenTomatoes => ROTTEN_TOMATOES,
         ItemSort::Played => PLAYED,
     };
     format!("{key} {dir} NULLS LAST, i.sort_title, i.id")
@@ -294,13 +305,16 @@ pub fn group_label(sort: ItemSort) -> String {
         ItemSort::Rating => {
             format!("coalesce(CAST(CAST({RATING} * 10 AS INTEGER) AS TEXT), 'Unrated')")
         }
+        ItemSort::RottenTomatoes => format!(
+            "coalesce(CAST(min(CAST({ROTTEN_TOMATOES} AS INTEGER) / 10 * 10, 90) AS TEXT) || '%', 'Unrated')"
+        ),
         ItemSort::Added => format!("substr({NEWEST}, 1, 4)"),
         ItemSort::Played => format!("coalesce(substr({PLAYED}, 1, 4), 'Never')"),
     }
 }
 
 /// `WHERE` of a library listing, for both the page and its index. Binds: `?1` user, `?2`
-/// library, `?3` lower-case search, `?4` genre, `?5` unwatched only.
+/// library, `?3` lower-case search, `?4` genre, `?5` unwatched only, `?6` fresh only.
 fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
     // Hidden titles (no playable release) are listed only for admins asking for them.
     let shown = if query.unavailable == Some(true) && library::is_admin(current) {
@@ -311,20 +325,26 @@ fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
     format!(
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND {shown} AND {}",
+         AND (NOT ?5 OR {UNWATCHED}) AND (NOT ?6 OR {ROTTEN_TOMATOES} >= 60) AND {shown} AND {}",
         library::age_filter("i", current.user.max_age)
     )
 }
 
-/// The search, genre and unwatched values of a listing query, as bound by [`listing_filter`].
-fn listing_values(query: &ItemQuery) -> (Option<String>, Option<String>, bool) {
+/// The search, genre, unwatched and fresh values of a listing query, as bound by
+/// [`listing_filter`].
+fn listing_values(query: &ItemQuery) -> (Option<String>, Option<String>, bool, bool) {
     let q = query
         .q
         .as_deref()
         .map(|q| q.trim().to_lowercase())
         .filter(|q| !q.is_empty());
     let genre = query.genre.clone().filter(|g| !g.is_empty());
-    (q, genre, query.unwatched.unwrap_or(false))
+    (
+        q,
+        genre,
+        query.unwatched.unwrap_or(false),
+        query.fresh.unwrap_or(false),
+    )
 }
 
 /// `FROM … WHERE` of the playable items under item `i` (episodes of a show, tracks of an
@@ -536,7 +556,7 @@ pub async fn list(
     library::visible_library(&state, &current, id).await?;
     let limit = query.limit.unwrap_or(DEFAULT_LIMIT).clamp(1, MAX_LIMIT);
     let offset = query.offset.unwrap_or(0).max(0);
-    let (q, genre, unwatched) = listing_values(&query);
+    let (q, genre, unwatched, fresh) = listing_values(&query);
     let filter = listing_filter(&current, &query);
 
     let total: i64 = sqlx::query_scalar(&format!("SELECT count(*) FROM items i WHERE {filter}"))
@@ -545,17 +565,19 @@ pub async fn list(
         .bind(&q)
         .bind(&genre)
         .bind(unwatched)
+        .bind(fresh)
         .fetch_one(&state.db)
         .await?;
     let order = order_by(query.sort.unwrap_or(ItemSort::Title), query.order);
     let items = sqlx::query_as(&item_select(&format!(
-        "WHERE {filter} ORDER BY {order} LIMIT ?6 OFFSET ?7"
+        "WHERE {filter} ORDER BY {order} LIMIT ?7 OFFSET ?8"
     )))
     .bind(current.user.id)
     .bind(id)
     .bind(&q)
     .bind(&genre)
     .bind(unwatched)
+    .bind(fresh)
     .bind(limit)
     .bind(offset)
     .fetch_all(&state.db)
@@ -591,7 +613,7 @@ pub async fn index(
     ApiQuery(query): ApiQuery<ItemQuery>,
 ) -> Result<Json<Vec<JumpGroup>>, ApiError> {
     library::visible_library(&state, &current, id).await?;
-    let (q, genre, unwatched) = listing_values(&query);
+    let (q, genre, unwatched, fresh) = listing_values(&query);
     let sort = query.sort.unwrap_or(ItemSort::Title);
     // Rows numbered in the listing's exact order, so offsets line up with its pages.
     let groups = sqlx::query_as(&format!(
@@ -607,6 +629,7 @@ pub async fn index(
     .bind(&q)
     .bind(&genre)
     .bind(unwatched)
+    .bind(fresh)
     .fetch_all(&state.db)
     .await?;
     Ok(Json(groups))

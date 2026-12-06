@@ -55,6 +55,8 @@ export type Detail = {
   genres: string[]
   runtime: number | null
   scores: { source: string; value: number; max: number; votes?: number | null }[]
+  /** Movies and shows: the IMDb id, to ask a server for its OMDb scores. */
+  imdb?: string | null
   cast: CastMember[]
   artist: string | null
   /** What `POST /requests` takes; none for artists (their albums are asked for). */

@@ -60,6 +60,19 @@ export function formatScore(score: { source: string; value: number; max: number 
   return { source, value: score.value.toFixed(1) }
 }
 
+type Score = { source: string; value: number; max: number }
+
+/** The Rotten Tomatoes score for a tile caption: "RT 88%", or null without one. */
+export function rtCaption(scores: readonly Score[] | null | undefined): string | null {
+  const rt = scores?.find((s) => s.source === 'rotten_tomatoes')
+  return rt ? `RT ${Math.round(rt.value)}%` : null
+}
+
+/** `scores` then those of `more` whose source it lacks (the first source wins). */
+export function mergeScores<T extends Score>(scores: readonly T[], more: readonly T[]): T[] {
+  return [...scores, ...more.filter((m) => !scores.some((s) => s.source === m.source))]
+}
+
 /** 1_572_864 → "1.5 MB/s"; 0 → "" */
 export function formatSpeed(bytesPerSecond: number): string {
   return bytesPerSecond > 0 ? `${formatBytes(bytesPerSecond)}/s` : ''

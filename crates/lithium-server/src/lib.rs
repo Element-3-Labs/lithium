@@ -294,6 +294,7 @@ pub async fn run_until(
     });
     // Resume metadata work left pending by the previous run.
     state.metadata.request();
+    state.metadata.spawn_omdb_wake();
     acquire::monitor::spawn(state.clone());
     acquire::catalog::spawn(state.clone());
     acquire::cardigann::source::spawn(state.clone());

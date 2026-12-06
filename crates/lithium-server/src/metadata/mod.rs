@@ -37,7 +37,17 @@ pub const SETTING_TVDB_KEY: &str = "tvdb_api_key";
 pub const SETTING_TVDB_PIN: &str = "tvdb_pin";
 pub const SETTING_OMDB_KEY: &str = "omdb_api_key";
 /// How long OMDb stays paused after refusing the key (daily limit of the free tier).
-const OMDB_PAUSE: Duration = Duration::from_secs(24 * 60 * 60);
+const OMDB_PAUSE: chrono::TimeDelta = chrono::TimeDelta::hours(24);
+/// The score sources OMDb gives: kept across details refreshes, replaced by the OMDb pass.
+pub const OMDB_SOURCES: [&str; 3] = ["imdb", "rotten_tomatoes", "metacritic"];
+/// Titles OMDb can score (an IMDb id), and those due: never scored by it, or 90 days ago.
+pub const OMDB_SCORABLE: &str =
+    "kind IN ('movie', 'show') AND metadata_status IN ('matched', 'local')
+    AND json_extract(external_ids, '$.imdb') IS NOT NULL";
+const OMDB_DUE: &str = "(omdb_checked_at IS NULL
+    OR omdb_checked_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-90 days'))";
+/// How often a quiet server looks for titles due for OMDb (after a pause, or 90 days on).
+const OMDB_WAKE: Duration = Duration::from_secs(60 * 60);
 pub const DEFAULT_LANGUAGE: &str = "en-US";
 const BATCH: i64 = 50;
 /// Items matched at the same time.
@@ -395,7 +405,7 @@ pub struct Agent {
     state: Mutex<(bool, bool)>,
     tvdb: tvdb::Tvdb,
     /// OMDb is skipped until then after refusing the key.
-    omdb_paused_until: Mutex<Option<Instant>>,
+    omdb_paused_until: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
     /// Images of libraries that don't store artwork.
     remote_images: Mutex<storage::RemoteCache>,
     /// Libraries being scanned, with the scan's start (Unix seconds): items added since may not
@@ -548,6 +558,7 @@ impl Agent {
         }
         self.details(&settings).await?;
         self.artwork_pass().await?;
+        self.omdb_pass(&settings).await?;
         // What's left waits for the next run (work queued meanwhile made these passes give way).
         self.report(None, &settings).await?;
         self.finish().await
@@ -757,29 +768,6 @@ impl Agent {
                 }
             }
         }
-        if let (Some(key), Some(imdb)) = (settings.omdb_key.as_deref(), ids.get("imdb")) {
-            let paused = self
-                .omdb_paused_until
-                .lock()
-                .expect("omdb lock")
-                .is_some_and(|until| Instant::now() < until);
-            if !paused {
-                match omdb::scores(&self.http, key, imdb).await {
-                    Ok(scores) => details.merge(details::Details {
-                        scores,
-                        ..Default::default()
-                    }),
-                    Err(e) if e.is::<omdb::Refused>() => {
-                        warn!(
-                            "OMDb refused the key or the daily limit was reached; pausing it for 24 hours"
-                        );
-                        *self.omdb_paused_until.lock().expect("omdb lock") =
-                            Some(Instant::now() + OMDB_PAUSE);
-                    }
-                    Err(e) => warn!(error = format!("{e:#}"), "OMDb lookup failed"),
-                }
-            }
-        }
         Ok(details)
     }
 
@@ -792,6 +780,19 @@ impl Agent {
     ) -> Result<()> {
         let rating = ratings::pick(&details.ratings, region);
         let mut tx = crate::db::begin_write(&self.db).await?;
+        // OMDb's scores come from its own pass: a refresh keeps them (the details' own win).
+        let stored: String = sqlx::query_scalar("SELECT scores FROM items WHERE id = ?")
+            .bind(item_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let mut scores = details.scores;
+        for score in serde_json::from_str::<Vec<details::Score>>(&stored).unwrap_or_default() {
+            if OMDB_SOURCES.contains(&score.source.as_str())
+                && !scores.iter().any(|s| s.source == score.source)
+            {
+                scores.push(score);
+            }
+        }
         sqlx::query(
             "UPDATE items SET runtime = ?1, tagline = ?2, studios = ?3, scores = ?4, details_status = 'done',
                 content_rating = CASE WHEN rating_source = 'manual' OR ?5 IS NULL THEN content_rating ELSE ?5 END,
@@ -802,7 +803,7 @@ impl Agent {
         .bind(details.runtime)
         .bind(&details.tagline)
         .bind(json!(details.studios).to_string())
-        .bind(json!(details.scores).to_string())
+        .bind(json!(scores).to_string())
         .bind(rating.map(|(r, _)| r))
         .bind(rating.map(|(_, age)| age))
         .bind(item_id)
@@ -828,6 +829,132 @@ impl Agent {
         }
         tx.commit().await?;
         self.queue_nfo(item_id).await
+    }
+
+    /// Until when OMDb is paused after refusing the key (its daily limit); none when it isn't.
+    pub fn omdb_paused_until(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+        let until = *self.omdb_paused_until.lock().expect("omdb lock");
+        until.filter(|until| *until > chrono::Utc::now())
+    }
+
+    /// A new key: OMDb is asked again at once.
+    pub fn resume_omdb(&self) {
+        *self.omdb_paused_until.lock().expect("omdb lock") = None;
+    }
+
+    /// OMDb's scores for an IMDb id (empty when it doesn't know it); `None` while it's paused.
+    /// A refusal (the key, or the daily limit) pauses it for 24 hours.
+    pub async fn omdb_scores(&self, key: &str, imdb: &str) -> Result<Option<Vec<details::Score>>> {
+        if self.omdb_paused_until().is_some() {
+            return Ok(None);
+        }
+        match omdb::scores(&self.http, key, imdb).await {
+            Ok(scores) => Ok(Some(scores)),
+            Err(e) if e.is::<omdb::Refused>() => {
+                warn!(
+                    "OMDb refused the key or the daily limit was reached; pausing it for 24 hours"
+                );
+                *self.omdb_paused_until.lock().expect("omdb lock") =
+                    Some(chrono::Utc::now() + OMDB_PAUSE);
+                Ok(None)
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Asks OMDb for the scores of titles due (never scored by it first, then those scored 90
+    /// days ago), until none is left, OMDb pauses (its daily limit) or other work waits.
+    async fn omdb_pass(&self, settings: &ProviderSettings) -> Result<()> {
+        let Some(key) = settings.omdb_key.as_deref() else {
+            return Ok(());
+        };
+        let mut done = 0usize;
+        'pass: loop {
+            if self.others_waiting() {
+                break;
+            }
+            let batch: Vec<(i64, i64, String)> = sqlx::query_as(&format!(
+                "SELECT id, library_id, json_extract(external_ids, '$.imdb') FROM items
+                 WHERE {OMDB_SCORABLE} AND {OMDB_DUE}
+                 ORDER BY omdb_checked_at IS NOT NULL, omdb_checked_at, id LIMIT ?"
+            ))
+            .bind(BATCH)
+            .fetch_all(&self.db)
+            .await?;
+            if batch.is_empty() {
+                break;
+            }
+            let mut libraries = Vec::new();
+            for (id, library_id, imdb) in batch {
+                let scores = match self.omdb_scores(key, &imdb).await {
+                    Ok(Some(scores)) => scores,
+                    Ok(None) => break 'pass,
+                    Err(e) => {
+                        // Left due: the next run asks again (not this one, which would loop).
+                        warn!(item_id = id, error = format!("{e:#}"), "OMDb lookup failed");
+                        break 'pass;
+                    }
+                };
+                self.store_omdb_scores(id, scores).await?;
+                if !libraries.contains(&library_id) {
+                    libraries.push(library_id);
+                }
+                done += 1;
+            }
+            for library_id in libraries {
+                self.events
+                    .publish("metadata.updated", json!({ "library_id": library_id }));
+            }
+        }
+        if done > 0 {
+            info!(items = done, "OMDb scores updated");
+        }
+        Ok(())
+    }
+
+    /// Replaces an item's OMDb scores (the others stay) and notes when.
+    async fn store_omdb_scores(&self, item_id: i64, omdb: Vec<details::Score>) -> Result<()> {
+        let mut tx = crate::db::begin_write(&self.db).await?;
+        let stored: String = sqlx::query_scalar("SELECT scores FROM items WHERE id = ?")
+            .bind(item_id)
+            .fetch_one(&mut *tx)
+            .await?;
+        let mut scores: Vec<details::Score> = serde_json::from_str(&stored).unwrap_or_default();
+        scores.retain(|s| !OMDB_SOURCES.contains(&s.source.as_str()));
+        scores.extend(omdb);
+        sqlx::query(&format!(
+            "UPDATE items SET scores = ?, omdb_checked_at = {NOW} WHERE id = ?"
+        ))
+        .bind(json!(scores).to_string())
+        .bind(item_id)
+        .execute(&mut *tx)
+        .await?;
+        tx.commit().await?;
+        self.queue_nfo(item_id).await
+    }
+
+    /// While the server runs: every hour, a quiet worker looks for titles due for OMDb (after
+    /// its daily limit reset, or 90 days on) and runs when there are some.
+    pub fn spawn_omdb_wake(self: &Arc<Self>) {
+        let this = Arc::clone(self);
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(OMDB_WAKE).await;
+                if this.is_running() || this.omdb_paused_until().is_some() {
+                    continue;
+                }
+                let due: Result<bool, sqlx::Error> = sqlx::query_scalar(&format!(
+                    "SELECT EXISTS (SELECT 1 FROM items WHERE {OMDB_SCORABLE} AND {OMDB_DUE})
+                        AND EXISTS (SELECT 1 FROM settings WHERE key = ?)"
+                ))
+                .bind(SETTING_OMDB_KEY)
+                .fetch_one(&this.db)
+                .await;
+                if due.unwrap_or(false) {
+                    this.request();
+                }
+            }
+        });
     }
 
     /// Queues an NFO rewrite after the item's info changed, when its library writes NFOs.

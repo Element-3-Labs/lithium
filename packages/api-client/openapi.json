@@ -6595,7 +6595,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "`title` (default), `added` (a show by its newest episode), `year`, `rating` (best score\nas a share of its scale) or `played` (the caller's latest play in it).",
+            "description": "`title` (default), `added` (a show by its newest episode), `year`, `rating` (best score\nas a share of its scale), `rotten_tomatoes` (the Tomatometer) or `played` (the caller's\nlatest play in it).",
             "required": false,
             "schema": {
               "type": "string",
@@ -6604,6 +6604,7 @@
                 "added",
                 "year",
                 "rating",
+                "rotten_tomatoes",
                 "played"
               ]
             }
@@ -6637,6 +6638,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "fresh",
+            "in": "query",
+            "description": "Only titles with a Rotten Tomatoes score of 60% or more (\"fresh\").",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -6722,7 +6732,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "`title` (default), `added` (a show by its newest episode), `year`, `rating` (best score\nas a share of its scale) or `played` (the caller's latest play in it).",
+            "description": "`title` (default), `added` (a show by its newest episode), `year`, `rating` (best score\nas a share of its scale), `rotten_tomatoes` (the Tomatometer) or `played` (the caller's\nlatest play in it).",
             "required": false,
             "schema": {
               "type": "string",
@@ -6731,6 +6741,7 @@
                 "added",
                 "year",
                 "rating",
+                "rotten_tomatoes",
                 "played"
               ]
             }
@@ -6764,6 +6775,15 @@
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "fresh",
+            "in": "query",
+            "description": "Only titles with a Rotten Tomatoes score of 60% or more (\"fresh\").",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -11766,6 +11786,51 @@
         "security": [
           {}
         ]
+      }
+    },
+    "/api/v1/scores": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "IMDb, Rotten Tomatoes and Metacritic scores of any title by its IMDb id. Empty when no OMDb\nkey is set, OMDb paused for its daily limit, or it failed.",
+        "operationId": "title_scores",
+        "parameters": [
+          {
+            "name": "imdb",
+            "in": "query",
+            "description": "IMDb id of the title, e.g. `tt0133093`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Score"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/search": {
@@ -19583,7 +19648,9 @@
           "language",
           "tvdb_api_key_set",
           "tvdb_pin_set",
-          "omdb_api_key_set"
+          "omdb_api_key_set",
+          "omdb_total",
+          "omdb_scored"
         ],
         "properties": {
           "language": {
@@ -19593,6 +19660,23 @@
           "omdb_api_key_set": {
             "type": "boolean",
             "description": "Whether an OMDb API key is configured (optional: IMDb, Rotten Tomatoes, Metacritic scores)."
+          },
+          "omdb_paused_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Until when OMDb is paused after refusing the key or reaching its daily limit (RFC 3339)."
+          },
+          "omdb_scored": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Those it has scored so far (the rest come within its daily limit)."
+          },
+          "omdb_total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Movies and shows OMDb can score (they have an IMDb id)."
           },
           "tmdb_api_key_set": {
             "type": "boolean",
