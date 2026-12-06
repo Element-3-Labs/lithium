@@ -289,7 +289,7 @@ Cross-cutting UI requirements:
 | Apple TV (tvOS) | React Native (`react-native-tvos`, Expo) | AVPlayer (`react-native-video`) | v1 |
 | Android TV / Google TV | React Native (`react-native-tvos`, Expo) | ExoPlayer/Media3 (`react-native-video`) | v1 |
 | macOS / Windows / Linux | react-native-web inside **Tauri 2** | libmpv (Tauri plugin), with an HTML5/hls.js fallback | v1 |
-| iOS / Android phones and tablets | React Native (Expo) | AVPlayer / ExoPlayer | later (low cost) |
+| iOS / Android phones and tablets | React Native (Expo) | AVPlayer / ExoPlayer; iPhone: Live Activities (Dynamic Island) via a native widget extension | later (low cost) |
 | Web (browser) | react-native-web | hls.js | later |
 | Fire TV, LG webOS, Samsung Tizen | Fire TV via the Android TV build; webOS/Tizen via the web build | — | later |
 
@@ -427,7 +427,7 @@ lithium/
 | **M4 — Streaming+** | FFmpeg direct stream/transcode with HW accel, compression presets, torrent streaming, OpenSubtitles, calendar. |
 | **M5 — Remote & sharing** | iroh remote access, invites, friend accounts, shared libraries, UPnP/NAT-PMP. |
 | **M6 — Ecosystem** | Addon protocol + addon manager, external download clients (qBittorrent, Transmission, Deluge, SABnzbd, NZBGet), enhance/upgrades, SMB native client. |
-| **Later** | Phone apps, browser client, WASM addons, built-in NNTP, intro/credit detection, Postgres, webOS/Tizen. |
+| **Later** | Phone apps (on iPhone, a proper Dynamic Island and lock screen integration through Live Activities: what plays with its poster, progress and controls; downloads and offline copies in progress; a cast session to a TV), browser client, WASM addons, built-in NNTP, intro/credit detection, Postgres, webOS/Tizen. |
 
 ---
 
