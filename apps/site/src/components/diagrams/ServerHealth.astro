@@ -1,0 +1,25 @@
+---
+// The overview's live numbers: the machine at a glance.
+const gauges = [
+  { label: 'CPU', value: '12%', fill: 12 },
+  { label: 'Memory', value: '1.4 GB', fill: 18 },
+  { label: 'Network', value: '↓ 4.2 MB/s', fill: 35 },
+  { label: 'Converting', value: '1 stream', fill: 25 },
+]
+---
+<figure class="diagram" role="img" aria-label="Live gauges: CPU at 12 percent, memory at 1.4 GB, network at 4.2 MB/s down, and one stream being converted. The server has been up 12 days, and the media disk holds 3.1 of 8 TB.">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    {gauges.map((g) => (
+      <div class="rounded-lg bg-surface-raised p-3">
+        <p class="text-xs text-muted-foreground">{g.label}</p>
+        <p class="mt-1 text-lg font-semibold">{g.value}</p>
+        <div class="mt-3 h-1.5 rounded-full bg-black/40"><div class="h-full rounded-full bg-primary" style={`width: ${g.fill}%`}></div></div>
+      </div>
+    ))}
+  </div>
+  <div class="mt-3 rounded-lg bg-black/60 p-4 text-sm">
+    <p class="flex justify-between"><span>Disks</span><span class="text-xs text-muted-foreground">Up 12 days</span></p>
+    <p class="mt-3 flex justify-between text-xs text-muted-foreground"><span>Media</span><span>3.1 of 8 TB</span></p>
+    <div class="mt-1.5 h-2 rounded-full bg-surface-raised"><div class="h-full w-[39%] rounded-full bg-primary"></div></div>
+  </div>
+</figure>

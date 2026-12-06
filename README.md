@@ -32,6 +32,7 @@ Lithium replaces a media server, the *arr monitoring apps, an indexer proxy and 
 - **Every screen is a remote.** Each app you have open shows what it plays, and any other can take the controls: pause the TV from your computer, or rearrange its queue.
 - **Notifications where you are.** Requests, new episodes and downloads on ntfy, Telegram, Discord, Slack, email or a webhook. Each person chooses what and where.
 - **AI agents and your own tools.** Connect Claude or another agent over MCP, with a token that sets what it may do (Read, Control, Manage or Full), and a documented REST API for scripts. A Raycast extension is coming soon.
+- **A server you fully control.** An overview with live CPU, memory and disks, plays, most watched and most listened. Every setting is in the app. One archive per platform, FFmpeg included.
 - **One app for each screen.** Desktop today; TVs next. Every screen works with a remote alone.
 
 <table>

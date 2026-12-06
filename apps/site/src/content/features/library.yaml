@@ -60,10 +60,3 @@ sections:
       - Imports and renames are written safely, never half done
     shot: network-share
     alt: The Add a network share form with an SMB address, a username and a password
-  - heading: Know what your server is doing
-    body: The server overview shows totals, what was added, what needs attention, who's playing now and how full the disks are. Jobs lists everything running in the background, with its progress, and lets you pause or cancel it.
-    points:
-      - Most watched and top viewers over 30 days, plus genres, decades and formats
-      - Every scan, artwork and conversion job in one list
-    shot: overview
-    alt: The server overview with collection and server totals and recently added titles
