@@ -122,7 +122,17 @@ async function run(name, site) {
     await row.getByRole('button', { name: 'Test' }).click()
     await page.getByText('Example HTML works.').waitFor()
 
+    step('Edit opens in a dialog, with its language; Escape closes it')
+    await row.getByRole('button', { name: 'Edit Example HTML' }).click()
+    const editing = page.getByRole('dialog', { name: 'Edit Example HTML' })
+    await editing.getByLabel('Language of untagged releases').waitFor()
+    await page.screenshot({ path: `${out}/indexer-catalog-${name}-edit.png` })
+    await page.keyboard.press('Escape')
+    await editing.waitFor({ state: 'detached' })
+
     step('a search finds its release')
+    // The search is in its own card, closed at first.
+    await page.getByRole('button', { name: /See what your indexers find/ }).click()
     await page.getByLabel('Try a search').fill('matrix')
     await page.getByRole('button', { name: 'Search', exact: true }).click()
     await page.getByText('The.Matrix.1999.1080p.BluRay.x264-E2E').waitFor()

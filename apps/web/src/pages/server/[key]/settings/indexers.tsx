@@ -12,6 +12,7 @@ import ServerSettingsLayout from '@/components/ServerSettingsLayout'
 import { CardGrid } from '@/components/SettingsCard'
 import SettingsSection from '@/components/settings/SettingsSection'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -278,210 +279,217 @@ export default function Page() {
         <p className="text-muted-foreground">No indexers yet.</p>
       )}
 
-      {adding ? (
-        <form
-          className="mt-4 flex flex-col gap-5 border-t pt-6"
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <h3 className="font-semibold">{editing ? `Edit ${editing.name}` : 'Add a feed'}</h3>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="indexer-name">Name</Label>
-            <Input id="indexer-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} className="h-11" />
-          </div>
-          {editing?.kind === 'cardigann' && (
-            <SiteFields fields={editing.setting_fields} links={editing.links} values={siteValues} secretsSet={editing.secrets_set} onChange={setSiteValues} />
-          )}
-          {editing?.kind !== 'cardigann' && (
-          <>
-          <fieldset className="flex gap-2">
-            <legend className="mb-2 text-sm font-medium">Type</legend>
-            {(
-              [
-                { v: 'torznab', l: 'Torznab (torrents)' },
-                { v: 'newznab', l: 'Newznab (Usenet)' },
-              ] as const
-            ).map((k) => (
-              <label key={k.v} className={pill}>
-                <input type="radio" value={k.v} checked={form.kind === k.v} onChange={() => set({ kind: k.v })} className="sr-only" />
-                {k.l}
-              </label>
-            ))}
-          </fieldset>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="indexer-url">Feed URL</Label>
-            <Input
-              id="indexer-url"
-              value={form.url}
-              onChange={(e) => set({ url: e.target.value })}
-              type="url"
-              required
-              placeholder="http://localhost:9696/1/api"
-              spellCheck={false}
-              className="h-11"
-            />
-          </div>
-          <div className="flex flex-col gap-2">
-            <Label htmlFor="indexer-key">API key</Label>
-            <SecretField id="indexer-key" value={form.api_key} onChange={(api_key) => set({ api_key })} saved={!!editing?.api_key_set} what="indexer API key" />
-          </div>
-          </>
-          )}
-          {form.kind !== 'newznab' && (
-            <label className="flex cursor-pointer items-start gap-3 px-1">
-              <Switch checked={form.allow_streaming} onCheckedChange={(on) => set({ allow_streaming: on })} className="mt-0.5" />
-              <span>
-                <span className="text-sm font-medium">Allow streaming</span>
-                <span className="block text-sm text-muted-foreground">
-                  Streaming libraries and “Play” on unfinished downloads fetch pieces out of order. Private trackers often forbid that and may ban your account: turn it on only if this tracker allows it.
-                </span>
-              </span>
-            </label>
-          )}
-          {form.kind !== 'newznab' && (
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="indexer-language">Language of untagged releases</Label>
-              <Choice
-                id="indexer-language"
-                value={form.default_language}
-                onChange={(default_language) => set({ default_language })}
-                options={[{ value: '', label: 'The original (English)' }, ...PREFERRED_LANGUAGES.map((code) => ({ value: code, label: languageName(code) ?? code }))]}
-              />
-              <p className="text-sm text-muted-foreground">Releases whose name gives no language. On a French tracker, choose French.</p>
-            </div>
-          )}
-          {advanced && form.kind !== 'newznab' && (
-            <LanguageChecks
-              legend={<>Only keep releases in <span className="font-normal text-muted-foreground">(none checked keeps all; MULTi releases always count)</span></>}
-              value={form.languages}
-              onChange={(languages) => set({ languages })}
-            />
-          )}
-          {advanced && (
-            <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
-              <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-xl">{editing ? `Edit ${editing.name}` : 'Add a feed'}</DialogTitle>
+            <DialogDescription>{editing ? 'Saving tests it again.' : 'A Torznab or Newznab feed, for example from Prowlarr or Jackett.'}</DialogDescription>
+          </DialogHeader>
+            <form
+              className="flex flex-col gap-5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                void save()
+              }}
+            >
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="indexer-name">Name</Label>
+                <Input id="indexer-name" value={form.name} onChange={(e) => set({ name: e.target.value })} required maxLength={100} className="h-11" />
+              </div>
+              {editing?.kind === 'cardigann' && (
+                <SiteFields fields={editing.setting_fields} links={editing.links} values={siteValues} secretsSet={editing.secrets_set} onChange={setSiteValues} />
+              )}
               {editing?.kind !== 'cardigann' && (
               <>
-              <p className="text-sm text-muted-foreground">
-                Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
-              </p>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="indexer-user">Username</Label>
-                  <Input id="indexer-user" value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} className="h-11" />
-                </div>
-                <div className="flex flex-col gap-2">
-                  <Label htmlFor="indexer-password">Password</Label>
-                  <div className="flex gap-2">
-                    <SecretField
-                      id="indexer-password"
-                      value={form.password}
-                      onChange={(password) => set({ password })}
-                      saved={!!editing?.password_set}
-                      what="indexer password"
-                      className="min-w-0 flex-1"
-                    />
-                    {editing?.password_set && (
-                      <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
-                        Remove
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <p className="-mt-2 text-sm text-muted-foreground">Sent as HTTP sign-in (Basic auth), for example to a Jackett behind a password.</p>
+              <fieldset className="flex gap-2">
+                <legend className="mb-2 text-sm font-medium">Type</legend>
+                {(
+                  [
+                    { v: 'torznab', l: 'Torznab (torrents)' },
+                    { v: 'newznab', l: 'Newznab (Usenet)' },
+                  ] as const
+                ).map((k) => (
+                  <label key={k.v} className={pill}>
+                    <input type="radio" value={k.v} checked={form.kind === k.v} onChange={() => set({ kind: k.v })} className="sr-only" />
+                    {k.l}
+                  </label>
+                ))}
+              </fieldset>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="indexer-cookie">Cookie</Label>
-                <div className="flex gap-2">
-                  <SecretField
-                    id="indexer-cookie"
-                    value={form.cookie}
-                    onChange={(cookie) => set({ cookie })}
-                    saved={!!editing?.cookie_set}
-                    what="cookie"
-                    placeholder="uid=…; pass=…"
-                    className="min-w-0 flex-1"
-                  />
-                  {editing?.cookie_set && (
-                    <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>
-                      Remove
-                    </Button>
-                  )}
-                </div>
-                <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
+                <Label htmlFor="indexer-url">Feed URL</Label>
+                <Input
+                  id="indexer-url"
+                  value={form.url}
+                  onChange={(e) => set({ url: e.target.value })}
+                  type="url"
+                  required
+                  placeholder="http://localhost:9696/1/api"
+                  spellCheck={false}
+                  className="h-11"
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="indexer-key">API key</Label>
+                <SecretField id="indexer-key" value={form.api_key} onChange={(api_key) => set({ api_key })} saved={!!editing?.api_key_set} what="indexer API key" />
               </div>
               </>
               )}
-              <div className="flex flex-col gap-3">
-                <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
-                <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
-                  <label className="flex items-center gap-2">
-                    shared{' '}
-                    <Input
-                      value={form.seed_ratio}
-                      onChange={(e) => set({ seed_ratio: e.target.value })}
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.1"
-                      placeholder="—"
-                      className="h-10 w-24"
-                      aria-label="Minimum share ratio"
-                    />{' '}
-                    times its size
-                  </label>
-                  <label className="flex items-center gap-2">
-                    and for{' '}
-                    <Input
-                      value={form.seed_hours}
-                      onChange={(e) => set({ seed_hours: e.target.value })}
-                      type="number"
-                      min="0"
-                      max="8760"
-                      placeholder="—"
-                      className="h-10 w-24"
-                      aria-label="Minimum seeding hours"
-                    />{' '}
-                    hours
-                  </label>
+              {form.kind !== 'newznab' && (
+                <label className="flex cursor-pointer items-start gap-3 px-1">
+                  <Switch checked={form.allow_streaming} onCheckedChange={(on) => set({ allow_streaming: on })} className="mt-0.5" />
+                  <span>
+                    <span className="text-sm font-medium">Allow streaming</span>
+                    <span className="block text-sm text-muted-foreground">
+                      Streaming libraries and “Play” on unfinished downloads fetch pieces out of order. Private trackers often forbid that and may ban your account: turn it on only if this tracker allows it.
+                    </span>
+                  </span>
+                </label>
+              )}
+              {form.kind !== 'newznab' && (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="indexer-language">Language of untagged releases</Label>
+                  <Choice
+                    id="indexer-language"
+                    value={form.default_language}
+                    onChange={(default_language) => set({ default_language })}
+                    options={[{ value: '', label: 'The original (English)' }, ...PREFERRED_LANGUAGES.map((code) => ({ value: code, label: languageName(code) ?? code }))]}
+                  />
+                  <p className="text-sm text-muted-foreground">Releases whose name gives no language. On a French tracker, choose French.</p>
                 </div>
-                <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
+              )}
+              {advanced && form.kind !== 'newznab' && (
+                <LanguageChecks
+                  legend={<>Only keep releases in <span className="font-normal text-muted-foreground">(none checked keeps all; MULTi releases always count)</span></>}
+                  value={form.languages}
+                  onChange={(languages) => set({ languages })}
+                />
+              )}
+              {advanced && (
+                <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
+                  <legend className="px-1 text-sm font-medium">{editing?.kind === 'cardigann' ? 'Sharing' : 'Private tracker'}</legend>
+                  {editing?.kind !== 'cardigann' && (
+                  <>
+                  <p className="text-sm text-muted-foreground">
+                    Only for feeds that need more than an API key. Sites with a sign-in page are best added as sites. Those with picture captchas go through Prowlarr or Jackett: add their feed here.
+                  </p>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="indexer-user">Username</Label>
+                      <Input id="indexer-user" value={form.username} onChange={(e) => set({ username: e.target.value })} autoComplete="off" spellCheck={false} className="h-11" />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="indexer-password">Password</Label>
+                      <div className="flex gap-2">
+                        <SecretField
+                          id="indexer-password"
+                          value={form.password}
+                          onChange={(password) => set({ password })}
+                          saved={!!editing?.password_set}
+                          what="indexer password"
+                          className="min-w-0 flex-1"
+                        />
+                        {editing?.password_set && (
+                          <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('password')}>
+                            Remove
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  <p className="-mt-2 text-sm text-muted-foreground">Sent as HTTP sign-in (Basic auth), for example to a Jackett behind a password.</p>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="indexer-cookie">Cookie</Label>
+                    <div className="flex gap-2">
+                      <SecretField
+                        id="indexer-cookie"
+                        value={form.cookie}
+                        onChange={(cookie) => set({ cookie })}
+                        saved={!!editing?.cookie_set}
+                        what="cookie"
+                        placeholder="uid=…; pass=…"
+                        className="min-w-0 flex-1"
+                      />
+                      {editing?.cookie_set && (
+                        <Button type="button" variant="ghost" className="h-11" onClick={() => void forget('cookie')}>
+                          Remove
+                        </Button>
+                      )}
+                    </div>
+                    <p className="text-sm text-muted-foreground">Sent only to this site, never to other sites its results link to.</p>
+                  </div>
+                  </>
+                  )}
+                  <div className="flex flex-col gap-3">
+                    <p className="text-sm font-medium">Keep sharing downloads from this site until</p>
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
+                      <label className="flex items-center gap-2">
+                        shared{' '}
+                        <Input
+                          value={form.seed_ratio}
+                          onChange={(e) => set({ seed_ratio: e.target.value })}
+                          type="number"
+                          min="0"
+                          max="100"
+                          step="0.1"
+                          placeholder="—"
+                          className="h-10 w-24"
+                          aria-label="Minimum share ratio"
+                        />{' '}
+                        times its size
+                      </label>
+                      <label className="flex items-center gap-2">
+                        and for{' '}
+                        <Input
+                          value={form.seed_hours}
+                          onChange={(e) => set({ seed_hours: e.target.value })}
+                          type="number"
+                          min="0"
+                          max="8760"
+                          placeholder="—"
+                          className="h-10 w-24"
+                          aria-label="Minimum seeding hours"
+                        />{' '}
+                        hours
+                      </label>
+                    </div>
+                    <p className="text-sm text-muted-foreground">Both are needed before sharing stops. Leave empty to use the Downloads settings.</p>
+                  </div>
+                </fieldset>
+              )}
+              {advanced && (
+                <div className="flex flex-col gap-2 px-1">
+                  <label className="flex items-center gap-2 text-sm">
+                    Lithium searches it on its own at most{' '}
+                    <Input
+                      value={form.searches_per_hour}
+                      onChange={(e) => set({ searches_per_hour: e.target.value })}
+                      type="number"
+                      min="1"
+                      max="1000"
+                      className="h-10 w-24"
+                      aria-label="Searches per hour"
+                    />{' '}
+                    times an hour
+                  </label>
+                  <p className="text-sm text-muted-foreground">Checks for streaming libraries stay within this. Your own searches always go through.</p>
+                </div>
+              )}
+              {error && (
+                <p className="text-sm text-danger" role="alert">
+                  {error}
+                </p>
+              )}
+              <div className="flex gap-2">
+                <Button type="submit">{editing ? 'Save and test' : 'Add and test'}</Button>
+                <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                  Cancel
+                </Button>
               </div>
-            </fieldset>
-          )}
-          {advanced && (
-            <div className="flex flex-col gap-2 px-1">
-              <label className="flex items-center gap-2 text-sm">
-                Lithium searches it on its own at most{' '}
-                <Input
-                  value={form.searches_per_hour}
-                  onChange={(e) => set({ searches_per_hour: e.target.value })}
-                  type="number"
-                  min="1"
-                  max="1000"
-                  className="h-10 w-24"
-                  aria-label="Searches per hour"
-                />{' '}
-                times an hour
-              </label>
-              <p className="text-sm text-muted-foreground">Checks for streaming libraries stay within this. Your own searches always go through.</p>
-            </div>
-          )}
-          {error && (
-            <p className="text-sm text-danger" role="alert">
-              {error}
-            </p>
-          )}
-          <div className="flex gap-2">
-            <Button type="submit">{editing ? 'Save and test' : 'Add and test'}</Button>
-            <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
-              Cancel
-            </Button>
-          </div>
-        </form>
-      ) : addingSite && settings ? (
+            </form>
+        </DialogContent>
+      </Dialog>
+
+      {addingSite && settings ? (
         <AddSite
           settings={settings}
           onSettings={setSettings}
