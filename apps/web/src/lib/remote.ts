@@ -1,24 +1,25 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { useEffect } from 'react'
-import { type AppCommand, parseRef, type Playing, playHere } from './agentControl'
-import { castTo, livePosition } from './cast'
-import { currentNow, type NowPlaying } from './mediaSession'
-import { current, queue, type Queue } from './queue'
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { type AppCommand, parseRef, type Playing } from './agentControl'
+import { livePosition } from './cast'
+import { currentNow } from './mediaSession'
+import { type Entry, toEntries } from './queue'
 import { activeKey, api } from './servers'
 import { createStore } from './store'
 import { useEvents } from './events'
 
 /**
  * The Remote panel's side: this person's other open apps on the active server (`/api/v1/apps`),
- * kept live by `app.report`, and the commands that drive them or move playback between them.
+ * kept live by `app.report`, and the commands that drive their playback and queue.
  */
 
 export type OpenApp = Schemas['OpenApp']
 
-/** The panel: open or not, and on "Send to…" (choosing where this app's playback goes). */
-export const remotePanel = createStore<{ open: boolean; sending?: boolean }>({ open: false })
-export const openRemote = (sending = false) => remotePanel.set({ open: true, sending })
+/** The panel listing them: open or not. */
+export const remotePanel = createStore<{ open: boolean }>({ open: false })
+export const openRemote = () => remotePanel.set({ open: true })
 
 /** The playing part of an app's report, if it has one. */
 export const playingOf = (app: OpenApp): Playing | null => ((app.report as { playing?: Playing | null } | null)?.playing ?? null)
@@ -52,6 +53,14 @@ export function useFollowOtherApps() {
       .catch(() => otherApps.set([]))
   }
   useEffect(load, [server])
+  const apps = otherApps.use()
+  useEffect(() => {
+    const held = controlling.get()
+    if (held && apps && !apps.some((a) => a.id === held.id)) {
+      releaseControl()
+      toast(`${held.device} closed`)
+    }
+  }, [apps])
   useEvents((event) => {
     if (event.type !== 'app.report' || event.server !== server) return
     const next = merge(otherApps.get() ?? [], event.data as { id: number; report: unknown })
@@ -59,6 +68,10 @@ export function useFollowOtherApps() {
     else otherApps.set(next.apps)
   })
 }
+
+/** Says an answer that isn't ok (the other app couldn't do it, or didn't answer). */
+export const tell = (result: Promise<{ ok: boolean; message: string }>) =>
+  void result.then((r) => !r.ok && toast.error(r.message || 'It didn’t work')).catch((e: Error) => toast.error(e.message))
 
 /** Sends a command to app `id` on the active server: what the app answered. */
 export async function command(id: number, body: AppCommand): Promise<{ ok: boolean; message: string }> {
@@ -70,80 +83,59 @@ export async function command(id: number, body: AppCommand): Promise<{ ok: boole
   return { ok: result.ok, message: result.message ?? '' }
 }
 
-/** What "Send here" and "Send to…" use, passed in so the order can be checked without real apps. */
-export type Movers = {
-  command: typeof command
-  playHere: typeof playHere
-  openTitle: (ref: string) => void
-  castTo: (server: string, appId: number, deviceName: string, item: { id: number; kind: string; title: string; poster_url?: string | null }, start: number) => Promise<void>
-  pauseHere: () => void
-  now: () => number
-  /** What plays here, and the music queue. */
-  here: () => NowPlaying | null
-  music: () => Queue | null
-  server: () => string | null
+/** The app this one controls: its player bar and queue show and drive that app's. */
+export const controlling = createStore<{ id: number; device: string } | null>(null)
+
+/** The controlled app, as last reported (null when none, or it's gone). */
+export function useControlled(): OpenApp | null {
+  const held = controlling.use()
+  const apps = otherApps.use()
+  return (held && apps?.find((a) => a.id === held.id)) ?? null
 }
 
-export const movers = (openTitle: (ref: string) => void): Movers => ({
-  command,
-  playHere,
-  openTitle,
-  castTo: (server, id, name, item, start) => castTo(server, { id, name, kind: 'desktop', this_device: false, playing: null }, item, { start }),
-  pauseHere: () => {
-    const now = currentNow()
-    if (now && !now.paused) now.toggle()
-  },
-  now: Date.now,
-  here: currentNow,
-  music: queue.get,
-  server: activeKey,
-})
-
-/**
- * "Send here": what `app` plays starts on this app, then pauses there. Music moves its queue; a
- * video opens here and resumes (the pause saved where it was). Nothing pauses when starting fails.
- */
-export async function sendHere(app: OpenApp, m: Movers): Promise<{ ok: boolean; message: string }> {
-  const playing = playingOf(app)
-  if (!playing) return { ok: false, message: 'Nothing is playing there' }
-  if (playing.kind === 'music') {
-    const songs = playing.queue ?? []
-    if (!songs.length) return { ok: false, message: "That song can't move (a preview, or another server's)" }
-    const started = await m.playHere(songs, playing.index ?? 0, positionNow(playing, m.now()))
-    if (!started.ok) return started
-    await m.command(app.id, { type: 'player', command: 'pause' })
-    return started
-  }
-  if (!parseRef(playing.ref)) return { ok: false, message: "That video can't move" }
-  // Paused first: its progress (where to resume here) is saved with the pause.
-  const paused = await m.command(app.id, { type: 'player', command: 'pause' })
-  if (!paused.ok) return paused
-  m.openTitle(playing.ref)
-  return { ok: true, message: `Playing ${playing.title}` }
+/** This app's bar and queue drive `app` from now on; what plays here pauses. */
+export function takeControl(app: OpenApp) {
+  const now = currentNow()
+  if (now && !now.paused) now.toggle()
+  controlling.set({ id: app.id, device: app.device })
+  remotePanel.set({ open: false })
 }
 
-/**
- * "Send to…": what this app plays starts on `app`, then pauses here. Music moves its queue through
- * `play`; a video is cast there (the app must allow casting).
- */
-export async function sendTo(app: OpenApp, m: Movers): Promise<{ ok: boolean; message: string }> {
-  const here = m.here()
-  if (!here) return { ok: false, message: 'Nothing is playing here' }
-  const position = here.position
-  if (here.kind === 'music') {
-    const music = m.music()
-    const entry = music && current(music)
-    const same = music && entry?.server ? music.items.filter((e) => e.server === entry.server && !e.preview) : []
-    const index = entry ? same.indexOf(entry) : -1
-    if (index < 0) return { ok: false, message: "This song can't move (a preview, or another server's)" }
-    const sent = await m.command(app.id, { type: 'play', items: same.slice(0, 500).map((e) => `s-${e.server}-${e.item.id}`), index: Math.min(index, 499), position })
-    if (sent.ok) m.pauseHere()
-    return sent
-  }
-  const ref = here.ref ? parseRef(here.ref) : null
-  // Cast through the server both apps are on (the panel lists the active server's apps).
-  if (!ref || ref.server !== m.server()) return { ok: false, message: "This video can't move" }
-  await m.castTo(ref.server, app.id, app.device, { id: ref.id, kind: 'video', title: here.title, poster_url: here.poster }, position)
-  m.pauseHere()
-  return { ok: true, message: `Playing on ${app.device}` }
+/** Back to this app's own player. */
+export function releaseControl() {
+  controlling.set(null)
+}
+
+/** The controlled app's queue as entries (looked up on the active server), with its current index. */
+export function useRemoteQueue(app: OpenApp | null): { items: Entry[]; index: number } | null {
+  const playing = app && playingOf(app)
+  const refs = playing?.queue ?? []
+  const key = refs.join(' ')
+  const [found, setFound] = useState<{ key: string; items: Entry[] } | null>(null)
+  useEffect(() => {
+    const server = activeKey()
+    if (!server || !refs.length) return setFound({ key, items: [] })
+    let live = true
+    const ids = [...new Set(refs.map((r) => parseRef(r)?.id ?? -1).filter((id) => id >= 0))]
+    void unwrap(api(server).POST('/api/v1/items/playable', { body: { ids } }))
+      .then((items) => {
+        if (!live) return
+        const byId = new Map(toEntries(server, items).map((e) => [e.item.id, e]))
+        // Keys from the reference and its occurrence: stable while the queue is reordered.
+        const seen = new Map<string, number>()
+        const entries = refs.flatMap((ref) => {
+          const entry = byId.get(parseRef(ref)?.id ?? -1)
+          const n = (seen.get(ref) ?? 0) + 1
+          seen.set(ref, n)
+          return entry ? [{ ...entry, key: `${ref}#${n}` }] : []
+        })
+        setFound({ key, items: entries })
+      })
+      .catch(() => live && setFound({ key, items: [] }))
+    return () => {
+      live = false
+    }
+  }, [key])
+  if (!playing || found?.key !== key) return null
+  return { items: found.items, index: playing.index ?? 0 }
 }

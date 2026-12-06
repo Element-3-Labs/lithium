@@ -2836,7 +2836,7 @@
           {
             "name": "sections",
             "in": "query",
-            "description": "Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,\n`playlists` (default all).",
+            "description": "Comma-separated rows to compute: `available`, `top`, `listened`, `recent`, `next`,\n`rediscover`, `playlists` (default all).",
             "required": false,
             "schema": {
               "type": "string"
@@ -2865,7 +2865,7 @@
           {
             "name": "top_kinds",
             "in": "query",
-            "description": "Comma-separated kinds Top watched keeps: `movie`, `show`, `music` (default all).\nVideos are always kept.",
+            "description": "Comma-separated kinds Top watched keeps: `movie`, `show` (default both; `music` is\nignored, music is in `listened`). Videos are always kept.",
             "required": false,
             "schema": {
               "type": "string"
@@ -14045,6 +14045,53 @@
                 ]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at\n`index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the\nsongs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`\nwith `mode` (`off`, `all`, `one`).",
+            "required": [
+              "action",
+              "type"
+            ],
+            "properties": {
+              "action": {
+                "type": "string"
+              },
+              "index": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "refs": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "to": {
+                "type": [
+                  "integer",
+                  "null"
+                ],
+                "format": "int32",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "queue"
+                ]
+              }
+            }
           }
         ],
         "description": "What to make an app do."
@@ -14179,6 +14226,17 @@
           "ref": {
             "type": "string",
             "description": "The item's reference, as the app plays it."
+          },
+          "repeat": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The music queue's repeat: `off`, `all` or `one`."
+          },
+          "shuffled": {
+            "type": "boolean",
+            "description": "The music queue is shuffled."
           },
           "subtitle": {
             "type": [
@@ -16801,6 +16859,7 @@
         "required": [
           "available",
           "top",
+          "listened",
           "recent",
           "next",
           "rediscover",
@@ -16813,6 +16872,13 @@
               "$ref": "#/components/schemas/AvailableTitle"
             },
             "description": "The caller's requests that became available (until dismissed)."
+          },
+          "listened": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WatchedTitle"
+            },
+            "description": "Top listened: the albums most played in the last 30 days (a track counts for its album)."
           },
           "next": {
             "type": "array",

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
-import { type Levers, mayRun, parseRef, remoteNotice, playerControl, playingReport, runCommand } from './agentControl'
+import { editQueue, type Levers, mayRun, parseRef, remoteNotice, playerControl, playingReport, runCommand, sameServerSongs } from './agentControl'
 import type { NowPlaying } from './mediaSession'
-import type { Entry, Queue } from './queue'
+import { type Entry, type Queue, queue } from './queue'
 
 function levers(): Levers & { opened: string[] } {
   const opened: string[] = []
@@ -11,6 +11,7 @@ function levers(): Levers & { opened: string[] } {
     say: vi.fn(async (text: string) => `Did: ${text}`),
     player: vi.fn((command) => ({ ok: true, message: `Player: ${command.command}` })),
     play: vi.fn(async (items: string[], index: number) => ({ ok: true, message: `Queue of ${items.length} from ${index}` })),
+    queue: vi.fn(async (command) => ({ ok: true, message: `Queue: ${command.action}` })),
     actions: () => [{ id: 'title:play', label: 'Play', run: vi.fn() }],
   }
 }
@@ -51,6 +52,7 @@ describe('agent commands', () => {
     expect(await runCommand({ type: 'player', command: 'seek', position: 600 }, l)).toEqual({ ok: true, message: 'Player: seek' })
     expect((await runCommand({ type: 'player', command: 'explode' }, l)).ok).toBe(false)
     expect(await runCommand({ type: 'play', items: ['s-key-1', 's-key-2'], index: 1 }, l)).toEqual({ ok: true, message: 'Queue of 2 from 1' })
+    expect(await runCommand({ type: 'queue', action: 'clear' }, l)).toEqual({ ok: true, message: 'Queue: clear' })
     expect(await runCommand({ type: 'action', id: 'title:play' }, l)).toEqual({ ok: true, message: 'Play' })
     expect(await runCommand({ type: 'action', id: 'title:delete' }, l)).toEqual({ ok: false, message: 'No action title:delete here' })
     // A newer server's command.
@@ -89,6 +91,16 @@ describe('player controls from another app', () => {
     expect(playerControl({ type: 'player', command: 'seek', position: 5 }, playing({ duration: 0 }), null).ok).toBe(false)
   })
 
+  it('won’t play in a browser whose page wasn’t clicked yet, and says so', () => {
+    vi.stubGlobal('navigator', { ...navigator, userActivation: { hasBeenActive: false } })
+    const now = playing({ paused: true })
+    expect(playerControl({ type: 'player', command: 'play' }, now, null).ok).toBe(false)
+    expect(playerControl({ type: 'player', command: 'toggle' }, now, null).ok).toBe(false)
+    expect(now.toggle).not.toHaveBeenCalled()
+    vi.unstubAllGlobals()
+    expect(playerControl({ type: 'player', command: 'play' }, now, null).ok).toBe(true)
+  })
+
   it('seeks no further than the end, and jumps within the queue', () => {
     const now = playing()
     playerControl({ type: 'player', command: 'seek', position: 5000 }, now, null)
@@ -96,6 +108,13 @@ describe('player controls from another app', () => {
     const music = queueOf([song(1), song(2)], 0)
     expect(playerControl({ type: 'player', command: 'jump', index: 1 }, playing({ kind: 'music' }), music)).toEqual({ ok: true, message: 'Playing Song 2' })
     expect(playerControl({ type: 'player', command: 'jump', index: 2 }, playing({ kind: 'music' }), music).ok).toBe(false)
+  })
+
+  it('jumps by the place in the report’s queue, past previews and other servers’ songs', () => {
+    queue.set(queueOf([song(1, 'other'), song(2), song(3, 'key', true), song(4)], 1))
+    // The report lists Song 2 and Song 4: index 1 is Song 4, at 3 in the whole queue.
+    expect(playerControl({ type: 'player', command: 'jump', index: 1 }, playing({ kind: 'music' }), queue.get())).toEqual({ ok: true, message: 'Playing Song 4' })
+    expect(queue.get()!.index).toBe(3)
   })
 })
 
@@ -119,3 +138,44 @@ describe('what plays, for remotes', () => {
     expect(parseRef('nonsense')).toBeNull()
   })
 })
+
+describe('queue edits from another app', () => {
+  const start = () => queue.set(queueOf([song(1, 'other'), song(2), song(3), song(4, 'key', true), song(5)], 1))
+  const titles = () => queue.get()!.items.map((e) => e.item.title)
+
+  it('lists the songs another app sees', () => {
+    start()
+    expect(sameServerSongs(queue.get()).map(({ entry, i }) => [entry.item.id, i])).toEqual([[2, 1], [3, 2], [5, 4]])
+  })
+
+  it('moves a song, and refuses when the queue changed', async () => {
+    start()
+    expect(await editQueue({ type: 'queue', action: 'move', index: 2, to: 1, refs: ['s-key-5'] }, queue.get())).toEqual({ ok: true, message: 'Moved Song 5' })
+    expect(titles()).toEqual(['Song 1', 'Song 2', 'Song 5', 'Song 3', 'Song 4'])
+    expect(current()).toBe('Song 2')
+    // Song 3 is no longer at 2.
+    expect(await editQueue({ type: 'queue', action: 'move', index: 2, to: 0, refs: ['s-key-5'] }, queue.get())).toEqual({ ok: false, message: 'The queue changed; try again' })
+  })
+
+  it('removes songs by reference, and clears what comes next', async () => {
+    start()
+    expect((await editQueue({ type: 'queue', action: 'remove', refs: ['s-key-3', 's-key-9'] }, queue.get())).message).toBe('Removed 1 song')
+    expect(titles()).toEqual(['Song 1', 'Song 2', 'Song 4', 'Song 5'])
+    expect((await editQueue({ type: 'queue', action: 'remove', refs: ['s-key-9'] }, queue.get())).ok).toBe(false)
+    await editQueue({ type: 'queue', action: 'clear' }, queue.get())
+    expect(titles()).toEqual(['Song 1', 'Song 2'])
+  })
+
+  it('shuffles and sets repeat, as the report then says', async () => {
+    start()
+    await editQueue({ type: 'queue', action: 'shuffle' }, queue.get())
+    await editQueue({ type: 'queue', action: 'repeat', mode: 'one' }, queue.get())
+    const report = playingReport(playing({ kind: 'music' }), queue.get())!
+    expect([report.shuffled, report.repeat]).toEqual([true, 'one'])
+    expect((await editQueue({ type: 'queue', action: 'repeat', mode: 'forever' }, queue.get())).ok).toBe(false)
+    await editQueue({ type: 'queue', action: 'unshuffle' }, queue.get())
+    expect(titles()).toEqual(['Song 1', 'Song 2', 'Song 3', 'Song 4', 'Song 5'])
+  })
+})
+
+const current = () => queue.get()!.items[queue.get()!.index]!.item.title

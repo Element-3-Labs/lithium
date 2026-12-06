@@ -83,6 +83,12 @@ pub struct AppPlaying {
     #[serde(default)]
     pub queue: Vec<String>,
     pub index: Option<usize>,
+    /// The music queue is shuffled.
+    #[serde(default)]
+    pub shuffled: bool,
+    /// The music queue's repeat: `off`, `all` or `one`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
@@ -311,6 +317,21 @@ pub enum AppCommand {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         position: Option<f64>,
     },
+    /// Edit the queue the app reported (indexes count in its report's `queue`): `move` the song at
+    /// `index` (whose reference is `refs[0]`, so a changed queue is refused) to `to`; `remove` the
+    /// songs `refs`; `clear` what comes after the current one; `shuffle`, `unshuffle`; `repeat`
+    /// with `mode` (`off`, `all`, `one`).
+    Queue {
+        action: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        index: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        to: Option<u32>,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        refs: Vec<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mode: Option<String>,
+    },
 }
 
 const PLAYER: &[&str] = &[
@@ -352,6 +373,25 @@ impl AppCommand {
                     && *index < items.len()
                     && (position.is_none() || seconds(*position))
             }
+            Self::Queue {
+                action,
+                index,
+                to,
+                refs,
+                mode,
+                ..
+            } => {
+                let refs_ok =
+                    refs.len() <= QUEUE_MAX && refs.iter().all(|r| (1..=200).contains(&r.len()));
+                refs_ok
+                    && match action.as_str() {
+                        "move" => index.is_some() && to.is_some() && refs.len() == 1,
+                        "remove" => !refs.is_empty(),
+                        "clear" | "shuffle" | "unshuffle" => true,
+                        "repeat" => matches!(mode.as_deref(), Some("off" | "all" | "one")),
+                        _ => false,
+                    }
+            }
         };
         if ok {
             Ok(())
@@ -369,6 +409,7 @@ impl AppCommand {
                 Self::Play { .. } => {
                     "play needs 1 to 500 items, an index among them and a position from 0".into()
                 }
+                Self::Queue { .. } => "queue needs an action (move with index, to and the song's ref; remove with 1 to 500 refs; clear; shuffle; unshuffle; repeat with mode off, all or one)".into(),
             }))
         }
     }
@@ -509,5 +550,40 @@ mod tests {
         assert!(play(0, 0, None).validate().is_err());
         assert!(play(501, 0, None).validate().is_err());
         assert!(play(3, 0, Some(f64::NAN)).validate().is_err());
+    }
+
+    #[test]
+    fn queue_edits_are_checked() {
+        let queue = |action: &str, index, to, refs: usize| AppCommand::Queue {
+            action: action.into(),
+            index,
+            to,
+            refs: vec!["s-k-1".into(); refs],
+            mode: None,
+        };
+        assert!(queue("move", Some(1), Some(3), 1).validate().is_ok());
+        assert!(queue("move", Some(1), None, 1).validate().is_err());
+        assert!(queue("move", Some(1), Some(3), 0).validate().is_err());
+        assert!(queue("remove", None, None, 2).validate().is_ok());
+        assert!(queue("remove", None, None, 0).validate().is_err());
+        assert!(queue("remove", None, None, 501).validate().is_err());
+        assert!(queue("clear", None, None, 0).validate().is_ok());
+        assert!(queue("shred", None, None, 1).validate().is_err());
+        assert!(queue("shuffle", None, None, 0).validate().is_ok());
+        let repeat = |mode: &str| AppCommand::Queue {
+            action: "repeat".into(),
+            index: None,
+            to: None,
+            refs: vec![],
+            mode: Some(mode.into()),
+        };
+        assert!(repeat("all").validate().is_ok());
+        assert!(repeat("forever").validate().is_err());
+        // As the web app sends it.
+        let sent: AppCommand = serde_json::from_value(serde_json::json!(
+            { "type": "queue", "action": "remove", "refs": ["s-k-1", "s-k-2"] }
+        ))
+        .unwrap();
+        assert!(sent.validate().is_ok());
     }
 }

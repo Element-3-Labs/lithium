@@ -3944,6 +3944,16 @@ export interface components {
             position?: number | null;
             /** @enum {string} */
             type: "play";
+        } | {
+            action: string;
+            /** Format: int32 */
+            index?: number | null;
+            mode?: string | null;
+            refs?: string[];
+            /** Format: int32 */
+            to?: number | null;
+            /** @enum {string} */
+            type: "queue";
         };
         AppConnection: {
             /** Format: int64 */
@@ -3986,6 +3996,10 @@ export interface components {
             queue?: string[];
             /** @description The item's reference, as the app plays it. */
             ref: string;
+            /** @description The music queue's repeat: `off`, `all` or `one`. */
+            repeat?: string | null;
+            /** @description The music queue is shuffled. */
+            shuffled?: boolean;
             /** @description "Artist · Album", or the show and episode. */
             subtitle?: string | null;
             title: string;
@@ -4902,6 +4916,8 @@ export interface components {
         Home: {
             /** @description The caller's requests that became available (until dismissed). */
             available: components["schemas"]["AvailableTitle"][];
+            /** @description Top listened: the albums most played in the last 30 days (a track counts for its album). */
+            listened: components["schemas"]["WatchedTitle"][];
             next: components["schemas"]["NextEpisode"][];
             /** @description The caller's playlists they show on Home, each with its first titles. */
             playlists: components["schemas"]["HomePlaylist"][];
@@ -9660,8 +9676,8 @@ export interface operations {
         parameters: {
             query?: {
                 /**
-                 * @description Comma-separated rows to compute: `available`, `top`, `recent`, `next`, `rediscover`,
-                 *     `playlists` (default all).
+                 * @description Comma-separated rows to compute: `available`, `top`, `listened`, `recent`, `next`,
+                 *     `rediscover`, `playlists` (default all).
                  */
                 sections?: string;
                 /** @description Titles per row, 1–100 (default 20). */
@@ -9669,8 +9685,8 @@ export interface operations {
                 /** @description Titles of each row to skip, for the next page: 0–900 (default 0). */
                 offset?: number;
                 /**
-                 * @description Comma-separated kinds Top watched keeps: `movie`, `show`, `music` (default all).
-                 *     Videos are always kept.
+                 * @description Comma-separated kinds Top watched keeps: `movie`, `show` (default both; `music` is
+                 *     ignored, music is in `listened`). Videos are always kept.
                  */
                 top_kinds?: string;
                 /** @description The same, for Recently added. */

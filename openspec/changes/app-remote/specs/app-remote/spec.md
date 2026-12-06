@@ -82,33 +82,40 @@ The web UI SHALL have a Remote panel on every platform. It SHALL list the person
 
 The list SHALL update live.
 
-Choosing an app SHALL show its controls:
-- play/pause;
-- a scrubber when seek is possible;
-- previous and next when possible;
-- volume.
-
-Each control SHALL send the matching command and show the app's answer when it is not ok.
-
-The panel SHALL also offer:
-- **Send here**: start what that app plays on this app, at its position, and pause it there. Music moves the whole queue, from the current track, through `play`. A video starts here at its position.
-- **Send to…**: start what this app plays on the chosen app the same way, and pause it here. A video goes through casting.
+Choosing an app SHALL put this app in control of it (see "Controlling an app from this app's player").
 
 The panel SHALL be reachable:
-- from a Devices button in the top bar, shown only while the person has another app open;
+- from "Your other apps" in the profile menu, shown only while the person has another app open that can be controlled;
 - from the command palette ("Control another app");
-- from a cast button in the music player.
+- from the "Your other apps" button of every player.
 
 Every control SHALL work with a D-pad and a keyboard, with visible focus. The panel SHALL focus the first app when it opens.
 
 #### Scenario: Pausing the other computer
-- **WHEN** Alex opens the Remote panel in a browser, chooses "Office Mac", and presses pause
-- **THEN** the music on the desktop app pauses, and the panel shows it paused
-
-#### Scenario: Moving the music here
-- **WHEN** the desktop app plays track 3 of an album at 0:40, and Alex chooses "Send here" on the laptop
-- **THEN** the laptop plays the same queue from track 3 at 0:40, and the desktop app is paused
+- **WHEN** Alex opens the Remote panel in a browser, chooses "Office Mac", and presses pause in the player bar
+- **THEN** the music on the desktop app pauses, and the bar shows it paused
 
 #### Scenario: No other app
 - **WHEN** Alex has only one app open
-- **THEN** the top bar shows no Devices button, and the panel (from the palette) says no other app is open
+- **THEN** the profile menu shows no "Your other apps", and the panel (from the palette) says no other app is open
+
+### Requirement: Controlling an app from this app's player
+While this app controls another app, its player bar and queue SHALL be that app's:
+- the player SHALL be the same as when it plays here: the full music bar for music (artist and album links, shuffle, repeat, queue, mute, volume), the full-screen video controls for a video;
+- the player's "Your other apps" button SHALL name the controlled app and be marked apart; the profile menu SHALL say so too;
+- the queue SHALL list that app's queue, and playing a song from it, moving, removing, clearing what comes next, shuffle and repeat SHALL edit that app's queue (`queue` command, counted in the report's queue, refused when the queue changed meanwhile);
+- Play, Play next and Add to queue elsewhere in this app SHALL keep acting on this app's own queue.
+
+Every player (music and video) SHALL have a "Your other apps" button, shown while there is another app to control, opening a menu: "This app" and each other app with what it plays. Choosing an app takes control of it; a video playing here closes first.
+
+Each device SHALL have a name, set in Settings → Devices, that the person's other apps show.
+
+Taking control SHALL pause what plays here; this app's own bar SHALL come back, paused, when control stops. Control SHALL stop when the person stops it, chooses "This app", or the controlled app closes (said in a notice).
+
+#### Scenario: Next from the laptop
+- **WHEN** Alex controls "Office Mac" from the laptop and presses Next in the laptop's bar
+- **THEN** the desktop app plays its next track, and the laptop's bar shows it
+
+#### Scenario: Removing a song of the other queue
+- **WHEN** Alex opens the queue while controlling "Office Mac" and removes track 5
+- **THEN** track 5 leaves the desktop app's queue, and the list shows it gone

@@ -2,14 +2,15 @@ import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
 import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
 import type Hls from 'hls.js'
-import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type ComponentProps, type CSSProperties, Fragment, type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
+import AppPicker from '@/components/AppPicker'
 import Controls from '@/components/player/Controls'
+import MusicBar from '@/components/player/MusicBar'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
-import Scrubber from '@/components/player/Scrubber'
 import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes, trackLabel } from '@/components/player/SettingsPanel'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
@@ -27,14 +28,13 @@ import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
 import { bufferedRanges, upNextAt } from '@/lib/playerTime'
-import { formatDuration, timeAgo } from '@lithium/core'
+import { timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
 import { ServerImg } from '@/lib/image'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { mirrorProgress, queueProgress, unreachable } from '@/lib/offline/progress'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
-import { Link } from '@/lib/nav'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
 import { versionLabel } from '@/lib/sources'
@@ -44,7 +44,6 @@ import { useEvents } from '@/lib/events'
 import { STREAM_STEPS } from '@/lib/stream'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
-import { dockedBar } from '@/lib/floatingUi'
 
 type PlaybackSession = Schemas['PlaybackSession']
 type Props = {
@@ -902,115 +901,67 @@ export default function MediaPlayer(props: Props) {
     }
   }
   if (audioOnly) {
-    const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
     const poster = meta?.poster ?? item?.poster_url
-    // Music plays in a bar along the bottom (not a dialog): pages stay usable above it, and arrows
-    // move focus between its buttons like anywhere else.
     return (
-      <div ref={root} role="region" aria-label={`Now playing: ${title}`} className={dockedBar}>
-        <AudioSlot element={audioElement!} media={mediaProps} />
-        <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
-          {/* The song, and on hover or focus its card: details, sound, equalizer, plays. */}
-          {/* The cover and the title open the album, the names their pages. */}
-          <div className="group/song relative flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
-            {/* A note under the cover: what shows when the album has none (or it can't load). */}
-            <MaybeLink to={meta?.album?.to} tabIndex={-1} aria-hidden className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
-              <Music className="size-5 text-muted-foreground" aria-hidden="true" />
-              {poster && <ServerImg server={server ?? undefined} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
-            </MaybeLink>
-            <span className="min-w-0">
-              <MaybeLink to={meta?.album?.to} aria-describedby={songCardId} className="block truncate rounded-sm font-medium hover:underline">
-                {title}
-              </MaybeLink>
-              {meta?.artist || meta?.album ? (
-                <span className="block truncate text-sm text-muted-foreground">
-                  {[meta.artist, meta.album]
-                    .filter((part) => !!part)
-                    .map((part, index) => (
-                      <Fragment key={part.to}>
-                        {index > 0 && ' · '}
-                        <Link to={part.to} className="rounded-sm hover:text-foreground hover:underline">
-                          {part.name}
-                        </Link>
-                      </Fragment>
-                    ))}
-                </span>
-              ) : (
-                meta?.subtitle && <span className="block truncate text-sm text-muted-foreground">{meta.subtitle}</span>
-              )}
-            </span>
-            {item && (
-              <SongCard
-                id={songCardId}
-                item={item}
-                title={title}
-                subtitle={meta?.subtitle}
-                poster={poster}
-                server={server ?? undefined}
-                converted={!!session && session.method !== 'direct'}
-                offline={session?.session_id === LOCAL_SESSION}
-                equalizer={eqs[server ?? ''] ?? OFF}
-              />
-            )}
-          </div>
-          <div className="flex flex-none items-center gap-1">
-            <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!props.previous} onClick={props.previous}>
-              <SkipBack className="size-5 fill-current" />
-            </Button>
-            <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${title}` : `Pause ${title}`} onClick={toggle} disabled={!!error}>
-              {loading && !error ? (
-                <span className="size-5 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
-              ) : paused ? (
-                <Play className="size-5 fill-current" />
-              ) : (
-                <Pause className="size-5 fill-current" />
-              )}
-            </Button>
-            <Button variant="ghost" size="icon" aria-label="Next track" disabled={!next} onClick={next?.play}>
-              <SkipForward className="size-5 fill-current" />
-            </Button>
-          </div>
-          {error ? (
-            <p className="flex min-w-0 flex-1 items-center gap-3 text-sm" role="alert">
+      <MusicBar
+        barRef={root}
+        label={`Now playing: ${title}`}
+        title={title}
+        poster={poster}
+        server={server ?? undefined}
+        to={meta?.album?.to}
+        links={[meta?.artist, meta?.album].filter((part) => !!part)}
+        subtitle={meta?.subtitle}
+        cardId={songCardId}
+        card={
+          item && (
+            <SongCard
+              id={songCardId}
+              item={item}
+              title={title}
+              subtitle={meta?.subtitle}
+              poster={poster}
+              server={server ?? undefined}
+              converted={!!session && session.method !== 'direct'}
+              offline={session?.session_id === LOCAL_SESSION}
+              equalizer={eqs[server ?? ''] ?? OFF}
+            />
+          )
+        }
+        paused={paused}
+        loading={loading}
+        error={
+          error && (
+            <>
               <span className="truncate text-muted-foreground">{error}</span>
               <Button variant="secondary" size="sm" onClick={() => void open(positionRef.current)}>
                 Try again
               </Button>
-            </p>
-          ) : (
-            <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex">
-              <span>{formatDuration(position)}</span>
-              <div className="min-w-0 flex-1">
-                <Scrubber position={position} duration={duration} buffered={buffered} onSeek={seek} />
-              </div>
-              <span>{formatDuration(duration)}</span>
-            </div>
-          )}
-          <div className="ml-auto flex flex-none items-center gap-1">
+            </>
+          )
+        }
+        position={position}
+        duration={duration}
+        buffered={buffered}
+        volume={volume}
+        muted={muted}
+        onPrevious={props.previous}
+        onToggle={toggle}
+        onNext={next?.play}
+        onSeek={seek}
+        onVolume={changeVolume}
+        onMute={toggleMute}
+        onClose={close}
+        closeLabel="Stop and close the player"
+        actions={
+          <>
             {props.actions}
-            <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={muted ? 'Unmute' : 'Mute'} onClick={toggleMute}>
-              <VolumeIcon className="size-5" />
-            </Button>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={muted ? 0 : volume}
-              aria-label="Volume"
-              aria-keyshortcuts="Enter"
-              aria-description="Press OK to change"
-              aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
-              className="player-range player-volume hidden w-24 lg:block"
-              style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
-              onChange={(event) => changeVolume(Number(event.target.value))}
-            />
-            <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={close}>
-              <X className="size-5" />
-            </Button>
-          </div>
-        </div>
-      </div>
+            <AppPicker />
+          </>
+        }
+      >
+        <AudioSlot element={audioElement!} media={mediaProps} />
+      </MusicBar>
     )
   }
 
@@ -1120,6 +1071,7 @@ export default function MediaPlayer(props: Props) {
           actions={
             <>
               {props.actions}
+              <AppPicker large onLeave={close} />
               {server && item && !props.cast && (
                 // Hands over where this player is, with its tracks; this player then closes.
                 <CastButton compact pickerKey="player" server={server} item={item} fileId={download ? undefined : fileId} options={() => ({ start: positionRef.current, audio_stream: audioRef.current, subtitle_stream: subtitleRef.current })} onCast={close} />
@@ -1344,6 +1296,3 @@ function VideoCard(props: { id: string; item: Schemas['ItemDetail']; title: stri
 }
 
 /** A link when there's somewhere to go, else the same content as plain text. */
-function MaybeLink({ to, ...props }: { to?: string } & Omit<ComponentProps<typeof Link>, 'to'>) {
-  return to ? <Link to={to} {...props} /> : <span className={props.className}>{props.children}</span>
-}

@@ -29,7 +29,9 @@ import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Toaster } from '@/components/ui/sonner'
+import RemoteBar from '@/components/RemoteBar'
 import RemotePanel from '@/components/RemotePanel'
+import { controlling } from '@/lib/remote'
 import { refreshLibraries, useFollowLibraries } from '@/lib/libraries'
 import { casting } from '@/lib/cast'
 import { persistQueue, queue } from '@/lib/queue'
@@ -59,7 +61,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   // Both hooks run on every render (a short-circuit would skip one and break React's hook order).
   const music = queue.use()
   const cast = casting.use()
-  const playing = !!music || !!cast
+  const held = controlling.use()
+  const playing = !!music || !!cast || !!held
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
@@ -130,6 +133,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <QueuePlayer />
       <CastReceiver />
       <CastBar />
+      <RemoteBar />
       <RemotePanel />
       <CommandPalette />
       <FeedbackDialog />

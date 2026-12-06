@@ -42,7 +42,7 @@
   - The controls view has play/pause, scrubber, previous/next and volume, and shows an answer that isn't ok. Pull a shared `RemoteControls` out of `CastBar` if it fits.
   - Verify: vitest of the list's merge of `app.report` events.
   - A command's answer (which carries the app's report) updates the panel at once, before the next `app.report`.
-- [x] 3.2 "Send here" and "Send to…":
+- [x] 3.2 "Send here" and "Send to…" (removed in 3.7):
   - music moves through `play` and `queue.playNow`;
   - video goes through `castTo` (send to) or by opening the player at the position (send here);
   - the source is paused afterwards.
@@ -50,16 +50,35 @@
 - [ ] 3.3 Ways in:
   - a Devices button in `AppNav`, shown only while another app is open;
   - the palette action "Control another app";
-  - a cast button in `QueuePlayer` that opens the panel on "Send to…".
+  - a "Your other apps" button in every player (3.6).
   - The first app is marked `data-arrival`.
   - Verify: a D-pad walk-through in TV mode, plus `/impeccable audit` on the panel.
   - Done: the ways in, focus on the first app, and the keyboard alone through the e2e (OK opens, OK adjusts the scrubber). Still to do: the walk-through on a TV app and `/impeccable audit`.
-- [x] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then "Send here".
+- [x] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then plays from its queue.
   - Verify: `BROWSERS=chrome node apps/web/tests/e2e/remote.mjs` passes.
+
+- [x] 3.5 Control from this app's own player:
+  - server: `queue` command (move, remove, clear) and its validation;
+  - `sameServerSongs` shared by reports, jump, and queue edits; `jump` counts in the report's queue;
+  - `controlling` store, `takeControl` and `releaseControl`, release when the app closes;
+  - `RemoteBar` ("Controlling <app>") replaces this app's bar; the queue panel edits the other queue; the panel's controls view is gone;
+  - Verify: vitest (jump, queue edits) and `remote.mjs` in Chrome (pause, seek, play from the queue, remove).
+
+- [x] 3.6 The same player while controlling, and a picker in every player:
+  - `MusicBar` shared by this app's music player and the remote one; a remote video gets the full-screen `Controls`;
+  - shuffle and repeat reported (`shuffled`, `repeat`) and set from another app (`queue` shuffle, unshuffle, repeat);
+  - `AppPicker` ("Your other apps") in the music bar and the video controls;
+  - Settings → Devices: this device's name (`PATCH /me/device`), reported at once.
+  - Verify: vitest (shuffle and repeat edits) and `remote.mjs` (the laptop's own player picks the desk).
+
+- [x] 3.7 Simplified to controlling playback and the queue:
+  - removed: "Send here", "Send to…", "Play it here", routing Play and Add to queue to the controlled app, and the `queue` add action;
+  - the `play` command stays for agents.
+  - Verify: vitest, `remote.mjs` in Chrome.
 
 ## 4. Docs
 
 - [x] 4.1 Site docs:
-  - `apps/site/src/content/docs/casting.md` gets a "Control your other apps" section: the panel, Send here and Send to, whose apps;
+  - `apps/site/src/content/docs/casting.md` gets a "Control your other apps" section: the panel, the player while controlling, whose apps;
   - `mcp.md` notes that "Let agents control this app" now gates only agents, plus the new player controls.
   - Verify: `pnpm --filter site build` passes.

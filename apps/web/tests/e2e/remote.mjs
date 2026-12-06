@@ -1,6 +1,7 @@
-// The Remote panel: one of Alex's apps (a browser tab) plays music, another one (a second browser
-// context, signed in to the same account) sees it, pauses it, seeks it, and with "Send here" takes the
-// queue over at its position while the first one pauses. The keyboard alone drives the panel.
+// Controlling another app: one of Alex's apps (a browser tab) plays music; another one (a second
+// browser context, same account) chooses it in the Remote panel, and its own player bar and queue
+// then drive it: pause, seek, play another song of its queue, remove one; "This app" ends the
+// control, and the laptop's own player picks the desk again.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/remote.mjs
 // The server has an `alex` account ("a long password") and a library named Music with an album of 2+ tracks of 30 s or more.
 import { mkdirSync } from 'node:fs'
@@ -39,53 +40,64 @@ async function run(name) {
     await audio(desk, () => (document.querySelector('audio')?.currentTime ?? 0) > 0.3)
     const song = (await desk.getByRole('region', { name: /Now playing/ }).getAttribute('aria-label')).replace(/^Now playing: /, '')
 
-    step('the laptop shows a Devices button, and the panel lists the desk with its song')
-    const devices = laptop.getByRole('button', { name: /^Your other apps/ })
-    await devices.waitFor({ timeout: 15_000 })
-    await devices.focus()
-    await laptop.keyboard.press('Enter')
+    step('the laptop lists the desk with its song; choosing it puts its bar in control')
+    // In the profile menu, while another app is open.
+    await laptop.getByRole('button', { name: /: profile, settings and servers$/ }).click()
+    await laptop.getByRole('menuitem', { name: /^Your other apps/ }).click({ timeout: 15_000 })
     const panel = laptop.getByRole('dialog', { name: 'Your other apps' })
     const row = panel.getByRole('button', { name: new RegExp(`Playing · ${song.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`) })
     await row.waitFor({ timeout: 10_000 })
     // Keys land on the first app.
     if (!(await row.evaluate((el) => el === document.activeElement))) throw new Error('the panel did not focus the first app')
     await laptop.screenshot({ path: `${out}/remote-list.png` })
+    await laptop.keyboard.press('Enter')
+    const bar = laptop.getByRole('region', { name: /^Controlling / })
+    await bar.waitFor()
+    await bar.getByRole('button', { name: /^Your other apps: controlling / }).waitFor()
 
-    step('OK on it opens its controls; Pause pauses the desk')
-    await laptop.keyboard.press('Enter')
-    const pause = laptop.getByRole('dialog').getByRole('button', { name: 'Pause' })
-    await pause.waitFor()
-    await pause.focus()
-    await laptop.keyboard.press('Enter')
+    step('Pause in the bar pauses the desk')
+    await bar.getByRole('button', { name: /^Pause / }).click()
     await audio(desk, () => document.querySelector('audio')?.paused === true)
-    await laptop.getByRole('dialog').getByRole('button', { name: 'Play' }).waitFor()
-    await laptop.screenshot({ path: `${out}/remote-controls.png` })
+    await bar.getByRole('button', { name: /^Play / }).waitFor()
+    await laptop.screenshot({ path: `${out}/remote-bar.png` })
 
-    step('seeking from the laptop moves the desk')
-    const scrubber = laptop.getByRole('dialog').getByRole('slider').first()
+    step('seeking in the bar moves the desk')
+    const scrubber = bar.getByRole('slider').first()
     // As with a remote: OK starts adjusting, the arrows move it, OK seeks.
     await scrubber.focus()
     await laptop.keyboard.press('Enter')
     for (let i = 0; i < 3; i++) await laptop.keyboard.press('ArrowRight')
     await laptop.keyboard.press('Enter')
     await audio(desk, () => (document.querySelector('audio')?.currentTime ?? 0) >= 5)
-    const deskAt = await desk.evaluate(() => document.querySelector('audio').currentTime)
-    // The laptop's panel shows the desk there (its time, left of the scrubber), as a person would see before moving it.
-    await laptop.getByRole('dialog').locator('.tabular-nums > span').first().filter({ hasText: /^0:[1-9]\d$/ }).waitFor({ timeout: 5_000 })
 
-    step('Send here: the laptop plays the same song from there, the desk stays paused')
-    await laptop.getByRole('dialog').getByRole('button', { name: 'Send here' }).click()
-    await laptop.getByRole('region', { name: `Now playing: ${song}` }).waitFor({ timeout: 15_000 })
-    await audio(laptop, (at) => {
-      const a = document.querySelector('audio')
-      return a && !a.paused && a.currentTime >= at - 2
-    }, deskAt).catch(async (e) => {
-      await laptop.screenshot({ path: `${out}/remote-send-here-failed.png` })
-      console.error({ deskAt, laptop: await laptop.evaluate(() => [...document.querySelectorAll('audio')].map((a) => ({ paused: a.paused, time: a.currentTime, src: a.src.slice(-40) }))) })
-      throw e
-    })
-    if (!(await desk.evaluate(() => document.querySelector('audio')?.paused))) throw new Error('the desk kept playing')
-    await laptop.screenshot({ path: `${out}/remote-sent-here.png` })
+    step('the queue is the desk’s: playing another song there, then removing one')
+    await bar.getByRole('button', { name: 'Queue (Q)' }).click()
+    const queueDialog = laptop.getByRole('dialog', { name: /^Queue on / })
+    const rows = queueDialog.getByRole('button', { name: /^(Playing|Play from here): / })
+    await rows.nth(1).waitFor({ timeout: 10_000 })
+    const count = await rows.count()
+    const other = (await rows.nth(1).getAttribute('aria-label')).replace(/^Play from here: /, '').replace(/, .*$/, '')
+    await rows.nth(1).click()
+    await desk.getByRole('region', { name: `Now playing: ${other}` }).waitFor({ timeout: 15_000 })
+    await laptop.screenshot({ path: `${out}/remote-queue.png` })
+    await queueDialog.getByRole('button', { name: /^Remove / }).last().click()
+    await laptop.waitForFunction((n) => document.querySelectorAll('[role=dialog] [data-act=play]').length === n - 1, count, { timeout: 10_000 })
+    await laptop.keyboard.press('Escape')
+
+    step('"This app" in the picker ends the control')
+    await bar.getByRole('button', { name: /^Your other apps: controlling / }).click()
+    await laptop.getByRole('menuitemradio', { name: 'This app' }).click()
+    await bar.waitFor({ state: 'detached' })
+
+    step('the laptop’s own player picks the desk again from its "Your other apps" menu')
+    await laptop.getByRole('link', { name: 'Music', exact: true }).first().click()
+    await laptop.getByRole('button', { name: 'Shuffle', exact: true }).click()
+    const own = laptop.getByRole('region', { name: /^Now playing: / })
+    await own.getByRole('button', { name: 'Your other apps' }).click()
+    await laptop.getByRole('menuitemradio').filter({ hasNotText: 'This app' }).first().click()
+    await bar.waitFor()
+    await audio(laptop, () => document.querySelector('audio')?.paused === true)
+    await laptop.screenshot({ path: `${out}/remote-picked.png` })
     step('ok')
   } finally {
     await browser.close()

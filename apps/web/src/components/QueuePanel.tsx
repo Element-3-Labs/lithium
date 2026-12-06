@@ -12,13 +12,36 @@ import { ServerImg } from '@/lib/image'
 import { useNav } from '@/lib/nav'
 import { askPlaylist } from '@/lib/playlists'
 import { clearUpcoming, type Entry, entryLine, entryPoster, jump, move, playFrom, queue, queuePanel, remove } from '@/lib/queue'
+import { type AppCommand, refOf } from '@/lib/agentControl'
+import { command, controlling, tell, useControlled, useRemoteQueue } from '@/lib/remote'
 import { isTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 
-/** The queue in a panel on the right: play any of it, reorder (drag, buttons, Alt+↑/↓), remove, clear. */
+/**
+ * The queue in a panel: play any of it, reorder (drag, buttons, Alt+↑/↓), remove, clear. While
+ * another app is controlled, it is that app's queue, and every change is sent to it.
+ */
 export default function QueuePanel() {
   const open = queuePanel.use()
-  const state = queue.use()
+  const local = queue.use()
+  const held = controlling.use()
+  const app = useControlled()
+  const remote = useRemoteQueue(app)
+  const state = held ? remote : local
+  const send = (body: AppCommand) => app && tell(command(app.id, body))
+  const edit = held
+    ? {
+        move: (key: string, to: number) => {
+          const from = items.findIndex((e) => e.key === key)
+          if (from >= 0) send({ type: 'queue', action: 'move', index: from, to, refs: [refOf(items[from]!)] })
+        },
+        remove: (keys: string[]) => send({ type: 'queue', action: 'remove', refs: items.filter((e) => keys.includes(e.key)).map(refOf) }),
+        // The other app has no "drop the ones before": both play it, keeping them.
+        playFrom: (index: number) => send({ type: 'player', command: 'jump', index }),
+        jump: (index: number) => send({ type: 'player', command: 'jump', index }),
+        clear: () => send({ type: 'queue', action: 'clear' }),
+      }
+    : { move, remove, playFrom, jump, clear: clearUpcoming }
   const navigate = useNav()
   const [selected, setSelected] = useState<Set<string> | null>(null)
   const list = useRef<HTMLOListElement>(null)
@@ -34,7 +57,7 @@ export default function QueuePanel() {
   const { drag, dragged, startDrag, gapAt } = useDragReorder(
     list,
     (key, to) => {
-      move(key, to)
+      edit.move(key, to)
       setSaid(`${items.find((e) => e.key === key)?.item.title} moved to ${to + 1} of ${items.length}.`)
     },
     !selected,
@@ -51,13 +74,13 @@ export default function QueuePanel() {
   const shift = (entry: Entry, index: number, by: number, act = 'play') => {
     const to = index + by
     if (to < 0 || to >= items.length) return
-    move(entry.key, to)
+    edit.move(entry.key, to)
     setSaid(`${entry.item.title} moved to ${to + 1} of ${items.length}.`)
     focusControl(entry.key, act)
   }
   const drop = (keys: string[]) => {
     const titles = items.filter((e) => keys.includes(e.key)).map((e) => e.item.title)
-    remove(keys)
+    edit.remove(keys)
     setSaid(titles.length === 1 ? `${titles[0]} removed.` : `${titles.length} removed.`)
   }
   /** Removes one entry and puts focus on the next one's Remove (or the one before, at the end). */
@@ -67,7 +90,7 @@ export default function QueuePanel() {
     if (neighbour) focusControl(neighbour.key, 'remove')
   }
   const playHere = (entry: Entry, index: number) => {
-    playFrom(index)
+    edit.playFrom(index)
     setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
   }
   const go = (id: number | null | undefined, server: string) => () => {
@@ -76,7 +99,7 @@ export default function QueuePanel() {
   }
   const actionsOf = (entry: Entry, index: number): MenuAction[] => [
     { label: 'Play from here', icon: Play, onSelect: () => playHere(entry, index) },
-    { label: 'Play, keeping the ones before', icon: Play, onSelect: () => jump(index) },
+    ...(held ? [] : [{ label: 'Play, keeping the ones before', icon: Play, onSelect: () => edit.jump(index) }]),
     { label: 'Move up', icon: ArrowUp, onSelect: () => shift(entry, index, -1), group: true },
     { label: 'Move down', icon: ArrowDown, onSelect: () => shift(entry, index, 1) },
     { label: 'Remove', icon: Trash2, onSelect: () => dropOne(entry, index) },
@@ -124,7 +147,7 @@ export default function QueuePanel() {
         }}
       >
         <div className="flex flex-col gap-3 border-b border-border px-5 pt-5 pb-4">
-          <DialogTitle className="text-xl">Queue</DialogTitle>
+          <DialogTitle className="text-xl">{held ? `Queue on ${held.device}` : 'Queue'}</DialogTitle>
           <DialogDescription>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</DialogDescription>
           <div className="flex flex-wrap items-center gap-1">
             <QueueButtons />
@@ -140,13 +163,15 @@ export default function QueuePanel() {
               </>
             ) : (
               <>
-                <Button variant="ghost" size="sm" onClick={save}>
-                  <ListMusic /> Save
-                </Button>
+                {!held && (
+                  <Button variant="ghost" size="sm" onClick={save}>
+                    <ListMusic /> Save
+                  </Button>
+                )}
                 <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
                   <ListChecks /> Select
                 </Button>
-                <Button variant="ghost" size="sm" disabled={!upcoming} onClick={() => (clearUpcoming(), setSaid('Up next cleared.'))}>
+                <Button variant="ghost" size="sm" disabled={!upcoming} onClick={() => (edit.clear(), setSaid('Up next cleared.'))}>
                   <X /> Clear up next
                 </Button>
               </>

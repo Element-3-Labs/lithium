@@ -53,15 +53,17 @@ If the screen stops answering, for example because it was turned off, the bar sa
 
 When you have Lithium open on more than one device with your account, say the desktop app in the office and a browser on your laptop, each one can see and control the others. This works for music too, not only for what you cast.
 
-Open the panel with the **Your other apps** button at the top of the sidebar. It shows only while another of your apps is open. You can also use **Control another app** in the command palette. The panel lists each app with what it plays and where it is in it. Pick one to:
+Open the panel with **Your other apps** in your profile menu, at the bottom of the sidebar. It shows only while another of your apps is open. You can also use **Control another app** in the command palette. The panel lists each app with what it plays and where it is in it.
+
+Pick one, and your player now controls that app: the same player as when it plays here, the music bar or the full-screen video controls. Its **Your other apps** button shows the app's name, and what was playing here pauses. Every player also has that button, to pick the app to control right from it. From the player you can:
 
 - play and pause;
 - go to the previous or next song;
 - move through it with the timeline;
 - change its volume;
-- **Send here**: what plays there starts here, from the same point, and pauses there. Music brings its whole queue.
+- open its queue: play any song of it, reorder, remove, clear what comes next, shuffle or repeat.
 
-In the music bar, **Play on another app** does the opposite: pick an app, and what you are playing continues there and pauses here. A video goes through casting, so that app must allow casting.
+To get your own player back, press ✕, or pick **This app** in the menu. Give each device a clear name, like “Office Mac”, in **Settings → Devices**.
 
 The app you control shows a short notice, like "Paused from Office Mac". You only see and control your own apps, even as an admin. Other people's apps never appear.
 

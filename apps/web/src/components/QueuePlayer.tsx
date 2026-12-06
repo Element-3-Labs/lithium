@@ -7,7 +7,7 @@ import { clearNextUp, prepareNext } from '@/lib/nextUp'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
-import { Cast, Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
@@ -24,40 +24,36 @@ import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { dockedBar } from '@/lib/floatingUi'
-import { openRemote, otherApps } from '@/lib/remote'
+import { command, controlling, otherApps, playingOf, tell, useControlled } from '@/lib/remote'
 
 const REPEAT_NEXT: Record<RepeatMode, RepeatMode> = { off: 'all', all: 'one', one: 'off' }
 const REPEAT_LABEL: Record<RepeatMode, string> = { off: 'Repeat: off', all: 'Repeat: the whole queue', one: 'Repeat: this one' }
 
-/** Repeat, shuffle and the queue panel: in the music bar, the video controls and the put-away bar. */
+/**
+ * Repeat, shuffle and the queue panel: in the music bar, the video controls and the put-away bar.
+ * While another app is controlled, they show and change that app's queue.
+ */
 export function QueueButtons() {
-  const state = queue.use()
-  const others = otherApps.use()
-  if (!state) return null
-  const RepeatIcon = state.repeat === 'one' ? Repeat1 : Repeat
+  const local = queue.use()
+  const app = useControlled()
+  const remote = app && playingOf(app)
+  if (app ? remote?.kind !== 'music' : !local) return null
+  const shuffled = remote ? !!remote.shuffled : !!local!.original
+  const repeat = (remote ? (remote.repeat ?? 'off') : local!.repeat) as RepeatMode
+  const shuffle = () => (app ? tell(command(app.id, { type: 'queue', action: shuffled ? 'unshuffle' : 'shuffle' })) : shuffled ? unshuffleQueue() : shuffleQueue())
+  const cycle = () => (app ? tell(command(app.id, { type: 'queue', action: 'repeat', mode: REPEAT_NEXT[repeat] })) : setRepeat(REPEAT_NEXT[repeat]))
+  const RepeatIcon = repeat === 'one' ? Repeat1 : Repeat
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label={state.original ? 'Unshuffle the queue' : 'Shuffle the queue'}
-        aria-pressed={!!state.original}
-        className={cn(state.original && 'text-primary')}
-        onClick={() => (state.original ? unshuffleQueue() : shuffleQueue())}
-      >
+      <Button variant="ghost" size="icon" aria-label={shuffled ? 'Unshuffle the queue' : 'Shuffle the queue'} aria-pressed={shuffled} className={cn(shuffled && 'text-primary')} onClick={shuffle}>
         <Shuffle className="size-5" />
       </Button>
-      <Button variant="ghost" size="icon" aria-label={REPEAT_LABEL[state.repeat]} aria-pressed={state.repeat !== 'off'} className={cn(state.repeat !== 'off' && 'text-primary')} onClick={() => setRepeat(REPEAT_NEXT[state.repeat])}>
+      <Button variant="ghost" size="icon" aria-label={REPEAT_LABEL[repeat]} aria-pressed={repeat !== 'off'} className={cn(repeat !== 'off' && 'text-primary')} onClick={cycle}>
         <RepeatIcon className="size-5" />
       </Button>
       <Button variant="ghost" size="icon" aria-label="Queue (Q)" aria-haspopup="dialog" data-queue-button onClick={() => queuePanel.set(true)}>
         <ListMusic className="size-5" />
       </Button>
-      {!!others?.length && (
-        <Button variant="ghost" size="icon" aria-label="Play on another app" aria-haspopup="dialog" onClick={() => openRemote(true)}>
-          <Cast className="size-5" />
-        </Button>
-      )}
     </>
   )
 }
@@ -65,6 +61,8 @@ export function QueueButtons() {
 /** Plays the queue's current entry: a track in the bar along the bottom, a video full screen. */
 export default function QueuePlayer() {
   const state = queue.use()
+  // While another app is controlled, its bar takes this one's place (this one stays, paused).
+  const away = !!controlling.use()
   const entry = current(state)
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
 
@@ -77,13 +75,17 @@ export default function QueuePlayer() {
         if (event.repeat) return
         const cast = casting.get()
         const playing = queue.get()
-        if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => toast.error(e.message))
+        const held = controlling.get()
+        const app = held && otherApps.get()?.find((a) => a.id === held.id)
+        // shortcut: only Space follows the controlled app; the OS media keys still drive this one's player.
+        if (app && playingOf(app)) void command(app.id, { type: 'player', command: 'toggle' }).catch((e: Error) => toast.error(e.message))
+        else if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => toast.error(e.message))
         else if (playing && !playing.closed) playerToggle.current?.()
         return
       }
       const target = event.target as HTMLElement
       if (event.key.toLowerCase() !== 'q' || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
-      if (!queue.get()) return
+      if (!queue.get() && !controlling.get()) return
       event.preventDefault()
       queuePanel.set(true)
     }
@@ -160,12 +162,13 @@ export default function QueuePlayer() {
     return () => clearTimeout(done)
   }, [present])
   const view = present ? { state: state!, entry: entry!, detail: entryDetail ?? null } : shown.current
-  if (!view) return null
+  // Controlling another app with nothing here: its queue still opens.
+  if (!view) return away ? <QueuePanel /> : null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never
   // remounts it (it would close and open again).
   return (
     <>
-      <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
+      <div className={cn('pointer-events-none fixed inset-0 z-50 [&>*]:pointer-events-auto', away && 'hidden', docked(view) && (leaving ? 'animate-[bar-out_220ms_ease-in_forwards]' : 'animate-[bar-in_320ms_cubic-bezier(0.2,0.8,0.2,1)]'))}>
         {playerFor(view.state, view.entry, view.detail)}
       </div>
       <QueuePanel />

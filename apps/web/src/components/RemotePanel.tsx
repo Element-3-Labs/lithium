@@ -1,35 +1,21 @@
-import { formatDuration } from '@lithium/core'
-import { ArrowDownToLine, ChevronLeft, Laptop, Monitor, Pause, Play, SkipBack, SkipForward, Tv } from 'lucide-react'
-import { type CSSProperties, useEffect, useState } from 'react'
-import { toast } from 'sonner'
-import Scrubber from '@/components/player/Scrubber'
-import { Button } from '@/components/ui/button'
+import { Laptop, Monitor, Tv, Undo2 } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
-import type { AppCommand } from '@/lib/agentControl'
 import { ServerImg } from '@/lib/image'
-import { useNav } from '@/lib/nav'
-import { command, movers, type OpenApp, otherApps, playingOf, positionNow, remotePanel, sendHere, sendTo, tooOld, useFollowOtherApps } from '@/lib/remote'
-import { cn } from '@/lib/utils'
+import { controlling, type OpenApp, otherApps, playingOf, positionNow, releaseControl, remotePanel, takeControl, tooOld, useFollowOtherApps } from '@/lib/remote'
 
 const KIND_ICON = { tv: Tv, browser: Monitor, desktop: Laptop } as const
 const kindOf = (app: OpenApp) => ((app.report as { platform?: string } | null)?.platform ?? 'desktop') as keyof typeof KIND_ICON
 
-/** Says an answer that isn't ok (the other app couldn't do it, or didn't answer). */
-const tell = (result: Promise<{ ok: boolean; message: string }>) =>
-  void result.then((r) => !r.ok && toast.error(r.message || 'It didn’t work')).catch((e: Error) => toast.error(e.message))
-
 /**
- * The Remote panel: this person's other open apps, what each plays, and its controls; "Send here"
- * and "Send to…" move playback between them. Mounted once (it also keeps the list live).
+ * The Remote panel: this person's other open apps and what each plays. Choosing one makes this
+ * app's player bar and queue drive it. Mounted once (it also keeps the list live).
  */
 export default function RemotePanel() {
   useFollowOtherApps()
-  const { open, sending } = remotePanel.use()
+  const { open } = remotePanel.use()
   const apps = otherApps.use() ?? []
-  const [chosen, setChosen] = useState<number | null>(null)
-  const navigate = useNav()
-  const move = movers((ref) => void navigate(`/title/${ref}?do=play`))
-  const app = apps.find((a) => a.id === chosen) ?? null
+  const held = controlling.use()
   // The position moves on between reports.
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => {
@@ -37,39 +23,41 @@ export default function RemotePanel() {
     const timer = setInterval(() => setClock(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [open])
-  const close = () => {
-    remotePanel.set({ open: false })
-    setChosen(null)
-  }
+  const close = () => remotePanel.set({ open: false })
 
-  const title = sending ? 'Send to…' : app ? app.device : 'Your other apps'
   return (
     <Sheet open={open} onOpenChange={(next) => !next && close()}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 bg-surface p-0 sm:max-w-sm">
-        <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-          {app && !sending && (
-            <Button variant="ghost" size="icon" aria-label="All your apps" onClick={() => setChosen(null)}>
-              <ChevronLeft className="size-5" />
-            </Button>
-          )}
-          <SheetTitle className="truncate">{title}</SheetTitle>
+        <div className="border-b border-border px-4 py-3">
+          <SheetTitle>Your other apps</SheetTitle>
         </div>
-        <SheetDescription className="sr-only">{sending ? 'Choose the app to play this on.' : 'See what your other apps play and control them.'}</SheetDescription>
+        <SheetDescription className="sr-only">Choose an app: the player bar and queue here then control it.</SheetDescription>
         <div className="min-h-0 flex-1 overflow-y-auto p-3">
           {!apps.length ? (
             <p className="px-2 py-6 text-sm text-muted-foreground">No other app is open. Open Lithium on another computer, browser or TV with your account to control it from here.</p>
-          ) : app && !sending ? (
-            <Controls app={app} clock={clock} onSendHere={() => tell(sendHere(app, move).then((r) => (r.ok && close(), r)))} />
           ) : (
             <ul className="flex flex-col gap-1">
+              {held && (
+                <li>
+                  <button
+                    type="button"
+                    data-arrival
+                    className="flex w-full items-center gap-3 rounded-lg p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring"
+                    onClick={() => (releaseControl(), close())}
+                  >
+                    <span className="flex size-12 flex-none items-center justify-center rounded-md bg-surface-raised">
+                      <Undo2 className="size-5 text-muted-foreground" aria-hidden />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">This app</span>
+                      <span className="block truncate text-sm text-muted-foreground">Back to its own player</span>
+                    </span>
+                  </button>
+                </li>
+              )}
               {apps.map((a, index) => (
                 <li key={a.id}>
-                  <AppRow
-                    app={a}
-                    clock={clock}
-                    first={index === 0}
-                    onChoose={() => (sending ? tell(sendTo(a, move).then((r) => (r.ok && close(), r))) : setChosen(a.id))}
-                  />
+                  <AppRow app={a} clock={clock} first={index === 0 && !held} controlled={a.id === held?.id} onChoose={() => takeControl(a)} />
                 </li>
               ))}
             </ul>
@@ -80,15 +68,17 @@ export default function RemotePanel() {
   )
 }
 
-function AppRow({ app, clock, first, onChoose }: { app: OpenApp; clock: number; first: boolean; onChoose: () => void }) {
+function AppRow({ app, clock, first, controlled, onChoose }: { app: OpenApp; clock: number; first: boolean; controlled: boolean; onChoose: () => void }) {
   const playing = playingOf(app)
   const Icon = KIND_ICON[kindOf(app)] ?? Laptop
-  const line = tooOld(app) ? 'Update this app to control it' : playing ? `${playing.paused ? 'Paused' : 'Playing'} · ${playing.title}` : 'Nothing playing'
+  const state = tooOld(app) ? 'Update this app to control it' : playing ? `${playing.paused ? 'Paused' : 'Playing'} · ${playing.title}` : 'Nothing playing'
+  const line = controlled ? `Controlling · ${state}` : state
   return (
     <button
       type="button"
       data-arrival={first || undefined}
       disabled={tooOld(app)}
+      aria-current={controlled || undefined}
       className="flex w-full items-center gap-3 rounded-lg p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
       onClick={onChoose}
     >
@@ -108,68 +98,5 @@ function AppRow({ app, clock, first, onChoose }: { app: OpenApp; clock: number; 
         )}
       </span>
     </button>
-  )
-}
-
-function Controls({ app, clock, onSendHere }: { app: OpenApp; clock: number; onSendHere: () => void }) {
-  const playing = playingOf(app)
-  const send = (body: AppCommand) => tell(command(app.id, body))
-  if (!playing) return <p className="px-2 py-6 text-sm text-muted-foreground">Nothing is playing on {app.device}.</p>
-  const position = positionNow(playing, clock)
-  return (
-    <div className="flex flex-col gap-5 p-2">
-      <div className="flex items-center gap-3">
-        <span className={cn('flex-none overflow-hidden rounded-md bg-surface-raised', playing.kind === 'music' ? 'size-20' : 'h-24 w-16')}>
-          {playing.poster && <ServerImg src={playing.poster} width={96} alt="" className="size-full object-cover" />}
-        </span>
-        <span className="min-w-0">
-          <span className="block truncate text-lg font-medium">{playing.title}</span>
-          {playing.subtitle && <span className="block truncate text-sm text-muted-foreground">{playing.subtitle}</span>}
-        </span>
-      </div>
-      {playing.can?.seek && (
-        <div className="flex items-center gap-3 text-sm text-muted-foreground tabular-nums">
-          <span>{formatDuration(position)}</span>
-          <div className="min-w-0 flex-1">
-            <Scrubber position={position} duration={playing.duration} buffered={[]} onSeek={(seconds) => send({ type: 'player', command: 'seek', position: Math.max(0, seconds) })} />
-          </div>
-          <span>{formatDuration(playing.duration)}</span>
-        </div>
-      )}
-      <div className="flex items-center justify-center gap-3">
-        <Button variant="ghost" size="icon" aria-label="Previous" onClick={() => send({ type: 'player', command: 'previous' })}>
-          <SkipBack className="size-5" />
-        </Button>
-        <Button data-arrival size="icon" className="size-12 rounded-full" aria-label={playing.paused ? 'Play' : 'Pause'} onClick={() => send({ type: 'player', command: 'toggle' })}>
-          {playing.paused ? <Play className="size-5 fill-current" /> : <Pause className="size-5 fill-current" />}
-        </Button>
-        <Button variant="ghost" size="icon" aria-label="Next" disabled={!playing.can?.next} onClick={() => send({ type: 'player', command: 'next' })}>
-          <SkipForward className="size-5" />
-        </Button>
-      </div>
-      <label className="flex items-center gap-3 text-sm text-muted-foreground">
-        Volume
-        <input
-          type="range"
-          min="0"
-          max="1"
-          step="0.05"
-          defaultValue={playing.volume}
-          key={playing.volume}
-          aria-valuetext={`${Math.round(playing.volume * 100)}%`}
-          aria-keyshortcuts="Enter"
-          aria-description="Press OK to change"
-          className="player-range player-volume flex-1"
-          style={{ '--fill': `${playing.volume * 100}%` } as CSSProperties}
-          // Sent once let go (or per arrow press), not at every step of a drag.
-          onPointerUp={(e) => send({ type: 'player', command: 'volume', level: Number(e.currentTarget.value) })}
-          onKeyUp={(e) => /^(Arrow|Home|End|Page)/.test(e.key) && send({ type: 'player', command: 'volume', level: Number(e.currentTarget.value) })}
-        />
-      </label>
-      <Button variant="secondary" onClick={onSendHere}>
-        <ArrowDownToLine className="size-4" />
-        Send here
-      </Button>
-    </div>
   )
 }

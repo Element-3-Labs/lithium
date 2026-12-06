@@ -3,10 +3,11 @@ import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { paletteCommands } from './commandPalette'
 import { shell } from './connection'
+import { isDesktop } from './desktop'
 import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
 import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSession'
-import { current, jump, playNowFrom, queue, type Queue, toEntries } from './queue'
+import { clearUpcoming, current, type Entry, jump, move, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
 import { api, servers } from './servers'
 import { createStore } from './store'
 import { unwrap } from '@lithium/core'
@@ -58,15 +59,26 @@ export type Playing = Schemas['AppPlaying']
 /** Most queue items a report carries (the server's limit). */
 const QUEUE_MAX = 500
 
-/** What plays, as remotes show it: the queue's library songs on the same server, for music. */
+/** A song's reference, as reports carry it. */
+export const refOf = (e: Entry) => `s-${e.server}-${e.item.id}`
+
+/**
+ * The queue's songs another app can take over or edit: the library songs of the current one's
+ * server (not previews, nor other servers), at most 500, each with its place in the whole queue.
+ * Reports list these, and the queue commands count in them.
+ */
+export function sameServerSongs(music: Queue | null): { entry: Entry; i: number }[] {
+  const server = current(music)?.server
+  if (!music || !server) return []
+  return music.items.flatMap((entry, i) => (entry.server === server && !entry.preview ? [{ entry, i }] : [])).slice(0, QUEUE_MAX)
+}
+
+/** What plays, as remotes show it: the queue's songs (`sameServerSongs`), for music. */
 export function playingReport(now: NowPlaying | null, music: Queue | null, at = Date.now()): Playing | null {
   if (!now) return null
   const queued = now.kind === 'music' && music && !music.closed ? music : null
-  // Only library songs of the current one's server can be taken over (not previews, nor other servers).
-  const entry = queued && current(queued)
-  const same = queued && entry?.server ? queued.items.map((e, i) => ({ e, i })).filter(({ e }) => e.server === entry.server && !e.preview) : []
-  const window = same.slice(0, QUEUE_MAX)
-  const index = window.findIndex(({ i }) => i === queued?.index)
+  const songs = sameServerSongs(queued)
+  const index = songs.findIndex(({ i }) => i === queued?.index)
   return {
     ref: now.ref ?? '',
     title: now.title,
@@ -79,8 +91,10 @@ export function playingReport(now: NowPlaying | null, music: Queue | null, at = 
     paused: now.paused,
     volume: now.volume ?? 1,
     can: { next: !!now.next, previous: !!now.previous, seek: now.duration > 0 },
-    queue: index >= 0 ? window.map(({ e }) => `s-${e.server}-${e.item.id}`) : [],
+    queue: index >= 0 ? songs.map(({ entry }) => refOf(entry)) : [],
     index: index >= 0 ? index : null,
+    shuffled: !!queued?.original,
+    repeat: queued ? queued.repeat : null,
   }
 }
 
@@ -105,6 +119,12 @@ type PlayerCommand = Extract<AppCommand, { type: 'player' }>
 type Result = { ok: boolean; message: string }
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
+/** A browser plays sound only once its page was clicked (after each load): the sender is told. */
+function blockedFromPlaying(): Result | null {
+  if (isDesktop || navigator.userActivation?.hasBeenActive !== false) return null
+  return { ok: false, message: 'That browser plays only after a click on its page' }
+}
+
 /** A player control from another app or an agent, on what plays here (video or music). */
 export function playerControl(command: PlayerCommand, now: NowPlaying | null, music: Queue | null): Result {
   const { command: name } = command
@@ -113,11 +133,19 @@ export function playerControl(command: PlayerCommand, now: NowPlaying | null, mu
   if (!now) return { ok: false, message: 'Nothing is playing' }
   switch (name) {
     case 'toggle':
+      if (now.paused) {
+        const blocked = blockedFromPlaying()
+        if (blocked) return blocked
+      }
       now.toggle()
       return { ok: true, message: now.paused ? 'Playing' : 'Paused' }
-    case 'play':
-      if (now.paused) now.toggle()
+    case 'play': {
+      if (!now.paused) return { ok: true, message: 'Playing' }
+      const blocked = blockedFromPlaying()
+      if (blocked) return blocked
+      now.toggle()
       return { ok: true, message: 'Playing' }
+    }
     case 'pause':
       if (!now.paused) now.toggle()
       return { ok: true, message: 'Paused' }
@@ -142,10 +170,11 @@ export function playerControl(command: PlayerCommand, now: NowPlaying | null, mu
       now.stop?.()
       return { ok: true, message: 'Stopped' }
     case 'jump': {
-      const index = command.index ?? -1
-      if (now.kind !== 'music' || !music || index < 0 || index >= music.items.length) return { ok: false, message: 'No such song in the queue' }
-      jump(index)
-      return { ok: true, message: `Playing ${music.items[index]!.item.title}` }
+      // The index counts in the report's queue.
+      const song = now.kind === 'music' ? sameServerSongs(music)[command.index ?? -1] : undefined
+      if (!song) return { ok: false, message: 'No such song in the queue' }
+      jump(song.i)
+      return { ok: true, message: `Playing ${song.entry.item.title}` }
     }
     default:
       return { ok: false, message: `Unknown control ${name}` }
@@ -158,20 +187,68 @@ export function parseRef(ref: string): { server: string; id: number } | null {
   return match ? { server: match[1]!, id: Number(match[2]) } : null
 }
 
+const signedIn = (server: string) => servers.get().some((s) => s.key === server && s.user)
+
+/** The songs of `refs` on `server` this app can play (the others left out), in their order. */
+async function findHere(refs: string[], server: string): Promise<Entry[]> {
+  // shortcut: songs of other servers are left out; moving them needs one lookup per server.
+  const ids = refs.map(parseRef).flatMap((r) => (r && r.server === server ? [r.id] : []))
+  if (!ids.length) return []
+  return toEntries(server, await unwrap(api(server).POST('/api/v1/items/playable', { body: { ids } })))
+}
+
+/** "3 of 4" when some were left out. */
+const outOf = (found: number, asked: number) => (found < asked ? ` (${found} of ${asked})` : '')
+
 /** Starts another app's queue here: the songs of one server this app is signed in to, from `index`. */
 export async function playHere(items: string[], index: number, position = 0): Promise<Result> {
-  const refs = items.map(parseRef)
-  const start = refs[index]
-  const server = start && servers.get().find((s) => s.key === start.server && s.user)
-  if (!start || !server) return { ok: false, message: "This app isn't signed in to that server" }
-  // shortcut: songs of other servers in the queue are left out; moving them needs one lookup per server.
-  const ids = refs.flatMap((r, i) => (r && r.server === start.server ? [{ id: r.id, i }] : []))
-  const found = await unwrap(api(server.key).POST('/api/v1/items/playable', { body: { ids: ids.map((r) => r.id) } }))
-  if (!found.length) return { ok: false, message: 'None of these can play here' }
-  const entries = toEntries(server.key, found)
+  const start = parseRef(items[index] ?? '')
+  if (!start || !signedIn(start.server)) return { ok: false, message: "This app isn't signed in to that server" }
+  const entries = await findHere(items, start.server)
+  if (!entries.length) return { ok: false, message: 'None of these can play here' }
   const at = Math.max(0, entries.findIndex((e) => e.item.id === start.id))
   playNowFrom(entries, at, position)
-  return { ok: true, message: `Playing ${entries[at]!.item.title}` }
+  return { ok: true, message: `Playing ${entries[at]!.item.title}${outOf(entries.length, items.length)}` }
+}
+
+type QueueCommand = Extract<AppCommand, { type: 'queue' }>
+
+/** Another app's edit of this queue, counted in what the report showed (`sameServerSongs`). */
+export async function editQueue(command: QueueCommand, music: Queue | null): Promise<Result> {
+  const refs = command.refs ?? []
+  const songs = sameServerSongs(music)
+  if (!songs.length) return { ok: false, message: 'Nothing is queued' }
+  const changed = { ok: false, message: 'The queue changed; try again' }
+  switch (command.action) {
+    case 'move': {
+      const song = songs[command.index ?? -1]
+      const target = songs[command.to ?? -1]
+      if (!song || !target || refOf(song.entry) !== refs[0]) return changed
+      move(song.entry.key, target.i)
+      return { ok: true, message: `Moved ${song.entry.item.title}` }
+    }
+    case 'remove': {
+      const keys = songs.filter(({ entry }) => refs.includes(refOf(entry))).map(({ entry }) => entry.key)
+      if (!keys.length) return changed
+      remove(keys)
+      return { ok: true, message: keys.length === 1 ? 'Removed 1 song' : `Removed ${keys.length} songs` }
+    }
+    case 'clear':
+      clearUpcoming()
+      return { ok: true, message: 'Up next cleared' }
+    case 'shuffle':
+      shuffleQueue()
+      return { ok: true, message: 'Shuffled' }
+    case 'unshuffle':
+      unshuffleQueue()
+      return { ok: true, message: 'Back in order' }
+    case 'repeat':
+      if (command.mode !== 'off' && command.mode !== 'all' && command.mode !== 'one') return { ok: false, message: 'Repeat is off, all or one' }
+      setRepeat(command.mode as Repeat)
+      return { ok: true, message: `Repeat ${command.mode}` }
+    default:
+      return { ok: false, message: `Unknown queue edit ${command.action}` }
+  }
 }
 
 /** What runs a command (passed in, so it can be checked without a real app). */
@@ -180,6 +257,7 @@ export type Levers = {
   say: (text: string) => Promise<string>
   player: (command: PlayerCommand) => Result
   play: (items: string[], index: number, position?: number) => Promise<Result>
+  queue: (command: QueueCommand) => Promise<Result>
   actions: () => Action[]
 }
 
@@ -209,6 +287,8 @@ export async function runCommand(command: AppCommand, levers: Levers): Promise<{
     }
     case 'play':
       return levers.play(command.items, command.index ?? 0, command.position ?? undefined)
+    case 'queue':
+      return levers.queue(command)
     default:
       // A newer server's command this app doesn't know yet.
       return { ok: false, message: 'Update this app to do that' }
@@ -237,7 +317,6 @@ export function useAgentControl() {
   const page = location.pathname + location.search
   const commands = paletteCommands.use()
   const music = queue.use()
-  const playing = current(music)
   // What plays changed in a way a remote shows (not every second).
   const shared = nowPlaying.use()
 
@@ -246,13 +325,15 @@ export function useAgentControl() {
     // A burst of changes (a page opening) sends one report.
     const timer = setTimeout(() => reportApp(appReport(page)), 300)
     return () => clearTimeout(timer)
-  }, [allow, page, commands, playing?.key, music?.paused, music?.closed, shared?.at])
+    // Any change of the queue (order, songs, shuffle, repeat) is a new state to show.
+  }, [allow, page, commands, music?.items, music?.index, music?.repeat, music?.original, music?.paused, music?.closed, shared?.at])
 
   const levers: Levers = {
     navigate: (path) => void navigate(path),
     say: (text) => actForAgent(text),
     player: (command) => playerControl(command, currentNow(), queue.get()),
     play: playHere,
+    queue: (command) => editQueue(command, queue.get()),
     actions: openActions,
   }
 
@@ -272,6 +353,9 @@ export function useAgentControl() {
       .then(reply)
   })
 }
+
+/** Reports what this app shows now, at once (after it was renamed, say). */
+export const reportNow = () => reportApp(appReport(currentPage()))
 
 /** The page shown now (read when answering, after the command moved it). */
 function currentPage() {

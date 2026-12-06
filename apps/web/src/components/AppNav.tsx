@@ -24,7 +24,7 @@ import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { canListen, startListening, stopListening, voice } from '@/lib/voice'
 import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
-import { openRemote, otherApps } from '@/lib/remote'
+import { controlling, openRemote, otherApps, tooOld } from '@/lib/remote'
 
 const item = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
@@ -119,7 +119,9 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const { shown } = arrange(entries, prefs)
   const listening = voice.use()?.phase === 'listening'
 
-  const others = otherApps.use()
+  // Only apps this one can control (an older version can't be).
+  const others = otherApps.use()?.filter((a) => !tooOld(a))
+  const held = controlling.use()
   return (
     <Tooltip.Provider delayDuration={150}>
     <nav className="flex h-full flex-col px-4 py-5" aria-label="Main">
@@ -161,20 +163,6 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             onClick={() => (listening ? void stopListening() : startListening())}
           >
             <Mic className="size-5" />
-          </button>
-        )}
-        {!!others?.length && (
-          <button
-            type="button"
-            aria-label={`Your other apps (${others.length})`}
-            title="Control your other apps"
-            className={rowButton}
-            onClick={() => {
-              onNavigate?.()
-              openRemote()
-            }}
-          >
-            <MonitorSmartphone className="size-5" />
           </button>
         )}
         {headerLinks.map((link) => (
@@ -219,6 +207,25 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
                 <MenuLink to="/offline" icon={ArrowDownToLine} onNavigate={onNavigate}>
                   Offline
                 </MenuLink>
+              )}
+              {!!others?.length && (
+                <DropdownMenuItem
+                  className={cn(held && 'text-primary focus:text-primary')}
+                  onSelect={() => {
+                    onNavigate?.()
+                    openRemote()
+                  }}
+                >
+                  <MonitorSmartphone className={cn(held && 'text-primary')} />
+                  {held ? (
+                    <span className="truncate">Controlling {held.device}</span>
+                  ) : (
+                    <>
+                      <span className="flex-1 truncate">Your other apps</span>
+                      <span className="text-muted-foreground tabular-nums">{others.length}</span>
+                    </>
+                  )}
+                </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               <FeedbackItem kind="feature" icon={Lightbulb} opener={menuTrigger} onNavigate={onNavigate}>

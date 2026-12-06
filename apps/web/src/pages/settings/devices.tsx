@@ -5,7 +5,7 @@ import SettingsLayout, { usePersonalServer } from '@/components/SettingsLayout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Switch } from '@/components/ui/switch'
-import { agentControl, setAgentControl } from '@/lib/agentControl'
+import { agentControl, reportNow, setAgentControl } from '@/lib/agentControl'
 import { receiverSettings, setReceiverSettings } from '@/lib/cast'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -20,6 +20,9 @@ export default function Page() {
   const receiver = receiverSettings.use()
   const agents = agentControl.use()
   const [name, setName] = useState(receiver.name)
+  const current = devices.find((d) => d.current)
+  const [deviceName, setDeviceName] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
   const load = async () => setDevices(await unwrap(api().GET('/api/v1/me/devices')))
   useEffect(() => {
     void load()
@@ -30,6 +33,22 @@ export default function Page() {
     await load()
   }
 
+  async function rename(event: React.FormEvent) {
+    event.preventDefault()
+    const next = deviceName?.trim()
+    if (!next) return
+    setSaving(true)
+    try {
+      await unwrap(api().PATCH('/api/v1/me/device', { body: { name: next } }))
+      await load()
+      setDeviceName(null)
+      // Your other apps show the new name at once.
+      reportNow()
+    } finally {
+      setSaving(false)
+    }
+  }
+
   async function signOutOthers() {
     await unwrap(api().DELETE('/api/v1/me/devices'))
     await load()
@@ -37,6 +56,20 @@ export default function Page() {
 
   return (
     <SettingsLayout title="Your devices" description="Everywhere you’re signed in. Sign out anything you don’t recognize. Devices unused for 90 days are signed out on their own.">
+      {current && (
+        <form className="mb-8 flex flex-col gap-2" onSubmit={(event) => void rename(event)}>
+          <label htmlFor="device-name" className="text-sm font-medium">
+            This device’s name
+          </label>
+          <div className="flex gap-3">
+            <Input id="device-name" value={deviceName ?? current.name} maxLength={100} required onChange={(event) => setDeviceName(event.target.value)} className="max-w-sm" data-arrival />
+            <Button type="submit" variant="secondary" disabled={saving || !deviceName?.trim() || deviceName.trim() === current.name}>
+              Save
+            </Button>
+          </div>
+          <p className="text-sm text-muted-foreground">How your other apps and this list show it, like “Office Mac” or “Living room TV”.</p>
+        </form>
+      )}
       <ul className="flex flex-col gap-2">
         {devices.map((device) => (
           <li key={device.id} className="flex items-center gap-4 rounded-lg bg-background px-5 py-4">
@@ -82,7 +115,7 @@ export default function Page() {
               Screen name
             </label>
             <div className="flex gap-3">
-              <Input id="cast-name" value={name} maxLength={100} placeholder={devices.find((d) => d.current)?.name ?? 'This device'} onChange={(event) => setName(event.target.value)} className="max-w-sm" />
+              <Input id="cast-name" value={name} maxLength={100} placeholder={current?.name ?? 'This device'} onChange={(event) => setName(event.target.value)} className="max-w-sm" />
               <Button type="submit" variant="secondary" disabled={name.trim() === receiver.name}>
                 Save
               </Button>

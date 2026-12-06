@@ -520,6 +520,9 @@ async fn a_persons_apps_follow_and_command_each_other_only() {
         json!({ "type": "player", "command": "volume", "level": 3.0 }),
         json!({ "type": "player", "command": "seek", "position": -1.0 }),
         json!({ "type": "play", "items": ["track:1"], "index": 1 }),
+        json!({ "type": "queue", "action": "move", "index": 1, "refs": ["s-k-1"] }),
+        json!({ "type": "queue", "action": "remove" }),
+        json!({ "type": "queue", "action": "shred" }),
     ] {
         assert_eq!(
             status(

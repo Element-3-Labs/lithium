@@ -20,13 +20,13 @@ This change adds a remote for people: from any app, see your other open apps and
 - **New player controls for an app:**
   - `toggle`, `seek {position}`, `volume {level}` and `jump {index}`, plus the existing pause, play, next, previous, stop, louder, softer and mute.
   - They act on whatever plays, video included (today only the music queue).
-- **A new `play` command** starts a queue on another app (items, the one to start at, a position). That is how "Send here" and "Send to…" work for music. Video keeps using casting.
+- **A new `queue` command** edits another app's queue: move, remove, clear what's next, shuffle, repeat.
+- **A new `play` command** starts a queue on another app (items, the one to start at, a position). Agents use it; the Remote panel doesn't.
 - **A live list:** when one of your apps reports, your other apps get an `app.report` event, so the remote follows without polling.
 - **The Remote panel** (web UI, every platform):
   - lists your other open apps, with what each one plays;
-  - choosing one opens its controls: play/pause, scrubber, previous/next and volume;
-  - "Send here" pulls what it plays to this app, and "Send to…" pushes what this app plays to another one;
-  - it is opened from a Devices button in the top bar (shown only while you have another app open), from the command palette, and from a new cast button in the music player;
+  - choosing one puts this app's player bar and queue in control of it: play/pause, scrubber, previous/next, volume, its queue (play from, reorder, remove, clear), shuffle and repeat; the player's "Your other apps" button names the app;
+  - it is opened from "Your other apps" in the profile menu (shown only while you have another app open), from the command palette, and from a "Your other apps" button in every player;
   - it works with a D-pad.
 - **Whose apps:** in the Remote panel a person sees and controls **only their own apps**, admins included. Agents keep their current rule (admins may command everyone's apps).
 
