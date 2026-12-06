@@ -126,6 +126,34 @@ export async function setTrayPlayer(on: boolean) {
   trayPlayer.set(on)
 }
 
+type Palette = Schemas['Palette']
+/** Albums' palettes by `server:id` (null: it has none), read once each. */
+const albumPalettes = new Map<string, Palette | null>()
+
+/**
+ * A song carries no palette of its own (its album has it): the album's, once read. Unknown yet,
+ * it's read and `then` runs once it's there.
+ */
+export function albumPalette(music: Queue | null, then: () => void, read = readAlbumPalette): Palette | null {
+  const entry = current(music)
+  if (!entry || entry.item.colors || entry.albumId == null) return null
+  const key = `${entry.server}:${entry.albumId}`
+  if (albumPalettes.has(key)) return albumPalettes.get(key)!
+  albumPalettes.set(key, null)
+  read(entry.server, entry.albumId).then(
+    (colors) => {
+      albumPalettes.set(key, colors)
+      if (colors) then()
+    },
+    // Unreadable now (offline): asked again next time.
+    () => albumPalettes.delete(key),
+  )
+  return null
+}
+
+const readAlbumPalette = (server: string, id: number) =>
+  unwrap(api(server).GET('/api/v1/items/{id}', { params: { path: { id } } })).then((album) => album.colors ?? null)
+
 const NOTED = 'lithium-tray-noted'
 /** Quiet time before the mini player is told what changed. */
 const SETTLE_MS = 150
@@ -135,9 +163,11 @@ export async function installDesktopTray(): Promise<(() => void) | undefined> {
   if (!isDesktop) return
   const [{ listen, emitTo }, { invoke }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core')])
   const sendNow = () => {
-    const state = trayState(nowPlaying.get(), queue.get(), otherApps.get(), activeKey())
+    const music = queue.get()
+    const state = trayState(nowPlaying.get(), music, otherApps.get(), activeKey())
     // Artwork colours turned off on this device: the mini player keeps the default theme too.
-    void emitTo('tray', 'tray-state', artworkColors.get() ? state : { ...state, colors: null }).catch(() => {})
+    const colors = artworkColors.get() ? state.colors ?? (state.here && albumPalette(music, sendNow)) : null
+    void emitTo('tray', 'tray-state', { ...state, colors }).catch(() => {})
   }
   // A song change moves the queue, then swaps the player (briefly paused, with no duration yet):
   // one message once it settles, not each step, or the mini player flickers.

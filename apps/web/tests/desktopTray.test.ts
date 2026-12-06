@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { trayFind, trayState } from '../src/lib/desktopTray'
+import { albumPalette, trayFind, trayState } from '../src/lib/desktopTray'
 
 const searched = vi.hoisted(() => ({ items: [] as unknown[] }))
 vi.mock('../src/lib/servers', async (real) => ({
@@ -43,6 +43,18 @@ describe('what the tray’s mini player shows', () => {
     expect(trayState({ now: { ...now, kind: 'music' }, at: 0 }, { ...music, closed: true }, [], 'home').queue).toHaveLength(2)
     // A video plays: no queue.
     expect(trayState({ now, at: 0 }, music, [], 'home').queue).toEqual([])
+  })
+
+  it('a song without a palette takes its album’s, read once', async () => {
+    const palette = { background: '#101820', accent: '#f0a020', text: '#000000' }
+    const music = { items: [{ key: 'k1', server: 'home', albumId: 7, item: { id: 1, title: 'Song', poster_url: null } as never }], index: 0, paused: false, repeat: 'off' as const }
+    const read = vi.fn(async () => palette)
+    const then = vi.fn()
+    expect(albumPalette(music, then, read)).toBeNull()
+    await vi.waitFor(() => expect(then).toHaveBeenCalledOnce())
+    expect(albumPalette(music, then, read)).toEqual(palette)
+    expect(read).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledWith('home', 7)
   })
 
   it('the other apps: what each plays, or that it is too old to control', () => {
