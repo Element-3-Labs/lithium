@@ -145,8 +145,9 @@ export default function TrayWindow() {
       )}
 
       <footer className="flex items-center gap-1.5 border-t border-border px-3 py-3">
-        {view === 'player' && (
-          <Button variant="ghost" size="sm" onClick={() => setView('add')}>
+        {/* Pressed while adding: pressed again (or Escape), it goes back to the queue. */}
+        {view !== 'apps' && (
+          <Button variant="ghost" size="sm" aria-pressed={view === 'add'} className="aria-pressed:bg-foreground/10" onClick={() => setView(view === 'add' ? 'player' : 'add')}>
             <Plus /> Add
           </Button>
         )}
@@ -196,10 +197,7 @@ function AddSongs({ found, send, back }: { found: { query: string; found: TrayFo
   }
   return (
     <section aria-labelledby="tray-add" className="flex min-h-0 flex-1 flex-col border-t border-border">
-      <div className="flex items-center gap-2 px-3 pt-3">
-        <Button variant="ghost" size="icon" className="size-9 flex-none" aria-label="Back to the queue" onClick={back}>
-          <ChevronLeft />
-        </Button>
+      <div className="flex items-center gap-2 px-5 pt-4">
         <h2 id="tray-add" className="sr-only">
           Add to the queue
         </h2>
