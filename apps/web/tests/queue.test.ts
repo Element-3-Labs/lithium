@@ -113,6 +113,13 @@ describe('queue steps', () => {
     expect(restore(null).queue).toBeNull()
   })
 
+  it('leaves out a saved queue whose song is on a server this device no longer knows', () => {
+    const saved = JSON.stringify({ items: entries(1, 2), index: 0 })
+    const server = (JSON.parse(saved).items[0] as { server: string }).server
+    expect(restore(saved, (key) => key === server).queue).not.toBeNull()
+    expect(restore(saved, () => false).queue).toBeNull()
+  })
+
   it('restores where the song was, only for the song the queue is on', () => {
     const items = entries(1, 2)
     const at = (position: unknown) => restore(JSON.stringify({ items, index: 1, position })).position

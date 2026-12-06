@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { api } from './servers'
+import { api, entry } from './servers'
 import { remember } from './remember'
 import { createStore } from './store'
 
@@ -230,11 +230,15 @@ const PANEL = 'lithium-queue-panel'
 /** Where the current song was: `{ key, seconds }` of its entry. */
 type Position = { key: string; seconds: number }
 
-/** The saved queue and where its song was, or nulls when there is none or it's unreadable. */
-export function restore(saved: string | null): { queue: Queue | null; position: Position | null } {
+/**
+ * The saved queue and where its song was, or nulls when there is none, it's unreadable, or its song
+ * is on a server this device no longer knows (forgotten, or its key renewed): it couldn't play.
+ */
+export function restore(saved: string | null, known: (server: string) => boolean = () => true): { queue: Queue | null; position: Position | null } {
   try {
     const value = JSON.parse(saved ?? 'null') as (Queue & { position?: Position }) | null
     if (!value || !Array.isArray(value.items) || !value.items.length || typeof value.index !== 'number') return { queue: null, position: null }
+    if (!known(value.items[value.index]?.server ?? '')) return { queue: null, position: null }
     const restored = { ...fresh(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true }
     const at = value.position
     const position = at && typeof at.seconds === 'number' && at.seconds >= 0 && current(restored)?.key === at.key ? { key: at.key, seconds: at.seconds } : null
@@ -294,7 +298,7 @@ export function persistQueue() {
   const choice = remember.get()
   try {
     if (!queue.get() && choice.queue) {
-      const saved = restore(localStorage.getItem(STORAGE))
+      const saved = restore(localStorage.getItem(STORAGE), (server) => !!entry(server))
       restoredAt = choice.position ? saved.position : null
       position = restoredAt
       queue.set(saved.queue)

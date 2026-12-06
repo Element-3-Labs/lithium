@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { browserCapabilities } from '@/lib/capabilities'
-import { absolute, api } from '@/lib/servers'
+import { absolute, api, entry } from '@/lib/servers'
 import { catalog, dropLeaf, type Leaf, leafKey, loadCatalog, type Root, saveLeaf, saveRoot } from './catalog'
 import { flushProgress } from './progress'
 import { fileName, offlineStore } from './store'
@@ -86,6 +86,11 @@ async function runOnce() {
   if (!store) return
   await loadCatalog()
   for (const root of catalog.get().roots) {
+    // Its server forgotten here, or its key renewed: asking would only be refused.
+    if (!entry(root.server)) {
+      if (!root.error) await saveRoot({ ...root, error: 'Its server is no longer on this device' })
+      continue
+    }
     let manifest: Manifest
     try {
       manifest = await manifestOf(root)
