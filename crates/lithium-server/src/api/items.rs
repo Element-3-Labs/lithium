@@ -231,6 +231,9 @@ pub struct ItemQuery {
     pub genre: Option<String>,
     /// Only titles with a Rotten Tomatoes score of 60% or more ("fresh").
     pub fresh: Option<bool>,
+    /// With `sort=rating`: rate by this source only, instead of each title's best score.
+    #[param(inline)]
+    pub rating_source: Option<RatingSource>,
     /// Admins: only a streaming library's titles with no playable release, hidden otherwise.
     pub unavailable: Option<bool>,
 }
@@ -245,6 +248,42 @@ pub enum ItemSort {
     #[serde(rename = "rotten_tomatoes")]
     RottenTomatoes,
     Played,
+}
+
+/// A score source to sort by rating with.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RatingSource {
+    Tmdb,
+    Tvmaze,
+    Imdb,
+    RottenTomatoes,
+    Metacritic,
+}
+
+impl RatingSource {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Tmdb => "tmdb",
+            Self::Tvmaze => "tvmaze",
+            Self::Imdb => "imdb",
+            Self::RottenTomatoes => "rotten_tomatoes",
+            Self::Metacritic => "metacritic",
+        }
+    }
+}
+
+/// Item `i`'s score as a share of its scale (0–1): from `source`, else its best; null without.
+fn rating(source: Option<RatingSource>) -> String {
+    match source {
+        None => RATING.to_owned(),
+        Some(source) => format!(
+            "(SELECT max(json_extract(sc.value, '$.value') * 1.0 / json_extract(sc.value, '$.max'))
+             FROM json_each(i.scores) sc WHERE json_extract(sc.value, '$.max') > 0
+             AND json_extract(sc.value, '$.source') = '{}')",
+            source.key()
+        ),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize, ToSchema)]
@@ -271,7 +310,7 @@ const PLAYED: &str = "(SELECT max(u.last_played_at) FROM user_item_state u WHERE
 
 /// `ORDER BY` for a library listing: missing values last in either direction, then by title so
 /// pages never overlap.
-pub fn order_by(sort: ItemSort, order: Option<SortOrder>) -> String {
+pub fn order_by(sort: ItemSort, order: Option<SortOrder>, source: Option<RatingSource>) -> String {
     let natural = if sort == ItemSort::Title {
         SortOrder::Asc
     } else {
@@ -283,18 +322,18 @@ pub fn order_by(sort: ItemSort, order: Option<SortOrder>) -> String {
     };
     let key = match sort {
         ItemSort::Title => return format!("i.sort_title {dir}, i.year {dir}, i.id {dir}"),
-        ItemSort::Added => NEWEST,
-        ItemSort::Year => "i.year",
-        ItemSort::Rating => RATING,
-        ItemSort::RottenTomatoes => ROTTEN_TOMATOES,
-        ItemSort::Played => PLAYED,
+        ItemSort::Added => NEWEST.to_owned(),
+        ItemSort::Year => "i.year".to_owned(),
+        ItemSort::Rating => rating(source),
+        ItemSort::RottenTomatoes => ROTTEN_TOMATOES.to_owned(),
+        ItemSort::Played => PLAYED.to_owned(),
     };
     format!("{key} {dir} NULLS LAST, i.sort_title, i.id")
 }
 
 /// SQL for the group a title falls in under `sort` (the library jump bar): `#`/`A`–`Z`, a
 /// decade, a score out of 10, or a year.
-pub fn group_label(sort: ItemSort) -> String {
+pub fn group_label(sort: ItemSort, source: Option<RatingSource>) -> String {
     match sort {
         ItemSort::Title => "CASE WHEN substr(i.sort_title, 1, 1) BETWEEN 'a' AND 'z'
              THEN upper(substr(i.sort_title, 1, 1)) ELSE '#' END"
@@ -303,7 +342,8 @@ pub fn group_label(sort: ItemSort) -> String {
             "CASE WHEN i.year IS NULL THEN 'Unknown' ELSE (i.year / 10 * 10) || 's' END".to_owned()
         }
         ItemSort::Rating => {
-            format!("coalesce(CAST(CAST({RATING} * 10 AS INTEGER) AS TEXT), 'Unrated')")
+            let rating = rating(source);
+            format!("coalesce(CAST(CAST({rating} * 10 AS INTEGER) AS TEXT), 'Unrated')")
         }
         ItemSort::RottenTomatoes => format!(
             "coalesce(CAST(min(CAST({ROTTEN_TOMATOES} AS INTEGER) / 10 * 10, 90) AS TEXT) || '%', 'Unrated')"
@@ -569,7 +609,11 @@ pub async fn list(
         .bind(fresh)
         .fetch_one(&state.db)
         .await?;
-    let order = order_by(query.sort.unwrap_or(ItemSort::Title), query.order);
+    let order = order_by(
+        query.sort.unwrap_or(ItemSort::Title),
+        query.order,
+        query.rating_source,
+    );
     let items = sqlx::query_as(&item_select(&format!(
         "WHERE {filter} ORDER BY {order} LIMIT ?7 OFFSET ?8"
     )))
@@ -621,8 +665,8 @@ pub async fn index(
         "SELECT label, min(n) - 1 AS offset, count(*) AS count FROM (
            SELECT {} AS label, row_number() OVER (ORDER BY {}) AS n FROM items i WHERE {}
          ) GROUP BY label ORDER BY offset",
-        group_label(sort),
-        order_by(sort, query.order),
+        group_label(sort, query.rating_source),
+        order_by(sort, query.order, query.rating_source),
         listing_filter(&current, &query)
     ))
     .bind(current.user.id)
@@ -1612,7 +1656,7 @@ mod sort_tests {
         let pool = sqlx::SqlitePool::connect("sqlite::memory:").await.unwrap();
         sqlx::query(&format!(
             "SELECT {} FROM (SELECT ? AS sort_title, ? AS year, ? AS scores, 0 AS id, 0 AS added_at) i",
-            group_label(sort)
+            group_label(sort, None)
         ))
         .bind(sort_title)
         .bind(year)
@@ -1641,23 +1685,23 @@ mod sort_tests {
     #[test]
     fn each_sort_has_its_natural_order_and_missing_values_last() {
         assert_eq!(
-            order_by(ItemSort::Title, None),
+            order_by(ItemSort::Title, None, None),
             "i.sort_title ASC, i.year ASC, i.id ASC"
         );
         assert_eq!(
-            order_by(ItemSort::Title, Some(SortOrder::Desc)),
+            order_by(ItemSort::Title, Some(SortOrder::Desc), None),
             "i.sort_title DESC, i.year DESC, i.id DESC"
         );
         assert_eq!(
-            order_by(ItemSort::Year, None),
+            order_by(ItemSort::Year, None, None),
             "i.year DESC NULLS LAST, i.sort_title, i.id"
         );
         assert_eq!(
-            order_by(ItemSort::Year, Some(SortOrder::Asc)),
+            order_by(ItemSort::Year, Some(SortOrder::Asc), None),
             "i.year ASC NULLS LAST, i.sort_title, i.id"
         );
         for sort in [ItemSort::Added, ItemSort::Rating, ItemSort::Played] {
-            assert!(order_by(sort, None).contains(" DESC NULLS LAST, i.sort_title, i.id"));
+            assert!(order_by(sort, None, None).contains(" DESC NULLS LAST, i.sort_title, i.id"));
         }
     }
 }

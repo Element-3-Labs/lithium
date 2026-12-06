@@ -6650,6 +6650,23 @@
             }
           },
           {
+            "name": "rating_source",
+            "in": "query",
+            "description": "With `sort=rating`: rate by this source only, instead of each title's best score.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A score source to sort by rating with.",
+              "enum": [
+                "tmdb",
+                "tvmaze",
+                "imdb",
+                "rotten_tomatoes",
+                "metacritic"
+              ]
+            }
+          },
+          {
             "name": "unavailable",
             "in": "query",
             "description": "Admins: only a streaming library's titles with no playable release, hidden otherwise.",
@@ -6784,6 +6801,23 @@
             "required": false,
             "schema": {
               "type": "boolean"
+            }
+          },
+          {
+            "name": "rating_source",
+            "in": "query",
+            "description": "With `sort=rating`: rate by this source only, instead of each title's best score.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "A score source to sort by rating with.",
+              "enum": [
+                "tmdb",
+                "tvmaze",
+                "imdb",
+                "rotten_tomatoes",
+                "metacritic"
+              ]
             }
           },
           {

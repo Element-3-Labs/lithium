@@ -127,6 +127,21 @@ async fn libraries_sort_and_filter() {
         all("sort=rating&limit=1&offset=1").await,
         (vec!["Alpha".to_owned()], 4)
     );
+    // One source only: TMDB puts Alpha (7.0) before Beta (6.0); no title has an IMDb score.
+    assert_eq!(
+        all("sort=rating&rating_source=tmdb").await.0,
+        ["Alpha", "Beta", "Delta", "Gamma"]
+    );
+    assert_eq!(
+        all("sort=rating&rating_source=imdb").await.0,
+        ["Alpha", "Beta", "Delta", "Gamma"]
+    );
+    assert_eq!(
+        all("sort=rating&rating_source=rotten_tomatoes&order=asc")
+            .await
+            .0,
+        ["Alpha", "Beta", "Delta", "Gamma"]
+    );
     // The Tomatometer alone: Beta 95%, Alpha 40%, then those without one by title.
     assert_eq!(
         all("sort=rotten_tomatoes").await.0,
