@@ -1,0 +1,146 @@
+import type { NowPlaying } from './mediaSession'
+import { currentNow, nowPlaying } from './mediaSession'
+import { type Playing, playerControl, playingReport } from './agentControl'
+import { command, type OpenApp, otherApps, playingOf, tell, tooOld } from './remote'
+import { unwrap } from '@lithium/core'
+import { addToQueue, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
+import { activeKey, api } from './servers'
+import { isDesktop } from './desktop'
+
+/**
+ * The desktop tray's mini player (`pages/tray.tsx`) is a view: this side, in the main window,
+ * sends it what plays here and on the person's other apps (`tray-state`), and runs what it asks
+ * (`tray-command`). It opens no server connection, so it never shows up as another app.
+ */
+
+export type TrayApp = { id: number; device: string; playing: Playing | null; tooOld: boolean }
+/** A song of the queue; `index` is its place in the whole queue, `length` its seconds (0: unknown). */
+export type TraySong = { key: string; index: number; title: string; line: string | null; poster: string | null; server: string; length: number }
+export type TrayState = {
+  /** What plays here, as remotes see it, and the server its artwork comes from. */
+  here: Playing | null
+  hereServer: string | null
+  /** What comes after the playing song (at most `QUEUE_SHOWN`); empty when no music plays. */
+  queue: TraySong[]
+  /** The person's other open apps, on `appsServer`. */
+  apps: TrayApp[]
+  appsServer: string | null
+}
+/** A song, album or artist found to add (`line`: what places it, e.g. `Artist · Album`). */
+export type TrayFound = { id: number; kind: string; title: string; line: string | null; poster: string | null; server: string }
+/** Where `add` puts what was found: played now, right after this song, or at the end. */
+export type TrayWhere = 'now' | 'next' | 'end'
+/** `app`: another app's id; none: this app. */
+/** `jump` plays the song at `index`; `move` puts the song `key` at `index` (both in the whole queue). */
+export type TrayCommand = { app?: number; command: 'toggle' | 'next' | 'previous' | 'seek' | 'volume' | 'jump' | 'move' | 'search' | 'add'; position?: number; level?: number; index?: number; key?: string; query?: string; found?: TrayFound; where?: TrayWhere }
+
+/** Songs the mini player lists after the playing one. */
+const QUEUE_SHOWN = 100
+
+/** What the mini player shows, from the last published now-playing and the other apps. */
+export function trayState(
+  entry: { now: NowPlaying; at: number } | null,
+  music: Queue | null,
+  apps: OpenApp[] | null,
+  server: string | null,
+): TrayState {
+  return {
+    here: entry && playingReport(entry.now, music, entry.at),
+    hereServer: entry?.now.server ?? null,
+    queue:
+      // Not `music.closed`: a queue restored at start stays marked closed while its music plays.
+      entry?.now.kind === 'music' && music
+        ? music.items.slice(music.index + 1, music.index + 1 + QUEUE_SHOWN).map((song, i) => ({
+            key: song.key,
+            index: music.index + 1 + i,
+            title: song.item.title,
+            line: entryLine(song) ?? null,
+            poster: entryPoster(song),
+            server: song.server,
+            length: song.item.length ?? 0,
+          }))
+        : [],
+    apps: (apps ?? []).map((app) => ({ id: app.id, device: app.device, playing: playingOf(app), tooOld: tooOld(app) })),
+    appsServer: server,
+  }
+}
+
+/** Songs the mini player's search lists. */
+const FOUND_SHOWN = 30
+
+/** The music on `server` whose title contains `query`, for the mini player to add. */
+export async function trayFind(server: string, query: string): Promise<TrayFound[]> {
+  if (!query.trim()) return []
+  const answer = await unwrap(api(server).GET('/api/v1/search/everything', { params: { query: { q: query.trim(), limit: 60 } } }))
+  return answer.items
+    .filter((hit) => isMusic(hit.item.kind))
+    .slice(0, FOUND_SHOWN)
+    .map(({ item, context }) => ({ id: item.id, kind: item.kind, title: item.title, line: context ?? null, poster: item.poster_url ?? null, server }))
+}
+
+/** Puts what was found in the queue: a song itself, an album or an artist as its songs. */
+async function add(found: TrayFound, where: TrayWhere) {
+  const songs = await playableOf(found.server, { item: found.id })
+  if (!songs.length) return
+  if (where === 'now') playNow(songs)
+  else if (where === 'next') playNext(songs)
+  else addToQueue(songs)
+}
+
+/** Runs a command from the mini player: here through the player, elsewhere through the server. */
+function run(asked: TrayCommand) {
+  const body = { type: 'player' as const, command: asked.command, position: asked.position, level: asked.level }
+  if (asked.app != null) tell(command(asked.app, body))
+  // The index counts in the whole queue here (not the report's songs).
+  else if (asked.command === 'add') {
+    if (asked.found && asked.where) void add(asked.found, asked.where).catch(() => {})
+  } else if (asked.command === 'jump') jump(asked.index ?? -1)
+  else if (asked.command === 'move') {
+    // Only among what comes next: the playing song stays where it is.
+    const state = queue.get()
+    if (state && asked.key && asked.index != null && asked.index > state.index && asked.index < state.items.length) move(asked.key, asked.index)
+  }
+  else playerControl(body, currentNow(), queue.get())
+}
+
+const NOTED = 'lithium-tray-noted'
+/** Quiet time before the mini player is told what changed. */
+const SETTLE_MS = 150
+
+/** In the main window of the desktop app: feeds the tray's mini player. Returns its undo. */
+export async function installDesktopTray(): Promise<(() => void) | undefined> {
+  if (!isDesktop) return
+  const [{ listen, emitTo }, { invoke }] = await Promise.all([import('@tauri-apps/api/event'), import('@tauri-apps/api/core')])
+  const sendNow = () => void emitTo('tray', 'tray-state', trayState(nowPlaying.get(), queue.get(), otherApps.get(), activeKey())).catch(() => {})
+  // A song change moves the queue, then swaps the player (briefly paused, with no duration yet):
+  // one message once it settles, not each step, or the mini player flickers.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const send = () => {
+    clearTimeout(timer)
+    timer = setTimeout(sendNow, SETTLE_MS)
+  }
+  const stops: (() => void)[] = [nowPlaying.subscribe(send), otherApps.subscribe(send), queue.subscribe(send), () => clearTimeout(timer)]
+  stops.push(await listen('tray-hello', sendNow))
+  stops.push(
+    await listen<TrayCommand>('tray-command', ({ payload }) => {
+      if (payload.command !== 'search') return run(payload)
+      // The answer names its query: the mini player keeps only the one for what it shows.
+      const server = activeKey()
+      const query = payload.query ?? ''
+      const answer = (found: TrayFound[] | null) => void emitTo('tray', 'tray-found', { query, found }).catch(() => {})
+      if (!server) return answer(null)
+      trayFind(server, query).then(answer, () => answer(null))
+    }),
+  )
+  // The first time the window closes: Lithium is still there, in the tray.
+  stops.push(
+    await listen('window-hidden', () => {
+      if (localStorage.getItem(NOTED)) return
+      localStorage.setItem(NOTED, '1')
+      const where = navigator.userAgent.includes('Mac') ? 'menu bar' : 'system tray'
+      void invoke('notify', { title: 'Lithium is still running', body: `Music keeps playing. Find Lithium in the ${where}, or quit it from there.`, tag: 'tray' }).catch(() => {})
+    }),
+  )
+  sendNow()
+  return () => stops.forEach((stop) => stop())
+}

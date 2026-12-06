@@ -10,6 +10,7 @@
     "beforeBuildCommand": "pnpm --filter web build"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
         "label": "main",

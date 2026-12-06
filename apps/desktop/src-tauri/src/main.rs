@@ -17,6 +17,7 @@ mod nearby;
 mod notify;
 mod offline;
 mod secret;
+mod tray;
 mod updater;
 mod voice;
 
@@ -276,6 +277,7 @@ fn main() {
                 app.path().app_data_dir()?.join("offline"),
             ));
             media::install(app.handle());
+            tray::install(app.handle())?;
             updater::check(app.handle());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
@@ -298,6 +300,19 @@ fn main() {
                 Err(error) => eprintln!("nearby devices unavailable: {error}"),
             }
             Ok(())
+        })
+        .on_window_event(|window, event| match event {
+            // Closing the window leaves Lithium running in the tray: music plays on, and the
+            // server keeps serving the household. Quit ends it.
+            tauri::WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
+                api.prevent_close();
+                let _ = window.hide();
+                let _ = window.emit("window-hidden", ());
+            }
+            tauri::WindowEvent::Focused(false) if window.label() == "tray" => {
+                tray::blurred(window.app_handle());
+            }
+            _ => {}
         })
         .invoke_handler(tauri::generate_handler![
             start_server,
@@ -323,11 +338,19 @@ fn main() {
             offline::offline_remove,
             offline::offline_usage,
             offline::offline_base,
-            updater::install_update
+            updater::install_update,
+            tray::tray_open_main,
+            tray::tray_hide,
+            tray::tray_quit
         ])
         .build(tauri::generate_context!())
         .expect("cannot start Lithium")
         .run(|app, event| {
+            // The Dock icon, clicked while the window is closed (macOS).
+            #[cfg(target_os = "macos")]
+            if let RunEvent::Reopen { .. } = event {
+                tray::open_main(app);
+            }
             if let RunEvent::Exit = event
                 && let Ok(mut running) = app.state::<Server>().0.lock()
                 && let Some((mut child, _)) = running.take()

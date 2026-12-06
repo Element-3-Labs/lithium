@@ -54,6 +54,8 @@ function Root() {
     return () => ('cancelIdleCallback' in window ? cancelIdleCallback(idle as number) : clearTimeout(idle))
   }, [])
 
+  // The desktop tray's mini player is fed by the main window: no session or sign-in of its own.
+  if (location.pathname === '/tray') return <Outlet />
   if (error) return <p className="grid min-h-dvh place-items-center text-muted-foreground">{error}</p>
   if (!loaded) return null
   // Key-less API calls go to the server being administered, signed in to or set up.

@@ -4,7 +4,8 @@
   "description": "The app window: core events only, starting a window drag (the title area), plus the app's own commands. No shell or filesystem access.",
   "windows": [
     "main",
-    "voice"
+    "voice",
+    "tray"
   ],
   "permissions": [
     "core:default",

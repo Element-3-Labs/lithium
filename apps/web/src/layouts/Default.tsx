@@ -1,6 +1,7 @@
 import VoicePill from '@/components/VoicePill'
 import AgentControl from '@/components/AgentControl'
 import { installDesktopVoice } from '@/lib/desktopVoice'
+import { installDesktopTray } from '@/lib/desktopTray'
 import { installAndroidVoice } from '@/lib/androidVoice'
 import { installDesktopUpdates } from '@/lib/desktop'
 import { installMediaKeysAlways } from '@/lib/mediaSession'
@@ -92,6 +93,11 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const stop = installDesktopUpdates()
     return () => void stop.then((unlisten) => unlisten?.())
+  }, [])
+  // The tray's mini player shows and drives what plays here.
+  useEffect(() => {
+    const stop = installDesktopTray()
+    return () => void stop.then((undo) => undo?.())
   }, [])
 
   return (
