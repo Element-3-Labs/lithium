@@ -6,6 +6,7 @@ import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
 import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
+import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile from '@/components/PosterTile'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -293,6 +294,7 @@ export default function Page() {
               Fresh only
             </Button>
           )}
+          {streaming && library && <LibraryLanguages server={server} id={id} offered={library.languages} onChange={() => void load()} />}
           {admin && streaming && (
             <Button
               variant="secondary"

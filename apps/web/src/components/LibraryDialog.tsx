@@ -13,6 +13,7 @@ import { Link } from '@/lib/nav'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { useAdvanced } from '@/lib/session'
 import Choice from '@/components/Choice'
+import LanguageChecks from '@/components/LanguageChecks'
 
 type Library = Schemas['Library']
 
@@ -25,6 +26,7 @@ function initial(library: Library | undefined) {
     catalogRss: library?.catalog_rss ?? true,
     /** Streaming: the indexers searched; null: every enabled one. */
     onlyIndexers: (library?.indexer_ids ?? null) as number[] | null,
+    languages: library?.languages ?? ([] as string[]),
     /** The admin read the streaming notice (each new streaming library). */
     noticeRead: false,
     name: library?.name ?? 'Movies',
@@ -131,7 +133,7 @@ export default function LibraryDialog({
     setSaving(true)
     setError('')
     try {
-      const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss, indexer_ids: form.onlyIndexers }
+      const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss, indexer_ids: form.onlyIndexers, languages: form.languages }
       const saved = library && streaming
         ? await unwrap(
             api().PATCH('/api/v1/libraries/{id}', {
@@ -267,6 +269,11 @@ export default function LibraryDialog({
                   </div>
                 )}
               </fieldset>
+              <LanguageChecks
+                legend={<>Languages offered <span className="font-normal text-muted-foreground">(none checked offers any; each person picks among them)</span></>}
+                value={form.languages}
+                onChange={(languages) => set({ languages })}
+              />
               {library && qualityProfiles.length > 0 && (
                 <div className="flex flex-col gap-2">
                   <Label htmlFor="library-quality">Release rules</Label>

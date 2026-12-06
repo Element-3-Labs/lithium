@@ -16,6 +16,7 @@ When adding a library, **Where do the titles come from?** offers **Folders** or 
 - **Popular, trending and upcoming titles**, taken from the movie and TV databases every day.
 - **Titles new on your indexers**: releases on their feeds add the movie or show they are for.
 - **Indexers**: **All indexers**, including the ones you add later, or **Only these**.
+- **Languages offered**: the audio languages it lists, such as French and English. With none checked, it lists every language.
 
 You confirm that you're responsible for what is streamed from your indexers and for respecting the law where you live. Later, **Release rules** in the library's settings picks its quality profile, see [Quality](/docs/quality/).
 
@@ -26,6 +27,14 @@ Lithium searches your indexers for each title in the background. A title shows u
 On posters, a **Stream** badge means the title can play. **Checking…** means the first search is still running.
 
 You can add a title yourself: open a movie or show that isn't in your libraries yet, from search or Discover, and press **Stream now**. Lithium searches at once. If nothing is found, it says **No release to stream right now** and looks again later. The page's menu has **Add to …** for each streaming library.
+
+## Languages
+
+When a library offers several languages, its page has one button per language. Turn one off and the titles available only in that language leave your lists, search and Home. This is your own choice: everyone in your household picks their own.
+
+Until you choose, you see the languages you speak (your audio and spoken languages in **Settings → Languages**), or all of them if you speak none. At least one stays on.
+
+**Play** then picks a release in your languages, in your own language first. A MULTi release counts for every language.
 
 ## Playing
 
@@ -55,6 +64,9 @@ To keep a title for good, an admin picks **Keep a copy…** in its menu, then a 
 
 **Why is a title I added not showing?**
 No indexer had a release your quality rules accept. Lithium checks again later. Server owners can list hidden titles with the library's **Not available** button.
+
+**Why does a French release count as English?**
+A release whose name gives no language counts as the original, English. If your indexer is a French tracker, set **Language of untagged releases** to French on it (see [Indexers](/docs/indexers/#languages)).
 
 **Does streaming fill my disk?**
 No more than the cache limit. Old streams are removed on their own.

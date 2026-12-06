@@ -134,7 +134,7 @@ async fn indexer(state: &AppState) {
     .unwrap();
 }
 
-async fn create(app: &Router, token: &str, body: Value) -> (StatusCode, Value) {
+pub(crate) async fn create(app: &Router, token: &str, body: Value) -> (StatusCode, Value) {
     let response = call(
         app,
         Method::POST,
@@ -839,7 +839,7 @@ async fn a_title_asked_for_is_checked_at_once_even_over_the_budget() {
 }
 
 /// A Torznab indexer whose feed (any search) lists `titles`.
-async fn torznab(titles: &'static [&'static str]) -> String {
+pub(crate) async fn torznab(titles: &'static [&'static str]) -> String {
     let caps = r#"<caps><searching><search available="yes" supportedParams="q"/>
 <movie-search available="yes" supportedParams="q,imdbid"/><tv-search available="yes" supportedParams="q,season,ep,tvdbid"/></searching></caps>"#;
     let items: String = titles

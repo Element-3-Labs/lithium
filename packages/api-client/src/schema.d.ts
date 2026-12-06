@@ -1935,6 +1935,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The languages a streaming library offers and those the person sees in it. */
+        get: operations["get_library_languages"];
+        /** Chooses the languages the person sees in a streaming library, among those it offers. */
+        put: operations["choose_library_languages"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/metadata/refresh": {
         parameters: {
             query?: never;
@@ -4476,6 +4494,10 @@ export interface components {
             /** @description The files to fetch (their `index`); at least one. */
             files: number[];
         };
+        ChooseLanguages: {
+            /** @description Among the library's languages; empty: back to the person's own languages. */
+            languages: string[];
+        };
         /** @description How a command went. */
         CommandResult: {
             /** @description What the app says it did, or why it couldn't. */
@@ -4550,6 +4572,8 @@ export interface components {
             /** @description Streaming libraries: the indexers searched for their titles; none: every enabled one. */
             indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
+            /** @description Streaming libraries: the audio languages offered (ISO 639-2); none: any. */
+            languages?: string[] | null;
             name: string;
             /** @description `folders` (default) or `indexers`: a streaming library of movies or shows, with no folders. */
             source?: components["schemas"]["LibrarySource"];
@@ -5232,12 +5256,19 @@ export interface components {
             caps: components["schemas"]["Caps"];
             categories: number[];
             cookie_set: boolean;
+            /**
+             * @description The language of its releases whose name gives none (ISO 639-2); none: the original
+             *     (English).
+             */
+            default_language?: string | null;
             /** @description Sites: the definition they run (see `GET /indexers/catalog`). */
             definition_id?: string | null;
             enabled: boolean;
             /** Format: int64 */
             id: number;
             kind: components["schemas"]["IndexerKind"];
+            /** @description The only languages kept from it; empty: any. MULTi releases always are. */
+            languages: string[];
             last_checked_at?: string | null;
             last_error?: string | null;
             /** @description Sites: the links the site answers on (the first is used unless `sitelink` is set). */
@@ -5283,10 +5314,14 @@ export interface components {
             categories?: number[] | null;
             /** @description A `Cookie` header value sent to the indexer's host. Write-only; an empty string removes it. */
             cookie?: string | null;
+            /** @description The language of its untagged releases (ISO 639-2); an empty string: the original (English). */
+            default_language?: string | null;
             /** @description Sites: the catalog definition to add (with `kind: "cardigann"`). */
             definition_id?: string | null;
             enabled?: boolean | null;
             kind?: null | components["schemas"]["IndexerKind"];
+            /** @description The only languages kept from it; an empty list: any. */
+            languages?: string[] | null;
             name?: string | null;
             /** @description Write-only; an empty string removes it. */
             password?: string | null;
@@ -5653,6 +5688,11 @@ export interface components {
             /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
             indexer_ids?: number[] | null;
             kind: components["schemas"]["LibraryKind"];
+            /**
+             * @description Streaming libraries: the audio languages offered (ISO 639-2), each person picking among
+             *     them; empty: any.
+             */
+            languages: string[];
             /** @description End of the last completed scan (ISO 8601, UTC). */
             last_scan_at?: string | null;
             /** @description Problem found by the last scan, e.g. an unavailable folder. */
@@ -5680,6 +5720,15 @@ export interface components {
         };
         /** @enum {string} */
         LibraryKind: "movies" | "shows" | "music" | "other";
+        /** @description The languages a streaming library offers, and those the person sees. */
+        LibraryLanguages: {
+            /** @description What the person sees, among `offered`. */
+            chosen: string[];
+            /** @description What the library offers (ISO 639-2); empty: any language. */
+            offered: string[];
+            /** @description Whether `chosen` is the person's own choice, not their languages by default. */
+            own_choice: boolean;
+        };
         LibrarySample: {
             /** Format: int64 */
             id: number;
@@ -6712,6 +6761,8 @@ export interface components {
             season?: number | null;
             /** @description `remux`, `bluray`, `webdl`, `webrip`, `hdtv`, `dvd` or `cam` (cam and telesync). */
             source?: string | null;
+            /** @description ISO 639-2 subtitle languages named in the title (VOSTFR: French), with the original audio. */
+            subtitles: string[];
             title: string;
             /** Format: int64 */
             year?: number | null;
@@ -7562,6 +7613,8 @@ export interface components {
             icon?: string | null;
             /** @description Streaming libraries: the indexers searched for their titles; null: every enabled one. */
             indexer_ids?: number[] | null;
+            /** @description Streaming libraries: the audio languages offered (ISO 639-2); an empty list: any. */
+            languages?: string[] | null;
             /** @description This library's naming; null (or empty) goes back to the server's. */
             movie_template?: string | null;
             name?: string | null;
@@ -12676,6 +12729,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["JumpGroup"][];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_library_languages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLanguages"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    choose_library_languages: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChooseLanguages"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibraryLanguages"];
+                };
+            };
+            /** @description A language the library doesn't offer */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
             404: {

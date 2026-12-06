@@ -92,6 +92,10 @@ pub struct SearchQuery {
     pub profile: Option<i64>,
     /// Runtime in minutes, for size limits (defaults: 110 for movies, 45 per episode).
     pub runtime: Option<i64>,
+    /// The audio languages wanted (a streaming library's or a person's); empty: any. Indexers
+    /// keeping none of them aren't searched. Set by the server, not the API.
+    #[serde(skip)]
+    pub languages: Vec<String>,
 }
 
 /// The API endpoint: the URL as given when it ends in `/api`, else with `/api` added.

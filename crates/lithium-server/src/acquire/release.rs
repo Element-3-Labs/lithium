@@ -31,6 +31,8 @@ pub struct ReleaseInfo {
     pub channels: Option<String>,
     /// ISO 639-2 audio languages named in the title; `mul` for MULTi.
     pub languages: Vec<String>,
+    /// ISO 639-2 subtitle languages named in the title (VOSTFR: French), with the original audio.
+    pub subtitles: Vec<String>,
     pub group: Option<String>,
     pub proper: bool,
     pub repack: bool,
@@ -95,6 +97,29 @@ fn language(word: &str) -> Option<&'static str> {
         "dutch" => "dut",
         "portuguese" => "por",
         "english" => "eng",
+        _ => return None,
+    })
+}
+
+/// Subtitled releases: the original audio, with subtitles in this language.
+fn subtitle_language(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "vostfr" | "vost" | "vostf" | "subfrench" | "subfr" | "stfr" => "fre",
+        "subita" => "ita",
+        "subspa" | "vose" => "spa",
+        "subger" => "ger",
+        _ => return None,
+    })
+}
+
+/// Short language tags, only read after the title (where "Spa" can't be a word of it).
+fn short_language(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "fr" | "fre" => "fre",
+        "ger" | "deu" => "ger",
+        "eng" | "en" => "eng",
+        "jap" | "jpn" => "jpn",
+        "spa" => "spa",
         _ => return None,
     })
 }
@@ -307,6 +332,11 @@ pub fn parse(name: &str) -> ReleaseInfo {
         {
             info.languages.push(language.to_owned());
         }
+        if let Some(language) = subtitle_language(word)
+            && !info.subtitles.iter().any(|l| l == language)
+        {
+            info.subtitles.push(language.to_owned());
+        }
     }
     info.proper = has("proper");
     info.repack = has("repack") || has("rerip");
@@ -326,6 +356,13 @@ pub fn parse(name: &str) -> ReleaseInfo {
         boundary = first_technical_word(name).unwrap_or(name.len());
     }
     info.title = clean_title(&name[..boundary]);
+    for word in self::words(&name[boundary..]) {
+        if let Some(language) = short_language(&word)
+            && !info.languages.iter().any(|l| l == language)
+        {
+            info.languages.push(language.to_owned());
+        }
+    }
     info
 }
 
@@ -445,6 +482,18 @@ mod tests {
         assert_eq!(
             p("Movie.Title.2020.German.DL.1080p.BluRay.AVC-GROUP").languages,
             ["ger"]
+        );
+        // VOSTFR: the original audio, French subtitles.
+        let r = p("Shogun.S01E01.VOSTFR.1080p.WEB.x264-GROUP");
+        assert_eq!(
+            (r.languages.len(), r.subtitles.as_slice()),
+            (0, ["fre".to_owned()].as_slice())
+        );
+        // Short tags count after the title only.
+        assert_eq!(p("Heat.1995.FR.1080p.BluRay.x264-GROUP").languages, ["fre"]);
+        assert_eq!(
+            p("Spa.Night.2016.1080p.WEB.x264-GROUP").languages,
+            Vec::<String>::new()
         );
     }
 

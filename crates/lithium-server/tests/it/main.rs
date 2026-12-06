@@ -46,6 +46,7 @@ mod smb;
 mod startup;
 mod stats;
 mod streaming;
+mod streaming_languages;
 mod subtitles;
 mod thumbnails;
 mod transcode;

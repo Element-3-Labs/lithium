@@ -2,7 +2,8 @@
 // movie no server has from its page, sees it checked and shown with its release, finds it in the
 // library and in Search, and presses Play: the player says what it's doing, then why it can't
 // play (nobody seeds the test release). The library's "Not available" filter is there for admins.
-// The library searches only the script's feed (its Indexers choice).
+// The library searches only the script's feed (its Indexers choice), and offers French and
+// English: the release names no language (English), so it leaves when English is turned off.
 // Usage: BASE_URL=http://localhost:18802 TMDB_KEY=… BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/streaming.mjs
 // The server has an `alex` / "a long password" owner. TMDB is live (the key is set on the server);
 // the indexer is a Torznab feed this script serves, listing one 1080p release of The Matrix.
@@ -92,6 +93,9 @@ async function run(name, indexerUrl) {
       if (label.includes('E2E feed')) await box.check()
       else await box.uncheck()
     }
+    const offered = dialog.getByRole('group', { name: /Languages offered/ })
+    await offered.getByLabel('French').check()
+    await offered.getByLabel('English').check()
     const add = dialog.getByRole('button', { name: 'Add library' })
     if (await add.isEnabled()) throw new Error('the library could be added before the notice was read')
     await page.screenshot({ path: `${out}/streaming-${name}-dialog.png` })
@@ -102,11 +106,16 @@ async function run(name, indexerUrl) {
     const feedId = (await api('/indexers', { token })).find((i) => i.name === 'E2E feed').id
     const created = (await api('/libraries', { token })).find((l) => l.name === 'Stream movies')
     if (JSON.stringify(created.indexer_ids) !== JSON.stringify([feedId])) throw new Error(`the library searches ${JSON.stringify(created.indexer_ids)}`)
+    if (JSON.stringify(created.languages) !== '["eng","fre"]') throw new Error(`the library offers ${JSON.stringify(created.languages)}`)
+    // Both chosen, whatever Alex's own languages are.
+    await api(`/libraries/${created.id}/languages`, { method: 'PUT', token, body: { languages: ['eng', 'fre'] } })
 
     step('add The Matrix from its page')
     await page.goto(`${base}/title/tmdb-603`)
-    await page.getByRole('button', { name: 'Add to Stream movies' }).click()
-    await page.waitForURL(/\/title\/s-/)
+    await page.getByRole('button', { name: 'More actions' }).click()
+    await page.getByRole('menuitem', { name: 'Add to Stream movies' }).click()
+    // The page becomes the library's title (its address may stay the same).
+    await page.getByText(/^(Streams ·|Checking sources|No release)/).first().waitFor()
     const titlePage = page.url()
 
     step('it is checked, then shown with its release')
@@ -126,12 +135,22 @@ async function run(name, indexerUrl) {
     await page.goto(`${base}/libraries/${key}/${library.id}`)
     await page.getByRole('link', { name: /The Matrix/ }).first().waitFor()
     await page.getByRole('button', { name: 'Not available' }).waitFor()
+    step('without English, the English release’s title leaves; with it, it’s back')
+    const languages = page.getByRole('group', { name: 'Languages' })
+    const english = languages.getByRole('button', { name: 'English' })
+    await english.click()
+    await page.getByRole('link', { name: /The Matrix/ }).first().waitFor({ state: 'detached' })
+    if ((await english.getAttribute('aria-pressed')) !== 'false') throw new Error('English is still on')
+    await page.screenshot({ path: `${out}/streaming-${name}-languages.png` })
+    await english.click()
+    await page.getByRole('link', { name: /The Matrix/ }).first().waitFor()
     await page.goto(`${base}/search?q=matrix`)
     await page.getByText('The Matrix').first().waitFor()
 
     step('Play says what it does, then why it can’t play')
     await page.goto(titlePage)
-    await page.getByRole('button', { name: /^Play/ }).first().click()
+    await page.getByRole('button', { name: /Stream from/ }).click()
+    await page.getByRole('menuitem', { name: /Stream movies/ }).click()
     await page.getByText(/Finding a source…|Connecting to peers…/).first().waitFor({ timeout: 30_000 })
     await page.screenshot({ path: `${out}/streaming-${name}-starting.png` })
     await page.getByText(/can’t be streamed right now/).waitFor({ timeout: 240_000 })

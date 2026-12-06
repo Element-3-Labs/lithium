@@ -49,6 +49,13 @@ Adding a feed or a site tests it right away: a site signs in, if it has a sign-i
 
 When a site fails, limits its traffic or shows a "checking your browser" page, Lithium rests it for a while and says when its own searches resume. Your searches still go through. With **Advanced** on, you can also set a **Challenge solver** for browser-check pages, and how many times an hour Lithium may search each indexer on its own.
 
+## Languages
+
+Release names usually say their language: FRENCH, VFF, MULTi, GERMAN. A name that says none counts as the original, taken as English. VOSTFR and other subtitled releases count as the original audio, with subtitles.
+
+- **Language of untagged releases**: what a release with no language counts as on this indexer. On a French tracker, choose French.
+- **Only keep releases in** (with **Advanced** on): only releases in these languages are kept from this indexer. MULTi releases always are. Lithium doesn't search it for a library that wants none of them.
+
 ## Try a search
 
 At the bottom of the page, **Try a search** searches every enabled indexer at once. Pick a profile next to it to see which results it would accept and why the others are refused. You can grab a result from there too.

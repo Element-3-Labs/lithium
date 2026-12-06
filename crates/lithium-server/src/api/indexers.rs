@@ -44,6 +44,12 @@ pub struct Indexer {
     /// Whether its torrents may be streamed (streaming libraries, playing a download while it
     /// downloads). Private sites start without it: their trackers often forbid it.
     pub allow_streaming: bool,
+    /// The language of its releases whose name gives none (ISO 639-2); none: the original
+    /// (English).
+    pub default_language: Option<String>,
+    /// The only languages kept from it; empty: any. MULTi releases always are.
+    #[schema(value_type = Vec<String>)]
+    pub languages: DbJson<Vec<String>>,
     /// When the server's own searches resume (after a rest or a spent budget); none: now.
     #[sqlx(skip)]
     pub resumes_at: Option<String>,
@@ -69,7 +75,7 @@ pub struct Indexer {
 const COLUMNS: &str =
     "id, name, kind, url, api_key IS NOT NULL AS api_key_set, username, password IS NOT NULL AS password_set,
     cookie IS NOT NULL AS cookie_set, seed_ratio, seed_minutes, categories, enabled, priority, caps, last_error,
-    last_checked_at, searches_per_hour, allow_streaming, definition_id, settings, definition";
+    last_checked_at, searches_per_hour, allow_streaming, default_language, languages, definition_id, settings, definition";
 
 /// Fills in when each indexer's background searches resume, and leaves sites' secrets out.
 async fn with_resume(
@@ -144,6 +150,10 @@ pub struct IndexerInput {
     pub searches_per_hour: Option<i64>,
     /// Whether its torrents may be streamed; new indexers allow it unless they are private sites.
     pub allow_streaming: Option<bool>,
+    /// The language of its untagged releases (ISO 639-2); an empty string: the original (English).
+    pub default_language: Option<String>,
+    /// The only languages kept from it; an empty list: any.
+    pub languages: Option<Vec<String>>,
     /// Sites: the catalog definition to add (with `kind: "cardigann"`).
     pub definition_id: Option<String>,
     /// Sites: values for the definition's settings, by name (`sitelink`: another of its links).
@@ -248,7 +258,49 @@ fn present_i64<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<Option<i
     Option::<i64>::deserialize(d).map(Some)
 }
 
+/// Stores the languages given (already validated); returns whether they changed.
+async fn save_languages(state: &AppState, id: i64, input: &IndexerInput) -> Result<bool, ApiError> {
+    if input.default_language.is_none() && input.languages.is_none() {
+        return Ok(false);
+    }
+    let default = input
+        .default_language
+        .as_deref()
+        .map(|c| c.trim().to_ascii_lowercase());
+    let languages = match &input.languages {
+        Some(list) => Some(
+            serde_json::to_string(&crate::library::language_codes(list)?)
+                .map_err(anyhow::Error::from)?,
+        ),
+        None => None,
+    };
+    let changed = sqlx::query(
+        "UPDATE indexers SET
+            default_language = CASE WHEN ?1 IS NULL THEN default_language WHEN ?1 = '' THEN NULL ELSE ?1 END,
+            languages = coalesce(?2, languages)
+         WHERE id = ?3 AND (default_language IS NOT CASE WHEN ?1 IS NULL THEN default_language WHEN ?1 = '' THEN NULL ELSE ?1 END
+            OR languages != coalesce(?2, languages))",
+    )
+    .bind(default)
+    .bind(languages)
+    .bind(id)
+    .execute(&state.db)
+    .await?
+    .rows_affected();
+    Ok(changed > 0)
+}
+
 fn validate(input: &IndexerInput) -> Result<(), ApiError> {
+    if let Some(languages) = &input.languages {
+        crate::library::language_codes(languages)?;
+    }
+    if let Some(code) = input
+        .default_language
+        .as_deref()
+        .filter(|c| !c.trim().is_empty())
+    {
+        crate::library::language_codes(&[code.to_owned()])?;
+    }
     if let Some(Some(ratio)) = input.seed_ratio
         && !(0.0..=100.0).contains(&ratio)
     {
@@ -434,6 +486,7 @@ pub async fn create(
     .bind(input.allow_streaming.unwrap_or(true))
     .fetch_one(&state.db)
     .await?;
+    save_languages(&state, id, &input).await?;
     // Ids are reused: a new indexer doesn't inherit a removed one's rest.
     state.budgets.forget(id);
     check(&state, id).await?;
@@ -491,6 +544,7 @@ async fn create_site(
     )
     .fetch_one(&state.db)
     .await?;
+    save_languages(state, id, input).await?;
     state.budgets.forget(id);
     site::Site::sign_out(id);
     check(state, id).await?;
@@ -581,6 +635,13 @@ pub async fn update(
     .bind(input.allow_streaming)
     .execute(&state.db)
     .await?;
+    // Other languages: streaming titles are checked again soon, as the releases kept change.
+    if save_languages(&state, id, &input).await? {
+        sqlx::query(&format!("UPDATE availability SET next_check_at = {NOW}"))
+            .execute(&state.db)
+            .await?;
+        state.availability.request(&state);
+    }
     // Streaming turned off: titles that would stream from it look for another release.
     if input.allow_streaming == Some(false) && existing.allow_streaming {
         sqlx::query(&format!(
@@ -672,10 +733,12 @@ pub async fn search_all(
         searches_per_hour: i64,
         definition: Option<String>,
         settings: DbJson<serde_json::Map<String, serde_json::Value>>,
+        default_language: Option<String>,
+        languages: DbJson<Vec<String>>,
     }
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT id, name, kind, url, api_key, username, password, cookie, categories, caps, priority,
-                searches_per_hour, definition, settings
+                searches_per_hour, definition, settings, default_language, languages
          FROM indexers WHERE enabled AND (allow_streaming OR NOT ?) ORDER BY priority, id",
     )
     .bind(streaming)
@@ -685,6 +748,12 @@ pub async fn search_all(
     let rows = rows
         .into_iter()
         .filter(|row| only.is_none_or(|ids| ids.contains(&row.id)))
+        // An indexer keeping only other languages has nothing wanted.
+        .filter(|row| {
+            query.languages.is_empty()
+                || row.languages.0.is_empty()
+                || row.languages.0.iter().any(|l| query.languages.contains(l))
+        })
         .filter(|row| state.budgets.admit(row.id, row.searches_per_hour, origin));
     let solver = access::solver(&state.db).await?;
     let mut tasks = tokio::task::JoinSet::new();
@@ -704,6 +773,9 @@ pub async fn search_all(
                 indexer::parse_feed(&body, row.id, &row.name, row.kind)
             }
             .await;
+            let result = result.map(|found| {
+                in_languages(found, row.default_language.as_deref(), &row.languages.0)
+            });
             (row.id, row.priority, result)
         });
     }
@@ -742,6 +814,28 @@ pub async fn search_all(
         .collect();
     unique.sort_by_key(|r| std::cmp::Reverse(r.seeders.unwrap_or(0)));
     Ok(unique)
+}
+
+/// An indexer's releases with its languages applied: those naming no language (and not
+/// subtitled) take its `default` one, and only those in `kept` stay (empty: all).
+pub fn in_languages(
+    releases: Vec<Release>,
+    default: Option<&str>,
+    kept: &[String],
+) -> Vec<Release> {
+    releases
+        .into_iter()
+        .map(|mut r| {
+            if let Some(default) = default
+                && r.info.languages.is_empty()
+                && r.info.subtitles.is_empty()
+            {
+                r.info.languages.push(default.to_owned());
+            }
+            r
+        })
+        .filter(|r| crate::acquire::decide::speaks(&r.info, kept))
+        .collect()
 }
 
 /// A release with the quality profile's decision on it, when one was asked for.

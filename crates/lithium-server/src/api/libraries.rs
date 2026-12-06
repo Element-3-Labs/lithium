@@ -27,6 +27,8 @@ pub struct CreateLibrary {
     pub catalog_rss: Option<bool>,
     /// Streaming libraries: the indexers searched for their titles; none: every enabled one.
     pub indexer_ids: Option<Vec<i64>>,
+    /// Streaming libraries: the audio languages offered (ISO 639-2); none: any.
+    pub languages: Option<Vec<String>>,
     /// An icon name from the clients' set; none: the kind's icon.
     pub icon: Option<String>,
 }
@@ -94,6 +96,8 @@ pub struct UpdateLibrary {
     #[serde(default, deserialize_with = "present_ids")]
     #[schema(value_type = Option<Vec<i64>>)]
     pub indexer_ids: Option<Option<Vec<i64>>>,
+    /// Streaming libraries: the audio languages offered (ISO 639-2); an empty list: any.
+    pub languages: Option<Vec<String>>,
     /// Where downloaded artwork is kept; `media` writes files into the library folders.
     pub artwork_storage: Option<library::artwork::ArtworkStorage>,
     /// JPEG quality of stored artwork, 40 to 100; null keeps originals.
@@ -201,6 +205,12 @@ pub async fn create(
             "only streaming libraries choose indexers".into(),
         ));
     }
+    if !streaming && body.languages.is_some() {
+        return Err(ApiError::BadRequest(
+            "only streaming libraries choose languages".into(),
+        ));
+    }
+    let languages = library::language_codes(body.languages.as_deref().unwrap_or_default())?;
     let folders = if streaming {
         check_streaming(&state, &body).await?;
         Vec::new()
@@ -210,8 +220,8 @@ pub async fn create(
 
     let mut tx = crate::db::begin_write(&state.db).await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, created_at, replace_upgrades, quality_profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, 1, coalesce(
+        "INSERT INTO libraries (name, kind, source, catalog_lists, catalog_rss, indexer_ids, icon, languages, created_at, replace_upgrades, quality_profile_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW}, 1, coalesce(
              CASE WHEN ?2 = 'music' THEN (SELECT id FROM quality_profiles WHERE name = 'Music: Any') END,
              (SELECT id FROM quality_profiles ORDER BY id LIMIT 1))) RETURNING id"
     ))
@@ -222,6 +232,7 @@ pub async fn create(
     .bind(body.catalog_rss.unwrap_or(true))
     .bind(body.indexer_ids.as_ref().map(sqlx::types::Json))
     .bind(&body.icon)
+    .bind(sqlx::types::Json(&languages))
     .fetch_one(&mut *tx)
     .await?;
     for folder in &folders {
@@ -295,6 +306,16 @@ pub async fn update(
             check_indexer_ids(&state, ids).await?;
         }
     }
+    let languages = match &body.languages {
+        Some(_) if existing.source != LibrarySource::Indexers => {
+            return Err(ApiError::BadRequest(
+                "only streaming libraries choose languages".into(),
+            ));
+        }
+        Some(list) => Some(library::language_codes(list)?),
+        None => None,
+    };
+    let languages_changed = languages.as_ref().is_some_and(|l| *l != existing.languages);
     let name = body
         .name
         .as_deref()
@@ -423,15 +444,28 @@ pub async fn update(
     sqlx::query(
         "UPDATE libraries SET catalog_lists = coalesce(?1, catalog_lists),
             catalog_rss = coalesce(?2, catalog_rss),
-            indexer_ids = CASE WHEN ?4 THEN ?5 ELSE indexer_ids END WHERE id = ?3",
+            indexer_ids = CASE WHEN ?4 THEN ?5 ELSE indexer_ids END,
+            languages = coalesce(?6, languages) WHERE id = ?3",
     )
     .bind(body.catalog_lists)
     .bind(body.catalog_rss)
     .bind(id)
     .bind(body.indexer_ids.is_some())
     .bind(body.indexer_ids.clone().flatten().map(sqlx::types::Json))
+    .bind(languages.as_ref().map(sqlx::types::Json))
     .execute(&mut *tx)
     .await?;
+    if languages_changed {
+        // Its titles are checked again for the languages now offered; people's choices keep
+        // only those still offered.
+        sqlx::query(&format!(
+            "UPDATE availability SET next_check_at = {NOW}
+             WHERE item_id IN (SELECT id FROM items WHERE library_id = ?)"
+        ))
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+    }
     if let Some(name) = name {
         sqlx::query("UPDATE libraries SET name = ? WHERE id = ?")
             .bind(name)
@@ -480,6 +514,9 @@ pub async fn update(
     }
     if storage_changed || quality_changed || nfo_changed {
         state.metadata.request();
+    }
+    if languages_changed {
+        state.availability.request(&state);
     }
     Ok(Json(library::visible_library(&state, &current, id).await?))
 }
@@ -555,6 +592,113 @@ pub async fn scan(
     state.scanner.retry_offline();
     state.scanner.request_mode(id, library::scan::Mode::Deep);
     Ok(StatusCode::ACCEPTED)
+}
+
+/// The languages a streaming library offers, and those the person sees.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct LibraryLanguages {
+    /// What the library offers (ISO 639-2); empty: any language.
+    pub offered: Vec<String>,
+    /// What the person sees, among `offered`.
+    pub chosen: Vec<String>,
+    /// Whether `chosen` is the person's own choice, not their languages by default.
+    pub own_choice: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChooseLanguages {
+    /// Among the library's languages; empty: back to the person's own languages.
+    pub languages: Vec<String>,
+}
+
+async fn library_languages(
+    state: &AppState,
+    current: &CurrentUser,
+    id: i64,
+) -> Result<LibraryLanguages, ApiError> {
+    let offered = library::visible_library(state, current, id)
+        .await?
+        .languages;
+    let (chosen, own_choice): (String, bool) = sqlx::query_as(&format!(
+        "SELECT {}, EXISTS (SELECT 1 FROM library_languages WHERE user_id = ? AND library_id = ?)",
+        library::chosen_languages("?", current)
+    ))
+    .bind(id)
+    .bind(current.user.id)
+    .bind(id)
+    .fetch_one(&state.db)
+    .await?;
+    Ok(LibraryLanguages {
+        offered,
+        chosen: serde_json::from_str(&chosen).map_err(anyhow::Error::from)?,
+        own_choice,
+    })
+}
+
+/// The languages a streaming library offers and those the person sees in it.
+#[utoipa::path(
+    operation_id = "get_library_languages",
+    get,
+    path = "/libraries/{id}/languages",
+    tag = "libraries",
+    params(("id" = i64, Path, description = "Library id")),
+    responses((status = 200, body = LibraryLanguages), (status = 404, body = crate::error::Problem))
+)]
+pub async fn get_languages(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<LibraryLanguages>, ApiError> {
+    Ok(Json(library_languages(&state, &current, id).await?))
+}
+
+/// Chooses the languages the person sees in a streaming library, among those it offers.
+#[utoipa::path(
+    operation_id = "choose_library_languages",
+    put,
+    path = "/libraries/{id}/languages",
+    tag = "libraries",
+    params(("id" = i64, Path, description = "Library id")),
+    request_body = ChooseLanguages,
+    responses(
+        (status = 200, body = LibraryLanguages),
+        (status = 400, description = "A language the library doesn't offer", body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem),
+    )
+)]
+pub async fn choose_languages(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<ChooseLanguages>,
+) -> Result<Json<LibraryLanguages>, ApiError> {
+    let offered = library::visible_library(&state, &current, id)
+        .await?
+        .languages;
+    let languages = library::language_codes(&body.languages)?;
+    if let Some(other) = languages.iter().find(|l| !offered.contains(l)) {
+        return Err(ApiError::BadRequest(format!(
+            "this library doesn't offer \"{other}\""
+        )));
+    }
+    if languages.is_empty() {
+        sqlx::query("DELETE FROM library_languages WHERE user_id = ? AND library_id = ?")
+            .bind(current.user.id)
+            .bind(id)
+            .execute(&state.db)
+            .await?;
+    } else {
+        sqlx::query(
+            "INSERT INTO library_languages (user_id, library_id, languages) VALUES (?, ?, ?)
+             ON CONFLICT (user_id, library_id) DO UPDATE SET languages = excluded.languages",
+        )
+        .bind(current.user.id)
+        .bind(id)
+        .bind(sqlx::types::Json(&languages))
+        .execute(&state.db)
+        .await?;
+    }
+    Ok(Json(library_languages(&state, &current, id).await?))
 }
 
 /// Users granted access to the library.

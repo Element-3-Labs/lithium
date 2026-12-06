@@ -102,6 +102,8 @@ pub struct Due {
     profile_id: Option<i64>,
     /// The library's indexers; none: every enabled one.
     indexer_ids: Option<sqlx::types::Json<Vec<i64>>>,
+    /// The library's languages; empty: any.
+    languages: sqlx::types::Json<Vec<String>>,
 }
 
 impl Due {
@@ -115,7 +117,7 @@ impl Due {
 pub async fn check_due(state: &AppState) -> Result<usize> {
     let due: Vec<Due> = sqlx::query_as(
         "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
-                l.quality_profile_id AS profile_id, l.indexer_ids
+                l.quality_profile_id AS profile_id, l.indexer_ids, l.languages
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.next_check_at <= strftime('%Y-%m-%dT%H:%M:%SZ', 'now') AND i.metadata_status != 'pending'
          ORDER BY a.next_check_at, a.item_id LIMIT ?",
@@ -133,17 +135,17 @@ pub async fn check_due(state: &AppState) -> Result<usize> {
         let found = match title.metadata_status.as_str() {
             // Without metadata there are no ids to search by: not playable until it matches.
             "matched" => {
-                let found = best_release(state, &title).await?;
+                let found = accepted(state, &title, None, Origin::Background, &[]).await?;
                 // Nothing found and no indexer left free: they failed or were spent, so this
                 // says nothing about the title. It stays due.
-                if found.is_none() && !any_indexer_free(state, title.only()).await? {
+                if found.is_empty() && !any_indexer_free(state, title.only()).await? {
                     continue;
                 }
                 found
             }
-            _ => None,
+            _ => Vec::new(),
         };
-        record(state, &title, found.as_ref()).await?;
+        record(state, &title, &found).await?;
         checked += 1;
     }
     Ok(checked)
@@ -220,15 +222,6 @@ pub struct Kept {
     pub quality: String,
 }
 
-/// The best torrent release naming the title that its library's profile accepts, with enough
-/// seeders; `None` when there is none.
-async fn best_release(state: &AppState, title: &Due) -> Result<Option<Kept>> {
-    Ok(accepted(state, title, None, Origin::Background)
-        .await?
-        .into_iter()
-        .next())
-}
-
 /// Someone asked for title `item_id` again: found without a release more than an hour ago, it is
 /// checked again (back to `pending`, shown as being checked). Returns whether it was.
 pub async fn ask_again(state: &AppState, item_id: i64) -> Result<bool> {
@@ -267,16 +260,13 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
             }
             // Unmatched: no ids to search by; the background check records it.
             "matched" => {
-                let found = accepted(state, &title, None, Origin::Direct)
-                    .await?
-                    .into_iter()
-                    .next();
+                let found = accepted(state, &title, None, Origin::Direct, &[]).await?;
                 // Nothing found and every indexer failed or resting: that says nothing about the
                 // title, which stays due (as in `check_due`).
-                if found.is_none() && !any_indexer_free(state, title.only()).await? {
+                if found.is_empty() && !any_indexer_free(state, title.only()).await? {
                     return Ok(());
                 }
-                record(state, &title, found.as_ref()).await?;
+                record(state, &title, &found).await?;
                 let library_id: i64 =
                     sqlx::query_scalar("SELECT library_id FROM items WHERE id = ?")
                         .bind(item_id)
@@ -298,7 +288,7 @@ pub async fn check_now(state: &AppState, item_id: i64) -> Result<()> {
 pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
     Ok(sqlx::query_as(
         "SELECT a.item_id, l.kind, i.title, i.year, i.runtime, i.external_ids, i.metadata_status, a.misses,
-                l.quality_profile_id AS profile_id, l.indexer_ids
+                l.quality_profile_id AS profile_id, l.indexer_ids, l.languages
          FROM availability a JOIN items i ON i.id = a.item_id JOIN libraries l ON l.id = i.library_id
          WHERE a.item_id = ?",
     )
@@ -308,15 +298,22 @@ pub async fn title(state: &AppState, item_id: i64) -> Result<Option<Due>> {
 }
 
 /// The torrent releases naming a title — and, for `episode` (season, number), holding that
-/// episode or its whole season — that its library's profile accepts, with enough seeders; best
-/// first.
+/// episode or its whole season — that its library's profile accepts, in one of `languages` (empty:
+/// the library's), with enough seeders; best first.
 pub async fn accepted(
     state: &AppState,
     title: &Due,
     episode: Option<(i64, i64)>,
     origin: Origin,
+    languages: &[String],
 ) -> Result<Vec<Kept>> {
+    let wanted = if languages.is_empty() {
+        title.languages.0.as_slice()
+    } else {
+        languages
+    };
     let mut query = query_of(title);
+    query.languages = wanted.to_vec();
     if let Some((season, _)) = episode {
         query.season = Some(season);
     }
@@ -330,6 +327,13 @@ pub async fn accepted(
             .map(|p| p.rules()),
         None => None,
     };
+    // The library's languages, when it offers some, stand for the profile's.
+    let rules = rules.map(|mut r| {
+        if !title.languages.0.is_empty() {
+            r.languages.clear();
+        }
+        r
+    });
     let min_seeders = rules.as_ref().map_or(1, |r| r.min_seeders.max(1));
     let default_runtime = if title.kind == LibraryKind::Movies {
         110
@@ -351,6 +355,7 @@ pub async fn accepted(
                 && r.seeders.unwrap_or(0) >= min_seeders
                 && names(title, r)
                 && holds(r)
+                && super::decide::speaks(&r.info, wanted)
         })
         .collect();
     let judged = crate::api::indexers::judge(
@@ -371,16 +376,32 @@ pub async fn accepted(
         .collect())
 }
 
-/// Records a check: the kept release and the title shown, or the title hidden with its next check
-/// further off after each miss (1 day, 7 days, then 30).
-async fn record(state: &AppState, title: &Due, found: Option<&Kept>) -> Result<()> {
+/// The library languages that one of `found` is in (a MULTi release: all of them).
+fn languages_of(title: &Due, found: &[Kept]) -> Vec<String> {
+    title
+        .languages
+        .0
+        .iter()
+        .filter(|l| {
+            found
+                .iter()
+                .any(|k| super::decide::speaks(&k.release.info, std::slice::from_ref(*l)))
+        })
+        .cloned()
+        .collect()
+}
+
+/// Records a check of the releases `found` (best first): the best one kept, the languages
+/// they're in and the title shown, or the title hidden with its next check further off after
+/// each miss (1 day, 7 days, then 30).
+async fn record(state: &AppState, title: &Due, found: &[Kept]) -> Result<()> {
     let mut tx = crate::db::begin_write(&state.db).await?;
-    match found {
+    match found.first() {
         Some(kept) => {
             let r = &kept.release;
             sqlx::query(
                 "UPDATE availability SET state = 'available', release_title = ?, download = ?, info_hash = ?,
-                    size = ?, quality = ?, seeders = ?, indexer_id = ?, misses = 0,
+                    size = ?, quality = ?, seeders = ?, indexer_id = ?, languages = ?, misses = 0,
                     checked_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'),
                     next_check_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '+7 days')
                  WHERE item_id = ?",
@@ -392,6 +413,7 @@ async fn record(state: &AppState, title: &Due, found: Option<&Kept>) -> Result<(
             .bind(&kept.quality)
             .bind(r.seeders)
             .bind(r.indexer_id)
+            .bind(sqlx::types::Json(languages_of(title, found)))
             .bind(title.item_id)
             .execute(&mut *tx)
             .await?;
@@ -415,7 +437,7 @@ async fn record(state: &AppState, title: &Due, found: Option<&Kept>) -> Result<(
         }
     }
     sqlx::query("UPDATE items SET unavailable = ? WHERE id = ?")
-        .bind(found.is_none())
+        .bind(found.is_empty())
         .bind(title.item_id)
         .execute(&mut *tx)
         .await?;

@@ -68,6 +68,9 @@ pub struct Library {
     pub catalog_rss: bool,
     /// Streaming libraries: the indexers searched for their titles; null: every enabled one.
     pub indexer_ids: Option<Vec<i64>>,
+    /// Streaming libraries: the audio languages offered (ISO 639-2), each person picking among
+    /// them; empty: any.
+    pub languages: Vec<String>,
     pub created_at: String,
     /// True while a scan is running.
     pub scanning: bool,
@@ -138,6 +141,7 @@ struct LibraryRow {
     catalog_lists: bool,
     catalog_rss: bool,
     indexer_ids: Option<sqlx::types::Json<Vec<i64>>>,
+    languages: sqlx::types::Json<Vec<String>>,
     created_at: String,
     last_scan_at: Option<String>,
     last_scan_error: Option<String>,
@@ -153,7 +157,7 @@ struct LibraryRow {
     icon: Option<String>,
 }
 
-const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, indexer_ids, created_at, last_scan_at, last_scan_error,
+const LIBRARY_COLUMNS: &str = "id, name, kind, source, catalog_lists, catalog_rss, indexer_ids, languages, created_at, last_scan_at, last_scan_error,
     artwork_storage, artwork_quality, write_nfo, quality_profile_id, replace_upgrades,
     allow_downloads, movie_template, episode_template, check_every_minutes, icon";
 
@@ -208,6 +212,7 @@ async fn with_folders(
         catalog_lists: row.catalog_lists,
         catalog_rss: row.catalog_rss,
         indexer_ids: row.indexer_ids.map(|ids| ids.0),
+        languages: row.languages.0,
         created_at: row.created_at,
         last_scan_at: row.last_scan_at,
         last_scan_error: row.last_scan_error,
@@ -277,6 +282,56 @@ pub fn shown(item: &str) -> String {
     )
 }
 
+/// The person's own languages (audio, then spoken) as an SQL list of quoted codes, `NULL` when
+/// none. Only codes of three lowercase letters are written into the SQL.
+fn own_languages(user: &CurrentUser) -> String {
+    let own: Vec<String> = [&user.user.audio_language, &user.user.spoken_language]
+        .into_iter()
+        .flatten()
+        .filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_lowercase()))
+        .map(|c| format!("'{c}'"))
+        .collect();
+    if own.is_empty() {
+        "NULL".into()
+    } else {
+        own.join(", ")
+    }
+}
+
+/// SQL expression: the JSON list of the languages `user` sees in the library whose id is the SQL
+/// expression `library`, in the library's order: their choice among its languages, else those of
+/// its languages they speak (their audio and spoken languages), else all of them. Empty when the
+/// library offers any language.
+pub fn chosen_languages(library: &str, user: &CurrentUser) -> String {
+    let uid = user.user.id;
+    let own = own_languages(user);
+    format!(
+        "(SELECT CASE
+            WHEN EXISTS (SELECT 1 FROM library_languages c, json_each(c.languages) cv, json_each(x.languages) xv
+                         WHERE c.user_id = {uid} AND c.library_id = x.id AND cv.value = xv.value)
+              THEN (SELECT json_group_array(xv.value) FROM json_each(x.languages) xv WHERE xv.value IN
+                     (SELECT cv.value FROM library_languages c, json_each(c.languages) cv
+                      WHERE c.user_id = {uid} AND c.library_id = x.id))
+            WHEN EXISTS (SELECT 1 FROM json_each(x.languages) xv WHERE xv.value IN ({own}))
+              THEN (SELECT json_group_array(xv.value) FROM json_each(x.languages) xv WHERE xv.value IN ({own}))
+            ELSE x.languages END
+          FROM libraries x WHERE x.id = {library})"
+    )
+}
+
+/// SQL condition: item alias `item` is available in a language `user` sees in its library (or
+/// its library offers any language, or its languages aren't known yet).
+pub fn in_chosen_language(item: &str, user: &CurrentUser) -> String {
+    format!(
+        "(NOT EXISTS (SELECT 1 FROM libraries ll WHERE ll.id = {item}.library_id AND ll.languages != '[]')
+          OR NOT EXISTS (SELECT 1 FROM availability la WHERE la.item_id = {item}.id AND la.languages != '[]')
+          OR EXISTS (SELECT 1 FROM availability la, json_each(la.languages) al
+                     WHERE la.item_id = {item}.id
+                       AND al.value IN (SELECT value FROM json_each({}))))",
+        chosen_languages(&format!("{item}.library_id"), user)
+    )
+}
+
 /// SQL condition: item alias `item` is in a folder library, not a streaming one (Home's rows of
 /// the person's own media).
 pub fn own_media(item: &str) -> String {
@@ -287,6 +342,26 @@ pub fn own_media(item: &str) -> String {
 
 /// SQL condition: item alias `item` is in a library `user` may see, within their age limit, and
 /// [`shown`].
+/// Language codes as given (ISO 639-2: three letters), lowercased, without repeats, in order.
+pub fn language_codes(list: &[String]) -> Result<Vec<String>, ApiError> {
+    let mut codes: Vec<String> = Vec::new();
+    for code in list {
+        let code = code.trim().to_ascii_lowercase();
+        if code.len() != 3 || !code.bytes().all(|b| b.is_ascii_lowercase()) {
+            return Err(ApiError::BadRequest(format!(
+                "\"{code}\" isn't a language code (three letters, like fre)"
+            )));
+        }
+        if !codes.contains(&code) {
+            codes.push(code);
+        }
+    }
+    if codes.len() > 30 {
+        return Err(ApiError::BadRequest("at most 30 languages".into()));
+    }
+    Ok(codes)
+}
+
 /// A library icon's name: 1 to 40 lowercase letters, digits and dashes (the clients know the set).
 pub fn validate_icon(icon: &str) -> Result<(), ApiError> {
     let fine = (1..=40).contains(&icon.len())
@@ -304,7 +379,8 @@ pub fn validate_icon(icon: &str) -> Result<(), ApiError> {
 
 pub fn item_visible(item: &str, user: &CurrentUser) -> String {
     format!(
-        "{} AND {} AND {}",
+        "{} AND {} AND {} AND {}",
+        in_chosen_language(item, user),
         shown(item),
         library_access(&format!("{item}.library_id"), user),
         age_filter(item, user.user.max_age)

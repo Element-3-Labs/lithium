@@ -44,6 +44,23 @@ pub struct Existing<'a> {
     pub proper: bool,
 }
 
+/// The audio languages a release is in: those its name gives, else the original (taken as English).
+pub fn audio_languages(info: &super::release::ReleaseInfo) -> Vec<&str> {
+    if info.languages.is_empty() {
+        vec!["eng"]
+    } else {
+        info.languages.iter().map(String::as_str).collect()
+    }
+}
+
+/// Whether a release is in one of `wanted` (empty: any language). MULTi always is.
+pub fn speaks(info: &super::release::ReleaseInfo, wanted: &[String]) -> bool {
+    let languages = audio_languages(info);
+    wanted.is_empty()
+        || languages.contains(&"mul")
+        || languages.iter().any(|l| wanted.iter().any(|w| w == l))
+}
+
 fn contains_word(title: &str, term: &str) -> bool {
     let normalize = |s: &str| {
         s.to_lowercase()
@@ -78,23 +95,11 @@ pub fn evaluate(
     if !rules.qualities.iter().any(|q| q == id) {
         rejections.push(format!("Not an allowed quality: {}", quality::label(id)));
     }
-    if !rules.languages.is_empty() {
-        // No language in the name usually means the original (English) audio.
-        let languages: Vec<&str> = if info.languages.is_empty() {
-            vec!["eng"]
-        } else {
-            info.languages.iter().map(String::as_str).collect()
-        };
-        if !languages.contains(&"mul")
-            && !languages
-                .iter()
-                .any(|l| rules.languages.iter().any(|w| w == l))
-        {
-            rejections.push(format!(
-                "Not in an accepted language ({})",
-                languages.join(", ")
-            ));
-        }
+    if !speaks(info, &rules.languages) {
+        rejections.push(format!(
+            "Not in an accepted language ({})",
+            audio_languages(info).join(", ")
+        ));
     }
     if let Some(size) = release.size.filter(|s| *s > 0) {
         let mb_per_hour = size / 1_048_576 * 60 / runtime.max(1);

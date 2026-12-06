@@ -208,6 +208,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(organize::apply))
         .routes(routes!(organize::undo))
         .routes(routes!(libraries::get_access, libraries::set_access))
+        .routes(routes!(
+            libraries::get_languages,
+            libraries::choose_languages
+        ))
         .routes(routes!(libraries::refresh_metadata))
         .routes(routes!(libraries::refresh_all_metadata))
         .routes(routes!(shares::list, shares::create))

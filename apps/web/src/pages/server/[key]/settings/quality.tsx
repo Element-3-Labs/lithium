@@ -1,5 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { languageName, PREFERRED_LANGUAGES, plural, unwrap } from '@lithium/core'
+import { languageName, plural, unwrap } from '@lithium/core'
+import LanguageChecks from '@/components/LanguageChecks'
 import { ListChecks, Pencil, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -27,7 +28,6 @@ type Form = {
   rejected: string
 }
 
-const languageChoices = PREFERRED_LANGUAGES.map((code) => ({ code, name: languageName(code) ?? code }))
 const toggled = (list: string[], value: string, on: boolean) => (on ? [...list, value] : list.filter((v) => v !== value))
 const numberOrNull = (v: string) => (v === '' ? null : Number(v))
 
@@ -208,25 +208,11 @@ export default function Page() {
           </div>
           </Section>
           <Section id="rules-languages" title="Languages">
-          <fieldset className="flex flex-col gap-2">
-            <legend className="mb-2 text-sm font-medium">
-              Audio languages <span className="font-normal text-muted-foreground">(none checked accepts any; MULTi releases always count)</span>
-            </legend>
-            <div className="flex flex-wrap gap-x-5 gap-y-1">
-              {languageChoices.map((l) => (
-                <label key={l.code} className="flex cursor-pointer items-center gap-2 py-1 text-sm">
-                  <input
-                    type="checkbox"
-                    value={l.code}
-                    checked={form.languages.includes(l.code)}
-                    onChange={(e) => set({ languages: toggled(form.languages, l.code, e.target.checked) })}
-                    className="size-4 accent-[var(--primary)]"
-                  />
-                  {l.name}
-                </label>
-              ))}
-            </div>
-          </fieldset>
+          <LanguageChecks
+            legend={<>Audio languages <span className="font-normal text-muted-foreground">(none checked accepts any; MULTi releases always count)</span></>}
+            value={form.languages}
+            onChange={(languages) => set({ languages })}
+          />
           </Section>
           <Section id="rules-size" title="Size and seeders">
           <div className="flex flex-wrap gap-4">

@@ -76,6 +76,51 @@ fn progress(state: &AppState, item_id: i64, step: &str, detail: serde_json::Valu
     state.events.publish("item.stream", data);
 }
 
+/// The languages `current` plays title `title_id` in (their choice in its library), their own
+/// first (audio, then spoken language); empty: any.
+async fn languages_for(
+    state: &AppState,
+    current: &CurrentUser,
+    title_id: i64,
+) -> Result<Vec<String>, ApiError> {
+    let chosen: Option<String> = sqlx::query_scalar(&format!(
+        "SELECT {} FROM items i WHERE i.id = ?",
+        crate::library::chosen_languages("i.library_id", current)
+    ))
+    .bind(title_id)
+    .fetch_optional(&state.db)
+    .await?
+    .flatten();
+    let mut languages: Vec<String> = chosen
+        .and_then(|json| serde_json::from_str(&json).ok())
+        .unwrap_or_default();
+    let own = [&current.user.audio_language, &current.user.spoken_language];
+    languages.sort_by_key(|l| {
+        own.iter()
+            .position(|o| o.as_deref() == Some(l.as_str()))
+            .unwrap_or(own.len())
+    });
+    Ok(languages)
+}
+
+/// Releases in the person's `languages` order, first languages first (MULTi: first); the order
+/// within a language is kept.
+fn by_language(releases: &mut [Kept], languages: &[String]) {
+    releases.sort_by_key(|k| {
+        crate::acquire::decide::audio_languages(&k.release.info)
+            .iter()
+            .filter_map(|l| {
+                if *l == "mul" {
+                    Some(0)
+                } else {
+                    languages.iter().position(|w| w == l)
+                }
+            })
+            .min()
+            .unwrap_or(languages.len())
+    });
+}
+
 /// The kept release, when recent, else nothing (to search).
 async fn kept(state: &AppState, target: &Target) -> Result<Option<Kept>, ApiError> {
     if target.episode.is_some() {
@@ -315,7 +360,13 @@ pub async fn play(
     request.preferred_audio_language = current.user.audio_language.clone();
     let target = target(&state, &current, id).await?;
     progress(&state, id, "searching", json!({}));
-    let mut releases: Vec<Kept> = kept(&state, &target).await?.into_iter().collect();
+    let languages = languages_for(&state, &current, target.title_id).await?;
+    // The kept release, when it's in one of the person's languages.
+    let mut releases: Vec<Kept> = kept(&state, &target)
+        .await?
+        .into_iter()
+        .filter(|k| crate::acquire::decide::speaks(&k.release.info, &languages))
+        .collect();
     let mut searched = false;
     let mut tried: Vec<String> = Vec::new();
     let mut reason = String::from("no release was found");
@@ -333,7 +384,9 @@ pub async fn play(
                 break;
             };
             releases =
-                availability::accepted(&state, &title, target.episode, Origin::Direct).await?;
+                availability::accepted(&state, &title, target.episode, Origin::Direct, &languages)
+                    .await?;
+            by_language(&mut releases, &languages);
             continue;
         };
         tried.push(next.release.title.clone());
@@ -458,7 +511,8 @@ pub async fn keep(
     let Some(title) = availability::title(&state, target.title_id).await? else {
         return Err(ApiError::NotFound);
     };
-    for found in availability::accepted(&state, &title, wanted_episode, Origin::Direct).await? {
+    for found in availability::accepted(&state, &title, wanted_episode, Origin::Direct, &[]).await?
+    {
         if !releases
             .iter()
             .any(|k| k.release.title == found.release.title)
@@ -566,5 +620,82 @@ mod tests {
         assert_eq!(pick(&pack, Some((2, 2))), Some(1));
         assert_eq!(pick(&pack, Some((2, 9))), None);
         assert_eq!(pick(&pack, Some((1, 2))), None);
+    }
+
+    fn release(title: &str) -> crate::acquire::indexer::Release {
+        crate::acquire::indexer::Release {
+            indexer_id: 1,
+            indexer: String::new(),
+            protocol: "torrent".into(),
+            title: title.into(),
+            guid: title.into(),
+            download: None,
+            info_hash: None,
+            size: None,
+            seeders: None,
+            peers: None,
+            published: None,
+            imdb_id: None,
+            tvdb_id: None,
+            info: release::parse(title),
+        }
+    }
+
+    #[test]
+    fn an_indexer_names_its_untagged_releases_and_keeps_its_languages() {
+        let found = || {
+            vec![
+                release("Heat.1995.1080p.BluRay.x264-A"),
+                release("Heat.1995.VOSTFR.1080p.BluRay.x264-B"),
+                release("Heat.1995.MULTi.1080p.BluRay.x264-C"),
+                release("Heat.1995.German.1080p.BluRay.x264-D"),
+            ]
+        };
+        let languages =
+            |kept: Vec<crate::acquire::indexer::Release>| -> Vec<(String, Vec<String>)> {
+                kept.into_iter()
+                    .map(|r| (r.title[r.title.len() - 1..].to_owned(), r.info.languages))
+                    .collect()
+            };
+        // Untagged: French; subtitled (original audio) and tagged ones keep theirs.
+        let all = languages(crate::api::indexers::in_languages(
+            found(),
+            Some("fre"),
+            &[],
+        ));
+        assert_eq!(all[0], ("A".to_owned(), vec!["fre".to_owned()]));
+        assert!(all[1].1.is_empty());
+        // Keeping French: the untagged (now French) and MULTi ones stay.
+        let kept = crate::api::indexers::in_languages(found(), Some("fre"), &["fre".into()]);
+        assert_eq!(
+            kept.iter()
+                .map(|r| &r.title[r.title.len() - 1..])
+                .collect::<Vec<_>>(),
+            ["A", "C"]
+        );
+        // No default: untagged counts as English, and isn't kept for French.
+        assert_eq!(
+            crate::api::indexers::in_languages(found(), None, &["fre".into()]).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn releases_come_in_the_persons_language_order() {
+        let kept = |title: &str| Kept {
+            release: release(title),
+            quality: String::new(),
+        };
+        let mut releases = vec![
+            kept("Heat.1995.1080p.BluRay.x264-ENGLISH"),
+            kept("Heat.1995.French.720p.BluRay.x264-FRENCH"),
+            kept("Heat.1995.MULTi.720p.BluRay.x264-MULTI"),
+        ];
+        by_language(&mut releases, &["fre".into(), "eng".into()]);
+        let order: Vec<&str> = releases
+            .iter()
+            .map(|k| k.release.title.rsplit('-').next().unwrap())
+            .collect();
+        assert_eq!(order, ["FRENCH", "MULTI", "ENGLISH"]);
     }
 }

@@ -6823,6 +6823,110 @@
         }
       }
     },
+    "/api/v1/libraries/{id}/languages": {
+      "get": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "The languages a streaming library offers and those the person sees in it.",
+        "operationId": "get_library_languages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLanguages"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "libraries"
+        ],
+        "summary": "Chooses the languages the person sees in a streaming library, among those it offers.",
+        "operationId": "choose_library_languages",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChooseLanguages"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibraryLanguages"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A language the library doesn't offer",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries/{id}/metadata/refresh": {
       "post": {
         "tags": [
@@ -15736,6 +15840,21 @@
           }
         }
       },
+      "ChooseLanguages": {
+        "type": "object",
+        "required": [
+          "languages"
+        ],
+        "properties": {
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Among the library's languages; empty: back to the person's own languages."
+          }
+        }
+      },
       "CommandResult": {
         "type": "object",
         "description": "How a command went.",
@@ -15976,6 +16095,16 @@
           },
           "kind": {
             "$ref": "#/components/schemas/LibraryKind"
+          },
+          "languages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Streaming libraries: the audio languages offered (ISO 639-2); none: any."
           },
           "name": {
             "type": "string"
@@ -17894,6 +18023,7 @@
           "caps",
           "searches_per_hour",
           "allow_streaming",
+          "languages",
           "settings",
           "secrets_set",
           "setting_fields",
@@ -17920,6 +18050,13 @@
           "cookie_set": {
             "type": "boolean"
           },
+          "default_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of its releases whose name gives none (ISO 639-2); none: the original\n(English)."
+          },
           "definition_id": {
             "type": [
               "string",
@@ -17936,6 +18073,13 @@
           },
           "kind": {
             "$ref": "#/components/schemas/IndexerKind"
+          },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The only languages kept from it; empty: any. MULTi releases always are."
           },
           "last_checked_at": {
             "type": [
@@ -18062,6 +18206,13 @@
             ],
             "description": "A `Cookie` header value sent to the indexer's host. Write-only; an empty string removes it."
           },
+          "default_language": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The language of its untagged releases (ISO 639-2); an empty string: the original (English)."
+          },
           "definition_id": {
             "type": [
               "string",
@@ -18084,6 +18235,16 @@
                 "$ref": "#/components/schemas/IndexerKind"
               }
             ]
+          },
+          "languages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The only languages kept from it; an empty list: any."
           },
           "name": {
             "type": [
@@ -18934,6 +19095,7 @@
           "folders",
           "catalog_lists",
           "catalog_rss",
+          "languages",
           "created_at",
           "scanning",
           "artwork_storage",
@@ -19015,6 +19177,13 @@
           "kind": {
             "$ref": "#/components/schemas/LibraryKind"
           },
+          "languages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Streaming libraries: the audio languages offered (ISO 639-2), each person picking among\nthem; empty: any."
+          },
           "last_scan_at": {
             "type": [
               "string",
@@ -19091,6 +19260,35 @@
           "music",
           "other"
         ]
+      },
+      "LibraryLanguages": {
+        "type": "object",
+        "description": "The languages a streaming library offers, and those the person sees.",
+        "required": [
+          "offered",
+          "chosen",
+          "own_choice"
+        ],
+        "properties": {
+          "chosen": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the person sees, among `offered`."
+          },
+          "offered": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the library offers (ISO 639-2); empty: any language."
+          },
+          "own_choice": {
+            "type": "boolean",
+            "description": "Whether `chosen` is the person's own choice, not their languages by default."
+          }
+        }
       },
       "LibrarySample": {
         "type": "object",
@@ -21973,6 +22171,7 @@
           "hdr",
           "atmos",
           "languages",
+          "subtitles",
           "proper",
           "repack"
         ],
@@ -22069,6 +22268,13 @@
               "null"
             ],
             "description": "`remux`, `bluray`, `webdl`, `webrip`, `hdtv`, `dvd` or `cam` (cam and telesync)."
+          },
+          "subtitles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "ISO 639-2 subtitle languages named in the title (VOSTFR: French), with the original audio."
           },
           "title": {
             "type": "string"
@@ -24507,6 +24713,16 @@
               "format": "int64"
             },
             "description": "Streaming libraries: the indexers searched for their titles; null: every enabled one."
+          },
+          "languages": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Streaming libraries: the audio languages offered (ISO 639-2); an empty list: any."
           },
           "movie_template": {
             "type": [

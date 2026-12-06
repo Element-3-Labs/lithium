@@ -325,8 +325,9 @@ fn listing_filter(current: &CurrentUser, query: &ItemQuery) -> String {
     format!(
         "i.library_id = ?2 AND i.parent_id IS NULL AND (?3 IS NULL OR instr(lower(i.title), ?3) > 0)
          AND (?4 IS NULL OR EXISTS (SELECT 1 FROM json_each(i.genres) g WHERE g.value = ?4))
-         AND (NOT ?5 OR {UNWATCHED}) AND (NOT ?6 OR {ROTTEN_TOMATOES} >= 60) AND {shown} AND {}",
-        library::age_filter("i", current.user.max_age)
+         AND (NOT ?5 OR {UNWATCHED}) AND (NOT ?6 OR {ROTTEN_TOMATOES} >= 60) AND {shown} AND {} AND {}",
+        library::age_filter("i", current.user.max_age),
+        library::in_chosen_language("i", current)
     )
 }
 

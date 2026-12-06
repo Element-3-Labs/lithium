@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatBytes, unwrap } from '@lithium/core'
+import { formatBytes, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
 import { BookOpen, CircleAlert, CircleCheck, Plus, Radar, Search, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import DownloadDestinationDialog from '@/components/DownloadDestinationDialog'
 import GrabButton, { toastGrabbed } from '@/components/GrabButton'
+import LanguageChecks from '@/components/LanguageChecks'
 import { AddSite, DefinitionsSource, SiteFields } from '@/components/IndexerSites'
 import SecretField from '@/components/SecretField'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -26,7 +27,7 @@ import Choice from '@/components/Choice'
 
 type Indexer = Schemas['Indexer']
 // Number fields hold the input's text; '' means "not set".
-const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60', allow_streaming: true })
+const blank = () => ({ name: '', kind: 'torznab' as Schemas['IndexerKind'], url: '', api_key: '', username: '', password: '', cookie: '', seed_ratio: '', seed_hours: '', searches_per_hour: '60', allow_streaming: true, default_language: '', languages: [] as string[] })
 
 const searchTypes = (indexer: Indexer) =>
   [indexer.caps.movie?.length ? 'movies' : '', indexer.caps.tv?.length ? 'TV' : '', indexer.caps.search?.length ? 'text' : ''].filter(Boolean).join(', ')
@@ -102,6 +103,8 @@ export default function Page() {
       seed_hours: indexer.seed_minutes == null ? '' : String(Math.round(indexer.seed_minutes / 60)),
       searches_per_hour: String(indexer.searches_per_hour),
       allow_streaming: indexer.allow_streaming,
+      default_language: indexer.default_language ?? '',
+      languages: indexer.languages,
     })
     setSiteValues(initialValues(indexer.setting_fields, indexer.settings))
     setEditing(indexer)
@@ -118,6 +121,8 @@ export default function Page() {
       seed_minutes: form.seed_hours === '' ? null : Math.round(Number(form.seed_hours) * 60),
       ...(form.searches_per_hour !== '' && { searches_per_hour: Math.round(Number(form.searches_per_hour)) }),
       allow_streaming: form.allow_streaming,
+      default_language: form.default_language,
+      languages: form.languages,
     }
     try {
       const site = editing?.kind === 'cardigann'
@@ -334,6 +339,25 @@ export default function Page() {
                 </span>
               </span>
             </label>
+          )}
+          {form.kind !== 'newznab' && (
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="indexer-language">Language of untagged releases</Label>
+              <Choice
+                id="indexer-language"
+                value={form.default_language}
+                onChange={(default_language) => set({ default_language })}
+                options={[{ value: '', label: 'The original (English)' }, ...PREFERRED_LANGUAGES.map((code) => ({ value: code, label: languageName(code) ?? code }))]}
+              />
+              <p className="text-sm text-muted-foreground">Releases whose name gives no language. On a French tracker, choose French.</p>
+            </div>
+          )}
+          {advanced && form.kind !== 'newznab' && (
+            <LanguageChecks
+              legend={<>Only keep releases in <span className="font-normal text-muted-foreground">(none checked keeps all; MULTi releases always count)</span></>}
+              value={form.languages}
+              onChange={(languages) => set({ languages })}
+            />
           )}
           {advanced && (
             <fieldset className="flex flex-col gap-5 rounded-lg border p-5">
