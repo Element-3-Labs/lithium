@@ -1,5 +1,6 @@
 ---
 import PosterWall from '../components/PosterWall.astro'
+import SideMedia from '../components/SideMedia.astro'
 import Shot from '../components/Shot.astro'
 import Visual from '../components/Visual.astro'
 import Base from '../layouts/Base.astro'
@@ -141,6 +142,8 @@ const highlights = [
     </div>
   </section>
 
+  <div class="relative isolate">
+  <SideMedia />
   <section class="wrap pt-32" aria-labelledby="media">
     <h2 id="media" class="text-3xl font-semibold tracking-tight sm:text-4xl">Made for each kind of media</h2>
     <ul class="mt-8 grid gap-6 md:grid-cols-3">
@@ -241,6 +244,8 @@ const highlights = [
       </div>
     </a>
   </section>
+
+  </div>
 
   <section class="relative isolate my-16 overflow-hidden" aria-labelledby="couch">
     <div class="wrap grid items-center gap-10 py-16 lg:grid-cols-12">

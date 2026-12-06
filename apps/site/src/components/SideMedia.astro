@@ -1,0 +1,54 @@
+---
+// Very blurry posters floating along the page's sides, drifting at their own speed as you scroll.
+// The same credited posters as the hero (see /credits/). Hidden on narrow screens, still for reduced motion.
+import type { ImageMetadata } from 'astro'
+import { Image } from 'astro:assets'
+
+const files = import.meta.glob<{ default: ImageMetadata }>('../assets/posters/*.jpg', { eager: true })
+const posters = Object.values(files).map((f) => f.default)
+const COUNT = 22
+// Fixed pseudo-random layout, so every build and visit looks the same.
+const items = Array.from({ length: COUNT }, (_, i) => {
+  const left = i % 2 === 0
+  return {
+    poster: posters[(i * 5) % posters.length]!,
+    side: left ? `left: ${-5 + ((i * 7) % 5)}%` : `right: ${-5 + ((i * 3) % 5)}%`,
+    top: `${((i + 0.5) / COUNT) * 100}%`,
+    width: 10 + ((i * 11) % 8), // rem
+    rotate: ((i * 13) % 15) - 7,
+    opacity: 0.3 + ((i * 7) % 4) * 0.05,
+    speed: 0.06 + ((i * 5) % 4) * 0.04,
+  }
+})
+---
+<div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden lg:block">
+  {items.map((m) => (
+    <div data-float={m.speed} class="absolute will-change-transform" style={`${m.side}; top: ${m.top}; width: ${m.width}rem`}>
+      <Image src={m.poster} alt="" width={160} height={240} class="aspect-[2/3] w-full rounded-2xl object-cover blur-[44px] saturate-150" style={`opacity: ${m.opacity}; rotate: ${m.rotate}deg`} />
+    </div>
+  ))}
+</div>
+
+<script>
+  // Subtle parallax: each poster drifts at its own speed, and sits at its laid-out spot when it
+  // reaches the middle of the screen, so they stay spread along the page. Off for reduced motion.
+  const floats = [...document.querySelectorAll<HTMLElement>('[data-float]')].map((el) => ({ el, speed: Number(el.dataset.float), at: 0 }))
+  if (floats.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let queued = false
+    // offsetTop ignores the translate, so measuring again after a resize stays right.
+    const measure = () => floats.forEach((f) => (f.at = f.el.offsetTop + (f.el.offsetParent?.getBoundingClientRect().top ?? 0) + scrollY))
+    const update = () => {
+      queued = false
+      for (const f of floats) f.el.style.translate = `0 ${(f.at - scrollY - innerHeight / 2) * f.speed}px`
+    }
+    measure()
+    update()
+    addEventListener('resize', () => (measure(), update()))
+    addEventListener('scroll', () => {
+      if (!queued) {
+        queued = true
+        requestAnimationFrame(update)
+      }
+    }, { passive: true })
+  }
+</script>
