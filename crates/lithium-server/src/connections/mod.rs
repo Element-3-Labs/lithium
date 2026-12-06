@@ -135,6 +135,12 @@ impl Syncer {
                     error = format!("{e:#}"),
                     "connection sync failed"
                 );
+                crate::notify::sources::problem(
+                    &state,
+                    format!("Syncing {name} failed"),
+                    format!("{e:#}"),
+                )
+                .await;
             }
             this.running.lock().expect("syncer lock").remove(&id);
         });

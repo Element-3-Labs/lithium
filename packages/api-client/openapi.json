@@ -7767,6 +7767,206 @@
         }
       }
     },
+    "/api/v1/me/channels": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The signed-in person's channels.",
+        "operationId": "list_my_channels",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Channel"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Adds a channel. \"This device\" is tied to the device asking (one per device).",
+        "operationId": "create_my_channel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewChannel"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/channels/{id}": {
+      "delete": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Removes one of the person's channels.",
+        "operationId": "delete_my_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Changes one of the person's channels.",
+        "operationId": "update_my_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChannelChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Channel"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/channels/{id}/test": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Sends a test message on one of the person's channels, now.",
+        "operationId": "test_my_channel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryTest"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/continue": {
       "get": {
         "tags": [
@@ -7979,6 +8179,66 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Equalizer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "The signed-in person's notification switches.",
+        "operationId": "get_my_notifications",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Saves the signed-in person's notification switches.",
+        "operationId": "put_my_notifications",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationChoice"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettings"
                 }
               }
             }
@@ -11605,6 +11865,125 @@
         }
       }
     },
+    "/api/v1/server/email": {
+      "get": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "get_server_email",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "notifications"
+        ],
+        "operationId": "put_server_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailSettings"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/email/test": {
+      "post": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Sends a test email through the saved settings.",
+        "operationId": "test_server_email",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmailTest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeliveryTest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/downloads": {
       "get": {
         "tags": [
@@ -15058,6 +15437,149 @@
           }
         }
       },
+      "Channel": {
+        "type": "object",
+        "description": "A channel, as its person sees it (its secret only as `secret_set`).",
+        "required": [
+          "id",
+          "kind",
+          "name",
+          "config",
+          "secret_set",
+          "enabled",
+          "overrides",
+          "this_device"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ChannelConfig"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "`telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`."
+          },
+          "last_error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "last_ok_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "overrides": {
+            "type": "object",
+            "description": "Per notification key: on or off over the person's switch.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "secret_set": {
+            "type": "boolean",
+            "description": "Its token or webhook address is saved."
+          },
+          "this_device": {
+            "type": "boolean",
+            "description": "\"This device\": the device asking."
+          }
+        }
+      },
+      "ChannelChange": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChannelConfig"
+              }
+            ]
+          },
+          "enabled": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overrides": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blank or absent keeps the saved one."
+          }
+        }
+      },
+      "ChannelConfig": {
+        "type": "object",
+        "description": "A channel's settings that aren't secret.",
+        "properties": {
+          "address": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email: the address to write to."
+          },
+          "chat_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Telegram: the chat to write to."
+          },
+          "server": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ntfy: a server of its own (default ntfy.sh)."
+          },
+          "topic": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ntfy: the topic."
+          }
+        }
+      },
       "Checking": {
         "type": "object",
         "required": [
@@ -15568,6 +16090,23 @@
           "score": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "DeliveryTest": {
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": "boolean"
           }
         }
       },
@@ -16468,6 +17007,58 @@
           "speed_limited": {
             "type": "boolean",
             "description": "Whether the speed limits apply (\"Limit speed\")."
+          }
+        }
+      },
+      "EmailChange": {
+        "type": "object",
+        "required": [
+          "smtp"
+        ],
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent keeps the saved password; empty removes it."
+          },
+          "smtp": {
+            "$ref": "#/components/schemas/Smtp"
+          }
+        }
+      },
+      "EmailSettings": {
+        "type": "object",
+        "description": "The server's email settings, for admins (the password only as `password_set`).",
+        "required": [
+          "password_set"
+        ],
+        "properties": {
+          "password_set": {
+            "type": "boolean"
+          },
+          "smtp": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Smtp"
+              }
+            ]
+          }
+        }
+      },
+      "EmailTest": {
+        "type": "object",
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "type": "string",
+            "description": "Where to send the test."
           }
         }
       },
@@ -19179,6 +19770,43 @@
           }
         }
       },
+      "NewChannel": {
+        "type": "object",
+        "required": [
+          "kind"
+        ],
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ChannelConfig"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown on its card (default: the kind's name)."
+          },
+          "overrides": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access\ntoken (ntfy)."
+          }
+        }
+      },
       "NewConnection": {
         "type": "object",
         "required": [
@@ -19346,6 +19974,79 @@
           },
           "show": {
             "$ref": "#/components/schemas/Item"
+          }
+        }
+      },
+      "NotificationChoice": {
+        "type": "object",
+        "required": [
+          "on"
+        ],
+        "properties": {
+          "kinds": {
+            "type": "object",
+            "description": "Per notification key; absent keys keep their default.",
+            "additionalProperties": {
+              "type": "boolean"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "on": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NotificationKind": {
+        "type": "object",
+        "description": "One notification and the person's switch for it.",
+        "required": [
+          "key",
+          "admin",
+          "enabled",
+          "default"
+        ],
+        "properties": {
+          "admin": {
+            "type": "boolean",
+            "description": "Only admins get it."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Its default."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "The person's switch."
+          },
+          "key": {
+            "type": "string"
+          }
+        }
+      },
+      "NotificationSettings": {
+        "type": "object",
+        "required": [
+          "on",
+          "kinds",
+          "email_ready"
+        ],
+        "properties": {
+          "email_ready": {
+            "type": "boolean",
+            "description": "The server's email is set up (an Email channel can be added)."
+          },
+          "kinds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotificationKind"
+            },
+            "description": "What this person can get, in order."
+          },
+          "on": {
+            "type": "boolean",
+            "description": "The main switch."
           }
         }
       },
@@ -22196,6 +22897,40 @@
           }
         }
       },
+      "Smtp": {
+        "type": "object",
+        "description": "The server's email settings (`settings` rows; the password sealed).",
+        "required": [
+          "host",
+          "port",
+          "security",
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "string",
+            "description": "The sender: `Lithium <lithium@example.com>` or an address."
+          },
+          "host": {
+            "type": "string"
+          },
+          "port": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "security": {
+            "type": "string",
+            "description": "`starttls` (default), `tls` or `none`."
+          },
+          "user": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
       "Spend": {
         "type": "object",
         "description": "What a model's calls used, and cost when it has prices.",
@@ -24465,6 +25200,10 @@
     {
       "name": "me",
       "description": "The signed-in user"
+    },
+    {
+      "name": "notifications",
+      "description": "What each person is told, and where (channels)"
     },
     {
       "name": "household",

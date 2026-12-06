@@ -28,6 +28,7 @@ pub(crate) mod me;
 pub mod media_downloads;
 mod models;
 pub(crate) mod monitoring;
+mod notifications;
 mod offline;
 mod organize;
 mod people;
@@ -78,6 +79,7 @@ pub const PREFIX: &str = "/api/v1";
         (name = "system", description = "Server status and API description"),
         (name = "auth", description = "First-run setup, sign-in and sign-out"),
         (name = "me", description = "The signed-in user"),
+        (name = "notifications", description = "What each person is told, and where (channels)"),
         (name = "household", description = "Households: the people sharing Lithium installs, and their config"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
@@ -152,6 +154,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(equalizer::get, equalizer::put))
         .routes(routes!(sidebar::get, sidebar::put))
+        .routes(routes!(notifications::get, notifications::put))
+        .routes(routes!(notifications::list, notifications::create))
+        .routes(routes!(notifications::update, notifications::delete))
+        .routes(routes!(notifications::test))
+        .routes(routes!(notifications::get_email, notifications::put_email))
+        .routes(routes!(notifications::test_email))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(

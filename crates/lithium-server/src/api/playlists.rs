@@ -931,6 +931,13 @@ pub async fn set_member(
             "there's no such person on this server".into(),
         ));
     }
+    let member: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM playlist_members WHERE playlist_id = ? AND user_id = ?)",
+    )
+    .bind(id)
+    .bind(input.user_id)
+    .fetch_one(&state.db)
+    .await?;
     sqlx::query(&format!(
         "INSERT INTO playlist_members (playlist_id, user_id, role, seen_at) VALUES (?, ?, ?, {NOW_MS})
          ON CONFLICT (playlist_id, user_id) DO UPDATE SET role = excluded.role"
@@ -941,6 +948,9 @@ pub async fn set_member(
     .execute(&state.db)
     .await?;
     changed(&state, id);
+    if !member {
+        crate::notify::sources::playlist_shared(&state, id, input.user_id).await;
+    }
     Ok(StatusCode::NO_CONTENT)
 }
 

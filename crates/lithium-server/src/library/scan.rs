@@ -520,6 +520,10 @@ impl Scanner {
         };
 
         let started = std::time::Instant::now();
+        // Items above this id are new from this scan (notifications look them up).
+        let before: i64 = sqlx::query_scalar("SELECT coalesce(max(id), 0) FROM items")
+            .fetch_one(&self.db)
+            .await?;
         self.metadata.set_scanning(library_id, true);
         let deep = mode == Mode::Deep;
         // Deep scans are asked for (Scan now, a new library): seen from the start. Quick and
@@ -552,6 +556,7 @@ impl Scanner {
                     let mut data = serde_json::to_value(&report)?;
                     data["library_id"] = json!(library_id);
                     data["state"] = json!("finished");
+                    data["after_item"] = json!(before);
                     self.events.publish("library.scan", data);
                 }
                 // Always: unfinished metadata (e.g. cut short by a restart) resumes; the agent

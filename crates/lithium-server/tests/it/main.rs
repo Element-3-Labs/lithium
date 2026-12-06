@@ -26,6 +26,7 @@ mod media_downloads;
 mod metadata;
 mod models;
 mod monitoring;
+mod notifications;
 mod offline;
 mod organize;
 mod parental;

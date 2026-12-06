@@ -325,6 +325,7 @@ pub async fn create(
         }
     }
     changed(&state, id);
+    crate::notify::sources::request_new(&state, id).await;
     Ok((StatusCode::CREATED, Json(find(&state, &current, id).await?)))
 }
 
@@ -458,6 +459,7 @@ pub async fn accept(
     };
     mark_accepted(&state, id, wanted, Some(current.user.id)).await?;
     changed(&state, id);
+    crate::notify::sources::request_decided(&state, id).await;
     Ok(Json(find(&state, &current, id).await?))
 }
 
@@ -493,6 +495,7 @@ pub async fn refuse(
     .execute(&state.db)
     .await?;
     changed(&state, id);
+    crate::notify::sources::request_decided(&state, id).await;
     Ok(Json(find(&state, &current, id).await?))
 }
 

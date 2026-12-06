@@ -1,0 +1,796 @@
+use crate::common;
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::http::{HeaderMap, Method, StatusCode, Uri};
+use common::{call, create_library, create_user, json, setup_owner};
+use lithium_server::notify::{self, Audience, Notice, Notifier};
+use lithium_server::{AppState, build_router};
+use serde_json::{Value, json};
+
+/// What the stand-in services received: (path, ntfy title header, body).
+type Received = Arc<Mutex<Vec<(String, Option<String>, String)>>>;
+
+/// A local stand-in for Telegram, Discord, Slack, ntfy and webhooks: it keeps every request,
+/// and refuses Telegram's bot `bad`.
+async fn receiver() -> (String, Received) {
+    let got: Received = Arc::default();
+    let kept = got.clone();
+    let app = axum::Router::new().fallback(move |uri: Uri, headers: HeaderMap, body: String| {
+        let kept = kept.clone();
+        async move {
+            let title = headers
+                .get("title")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            kept.lock()
+                .unwrap()
+                .push((uri.path().to_owned(), title, body));
+            if uri.path() == "/latest.json" {
+                return (StatusCode::OK, r#"{"version":"v99.0.0"}"#);
+            }
+            if uri.path().starts_with("/botbad/") {
+                return (
+                    StatusCode::UNAUTHORIZED,
+                    r#"{"ok":false,"description":"Unauthorized"}"#,
+                );
+            }
+            (StatusCode::OK, r#"{"ok":true}"#)
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(axum::serve(listener, app).into_future());
+    (url, got)
+}
+
+async fn setup() -> (
+    AppState,
+    Router,
+    String,
+    String,
+    Received,
+    tempfile::TempDir,
+) {
+    let (mut state, data) = common::state().await;
+    let (url, got) = receiver().await;
+    state.notify = Arc::new(Notifier {
+        telegram_api: url.clone(),
+        ntfy_server: url.clone(),
+        update_feed: format!("{url}/latest.json"),
+        retry_after: Duration::ZERO,
+        ..Notifier::default()
+    });
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    (state, app, owner, url, got, data)
+}
+
+async fn send(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let response = call(app, method, uri, Some(token), body).await;
+    let status = response.status();
+    let body = if status == StatusCode::NO_CONTENT {
+        Value::Null
+    } else {
+        json(response).await
+    };
+    (status, body)
+}
+
+async fn channel(app: &Router, token: &str, body: Value) -> i64 {
+    let (status, created) = send(app, Method::POST, "/api/v1/me/channels", token, Some(body)).await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created["id"].as_i64().unwrap()
+}
+
+/// Waits until the stand-in got `n` requests.
+async fn received(got: &Received, n: usize) -> Vec<(String, Option<String>, String)> {
+    for _ in 0..100 {
+        if got.lock().unwrap().len() >= n {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    got.lock().unwrap().clone()
+}
+
+#[tokio::test]
+async fn switches_default_save_and_refuse_unknown_keys() {
+    let (_state, app, owner, _url, _got, _data) = setup().await;
+    let (status, settings) =
+        send(&app, Method::GET, "/api/v1/me/notifications", &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(settings["on"], true);
+    let enabled = |s: &Value, key: &str| {
+        s["kinds"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|k| k["key"] == key)
+            .map(|k| k["enabled"].clone())
+    };
+    assert_eq!(enabled(&settings, "request.available"), Some(json!(true)));
+    assert_eq!(enabled(&settings, "library.new"), Some(json!(true)));
+    assert_eq!(enabled(&settings, "download.failed"), Some(json!(true)));
+    assert_eq!(settings["email_ready"], false);
+
+    let body = json!({ "on": true, "kinds": { "library.new": false, "request.available": false } });
+    let (status, saved) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/me/notifications",
+        &owner,
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(enabled(&saved, "library.new"), Some(json!(false)));
+    assert_eq!(enabled(&saved, "request.available"), Some(json!(false)));
+
+    let (_, user) = create_user(&app, &owner, "lee", "user").await;
+    let (_, mine) = send(&app, Method::GET, "/api/v1/me/notifications", &user, None).await;
+    assert_eq!(
+        enabled(&mine, "download.failed"),
+        None,
+        "a user doesn't see admin notifications"
+    );
+    for kinds in [json!({ "nope": true }), json!({ "download.failed": true })] {
+        let (status, _) = send(
+            &app,
+            Method::PUT,
+            "/api/v1/me/notifications",
+            &user,
+            Some(json!({ "on": true, "kinds": kinds })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+}
+
+#[tokio::test]
+async fn channels_are_checked_kept_private_and_tested() {
+    let (_state, app, owner, url, got, _data) = setup().await;
+    // Checked per kind.
+    for bad in [
+        json!({ "kind": "pigeon" }),
+        json!({ "kind": "telegram", "config": { "chat_id": "42" } }),
+        json!({ "kind": "telegram", "secret": "t", "config": { "chat_id": "not a chat" } }),
+        json!({ "kind": "discord", "secret": "ftp://example.com/hook" }),
+        json!({ "kind": "ntfy", "config": { "topic": "with spaces" } }),
+        json!({ "kind": "email", "config": { "address": "alex@example.com" } }),
+        json!({ "kind": "webhook", "secret": format!("{url}/hook"), "overrides": { "nope": true } }),
+    ] {
+        let (status, _) = send(
+            &app,
+            Method::POST,
+            "/api/v1/me/channels",
+            &owner,
+            Some(bad.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+
+    let telegram = channel(
+        &app,
+        &owner,
+        json!({ "kind": "telegram", "secret": "good", "config": { "chat_id": "-100123" } }),
+    )
+    .await;
+    let discord = channel(
+        &app,
+        &owner,
+        json!({ "kind": "discord", "secret": format!("{url}/discord") }),
+    )
+    .await;
+    let slack = channel(
+        &app,
+        &owner,
+        json!({ "kind": "slack", "secret": format!("{url}/slack") }),
+    )
+    .await;
+    let webhook = channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "name": "Home Assistant", "secret": format!("{url}/hook") }),
+    )
+    .await;
+    let ntfy = channel(
+        &app,
+        &owner,
+        json!({ "kind": "ntfy", "config": { "topic": "lithium-alex" } }),
+    )
+    .await;
+
+    // The token and the webhook addresses never come back.
+    let (_, list) = send(&app, Method::GET, "/api/v1/me/channels", &owner, None).await;
+    let text = list.to_string();
+    assert!(
+        !text.contains("good") && !text.contains("/discord") && !text.contains("/hook"),
+        "{text}"
+    );
+    assert_eq!(list[0]["secret_set"], true);
+    assert_eq!(list[0]["config"]["chat_id"], "-100123");
+    assert_eq!(list[3]["name"], "Home Assistant");
+
+    for id in [telegram, discord, slack, webhook, ntfy] {
+        let (status, result) = send(
+            &app,
+            Method::POST,
+            &format!("/api/v1/me/channels/{id}/test"),
+            &owner,
+            None,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(result["ok"], true, "{result}");
+    }
+    let got = received(&got, 5).await;
+    let at = |path: &str| {
+        got.iter()
+            .find(|(p, _, _)| p == path)
+            .unwrap_or_else(|| panic!("nothing at {path}: {got:?}"))
+            .clone()
+    };
+    let telegram_body: Value = serde_json::from_str(&at("/botgood/sendMessage").2).unwrap();
+    assert_eq!(telegram_body["chat_id"], "-100123");
+    assert!(
+        telegram_body["text"]
+            .as_str()
+            .unwrap()
+            .starts_with("Test from Lithium")
+    );
+    let discord_body: Value = serde_json::from_str(&at("/discord").2).unwrap();
+    assert!(
+        discord_body["content"]
+            .as_str()
+            .unwrap()
+            .contains("Test from Lithium")
+    );
+    let slack_body: Value = serde_json::from_str(&at("/slack").2).unwrap();
+    assert!(slack_body["text"].is_string());
+    let hook: Value = serde_json::from_str(&at("/hook").2).unwrap();
+    assert_eq!(hook["key"], "test");
+    assert_eq!(hook["title"], "Test from Lithium");
+    let ntfy_request = at("/lithium-alex");
+    assert_eq!(ntfy_request.1.as_deref(), Some("Test from Lithium"));
+
+    // A wrong token: the error is said and kept on the channel; a blank secret keeps the saved one.
+    let path = format!("/api/v1/me/channels/{telegram}");
+    let (status, _) = send(
+        &app,
+        Method::PATCH,
+        &path,
+        &owner,
+        Some(json!({ "secret": "bad" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let (_, result) = send(&app, Method::POST, &format!("{path}/test"), &owner, None).await;
+    assert_eq!(result["ok"], false);
+    assert!(
+        result["error"].as_str().unwrap().contains("Unauthorized"),
+        "{result}"
+    );
+    let (_, changed) = send(
+        &app,
+        Method::PATCH,
+        &path,
+        &owner,
+        Some(json!({ "secret": "", "name": "Phone" })),
+    )
+    .await;
+    assert_eq!(changed["name"], "Phone");
+    assert_eq!(changed["secret_set"], true);
+    assert!(
+        changed["last_error"]
+            .as_str()
+            .unwrap()
+            .contains("Unauthorized")
+    );
+
+    // Someone else's channel is out of reach.
+    let (_, lee) = create_user(&app, &owner, "lee", "user").await;
+    let (status, _) = send(
+        &app,
+        Method::PATCH,
+        &path,
+        &lee,
+        Some(json!({ "enabled": false })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, Method::POST, &format!("{path}/test"), &lee, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = send(&app, Method::DELETE, &path, &owner, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn this_device_goes_with_its_session() {
+    let (state, app, owner, _url, _got, _data) = setup().await;
+    let (_, lee) = create_user(&app, &owner, "lee", "user").await;
+    let id = channel(&app, &lee, json!({ "kind": "device" })).await;
+    let (_, list) = send(&app, Method::GET, "/api/v1/me/channels", &lee, None).await;
+    assert_eq!(list[0]["this_device"], true);
+    assert_eq!(list[0]["name"], "This device");
+    let (status, _) = send(&app, Method::POST, "/api/v1/auth/logout", &lee, None).await;
+    assert!(status.is_success());
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM notification_channels WHERE id = ?")
+        .bind(id)
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[tokio::test]
+async fn a_notice_reaches_who_may_see_it_as_they_chose() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let movies = tempfile::tempdir().unwrap();
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let (lee_id, lee) = create_user(&app, &owner, "lee", "user").await;
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE role = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/owner") }),
+    )
+    .await;
+    let lees = channel(
+        &app,
+        &lee,
+        json!({ "kind": "webhook", "secret": format!("{url}/lee") }),
+    )
+    .await;
+    let notice = |key: &'static str, audience: Audience, library: Option<i64>| Notice {
+        key,
+        audience,
+        title: key.into(),
+        body: String::new(),
+        link: None,
+        item: None,
+        library,
+    };
+    let paths = |got: &[(String, Option<String>, String)]| {
+        got.iter()
+            .map(|(p, _, b)| {
+                format!(
+                    "{p} {}",
+                    serde_json::from_str::<Value>(b).unwrap()["key"]
+                        .as_str()
+                        .unwrap()
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+
+    // Lee can't see the library: only the owner hears of it (on, as both turned it on).
+    for token in [&owner, &lee] {
+        let body = json!({ "on": true, "kinds": { "library.new": true } });
+        send(
+            &app,
+            Method::PUT,
+            "/api/v1/me/notifications",
+            token,
+            Some(body),
+        )
+        .await;
+    }
+    notify::send(
+        &state,
+        notice("library.new", Audience::Everyone, Some(library)),
+    )
+    .await;
+    // Admin notifications never reach Lee.
+    notify::send(
+        &state,
+        notice(
+            "download.failed",
+            Audience::Users(vec![owner_id, lee_id]),
+            None,
+        ),
+    )
+    .await;
+    // Lee's channel turns "request.available" off; the owner's main switch is off.
+    let path = format!("/api/v1/me/channels/{lees}");
+    send(
+        &app,
+        Method::PATCH,
+        &path,
+        &lee,
+        Some(json!({ "overrides": { "request.available": false } })),
+    )
+    .await;
+    send(
+        &app,
+        Method::PUT,
+        "/api/v1/me/notifications",
+        &owner,
+        Some(json!({ "on": false })),
+    )
+    .await;
+    notify::send(
+        &state,
+        notice(
+            "request.available",
+            Audience::Users(vec![owner_id, lee_id]),
+            None,
+        ),
+    )
+    .await;
+    // Lee's channel turns "request.decided" on, over nothing: it's on by default anyway.
+    notify::send(
+        &state,
+        notice("request.decided", Audience::Users(vec![lee_id]), None),
+    )
+    .await;
+
+    let got = received(&got, 3).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut seen = paths(&got);
+    seen.sort();
+    assert_eq!(
+        seen,
+        [
+            "/lee request.decided",
+            "/owner download.failed",
+            "/owner library.new"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn the_servers_email_is_for_admins_and_keeps_its_password() {
+    let (_state, app, owner, _url, _got, _data) = setup().await;
+    let (_, lee) = create_user(&app, &owner, "lee", "user").await;
+    let smtp = json!({ "host": "mail.example.com", "port": 587, "security": "", "user": "lithium", "from": "Lithium <lithium@example.com>" });
+    let (status, _) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/server/email",
+        &lee,
+        Some(json!({ "smtp": smtp.clone(), "password": "p" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    for bad in [
+        json!({ "host": "bad host", "port": 587, "security": "starttls", "from": "lithium@example.com" }),
+        json!({ "host": "mail.example.com", "port": 587, "security": "ssl3", "from": "lithium@example.com" }),
+        json!({ "host": "mail.example.com", "port": 587, "security": "tls", "from": "nobody" }),
+    ] {
+        let (status, _) = send(
+            &app,
+            Method::PUT,
+            "/api/v1/server/email",
+            &owner,
+            Some(json!({ "smtp": bad })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+    }
+    let (status, saved) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/server/email",
+        &owner,
+        Some(json!({ "smtp": smtp.clone(), "password": "s3cret" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["password_set"], true);
+    assert_eq!(saved["smtp"]["security"], "starttls");
+    assert!(!saved.to_string().contains("s3cret"));
+    let (_, kept) = send(
+        &app,
+        Method::PUT,
+        "/api/v1/server/email",
+        &owner,
+        Some(json!({ "smtp": smtp })),
+    )
+    .await;
+    assert_eq!(kept["password_set"], true);
+    // Now an Email channel can be added.
+    let (_, settings) = send(&app, Method::GET, "/api/v1/me/notifications", &lee, None).await;
+    assert_eq!(settings["email_ready"], true);
+    channel(
+        &app,
+        &lee,
+        json!({ "kind": "email", "config": { "address": "lee@example.com" } }),
+    )
+    .await;
+}
+
+/// Adds an item as a scan would; answers its id.
+async fn item(
+    state: &AppState,
+    library: i64,
+    parent: Option<i64>,
+    kind: &str,
+    title: &str,
+    ids: Value,
+) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, external_ids, added_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(library)
+    .bind(parent)
+    .bind(kind)
+    .bind(title)
+    .bind(title)
+    .bind(format!("{kind}:{title}"))
+    .bind(ids.to_string())
+    .fetch_one(&state.db)
+    .await
+    .unwrap()
+}
+
+/// The stand-in's requests as "path key title", sorted, once `n` arrived.
+async fn told(got: &Received, n: usize) -> Vec<String> {
+    let got = received(got, n).await;
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let mut seen: Vec<String> = got
+        .iter()
+        .filter(|(p, ..)| p != "/latest.json")
+        .map(|(p, _, b)| {
+            let b: Value = serde_json::from_str(b).unwrap();
+            format!(
+                "{p} {} {}",
+                b["key"].as_str().unwrap(),
+                b["title"].as_str().unwrap()
+            )
+        })
+        .collect();
+    seen.sort();
+    seen
+}
+
+/// The owner and Lee each with a webhook, Lee seeing `library`, both with every notification on.
+async fn two_people(state: &AppState, app: &Router, owner: &str, url: &str, library: i64) -> i64 {
+    let (lee_id, lee) = create_user(app, owner, "lee", "user").await;
+    sqlx::query("INSERT INTO library_access (library_id, user_id) VALUES (?, ?)")
+        .bind(library)
+        .bind(lee_id)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    for (token, path, admin) in [(owner, "owner", true), (lee.as_str(), "lee", false)] {
+        channel(
+            app,
+            token,
+            json!({ "kind": "webhook", "secret": format!("{url}/{path}") }),
+        )
+        .await;
+        let every: serde_json::Map<String, Value> = notify::CATALOG
+            .iter()
+            .filter(|k| admin || !k.admin)
+            .map(|k| (k.key.to_string(), json!(true)))
+            .collect();
+        let (status, _) = send(
+            app,
+            Method::PUT,
+            "/api/v1/me/notifications",
+            token,
+            Some(json!({ "on": true, "kinds": every })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+    }
+    lee_id
+}
+
+#[tokio::test]
+async fn requests_tell_who_asked_and_admins() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let movies = tempfile::tempdir().unwrap();
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let lee = two_people(&state, &app, &owner, &url, library).await;
+    let request: i64 = sqlx::query_scalar(
+        "INSERT INTO requests (user_id, kind, provider, provider_id, title, created_at)
+         VALUES (?, 'movie', 'tmdb', '603', 'The Matrix', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(lee)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    notify::sources::request_new(&state, request).await;
+    sqlx::query("UPDATE requests SET status = 'accepted' WHERE id = ?")
+        .bind(request)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    notify::sources::request_decided(&state, request).await;
+    // Nothing yet: the title isn't here.
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "metadata.updated", "data": { "library_id": library } }),
+    )
+    .await;
+    item(
+        &state,
+        library,
+        None,
+        "movie",
+        "The Matrix",
+        json!({ "tmdb": "603" }),
+    )
+    .await;
+    for _ in 0..2 {
+        // Told once, however many events follow.
+        notify::sources::on_event(
+            &state,
+            &json!({ "type": "metadata.updated", "data": { "library_id": library } }),
+        )
+        .await;
+    }
+    assert_eq!(
+        told(&got, 3).await,
+        [
+            "/lee request.available Request available",
+            "/lee request.decided Request accepted",
+            "/owner request.new New request",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn scans_and_downloads_tell_who_they_concern() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let folder = tempfile::tempdir().unwrap();
+    let shows = create_library(&app, &owner, "shows", folder.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let hidden = create_library(&app, &owner, "movies", tempfile::tempdir().unwrap().path()).await
+        ["id"]
+        .as_i64()
+        .unwrap();
+    let lee = two_people(&state, &app, &owner, &url, shows).await;
+    let show = item(&state, shows, None, "show", "Severance", json!({})).await;
+    let season = item(&state, shows, Some(show), "season", "Season 1", json!({})).await;
+    let first = item(
+        &state,
+        shows,
+        Some(season),
+        "episode",
+        "Good News About Hell",
+        json!({}),
+    )
+    .await;
+    // Lee watched episode 1 last week; nobody watched the other show.
+    sqlx::query(
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
+         VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 10, 3000)",
+    )
+    .bind(lee)
+    .bind(first)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let after = first;
+    item(
+        &state,
+        shows,
+        Some(season),
+        "episode",
+        "Half Loop",
+        json!({}),
+    )
+    .await;
+    item(
+        &state,
+        shows,
+        Some(season),
+        "episode",
+        "In Perpetuity",
+        json!({}),
+    )
+    .await;
+    let other = item(&state, shows, None, "show", "Andor", json!({})).await;
+    item(&state, shows, Some(other), "episode", "Kassa", json!({})).await;
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "library.scan", "data": { "library_id": shows, "state": "finished", "added": 4, "after_item": after } }),
+    )
+    .await;
+    // A library Lee can't see, then admin news.
+    let secret = item(&state, hidden, None, "movie", "Hidden", json!({})).await;
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "library.scan", "data": { "library_id": hidden, "state": "finished", "added": 1, "after_item": secret - 1 } }),
+    )
+    .await;
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "library.scan", "data": { "library_id": hidden, "state": "failed", "error": "folder gone" } }),
+    )
+    .await;
+    let download: i64 = sqlx::query_scalar(
+        "INSERT INTO downloads (info_hash, name, source, added_at) VALUES ('x', 'Dune.2021.mkv', 'magnet:?xt=urn:btih:x', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    for (kind, error) in [
+        ("download.imported", Value::Null),
+        ("download.stalled", Value::Null),
+    ] {
+        notify::sources::on_event(
+            &state,
+            &json!({ "type": kind, "data": { "id": download, "error": error } }),
+        )
+        .await;
+    }
+    assert_eq!(
+        told(&got, 8).await,
+        [
+            "/lee episode.new 2 new episodes",
+            "/lee library.new 1 new in My shows",
+            "/owner download.done Downloaded",
+            "/owner download.failed Download stuck: no peers",
+            "/owner library.new 1 new in My movies",
+            "/owner library.new 1 new in My shows",
+            "/owner server.problem A scan failed",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_playlist_shared_and_a_new_version_are_told() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let movies = tempfile::tempdir().unwrap();
+    let library = create_library(&app, &owner, "movies", movies.path()).await["id"]
+        .as_i64()
+        .unwrap();
+    let lee = two_people(&state, &app, &owner, &url, library).await;
+    let (status, playlist) = send(
+        &app,
+        Method::POST,
+        "/api/v1/playlists",
+        &owner,
+        Some(json!({ "name": "Friday" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{playlist}");
+    let path = format!("/api/v1/playlists/{}/members", playlist["id"]);
+    for role in ["view", "edit"] {
+        // A change of role isn't a new share.
+        let (status, _) = send(
+            &app,
+            Method::PUT,
+            &path,
+            &owner,
+            Some(json!({ "user_id": lee, "role": role })),
+        )
+        .await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+    }
+    // A newer version: told once to admins, however often the check runs.
+    notify::sources::daily(&state).await;
+    notify::sources::daily(&state).await;
+    // This machine's own disk may be nearly full: that notice isn't what's checked here.
+    let mut seen = told(&got, 4).await;
+    seen.retain(|s| !s.ends_with("Storage almost full"));
+    assert_eq!(
+        seen,
+        [
+            "/lee shared.with_you Shared with you",
+            "/owner update.available Update available"
+        ]
+    );
+}

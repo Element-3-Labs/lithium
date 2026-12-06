@@ -19,6 +19,7 @@ pub mod logbuffer;
 pub mod mcp;
 pub mod media;
 pub mod metadata;
+pub mod notify;
 pub mod playback;
 pub mod public_name;
 pub mod remote;
@@ -100,6 +101,8 @@ pub struct AppState {
     pub offline_copies: Arc<playback::offline::Copies>,
     /// Syncs from Plex and the *arr apps (see `connections`).
     pub connections: Arc<connections::Syncer>,
+    /// Where notifications are delivered (see `notify`).
+    pub notify: Arc<notify::Notifier>,
     pub data_dir: std::path::PathBuf,
 }
 
@@ -174,6 +177,7 @@ impl AppState {
                 Some(Arc::clone(&jobs)),
             ),
             connections: Arc::default(),
+            notify: Arc::default(),
             data_dir: data_dir.to_path_buf(),
         })
     }
@@ -300,6 +304,7 @@ pub async fn run_until(
     analysis::spawn(state.clone());
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
+    notify::sources::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
     tokio::spawn(async move {

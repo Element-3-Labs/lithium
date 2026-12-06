@@ -1,0 +1,517 @@
+//! What sends notifications. Requests, playlists and connection syncs call in where they happen;
+//! downloads, scans and shares come from the event bus; free space and new versions from a
+//! daily check.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use serde_json::Value;
+
+use super::{Audience, Notice, send};
+use crate::AppState;
+use crate::auth::NOW;
+
+fn notice(
+    key: &'static str,
+    audience: Audience,
+    title: impl Into<String>,
+    body: impl Into<String>,
+) -> Notice {
+    Notice {
+        key,
+        audience,
+        title: title.into(),
+        body: body.into(),
+        link: None,
+        item: None,
+        library: None,
+    }
+}
+
+fn logged(what: &str, result: sqlx::Result<()>) {
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "notifications: {what}");
+    }
+}
+
+/// A decided request: who asked, the title, its status and the reason given.
+type Decided = (i64, String, String, Option<String>);
+
+/// "Request accepted" or "Request declined", to the person who asked.
+pub async fn request_decided(state: &AppState, id: i64) {
+    let row: sqlx::Result<Option<Decided>> =
+        sqlx::query_as("SELECT user_id, title, status, reason FROM requests WHERE id = ?")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await;
+    let Ok(Some((user, title, status, reason))) = row else {
+        return;
+    };
+    let (heading, body) = match status.as_str() {
+        "accepted" => ("Request accepted", title),
+        "refused" => (
+            "Request declined",
+            reason.map(|r| format!("{title}: {r}")).unwrap_or(title),
+        ),
+        _ => return,
+    };
+    let mut told = notice(
+        "request.decided",
+        Audience::Users(vec![user]),
+        heading,
+        body,
+    );
+    told.link = Some("/requests".into());
+    send(state, told).await;
+}
+
+/// "New request", to admins, while it waits for one of them.
+pub async fn request_new(state: &AppState, id: i64) {
+    let row: sqlx::Result<Option<(String, String)>> = sqlx::query_as(
+        "SELECT u.display_name, r.title FROM requests r JOIN users u ON u.id = r.user_id
+         WHERE r.id = ? AND r.status = 'pending'",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await;
+    if let Ok(Some((who, title))) = row {
+        send(
+            state,
+            notice(
+                "request.new",
+                Audience::Admins,
+                "New request",
+                format!("{who} asked for {title}"),
+            ),
+        )
+        .await;
+    }
+}
+
+/// "Request available" for accepted requests whose title is now in a library, once each.
+async fn requests_available(state: &AppState) -> sqlx::Result<()> {
+    let arrived: Vec<(i64, i64, String, i64)> = sqlx::query_as(
+        "SELECT * FROM (SELECT r.id, r.user_id, r.title,
+            (SELECT i.id FROM items i WHERE i.kind = r.kind
+               AND json_extract(i.external_ids, '$.' || r.provider) = r.provider_id
+             ORDER BY i.id LIMIT 1) AS item
+          FROM requests r WHERE r.status = 'accepted' AND r.available_told_at IS NULL)
+         WHERE item IS NOT NULL",
+    )
+    .fetch_all(&state.db)
+    .await?;
+    for (id, user, title, item) in arrived {
+        let marked = sqlx::query(&format!(
+            "UPDATE requests SET available_told_at = {NOW} WHERE id = ? AND available_told_at IS NULL"
+        ))
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+        if marked.rows_affected() == 1 {
+            let mut told = notice(
+                "request.available",
+                Audience::Users(vec![user]),
+                "Request available",
+                title,
+            );
+            told.link = Some(format!("/items/{item}"));
+            told.item = Some(item);
+            send(state, told).await;
+        }
+    }
+    Ok(())
+}
+
+/// "Shared with you", to someone a playlist was just shared with.
+pub async fn playlist_shared(state: &AppState, playlist: i64, with: i64) {
+    let row: sqlx::Result<Option<(String, String)>> = sqlx::query_as(
+        "SELECT p.name, u.display_name FROM playlists p JOIN users u ON u.id = p.owner_id WHERE p.id = ?",
+    )
+    .bind(playlist)
+    .fetch_optional(&state.db)
+    .await;
+    if let Ok(Some((name, owner))) = row {
+        let mut told = notice(
+            "shared.with_you",
+            Audience::Users(vec![with]),
+            "Shared with you",
+            format!("{owner} shared the playlist {name}"),
+        );
+        told.link = Some(format!("/playlists/{playlist}"));
+        send(state, told).await;
+    }
+}
+
+/// "Server problem", to admins.
+pub async fn problem(state: &AppState, title: impl Into<String>, body: impl Into<String>) {
+    send(
+        state,
+        notice("server.problem", Audience::Admins, title, body),
+    )
+    .await;
+}
+
+/// Downloads, scans and shares from the event bus.
+pub async fn on_event(state: &AppState, event: &Value) {
+    let data = &event["data"];
+    let result = match event["type"].as_str() {
+        Some(kind @ ("download.imported" | "download.failed" | "download.stalled")) => {
+            download(state, kind, data).await
+        }
+        Some("library.scan") if data["state"] == "finished" => scanned(state, data).await,
+        Some("library.scan") if data["state"] == "failed" => {
+            let name = library_name(state, data["library_id"].as_i64()).await;
+            problem(
+                state,
+                "A scan failed",
+                format!(
+                    "{name}: {}",
+                    data["error"].as_str().unwrap_or("unknown error")
+                ),
+            )
+            .await;
+            Ok(())
+        }
+        Some("metadata.updated") => requests_available(state).await,
+        Some("share.status") => share_status(state, data["id"].as_i64()).await,
+        _ => Ok(()),
+    };
+    logged("an event", result);
+}
+
+/// "A share is offline", when one goes offline.
+async fn share_status(state: &AppState, id: Option<i64>) -> sqlx::Result<()> {
+    let Some(id) = id else { return Ok(()) };
+    let health = state.shares.health(id);
+    if health.state() != "offline" {
+        return Ok(());
+    }
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM network_shares WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await?;
+    let why = health.failed.map(|(_, why)| why).unwrap_or_default();
+    problem(
+        state,
+        "A share is offline",
+        format!("{}: {why}", name.unwrap_or_else(|| "A share".into())),
+    )
+    .await;
+    Ok(())
+}
+
+async fn library_name(state: &AppState, id: Option<i64>) -> String {
+    sqlx::query_scalar("SELECT name FROM libraries WHERE id = ?")
+        .bind(id)
+        .fetch_optional(&state.db)
+        .await
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| "A library".into())
+}
+
+async fn download(state: &AppState, kind: &str, data: &Value) -> sqlx::Result<()> {
+    let name: Option<String> = sqlx::query_scalar(
+        "SELECT coalesce(w.title, d.release_title, d.name) FROM downloads d
+         LEFT JOIN wanted w ON w.id = d.wanted_id WHERE d.id = ?",
+    )
+    .bind(data["id"].as_i64())
+    .fetch_optional(&state.db)
+    .await?;
+    let Some(name) = name else { return Ok(()) };
+    let told = match (kind, data["error"].as_str()) {
+        ("download.imported", None) => {
+            notice("download.done", Audience::Admins, "Downloaded", name)
+        }
+        ("download.imported", Some(error)) => notice(
+            "download.failed",
+            Audience::Admins,
+            "Import failed",
+            format!("{name}: {error}"),
+        ),
+        ("download.stalled", _) => notice(
+            "download.failed",
+            Audience::Admins,
+            "Download stuck: no peers",
+            name,
+        ),
+        _ => notice("download.failed", Audience::Admins, "Download failed", name),
+    };
+    send(state, told).await;
+    Ok(())
+}
+
+/// At most this many episodes are told one show at a time; past it, one summary per person.
+const EPISODES_ONE_BY_ONE: i64 = 200;
+
+async fn scanned(state: &AppState, data: &Value) -> sqlx::Result<()> {
+    requests_available(state).await?;
+    let (Some(library), Some(after)) = (data["library_id"].as_i64(), data["after_item"].as_i64())
+    else {
+        return Ok(());
+    };
+    // New in libraries: the titles this scan added, one summary.
+    let titles: Vec<String> = sqlx::query_scalar(
+        "SELECT title FROM items WHERE library_id = ? AND id > ? AND parent_id IS NULL ORDER BY id",
+    )
+    .bind(library)
+    .bind(after)
+    .fetch_all(&state.db)
+    .await?;
+    if !titles.is_empty() {
+        let name = library_name(state, Some(library)).await;
+        let mut told = notice(
+            "library.new",
+            Audience::Everyone,
+            format!("{} new in {name}", titles.len()),
+            listed(&titles),
+        );
+        told.library = Some(library);
+        send(state, told).await;
+    }
+    new_episodes(state, library, after).await
+}
+
+/// "A, B, C and 4 more".
+fn listed(names: &[String]) -> String {
+    match names.len() {
+        0..=3 => names.join(", "),
+        n => format!("{} and {} more", names[..3].join(", "), n - 3),
+    }
+}
+
+/// New episodes, to the people who follow their show.
+// shortcut: "follows" means played an episode in the last 90 days or had the show requested; a
+// per-person "follow" switch would replace that guess.
+async fn new_episodes(state: &AppState, library: i64, after: i64) -> sqlx::Result<()> {
+    let show_of = |alias: &str| {
+        format!(
+            "coalesce((SELECT s.parent_id FROM items s WHERE s.id = {alias}.parent_id AND s.kind = 'season'), {alias}.parent_id)"
+        )
+    };
+    let sql = format!(
+        "WITH new AS (SELECT {new_show} AS show FROM items e WHERE e.library_id = ?1 AND e.kind = 'episode' AND e.id > ?2),
+              counted AS (SELECT show, count(*) AS n FROM new GROUP BY show),
+              fans AS (
+                SELECT p.user_id, {played_show} AS show FROM plays p JOIN items pe ON pe.id = p.item_id
+                 WHERE pe.kind = 'episode' AND p.started_at > strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-90 days')
+                UNION
+                SELECT r.user_id, i.id FROM requests r JOIN items i ON i.kind = 'show'
+                   AND json_extract(i.external_ids, '$.' || r.provider) = r.provider_id
+                 WHERE r.kind = 'show' AND r.status = 'accepted')
+         SELECT f.user_id, c.show, t.title, c.n FROM counted c JOIN fans f ON f.show = c.show
+           JOIN items t ON t.id = c.show ORDER BY f.user_id, t.sort_title",
+        new_show = show_of("e"),
+        played_show = show_of("pe"),
+    );
+    let rows: Vec<(i64, i64, String, i64)> = sqlx::query_as(&sql)
+        .bind(library)
+        .bind(after)
+        .fetch_all(&state.db)
+        .await?;
+    let total: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM items WHERE library_id = ? AND kind = 'episode' AND id > ?",
+    )
+    .bind(library)
+    .bind(after)
+    .fetch_one(&state.db)
+    .await?;
+    if total > EPISODES_ONE_BY_ONE {
+        let mut per_person: BTreeMap<i64, (i64, Vec<String>)> = BTreeMap::new();
+        for (user, _, title, n) in rows {
+            let entry = per_person.entry(user).or_default();
+            entry.0 += n;
+            entry.1.push(title);
+        }
+        for (user, (n, shows)) in per_person {
+            let mut told = notice(
+                "episode.new",
+                Audience::Users(vec![user]),
+                format!("{n} new episodes"),
+                listed(&shows),
+            );
+            told.library = Some(library);
+            send(state, told).await;
+        }
+        return Ok(());
+    }
+    for (user, show, title, n) in rows {
+        let heading = if n == 1 {
+            "New episode".to_string()
+        } else {
+            format!("{n} new episodes")
+        };
+        let mut told = notice("episode.new", Audience::Users(vec![user]), heading, title);
+        told.link = Some(format!("/items/{show}"));
+        told.item = Some(show);
+        send(state, told).await;
+    }
+    Ok(())
+}
+
+/// Whether `latest` (`v1.2.3` or `1.2.3`) is newer than `current`.
+pub fn newer(latest: &str, current: &str) -> bool {
+    let parts = |v: &str| -> Vec<u64> {
+        v.trim()
+            .trim_start_matches('v')
+            .split(['.', '-', '+'])
+            .map_while(|p| p.parse().ok())
+            .take(3)
+            .collect()
+    };
+    let (latest, current) = (parts(latest), parts(current));
+    !latest.is_empty() && latest > current
+}
+
+/// Free space under 5% of the volume.
+pub fn low(total: u64, available: u64) -> bool {
+    total > 0 && available.saturating_mul(20) < total
+}
+
+async fn setting(state: &AppState, key: &str) -> sqlx::Result<Option<String>> {
+    sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(key)
+        .fetch_optional(&state.db)
+        .await
+}
+
+async fn set_setting(state: &AppState, key: &str, value: &str) -> sqlx::Result<()> {
+    sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        .bind(key)
+        .bind(value)
+        .execute(&state.db)
+        .await
+        .map(|_| ())
+}
+
+const LOW_SPACE_DAY: &str = "notify_low_space_day";
+const UPDATE_TOLD: &str = "notify_update_told";
+
+/// Free space on library folders (once a day at most) and a newer Lithium (once per version).
+pub async fn daily(state: &AppState) {
+    logged("free space", low_space(state).await);
+    logged("updates", update(state).await);
+}
+
+async fn low_space(state: &AppState) -> sqlx::Result<()> {
+    let today: String = sqlx::query_scalar("SELECT date('now')")
+        .fetch_one(&state.db)
+        .await?;
+    if setting(state, LOW_SPACE_DAY).await?.as_deref() == Some(today.as_str()) {
+        return Ok(());
+    }
+    let folders: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT path FROM library_folders ORDER BY path")
+            .fetch_all(&state.db)
+            .await?;
+    let mut full = Vec::new();
+    for folder in folders {
+        if let Ok((total, available)) = state.shares.space(&folder).await
+            && low(total, available)
+        {
+            full.push(folder);
+        }
+    }
+    if !full.is_empty() {
+        set_setting(state, LOW_SPACE_DAY, &today).await?;
+        problem(
+            state,
+            "Storage almost full",
+            format!("Under 5% free: {}", listed(&full)),
+        )
+        .await;
+    }
+    Ok(())
+}
+
+async fn update(state: &AppState) -> sqlx::Result<()> {
+    let Ok(response) = state
+        .notify
+        .http
+        .get(&state.notify.update_feed)
+        .send()
+        .await
+    else {
+        return Ok(());
+    };
+    let Ok(feed) = response.json::<Value>().await else {
+        return Ok(());
+    };
+    let Some(latest) = feed["version"].as_str() else {
+        return Ok(());
+    };
+    let current = env!("CARGO_PKG_VERSION");
+    if !newer(latest, current) || setting(state, UPDATE_TOLD).await?.as_deref() == Some(latest) {
+        return Ok(());
+    }
+    set_setting(state, UPDATE_TOLD, latest).await?;
+    let version = latest.trim_start_matches('v');
+    send(
+        state,
+        notice(
+            "update.available",
+            Audience::Admins,
+            "Update available",
+            format!("Lithium {version} is out; this server runs {current}"),
+        ),
+    )
+    .await;
+    Ok(())
+}
+
+/// Listens to the event bus, and runs the daily checks (the first a minute after start).
+pub fn spawn(state: AppState) {
+    let mut events = state.events.subscribe();
+    let listener = state.clone();
+    tokio::spawn(async move {
+        loop {
+            match events.recv().await {
+                Ok(message) => {
+                    if let Ok(event) = serde_json::from_str::<Value>(&message) {
+                        on_event(&listener, &event).await;
+                    }
+                }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => return,
+            }
+        }
+    });
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(60)).await;
+        // Every 6 hours: each check keeps its own once-a-day or once-per-version mark.
+        let mut every = tokio::time::interval(Duration::from_secs(6 * 3600));
+        loop {
+            every.tick().await;
+            daily(&state).await;
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn versions() {
+        assert!(newer("v0.3.0", "0.2.9"));
+        assert!(newer("1.0.0", "0.9.12"));
+        assert!(newer("0.2.10", "0.2.9"));
+        assert!(!newer("0.2.0", "0.2.0"));
+        assert!(!newer("v0.1.9", "0.2.0"));
+        assert!(!newer("garbage", "0.2.0"));
+    }
+
+    #[test]
+    fn space() {
+        assert!(low(1000, 49));
+        assert!(!low(1000, 50));
+        assert!(!low(0, 0));
+    }
+
+    #[test]
+    fn lists() {
+        let names: Vec<String> = ["A", "B", "C", "D", "E"].map(String::from).to_vec();
+        assert_eq!(listed(&names[..2]), "A, B");
+        assert_eq!(listed(&names), "A, B, C and 2 more");
+    }
+}

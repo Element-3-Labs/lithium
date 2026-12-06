@@ -1,0 +1,605 @@
+//! A person's notifications: their switches, their channels (with a test), and the server's email
+//! for admins. Channel secrets are sealed and never sent back.
+
+use std::collections::HashMap;
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use crate::AppState;
+use crate::auth::{CurrentUser, NOW};
+use crate::error::{ApiError, ApiJson, ApiPath};
+use crate::notify::channels::{self, ChannelConfig, Smtp};
+use crate::notify::{self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Notice, Prefs};
+
+/// One notification and the person's switch for it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NotificationKind {
+    pub key: String,
+    /// Only admins get it.
+    pub admin: bool,
+    /// The person's switch.
+    pub enabled: bool,
+    /// Its default.
+    pub default: bool,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct NotificationSettings {
+    /// The main switch.
+    pub on: bool,
+    /// What this person can get, in order.
+    pub kinds: Vec<NotificationKind>,
+    /// The server's email is set up (an Email channel can be added).
+    pub email_ready: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NotificationChoice {
+    pub on: bool,
+    /// Per notification key; absent keys keep their default.
+    #[serde(default)]
+    pub kinds: HashMap<String, bool>,
+}
+
+/// Keys `current` may set: the catalog's, admin ones for admins only.
+fn checked_keys(
+    current: &CurrentUser,
+    keys: impl IntoIterator<Item = impl AsRef<str>>,
+) -> Result<(), ApiError> {
+    for key in keys {
+        match notify::kind(key.as_ref()) {
+            Some(kind) if !kind.admin || current.is_admin() => {}
+            _ => {
+                return Err(ApiError::BadRequest(format!(
+                    "unknown notification: {}",
+                    key.as_ref()
+                )));
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn settings(
+    state: &AppState,
+    current: &CurrentUser,
+) -> Result<NotificationSettings, ApiError> {
+    let saved: Option<String> = sqlx::query_scalar("SELECT notifications FROM users WHERE id = ?")
+        .bind(current.user.id)
+        .fetch_one(&state.db)
+        .await?;
+    let prefs = Prefs::parse(saved.as_deref());
+    Ok(NotificationSettings {
+        on: prefs.on,
+        kinds: CATALOG
+            .iter()
+            .filter(|k| !k.admin || current.is_admin())
+            .map(|k| NotificationKind {
+                key: k.key.into(),
+                admin: k.admin,
+                enabled: prefs.enabled(k),
+                default: k.default,
+            })
+            .collect(),
+        email_ready: channels::smtp(state).await?.is_some(),
+    })
+}
+
+/// The signed-in person's notification switches.
+#[utoipa::path(get, path = "/me/notifications", operation_id = "get_my_notifications", tag = "notifications",
+    responses((status = 200, body = NotificationSettings)))]
+pub async fn get(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<NotificationSettings>, ApiError> {
+    Ok(Json(settings(&state, &current).await?))
+}
+
+/// Saves the signed-in person's notification switches.
+#[utoipa::path(put, path = "/me/notifications", operation_id = "put_my_notifications", tag = "notifications",
+    request_body = NotificationChoice,
+    responses((status = 200, body = NotificationSettings), (status = 400, body = crate::error::Problem)))]
+pub async fn put(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<NotificationChoice>,
+) -> Result<Json<NotificationSettings>, ApiError> {
+    checked_keys(&current, body.kinds.keys())?;
+    let prefs = Prefs {
+        on: body.on,
+        kinds: body.kinds,
+    };
+    sqlx::query("UPDATE users SET notifications = ? WHERE id = ?")
+        .bind(serde_json::to_string(&prefs).map_err(anyhow::Error::from)?)
+        .bind(current.user.id)
+        .execute(&state.db)
+        .await?;
+    Ok(Json(settings(&state, &current).await?))
+}
+
+/// A channel, as its person sees it (its secret only as `secret_set`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Channel {
+    pub id: i64,
+    /// `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`.
+    pub kind: String,
+    pub name: String,
+    pub config: ChannelConfig,
+    /// Its token or webhook address is saved.
+    pub secret_set: bool,
+    pub enabled: bool,
+    /// Per notification key: on or off over the person's switch.
+    pub overrides: HashMap<String, bool>,
+    pub last_error: Option<String>,
+    pub last_ok_at: Option<String>,
+    /// "This device": the device asking.
+    pub this_device: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    #[sqlx(flatten)]
+    channel: ChannelRow,
+    last_error: Option<String>,
+    last_ok_at: Option<String>,
+}
+
+fn view(row: Row, current: &CurrentUser) -> Channel {
+    let c = row.channel;
+    Channel {
+        this_device: c.session_id == Some(current.session_id),
+        id: c.id,
+        kind: c.kind,
+        name: c.name,
+        config: serde_json::from_str(&c.config).unwrap_or_default(),
+        secret_set: c.secret.is_some(),
+        enabled: c.enabled,
+        overrides: serde_json::from_str(&c.overrides).unwrap_or_default(),
+        last_error: row.last_error,
+        last_ok_at: row.last_ok_at,
+    }
+}
+
+async fn own(state: &AppState, current: &CurrentUser, id: i64) -> Result<Row, ApiError> {
+    sqlx::query_as(&format!("SELECT {CHANNEL_ROW}, last_error, last_ok_at FROM notification_channels WHERE id = ? AND user_id = ?"))
+        .bind(id)
+        .bind(current.user.id)
+        .fetch_optional(&state.db)
+        .await?
+        .ok_or(ApiError::NotFound)
+}
+
+/// The signed-in person's channels.
+#[utoipa::path(get, path = "/me/channels", operation_id = "list_my_channels", tag = "notifications",
+    responses((status = 200, body = Vec<Channel>)))]
+pub async fn list(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Vec<Channel>>, ApiError> {
+    let rows: Vec<Row> = sqlx::query_as(&format!(
+        "SELECT {CHANNEL_ROW}, last_error, last_ok_at FROM notification_channels WHERE user_id = ? ORDER BY id"
+    ))
+    .bind(current.user.id)
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(rows.into_iter().map(|r| view(r, &current)).collect()))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewChannel {
+    pub kind: String,
+    /// Shown on its card (default: the kind's name).
+    pub name: Option<String>,
+    #[serde(default)]
+    pub config: ChannelConfig,
+    /// The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access
+    /// token (ntfy).
+    pub secret: Option<String>,
+    #[serde(default)]
+    pub overrides: HashMap<String, bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ChannelChange {
+    pub name: Option<String>,
+    pub config: Option<ChannelConfig>,
+    /// Blank or absent keeps the saved one.
+    pub secret: Option<String>,
+    pub enabled: Option<bool>,
+    pub overrides: Option<HashMap<String, bool>>,
+}
+
+const KINDS: &[(&str, &str)] = &[
+    ("telegram", "Telegram"),
+    ("discord", "Discord"),
+    ("slack", "Slack"),
+    ("email", "Email"),
+    ("ntfy", "ntfy"),
+    ("webhook", "Webhook"),
+    ("device", "This device"),
+];
+
+/// An http(s) address of at most 500 characters.
+fn http_url(url: &str, what: &str) -> Result<String, ApiError> {
+    let url = url.trim();
+    match reqwest::Url::parse(url) {
+        Ok(parsed)
+            if url.len() <= 500
+                && matches!(parsed.scheme(), "http" | "https")
+                && parsed.host().is_some() =>
+        {
+            Ok(url.to_owned())
+        }
+        _ => Err(ApiError::BadRequest(format!(
+            "{what} must be an http:// or https:// address"
+        ))),
+    }
+}
+
+/// The channel's settings, checked for its kind (only its own fields are kept).
+fn checked_config(kind: &str, config: ChannelConfig) -> Result<ChannelConfig, ApiError> {
+    let bad = |m: &str| Err(ApiError::BadRequest(m.into()));
+    let field = |v: Option<String>| v.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+    match kind {
+        "telegram" => {
+            let chat = field(config.chat_id).unwrap_or_default();
+            let fine = (1..=64).contains(&chat.len())
+                && (chat
+                    .strip_prefix('-')
+                    .unwrap_or(&chat)
+                    .chars()
+                    .all(|c| c.is_ascii_digit())
+                    || chat.starts_with('@')
+                        && chat[1..]
+                            .chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_'));
+            if !fine {
+                return bad("the chat id is a number (like 123456789) or @channelname");
+            }
+            Ok(ChannelConfig {
+                chat_id: Some(chat),
+                ..Default::default()
+            })
+        }
+        "email" => {
+            let address = field(config.address).unwrap_or_default();
+            if address.len() > 254
+                || channels::message("a@example.com", &address, "t", "b").is_err()
+            {
+                return bad("the email address isn't valid");
+            }
+            Ok(ChannelConfig {
+                address: Some(address),
+                ..Default::default()
+            })
+        }
+        "ntfy" => {
+            let topic = field(config.topic).unwrap_or_default();
+            if !(1..=64).contains(&topic.len())
+                || !topic
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            {
+                return bad("the topic is 1 to 64 letters, digits, - or _");
+            }
+            let server = field(config.server)
+                .map(|s| http_url(&s, "the ntfy server"))
+                .transpose()?;
+            Ok(ChannelConfig {
+                topic: Some(topic),
+                server: server.map(|s| s.trim_end_matches('/').to_owned()),
+                ..Default::default()
+            })
+        }
+        _ => Ok(ChannelConfig::default()),
+    }
+}
+
+/// The secret, checked for its kind, sealed; `None` when blank.
+fn sealed_secret(
+    state: &AppState,
+    kind: &str,
+    secret: Option<&str>,
+) -> Result<Option<String>, ApiError> {
+    let Some(secret) = secret.map(str::trim).filter(|s| !s.is_empty()) else {
+        return Ok(None);
+    };
+    let secret = match kind {
+        "discord" | "slack" | "webhook" => http_url(secret, "the webhook")?,
+        "telegram" | "ntfy" if secret.len() <= 200 && !secret.contains(char::is_whitespace) => {
+            secret.to_owned()
+        }
+        "telegram" | "ntfy" => return Err(ApiError::BadRequest("the token isn't valid".into())),
+        _ => return Ok(None),
+    };
+    Ok(Some(
+        state
+            .shares
+            .secrets
+            .seal(&secret)
+            .map_err(anyhow::Error::from)?,
+    ))
+}
+
+fn checked_name(name: Option<String>, kind: &str) -> Result<String, ApiError> {
+    let name = name.map(|n| n.trim().to_owned()).filter(|n| !n.is_empty());
+    let name = name.unwrap_or_else(|| {
+        KINDS
+            .iter()
+            .find(|(k, _)| *k == kind)
+            .map_or("Channel", |(_, n)| n)
+            .to_owned()
+    });
+    if name.chars().count() > 60 {
+        return Err(ApiError::BadRequest(
+            "the name is at most 60 characters".into(),
+        ));
+    }
+    Ok(name)
+}
+
+/// Adds a channel. "This device" is tied to the device asking (one per device).
+#[utoipa::path(post, path = "/me/channels", operation_id = "create_my_channel", tag = "notifications",
+    request_body = NewChannel,
+    responses((status = 201, body = Channel), (status = 400, body = crate::error::Problem)))]
+pub async fn create(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<NewChannel>,
+) -> Result<(StatusCode, Json<Channel>), ApiError> {
+    let kind = body.kind.as_str();
+    if !KINDS.iter().any(|(k, _)| *k == kind) {
+        return Err(ApiError::BadRequest(format!(
+            "unknown channel kind: {kind}"
+        )));
+    }
+    checked_keys(&current, body.overrides.keys())?;
+    let name = checked_name(body.name, kind)?;
+    let config = checked_config(kind, body.config)?;
+    let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
+    if matches!(kind, "telegram" | "discord" | "slack" | "webhook") && secret.is_none() {
+        return Err(ApiError::BadRequest(
+            if kind == "telegram" {
+                "the bot token is missing"
+            } else {
+                "the webhook address is missing"
+            }
+            .into(),
+        ));
+    }
+    if kind == "email" && channels::smtp(&state).await?.is_none() {
+        return Err(ApiError::BadRequest(
+            "the server's email isn't set up: ask an admin".into(),
+        ));
+    }
+    let session = if kind == "device" {
+        if current.scope.is_some() {
+            return Err(ApiError::BadRequest(
+                "only an app on a device can add itself".into(),
+            ));
+        }
+        sqlx::query("DELETE FROM notification_channels WHERE session_id = ?")
+            .bind(current.session_id)
+            .execute(&state.db)
+            .await?;
+        Some(current.session_id)
+    } else {
+        None
+    };
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO notification_channels (user_id, kind, name, config, secret, session_id, overrides, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+    ))
+    .bind(current.user.id)
+    .bind(kind)
+    .bind(name)
+    .bind(serde_json::to_string(&config).map_err(anyhow::Error::from)?)
+    .bind(secret)
+    .bind(session)
+    .bind(serde_json::to_string(&body.overrides).map_err(anyhow::Error::from)?)
+    .fetch_one(&state.db)
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(view(own(&state, &current, id).await?, &current)),
+    ))
+}
+
+/// Changes one of the person's channels.
+#[utoipa::path(patch, path = "/me/channels/{id}", operation_id = "update_my_channel", tag = "notifications",
+    params(("id" = i64, Path)), request_body = ChannelChange,
+    responses((status = 200, body = Channel), (status = 400, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn update(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<ChannelChange>,
+) -> Result<Json<Channel>, ApiError> {
+    let row = own(&state, &current, id).await?;
+    let kind = row.channel.kind.clone();
+    let name = body
+        .name
+        .map(|n| checked_name(Some(n), &kind))
+        .transpose()?;
+    let config = body.config.map(|c| checked_config(&kind, c)).transpose()?;
+    let secret = sealed_secret(&state, &kind, body.secret.as_deref())?;
+    if let Some(overrides) = &body.overrides {
+        checked_keys(&current, overrides.keys())?;
+    }
+    sqlx::query(
+        "UPDATE notification_channels SET name = coalesce(?, name), config = coalesce(?, config),
+           secret = coalesce(?, secret), enabled = coalesce(?, enabled), overrides = coalesce(?, overrides)
+         WHERE id = ?",
+    )
+    .bind(name)
+    .bind(config.map(|c| serde_json::to_string(&c)).transpose().map_err(anyhow::Error::from)?)
+    .bind(secret)
+    .bind(body.enabled)
+    .bind(body.overrides.map(|o| serde_json::to_string(&o)).transpose().map_err(anyhow::Error::from)?)
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(view(own(&state, &current, id).await?, &current)))
+}
+
+/// Removes one of the person's channels.
+#[utoipa::path(delete, path = "/me/channels/{id}", operation_id = "delete_my_channel", tag = "notifications",
+    params(("id" = i64, Path)), responses((status = 204), (status = 404, body = crate::error::Problem)))]
+pub async fn delete(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    own(&state, &current, id).await?;
+    sqlx::query("DELETE FROM notification_channels WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DeliveryTest {
+    pub ok: bool,
+    pub error: Option<String>,
+}
+
+/// Sends a test message on one of the person's channels, now.
+#[utoipa::path(post, path = "/me/channels/{id}/test", operation_id = "test_my_channel", tag = "notifications",
+    params(("id" = i64, Path)), responses((status = 200, body = DeliveryTest), (status = 404, body = crate::error::Problem)))]
+pub async fn test(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<DeliveryTest>, ApiError> {
+    let row = own(&state, &current, id).await?;
+    let notice = Notice {
+        key: "test",
+        audience: Audience::Users(vec![]),
+        title: "Test from Lithium".into(),
+        body: format!("Notifications reach you here ({}).", row.channel.name),
+        link: Some("/settings/notifications".into()),
+        item: None,
+        library: None,
+    };
+    let outcome = channels::deliver(&state, &row.channel, &notice).await;
+    notify::keep_outcome(&state, id, &outcome).await;
+    Ok(Json(DeliveryTest {
+        ok: outcome.is_ok(),
+        error: outcome.err(),
+    }))
+}
+
+/// The server's email settings, for admins (the password only as `password_set`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct EmailSettings {
+    pub smtp: Option<Smtp>,
+    pub password_set: bool,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EmailChange {
+    pub smtp: Smtp,
+    /// Absent keeps the saved password; empty removes it.
+    pub password: Option<String>,
+}
+
+#[utoipa::path(get, path = "/server/email", operation_id = "get_server_email", tag = "notifications",
+    responses((status = 200, body = EmailSettings), (status = 403, body = crate::error::Problem)))]
+pub async fn get_email(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<EmailSettings>, ApiError> {
+    current.require_admin()?;
+    Ok(Json(EmailSettings {
+        smtp: channels::smtp(&state).await?,
+        password_set: channels::smtp_password_set(&state).await?,
+    }))
+}
+
+#[utoipa::path(put, path = "/server/email", operation_id = "put_server_email", tag = "notifications",
+    request_body = EmailChange,
+    responses((status = 200, body = EmailSettings), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn put_email(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(mut body): ApiJson<EmailChange>,
+) -> Result<Json<EmailSettings>, ApiError> {
+    current.require_admin()?;
+    let smtp = &mut body.smtp;
+    smtp.host = smtp.host.trim().to_owned();
+    smtp.from = smtp.from.trim().to_owned();
+    smtp.user = smtp
+        .user
+        .as_ref()
+        .map(|u| u.trim().to_owned())
+        .filter(|u| !u.is_empty());
+    if smtp.security.is_empty() {
+        smtp.security = "starttls".into();
+    }
+    let host_ok = (1..=253).contains(&smtp.host.len())
+        && smtp
+            .host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || ".-:[]".contains(c));
+    if !host_ok {
+        return Err(ApiError::BadRequest(
+            "the SMTP server isn't a host name or address".into(),
+        ));
+    }
+    if smtp.port == 0 {
+        return Err(ApiError::BadRequest("the port is 1 to 65535".into()));
+    }
+    if !matches!(smtp.security.as_str(), "starttls" | "tls" | "none") {
+        return Err(ApiError::BadRequest(
+            "security is starttls, tls or none".into(),
+        ));
+    }
+    if smtp.from.len() > 254 || channels::message(&smtp.from, "a@example.com", "t", "b").is_err() {
+        return Err(ApiError::BadRequest(
+            "the sender address isn't valid".into(),
+        ));
+    }
+    if smtp.user.as_ref().is_some_and(|u| u.len() > 254)
+        || body.password.as_ref().is_some_and(|p| p.len() > 500)
+    {
+        return Err(ApiError::BadRequest(
+            "the user or password is too long".into(),
+        ));
+    }
+    channels::save_smtp(&state, smtp, body.password.as_deref()).await?;
+    get_email(State(state), current).await
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct EmailTest {
+    /// Where to send the test.
+    pub to: String,
+}
+
+/// Sends a test email through the saved settings.
+#[utoipa::path(post, path = "/server/email/test", operation_id = "test_server_email", tag = "notifications",
+    request_body = EmailTest,
+    responses((status = 200, body = DeliveryTest), (status = 403, body = crate::error::Problem)))]
+pub async fn test_email(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<EmailTest>,
+) -> Result<Json<DeliveryTest>, ApiError> {
+    current.require_admin()?;
+    let outcome = channels::email(
+        &state,
+        body.to.trim(),
+        "Test from Lithium",
+        "The server's email works.",
+    )
+    .await;
+    Ok(Json(DeliveryTest {
+        ok: outcome.is_ok(),
+        error: outcome.err(),
+    }))
+}

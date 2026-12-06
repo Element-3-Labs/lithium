@@ -1,0 +1,310 @@
+//! One sender per channel kind. Each answers a short error a person can act on.
+
+use lettre::message::Mailbox;
+use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::client::{Tls, TlsParameters};
+use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+
+use super::{ChannelRow, Notice, payload};
+use crate::AppState;
+
+/// A channel's settings that aren't secret.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct ChannelConfig {
+    /// Telegram: the chat to write to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_id: Option<String>,
+    /// Email: the address to write to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub address: Option<String>,
+    /// ntfy: the topic.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topic: Option<String>,
+    /// ntfy: a server of its own (default ntfy.sh).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+}
+
+/// The text of a message: its title, then its body.
+// shortcut: no link in chat or email messages, as the server knows no public web address to make
+// `notice.link` absolute; add one once a server URL setting exists (webhooks and devices get the path).
+fn text(notice: &Notice) -> String {
+    if notice.body.is_empty() {
+        notice.title.clone()
+    } else {
+        format!("{}\n{}", notice.title, notice.body)
+    }
+}
+
+/// Delivers `notice` on `channel`.
+pub async fn deliver(
+    state: &AppState,
+    channel: &ChannelRow,
+    notice: &Notice,
+) -> Result<(), String> {
+    let config: ChannelConfig = serde_json::from_str(&channel.config).unwrap_or_default();
+    let secret = || -> Result<String, String> {
+        let sealed = channel
+            .secret
+            .as_deref()
+            .ok_or("Its token or address is missing: enter it again")?;
+        state
+            .shares
+            .secrets
+            .open(sealed)
+            .map_err(|_| "Its saved token can't be read: enter it again".to_string())
+    };
+    let http = &state.notify.http;
+    let response = match channel.kind.as_str() {
+        "telegram" => {
+            let url = format!("{}/bot{}/sendMessage", state.notify.telegram_api, secret()?);
+            let chat = config.chat_id.as_deref().unwrap_or_default();
+            http.post(url)
+                .json(&serde_json::json!({ "chat_id": chat, "text": text(notice) }))
+                .send()
+                .await
+        }
+        "discord" => {
+            http.post(secret()?)
+                .json(&serde_json::json!({ "content": text(notice) }))
+                .send()
+                .await
+        }
+        "slack" => {
+            http.post(secret()?)
+                .json(&serde_json::json!({ "text": text(notice) }))
+                .send()
+                .await
+        }
+        "webhook" => http.post(secret()?).json(&payload(notice)).send().await,
+        "ntfy" => {
+            let server = config
+                .server
+                .as_deref()
+                .unwrap_or(&state.notify.ntfy_server);
+            let topic = config.topic.as_deref().unwrap_or_default();
+            let mut request = http
+                .post(format!("{}/{topic}", server.trim_end_matches('/')))
+                .header("Title", ascii(&notice.title))
+                .body(notice.body.clone());
+            if channel.secret.is_some() {
+                request = request.bearer_auth(secret()?);
+            }
+            request.send().await
+        }
+        "email" => {
+            return email(
+                state,
+                config.address.as_deref().unwrap_or_default(),
+                &notice.title,
+                &notice.body,
+            )
+            .await;
+        }
+        "device" => {
+            // Shown while the device's app is open; nothing to report otherwise.
+            if let Some(session) = channel.session_id {
+                state
+                    .events
+                    .publish_to(&[session], "notification", payload(notice));
+            }
+            return Ok(());
+        }
+        other => return Err(format!("Unknown channel {other}")),
+    };
+    let response = response.map_err(|e| {
+        if e.is_timeout() {
+            "It didn't answer in time".to_string()
+        } else {
+            "It can't be reached".to_string()
+        }
+    })?;
+    if response.status().is_success() {
+        return Ok(());
+    }
+    let status = response.status();
+    // Telegram and the others say why in their answer: keep a short part of it.
+    let said = response.text().await.unwrap_or_default();
+    let reason = serde_json::from_str::<serde_json::Value>(&said)
+        .ok()
+        .and_then(|v| {
+            v.get("description")
+                .or_else(|| v.get("message"))
+                .and_then(|d| d.as_str())
+                .map(str::to_owned)
+        })
+        .unwrap_or_else(|| status.canonical_reason().unwrap_or("refused").to_owned());
+    Err(format!("{} ({})", truncate(&reason, 200), status.as_u16()))
+}
+
+/// HTTP headers carry ASCII only.
+fn ascii(text: &str) -> String {
+    text.chars()
+        .map(|c| {
+            if c.is_ascii() && !c.is_ascii_control() {
+                c
+            } else {
+                '?'
+            }
+        })
+        .collect()
+}
+
+fn truncate(text: &str, max: usize) -> String {
+    text.chars().take(max).collect()
+}
+
+/// The server's email settings (`settings` rows; the password sealed).
+#[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
+pub struct Smtp {
+    pub host: String,
+    pub port: u16,
+    /// `starttls` (default), `tls` or `none`.
+    pub security: String,
+    #[serde(default)]
+    pub user: Option<String>,
+    /// The sender: `Lithium <lithium@example.com>` or an address.
+    pub from: String,
+}
+
+const SMTP_KEY: &str = "smtp";
+const SMTP_PASSWORD: &str = "smtp_password";
+
+pub async fn smtp(state: &AppState) -> sqlx::Result<Option<Smtp>> {
+    let saved: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+        .bind(SMTP_KEY)
+        .fetch_optional(&state.db)
+        .await?;
+    Ok(saved.and_then(|s| serde_json::from_str(&s).ok()))
+}
+
+pub async fn smtp_password_set(state: &AppState) -> sqlx::Result<bool> {
+    Ok(
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM settings WHERE key = ?")
+            .bind(SMTP_PASSWORD)
+            .fetch_one(&state.db)
+            .await?
+            > 0,
+    )
+}
+
+/// Saves the email settings; a `password` of `None` keeps the saved one, `Some("")` removes it.
+pub async fn save_smtp(
+    state: &AppState,
+    smtp: &Smtp,
+    password: Option<&str>,
+) -> anyhow::Result<()> {
+    let mut tx = state.db.begin().await?;
+    sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+        .bind(SMTP_KEY)
+        .bind(serde_json::to_string(smtp)?)
+        .execute(&mut *tx)
+        .await?;
+    match password.map(str::trim) {
+        None => {}
+        Some("") => {
+            sqlx::query("DELETE FROM settings WHERE key = ?")
+                .bind(SMTP_PASSWORD)
+                .execute(&mut *tx)
+                .await?;
+        }
+        Some(password) => {
+            sqlx::query("INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value")
+                .bind(SMTP_PASSWORD)
+                .bind(state.shares.secrets.seal(password)?)
+                .execute(&mut *tx)
+                .await?;
+        }
+    }
+    tx.commit().await?;
+    Ok(())
+}
+
+/// The message an email channel sends.
+pub fn message(from: &str, to: &str, title: &str, body: &str) -> Result<Message, String> {
+    let from: Mailbox = from
+        .parse()
+        .map_err(|_| "The server's sender address isn't valid".to_string())?;
+    let to: Mailbox = to
+        .parse()
+        .map_err(|_| "This address isn't valid".to_string())?;
+    Message::builder()
+        .from(from)
+        .to(to)
+        .subject(title)
+        .body(if body.is_empty() {
+            title.to_owned()
+        } else {
+            body.to_owned()
+        })
+        .map_err(|e| e.to_string())
+}
+
+/// Sends one email through the server's SMTP settings.
+pub async fn email(state: &AppState, to: &str, title: &str, body: &str) -> Result<(), String> {
+    let smtp = smtp(state)
+        .await
+        .map_err(|e| e.to_string())?
+        .ok_or("The server's email isn't set up")?;
+    let message = message(&smtp.from, to, title, body)?;
+    let tls = || TlsParameters::new(smtp.host.clone()).map_err(|e| e.to_string());
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&smtp.host)
+        .port(smtp.port)
+        .timeout(Some(std::time::Duration::from_secs(10)));
+    builder = match smtp.security.as_str() {
+        "tls" => builder.tls(Tls::Wrapper(tls()?)),
+        "none" => builder.tls(Tls::None),
+        _ => builder.tls(Tls::Required(tls()?)),
+    };
+    if let Some(user) = smtp.user.as_deref().filter(|u| !u.is_empty()) {
+        let sealed: Option<String> = sqlx::query_scalar("SELECT value FROM settings WHERE key = ?")
+            .bind(SMTP_PASSWORD)
+            .fetch_optional(&state.db)
+            .await
+            .map_err(|e| e.to_string())?;
+        let password =
+            match sealed {
+                Some(sealed) => state.shares.secrets.open(&sealed).map_err(|_| {
+                    "The saved SMTP password can't be read: enter it again".to_string()
+                })?,
+                None => String::new(),
+            };
+        builder = builder.credentials(Credentials::new(user.to_owned(), password));
+    }
+    builder
+        .build()
+        .send(message)
+        .await
+        .map(|_| ())
+        .map_err(|e| format!("The mail server refused: {}", truncate(&e.to_string(), 200)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_email_message() {
+        let built = message(
+            "Lithium <lithium@example.com>",
+            "alex@example.com",
+            "Request available",
+            "Dune is here",
+        )
+        .unwrap();
+        let raw = String::from_utf8(built.formatted()).unwrap();
+        assert!(raw.contains("From: Lithium <lithium@example.com>"));
+        assert!(raw.contains("To: alex@example.com"));
+        assert!(raw.contains("Subject: Request available"));
+        assert!(raw.contains("Dune is here"));
+        assert!(message("nope", "alex@example.com", "t", "b").is_err());
+        assert!(message("lithium@example.com", "not an address", "t", "b").is_err());
+    }
+
+    #[test]
+    fn headers_stay_ascii() {
+        assert_eq!(ascii("Amélie\n"), "Am?lie?");
+    }
+}

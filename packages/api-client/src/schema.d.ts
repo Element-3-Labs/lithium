@@ -2210,6 +2210,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's channels. */
+        get: operations["list_my_channels"];
+        put?: never;
+        /** Adds a channel. "This device" is tied to the device asking (one per device). */
+        post: operations["create_my_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/channels/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes one of the person's channels. */
+        delete: operations["delete_my_channel"];
+        options?: never;
+        head?: never;
+        /** Changes one of the person's channels. */
+        patch: operations["update_my_channel"];
+        trace?: never;
+    };
+    "/api/v1/me/channels/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a test message on one of the person's channels, now. */
+        post: operations["test_my_channel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/continue": {
         parameters: {
             query?: never;
@@ -2291,6 +2344,24 @@ export interface paths {
         get: operations["get"];
         /** Saves the signed-in person's equalizer. */
         put: operations["put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's notification switches. */
+        get: operations["get_my_notifications"];
+        /** Saves the signed-in person's notification switches. */
+        put: operations["put_my_notifications"];
         post?: never;
         delete?: never;
         options?: never;
@@ -3314,6 +3385,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_server_email"];
+        put: operations["put_server_email"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/email/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sends a test email through the saved settings. */
+        post: operations["test_server_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -4275,6 +4379,47 @@ export interface components {
             current_password: string;
             new_password: string;
         };
+        /** @description A channel, as its person sees it (its secret only as `secret_set`). */
+        Channel: {
+            config: components["schemas"]["ChannelConfig"];
+            enabled: boolean;
+            /** Format: int64 */
+            id: number;
+            /** @description `telegram`, `discord`, `slack`, `email`, `ntfy`, `webhook` or `device`. */
+            kind: string;
+            last_error?: string | null;
+            last_ok_at?: string | null;
+            name: string;
+            /** @description Per notification key: on or off over the person's switch. */
+            overrides: {
+                [key: string]: boolean;
+            };
+            /** @description Its token or webhook address is saved. */
+            secret_set: boolean;
+            /** @description "This device": the device asking. */
+            this_device: boolean;
+        };
+        ChannelChange: {
+            config?: null | components["schemas"]["ChannelConfig"];
+            enabled?: boolean | null;
+            name?: string | null;
+            overrides?: {
+                [key: string]: boolean;
+            } | null;
+            /** @description Blank or absent keeps the saved one. */
+            secret?: string | null;
+        };
+        /** @description A channel's settings that aren't secret. */
+        ChannelConfig: {
+            /** @description Email: the address to write to. */
+            address?: string | null;
+            /** @description Telegram: the chat to write to. */
+            chat_id?: string | null;
+            /** @description ntfy: a server of its own (default ntfy.sh). */
+            server?: string | null;
+            /** @description ntfy: the topic. */
+            topic?: string | null;
+        };
         Checking: {
             /**
              * Format: int64
@@ -4439,6 +4584,10 @@ export interface components {
             rejections: string[];
             /** Format: int64 */
             score: number;
+        };
+        DeliveryTest: {
+            error?: string | null;
+            ok: boolean;
         };
         /** @description Where a download's files go. */
         Destination: {
@@ -4786,6 +4935,20 @@ export interface components {
             schedule?: null | components["schemas"]["ScheduleNow"];
             /** @description Whether the speed limits apply ("Limit speed"). */
             speed_limited: boolean;
+        };
+        EmailChange: {
+            /** @description Absent keeps the saved password; empty removes it. */
+            password?: string | null;
+            smtp: components["schemas"]["Smtp"];
+        };
+        /** @description The server's email settings, for admins (the password only as `password_set`). */
+        EmailSettings: {
+            password_set: boolean;
+            smtp?: null | components["schemas"]["Smtp"];
+        };
+        EmailTest: {
+            /** @description Where to send the test. */
+            to: string;
         };
         Encoders: {
             /** @description H.264 encoder, e.g. `h264_videotoolbox` or `libx264`. */
@@ -5764,6 +5927,20 @@ export interface components {
             name: string;
             scope: components["schemas"]["Scope"];
         };
+        NewChannel: {
+            config?: components["schemas"]["ChannelConfig"];
+            kind: string;
+            /** @description Shown on its card (default: the kind's name). */
+            name?: string | null;
+            overrides?: {
+                [key: string]: boolean;
+            };
+            /**
+             * @description The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access
+             *     token (ntfy).
+             */
+            secret?: string | null;
+        };
         NewConnection: {
             kind: components["schemas"]["AppKind"];
             /** @description Shown on its card (default: the app's name). */
@@ -5816,6 +5993,31 @@ export interface components {
              */
             season: number;
             show: components["schemas"]["Item"];
+        };
+        NotificationChoice: {
+            /** @description Per notification key; absent keys keep their default. */
+            kinds?: {
+                [key: string]: boolean;
+            };
+            on: boolean;
+        };
+        /** @description One notification and the person's switch for it. */
+        NotificationKind: {
+            /** @description Only admins get it. */
+            admin: boolean;
+            /** @description Its default. */
+            default: boolean;
+            /** @description The person's switch. */
+            enabled: boolean;
+            key: string;
+        };
+        NotificationSettings: {
+            /** @description The server's email is set up (an Email channel can be added). */
+            email_ready: boolean;
+            /** @description What this person can get, in order. */
+            kinds: components["schemas"]["NotificationKind"][];
+            /** @description The main switch. */
+            on: boolean;
         };
         /** @description Someone playing something now. */
         NowPlaying: {
@@ -6792,6 +6994,17 @@ export interface components {
             year_from?: number | null;
             /** Format: int64 */
             year_to?: number | null;
+        };
+        /** @description The server's email settings (`settings` rows; the password sealed). */
+        Smtp: {
+            /** @description The sender: `Lithium <lithium@example.com>` or an address. */
+            from: string;
+            host: string;
+            /** Format: int32 */
+            port: number;
+            /** @description `starttls` (default), `tls` or `none`. */
+            security: string;
+            user?: string | null;
         };
         /** @description What a model's calls used, and cost when it has prices. */
         Spend: {
@@ -13110,6 +13323,153 @@ export interface operations {
             };
         };
     };
+    list_my_channels: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"][];
+                };
+            };
+        };
+    };
+    create_my_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewChannel"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_my_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_my_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ChannelChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_my_channel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryTest"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     continue_watching: {
         parameters: {
             query?: never;
@@ -13294,6 +13654,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Equalizer"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_my_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettings"];
+                };
+            };
+        };
+    };
+    put_my_notifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationChoice"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettings"];
                 };
             };
             400: {
@@ -15899,6 +16309,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Everything"];
+                };
+            };
+        };
+    };
+    get_server_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_server_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EmailSettings"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_server_email: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailTest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliveryTest"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
                 };
             };
         };

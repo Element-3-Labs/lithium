@@ -22,6 +22,7 @@ iroh = "1.5.0"
 # The router's UPnP port forwarding (already built for iroh).
 igd-next = { version = "0.18.0", default-features = false, features = ["aio_tokio"] }
 image = { version = "0.25.9", default-features = false, features = ["jpeg", "png", "webp"] }
+lettre = { version = "=0.11.25", default-features = false, features = ["builder", "smtp-transport", "hostname", "tokio1", "tokio1-rustls", "aws-lc-rs", "webpki-roots"] }
 librqbit = { version = "9.1.0", default-features = false, features = ["rust-tls"] }
 libc = "0.2.191"
 lofty = "0.24.0"
