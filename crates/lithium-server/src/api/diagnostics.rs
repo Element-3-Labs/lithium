@@ -52,7 +52,7 @@ pub struct Storage {
     pub data_free_bytes: Option<u64>,
 }
 
-async fn ffmpeg_version(state: &AppState) -> Option<String> {
+pub(crate) async fn ffmpeg_version(state: &AppState) -> Option<String> {
     static VERSION: OnceCell<Option<String>> = OnceCell::const_new();
     VERSION
         .get_or_init(|| async {

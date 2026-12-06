@@ -3672,6 +3672,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/stats/server": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** About this server: data folder, setup, FFmpeg and addresses (admins). */
+        get: operations["server_about"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stats/system": {
         parameters: {
             query?: never;
@@ -3880,6 +3897,51 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AboutAddresses: {
+            /**
+             * @description Where apps on the local network reach the server: none when it listens on this machine only
+             *     or has no network.
+             */
+            local: string[];
+            remote_enabled: boolean;
+            server_id: string;
+        };
+        AboutConversion: {
+            encoders: components["schemas"]["Encoders"];
+            ffmpeg: string;
+            /** @description The first line of `ffmpeg -version`, or None when it doesn't run. */
+            ffmpeg_version?: string | null;
+            ffprobe: string;
+            ffprobe_works: boolean;
+            /** @description `auto` (hardware encoders when there are) or `none`. */
+            hardware_acceleration: string;
+            max_transcodes: number;
+        };
+        AboutSetup: {
+            arch: string;
+            /** @description The config file read, if any. */
+            config_file?: string | null;
+            data_dir: string;
+            data_dir_source: components["schemas"]["DataDirSource"];
+            /** @description Whether the server advertises itself on the local network. */
+            discovery: boolean;
+            /** @description The address and port the server listens on, e.g. `0.0.0.0:8730`. */
+            listen: string;
+            log_level: string;
+            os: string;
+            version: string;
+        };
+        AboutStorage: {
+            /**
+             * Format: int64
+             * @description Free and total space on the data folder's disk.
+             */
+            free_bytes?: number | null;
+            /** @description What the data folder holds, biggest first: `database`, then its folders by name. */
+            parts: components["schemas"]["StoragePart"][];
+            /** Format: int64 */
+            total_bytes?: number | null;
+        };
         AcceptInvite: {
             device_name?: string | null;
             display_name: string;
@@ -3904,7 +3966,9 @@ export interface components {
             /** @description Every day of the period, oldest first, including days without plays. */
             days: components["schemas"]["Day"][];
             now_playing: components["schemas"]["NowPlaying"][];
-            /** @description Episodes count under their show. */
+            /** @description Albums; tracks count under their album. */
+            top_albums: components["schemas"]["TopTitle"][];
+            /** @description Movies and shows; episodes count under their show. */
             top_titles: components["schemas"]["TopTitle"][];
             top_users: components["schemas"]["TopUser"][];
         };
@@ -4610,6 +4674,11 @@ export interface components {
             /** Format: float */
             preamp: number;
         };
+        /**
+         * @description Where the data folder was chosen.
+         * @enum {string}
+         */
+        DataDirSource: "default" | "flag" | "env" | "file" | "desktop";
         Day: {
             /** @description `YYYY-MM-DD` (UTC). */
             date: string;
@@ -6889,6 +6958,12 @@ export interface components {
             /** Format: int64 */
             seeded_minutes: number;
         };
+        ServerAbout: {
+            addresses: components["schemas"]["AboutAddresses"];
+            conversion: components["schemas"]["AboutConversion"];
+            setup: components["schemas"]["AboutSetup"];
+            storage: components["schemas"]["AboutStorage"];
+        };
         ServerSettings: {
             /** @description The TXT record to publish: name (when a public name is set) and value. */
             dns_record_name?: string | null;
@@ -7157,6 +7232,11 @@ export interface components {
             data_free_bytes?: number | null;
             /** Format: int64 */
             database_bytes?: number | null;
+        };
+        StoragePart: {
+            /** Format: int64 */
+            bytes: number;
+            name: string;
         };
         /** @description What a streaming library's title streams from. */
         StreamInfo: {
@@ -7454,6 +7534,8 @@ export interface components {
             year?: number | null;
         };
         TopTitle: {
+            /** @description An album's artist. */
+            artist?: string | null;
             /** Format: int64 */
             id: number;
             kind: string;
@@ -17228,6 +17310,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Activity"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_about: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerAbout"];
                 };
             };
             403: {

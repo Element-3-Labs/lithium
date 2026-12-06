@@ -51,7 +51,7 @@ async function run(name) {
   if (!/^\d+$/.test((await movies.textContent()) ?? '')) throw new Error('no movie count')
 
   step('libraries, quality and insights')
-  for (const title of ['Libraries', 'Disks', 'Resolution', 'Video', 'Audio', 'Genres']) await page.getByRole('region', { name: title, exact: true }).waitFor()
+  for (const title of ['Libraries', 'Disks', 'Resolution', 'Video', 'Audio', 'Genres', 'Most watched', 'Most listened']) await page.getByRole('region', { name: title, exact: true }).waitFor()
   const resolution = page.getByRole('region', { name: 'Resolution', exact: true })
   if ((await resolution.getByRole('listitem').count()) === 0) throw new Error('no resolution rows')
   await page.getByRole('region', { name: 'Libraries' }).getByRole('meter', { name: 'TV Shows' }).waitFor()
@@ -63,6 +63,15 @@ async function run(name) {
   const today = await plays.locator('tbody tr').first().locator('td').nth(1).textContent()
   if (Number(today) < 1) throw new Error(`today shows ${today} plays`)
   await plays.getByRole('button', { name: 'Show chart' }).click()
+
+  step('about this server: the data folder, how to change it, setup, conversion, addresses')
+  const folder = page.getByRole('region', { name: 'Data folder', exact: true })
+  const path = await folder.getByRole('textbox', { name: 'Data folder' }).inputValue()
+  if (!path.startsWith('/')) throw new Error(`data folder path: ${path}`)
+  await folder.getByText(/--data-dir/).waitFor()
+  await folder.getByRole('button', { name: 'Copy data folder' }).waitFor()
+  await folder.getByText('Database', { exact: true }).waitFor()
+  for (const title of ['Setup', 'Playback conversion', 'Addresses']) await page.getByRole('region', { name: title, exact: true }).waitFor()
   await page.screenshot({ path: `${out}/overview-${name}.png`, fullPage: true })
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)

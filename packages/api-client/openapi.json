@@ -12951,6 +12951,37 @@
         }
       }
     },
+    "/api/v1/stats/server": {
+      "get": {
+        "tags": [
+          "stats"
+        ],
+        "summary": "About this server: data folder, setup, FFmpeg and addresses (admins).",
+        "operationId": "server_about",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServerAbout"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/stats/system": {
       "get": {
         "tags": [
@@ -13972,6 +14003,149 @@
   },
   "components": {
     "schemas": {
+      "AboutAddresses": {
+        "type": "object",
+        "required": [
+          "local",
+          "server_id",
+          "remote_enabled"
+        ],
+        "properties": {
+          "local": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Where apps on the local network reach the server: none when it listens on this machine only\nor has no network."
+          },
+          "remote_enabled": {
+            "type": "boolean"
+          },
+          "server_id": {
+            "type": "string"
+          }
+        }
+      },
+      "AboutConversion": {
+        "type": "object",
+        "required": [
+          "ffmpeg",
+          "ffprobe",
+          "ffprobe_works",
+          "hardware_acceleration",
+          "encoders",
+          "max_transcodes"
+        ],
+        "properties": {
+          "encoders": {
+            "$ref": "#/components/schemas/Encoders"
+          },
+          "ffmpeg": {
+            "type": "string"
+          },
+          "ffmpeg_version": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first line of `ffmpeg -version`, or None when it doesn't run."
+          },
+          "ffprobe": {
+            "type": "string"
+          },
+          "ffprobe_works": {
+            "type": "boolean"
+          },
+          "hardware_acceleration": {
+            "type": "string",
+            "description": "`auto` (hardware encoders when there are) or `none`."
+          },
+          "max_transcodes": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "AboutSetup": {
+        "type": "object",
+        "required": [
+          "version",
+          "os",
+          "arch",
+          "listen",
+          "data_dir",
+          "data_dir_source",
+          "discovery",
+          "log_level"
+        ],
+        "properties": {
+          "arch": {
+            "type": "string"
+          },
+          "config_file": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The config file read, if any."
+          },
+          "data_dir": {
+            "type": "string"
+          },
+          "data_dir_source": {
+            "$ref": "#/components/schemas/DataDirSource"
+          },
+          "discovery": {
+            "type": "boolean",
+            "description": "Whether the server advertises itself on the local network."
+          },
+          "listen": {
+            "type": "string",
+            "description": "The address and port the server listens on, e.g. `0.0.0.0:8730`."
+          },
+          "log_level": {
+            "type": "string"
+          },
+          "os": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "AboutStorage": {
+        "type": "object",
+        "required": [
+          "parts"
+        ],
+        "properties": {
+          "free_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Free and total space on the data folder's disk.",
+            "minimum": 0
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoragePart"
+            },
+            "description": "What the data folder holds, biggest first: `database`, then its folders by name."
+          },
+          "total_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
       "AcceptInvite": {
         "type": "object",
         "required": [
@@ -14031,6 +14205,7 @@
           "now_playing",
           "days",
           "top_titles",
+          "top_albums",
           "top_users"
         ],
         "properties": {
@@ -14047,12 +14222,19 @@
               "$ref": "#/components/schemas/NowPlaying"
             }
           },
+          "top_albums": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TopTitle"
+            },
+            "description": "Albums; tracks count under their album."
+          },
           "top_titles": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/TopTitle"
             },
-            "description": "Episodes count under their show."
+            "description": "Movies and shows; episodes count under their show."
           },
           "top_users": {
             "type": "array",
@@ -16269,6 +16451,17 @@
             "format": "float"
           }
         }
+      },
+      "DataDirSource": {
+        "type": "string",
+        "description": "Where the data folder was chosen.",
+        "enum": [
+          "default",
+          "flag",
+          "env",
+          "file",
+          "desktop"
+        ]
       },
       "Day": {
         "type": "object",
@@ -22654,6 +22847,29 @@
           }
         }
       },
+      "ServerAbout": {
+        "type": "object",
+        "required": [
+          "setup",
+          "storage",
+          "conversion",
+          "addresses"
+        ],
+        "properties": {
+          "addresses": {
+            "$ref": "#/components/schemas/AboutAddresses"
+          },
+          "conversion": {
+            "$ref": "#/components/schemas/AboutConversion"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/AboutSetup"
+          },
+          "storage": {
+            "$ref": "#/components/schemas/AboutStorage"
+          }
+        }
+      },
       "ServerSettings": {
         "type": "object",
         "required": [
@@ -23469,6 +23685,23 @@
             ],
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "StoragePart": {
+        "type": "object",
+        "required": [
+          "name",
+          "bytes"
+        ],
+        "properties": {
+          "bytes": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
           }
         }
       },
@@ -24288,6 +24521,13 @@
           "seconds"
         ],
         "properties": {
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An album's artist."
+          },
           "id": {
             "type": "integer",
             "format": "int64"

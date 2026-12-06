@@ -5,6 +5,8 @@ use lithium_server::config::{Config, LogFormat};
 fn config(data_dir: &std::path::Path, port: u16) -> Config {
     Config {
         data_dir: data_dir.to_path_buf(),
+        data_dir_source: lithium_server::config::DataDirSource::Flag,
+        config_file: None,
         host: IpAddr::V4(Ipv4Addr::LOCALHOST),
         port,
         ui_dir: None,

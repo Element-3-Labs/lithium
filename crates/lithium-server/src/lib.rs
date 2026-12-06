@@ -104,6 +104,8 @@ pub struct AppState {
     /// Where notifications are delivered (see `notify`).
     pub notify: Arc<notify::Notifier>,
     pub data_dir: std::path::PathBuf,
+    /// How the server was started (defaults for `data_dir` in tests).
+    pub config: Arc<config::Config>,
 }
 
 impl AppState {
@@ -179,6 +181,10 @@ impl AppState {
             connections: Arc::default(),
             notify: Arc::default(),
             data_dir: data_dir.to_path_buf(),
+            config: Arc::new(config::Config::load(config::Cli {
+                data_dir: Some(data_dir.to_path_buf()),
+                ..config::Cli::default()
+            })?),
         })
     }
 }
@@ -264,6 +270,7 @@ pub async fn run_until(
     tracing::info!(ffmpeg = %ffmpeg.display(), ffprobe = %ffprobe.display(), "FFmpeg");
     let mut state = AppState::open(&config.data_dir).await?;
     state.ffprobe = ffprobe;
+    state.config = Arc::new(config.clone());
     state.transcoder = playback::session::Transcoder::new(
         ffmpeg,
         config.data_dir.join("transcode"),

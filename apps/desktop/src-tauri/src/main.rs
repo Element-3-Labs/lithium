@@ -111,6 +111,7 @@ async fn start_server(
         let port = pick_port()?;
         let mut command = Command::new(sidecar()?);
         command
+            .env("LITHIUM_LAUNCHED_BY", "desktop")
             .arg("--data-dir")
             .arg(&data)
             .arg("--port")

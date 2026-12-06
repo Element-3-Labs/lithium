@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { BarList, Meter, Panel, PlaysChart } from '@/components/overview/charts'
+import ServerAbout from '@/components/overview/ServerAbout'
 import ServerHealth from '@/components/overview/ServerHealth'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
@@ -210,12 +211,19 @@ export default function Page() {
         </Panel>
       </div>
 
-      <div className="grid gap-8 lg:grid-cols-2">
+      <div className="grid gap-8 lg:grid-cols-2 xl:grid-cols-3">
         <Panel title="Most watched" note="Last 30 days">
           {activity?.top_titles.length ? (
             <BarList rows={activity.top_titles.map((t) => ({ label: t.title, count: t.seconds, href: title(t.id) }))} format={formatLong} />
           ) : (
             <p className="text-sm text-muted-foreground">Nothing watched yet.</p>
+          )}
+        </Panel>
+        <Panel title="Most listened" note="Last 30 days">
+          {activity?.top_albums.length ? (
+            <BarList rows={activity.top_albums.map((a) => ({ label: a.artist ? `${a.title} · ${a.artist}` : a.title, count: a.seconds, href: title(a.id) }))} format={formatLong} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Nothing listened to yet.</p>
           )}
         </Panel>
         <Panel title="Top viewers" note="Last 30 days">
@@ -241,6 +249,8 @@ export default function Page() {
           <BarList rows={stats.directors.map((p) => ({ label: p.name, count: p.count, href: `/people/${encodeURIComponent(key)}/${p.id}` }))} />
         </Panel>
       </div>
+
+      <ServerAbout />
 
       <p className="text-sm text-muted-foreground">
         Manage the libraries in <Link to={serverPath(key, '/libraries')} className="underline">Libraries</Link>.

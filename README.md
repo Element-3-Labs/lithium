@@ -70,6 +70,8 @@ Then open `http://<that machine>:8730` in a browser. A short setup creates your 
 
 `./lithium-server --help` lists every option.
 
+The server's **Overview** page (bottom, *About this server*) shows the data folder in use, what fills it, the config file read, FFmpeg and the address apps reach.
+
 ## Develop
 
 **Requirements:** Rust (stable), Node ≥ 22, pnpm 10, and FFmpeg on the `PATH` (any build).

@@ -39,6 +39,7 @@ pub(crate) mod quality_profiles;
 pub(crate) mod requests;
 mod scores;
 mod search;
+mod server_about;
 mod server_settings;
 pub(crate) mod session;
 mod settings;
@@ -247,6 +248,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(stats::stats))
         .routes(routes!(stats::activity))
         .routes(routes!(system::system))
+        .routes(routes!(server_about::about))
         .routes(routes!(items::list))
         .routes(routes!(items::genres))
         .routes(routes!(items::index))

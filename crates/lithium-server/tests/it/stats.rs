@@ -141,13 +141,63 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     assert_eq!(activity["top_titles"][0]["id"], movie);
     assert_eq!(activity["top_users"][0]["plays"], 1);
 
+    // A track counts under its album, with its artist, and not among the watched titles.
+    let mut parent: Option<i64> = None;
+    for (kind, title) in [
+        ("artist", "Muse"),
+        ("album", "Absolution"),
+        ("track", "Hysteria"),
+    ] {
+        parent = Some(
+            sqlx::query_scalar(
+                "INSERT INTO items (library_id, parent_id, kind, title, sort_title, match_key, added_at)
+                 SELECT library_id, ?, ?, ?, ?, ?, '2026-01-01' FROM items WHERE id = ? RETURNING id",
+            )
+            .bind(parent)
+            .bind(kind)
+            .bind(title)
+            .bind(title.to_lowercase())
+            .bind(title.to_lowercase())
+            .bind(movie)
+            .fetch_one(&state.db)
+            .await
+            .unwrap(),
+        );
+    }
+    sqlx::query(
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration, seconds)
+         SELECT user_id, ?, started_at, started_at, 200, 220, 200 FROM plays LIMIT 1",
+    )
+    .bind(parent)
+    .execute(&state.db)
+    .await
+    .unwrap();
+    let activity = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/stats/activity?days=7",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    assert_eq!(
+        activity["top_albums"][0]["title"], "Absolution",
+        "{activity}"
+    );
+    assert_eq!(activity["top_albums"][0]["artist"], "Muse");
+    assert_eq!(activity["top_titles"].as_array().unwrap().len(), 1);
+
     sqlx::query("UPDATE plays SET updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-2 hours')")
         .execute(&state.db)
         .await
         .unwrap();
     let body = json!({ "position": 20.0, "duration": 6000.0 });
     call(&app, Method::PUT, &progress, Some(&owner), Some(body)).await;
-    let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM plays")
+    let plays: i64 = sqlx::query_scalar("SELECT count(*) FROM plays WHERE item_id = ?")
+        .bind(movie)
         .fetch_one(&state.db)
         .await
         .unwrap();
@@ -214,4 +264,37 @@ async fn the_server_reports_its_machine_and_counts_to_admins() {
     }
     assert!(stats["network"]["received_per_second"].as_f64().unwrap() >= 0.0);
     assert!(first["version"].is_string());
+}
+
+#[tokio::test]
+async fn admins_see_where_the_data_is_and_how_the_server_runs() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, sam) = create_user(&app, &owner, "sam", "user").await;
+    let uri = "/api/v1/stats/server";
+    let refused = call(&app, Method::GET, uri, Some(&sam), None).await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+
+    let about = json(call(&app, Method::GET, uri, Some(&owner), None).await).await;
+    assert_eq!(
+        about["setup"]["data_dir"],
+        state.data_dir.to_string_lossy().as_ref()
+    );
+    assert_eq!(about["setup"]["data_dir_source"], "flag");
+    assert_eq!(about["setup"]["listen"], "0.0.0.0:8730");
+    let database = about["storage"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["name"] == "database")
+        .cloned()
+        .unwrap_or_default();
+    assert!(database["bytes"].as_u64().unwrap_or(0) > 0, "{about}");
+    assert!(
+        about["conversion"]["encoders"]["h264"].is_string(),
+        "{about}"
+    );
+    assert!(about["addresses"]["server_id"].is_string());
+    assert!(about["addresses"]["remote_enabled"].is_boolean());
 }

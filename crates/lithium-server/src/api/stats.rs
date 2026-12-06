@@ -454,6 +454,8 @@ pub struct TopTitle {
     pub kind: String,
     pub title: String,
     pub poster_url: Option<String>,
+    /// An album's artist.
+    pub artist: Option<String>,
     pub plays: i64,
     pub seconds: f64,
 }
@@ -471,8 +473,10 @@ pub struct Activity {
     pub now_playing: Vec<NowPlaying>,
     /// Every day of the period, oldest first, including days without plays.
     pub days: Vec<Day>,
-    /// Episodes count under their show.
+    /// Movies and shows; episodes count under their show.
     pub top_titles: Vec<TopTitle>,
+    /// Albums; tracks count under their album.
+    pub top_albums: Vec<TopTitle>,
     pub top_users: Vec<TopUser>,
 }
 
@@ -579,12 +583,25 @@ pub async fn activity(
              THEN coalesce((SELECT se.parent_id FROM items se WHERE se.id = i.parent_id), i.id)
              ELSE i.id END AS title_id
            FROM plays p JOIN items i ON i.id = p.item_id
-           WHERE p.started_at >= date('now', ?1))
-         SELECT t.id, t.kind, t.title, {} AS poster_url, count(*) AS plays,
+           WHERE p.started_at >= date('now', ?1) AND i.kind != 'track')
+         SELECT t.id, t.kind, t.title, {} AS poster_url, NULL AS artist, count(*) AS plays,
                 CAST(sum(p.seconds) AS REAL) AS seconds
          FROM p JOIN items t ON t.id = p.title_id
          GROUP BY t.id ORDER BY seconds DESC, plays DESC LIMIT 10",
         poster("t")
+    ))
+    .bind(&since)
+    .fetch_all(db)
+    .await?;
+    let top_albums: Vec<TopTitle> = sqlx::query_as(&format!(
+        "SELECT a.id, a.kind, a.title, {} AS poster_url, ar.title AS artist, count(*) AS plays,
+                CAST(sum(p.seconds) AS REAL) AS seconds
+         FROM plays p JOIN items i ON i.id = p.item_id AND i.kind = 'track'
+         JOIN items a ON a.id = i.parent_id
+         LEFT JOIN items ar ON ar.id = a.parent_id AND ar.kind = 'artist'
+         WHERE p.started_at >= date('now', ?1)
+         GROUP BY a.id ORDER BY seconds DESC, plays DESC LIMIT 10",
+        poster("a")
     ))
     .bind(&since)
     .fetch_all(db)
@@ -602,6 +619,7 @@ pub async fn activity(
         now_playing,
         days,
         top_titles,
+        top_albums,
         top_users,
     }))
 }

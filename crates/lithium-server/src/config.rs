@@ -72,6 +72,26 @@ pub struct Cli {
     /// Maximum simultaneous conversions [default: 4]
     #[arg(long, env = "LITHIUM_MAX_TRANSCODES")]
     pub max_transcodes: Option<usize>,
+    /// The app that starts this server (`desktop`), so the server overview says how to change things.
+    #[arg(long, env = "LITHIUM_LAUNCHED_BY", hide = true)]
+    pub launched_by: Option<String>,
+}
+
+/// Where the data folder was chosen.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum DataDirSource {
+    /// The per-OS default.
+    #[default]
+    Default,
+    /// `--data-dir`.
+    Flag,
+    /// `LITHIUM_DATA_DIR`.
+    Env,
+    /// `data_dir` in the config file.
+    File,
+    /// The desktop app, which keeps its server's data in its own folder.
+    Desktop,
 }
 
 /// Settings accepted in the TOML file.
@@ -95,6 +115,9 @@ struct FileConfig {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Config {
     pub data_dir: PathBuf,
+    pub data_dir_source: DataDirSource,
+    /// The config file read, if any.
+    pub config_file: Option<PathBuf>,
     pub host: IpAddr,
     pub port: u16,
     pub ui_dir: Option<PathBuf>,
@@ -114,16 +137,27 @@ impl Config {
             Some(dir) => dir.clone(),
             None => default_data_dir()?,
         };
-        let file = match &cli.config {
+        let config_file = match &cli.config {
+            Some(path) => Some(path.clone()),
+            None => Some(base_dir.join(CONFIG_FILE_NAME)).filter(|p| p.exists()),
+        };
+        let file = match &config_file {
             Some(path) => read_file(path)?,
-            None => {
-                let path = base_dir.join(CONFIG_FILE_NAME);
-                if path.exists() {
-                    read_file(&path)?
-                } else {
-                    FileConfig::default()
-                }
+            None => FileConfig::default(),
+        };
+        let data_dir_source = if cli.launched_by.as_deref() == Some("desktop") {
+            DataDirSource::Desktop
+        } else if let Some(dir) = &cli.data_dir {
+            // clap folds the variable into the flag: it was the variable when they match.
+            if std::env::var_os("LITHIUM_DATA_DIR").is_some_and(|v| Path::new(&v) == dir) {
+                DataDirSource::Env
+            } else {
+                DataDirSource::Flag
             }
+        } else if file.data_dir.is_some() {
+            DataDirSource::File
+        } else {
+            DataDirSource::Default
         };
         let data_dir = cli
             .data_dir
@@ -132,6 +166,8 @@ impl Config {
             .unwrap_or(base_dir);
         Ok(Self {
             data_dir: data_dir.clone(),
+            data_dir_source,
+            config_file,
             host: cli
                 .host
                 .or(file.host)
@@ -199,6 +235,36 @@ mod tests {
             data_dir: Some(dir.to_path_buf()),
             ..Cli::default()
         }
+    }
+
+    #[test]
+    fn says_where_the_data_folder_came_from() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = Config::load(cli_in(dir.path())).unwrap();
+        assert_eq!(config.data_dir_source, DataDirSource::Flag);
+        assert_eq!(config.config_file, None);
+
+        let desktop = Cli {
+            launched_by: Some("desktop".into()),
+            ..cli_in(dir.path())
+        };
+        assert_eq!(
+            Config::load(desktop).unwrap().data_dir_source,
+            DataDirSource::Desktop
+        );
+
+        let elsewhere = tempfile::tempdir().unwrap();
+        let toml = format!("data_dir = {:?}", elsewhere.path());
+        let with_file = dir_with_config(&toml);
+        let path = with_file.path().join(CONFIG_FILE_NAME);
+        let config = Config::load(Cli {
+            config: Some(path.clone()),
+            ..Cli::default()
+        })
+        .unwrap();
+        assert_eq!(config.data_dir_source, DataDirSource::File);
+        assert_eq!(config.data_dir, elsewhere.path());
+        assert_eq!(config.config_file, Some(path));
     }
 
     #[test]
