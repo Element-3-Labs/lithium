@@ -18,7 +18,8 @@ const items = Array.from({ length: COUNT }, (_, i) => {
     width,
     rotate: ((i * 13) % 15) - 7,
     opacity: 0.12 + ((i * 7) % 4) * 0.025,
-    speed: 0.06 + ((i * 5) % 4) * 0.04,
+    // Share of the scroll each poster drifts against: they move at roughly half the page's speed.
+    speed: 0.4 + ((i * 5) % 4) * 0.06,
   }
 })
 ---
