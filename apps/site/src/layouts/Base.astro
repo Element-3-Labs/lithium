@@ -117,39 +117,42 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
       <slot />
     </main>
 
-    <footer class="wrap mt-24 mb-3 px-3 sm:px-3 lg:px-3">
-      <div class="floating grid gap-10 p-8 text-sm sm:grid-cols-2 sm:p-10 lg:grid-cols-4">
-        <div class="space-y-3">
+    <footer class="mt-24 border-t border-white/[0.07]">
+      <div class="wrap grid grid-cols-2 gap-x-6 gap-y-10 py-14 text-sm sm:grid-cols-4 lg:grid-cols-6">
+        <div class="col-span-2 max-w-xs space-y-3 sm:col-span-4 lg:col-span-2">
           <p class="flex items-center gap-2 font-logo text-lg font-medium"><Image src={logo} alt="" width={64} height={64} class="size-8" />Lithium<span class="beta">Beta</span></p>
-          <p class="text-muted-foreground">Free and open source under the Apache License 2.0. No account, no subscription, no tracking in the apps.</p>
+          <p class="leading-relaxed text-muted-foreground">Free and open source under the Apache License 2.0. No account, no subscription, no tracking in the apps.</p>
         </div>
-        <nav aria-label="Product" class="flex flex-col gap-2">
-          <p class="text-muted-foreground">Product</p>
-          {media.map((m) => <a href={m.href} class="hover:text-primary">{m.label}</a>)}
-          {devices.map((m) => <a href={m.href} class="hover:text-primary">{m.label}</a>)}
-          <a href="/features/" class="hover:text-primary">Features</a>
-          <a href="/compare/" class="hover:text-primary">Compare</a>
-          <a href="/download/" class="hover:text-primary">Download</a>
-          <a href="/docs/" class="hover:text-primary">Documentation</a>
-          <a href="/donate/" class="hover:text-primary">Donate</a>
+        {[
+          { label: 'Media', links: media.map((m) => ({ href: m.href, label: m.label })) },
+          { label: 'Devices', links: devices.map((m) => ({ href: m.href, label: m.label })) },
+          { label: 'Product', links: [...product.map((m) => ({ href: m.href, label: m.label })), { href: '/download/', label: 'Download' }, { href: '/docs/', label: 'Documentation' }, { href: '/donate/', label: 'Donate' }] },
+        ].map((col) => (
+          <nav aria-label={col.label} class="flex flex-col items-start gap-2.5">
+            <p class="font-medium text-foreground">{col.label}</p>
+            {col.links.map((l) => <a href={l.href} class="footer-link">{l.label}</a>)}
+          </nav>
+        ))}
+        <nav aria-label="Project" class="flex flex-col items-start gap-2.5">
+          <p class="font-medium text-foreground">Project</p>
+          <a href={repoUrl} class="footer-link">Source code</a>
+          <button type="button" data-feedback="feature" class="footer-link text-left">Request a feature</button>
+          <button type="button" data-feedback="issue" class="footer-link text-left">Declare an issue</button>
+          <a href="/credits/#built-on" class="footer-link">Open source</a>
+          <a href="/credits/" class="footer-link">Credits</a>
         </nav>
-        <nav aria-label="Project" class="flex flex-col items-start gap-2">
-          <p class="text-muted-foreground">Project</p>
-          <a href={repoUrl} class="hover:text-primary">Source code</a>
-          <button type="button" data-feedback="feature" class="text-left hover:text-primary">Request a feature</button>
-          <button type="button" data-feedback="issue" class="text-left hover:text-primary">Declare an issue</button>
-          <a href="/credits/#built-on" class="hover:text-primary">Open source</a>
-          <a href="/credits/" class="hover:text-primary">Credits</a>
+      </div>
+      <div class="border-t border-white/[0.07]">
+      <div class="wrap flex flex-col gap-3 py-6 text-xs text-muted-foreground lg:flex-row lg:items-center lg:justify-between">
+        <nav aria-label="Legal" class="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <a href="/privacy/" class="footer-link">Privacy</a>
+          <a href="/terms/" class="footer-link">Terms</a>
+          <a href="/cookies/" class="footer-link">Cookies</a>
+          <a href="/legal/" class="footer-link">Legal notice</a>
+          <button type="button" id="cookie-settings" class="footer-link">Cookie settings</button>
         </nav>
-        <nav aria-label="Legal" class="flex flex-col items-start gap-2">
-          <p class="text-muted-foreground">Legal</p>
-          <a href="/privacy/" class="hover:text-primary">Privacy</a>
-          <a href="/terms/" class="hover:text-primary">Terms</a>
-          <a href="/cookies/" class="hover:text-primary">Cookies</a>
-          <a href="/legal/" class="hover:text-primary">Legal notice</a>
-          <button type="button" id="cookie-settings" class="hover:text-primary">Cookie settings</button>
-        </nav>
-        <p class="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">Screenshots show public-domain and openly licensed works. See <a href="/credits/" class="underline underline-offset-2">credits</a>.</p>
+        <p>Screenshots show public-domain and openly licensed works. See <a href="/credits/" class="underline underline-offset-2 hover:text-foreground">credits</a>.</p>
+      </div>
       </div>
     </footer>
 

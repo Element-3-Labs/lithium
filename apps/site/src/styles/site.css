@@ -120,6 +120,7 @@
   .pill[aria-current='page'] svg { @apply text-primary; }
   /* Poster lift: screenshots and cards rise like the app's poster tiles. */
   .lift { @apply transition-transform duration-200 hover:scale-[1.015]; }
+  .footer-link { @apply rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground; }
 }
 
 @layer components {
