@@ -249,6 +249,16 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::OK);
+    // An earlier recent play of the same song (an offline report, another device) is not listed twice.
+    sqlx::query(
+        "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
+         SELECT user_id, item_id, started_at, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-10 seconds'), 99, 220
+         FROM plays WHERE item_id = ?",
+    )
+    .bind(track)
+    .execute(&state.db)
+    .await
+    .unwrap();
     let activity = json(
         call(
             &app,
@@ -260,6 +270,14 @@ async fn the_overview_counts_the_collection_and_its_quality() {
         .await,
     )
     .await;
+    let songs: Vec<_> = activity["now_playing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|p| p["item_id"] == track)
+        .collect();
+    assert_eq!(songs.len(), 1, "{songs:?}");
+    assert_eq!(songs[0]["position"], 5.0, "the latest play wins");
     let song = activity["now_playing"]
         .as_array()
         .unwrap()
@@ -275,6 +293,8 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     );
     assert_eq!(song["album"], "Origin");
     assert_eq!(song["artist"], "Muse");
+    assert_eq!(song["album_id"], album);
+    assert_eq!(song["artist_id"], artist);
 }
 
 #[tokio::test]

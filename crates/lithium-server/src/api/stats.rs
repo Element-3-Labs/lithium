@@ -431,9 +431,11 @@ pub struct NowPlaying {
     pub show: Option<String>,
     pub season: Option<i64>,
     pub episode: Option<i64>,
-    /// The album and its artist, for a song.
+    /// The album and its artist, for a song, with their ids (for links).
     pub album: Option<String>,
+    pub album_id: Option<i64>,
     pub artist: Option<String>,
+    pub artist_id: Option<i64>,
     pub poster_url: Option<String>,
     /// Seconds.
     pub position: f64,
@@ -508,13 +510,15 @@ pub async fn activity(
         Option<i64>,
         Option<i64>,
         Option<String>,
+        Option<i64>,
         Option<String>,
+        Option<i64>,
         Option<String>,
         f64,
         f64,
     )> = sqlx::query_as(&format!(
         "SELECT p.user_id, u.display_name, i.id, i.kind, i.title, s.title, se.index_number,
-                    i.index_number, al.title, ar.title, coalesce({}, {}, {}), p.last_position, p.duration
+                    i.index_number, al.title, al.id, ar.title, ar.id, coalesce({}, {}, {}), p.last_position, p.duration
              FROM plays p JOIN users u ON u.id = p.user_id JOIN items i ON i.id = p.item_id
              LEFT JOIN items se ON se.id = i.parent_id AND i.kind = 'episode'
              LEFT JOIN items s ON s.id = se.parent_id
@@ -522,6 +526,10 @@ pub async fn activity(
              LEFT JOIN items al ON al.id = i.parent_id AND i.kind = 'track'
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE julianday(p.updated_at) > julianday('now', '-60 seconds')
+               -- One entry per person and item: their latest play of it (an offline report
+               -- or a second device can leave another recent row).
+               AND NOT EXISTS (SELECT 1 FROM plays q WHERE q.user_id = p.user_id
+                   AND q.item_id = p.item_id AND (q.updated_at, q.id) > (p.updated_at, p.id))
              ORDER BY p.updated_at DESC",
         poster("s"),
         poster("al"),
@@ -553,7 +561,9 @@ pub async fn activity(
                 season,
                 episode,
                 album,
+                album_id,
                 artist,
+                artist_id,
                 poster_url,
                 position,
                 duration,
@@ -572,7 +582,9 @@ pub async fn activity(
                     season,
                     episode,
                     album,
+                    album_id,
                     artist,
+                    artist_id,
                     poster_url,
                     position,
                     duration,

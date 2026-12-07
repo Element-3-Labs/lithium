@@ -169,7 +169,18 @@ function StatusTab({ stats, activity }: { stats: Stats; activity: Activity | nul
                     {p.show ?? p.title}
                   </Link>
                   <span className="truncate text-sm text-muted-foreground">
-                    {p.show ? `${episodeCode(p.season, p.episode)} · ${p.title}` : [p.artist, p.album].filter(Boolean).join(' · ') || p.kind}
+                    {p.show ? (
+                      `${episodeCode(p.season, p.episode)} · ${p.title}`
+                    ) : p.artist || p.album ? (
+                      [
+                        p.artist && (p.artist_id ? <Link key="artist" to={title(p.artist_id)} className="hover:underline">{p.artist}</Link> : p.artist),
+                        p.album && (p.album_id ? <Link key="album" to={title(p.album_id)} className="hover:underline">{p.album}</Link> : p.album),
+                      ]
+                        .filter(Boolean)
+                        .flatMap((part, i) => (i ? [' · ', part] : [part]))
+                    ) : (
+                      p.kind
+                    )}
                   </span>
                   <span className="text-sm">
                     {p.user} · {p.method === 'direct' ? 'Direct play' : p.method === 'remux' ? 'Direct stream' : 'Converting'}

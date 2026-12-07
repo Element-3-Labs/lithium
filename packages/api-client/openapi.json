@@ -20600,13 +20600,27 @@
               "string",
               "null"
             ],
-            "description": "The album and its artist, for a song."
+            "description": "The album and its artist, for a song, with their ids (for links)."
+          },
+          "album_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "artist": {
             "type": [
               "string",
               "null"
             ]
+          },
+          "artist_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
           },
           "duration": {
             "type": "number",
