@@ -6,8 +6,8 @@ The homepage hero's background was a tilted wall of posters: pretty, but it said
 
 ## What Changes
 
-- **A network drawing behind the hero:** your server sits under the buttons. Around the headline, a few devices (a TV, a laptop, a tablet) are linked to it by thin curves. A friend’s phone outside the home has a dashed link.
-- **Wireframe style:** plain, faint outlines with no labels or detail, so it stays a background. The server’s outline and the moving pulses are the only amber.
+- **A network drawing behind the hero:** around the headline, a few devices (a TV, a laptop, a tablet) are linked by thin curves to the app screenshot below (first drawn to a server box under the buttons; the screenshot now plays that part). A friend’s phone outside the home has a dashed link.
+- **Wireframe style:** plain, faint outlines with no labels or detail, so it stays a background. The moving pulses are the only amber.
 - **Data flow:** short amber pulses run from the server to each device, each on its own rhythm, and each device's outline lights up as its pulse lands.
 - **Fits each width:** the TV and laptop beside the headline show only from 1360 px wide. The drawing scales down on smaller screens, and the page never scrolls sideways.
 - **Reduced motion:** no pulses and no blinking.

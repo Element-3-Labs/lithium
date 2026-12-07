@@ -1,0 +1,10 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: The app screenshot leads the hero
+The homepage hero SHALL make the app screenshot its main visual: the screenshot SHALL be wider than the page's text column, start within the first screen with app content in view, and sit over a soft warm glow. Decorations around it SHALL stay fainter than it and never cover it.
+
+#### Scenario: A laptop screen
+- **WHEN** a visitor opens the homepage at 1440 × 900
+- **THEN** the app screenshot starts in the top 70% of the window, with its first posters in view

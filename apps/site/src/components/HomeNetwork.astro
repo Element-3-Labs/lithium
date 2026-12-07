@@ -1,8 +1,8 @@
 ---
-// The hero's backdrop: your server under the buttons, a few of the devices it serves around the
-// headline, drawn as faint outlines. Pulses run along the links from the server, and each device
-// glows softly as one lands. It stays in the background: no labels, no detail, low contrast.
-// The scene is 1600 × 820, its server at the bottom centre, placed in the slot this component takes.
+// The hero's backdrop: a few of the devices Lithium plays on, around the headline, drawn as faint
+// outlines and linked to the app screenshot below (the hero's star). Pulses run from the app along
+// the links, and each device glows softly as one lands. No labels, no detail, low contrast.
+// The scene is 1600 × 820; its bottom edge sits just behind the top of the screenshot.
 type Kind = 'tv' | 'laptop' | 'tablet' | 'phone'
 type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1360 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
 
@@ -14,16 +14,15 @@ const devices: Device[] = [
   { kind: 'phone', x: 1240, y: 640, ax: 1218, ay: 640, away: true, t: 5, d: 3.6 },
 ]
 
-const server = { x: 800, y: 742 }
-/** From the server's side, out along the ground, then up to the device: links frame the text instead of crossing it. */
+/** Links rise from behind the top of the app screenshot (the scene's bottom edge sits under it) and curve out to each device. */
 function link({ ax, ay, x }: Device) {
-  const sx = server.x + (x < server.x ? -60 : 60)
-  const sy = server.y - 10
-  return `M${sx} ${sy} C${ax + (sx - ax) * 0.55} ${sy} ${ax} ${sy - (sy - ay) * 0.35} ${ax} ${ay}`
+  const sx = ax + (800 - ax) * 0.12 // under the device, a little inward: links stay clear of the text
+  const up = ax === x // enters the device from below, else from its side
+  return `M${sx} 820 C${sx} ${820 - (820 - ay) * 0.5} ${up ? ax : ax + (sx - ax) * 0.4} ${up ? ay + (820 - ay) * 0.4 : ay} ${ax} ${ay}`
 }
 ---
-<div aria-hidden="true" class="home-network pointer-events-none relative -z-10 mx-auto h-24 sm:h-36">
-  <svg viewBox="0 0 1600 820" width="1600" height="820" fill="none" class="absolute bottom-0 left-1/2 max-w-none origin-bottom -translate-x-1/2 scale-[.6] sm:scale-[.8] xl:scale-100">
+<div aria-hidden="true" class="home-network pointer-events-none relative -z-10 mx-auto h-6 sm:h-8">
+  <svg viewBox="0 0 1600 820" width="1600" height="820" fill="none" class="absolute bottom-0 left-1/2 max-w-none origin-bottom -translate-x-1/2 translate-y-18 scale-[.6] sm:scale-[.8] xl:scale-100">
     {devices.map((dev) => (
       <g class:list={[dev.wide && 'hidden min-[1360px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
         <path d={link(dev)} class:list={['net-link', dev.away && 'net-away']} />
@@ -50,11 +49,6 @@ function link({ ax, ay, x }: Device) {
       </g>
     ))}
 
-    <g transform={`translate(${server.x} ${server.y})`}>
-      <rect class="net-server" x="-60" y="-38" width="120" height="76" rx="9" />
-      <path class="net-frame" d="M-44 -12H44M-44 12H44" />
-      <circle class="net-led" cx="40" cy="-25" r="2.5" />
-    </g>
   </svg>
 </div>
 
@@ -66,10 +60,8 @@ function link({ ax, ay, x }: Device) {
   .net-link { stroke: var(--line); stroke-width: 1.25; }
   .net-away { stroke-dasharray: 3 6; }
   .net-frame { stroke: var(--frame); stroke-width: 1.25; }
-  .net-server { stroke: color-mix(in oklab, var(--primary) 30%, transparent); stroke-width: 1.25; }
-  .net-led { fill: var(--primary); opacity: 0.6; }
 
-  /* A short amber dash runs from the server to the device, then rests; the device's outline warms as
+  /* A short amber dash runs from the app to the device, then rests; the device's outline warms as
      it lands. Both share the link's duration and delay, so they stay in step. */
   .net-pulse {
     stroke: color-mix(in oklab, var(--primary) 70%, transparent);
