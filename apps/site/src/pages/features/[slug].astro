@@ -42,7 +42,7 @@ const more = sections.filter((s) => !hasVisual(s))
 
   <MoreCards items={more} />
 
-  {entry.data.builtOn.length > 0 && <section class="wrap pt-12"><BuiltOn ids={entry.data.builtOn} /></section>}
+  {entry.data.builtOn.length > 0 && <section class="wrap pt-20"><BuiltOn ids={entry.data.builtOn} /></section>}
 
   <NextLink href={`/features/${next.id}/`} title={next.data.title} description={next.data.description} />
 </Base>
