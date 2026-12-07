@@ -1,5 +1,6 @@
 ---
 import { getCollection, render } from 'astro:content'
+import { projectGroups, projects } from '../data/builtOn'
 import Base from '../layouts/Base.astro'
 
 export async function getStaticPaths() {
@@ -13,6 +14,22 @@ const { Content } = await render(entry)
   <article class="wrap pt-16">
     <h1 class="text-4xl font-semibold tracking-tight">{entry.data.title}</h1>
     <p class="mt-3 text-sm text-muted-foreground">Last updated <time datetime={entry.data.updated.toISOString().slice(0, 10)}>{entry.data.updated.toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' })}</time></p>
-    <div class="prose mt-10"><Content /></div>
+    <div class="prose mt-10">
+      {entry.id === 'credits' && (
+        <section aria-labelledby="built-on">
+          <h2 id="built-on">Built on open source</h2>
+          <p>Lithium is built on the work of these open-source projects, and thanks their authors. Each one keeps its own license; the full texts ship with the apps and the server.</p>
+          {projectGroups.map((g) => (
+            <>
+              <h3>{g.title}</h3>
+              <ul>
+                {g.ids.map((id) => <li><a href={projects[id].url}>{projects[id].name}</a> ({projects[id].license}): {projects[id].does}</li>)}
+              </ul>
+            </>
+          ))}
+        </section>
+      )}
+      <Content />
+    </div>
   </article>
 </Base>

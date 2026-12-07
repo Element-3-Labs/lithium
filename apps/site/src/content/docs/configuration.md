@@ -3,6 +3,7 @@ title: Configuration
 description: "Every server flag, environment variable and config file setting, with its default."
 group: Run it
 order: 1
+builtOn: [ffmpeg, openh264]
 ---
 
 Most of Lithium is set up in the app and kept in the database. What's here is what the server needs before it starts: where its data lives, where it listens, which tools it runs.

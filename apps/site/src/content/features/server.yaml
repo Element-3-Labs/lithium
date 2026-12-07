@@ -2,6 +2,7 @@ title: A server you fully control
 description: One program for your libraries, downloads, users and apps, with every setting in the app and every number on its overview.
 lead: One program runs it all. Every part of it is a setting in the app, and every number it knows is on its overview.
 order: 7
+builtOn: [rust, tokio, axum, sqlite, ffmpeg]
 sections:
   - heading: Runs anywhere, in one piece
     body: One archive for Linux (x64 and arm64), macOS and Windows, with its own FFmpeg and the web app inside. Unpack it and start it, or let the desktop app be your server.

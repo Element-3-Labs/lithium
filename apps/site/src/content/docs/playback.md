@@ -3,9 +3,10 @@ title: Playing as is, or converting
 description: "Why a file sometimes plays exactly as it is and sometimes gets converted by the server, and what that changes."
 group: Watching
 order: 2
+builtOn: [ffmpeg, openh264, hlsjs]
 ---
 
-Video files come in many formats, and your TV, laptop and web browser don't all play the same ones. When you press play, the app tells the server what it can handle, and the server picks the simplest way to get the file to your screen with the most quality.
+Video files come in many formats, and your TV, laptop and web browser don't all play the same ones. When you press play, the app tells the server what it can handle, and the server picks the simplest way to get the file to your screen with the most quality. The server reads and converts files with [FFmpeg](https://ffmpeg.org/); web browsers play its streams with [hls.js](https://github.com/video-dev/hls.js).
 
 ## The three ways a file plays
 

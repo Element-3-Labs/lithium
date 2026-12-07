@@ -1,0 +1,21 @@
+---
+// The open-source projects behind a page, linked, with a link to all of them on the Credits page.
+import { type ProjectId, projects } from '../data/builtOn'
+
+interface Props { ids: ProjectId[]; class?: string }
+const { ids, class: extra } = Astro.props
+---
+{ids.length > 0 && (
+  <aside class:list={['panel', extra]} aria-labelledby="built-on">
+    <h2 id="built-on" class="text-lg font-semibold tracking-tight">Built on open source</h2>
+    <ul class="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+      {ids.map((id) => (
+        <li class="text-sm leading-relaxed">
+          <a href={projects[id].url} class="font-medium text-foreground underline underline-offset-4 hover:text-primary">{projects[id].name}</a>
+          <span class="text-muted-foreground"> · {projects[id].does}</span>
+        </li>
+      ))}
+    </ul>
+    <p class="mt-5 text-sm"><a href="/credits/#built-on" class="text-primary underline underline-offset-4">Every project Lithium is built on</a></p>
+  </aside>
+)}

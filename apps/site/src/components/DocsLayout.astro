@@ -1,6 +1,8 @@
 ---
 import { getCollection } from 'astro:content'
+import type { ProjectId } from '../data/builtOn'
 import Base from '../layouts/Base.astro'
+import BuiltOn from './BuiltOn.astro'
 import DocsSettings from './DocsSettings.astro'
 import Icon from './Icon.astro'
 
@@ -9,8 +11,10 @@ interface Props {
   description: string
   /** Full width, without the Markdown styles (the API reference). */
   wide?: boolean
+  /** The open-source projects behind the page. */
+  builtOn?: ProjectId[]
 }
-const { title, description, wide = false } = Astro.props
+const { title, description, wide = false, builtOn = [] } = Astro.props
 const path = Astro.url.pathname
 
 const groups = ['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it'] as const
@@ -53,6 +57,7 @@ const next = at >= 0 ? links[at + 1] : undefined
       <p class="mt-3 max-w-[68ch] text-lg text-muted-foreground">{description}</p>
       <DocsSettings />
       <div class:list={['mt-10', !wide && 'prose']}><slot /></div>
+      <BuiltOn ids={builtOn} class="mt-12 max-w-[68ch]" />
       {next && (
         <a href={next.href} class="mt-16 flex max-w-[68ch] items-center justify-between rounded-xl bg-surface p-5 transition-colors hover:bg-surface-raised">
           <span><span class="block text-sm text-muted-foreground">Next</span><span class="block font-medium">{next.label}</span></span>

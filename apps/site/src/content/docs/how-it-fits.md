@@ -3,6 +3,7 @@ title: How Lithium fits together
 description: "One server keeps your media, and every app you watch on talks to it."
 group: The big picture
 order: 1
+builtOn: [ffmpeg, librqbit, iroh, sqlite, react]
 ---
 
 Lithium has two parts: a **server** that holds your media, and **apps** that play it. You need one server. You can use as many apps as you like.

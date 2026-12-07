@@ -3,9 +3,10 @@ title: Libraries on network shares
 description: "Use folders on a NAS or another computer as a library, without setting anything up on the server's computer."
 group: Looking after the library
 order: 3
+builtOn: [smb2]
 ---
 
-Your media doesn't have to be on the computer that runs Lithium. It can sit on a NAS (a small storage box on your network) or in a shared folder on another computer. Lithium signs in to that shared folder itself, so there is nothing to connect or "mount" on the server's computer first.
+Your media doesn't have to be on the computer that runs Lithium. It can sit on a NAS (a small storage box on your network) or in a shared folder on another computer. Lithium signs in to that shared folder itself, with the open-source [smb2](https://github.com/vdavid/smb2) library, so there is nothing to connect or "mount" on the server's computer first.
 
 This works with the usual file sharing of Windows, macOS and most NAS boxes, known as SMB.
 

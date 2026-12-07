@@ -4,6 +4,7 @@ import FeatureRow from '../components/FeatureRow.astro'
 import Icon from '../components/Icon.astro'
 import MoreCards from '../components/MoreCards.astro'
 import Visual from '../components/Visual.astro'
+import BuiltOn from '../components/BuiltOn.astro'
 import Base from '../layouts/Base.astro'
 import { shot } from '../lib/shots'
 import { hasVisual } from '../lib/visual'
@@ -42,6 +43,8 @@ const firstShot = sections.find((s) => s.shot && shot(s.shot))?.shot
   ))}
 
   <MoreCards items={more} />
+
+  {entry.data.builtOn.length > 0 && <section class="wrap pt-12"><BuiltOn ids={entry.data.builtOn} /></section>}
 
   <section class="wrap pt-12">
     <a href={`/${next.id}/`} class="group panel lift flex flex-col items-start justify-between gap-6 transition-colors hover:bg-surface-raised sm:flex-row sm:items-center">

@@ -2,6 +2,7 @@ title: Share with your people
 description: Profiles for everyone at home, and invites that give friends the libraries you choose.
 lead: Lithium is built for a household, not a single person. Everyone gets their own profile and history, and friends get the libraries you choose.
 order: 8
+builtOn: [iroh, mdns]
 sections:
   - heading: A profile for everyone at home
     body: Each person has their own watch history, Continue watching, playlists and recommendations. Pick yourself from "Who's watching?" with an optional PIN.

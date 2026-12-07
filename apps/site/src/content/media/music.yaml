@@ -2,6 +2,7 @@ title: Music
 description: Lithium plays your music lossless, with an equalizer that follows each song's genre, crossfade that respects albums, and a queue you control.
 lead: Your music, lossless and sounding the way you like it. The equalizer follows each song's genre, songs flow into each other, and albums play the way the artist meant.
 order: 3
+builtOn: [ffmpeg, lofty]
 sections:
   - heading: An equalizer that knows the genre
     body: Ten bands and a preamp, with built-in presets from Rock to Classical. Set a rule like "Hip hop → Bass boost" and every hip-hop song plays with it, or let Lithium pick a preset from each song's genre.

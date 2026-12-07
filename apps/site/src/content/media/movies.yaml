@@ -2,6 +2,7 @@ title: Movies
 description: Lithium keeps your films in the best version you can get, plays them without losing quality, and gives every title a page worth browsing.
 lead: Every film gets a poster, a page and the best version you can get. Lithium tracks quality for you, and plays 4K HDR as it was made whenever your screen can.
 order: 1
+builtOn: [ffmpeg, hlsjs]
 sections:
   - heading: The best version, then better
     body: A quality profile says what a good copy looks like for you. Lithium reads every release name down to resolution, HDR and audio format, picks the best match, and upgrades your copy when a better one appears, until it reaches your cutoff.

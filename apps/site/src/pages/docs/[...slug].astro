@@ -11,6 +11,6 @@ const { entry } = Astro.props
 // The placeholders of "Your server" (`{{server}}`…) become spans its script fills.
 const html = fillHtml(entry.rendered?.html ?? '', values({}, import.meta.env.PUBLIC_LITHIUM_VERSION))
 ---
-<DocsLayout title={entry.data.title} description={entry.data.description}>
+<DocsLayout title={entry.data.title} description={entry.data.description} builtOn={entry.data.builtOn}>
   <Fragment set:html={html} />
 </DocsLayout>

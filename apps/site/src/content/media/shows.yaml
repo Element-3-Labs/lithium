@@ -2,6 +2,7 @@ title: TV Shows
 description: Lithium follows your shows, gets new episodes as they air, and plays them one after the other, season after season.
 lead: Follow a show once. New episodes arrive as they air, the calendar tells you what's coming, and the next episode is ready before the credits end.
 order: 2
+builtOn: [ffmpeg, hlsjs]
 sections:
   - heading: Up next, without lifting a finger
     body: Thirty seconds before the end, Up next shows the following episode and counts down from ten. At the end of a season, the next season starts on its own.
