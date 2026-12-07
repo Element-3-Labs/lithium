@@ -5,4 +5,4 @@
 - [x] 1.3 Bigger posters, placed along the content column's edges; checked at 1100, 1440 and 2560 wide.
 - [x] 1.4 Slower parallax: posters drift at roughly half the page's speed.
 - [x] 1.5 Hero player preview parallax.
-- [x] 1.6 Film grain over the side posters (tiled SVG noise, soft-light).
+- [x] 1.6 Film grain on each side poster's glow only (tiled SVG noise, soft-light, faded with the glow).
