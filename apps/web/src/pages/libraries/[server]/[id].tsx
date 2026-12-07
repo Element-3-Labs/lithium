@@ -150,7 +150,8 @@ export default function Page() {
       frame = requestAnimationFrame(() => {
         const box = grid.current?.getBoundingClientRect()
         if (!box) return
-        const top = Math.max(box.top, 0)
+        // Below the scroll padding (the header over the page), where a jump puts its row.
+        const top = Math.max(box.top, parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0)
         const cells = grid.current!.querySelectorAll<HTMLElement>('[data-index]')
         const columns = Math.max(1, getComputedStyle(grid.current!).gridTemplateColumns.split(' ').length)
         // Binary search for the first row still in view (rows are in order), then its last cell.
