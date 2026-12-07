@@ -13,7 +13,7 @@ const FOCUSABLE =
  * among equals, the one lined up with `from`'s start edge wins (the first of a row of choices).
  * Left and Right skip what lies further up or down than across.
  */
-export function pickNeighbor(from: Box, candidates: Box[], direction: Direction): number {
+export function pickNeighbor(from: Box, candidates: Box[], direction: Direction, fromEdge = true): number {
   const center = (b: Box) => ({ x: b.left + b.width / 2, y: b.top + b.height / 2 })
   const origin = center(from)
   const vertical = direction === 'up' || direction === 'down'
@@ -21,8 +21,10 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
   let bestScore = Infinity
   candidates.forEach((box, index) => {
     const c = center(box)
-    // Sideways, from the near edge: under a wide control (two columns of a grid) isn't beside it.
-    const along = direction === 'left' ? from.left - c.x : direction === 'right' ? c.x - (from.left + from.width) : direction === 'up' ? origin.y - c.y : c.y - origin.y
+    // Sideways, first from the near edge: under a wide control (two columns of a grid) isn't beside
+    // it. Nothing past the edge (a full-width seek bar): from the centre.
+    const [left, right] = fromEdge ? [from.left, from.left + from.width] : [origin.x, origin.x]
+    const along = direction === 'left' ? left - c.x : direction === 'right' ? c.x - right : direction === 'up' ? origin.y - c.y : c.y - origin.y
     if (along <= 1) return
     const [start, size, fromStart, fromSize] = vertical ? [box.left, box.width, from.left, from.width] : [box.top, box.height, from.top, from.height]
     const gap = Math.max(0, start - (fromStart + fromSize), fromStart - (start + size))
@@ -34,7 +36,7 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
       best = index
     }
   })
-  return best
+  return best < 0 && fromEdge && !vertical ? pickNeighbor(from, candidates, direction, false) : best
 }
 
 /** Index of the first box (in page order) on screen in a `width` × `height` viewport, or -1. */

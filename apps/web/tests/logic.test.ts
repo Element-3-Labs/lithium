@@ -30,6 +30,10 @@ describe('spatial navigation', () => {
     const skull = { left: 44, top: 44, width: 40, height: 40 }
     expect(pickNeighbor(automatic, [skull, film], 'right')).toBe(1)
   })
+  it('goes on from a full-width control, with nothing past its edge', () => {
+    const seek = { left: 0, top: 0, width: 1000, height: 20 }
+    expect(pickNeighbor(seek, [{ left: 900, top: 24, width: 40, height: 40 }], 'right')).toBe(0)
+  })
   it('stays put sideways rather than jumping to a control far above', () => {
     const toggle = { left: 0, top: 900, width: 50, height: 30 }
     expect(pickNeighbor(toggle, [{ left: 60, top: 0, width: 50, height: 30 }], 'right')).toBe(-1)
