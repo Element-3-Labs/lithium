@@ -3,7 +3,7 @@ import { useEffect } from 'react'
 import { useLocation } from 'react-router'
 import { paletteCommands, paletteRows } from './commandPalette'
 import { shell } from './connection'
-import { isDesktop } from './desktop'
+import { bringToFront, isDesktop } from './desktop'
 import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
 import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSession'
@@ -366,6 +366,8 @@ export function useAgentControl() {
       .catch((e: Error) => ({ ok: false, message: e.message }))
       .then((result) => {
         if (from === 'app' && result.ok) remoteActivity.set({ by, message: result.message, at: Date.now() })
+        // "Open in Lithium" from Raycast, an agent or another app: show the page, even from another Space or desktop.
+        if (command.type === 'navigate' && result.ok) void bringToFront().catch(() => {})
         return result
       })
       // Its answer says what's shown after: give a navigation time to land.
