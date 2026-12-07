@@ -413,8 +413,8 @@ pub(crate) const NEWEST: &str =
      WHERE c.parent_id = i.id), i.added_at)";
 
 /// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
-/// its newest album (MusicBrainz has no artist images); a season, its show's poster; an episode,
-/// a frame of its newest file (made on request, see [`image_file`]).
+/// its newest album (MusicBrainz has no artist images); a season, its show's poster; a track, its
+/// album's cover; an episode, a frame of its newest file (made on request, see [`image_file`]).
 pub(crate) fn poster_url(i: &str) -> String {
     format!(
         "coalesce(
@@ -425,7 +425,7 @@ pub(crate) fn poster_url(i: &str) -> String {
                 FROM items a
                 WHERE a.parent_id = {i}.id AND coalesce(a.local_poster, a.poster, a.poster_remote) IS NOT NULL
                 ORDER BY coalesce(a.air_date, a.year || '') DESC, a.id DESC LIMIT 1) END,
-            CASE WHEN {i}.kind = 'season' THEN (
+            CASE WHEN {i}.kind IN ('season', 'track') THEN (
                 SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
                 FROM items g WHERE g.id = {i}.parent_id AND coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL) END,
             CASE WHEN {i}.kind = 'episode' THEN (
