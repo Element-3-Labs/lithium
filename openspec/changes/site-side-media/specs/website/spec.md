@@ -17,3 +17,10 @@ They SHALL be hidden on narrow screens, and SHALL stay still when the visitor as
 #### Scenario: A wide screen
 - **WHEN** a visitor opens the homepage in a 2560-pixel-wide window
 - **THEN** the posters' colour sits along the content column's edges, and the page does not scroll sideways
+
+### Requirement: Hero player parallax
+On wide screens, the player preview overlapping the hero's Home screen SHALL rise a little faster than the page as the visitor scrolls, and SHALL stay still for reduced motion.
+
+#### Scenario: Scrolling past the hero
+- **WHEN** a visitor scrolls 600 pixels down the homepage
+- **THEN** the player preview has moved about 100 pixels up relative to the Home screen
