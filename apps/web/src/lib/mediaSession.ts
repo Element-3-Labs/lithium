@@ -12,6 +12,9 @@ export type NowPlaying = {
   title: string
   /** "Artist · Album", or a show and episode. */
   subtitle?: string | null
+  /** Music: the artist and album apart, for the system's own lines (else `subtitle` is the artist line). */
+  artist?: string
+  album?: string
   /** Server artwork (resolved like any image) and its server. */
   poster?: string | null
   server?: string
@@ -206,6 +209,8 @@ export function useMediaSession(now: NowPlaying | null) {
   const artwork = useImageSrc(active ? sizedSrc(now!.poster, ARTWORK, 1) : null, now?.server)
   const title = now?.title
   const subtitle = now?.subtitle
+  const artist = now?.artist
+  const album = now?.album
   // A system notification when something new starts (whatever the media keys setting).
   const poster = now?.poster
   useEffect(() => {
@@ -213,9 +218,9 @@ export function useMediaSession(now: NowPlaying | null) {
   }, [title, subtitle])
   useEffect(() => {
     if (!active) return
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: subtitle ?? '', artwork: artwork ? [{ src: artwork, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: artist ?? subtitle ?? '', album: album ?? '', artwork: artwork ? [{ src: artwork, sizes: `${ARTWORK}x${ARTWORK}` }] : [] })
     return () => void (navigator.mediaSession.metadata = null)
-  }, [active, title, subtitle, artwork])
+  }, [active, title, subtitle, artist, album, artwork])
   // Re-applied as it plays (whole seconds), so handlers and the time bar follow.
   const second = Math.floor(now?.position ?? 0)
   useEffect(() => {

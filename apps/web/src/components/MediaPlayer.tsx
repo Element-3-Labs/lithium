@@ -8,7 +8,10 @@ import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useL
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import AppPicker from '@/components/AppPicker'
 import Controls from '@/components/player/Controls'
-import MusicBar from '@/components/player/MusicBar'
+import MusicBar, { type MusicBarProps } from '@/components/player/MusicBar'
+import NowPlaying from '@/components/player/NowPlaying'
+import { openNowPlaying } from '@/lib/nowPlaying'
+import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
 import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes, trackLabel } from '@/components/player/SettingsPanel'
@@ -152,9 +155,10 @@ export default function MediaPlayer(props: Props) {
   const latestProps = useRef(props)
   latestProps.current = props
   const [server] = useState(() => props.server ?? activeKey())
-  // The playing title's colours, even after Up next or the episode list switches episodes. Not
-  // for music: it plays in a bar under the pages, which keep their own.
-  useArtworkTheme(item?.kind === 'track' ? undefined : item?.colors)
+  // The playing title's colours, even after Up next or the episode list switches episodes. Music
+  // too: the whole app takes its album's (a title page opened since still shows its own). Not on
+  // a TV, where music plays under pages that keep theirs.
+  useArtworkTheme(item?.kind === 'track' && isTv() ? undefined : item?.colors)
 
   const root = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLMediaElement | null>(null)
@@ -228,6 +232,8 @@ export default function MediaPlayer(props: Props) {
       ? {
           title,
           subtitle: meta?.subtitle,
+          // Both or neither: the subtitle names them together.
+          ...(meta?.artist && meta.album && { artist: meta.artist.name, album: meta.album.name }),
           poster: meta?.poster ?? item?.poster_url,
           server: server ?? undefined,
           paused,
@@ -815,15 +821,31 @@ export default function MediaPlayer(props: Props) {
   // While a voice command is heard, the music steps back (as Siri does), so the words come through.
   // Listening, and while the command is worked out: the music steps back until it's done.
   const listening = (voice.use()?.phase ?? 'done') !== 'done'
+  // The sleep timer: the music fades over its last seconds, then pauses.
+  const sleep = sleepTimer.use()
+  const [sleepLevel, setSleepLevel] = useState(1)
+  useEffect(() => {
+    setSleepLevel(1)
+    if (!audioOnly || !sleep || !('at' in sleep)) return
+    const timer = setInterval(() => {
+      const gain = sleepGain(sleep)
+      setSleepLevel(gain)
+      if (gain > 0) return
+      clearInterval(timer)
+      media.current?.pause()
+      sleepTimer.set(null)
+    }, 250)
+    return () => clearInterval(timer)
+  }, [sleep])
   useEffect(() => {
     if (!media.current) return
     media.current.muted = muted
     if (fadingIn.current) return
-    const level = listening ? volume * DUCKED : volume
+    const level = (listening ? volume * DUCKED : volume) * sleepLevel
     // Through the equalizer, the volume is its last gain (WebKit ignores the element's own then).
     if (setLevel(media.current, muted ? 0 : level)) media.current.volume = 1
     else media.current.volume = level
-  }, [volume, muted, session, listening])
+  }, [volume, muted, session, listening, sleepLevel])
 
   // Cast mode: every change reaches the caster's remote at once.
   useEffect(() => {
@@ -901,66 +923,61 @@ export default function MediaPlayer(props: Props) {
   }
   if (audioOnly) {
     const poster = meta?.poster ?? item?.poster_url
-    return (
-      <MusicBar
-        barRef={root}
-        label={`Now playing: ${title}`}
-        title={title}
-        poster={poster}
-        server={server ?? undefined}
-        to={meta?.album?.to}
-        links={[meta?.artist, meta?.album].filter((part) => !!part)}
-        subtitle={meta?.subtitle}
-        cardId={songCardId}
-        card={
-          item && (
-            <SongCard
-              id={songCardId}
-              item={item}
-              title={title}
-              subtitle={meta?.subtitle}
-              poster={poster}
-              server={server ?? undefined}
-              converted={!!session && session.method !== 'direct'}
-              offline={session?.session_id === LOCAL_SESSION}
-              equalizer={eqs[server ?? ''] ?? OFF}
-            />
-          )
-        }
-        paused={paused}
-        loading={loading}
-        error={
-          error && (
-            <>
-              <span className="truncate text-muted-foreground">{error}</span>
-              <Button variant="secondary" size="sm" onClick={() => void open(positionRef.current)}>
-                Try again
-              </Button>
-            </>
-          )
-        }
-        position={position}
-        duration={duration}
-        buffered={buffered}
-        volume={volume}
-        muted={muted}
-        onPrevious={props.previous}
-        onToggle={toggle}
-        onNext={next?.play}
-        onSeek={seek}
-        onVolume={changeVolume}
-        onMute={toggleMute}
-        onClose={close}
-        closeLabel="Stop and close the player"
-        actions={
+    const song = item && {
+      item,
+      title,
+      subtitle: meta?.subtitle,
+      poster,
+      server: server ?? undefined,
+      converted: !!session && session.method !== 'direct',
+      offline: session?.session_id === LOCAL_SESSION,
+      equalizer: eqs[server ?? ''] ?? OFF,
+    }
+    const bar: MusicBarProps = {
+        label: `Now playing: ${title}`,
+        title,
+        poster,
+        server: server ?? undefined,
+        to: meta?.album?.to,
+        links: [meta?.artist, meta?.album].filter((part) => !!part),
+        subtitle: meta?.subtitle,
+        paused,
+        loading,
+        error: error && (
+          <>
+            <span className="truncate text-muted-foreground">{error}</span>
+            <Button variant="secondary" size="sm" onClick={() => void open(positionRef.current)}>
+              Try again
+            </Button>
+          </>
+        ),
+        position,
+        duration,
+        buffered,
+        volume,
+        muted,
+        onPrevious: props.previous,
+        onToggle: toggle,
+        onNext: next?.play,
+        onSeek: seek,
+        onVolume: changeVolume,
+        onMute: toggleMute,
+        onClose: close,
+        closeLabel: 'Stop and close the player',
+        actions: (
           <>
             {props.actions}
             <AppPicker />
           </>
-        }
-      >
-        <AudioSlot element={audioElement!} media={mediaProps} />
-      </MusicBar>
+        ),
+    }
+    return (
+      <>
+        <MusicBar {...bar} barRef={root} cardId={songCardId} card={song && <SongCard id={songCardId} {...song} />} onExpand={openNowPlaying}>
+          <AudioSlot element={audioElement!} media={mediaProps} />
+        </MusicBar>
+        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} />
+      </>
     )
   }
 
@@ -1183,7 +1200,22 @@ function CurveMiniature({ curve }: { curve: Curve }) {
 }
 
 /** The playing song's card on the music bar: what it is, its genres and sound, its equalizer, and how often it was played. */
-function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; /** Played from this device's copy. */ offline: boolean; equalizer: Equalizer }) {
+type Song = { item: Schemas['ItemDetail']; title: string; subtitle?: string; poster?: string | null; server?: string; converted: boolean; /** Played from this device's copy. */ offline: boolean; equalizer: Equalizer }
+
+function SongCard({ id, ...song }: Song & { id: string }) {
+  return (
+    <span
+      id={id}
+      role="tooltip"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-has-[:focus-visible]/song:visible group-has-[:focus-visible]/song:opacity-100"
+    >
+      <SongFacts {...song} />
+    </span>
+  )
+}
+
+/** The song's facts, in its card on the bar and in the full player's details. */
+function SongFacts(props: Song & { /** The full player shows the cover and names already. */ bare?: boolean }) {
   const { item, equalizer } = props
   const genres = item.genres ?? []
   const choice = equalizerChoice(equalizer, genres, item.family_genres)
@@ -1191,12 +1223,8 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
   const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
   const about = [props.subtitle, item.year].filter(Boolean).join(' · ')
   return (
-    <span
-      id={props.id}
-      role="tooltip"
-      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/song:visible group-hover/song:opacity-100 group-hover/song:delay-300 group-has-[:focus-visible]/song:visible group-has-[:focus-visible]/song:opacity-100"
-    >
-      <span className="flex items-center gap-3">
+    <>
+      <span className={cn('flex items-center gap-3', props.bare && 'hidden')}>
         <span className="relative grid size-20 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
           <Music className="size-7 text-muted-foreground" aria-hidden="true" />
           {props.poster && <ServerImg server={props.server} src={props.poster} width={80} alt="" className="absolute inset-0 size-full object-cover" />}
@@ -1228,7 +1256,7 @@ function SongCard(props: { id: string; item: Schemas['ItemDetail']; title: strin
       <span className="text-muted-foreground">
         {item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}
       </span>
-    </span>
+    </>
   )
 }
 

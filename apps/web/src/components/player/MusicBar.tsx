@@ -7,8 +7,9 @@ import { ServerImg } from '@/lib/image'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { dockedBar } from '@/lib/floatingUi'
+import { useSwipe } from '@/hooks/useSwipe'
 
-type Props = {
+export type MusicBarProps = {
   barRef?: Ref<HTMLDivElement>
   /** The region's name, for screen readers. */
   label: string
@@ -45,31 +46,61 @@ type Props = {
   actions?: ReactNode
   /** The audio element's slot. */
   children?: ReactNode
+  /** Opens the full-screen player: the cover and the title do, and a swipe up. On phones, the bar then keeps only the essentials. */
+  onExpand?: () => void
 }
 
 /**
  * The music player along the bottom (not a dialog): pages stay usable above it, and arrows move
  * focus between its buttons like anywhere else. The same bar plays here or drives another app.
  */
-export default function MusicBar(props: Props) {
-  const { title, poster, server, paused, muted, volume, position, duration } = props
-  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
-  const level = muted ? 0 : volume
+export default function MusicBar(props: MusicBarProps) {
+  const { title, poster, server, paused, position, duration } = props
+  const { onExpand } = props
+  // On phones, what the full player has: previous, the queue's buttons, the app picker and stop.
+  const slim = onExpand && 'hidden sm:inline-flex'
+  const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, up: onExpand })
   return (
-    <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, props.className)}>
+    <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
       {props.children}
+      {/* Phones have no timeline in the bar: a line along its top shows how far the song is. */}
+      {onExpand && duration > 0 && (
+        <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full sm:hidden" aria-hidden>
+          <div className="h-full bg-primary" style={{ width: `${Math.min(100, (position / duration) * 100)}%` }} />
+        </div>
+      )}
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         {/* The song, and on hover or focus its card. The cover and the title open the album, the names their pages. */}
         <div className="group/song relative flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
           {/* A note under the cover: what shows when the album has none (or it can't load). */}
-          <MaybeLink to={props.to} tabIndex={-1} aria-hidden className="relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised">
-            <Music className="size-5 text-muted-foreground" aria-hidden="true" />
-            {poster && <ServerImg server={server} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
-          </MaybeLink>
+          {(() => {
+            const cover = (
+              <>
+                <Music className="size-5 text-muted-foreground" aria-hidden="true" />
+                {poster && <ServerImg server={server} src={poster} width={48} alt="" className="absolute inset-0 size-full object-cover" />}
+              </>
+            )
+            const coverClass = 'relative grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised'
+            return onExpand ? (
+              <button type="button" tabIndex={-1} aria-hidden className={cn(coverClass, 'cursor-pointer')} onClick={onExpand}>
+                {cover}
+              </button>
+            ) : (
+              <MaybeLink to={props.to} tabIndex={-1} aria-hidden className={coverClass}>
+                {cover}
+              </MaybeLink>
+            )
+          })()}
           <span className="min-w-0">
-            <MaybeLink to={props.to} aria-describedby={props.cardId} className="block truncate rounded-sm font-medium hover:underline">
-              {title}
-            </MaybeLink>
+            {onExpand ? (
+              <button type="button" aria-haspopup="dialog" aria-describedby={props.cardId} className="block max-w-full cursor-pointer truncate rounded-sm text-left font-medium hover:underline" onClick={onExpand}>
+                {title}
+              </button>
+            ) : (
+              <MaybeLink to={props.to} aria-describedby={props.cardId} className="block truncate rounded-sm font-medium hover:underline">
+                {title}
+              </MaybeLink>
+            )}
             {props.links?.length ? (
               <span className="block truncate text-sm text-muted-foreground">
                 {props.links.map((part, index) => (
@@ -88,7 +119,7 @@ export default function MusicBar(props: Props) {
           {props.card}
         </div>
         <div className="flex flex-none items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!props.onPrevious} onClick={props.onPrevious}>
+          <Button variant="ghost" size="icon" className={slim} aria-label="Previous track" disabled={!props.onPrevious} onClick={props.onPrevious}>
             <SkipBack className="size-5 fill-current" />
           </Button>
           <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${title}` : `Pause ${title}`} onClick={props.onToggle} disabled={!!props.error}>
@@ -118,7 +149,24 @@ export default function MusicBar(props: Props) {
           </div>
         )}
         <div className="ml-auto flex flex-none items-center gap-1">
-          {props.actions}
+          <span className={cn('flex items-center gap-1', onExpand && 'hidden sm:flex')}>{props.actions}</span>
+          <Volume {...props} />
+          <Button variant="ghost" size="icon" className={slim} aria-label={props.closeLabel} onClick={props.onClose}>
+            <X className="size-5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Mute and the volume slider, from wide enough windows on. */
+export function Volume(props: Pick<MusicBarProps, 'volume' | 'muted' | 'onMute' | 'onVolume'>) {
+  const { muted, volume } = props
+  const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
+  const level = muted ? 0 : volume
+  return (
+    <>
           <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
             <VolumeIcon className="size-5" />
           </Button>
@@ -136,12 +184,7 @@ export default function MusicBar(props: Props) {
             style={{ '--fill': `${level * 100}%` } as CSSProperties}
             onChange={(event) => props.onVolume(Number(event.target.value))}
           />
-          <Button variant="ghost" size="icon" aria-label={props.closeLabel} onClick={props.onClose}>
-            <X className="size-5" />
-          </Button>
-        </div>
-      </div>
-    </div>
+    </>
   )
 }
 

@@ -1,0 +1,182 @@
+import { formatDuration } from '@lithium/core'
+import { ChevronDown, Info, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { Dialog as DialogPrimitive } from 'radix-ui'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
+import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
+import Scrubber from '@/components/player/Scrubber'
+import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { useSwipe } from '@/hooks/useSwipe'
+import { ServerImg } from '@/lib/image'
+import { Link } from '@/lib/nav'
+import { closeNowPlaying, leaveNowPlaying, nowPlaying } from '@/lib/nowPlaying'
+import { queuePanel } from '@/lib/queue'
+import { sleepIn, sleepLabel, sleepTimer } from '@/lib/sleepTimer'
+import { cn } from '@/lib/utils'
+
+/** Which control had focus when the player was redrawn for the next song, to keep it there. */
+let lastFocus: string | undefined
+
+/**
+ * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
+ * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down or the
+ * chevron put it away. A swipe on the cover skips, a swipe up opens the queue.
+ */
+export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode }) {
+  const open = nowPlaying.use()
+  const [details, setDetails] = useState(false)
+  // Already open when drawn: the next song, not an opening, so it doesn't slide in again.
+  const [reopened] = useState(open)
+  const { title, poster, server, paused, position, duration } = props
+  const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, down: closeNowPlaying, up: () => queuePanel.set(true) })
+  // A new song redraws the player: the control that had focus keeps it.
+  useEffect(() => () => void (lastFocus = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-np]')?.dataset.np), [])
+
+  return (
+    <DialogPrimitive.Root open={open} onOpenChange={(value) => !value && closeNowPlaying()}>
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Content
+          aria-describedby={undefined}
+          className={cn('fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none', !reopened && 'motion-safe:duration-200 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:slide-in-from-bottom-8')}
+          onOpenAutoFocus={(event) => {
+            event.preventDefault()
+            const target = event.currentTarget as HTMLElement
+            ;(target.querySelector<HTMLElement>(`[data-np="${lastFocus}"]:not(:disabled)`) ?? target.querySelector<HTMLElement>('[data-np="play"]'))?.focus()
+            lastFocus = undefined
+          }}
+        >
+          {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
+          {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 object-cover opacity-35 blur-3xl" />}
+          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-8">
+            <div className="flex items-center justify-between gap-2">
+              <Button variant="ghost" size="icon" aria-label="Close the player" data-np="close" onClick={closeNowPlaying}>
+                <ChevronDown className="size-6" />
+              </Button>
+              <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Now playing</span>
+              <Button variant="ghost" size="icon" aria-label={props.closeLabel} data-np="stop" onClick={() => (closeNowPlaying(), props.onClose())}>
+                <Square className="size-4 fill-current" />
+              </Button>
+            </div>
+            <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12">
+              <div {...swipe} className="relative mx-auto grid aspect-square w-full max-w-[min(100%,28rem,48dvh)] touch-none place-items-center overflow-hidden rounded-xl bg-surface-raised shadow-2xl md:max-w-[min(100%,36rem,72dvh)]">
+                <Music className="size-16 text-muted-foreground" aria-hidden="true" />
+                {poster && <ServerImg server={server} src={poster} width={640} alt="" className="absolute inset-0 size-full object-cover" />}
+              </div>
+              <div className="flex min-w-0 flex-col gap-5">
+                <div className="min-w-0">
+                  <DialogPrimitive.Title className="text-2xl font-semibold text-balance sm:text-3xl">{title}</DialogPrimitive.Title>
+                  {props.links?.length ? (
+                    <p className="mt-1 text-lg text-muted-foreground">
+                      {props.links.map((part, index) => (
+                        <Fragment key={part.to}>
+                          {index > 0 && ' · '}
+                          {/* In place of the player's history entry: Back from there returns to the page under it. */}
+                          <Link to={part.to} replace onClick={leaveNowPlaying} className="rounded-sm hover:text-foreground hover:underline">
+                            {part.name}
+                          </Link>
+                        </Fragment>
+                      ))}
+                    </p>
+                  ) : (
+                    props.subtitle && <p className="mt-1 text-lg text-muted-foreground">{props.subtitle}</p>
+                  )}
+                </div>
+                {props.error ? (
+                  <p className="flex flex-wrap items-center gap-3 text-sm" role="alert">
+                    {props.error}
+                  </p>
+                ) : (
+                  // Taller than it looks, for fingers.
+                  <div className="flex flex-col gap-1 py-2 text-sm text-muted-foreground tabular-nums">
+                    <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
+                    <div className="flex justify-between">
+                      <span>{formatDuration(position)}</span>
+                      <span>{formatDuration(duration)}</span>
+                    </div>
+                  </div>
+                )}
+                <div className="flex items-center justify-center gap-4 md:justify-start">
+                  <Button variant="ghost" size="icon" className="size-12" aria-label="Previous track" data-np="previous" disabled={!props.onPrevious} onClick={props.onPrevious}>
+                    <SkipBack className="size-6 fill-current" />
+                  </Button>
+                  <Button size="icon" className="size-16 rounded-full" aria-label={paused ? `Play ${title}` : `Pause ${title}`} data-np="play" onClick={props.onToggle} disabled={!!props.error}>
+                    {props.loading && !props.error ? (
+                      <span className="size-6 animate-spin rounded-full border-2 border-current/30 border-t-current" aria-hidden />
+                    ) : paused ? (
+                      <Play className="size-7 fill-current" />
+                    ) : (
+                      <Pause className="size-7 fill-current" />
+                    )}
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-12" aria-label="Next track" data-np="next" disabled={!props.onNext} onClick={props.onNext}>
+                    <SkipForward className="size-6 fill-current" />
+                  </Button>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
+                  {props.actions}
+                  <SleepMenu />
+                  {props.details && (
+                    <Button variant="ghost" size="icon" aria-label="About this song" aria-expanded={details} data-np="details" className={cn(details && 'text-primary')} onClick={() => setDetails(!details)}>
+                      <Info className="size-5" />
+                    </Button>
+                  )}
+                  <span className="hidden items-center gap-1 md:ml-auto md:flex">
+                    <Volume {...props} />
+                  </span>
+                </div>
+                {details && (
+                  <div ref={reveal} className="flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
+                    {props.details}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  )
+}
+
+/** Brings the details into view as they open (stable, so not again on every render). */
+const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+
+const MINUTES = [15, 30, 45, 60]
+
+/** The sleep timer: stop in a while (fading out), or after this song or album. Says what's left. */
+function SleepMenu() {
+  const sleep = sleepTimer.use()
+  // The minutes left, kept current while a timed stop waits.
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!sleep || !('at' in sleep)) return
+    const timer = setInterval(() => tick((n) => n + 1), 10_000)
+    return () => clearInterval(timer)
+  }, [sleep])
+  const label = sleepLabel(sleep)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="ghost" size={sleep ? 'sm' : 'icon'} aria-label={sleep ? `Sleep timer: ${label}` : label} data-np="sleep" className={cn(sleep && 'text-primary')}>
+          <Moon className="size-5" />
+          {sleep && <span>{label}</span>}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="center" className="z-[60]">
+        {MINUTES.map((minutes) => (
+          <DropdownMenuItem key={minutes} onSelect={() => sleepTimer.set(sleepIn(minutes))}>
+            In {minutes} minutes
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem onSelect={() => sleepTimer.set({ end: 'song' })}>At the end of this song</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => sleepTimer.set({ end: 'album' })}>At the end of this album</DropdownMenuItem>
+        {sleep && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => sleepTimer.set(null)}>Turn off</DropdownMenuItem>
+          </>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
