@@ -1,11 +1,14 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
+import { Play } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import PosterTile from '@/components/PosterTile'
 import Row from '@/components/Row'
+import { Button } from '@/components/ui/button'
 import { homeSections } from '@/lib/homeSections'
 import { Link } from '@/lib/nav'
 import { playlistPath, usePlaylists } from '@/lib/playlists'
+import { playNow, toEntries } from '@/lib/queue'
 import { api, useServers } from '@/lib/servers'
 import { titleRef } from '@/lib/titles'
 
@@ -44,9 +47,23 @@ export default function PlaylistRows({ onFeature }: { onFeature?: (item: Item | 
       id={`playlist-${server}-${playlist.id}`}
       title={playlist.name}
       more={
-        <Link to={playlistPath(server, playlist.id)} className="text-sm text-muted-foreground hover:text-foreground">
-          Show all
-        </Link>
+        <div className="flex items-center gap-4">
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={`Play ${playlist.name}`}
+            onClick={() =>
+              void unwrap(api(server).GET('/api/v1/playlists/{id}/playable', { params: { path: { id: playlist.id }, query: { shuffle: false } } })).then((found) =>
+                playNow(toEntries(server, found)),
+              )
+            }
+          >
+            <Play /> Play
+          </Button>
+          <Link to={playlistPath(server, playlist.id)} className="text-sm text-muted-foreground hover:text-foreground">
+            Show all
+          </Link>
+        </div>
       }
       tiles={playlist.items.map((item) => (
         <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={onFeature} />
