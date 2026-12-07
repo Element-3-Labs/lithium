@@ -1,15 +1,15 @@
 // Props: `kind`/`onKindChange`, `name`/`onNameChange`, `folders`/`onFoldersChange` (Vue `v-model:x`), `kindLocked?`.
 import type { Schemas } from '@lithium/api-client'
-import { Clapperboard, Film, FolderOpen, Music, Radio, Tv, X } from 'lucide-react'
+import { Clapperboard, Film, FolderOpen, HardDrive, Music, Radio, Tv, X } from 'lucide-react'
 import { useState } from 'react'
-import FolderPicker from '@/components/FolderPicker'
+import FolderPicker, { FolderWarning } from '@/components/FolderPicker'
+import NetworkShares from '@/components/NetworkShares'
+import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useAdvanced } from '@/lib/session'
 import { isShareFolder } from '@/lib/shares'
-import { Link } from '@/lib/nav'
-import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { cn } from '@/lib/utils'
 
 type Kind = Schemas['LibraryKind']
@@ -21,7 +21,7 @@ const kinds = [
   { value: 'music', label: 'Music', icon: Music },
   { value: 'other', label: 'Other videos', icon: Clapperboard },
 ] as const
-const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows', music: 'Music', other: 'Home Videos' }
+export const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows', music: 'Music', other: 'Home Videos' }
 
 /** "TV · in media" instead of a full server path (the path stays in the tooltip and Advanced view). */
 function folderLabel(path: string) {
@@ -53,7 +53,9 @@ export default function LibraryFields(props: {
   const streaming = source === 'indexers'
   const [picking, setPicking] = useState(folders.length === 0)
   const [advanced] = useAdvanced()
-  const serverKey = useServerKey()
+  const [sharesOpen, setSharesOpen] = useState(false)
+  // Bumped when the shares dialog closes: the picker lists the shares again.
+  const [sharesSeen, setSharesSeen] = useState(0)
 
   function chooseKind(value: Kind) {
     if (!name || Object.values(defaultNames).includes(name)) props.onNameChange(defaultNames[value])
@@ -61,10 +63,14 @@ export default function LibraryFields(props: {
     // Music and other videos come from folders only.
     if (value !== 'movies' && value !== 'shows') props.onSourceChange?.('folders')
   }
-  function addFolder(path: string) {
+  // Folders chosen although media doesn't belong there (a system folder…), with the reason.
+  const [warnings, setWarnings] = useState<Record<string, string>>({})
+  function addFolder(path: string, warning?: string) {
     if (!folders.includes(path)) props.onFoldersChange([...folders, path])
+    if (warning) setWarnings((w) => ({ ...w, [path]: warning }))
     setPicking(false)
   }
+  const warned = folders.filter((f) => warnings[f])
 
   // Buttons are type="button": these fields sit inside a form and must not submit it.
   return (
@@ -145,16 +151,34 @@ export default function LibraryFields(props: {
             ))}
           </ul>
         )}
+        {warned.map((folder) => (
+          <FolderWarning key={folder} path={folder} warning={warnings[folder]!} />
+        ))}
         {picking ? (
           <>
-            <FolderPicker onChoose={addFolder} shares />
-            <p className="text-sm text-muted-foreground">
-              Media on a NAS or another computer?{' '}
-              <Link to={serverPath(serverKey, '/settings/shares')} className="text-primary underline underline-offset-4">
-                Add it as a network share
-              </Link>
-              , then pick its folders here.
-            </p>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <p className="text-sm text-muted-foreground">Media on a NAS or another computer?</p>
+              <Button type="button" variant="secondary" size="sm" onClick={() => setSharesOpen(true)}>
+                <HardDrive />
+                Network shares
+              </Button>
+            </div>
+            <FolderPicker key={sharesSeen} onChoose={addFolder} shares />
+            <Dialog
+              open={sharesOpen}
+              onOpenChange={(open) => {
+                setSharesOpen(open)
+                if (!open) setSharesSeen((n) => n + 1)
+              }}
+            >
+              <DialogScrollContent className="max-w-2xl bg-surface">
+                <DialogHeader>
+                  <DialogTitle>Network shares</DialogTitle>
+                  <DialogDescription>Folders on a NAS or another computer (SMB). Add one, then pick its folders under “Where”.</DialogDescription>
+                </DialogHeader>
+                <NetworkShares />
+              </DialogScrollContent>
+            </Dialog>
           </>
         ) : (
           <Button type="button" variant="outline" className="self-start" onClick={() => setPicking(true)}>

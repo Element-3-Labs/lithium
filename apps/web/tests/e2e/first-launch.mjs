@@ -1,5 +1,5 @@
 // First launch on a blank server: the wizard (account, a library, posters skipped, the household with a
-// kid and a PIN, Plex skipped), then Who's watching? and the checklist on Home.
+// kid and a PIN, the other apps skipped), then Who's watching? and the checklist on Home.
 // Usage: LITHIUM_URL=http://localhost:18814 MEDIA_DIR=/path/with/tv BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/first-launch.mjs
 import { chromium, webkit } from 'playwright-core'
 
@@ -42,10 +42,15 @@ step('your media')
 await page.getByRole('heading', { name: 'Add your first library' }).waitFor()
 await page.getByRole('button', { name: 'TV shows' }).click()
 await pickFolder(`${media}/tv`)
-await page.getByRole('button', { name: 'Add library' }).click()
+await page.getByRole('button', { name: 'Add, then another' }).click()
+
+step('another library can follow; Continue goes on without it')
+await page.getByRole('list', { name: 'Libraries added' }).getByText('TV Shows').waitFor()
+await page.getByRole('heading', { name: 'Add another library, or continue' }).waitFor()
+await page.getByRole('button', { name: 'Continue', exact: true }).click()
 
 step('posters, skipped')
-await page.getByRole('heading', { name: 'Get posters for your movies' }).waitFor()
+await page.getByRole('heading', { name: 'Posters, info and subtitles' }).waitFor()
 await page.getByRole('button', { name: 'Skip for now' }).click()
 
 step('the household: a kid with a PIN, without typing the password again')
@@ -56,10 +61,11 @@ await page.getByLabel('Person 1 PIN').fill('1234')
 await page.screenshot({ path: `${out}/first-launch-household-${name}.png` })
 await page.getByRole('button', { name: 'Set up the household' }).click()
 
-step('Plex, skipped; done')
-await page.getByRole('heading', { name: 'Bring your Plex history' }).waitFor()
+step('other apps (Plex, Sonarr, Radarr, Lidarr), skipped; done')
+await page.getByRole('heading', { name: 'Bring what your other apps know' }).waitFor()
 await page.getByRole('button', { name: 'Sign in with Plex' }).waitFor()
-await page.getByRole('button', { name: 'Continue' }).click()
+await page.screenshot({ path: `${out}/first-launch-apps-${name}.png`, fullPage: true })
+await page.getByRole('button', { name: 'Skip for now' }).click()
 await page.getByRole('heading', { name: 'You’re all set' }).waitFor()
 await page.screenshot({ path: `${out}/first-launch-done-${name}.png` })
 await page.getByRole('link', { name: 'Start watching' }).click()

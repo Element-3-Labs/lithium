@@ -410,11 +410,27 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
 
 export default function Page() {
   useTitle('Connections · Lithium')
+  return (
+    <ServerSettingsLayout title="Connections" description="Bring what Plex, Sonarr, Radarr and Lidarr know into Lithium. Lithium reads them every hour and never changes them." cards>
+      <Connections />
+    </ServerSettingsLayout>
+  )
+}
+
+/**
+ * Plex and the *arr apps, each in its card. `setup`: one column with Plex open (the setup wizard);
+ * `onConnected` hears whether any is connected.
+ */
+export function Connections({ setup, onConnected }: { setup?: boolean; onConnected?: (connected: boolean) => void }) {
   const [connections, setConnections] = useState<Connection[] | null>(null)
   const [users, setUsers] = useState<Schemas['User'][]>([])
   const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
   const client = api()
-  const load = () => void unwrap(client.GET('/api/v1/integrations')).then(setConnections)
+  const load = () =>
+    void unwrap(client.GET('/api/v1/integrations')).then((all) => {
+      setConnections(all)
+      onConnected?.(all.length > 0)
+    })
 
   useEffect(() => {
     load()
@@ -431,15 +447,16 @@ export default function Page() {
 
   const of = (kind: Kind) => connections?.find((c) => c.kind === kind)
   return (
-    <ServerSettingsLayout title="Connections" description="Bring what Plex, Sonarr, Radarr and Lidarr know into Lithium. Lithium reads them every hour and never changes them." cards>
+    <>
       {connections && (
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-          <PlexCard connection={of('plex')} users={users} onChange={load} />
+        // Setup: one app per row (a grid would grow a column for the open card's span).
+        <div className={setup ? 'flex flex-col gap-3' : 'grid grid-cols-1 items-start gap-4 lg:grid-cols-2'}>
+          <PlexCard connection={of('plex')} users={users} onChange={load} open={setup} />
           {ARR.map((app) => (
             <ArrCard key={`${app.kind}-${of(app.kind)?.id ?? 'new'}`} app={app} connection={of(app.kind)} libraries={libraries} onChange={load} />
           ))}
         </div>
       )}
-    </ServerSettingsLayout>
+    </>
   )
 }

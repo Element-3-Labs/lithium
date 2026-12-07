@@ -244,6 +244,25 @@ async fn folder_picker_lists_visible_subdirectories() {
             .status(),
         StatusCode::FORBIDDEN
     );
+    // A folder the server can't read is listed, with the reason (root reads everything).
+    #[cfg(unix)]
+    if unsafe { libc::geteuid() } != 0 {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = root.path().join("Locked");
+        std::fs::create_dir(&locked).unwrap();
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let listing = json(call(&app, Method::GET, &uri, Some(&owner), None).await).await;
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let dirs = listing["directories"].as_array().unwrap();
+        let locked = dirs.iter().find(|d| d["name"] == "Locked").unwrap();
+        assert!(
+            locked["unavailable"]
+                .as_str()
+                .unwrap()
+                .contains("isn’t allowed")
+        );
+        assert!(dirs.iter().find(|d| d["name"] == "Movies").unwrap()["unavailable"].is_null());
+    }
     let home = call(&app, Method::GET, "/api/v1/filesystem", Some(&owner), None).await;
     assert_eq!(home.status(), StatusCode::OK);
 }

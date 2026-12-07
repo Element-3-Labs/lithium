@@ -4736,6 +4736,13 @@ export interface components {
         Directory: {
             name: string;
             path: string;
+            /** @description Why this server can't read the folder (so it can't be a library folder), or `null`. */
+            unavailable?: string | null;
+            /**
+             * @description Why media doesn't belong here (a system folder, Lithium's own data), or `null`. It can
+             *     still be chosen, after a confirmation.
+             */
+            warning?: string | null;
         };
         /** @description A movie, show or album found at the provider. */
         Discovered: {
@@ -5915,6 +5922,8 @@ export interface components {
             /** @description `null` at a filesystem root. */
             parent?: string | null;
             path: string;
+            /** @description The listed folder's own warning, as for a directory. */
+            warning?: string | null;
         };
         /** @description Artwork and info found next to the media, by file name. */
         LocalFileNames: {

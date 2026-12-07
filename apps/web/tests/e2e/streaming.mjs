@@ -81,7 +81,7 @@ async function run(name, indexerUrl) {
     await streaming.focus()
     await page.keyboard.press('Enter')
     if ((await streaming.getAttribute('aria-pressed')) !== 'true') throw new Error('the keyboard did not choose streaming')
-    if (await dialog.getByText(/Add it as a network share/).count()) throw new Error('folders are still asked for')
+    if (await dialog.getByRole('button', { name: 'Network shares' }).count()) throw new Error('folders are still asked for')
     await dialog.getByLabel('Name').fill('Stream movies')
     // Only titles asked for: no daily lists, no feed titles.
     await dialog.getByLabel(/Popular, trending and upcoming titles/).uncheck()

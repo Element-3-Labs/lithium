@@ -1,9 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
 import { bestLocale, unwrap } from '@lithium/core'
-import { Check, Plus } from 'lucide-react'
-import { type FormEvent, useEffect, useState } from 'react'
+import { Check, Folder, Plus } from 'lucide-react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import Choice from '@/components/Choice'
-import LibraryFields from '@/components/LibraryFields'
+import Confetti from '@/components/Confetti'
+import LibraryFields, { defaultNames } from '@/components/LibraryFields'
+import SecretField from '@/components/SecretField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -14,7 +16,7 @@ import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
 import { saveLocalSecret } from '@/lib/desktop'
 import { createHousehold, newKey, savePerson } from '@/lib/household'
-import { PlexCard } from '@/pages/server/[key]/settings/connections'
+import { Connections } from '@/pages/server/[key]/settings/connections'
 import { activeKey, entry } from '@/lib/servers'
 import { session } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -24,9 +26,9 @@ export const layout = 'bare'
 const allSteps = [
   { id: 'account', label: 'You' },
   { id: 'library', label: 'Your media' },
-  { id: 'tmdb', label: 'Posters' },
+  { id: 'tmdb', label: 'Services' },
   { id: 'household', label: 'Household' },
-  { id: 'plex', label: 'Plex' },
+  { id: 'plex', label: 'Other apps' },
 ] as const
 type Step = (typeof allSteps)[number]['id'] | 'done'
 
@@ -56,11 +58,18 @@ export default function Setup() {
   const [kind, setKind] = useState<Schemas['LibraryKind']>('movies')
   const [name, setName] = useState('Movies')
   const [folders, setFolders] = useState<string[]>([])
-  const [tmdbKey, setTmdbKey] = useState('')
+  /** Libraries made in this step: more can be added before going on. */
+  const [added, setAdded] = useState<{ id: number; name: string; folders: number }[]>([])
+  /** Keys of the information services, all optional; TMDB is the one that matters most. */
+  const [keys, setKeys] = useState({ tmdb_api_key: '', omdb_api_key: '', tvdb_api_key: '', tvdb_pin: '' })
+  const setKey = (patch: Partial<typeof keys>) => setKeys((k) => ({ ...k, ...patch }))
+  const filled = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v))
+  const [subtitlesKey, setSubtitlesKey] = useState('')
+  const [appsConnected, setAppsConnected] = useState(false)
   const index = steps.findIndex((s) => s.id === step)
 
   // An error only describes the current state; any change clears it.
-  useEffect(() => setError(''), [step, kind, folders, account, tmdbKey])
+  useEffect(() => setError(''), [step, kind, folders, account, keys, subtitlesKey])
 
   async function run(event: FormEvent, action: () => Promise<void>) {
     event.preventDefault()
@@ -95,16 +104,29 @@ export default function Setup() {
       setStep('library')
     })
 
-  const addLibrary = (event: FormEvent) =>
+  /** Makes the library in the form. `next`: go on to the next step, or stay to add another. */
+  const addLibrary = (event: FormEvent, next = true) =>
     run(event, async () => {
-      if (!folders.length) throw new Error('Choose the folder where this media lives.')
-      await unwrap(api().POST('/api/v1/libraries', { body: { kind, name, folders } }))
-      setStep('tmdb')
+      // Going on with an empty form is fine once a library exists; it's only left blank.
+      if (!folders.length && !(next && added.length)) throw new Error('Choose the folder where this media lives.')
+      if (folders.length) {
+        const library = await unwrap(api().POST('/api/v1/libraries', { body: { kind, name, folders } }))
+        setAdded((list) => [...list, { id: library.id, name: library.name, folders: folders.length }])
+        // A fresh form for the next one, on the first kind not used yet.
+        const used = [...added.map((a) => a.name), name]
+        const nextKind = (['movies', 'shows', 'music', 'other'] as const).find((k) => k !== kind && !used.includes(defaultNames[k])) ?? 'other'
+        setKind(nextKind)
+        setName(defaultNames[nextKind])
+        setFolders([])
+      }
+      if (next) setStep('tmdb')
     })
 
   const saveKey = (event: FormEvent) =>
     run(event, async () => {
-      if (tmdbKey.trim()) await unwrap(api().PUT('/api/v1/settings/metadata', { body: { tmdb_api_key: tmdbKey.trim() } }))
+      // Only the keys typed: a blank one would remove a saved key.
+      if (Object.keys(filled).length) await unwrap(api().PUT('/api/v1/settings/metadata', { body: filled }))
+      if (subtitlesKey.trim()) await unwrap(api().PUT('/api/v1/settings/subtitles', { body: { api_key: subtitlesKey.trim() } }))
       setStep(afterPosters)
     })
 
@@ -119,7 +141,7 @@ export default function Setup() {
       <h1 className="mb-2 text-3xl font-semibold tracking-tight">{step === 'done' ? 'You’re all set' : 'Welcome to Lithium'}</h1>
       <p className="mb-10 text-muted-foreground">
         {step === 'done'
-          ? 'Your library is being scanned. Posters appear as Lithium finds them.'
+          ? `${added.length > 1 ? 'Your libraries are' : 'Your library is'} being scanned. Posters appear as Lithium finds them.`
           : 'A few short steps and your media is ready to watch. Everything after your account can be skipped and done later.'}
       </p>
 
@@ -204,35 +226,73 @@ export default function Setup() {
             </Button>
           </form>
         ) : step === 'library' ? (
-          <form className="flex flex-col gap-6" onSubmit={addLibrary}>
-            <h2 className="text-xl font-semibold">{localOnly ? 'Pick a folder with your media' : 'Add your first library'}</h2>
-            <LibraryFields kind={kind} onKindChange={setKind} name={name} onNameChange={setName} folders={folders} onFoldersChange={setFolders} />
+          <form className="flex flex-col gap-6" onSubmit={(e) => addLibrary(e)}>
+            <h2 className="text-xl font-semibold">{added.length ? 'Add another library, or continue' : localOnly ? 'Pick a folder with your media' : 'Add your first library'}</h2>
+            {added.length > 0 && (
+              <ul className="-mt-2 flex flex-col gap-2" aria-label="Libraries added">
+                {added.map((library) => (
+                  <li key={library.id} className="flex items-center gap-3 rounded-md bg-background px-4 py-2.5 text-sm">
+                    <Check className="size-4 flex-none text-primary" aria-hidden />
+                    <span className="flex-1 truncate font-medium">{library.name}</span>
+                    <span className="flex items-center gap-1.5 text-muted-foreground">
+                      <Folder className="size-4" aria-hidden />
+                      {library.folders} {library.folders === 1 ? 'folder' : 'folders'}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {/* Keyed by the count: a new form (folder picker open) after each library. */}
+            <LibraryFields key={added.length} kind={kind} onKindChange={setKind} name={name} onNameChange={setName} folders={folders} onFoldersChange={setFolders} />
             {errorText}
-            <Button type="submit" size="lg" className="self-end" disabled={busy}>
-              Add library
-            </Button>
+            <div className="flex flex-wrap justify-end gap-3">
+              <Button type="button" variant="secondary" size="lg" disabled={busy || !folders.length} onClick={(e) => void addLibrary(e, false)}>
+                <Plus />
+                Add, then another
+              </Button>
+              <Button type="submit" size="lg" disabled={busy}>
+                {added.length && !folders.length ? 'Continue' : 'Add and continue'}
+              </Button>
+            </div>
           </form>
         ) : step === 'tmdb' ? (
           <form className="flex flex-col gap-6" onSubmit={saveKey}>
-            <h2 className="text-xl font-semibold">Get posters for your movies</h2>
+            <h2 className="text-xl font-semibold">Posters, info and subtitles</h2>
             <p className="-mt-3 text-muted-foreground">
-              Lithium finds TV and music artwork on its own. Movie posters and descriptions come from TMDB, which needs a free key.{' '}
-              <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" className="text-primary underline underline-offset-4">
-                Get a key from TMDB
-              </a>{' '}
-              and paste it here.
+              Lithium finds TV and music artwork on its own. These services add the rest; each needs a key you get from its site, free unless noted. Only TMDB really matters; add the others now or later in Server settings.
             </p>
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="tmdb-key">TMDB API key</Label>
-              <Input id="tmdb-key" value={tmdbKey} onChange={(e) => setTmdbKey(e.target.value)} autoComplete="off" spellCheck={false} className="h-11" />
-            </div>
+            <Service
+              name="TMDB"
+              tag="Recommended"
+              text="Movie posters and descriptions, and age ratings: kids profiles only see rated titles."
+              link="https://www.themoviedb.org/settings/api"
+            >
+              <SecretField id="tmdb-key" value={keys.tmdb_api_key} onChange={(tmdb_api_key) => setKey({ tmdb_api_key })} saved={false} what="TMDB API key" placeholder="Paste your key" />
+            </Service>
+            <Service name="OMDb" tag="Optional" text="IMDb, Rotten Tomatoes and Metacritic scores on movies and shows." link="https://www.omdbapi.com/apikey.aspx">
+              <SecretField id="omdb-key" value={keys.omdb_api_key} onChange={(omdb_api_key) => setKey({ omdb_api_key })} saved={false} what="OMDb API key" placeholder="Paste your key" />
+            </Service>
+            <Service name="TheTVDB" tag="Optional" text="Cast and age ratings for shows. Its PIN comes with a TheTVDB subscription." link="https://thetvdb.com/api-information">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <SecretField id="tvdb-key" value={keys.tvdb_api_key} onChange={(tvdb_api_key) => setKey({ tvdb_api_key })} saved={false} what="TheTVDB API key" placeholder="API key" />
+                <SecretField value={keys.tvdb_pin} onChange={(tvdb_pin) => setKey({ tvdb_pin })} saved={false} what="TheTVDB PIN" placeholder="PIN" />
+              </div>
+            </Service>
+            <Service
+              name="OpenSubtitles"
+              tag="Optional"
+              text="Subtitles found from the player, and fetched for new downloads. An account (in Server settings → Subtitles) raises the daily downloads."
+              link="https://www.opensubtitles.com/en/consumers"
+            >
+              <SecretField id="opensubtitles-key" value={subtitlesKey} onChange={setSubtitlesKey} saved={false} what="OpenSubtitles API key" placeholder="Paste your key" />
+            </Service>
             {errorText}
             <div className="flex justify-end gap-3">
               <Button type="button" variant="ghost" size="lg" onClick={() => setStep(afterPosters)}>
                 Skip for now
               </Button>
-              <Button type="submit" size="lg" disabled={busy || !tmdbKey.trim()}>
-                Save key
+              <Button type="submit" size="lg" disabled={busy || (!Object.keys(filled).length && !subtitlesKey.trim())}>
+                Save keys
               </Button>
             </div>
           </form>
@@ -240,15 +300,28 @@ export default function Setup() {
           <HouseholdStep password={account.password} language={session.user.get()?.spoken_language || bestLocale(navigator.language)} onDone={() => setStep('plex')} />
         ) : step === 'plex' ? (
           <div className="flex flex-col gap-6">
-            <h2 className="text-xl font-semibold">Bring your Plex history</h2>
-            <p className="-mt-3 text-muted-foreground">Already on Plex? Each person’s watched titles, where they stopped, playlists and ratings come along. Lithium never changes anything at Plex.</p>
-            <PlexStep />
-            <Button size="lg" className="self-end" onClick={() => setStep('done')}>
-              Continue
-            </Button>
+            <h2 className="flex items-center gap-2 text-xl font-semibold">
+              Bring what your other apps know <Tag tag="Optional" />
+            </h2>
+            <p className="-mt-3 text-muted-foreground">
+              Already on Plex? Each person’s watched titles, where they stopped, playlists and ratings come along. Sonarr, Radarr and Lidarr bring the shows, movies and artists they follow. Lithium never changes anything in them. None of these? Skip this step.
+            </p>
+            <Connections setup onConnected={setAppsConnected} />
+            <div className="flex justify-end gap-3">
+              {appsConnected ? (
+                <Button size="lg" onClick={() => setStep('done')}>
+                  Continue
+                </Button>
+              ) : (
+                <Button variant="ghost" size="lg" onClick={() => setStep('done')}>
+                  Skip for now
+                </Button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-6">
+            <Confetti />
             <p className="text-muted-foreground">Home keeps a short checklist of what’s left, whenever you’re ready: your other servers, Lithium on your TV and phone, watching away from home, and downloads for offline.</p>
             <div className="flex flex-wrap gap-3">
               <Button size="lg" asChild>
@@ -361,13 +434,28 @@ function HouseholdStep({ password, language, onDone }: { password: string; langu
 }
 
 /** Plex sign-in, as on the server's Connections page. */
-function PlexStep() {
-  const [connection, setConnection] = useState<Schemas['AppConnection'] | undefined>()
-  const [users, setUsers] = useState<Schemas['User'][]>([])
-  const load = () => void unwrap(api().GET('/api/v1/integrations')).then((all) => setConnection(all.find((c) => c.kind === 'plex')), () => {})
-  useEffect(() => {
-    load()
-    void unwrap(api().GET('/api/v1/users')).then(setUsers, () => {})
-  }, [])
-  return <PlexCard connection={connection} users={users} onChange={load} open />
+/** One information service in setup: what it brings, whether it matters, and its key field (`children`). */
+function Service({ name, tag, text, link, children }: { name: string; tag: 'Recommended' | 'Optional'; text: string; link: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-3 rounded-lg bg-background p-4" aria-label={name}>
+      <div>
+        <h3 className="flex items-center gap-2 font-semibold">
+          {name}
+          <Tag tag={tag} />
+        </h3>
+        <p className="mt-1 text-sm text-muted-foreground">
+          {text}{' '}
+          <a href={link} target="_blank" rel="noopener" className="text-primary underline underline-offset-4" aria-label={`Get a ${name} key`}>
+            Get a key
+          </a>
+        </p>
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Says whether a setup choice matters: Recommended (accent) or Optional (quiet). */
+function Tag({ tag }: { tag: 'Recommended' | 'Optional' }) {
+  return <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', tag === 'Recommended' ? 'bg-primary/15 text-primary' : 'bg-surface-raised text-muted-foreground')}>{tag}</span>
 }

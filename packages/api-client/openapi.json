@@ -16652,6 +16652,20 @@
           },
           "path": {
             "type": "string"
+          },
+          "unavailable": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why this server can't read the folder (so it can't be a library folder), or `null`."
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why media doesn't belong here (a system folder, Lithium's own data), or `null`. It can\nstill be chosen, after a confirmation."
           }
         }
       },
@@ -19785,6 +19799,13 @@
           },
           "path": {
             "type": "string"
+          },
+          "warning": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The listed folder's own warning, as for a directory."
           }
         }
       },
