@@ -7,7 +7,12 @@ import { cn } from '@/lib/utils'
  * columns of the grid it sits in.
  */
 export default function SettingsCard({ icon, title, badge, status, warning, defaultOpen = false, children }: { icon: ReactNode; title: string; badge?: ReactNode; status: ReactNode; warning?: boolean; defaultOpen?: boolean; children: ReactNode }) {
-  const [open, setOpen] = useState(defaultOpen)
+  // `defaultOpen` often turns true once the settings load: the card opens then, and never closes by
+  // itself (saving a key would otherwise fold it under the person). Their click decides after that.
+  const [suggested, setSuggested] = useState(defaultOpen)
+  if (defaultOpen && !suggested) setSuggested(true)
+  const [choice, setChoice] = useState<boolean | null>(null)
+  const open = choice ?? suggested
   const id = useId()
   return (
     <section aria-labelledby={`${id}-name`} className={cn('rounded-xl bg-surface', open && 'lg:col-span-2')}>
@@ -15,7 +20,7 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
         type="button"
         aria-expanded={open}
         aria-controls={`${id}-body`}
-        onClick={() => setOpen(!open)}
+        onClick={() => setChoice(!open)}
         className="flex w-full items-center gap-3 rounded-xl p-4 text-left sm:gap-4 sm:p-5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {icon}
