@@ -509,13 +509,16 @@ pub async fn activity(
         f64,
     )> = sqlx::query_as(&format!(
         "SELECT p.user_id, u.display_name, i.id, i.kind, i.title, s.title, se.index_number,
-                    i.index_number, coalesce({}, {}), p.last_position, p.duration
+                    i.index_number, coalesce({}, {}, {}), p.last_position, p.duration
              FROM plays p JOIN users u ON u.id = p.user_id JOIN items i ON i.id = p.item_id
              LEFT JOIN items se ON se.id = i.parent_id AND i.kind = 'episode'
              LEFT JOIN items s ON s.id = se.parent_id
+             -- A song shows its album's cover (tracks have none of their own).
+             LEFT JOIN items al ON al.id = i.parent_id AND i.kind = 'track'
              WHERE julianday(p.updated_at) > julianday('now', '-60 seconds')
              ORDER BY p.updated_at DESC",
         poster("s"),
+        poster("al"),
         poster("i"),
     ))
     .fetch_all(db)
