@@ -6365,6 +6365,11 @@ export interface components {
              */
             model_id?: number | null;
         };
+        /** @description The signed-in user, and what the server says to them. */
+        Me: components["schemas"]["User"] & {
+            /** @description The owner's message for when the server can't be reached: apps keep it to show then. */
+            unavailable_message?: string | null;
+        };
         MediaFile: {
             file_name: string;
             /** Format: int64 */
@@ -7378,6 +7383,8 @@ export interface components {
             /** @description Last DNS check (ISO 8601, UTC). */
             public_name_checked_at?: string | null;
             public_name_status: components["schemas"]["Status"];
+            /** @description Shown to people while they can't reach this server (clients keep a copy). */
+            unavailable_message?: string | null;
         };
         /** @description A new device session. */
         Session: {
@@ -8163,6 +8170,8 @@ export interface components {
             name?: string | null;
             /** @description A domain you control; an empty string removes it. */
             public_name?: string | null;
+            /** @description At most 280 characters; an empty string removes it. */
+            unavailable_message?: string | null;
         };
         UpdateSubtitleSettings: {
             /** @description An empty string removes it. */
@@ -13922,7 +13931,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["User"];
+                    "application/json": components["schemas"]["Me"];
                 };
             };
         };

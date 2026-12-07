@@ -7849,7 +7849,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/User"
+                  "$ref": "#/components/schemas/Me"
                 }
               }
             }
@@ -21216,6 +21216,26 @@
           }
         }
       },
+      "Me": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/User"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "unavailable_message": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The owner's message for when the server can't be reached: apps keep it to show then."
+              }
+            }
+          }
+        ],
+        "description": "The signed-in user, and what the server says to them."
+      },
       "MediaFile": {
         "type": "object",
         "required": [
@@ -24182,6 +24202,13 @@
           },
           "public_name_status": {
             "$ref": "#/components/schemas/Status"
+          },
+          "unavailable_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Shown to people while they can't reach this server (clients keep a copy)."
           }
         }
       },
@@ -26489,6 +26516,13 @@
               "null"
             ],
             "description": "A domain you control; an empty string removes it."
+          },
+          "unavailable_message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "At most 280 characters; an empty string removes it."
           }
         }
       },

@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Check, Radio } from 'lucide-react'
+import { ArrowDownToLine, Check, Radio, Unplug } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 export type TileState = 'available' | 'requested' | 'stream' | 'checking' | 'offline' | 'watched'
@@ -29,6 +29,15 @@ export function WatchedMark() {
   return (
     <span className="absolute top-2 right-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" role="img" aria-label="Watched">
       <Check className="size-4" aria-hidden />
+    </span>
+  )
+}
+
+/** A tile's top-left mark: its server doesn't answer (`label` says which). */
+export function UnplugMark({ label }: { label: string }) {
+  return (
+    <span className="absolute top-2 left-2 grid size-6 place-items-center rounded-full bg-black/70 text-white backdrop-blur-sm" role="img" aria-label={label} title={label}>
+      <Unplug className="size-3.5" aria-hidden />
     </span>
   )
 }

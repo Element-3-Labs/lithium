@@ -1,9 +1,11 @@
 import { plural } from '@lithium/core'
-import { ChevronRight } from 'lucide-react'
+import { ChevronRight, Unplug } from 'lucide-react'
 import type { Schemas } from '@lithium/api-client'
 import { type Library, useLibraries } from '@/lib/libraries'
+import { downText } from '@/components/ServerDown'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
+import { useDownTest } from '@/lib/reachability'
 import { useServers } from '@/lib/servers'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 
@@ -24,11 +26,14 @@ export function useHubLibraries(kinds: Schemas['LibraryKind'][]): Library[] {
 export default function HubLibraries({ libraries }: { libraries: Library[] }) {
   const servers = useServers()
   const several = servers.length > 1
+  const isDown = useDownTest()
   if (!libraries.length) return null
   return (
     <ul className="flex flex-col gap-1" aria-label="Libraries">
       {libraries.map((library, i) => {
         const Icon = libraryIcon(library)
+        const down = isDown(library.server)
+        const serverName = servers.find((s) => s.key === library.server)?.name ?? ''
         return (
           <li key={`${library.server}:${library.id}`}>
             <Link to={`/libraries/${library.server}/${library.id}`} className={hubRow} data-arrival={i === 0 || undefined}>
@@ -37,9 +42,10 @@ export default function HubLibraries({ libraries }: { libraries: Library[] }) {
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-medium">{library.name}</span>
-                <span className="block truncate text-sm text-muted-foreground tabular-nums">
-                  {plural(library.stats.item_count, COUNT[library.kind])}
-                  {several && ` · ${servers.find((s) => s.key === library.server)?.name ?? ''}`}
+                <span className="flex items-center gap-1.5 truncate text-sm text-muted-foreground tabular-nums">
+                  {down && <Unplug className="size-3.5 flex-none" aria-hidden />}
+                  {down ? downText(serverName) : plural(library.stats.item_count, COUNT[library.kind])}
+                  {several && !down && ` · ${serverName}`}
                 </span>
               </span>
               <ChevronRight className="size-5 flex-none text-muted-foreground" aria-hidden />

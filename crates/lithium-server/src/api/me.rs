@@ -129,10 +129,25 @@ pub struct Device {
     pub current: bool,
 }
 
+/// The signed-in user, and what the server says to them.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct Me {
+    #[serde(flatten)]
+    pub user: User,
+    /// The owner's message for when the server can't be reached: apps keep it to show then.
+    pub unavailable_message: Option<String>,
+}
+
 /// The signed-in user.
-#[utoipa::path(get, path = "/me", tag = "me", responses((status = 200, body = User)))]
-pub async fn get_me(current: CurrentUser) -> Json<User> {
-    Json(current.user)
+#[utoipa::path(get, path = "/me", tag = "me", responses((status = 200, body = Me)))]
+pub async fn get_me(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<Me>, ApiError> {
+    Ok(Json(Me {
+        user: current.user,
+        unavailable_message: crate::api::server_settings::unavailable_message(&state.db).await?,
+    }))
 }
 
 /// Updates the signed-in user's name, profile details and UI preferences.

@@ -19,7 +19,29 @@ export const libraries = {
   progress: createStore<Record<string, { found: number; processed: number }>>({}),
 }
 
-/** Reloads the libraries of one server (or all). A server that can't answer keeps its last list. */
+const CACHE_KEY = 'lithium.libraries'
+
+function readCache(): Record<string, Library[]> {
+  try {
+    return JSON.parse(localStorage.getItem(CACHE_KEY) ?? '{}') as Record<string, Library[]>
+  } catch {
+    return {}
+  }
+}
+
+/** Each server's last list, kept on the device so a server down at startup still lists its libraries. */
+function writeCache(fetched: (readonly [string, Library[] | null])[], signedIn: Set<string>) {
+  const cache = readCache()
+  for (const [key, list] of fetched) if (list) cache[key] = list
+  for (const key of Object.keys(cache)) if (!signedIn.has(key)) delete cache[key]
+  try {
+    localStorage.setItem(CACHE_KEY, JSON.stringify(cache))
+  } catch {
+    // A full disk: the next startup lists only the servers that answer.
+  }
+}
+
+/** Reloads the libraries of one server (or all). A server that can't answer keeps its last list, or the cached one. */
 export async function refreshLibraries(only?: string) {
   const targets = servers.get().filter((s) => s.user && (!only || s.key === only))
   const fetched = await Promise.all(
@@ -33,10 +55,16 @@ export async function refreshLibraries(only?: string) {
     }),
   )
   const signedIn = new Set(servers.get().filter((s) => s.user).map((s) => s.key))
+  writeCache(fetched, signedIn)
+  const cache = readCache()
   libraries.list.set((current) => {
     const next = current.filter((l) => signedIn.has(l.server))
     let merged = next
-    for (const [key, list] of fetched) if (list) merged = [...merged.filter((l) => l.server !== key), ...list]
+    for (const [key, list] of fetched) {
+      // A server that didn't answer keeps the list it has here, else the cached one.
+      const kept = list ?? (merged.some((l) => l.server === key) ? null : (cache[key] ?? []))
+      if (kept) merged = [...merged.filter((l) => l.server !== key), ...kept]
+    }
     // Servers in device order, then libraries in each server's order.
     const order = servers.get().map((s) => s.key)
     return merged.sort((a, b) => order.indexOf(a.server) - order.indexOf(b.server))

@@ -9,6 +9,7 @@ import KindToggles from '@/components/KindToggles'
 import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import Row from '@/components/Row'
+import { ServerDownNotice } from '@/components/ServerDown'
 import SetupBanner from '@/components/SetupBanner'
 import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
@@ -21,6 +22,7 @@ import { useTitle } from '@/lib/head'
 import { homeStats, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome } from '@/lib/home'
 import { homeSections, PER_ROW, ROW_KINDS } from '@/lib/homeSections'
 import { libraryRef, useLibraries } from '@/lib/libraries'
+import { useComeback, useUnreachable } from '@/lib/reachability'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { Link } from '@/lib/nav'
 import { episodeCode } from '@/lib/overview'
@@ -78,6 +80,9 @@ export default function Page() {
   const comingStatus = useTileStatus((coming ?? []).map((r) => r.title))
   /** The artists in the music libraries: albums coming out are "here" by artist. */
   const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
+  const down = useUnreachable(signedIn.map((s) => s.key))
+  // A server that answers again: what it couldn't send reloads.
+  const back = useComeback(signedIn.map((s) => s.key))
   const keys = signedIn.map((s) => s.key).join(' ')
   const owned = signedIn.find((s) => s.user?.role === 'owner')
   const enabled = SECTIONS.filter((s) => sections[s]).join(',')
@@ -94,7 +99,7 @@ export default function Page() {
         ),
       ),
     ).then((lists) => setContinueItems(continueRows(lists.flat())))
-  }, [keys])
+  }, [keys, back])
 
   useEffect(() => {
     if (!sections.coming) return setComing([])
@@ -133,10 +138,11 @@ export default function Page() {
     return () => {
       live = false
     }
-  }, [homesKey])
+  }, [homesKey, back])
 
   useEffect(() => {
-    const missing = libraries.filter((library) => !shelves[libraryRef(library)])
+    // After a server answers again, empty shelves (perhaps a failed load) load again too.
+    const missing = libraries.filter((library) => !shelves[libraryRef(library)] || (back > 0 && !shelves[libraryRef(library)]!.length))
     if (!missing.length) return
     void Promise.all(
       missing.map((library) =>
@@ -147,7 +153,7 @@ export default function Page() {
       ),
     ).then((pages) => setShelves((current) => ({ ...current, ...Object.fromEntries(missing.map((library, i) => [libraryRef(library), pages[i]!])) })))
     // Only when the list of libraries changes, like the Vue watcher.
-  }, [libraries])
+  }, [libraries, back])
 
   /** Toggles "Show all"; a Home section loads its longer list the first time. */
   function toggle(row: Expandable) {
@@ -252,10 +258,12 @@ export default function Page() {
             )
           })}
         </p>
-        <Button variant="secondary" onClick={() => setSettingsOpen(true)}>
+        {/* Not on phones (the tab bar's width): Home keeps its rows as set on a larger screen. */}
+        <Button variant="secondary" className="max-md:hidden" onClick={() => setSettingsOpen(true)}>
           <SlidersHorizontal /> Home settings
         </Button>
       </div>
+      <ServerDownNotice keys={down} />
       {owned && <SetupBanner server={owned.key} />}
 
       {available.length > 0 && (

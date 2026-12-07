@@ -5,10 +5,9 @@ import { isDesktop, isOwnServer, startServer } from './desktop'
 import { activeKey, api, entry, isAdminOf, legacyServer, patchServer, probeServer, putServer, servers } from './servers'
 import { createStore } from './store'
 
-type User = Schemas['User']
+export { reachable } from './reachability'
 
-/** How each server answered when the device last checked: reachable or not. */
-export const reachable = createStore<Record<string, boolean>>({})
+type User = Schemas['User']
 
 /**
  * Session state. `user`/`serverName` are those of the active server (see `servers.ts`), so pages
@@ -85,8 +84,8 @@ export async function loadSession(force = false) {
       }
     }),
   )
+  // Each answer (or its absence) already went to the reachability store, through the API client.
   for (const [key, ok, user] of results) if (ok) patchServer(key, { user })
-  reachable.set(Object.fromEntries(results.map(([key, ok]) => [key, ok])))
   session.loaded.set(true)
 }
 

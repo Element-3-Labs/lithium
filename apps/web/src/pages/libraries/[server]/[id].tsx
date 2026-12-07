@@ -8,6 +8,7 @@ import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile from '@/components/PosterTile'
+import { ServerDownState } from '@/components/ServerDown'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -18,7 +19,9 @@ import { useTitle } from '@/lib/head'
 import { RATING_SOURCES, ratingSource } from '@/lib/ratingPrefs'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
+import { unreachable } from '@/lib/offline/progress'
 import { playableOf, playNow } from '@/lib/queue'
+import { useComeback, useReachable } from '@/lib/reachability'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
 import { cn } from '@/lib/utils'
@@ -29,6 +32,9 @@ export default function Page() {
   const params = useParams()
   const id = Number(params.id)
   const server = decodeURIComponent(params.server ?? '')
+  const down = !useReachable(server)
+  // Opens again when its server answers again.
+  const back = useComeback([server])
   const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
   /** One entry per title in the list; `undefined` until its page has loaded. */
   const [items, setItems] = useState<(Schemas['Item'] | undefined)[]>([])
@@ -187,13 +193,14 @@ export default function Page() {
       await load()
     } catch (e) {
       if ((e as ApiError).status === 404) setNotFound(true)
-      else throw e
+      // Its server doesn't answer: the page says so (`down`).
+      else if (!unreachable(e)) throw e
     }
   }
 
   useEffect(() => {
     void open()
-  }, [server, id])
+  }, [server, id, back])
 
   // A new search or view reloads from the first page; the first load comes from `open`.
   const loaded = useRef(debounced + viewKey)
@@ -214,6 +221,7 @@ export default function Page() {
     refresh.current = setTimeout(() => void load(), 1500)
   })
 
+  if (down && !library) return <ServerDownState server={server} what="This library" />
   if (notFound)
     return (
       <div className="rounded-xl bg-surface p-10">

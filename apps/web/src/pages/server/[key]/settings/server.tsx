@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { timeAgo, unwrap } from '@lithium/core'
-import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Globe, Tag } from 'lucide-react'
+import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Globe, Tag, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ServerSettingsLayout from '@/components/ServerSettingsLayout'
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { copyText } from '@/lib/clipboard'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -41,6 +42,7 @@ export default function Page() {
   const [settings, setSettings] = useState<Schemas['ServerSettings'] | null>(null)
   const [name, setName] = useState('')
   const [publicName, setPublicName] = useState('')
+  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [remote, setRemote] = useState<Schemas['RemoteStatus'] | null>(null)
@@ -52,6 +54,7 @@ export default function Page() {
     setSettings(next)
     setName(next.name)
     setPublicName(next.public_name ?? '')
+    setMessage(next.unavailable_message ?? '')
     session.serverName.set(next.name)
   }
 
@@ -113,6 +116,27 @@ export default function Page() {
         <div className="flex gap-3">
           <Input id="server-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={100} className="h-11" />
           <Button type="submit" variant="secondary" className="h-11" disabled={busy || name.trim() === settings?.name}>
+            Save
+          </Button>
+        </div>
+      </form>
+      </SettingsSection>
+      <SettingsSection icon={Unplug} title="When it isn’t answering" status={settings ? (settings.unavailable_message ?? 'No message') : 'Loading…'}>
+      <form
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          void save({ unavailable_message: message }, 'Message saved.')
+        }}
+      >
+        <Label htmlFor="unavailable-message">Message when the server isn’t answering</Label>
+        <p className="text-sm text-muted-foreground">Shown to everyone when they can’t reach this server, for example when it sleeps at night.</p>
+        <Textarea id="unavailable-message" value={message} onChange={(e) => setMessage(e.target.value)} maxLength={280} rows={3} placeholder="The server sleeps from 1 to 7 am." />
+        <div className="flex items-center justify-between gap-3">
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {message.length} / 280
+          </span>
+          <Button type="submit" variant="secondary" disabled={busy || message.trim() === (settings?.unavailable_message ?? '')}>
             Save
           </Button>
         </div>

@@ -1,7 +1,8 @@
-import { Plus, Smartphone } from 'lucide-react'
+import { Plus, Smartphone, Unplug } from 'lucide-react'
 import { useState } from 'react'
 import LinkDeviceDialog from '@/components/LinkDeviceDialog'
 import NearbyList from '@/components/NearbyList'
+import { downText, OwnerMessage } from '@/components/ServerDown'
 import SettingsLayout from '@/components/SettingsLayout'
 import {
   AlertDialog,
@@ -18,14 +19,16 @@ import { useTitle } from '@/lib/head'
 import { refreshLibraries } from '@/lib/libraries'
 import { Link, useNav } from '@/lib/nav'
 import { removeServer, type ServerEntry, useAllServers } from '@/lib/servers'
-import { reachable, signOut } from '@/lib/session'
+import { messages, useDownTest } from '@/lib/reachability'
+import { signOut } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 /** Every server on this device: its sign-in, signing out of it, removing it, adding another. */
 export default function Page() {
   useTitle('Servers · Lithium')
   const list = useAllServers()
-  const answers = reachable.use()
+  const isDown = useDownTest()
+  const said = messages.use()
   const [removing, setRemoving] = useState<ServerEntry | null>(null)
   const [linking, setLinking] = useState(false)
   const navigate = useNav()
@@ -44,7 +47,7 @@ export default function Page() {
   }
 
   function status(server: ServerEntry): { text: string; tone: string } {
-    if (answers[server.key] === false) return { text: 'Can’t be reached right now', tone: 'text-warning' }
+    if (isDown(server.key)) return { text: `${downText(server.name)}.`, tone: 'text-muted-foreground' }
     if (server.user) return { text: `Signed in as ${server.user.display_name}`, tone: 'text-success' }
     return { text: 'Signed out', tone: 'text-muted-foreground' }
   }
@@ -56,11 +59,15 @@ export default function Page() {
           const s = status(server)
           return (
             <li key={server.key} className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg bg-background px-5 py-4">
-              <span className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1">
                 <span className="block font-medium">{server.name || 'Unnamed server'}</span>
                 <span className="block truncate text-sm text-muted-foreground">{server.url === '' ? 'This server' : server.url}</span>
-                <span className={cn('block text-sm', s.tone)}>{s.text}</span>
-              </span>
+                <span className={cn('flex items-center gap-1.5 text-sm', s.tone)}>
+                  {isDown(server.key) && <Unplug className="size-3.5 flex-none" aria-hidden />}
+                  {s.text}
+                </span>
+                {isDown(server.key) && said[server.key] && <div className="mt-2"><OwnerMessage>{said[server.key]}</OwnerMessage></div>}
+              </div>
               {server.user ? (
                 <Button variant="ghost" size="sm" onClick={() => void leave(server)}>
                   Sign out of this server

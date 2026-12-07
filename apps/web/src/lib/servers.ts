@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiClient, createClient, normalizeAddress } from '@lithium/core'
 import { recordRequest } from './diagnosticsLog'
+import { markReachable } from './reachability'
 import { createStore } from './store'
 
 type User = Schemas['User']
@@ -105,6 +106,21 @@ export const pageFetch: typeof fetch = (input, init) => {
   )
 }
 
+/** {@link pageFetch} that tells the reachability store how server `key` answered: any answer means up. */
+const reportingFetch =
+  (key: string): typeof fetch =>
+  (input, init) =>
+    pageFetch(input, init).then(
+      (response) => {
+        markReachable(key, true)
+        return response
+      },
+      (e: unknown) => {
+        if (!(e instanceof DOMException && e.name === 'AbortError')) markReachable(key, false)
+        return Promise.reject(e)
+      },
+    )
+
 const clients = new Map<string, ApiClient>()
 let active: string | null = null
 
@@ -132,7 +148,7 @@ export function api(key?: string | null): ApiClient {
   const id = server?.key ?? ''
   let client = clients.get(id)
   if (!client) {
-    client = createClient(server?.url ?? '', server?.token ?? null, pageFetch)
+    client = createClient(server?.url ?? '', server?.token ?? null, server ? reportingFetch(server.key) : pageFetch)
     clients.set(id, client)
   }
   return client

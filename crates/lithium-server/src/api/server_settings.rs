@@ -27,6 +27,8 @@ pub struct ServerSettings {
     pub dns_record_value: String,
     /// Whether people may download media from this server (each person can still be switched off).
     pub downloads: bool,
+    /// Shown to people while they can't reach this server (clients keep a copy).
+    pub unavailable_message: Option<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -36,10 +38,20 @@ pub struct UpdateServerSettings {
     pub public_name: Option<String>,
     /// Allow people to download media.
     pub downloads: Option<bool>,
+    /// At most 280 characters; an empty string removes it.
+    pub unavailable_message: Option<String>,
 }
 
 /// The `settings` key of the server-wide download switch (absent: off).
 const SETTING_DOWNLOADS: &str = "media_downloads";
+/// The `settings` key of the message for when the server can't be reached.
+const SETTING_UNAVAILABLE: &str = "unavailable_message";
+const UNAVAILABLE_MAX: usize = 280;
+
+/// The owner's message for when the server can't be reached, if any.
+pub async fn unavailable_message(db: &sqlx::SqlitePool) -> anyhow::Result<Option<String>> {
+    crate::metadata::setting(db, SETTING_UNAVAILABLE).await
+}
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -72,6 +84,7 @@ async fn read(state: &AppState) -> Result<ServerSettings, ApiError> {
             .await?
             .as_deref()
             == Some("true"),
+        unavailable_message: unavailable_message(&state.db).await?,
     })
 }
 
@@ -116,14 +129,9 @@ pub async fn update_server(
     let name = body
         .name
         .map(|name| {
-            let name = name.trim().to_owned();
-            if (1..=100).contains(&name.chars().count()) {
-                Ok(name)
-            } else {
-                Err(ApiError::BadRequest(
-                    "name must be 1 to 100 characters".into(),
-                ))
-            }
+            crate::db::clean_name(&name)
+                .map(str::to_owned)
+                .ok_or_else(|| ApiError::BadRequest("name must be 1 to 100 characters".into()))
         })
         .transpose()?;
     let public_name = body
@@ -133,16 +141,38 @@ pub async fn update_server(
             value => public_name::validate_name(value).map(Some),
         })
         .transpose()?;
+    let unavailable = body
+        .unavailable_message
+        .map(|message| {
+            let message = message.trim().to_owned();
+            if message.chars().count() > UNAVAILABLE_MAX {
+                Err(ApiError::BadRequest(format!(
+                    "the message must be at most {UNAVAILABLE_MAX} characters"
+                )))
+            } else {
+                Ok(message)
+            }
+        })
+        .transpose()?;
 
     if let Some(name) = name {
         // shortcut: the mDNS advertisement keeps the startup name until restart; re-registering it needs a handle on the running advertisement.
-        sqlx::query("UPDATE server_identity SET name = ? WHERE id = 'self'")
-            .bind(name)
-            .execute(&state.db)
-            .await?;
+        crate::db::set_name(&state.db, &name).await?;
     }
     if let Some(downloads) = body.downloads {
         set_setting(&state.db, SETTING_DOWNLOADS, downloads.then_some("true")).await?;
+    }
+    if let Some(message) = unavailable {
+        set_setting(
+            &state.db,
+            SETTING_UNAVAILABLE,
+            Some(message.as_str()).filter(|m| !m.is_empty()),
+        )
+        .await?;
+        state.events.publish(
+            "server.changed",
+            serde_json::json!({ "unavailable_message": Some(message).filter(|m| !m.is_empty()) }),
+        );
     }
     if let Some(public_name) = public_name {
         set_setting(&state.db, SETTING_NAME, public_name.as_deref()).await?;

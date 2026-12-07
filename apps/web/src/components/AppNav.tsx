@@ -1,4 +1,4 @@
-import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings } from 'lucide-react'
+import { ArrowDownToLine, Bug, CalendarDays, Lightbulb, Mic, MonitorSmartphone, ChevronsUpDown, Compass, Home, Inbox, LoaderCircle, PanelLeft, Repeat, Search, Server, Settings, Unplug } from 'lucide-react'
 import { type ComponentType, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { Tooltip } from 'radix-ui'
 import { useLocation } from 'react-router'
@@ -6,6 +6,7 @@ import logo from '@/assets/logo.png'
 import BetaBadge from '@/components/BetaBadge'
 import { paletteShortcut } from '@/components/CommandPalette'
 import PlaylistNav from '@/components/playlists/PlaylistNav'
+import { downText } from '@/components/ServerDown'
 import UserAvatar from '@/components/UserAvatar'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { setPaletteOpen } from '@/lib/commandPalette'
@@ -17,6 +18,7 @@ import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
 import { catalog } from '@/lib/offline/catalog'
 import { canRequest } from '@/lib/requests'
+import { messages, useDownTest } from '@/lib/reachability'
 import { serverPath } from '@/lib/serverPaths'
 import { entry, isAdminOf, useServers } from '@/lib/servers'
 import { useAdministered, useSession } from '@/lib/session'
@@ -45,6 +47,8 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const user = activeUser ?? signedIn[0]?.user ?? null
   const several = signedIn.length > 1
   const serverName = (key: string) => signedIn.find((s) => s.key === key)?.name ?? ''
+  const isDown = useDownTest()
+  const said = messages.use()
   const switchProfile = useCanSwitchProfile()
   const offlineRoots = catalog.use().roots.length > 0
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
@@ -60,34 +64,24 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     const to = `/libraries/${library.server}/${library.id}`
     return (
       <Link key={to} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
-        <Icon className="size-5" />
-        <span className="flex-1 truncate">
+        <Icon className={cn('size-5', isDown(library.server) && 'opacity-50')} />
+        <span className={cn('flex-1 truncate', isDown(library.server) && 'text-muted-foreground')}>
           {library.name}
           {several && <span className="text-muted-foreground"> · {serverName(library.server)}</span>}
         </span>
-        {/* What a server is busy with is for the people who run it (owner and admins). */}
-        {activity(library) && isAdminOf(entry(library.server)) && (
-          <>
-            {/* On hover, everything it's busy with and how much is left; read out for screen readers. */}
-            <Tooltip.Root>
-              <Tooltip.Trigger asChild>
-                <span className="-m-1 flex-none p-1">
-                  <LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />
-                </span>
-              </Tooltip.Trigger>
-              <Tooltip.Portal>
-                <Tooltip.Content side="right" sideOffset={12} className="z-50 max-w-72 rounded-lg border border-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
-                  <p className="mb-1 font-medium">{library.name}</p>
-                  <ul className="flex flex-col gap-0.5 text-muted-foreground">
-                    {activityDetails(library, progress[libraryRef(library)]).map((line) => (
-                      <li key={line}>{line}</li>
-                    ))}
-                  </ul>
-                </Tooltip.Content>
-              </Tooltip.Portal>
-            </Tooltip.Root>
-            <span className="sr-only">{activityDetails(library, progress[libraryRef(library)]).join(', ')}</span>
-          </>
+        {isDown(library.server) ? (
+          <SideHint icon={<Unplug className="size-4 text-muted-foreground" aria-hidden="true" />} title={downText(serverName(library.server))} lines={said[library.server] ? [said[library.server]!] : []} spoken={[downText(serverName(library.server)), said[library.server] ?? '']} />
+        ) : (
+          // What a server is busy with is for the people who run it (owner and admins).
+          activity(library) &&
+          isAdminOf(entry(library.server)) && (
+            <SideHint
+              icon={<LoaderCircle className="size-4 animate-spin text-primary motion-reduce:animate-none" aria-hidden="true" />}
+              title={library.name}
+              lines={activityDetails(library, progress[libraryRef(library)])}
+              spoken={activityDetails(library, progress[libraryRef(library)])}
+            />
+          )
         )}
       </Link>
     )
@@ -285,5 +279,29 @@ function MenuLink({ to, icon: Icon, onNavigate, children }: { to: string; icon: 
         <span className="truncate">{children}</span>
       </Link>
     </DropdownMenuItem>
+  )
+}
+
+/** A sidebar row's trailing icon with a card on hover; the card's text is read out for screen readers too. */
+function SideHint({ icon, title, lines, spoken }: { icon: ReactNode; title: string; lines: string[]; /** Read out after the row's name. */ spoken: string[] }) {
+  return (
+    <>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>
+          <span className="-m-1 flex-none p-1">{icon}</span>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content side="right" sideOffset={12} className="z-50 max-w-72 rounded-lg border border-border bg-popover px-3 py-2.5 text-sm text-popover-foreground shadow-lg">
+            <p className={cn('font-medium', lines.length > 0 && 'mb-1')}>{title}</p>
+            <ul className="flex flex-col gap-0.5 text-muted-foreground">
+              {lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
+      <span className="sr-only">{spoken.filter(Boolean).join(', ')}</span>
+    </>
   )
 }

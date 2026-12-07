@@ -191,3 +191,39 @@ async fn rename_shows_in_health_and_only_admins_change_settings() {
     .await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn the_unavailable_message_reaches_everyone_on_me() {
+    let (app, _state, _dns, _dir) = app_with_dns().await;
+    let owner = setup_owner(&app).await;
+    let (_, user) = create_user(&app, &owner, "sam", "user").await;
+
+    let (status, body) = put(
+        &app,
+        &owner,
+        json!({ "unavailable_message": "  The NAS sleeps from 1 to 7 am. " }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body["unavailable_message"],
+        "The NAS sleeps from 1 to 7 am."
+    );
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&user), None).await).await;
+    assert_eq!(me["unavailable_message"], "The NAS sleeps from 1 to 7 am.");
+    assert_eq!(me["username"], "sam");
+
+    let (status, _) = put(
+        &app,
+        &owner,
+        json!({ "unavailable_message": "a".repeat(281) }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, _) = put(&app, &user, json!({ "unavailable_message": "mine" })).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+
+    put(&app, &owner, json!({ "unavailable_message": "" })).await;
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&user), None).await).await;
+    assert!(me["unavailable_message"].is_null(), "{me}");
+}

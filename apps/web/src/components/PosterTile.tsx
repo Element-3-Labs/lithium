@@ -5,11 +5,14 @@ import { Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
-import TileBadge, { streamState, WatchedMark } from '@/components/TileBadge'
+import { downText } from '@/components/ServerDown'
+import TileBadge, { streamState, UnplugMark, WatchedMark } from '@/components/TileBadge'
 import { keptOffline } from '@/lib/offline/actions'
 import { offlineReady } from '@/lib/offline/catalog'
 import { useStreamOnly } from '@/lib/libraries'
 import { isMusic } from '@/lib/queue'
+import { useReachable } from '@/lib/reachability'
+import { servers } from '@/lib/servers'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
@@ -75,6 +78,9 @@ export default function PosterTile({
   // On this device, ready to play without a network.
   offlineReady.use()
   const offline = keptOffline(server, item.id)
+  // Its server doesn't answer: dimmed and marked, unless it plays from this device.
+  const down = !useReachable(server) && !offline
+  const serverName = servers.use().find((s) => s.key === server)?.name
 
   return (
     <div className="group/tile relative">
@@ -97,15 +103,16 @@ export default function PosterTile({
         style={named ? { viewTransitionName: 'poster' } : undefined}
       >
         {poster ? (
-          <ServerImg server={server} src={poster} width="fill" alt={name} className="size-full object-cover" loading="lazy" />
+          <ServerImg server={server} src={poster} width="fill" alt={name} className={cn('size-full object-cover', down && 'opacity-50 grayscale')} loading="lazy" />
         ) : (
-          <div className="grid size-full place-items-center p-4 text-center text-sm text-muted-foreground">
+          <div className={cn('grid size-full place-items-center p-4 text-center text-sm text-muted-foreground', down && 'opacity-50')}>
             <span className="flex flex-col items-center gap-3">
               <Fallback className="size-8 opacity-60" />
               {name}
             </span>
           </div>
         )}
+        {down && <UnplugMark label={downText(serverName)} />}
         {!marks ? null : item.watched ? (
           <WatchedMark />
         ) : item.unwatched_count ? (

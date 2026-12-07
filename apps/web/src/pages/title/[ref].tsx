@@ -1,5 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { offlineReady } from '@/lib/offline/catalog'
+import { unreachable } from '@/lib/offline/progress'
+import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
 import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
@@ -25,6 +27,7 @@ import { type PaletteItem, rememberTitle, usePaletteCommands } from '@/lib/comma
 import { useLibraries } from '@/lib/libraries'
 import { canDownload, download } from '@/lib/mediaDownloads'
 import NotHere from '@/components/NotHere'
+import { ServerDownState } from '@/components/ServerDown'
 import StreamButton from '@/components/StreamButton'
 import type { PlayerEpisodes, PlayerMeta, PlayerNext } from '@/components/player/types'
 import PosterTile from '@/components/PosterTile'
@@ -145,6 +148,10 @@ export default function Page() {
   const ref = useParams().ref ?? ''
   const parsed = parseRef(ref)
   const navigate = useNav()
+  // A title of one server: when that server doesn't answer, the page says so, and loads once it's back.
+  const refServer = parsed?.by === 'server' ? parsed.server : null
+  const refServerUp = useReachable(refServer ?? '')
+  const back = useComeback(refServer ? [refServer] : [])
   // The ♥ and Later buttons, and the menus' labels, follow what's in Favorites and Later.
   builtins.use()
   const playingMusic = playQueue.use()
@@ -369,7 +376,7 @@ export default function Page() {
       await findNextUp(loaded.kind, kids)
     } catch (e) {
       if ((e as ApiError).status === 404) setNotFound(true)
-      else throw e
+      else if (!unreachable(e)) throw e
     }
   }
 
@@ -483,11 +490,12 @@ export default function Page() {
 
   useEffect(() => {
     void load()
-  }, [])
+  }, [back])
 
   // Keyboard and D-pad users land on the page's title.
   const heading = useCallback((h: HTMLHeadingElement | null) => h?.focus({ preventScroll: true }), [])
 
+  if (refServer && !refServerUp && !item) return <ServerDownState server={refServer} what="This title" />
   // A provider's title that no server has: its details, to request it.
   if (notFound && parsed?.by === 'provider' && parsed.season === undefined)
     return (

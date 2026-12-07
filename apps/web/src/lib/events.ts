@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { entry, servers } from './servers'
+import { socketClosed, socketOpened, setMessage } from './reachability'
+import { api, entry, servers } from './servers'
 
 /** A server event; `server` is the key of the server that sent it. */
 export type ServerEvent = { type: string; data: Record<string, unknown>; server: string }
@@ -22,6 +23,11 @@ function connect(key: string) {
   const socket = new WebSocket(eventsUrl(key), token ? ['lithium', `bearer.${token}`] : undefined)
   sockets.set(key, socket)
   socket.onopen = () => {
+    socketOpened(key)
+    // The owner's message for when the server is down, fresh after each sign-in and reconnect.
+    void api(key)
+      .GET('/api/v1/me')
+      .then(({ data }) => data && setMessage(key, data.unavailable_message), () => {})
     retries.set(key, 0)
     if (announcement) socket.send(announcement)
     if (appReport) socket.send(appReport)
@@ -29,6 +35,7 @@ function connect(key: string) {
   socket.onmessage = (message) => {
     try {
       const event = { ...(JSON.parse(message.data) as Omit<ServerEvent, 'server'>), server: key }
+      if (event.type === 'server.changed' && 'unavailable_message' in event.data) setMessage(key, event.data.unavailable_message as string | null)
       listeners.forEach((listener) => listener(event))
     } catch {
       // Ignore malformed messages; servers only send JSON.
@@ -37,6 +44,8 @@ function connect(key: string) {
   socket.onclose = () => {
     if (sockets.get(key) === socket) sockets.delete(key)
     if (listeners.size === 0 || !entry(key)?.user) return
+    // Still closed after the grace time: ask the server; the API client records whether it answered.
+    socketClosed(key, () => void api(key).GET('/api/v1/health').catch(() => {}))
     const retry = Math.min((retries.get(key) ?? 0) + 1, 6)
     retries.set(key, retry)
     setTimeout(() => sync(), 500 * 2 ** retry)
