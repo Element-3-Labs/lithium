@@ -6,18 +6,21 @@
 type Kind = 'tv' | 'laptop' | 'tablet' | 'phone'
 type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1440 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
 
+/** Devices are drawn at this size, so each keeps room around it. */
+const DEVICE_SCALE = 0.75
 const devices: Device[] = [
-  { kind: 'tv', x: 175, y: 340, ax: 175, ay: 385, wide: true, t: 5.2, d: 0 },
-  { kind: 'laptop', x: 1425, y: 346, ax: 1425, ay: 385, wide: true, t: 5.6, d: 1.4 },
-  { kind: 'tablet', x: 235, y: 540, ax: 271, ay: 540, t: 4.8, d: 2.6 },
+  { kind: 'tv', x: 220, y: 400, ax: 220, ay: 434, wide: true, t: 5.2, d: 0 },
+  { kind: 'laptop', x: 1380, y: 405, ax: 1380, ay: 431, wide: true, t: 5.6, d: 1.4 },
+  { kind: 'tablet', x: 310, y: 650, ax: 337, ay: 650, t: 4.8, d: 2.6 },
   // A friend's phone, away from home: its link is dashed.
-  { kind: 'phone', x: 1330, y: 640, ax: 1308, ay: 640, away: true, t: 5, d: 3.6 },
+  { kind: 'phone', x: 1285, y: 660, ax: 1268, ay: 660, away: true, t: 5, d: 3.6 },
 ]
 
 /** Links rise from behind the top of the app screenshot (the scene's bottom edge sits under it) and curve out to each device. */
 function link({ ax, ay, x }: Device) {
-  const sx = ax + (800 - ax) * 0.12 // under the device, a little inward: links stay clear of the text
-  const up = ax === x // enters the device from below, else from its side
+  const up = ax === x // enters the device from below, else from its inner side
+  // Outer devices: straight up along the edge. Inner ones: from a little further in. No link passes another device.
+  const sx = up ? ax : ax + (800 - ax) * 0.12
   return `M${sx} 820 C${sx} ${820 - (820 - ay) * 0.5} ${up ? ax : ax + (sx - ax) * 0.4} ${up ? ay + (820 - ay) * 0.4 : ay} ${ax} ${ay}`
 }
 ---
@@ -31,7 +34,7 @@ function link({ ax, ay, x }: Device) {
     ))}
 
     {devices.map((dev) => (
-      <g transform={`translate(${dev.x} ${dev.y})`} class:list={['net-device', dev.wide && 'hidden min-[1440px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
+      <g transform={`translate(${dev.x} ${dev.y}) scale(${DEVICE_SCALE})`} class:list={['net-device', dev.wide && 'hidden min-[1440px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
         {dev.kind === 'tv' && (
           <>
             <rect class="net-frame" x="-75" y="-52" width="150" height="88" rx="6" />
@@ -59,6 +62,7 @@ function link({ ax, ay, x }: Device) {
   }
   .net-link { stroke: var(--line); stroke-width: 1.25; }
   .net-away { stroke-dasharray: 3 6; }
+  .net-device .net-frame { stroke-width: 1.65; } /* 1.25 once scaled down */
   .net-frame { stroke: var(--frame); stroke-width: 1.25; }
 
   /* A short amber dash runs from the app to the device, then rests; the device's outline warms as
