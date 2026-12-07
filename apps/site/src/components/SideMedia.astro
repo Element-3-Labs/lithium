@@ -9,6 +9,8 @@ const posters = Object.values(files).map((f) => f.default)
 const COUNT = 14
 // Fixed pseudo-random layout, so every build and visit looks the same. Each poster straddles an edge
 // of the content column (not the window), so wide screens keep the colour next to the content.
+// Film grain over the colour: tiled SVG noise, blended so it shows mostly where the posters glow.
+const grain = `url("data:image/svg+xml,${encodeURIComponent("<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(#n)'/></svg>")}")`
 const items = Array.from({ length: COUNT }, (_, i) => {
   const width = 18 + ((i * 11) % 10) // rem
   return {
@@ -31,6 +33,7 @@ const items = Array.from({ length: COUNT }, (_, i) => {
     </div>
   ))}
   </div>
+  <div class="absolute inset-0 opacity-25 mix-blend-soft-light" style={`background-image: ${grain}`}></div>
 </div>
 
 <script>
