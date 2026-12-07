@@ -139,6 +139,8 @@ export const ServerImg = forwardRef<HTMLImageElement, ComponentProps<'img'> & { 
     <img
       ref={measure}
       src={resolved}
+      // Decoded off the main thread: a picture arriving doesn't hold up a scroll frame.
+      decoding="async"
       onError={(event) => {
         setFailed(resolved)
         onError?.(event)

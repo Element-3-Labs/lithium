@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import type { ReactNode } from 'react'
+import { memo, type ReactNode, useRef } from 'react'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
 import { Clapperboard, Film, Music, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
@@ -25,7 +25,7 @@ const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music
  * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
  * key of the server the item comes from; `reference` replaces the title reference (seasons, episodes).
  */
-export default function PosterTile({
+export default memo(function PosterTile({
   item,
   server,
   reference,
@@ -81,6 +81,7 @@ export default function PosterTile({
   // Its server doesn't answer: dimmed and marked, unless it plays from this device.
   const down = !useReachable(server) && !offline
   const serverName = servers.use().find((s) => s.key === server)?.name
+  const hovered = useRef(false)
 
   return (
     <div className="group/tile relative">
@@ -90,9 +91,19 @@ export default function PosterTile({
       data-media
       className="group flex flex-col gap-3 rounded-lg outline-none"
       onFocus={() => onFeature?.(item, server)}
-      onMouseEnter={() => onFeature?.(item, server)}
+      // The mouse moving onto it, not the page scrolling under a still pointer (WebKit reports
+      // that as a move of 0): a scroll would otherwise swap the backdrop and colours for every tile it passes.
+      onPointerMove={(event) => {
+        if (event.pointerType !== 'mouse' || hovered.current || (!event.movementX && !event.movementY)) return
+        hovered.current = true
+        onFeature?.(item, server)
+      }}
       onBlur={() => onFeature?.(null, server)}
-      onMouseLeave={() => onFeature?.(null, server)}
+      onMouseLeave={() => {
+        if (!hovered.current) return
+        hovered.current = false
+        onFeature?.(null, server)
+      }}
       onClick={claim}
     >
       <div
@@ -141,4 +152,4 @@ export default function PosterTile({
     </ItemContextMenu>
     </div>
   )
-}
+})
