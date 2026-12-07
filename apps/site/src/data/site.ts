@@ -1,11 +1,14 @@
 export const repoUrl = 'https://github.com/Element-3-Labs/lithium'
 
-export const nav: { href: string; label: string; icon: 'features' | 'compare' | 'download' | 'docs' }[] = [
-  { href: '/features/', label: 'Features', icon: 'features' },
-  { href: '/compare/', label: 'Compare', icon: 'compare' },
+export const nav: { href: string; label: string; icon: 'download' | 'docs' }[] = [
   { href: '/download/', label: 'Download', icon: 'download' },
   { href: '/docs/', label: 'Docs', icon: 'docs' },
 ]
+
+export const product = [
+  { href: '/features/', label: 'Features', icon: 'features', blurb: 'Everything it does, all free' },
+  { href: '/compare/', label: 'Compare', icon: 'compare', blurb: 'Six apps, or one: how it compares' },
+] as const
 
 export const media = [
   { href: '/movies/', label: 'Movies', icon: 'movies', blurb: 'Best versions, 4K HDR kept intact' },
