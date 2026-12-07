@@ -1,0 +1,38 @@
+---
+// The hero's colour wash: a few huge blurred posters (the same treatment as SideMedia's, much bigger)
+// that melt into one soft gradient behind the headline, drifting very slowly. Fades out before the
+// hero's end so the page below starts dark; still for reduced motion.
+import { Image } from 'astro:assets'
+import { FADE, grain, posters } from '../lib/posterBlobs'
+
+const pick = (name: string) => posters.find((p) => p.name === name)!
+// Position (from the hero's top and centre, pulled in on narrow windows), width in rem (capped by the
+// window on phones), gradient angle, opacity.
+const blobs = [
+  { poster: pick('big-buck-bunny'), x: -38, y: -14, width: 72, angle: 200, rotate: -6, opacity: 0.32, drift: 'a' },
+  { poster: pick('sprite-fright'), x: 36, y: -8, width: 66, angle: 120, rotate: 5, opacity: 0.28, drift: 'b' },
+  { poster: pick('a-trip-to-the-moon'), x: 0, y: 26, width: 84, angle: 160, rotate: 0, opacity: 0.2, drift: 'c' },
+]
+---
+<div aria-hidden="true" class="hero-media pointer-events-none absolute inset-x-0 top-0 -z-10 h-[1150px] overflow-hidden [mask-image:linear-gradient(to_bottom,black_55%,transparent)]">
+  {blobs.map((b) => (
+    <div class={`hero-blob hero-drift-${b.drift} absolute aspect-[4/5] overflow-hidden [mask-image:var(--fade)]`}
+      style={`--fade: ${FADE}; left: calc(50% + ${Math.sign(b.x)} * min(${Math.abs(b.x)}rem, ${Math.abs(b.x) * 1.1}vw)); top: ${b.y}%; width: min(${b.width}rem, 170vw); translate: -50% 0; background-image: linear-gradient(${b.angle}deg, ${b.poster.colors[0]}, ${b.poster.colors[1]}); opacity: ${b.opacity}`}>
+      <Image src={b.poster.image} alt="" width={240} height={360} class="absolute inset-0 size-full scale-125 object-cover blur-[96px] saturate-150" style={`rotate: ${b.rotate}deg`} />
+      <div class="absolute inset-0 mix-blend-overlay" style={`background-image: ${grain}`}></div>
+    </div>
+  ))}
+</div>
+
+<style>
+  /* Each blob wanders a few rem on its own slow loop, so the wash shifts without ever drawing the eye. */
+  .hero-drift-a { animation: hero-drift-a 38s ease-in-out infinite alternate; }
+  .hero-drift-b { animation: hero-drift-b 46s ease-in-out infinite alternate; }
+  .hero-drift-c { animation: hero-drift-c 54s ease-in-out infinite alternate; }
+  @keyframes hero-drift-a { to { transform: translate(5rem, 3rem) scale(1.08); } }
+  @keyframes hero-drift-b { to { transform: translate(-6rem, 4rem) scale(0.94); } }
+  @keyframes hero-drift-c { to { transform: translate(3rem, -3rem) scale(1.06); } }
+  @media (prefers-reduced-motion: reduce) {
+    .hero-blob { animation: none; }
+  }
+</style>
