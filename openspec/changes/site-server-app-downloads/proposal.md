@@ -4,7 +4,7 @@ The download page mixes two different things under "Server only": the Lithium Se
 
 ## What Changes
 
-- The page has two server sections: "Lithium Server app" (macOS, Windows, Linux installers: `Lithium-Server_<version>_<triple>.<dmg|msi|AppImage|deb>`) and "Standalone server" (the archives and Docker).
+- The page has two server sections: "Lithium Server app" (macOS, Windows, Linux installers: `Lithium-Server_<version>_<triple>.<dmg|msi|AppImage|deb>`) and "Standalone server (binaries)" (the archives and Docker).
 - Download links are keyed by section and name, so a name like "macOS" can appear in several sections.
 - Download click analytics recognise the Server app's installers (`app: 'server-app'`).
 
