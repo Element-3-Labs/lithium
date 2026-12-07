@@ -9,8 +9,8 @@ type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax
 /** Devices are drawn at this size, so each keeps room around it. */
 const DEVICE_SCALE = 0.75
 const devices: Device[] = [
-  { kind: 'tv', x: 220, y: 400, ax: 220, ay: 434, wide: true, t: 5.2, d: 0 },
-  { kind: 'laptop', x: 1380, y: 405, ax: 1380, ay: 431, wide: true, t: 5.6, d: 1.4 },
+  { kind: 'tv', x: 180, y: 400, ax: 180, ay: 434, wide: true, t: 5.2, d: 0 },
+  { kind: 'laptop', x: 1420, y: 405, ax: 1420, ay: 431, wide: true, t: 5.6, d: 1.4 },
   { kind: 'tablet', x: 310, y: 650, ax: 337, ay: 650, t: 4.8, d: 2.6 },
   // A friend's phone, away from home: its link is dashed.
   { kind: 'phone', x: 1285, y: 660, ax: 1268, ay: 660, away: true, t: 5, d: 3.6 },
@@ -19,9 +19,10 @@ const devices: Device[] = [
 /** Links rise from behind the top of the app screenshot (the scene's bottom edge sits under it) and curve out to each device. */
 function link({ ax, ay, x }: Device) {
   const up = ax === x // enters the device from below, else from its inner side
-  // Outer devices: straight up along the edge. Inner ones: from a little further in. No link passes another device.
-  const sx = up ? ax : ax + (800 - ax) * 0.12
-  return `M${sx} 820 C${sx} ${820 - (820 - ay) * 0.5} ${up ? ax : ax + (sx - ax) * 0.4} ${up ? ay + (820 - ay) * 0.4 : ay} ${ax} ${ay}`
+  const sx = ax + (800 - ax) * (up ? 0.1 : 0.12)
+  // Outer devices: the link bows outward on its way up, clear of the inner ones; inner ones swing in from the side.
+  const c2 = up ? `${ax + (ax < 800 ? -50 : 50)} ${ay + (820 - ay) * 0.45}` : `${ax + (sx - ax) * 0.4} ${ay}`
+  return `M${sx} 820 C${sx} ${820 - (820 - ay) * 0.4} ${c2} ${ax} ${ay}`
 }
 ---
 <div aria-hidden="true" class="home-network pointer-events-none relative -z-10 mx-auto h-6 sm:h-8">
