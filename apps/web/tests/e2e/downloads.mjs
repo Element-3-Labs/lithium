@@ -1,14 +1,17 @@
 // Downloading media: the server switch, a person's permission, a movie and an album.
-// Usage: BASE_URL=http://localhost:18870 MOVIE=1 ALBUM=3 FRIEND_TOKEN=… OUT_DIR=… node tests/e2e/downloads.mjs
-// The server has a movie (MOVIE), an album of two tracks (ALBUM), the owner `alex` and a local
+// Usage: BASE_URL=http://localhost:18870 MOVIE=1 MOVIE_FILE=…/Heat\ (1995).mp4 ALBUM=3 FRIEND_TOKEN=… OUT_DIR=… node tests/e2e/downloads.mjs
+// The server has a movie (MOVIE, "Heat", whose file is MOVIE_FILE), an album of four tracks (ALBUM), the owner `alex` and a local
 // account `sam` ("a long password"), both with access to them; FRIEND_TOKEN signs in a friend.
 // MOVIE_LIBRARY names the movie's library (default Movies).
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, statSync } from 'node:fs'
+import { basename } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18870'
 const movie = process.env.MOVIE ?? '1'
+const movieFile = process.env.MOVIE_FILE
+if (!movieFile) throw new Error('MOVIE_FILE is required')
 const album = process.env.ALBUM ?? '3'
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 mkdirSync(out, { recursive: true })
@@ -26,8 +29,6 @@ async function signIn(browser, username) {
   return page
 }
 
-/** The active server's key, from the navigation's links. */
-const serverKey = (page) => page.evaluate(() => [...document.querySelectorAll('a')].map((a) => a.getAttribute('href')).find((h) => h?.startsWith('/server/'))?.split('/')[2])
 
 async function saveDownload(page, button) {
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
@@ -39,7 +40,7 @@ async function saveDownload(page, button) {
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 try {
   const alex = await signIn(browser, 'alex')
-  const key = await serverKey(alex)
+  const key = encodeURIComponent((await (await fetch(`${base}/api/v1/health`)).json()).public_key)
 
   step('off by default: Sam sees no Download')
   const sam = await signIn(browser, 'sam')
@@ -63,18 +64,18 @@ try {
   await movieButton.waitFor()
   await sam.screenshot({ path: `${out}/downloads-title.png` })
   const file = await saveDownload(sam, movieButton)
-  if (file.name !== 'Heat (1995).mkv' || file.size !== 300_000) throw new Error(`movie: ${JSON.stringify(file)}`)
+  if (file.name !== basename(movieFile) || file.size !== statSync(movieFile).size) throw new Error(`movie: ${JSON.stringify(file)}`)
 
   step('Sam downloads the album: one ZIP of its tracks')
   await sam.goto(`${base}/items/${album}`)
-  const albumButton = sam.getByRole('button', { name: /^Download all · 2 files/ })
+  const albumButton = sam.getByRole('button', { name: /^Download all · 4 files/ })
   await albumButton.waitFor()
   const zip = await saveDownload(sam, albumButton)
   if (!zip.name.endsWith('.zip')) throw new Error(`album: ${zip.name}`)
   try {
     const listed = execFileSync('unzip', ['-Z1', zip.path]).toString().trim().split('\n')
     execFileSync('unzip', ['-t', zip.path])
-    if (listed.length !== 2 || !listed.every((name) => name.endsWith('.mp3'))) throw new Error(`album entries: ${listed}`)
+    if (listed.length !== 4 || !listed.every((name) => name.endsWith('.mp3'))) throw new Error(`album entries: ${listed}`)
   } catch (e) {
     if (e.code !== 'ENOENT') throw e
   }

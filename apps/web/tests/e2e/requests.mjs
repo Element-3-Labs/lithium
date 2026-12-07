@@ -62,7 +62,9 @@ async function run(name) {
   await rita.getByText('Waiting for an answer').waitFor()
 
   step('the admin sees it waiting, with the count on the pill')
-  await admin.getByRole('group', { name: 'Servers you manage' }).getByRole('link').first().click()
+  // Servers you manage are in the profile menu.
+  await admin.getByRole('button', { name: /profile, settings and servers/ }).click()
+  await admin.getByRole('menuitem').and(admin.locator('[href^="/server/"]')).first().click()
   const pill = admin.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: /Settings\s*1 waiting/ })
   await pill.waitFor()
   await pill.click()

@@ -1,6 +1,6 @@
 // First launch on a blank server: the wizard (account, a library, posters skipped, the household with a
 // kid and a PIN, the other apps skipped), then Who's watching? and the checklist on Home.
-// Usage: LITHIUM_URL=http://localhost:18814 MEDIA_DIR=/path/with/tv BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/first-launch.mjs
+// Usage: LITHIUM_URL=http://localhost:18814 MEDIA_DIR=/folder/holding/TV\ Shows BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/first-launch.mjs
 import { chromium, webkit } from 'playwright-core'
 
 const base = process.env.LITHIUM_URL ?? 'http://localhost:18814'
@@ -41,7 +41,7 @@ await page.getByRole('button', { name: 'Continue' }).click()
 step('your media')
 await page.getByRole('heading', { name: 'Add your first library' }).waitFor()
 await page.getByRole('button', { name: 'TV shows' }).click()
-await pickFolder(`${media}/tv`)
+await pickFolder(`${media}/TV Shows`)
 await page.getByRole('button', { name: 'Add, then another' }).click()
 
 step('another library can follow; Continue goes on without it')

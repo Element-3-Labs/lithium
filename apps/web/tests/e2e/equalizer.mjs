@@ -90,16 +90,19 @@ async function run(name) {
   await page.keyboard.press('Shift+Tab')
   await card.waitFor({ state: 'visible', timeout: 3000 })
 
-  step('the bar’s title opens the album, the artist its page')
-  const titleLink = bar.locator('a[aria-describedby]')
-  const album = await titleLink.getAttribute('href')
-  if (!/^\/title\/s-/.test(album ?? '')) throw new Error(`the title doesn’t link to the album: ${album}`)
-  await titleLink.click()
+  step('the bar’s title opens the full player; the album and the artist their pages')
+  await bar.locator('button[aria-describedby]').click()
+  await page.getByRole('dialog').waitFor()
+  await page.keyboard.press('Escape')
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
+  // Under the title: artist · album.
+  const links = bar.locator('a:not([aria-hidden])')
+  const [artist, album] = [await links.nth(0).getAttribute('href'), await links.nth(1).getAttribute('href')]
+  if (!/^\/title\/s-/.test(album ?? '')) throw new Error(`no link to the album: ${album}`)
+  if (!artist || artist === album) throw new Error(`the artist doesn’t link to its own page: ${artist}`)
+  await links.nth(1).click()
   await page.waitForURL((url) => url.pathname === album)
-  const links = bar.locator('a:not([aria-describedby]):not([aria-hidden])')
-  const artist = await links.first().getAttribute('href')
-  if (artist === album) throw new Error('the artist links to the album')
-  await links.first().click()
+  await links.nth(0).click()
   await page.waitForURL((url) => url.pathname === artist)
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)

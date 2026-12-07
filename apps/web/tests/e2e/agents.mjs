@@ -1,6 +1,6 @@
 // Agents: a token made in Settings → Agents & API drives the open app through the MCP endpoint
 // (list_apps, app_navigate, app_command), the app shows that an agent is at work, and "Stop" turns
-// agent control off for this device.
+// agent control off for this device (the app stays listed, closed to agents).
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/agents.mjs
 // A fresh server: the script sets up an `alex` / "a long password" owner if there's none.
 import { chromium, webkit } from 'playwright-core'
@@ -85,13 +85,18 @@ await chip.waitFor()
 if (!(await chip.textContent()).includes('E2E agent')) fail('the chip doesn’t name the token')
 await page.screenshot({ path: `${out}/agents-chip-${name}.png` })
 
-step('"Stop" turns agent control off: the app leaves the list')
+// The app stays listed (its person's other apps see it), marked as closed to agents, and refuses them.
+step('"Stop" turns agent control off: the app says so, and refuses agents')
 await chip.getByRole('button', { name: 'Stop' }).click()
-for (let i = 0; i < 50 && apps.length; i++) {
-  apps = await tool('list_apps')
-  if (apps.length) await page.waitForTimeout(100)
+let listedApp
+for (let i = 0; i < 50 && listedApp?.report.agents !== false; i++) {
+  listedApp = (await tool('list_apps')).find((a) => a.id === app)
+  if (listedApp?.report.agents !== false) await page.waitForTimeout(100)
 }
-if (apps.length) fail('the app is still listed after Stop')
+if (listedApp?.report.agents !== false) fail(`the app still lets agents in after Stop: ${JSON.stringify(listedApp?.report.agents)}`)
+const refused = await tool('app_navigate', { app_id: app, path: '/search?q=refused' })
+if (refused.ok) fail(`an agent still drives the app after Stop: ${JSON.stringify(refused)}`)
+if (page.url().includes('refused')) fail('the app followed an agent after Stop')
 await page.goto(`${base}/settings/devices`)
 await page.getByRole('button', { name: /^Agents/ }).click()
 if (await page.getByRole('switch', { name: 'Let agents control this app' }).isChecked()) fail('the switch is still on')

@@ -54,8 +54,12 @@ async function run(name) {
 
   step('the mini player sits above the tab bar')
   await page.getByRole('button', { name: /^Play / }).first().click()
+  // On a phone, playing a song opens the full player first; Back closes it to the mini player.
+  await page.getByRole('dialog').waitFor({ timeout: 20000 })
+  await page.goBack()
+  await page.getByRole('dialog').waitFor({ state: 'detached' })
   const bar = page.getByRole('region', { name: /^Now playing/ })
-  await bar.waitFor({ timeout: 20000 })
+  await bar.waitFor()
   await page.waitForTimeout(600) // the bar slides in
   const [b, t] = [await bar.boundingBox(), await tabs.boundingBox()]
   if (b.y + b.height > t.y + 1) throw new Error(`the player bar (bottom ${b.y + b.height}) covers the tab bar (top ${t.y})`)

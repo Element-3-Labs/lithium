@@ -47,6 +47,9 @@ await page.keyboard.press('Escape')
 
 step('Up from the libraries reaches the icon row, not the logo')
 await nav.locator('a[href^="/libraries/"]').first().focus()
+// Already moving with the keys (Tab and back): a first arrow after the mouse starts on the page's content instead.
+await page.keyboard.press('Tab')
+await page.keyboard.press('Shift+Tab')
 await page.keyboard.press('ArrowUp')
 await page.keyboard.press('ArrowUp')
 const landed = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))

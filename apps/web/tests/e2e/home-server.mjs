@@ -94,7 +94,7 @@ try {
   await page.keyboard.press('Enter')
   await page.waitForURL(`${app}/`, { timeout: 30_000 })
   const kept = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]'))
-  if (!kept.some((s) => /127\.0\.0\.1:18941/.test(s.url) && s.token)) throw new Error(`Kid isn't in on this computer's server: ${JSON.stringify(kept)}`)
+  if (!kept.some((s) => s.url === localServer && s.token)) throw new Error(`Kid isn't in on this computer's server: ${JSON.stringify(kept)}`)
   console.log('home-server: all passed')
 } finally {
   await browser.close()

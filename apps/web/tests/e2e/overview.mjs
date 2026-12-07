@@ -42,12 +42,15 @@ async function run(name) {
   if (recorded !== 'ok') throw new Error(recorded)
 
   step('the server opens on its overview')
-  await page.getByRole('group', { name: 'Servers you manage' }).getByRole('link').first().click()
+  // Servers you manage are in the profile menu.
+  await page.getByRole('button', { name: /profile, settings and servers/ }).click()
+  await page.getByRole('menuitem').and(page.locator('[href^="/server/"]')).first().click()
   const overview = page.getByRole('navigation', { name: 'Server sections' }).getByRole('link', { name: 'Overview' })
   await overview.waitFor()
   if ((await overview.getAttribute('aria-current')) !== 'page') throw new Error('Overview is not the current section')
   await page.getByText('To watch it all').waitFor()
-  const movies = page.locator('div', { has: page.getByText('Movies', { exact: true }) }).locator('span.text-3xl').first()
+  // A figure: its value, then its label.
+  const movies = page.locator('div', { has: page.locator(':scope > span', { hasText: /^Movies$/ }) }).locator(':scope > span').first()
   if (!/^\d+$/.test((await movies.textContent()) ?? '')) throw new Error('no movie count')
 
   const tab = (label) => page.getByRole('navigation', { name: 'Overview sections' }).getByRole('link', { name: label, exact: true })

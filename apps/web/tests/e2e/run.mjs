@@ -7,7 +7,7 @@
 //              unless E2E_UI_READY is set
 //   BROWSERS   chrome (default) or chrome,webkit
 import { execFileSync, spawn } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
 
@@ -33,7 +33,18 @@ const SCRIPTS = {
   dictation: golden1,
   discover: golden1,
   'download-plan': golden1,
-  downloads: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },
+  // Heat and the Discovery album; Sam (who sees no library in the golden data) gets them all.
+  downloads: {
+    servers: ['golden'],
+    env: (c) => ({ MOVIE: String(c.heat), MOVIE_FILE: join(c.fixture.media, 'Movies/Heat (1995)/Heat (1995).mp4'), ALBUM: String(c.fixture.album) }),
+    before: async (c) => {
+      const api = await session(c.urls[0])
+      const sam = (await api.get('/users')).find((u) => u.username === 'sam')
+      await api.put(`/users/${sam.id}/libraries`, { library_ids: (await api.get('/libraries')).map((l) => l.id) })
+      const found = await api.get('/search?q=Heat')
+      c.heat = (found.items ?? found).find((i) => i.kind === 'movie' && i.title === 'Heat').id
+    },
+  },
   equalizer: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   feedback: golden1,
   // The Tizen build (apps/tizen/build, git-ignored), opened from file://.
@@ -42,10 +53,12 @@ const SCRIPTS = {
     env: (c) => ({ SERVER: c.hosts[0], START_URL: `file://${join(repo, 'apps/tizen/build/index.html')}`, OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }),
     before: () => execFileSync('sh', [join(repo, 'apps/tizen/build.sh')], { stdio: 'ignore' }),
   },
-  'first-launch': { servers: ['blank'], env: (c) => ({ MEDIA_DIR: join(c.fixture.media, 'TV Shows') }) },
+  'first-launch': { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
-  grab: golden1,
-  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: c.hosts[0], HOME_SERVER: c.hosts[1] }) },
+  // An indexer, so Settings → Indexers offers its search (the script stubs what it finds).
+  grab: { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
+  // The desktop app's own server is at 127.0.0.1 (that's how the app recognises it), not localhost.
+  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: `127.0.0.1:${new URL(c.urls[0]).port}`, HOME_SERVER: c.hosts[1] }) },
   home: golden1,
   household: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'indexer-catalog': golden1,
@@ -56,7 +69,7 @@ const SCRIPTS = {
   library: golden1,
   matches: golden1,
   models: golden1,
-  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
+  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' }) },
   music: golden1,
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'notification-channels': golden1,
@@ -71,7 +84,15 @@ const SCRIPTS = {
   'phone-shell': golden1,
   player: golden1,
   playlists: golden1,
-  queue: { servers: ['golden'], env: (c) => ({ CLIPS: join(c.fixture.media, 'Clips') }) },
+  // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
+  queue: {
+    servers: ['golden'],
+    env: (c) => ({ CLIPS: join(c.out, 'clips') }),
+    before: (c) => {
+      mkdirSync(join(c.out, 'clips'), { recursive: true })
+      for (const n of [1, 2]) copyFileSync(join(c.fixture.media, 'Clips/Sunset clip.mp4'), join(c.out, 'clips', `Clip ${n}.mp4`))
+    },
+  },
   remember: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   remote: golden1,
   'remove-completed': golden1,
@@ -85,15 +106,16 @@ const SCRIPTS = {
   voice: golden1,
 }
 
-/** Sidebar: 8 libraries (Lib 1…Lib 8) and 8 pinned playlists. */
+/** Sidebar: 8 libraries (Lib 1…Lib 8, in place of the golden ones) and 8 pinned playlists. */
 async function sidebarFixture(c) {
   const api = await session(c.urls[0])
+  for (const library of await api.get('/libraries')) await api.del(`/libraries/${library.id}`)
   for (let i = 1; i <= 8; i++) {
     const folder = join(c.out, `lib-${i}`)
     mkdirSync(folder, { recursive: true })
     await api.post('/libraries', { name: `Lib ${i}`, kind: 'movies', folders: [folder] })
     const playlist = await api.post('/playlists', { name: `Pinned ${i}` })
-    await api.patch(`/playlists/${playlist.id}`, { pinned: true }).catch(() => {})
+    await api.patch(`/playlists/${playlist.id}/me`, { pinned: true })
   }
 }
 

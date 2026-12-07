@@ -3,7 +3,7 @@
 // can't be grabbed, "Grab the best match" says what it found, and a download under way shows its numbers.
 // The search, the wanted title and the download calls are stubbed.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome OUT_DIR=… node tests/e2e/grab.mjs
-// The server has an `alex` / "a long password" owner account and at least one indexer.
+// The server has an `alex` / "a long password" owner account and at least one indexer (Settings → Indexers shows its search only then).
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
@@ -38,7 +38,7 @@ async function run(name) {
 
   step('search; a refused grab says why and stays a Grab')
   await page.goto(`${base}/server/${encodeURIComponent(key)}/settings/indexers`)
-  await page.getByRole('button', { name: /^Search/ }).click()
+  await page.getByRole('button', { name: /^Search See what your indexers find/ }).click()
   await page.getByLabel('Try a search').fill('release')
   await page.getByRole('button', { name: 'Search', exact: true }).click()
   await page.getByRole('button', { name: 'Grab' }).nth(1).click()

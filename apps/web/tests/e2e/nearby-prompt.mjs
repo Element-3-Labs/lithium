@@ -18,6 +18,8 @@ await context.addInitScript(([entry]) => {
   // What the native side answers: `true` while the request still waits.
   window.__delivered = true
   window.__TAURI_INTERNALS__ = {
+    // What Tauri gives every window (getCurrentWindow reads it).
+    metadata: { currentWindow: { label: 'main' }, currentWebview: { windowLabel: 'main', label: 'main' } },
     transformCallback: (callback) => {
       const id = next++
       callbacks[id] = callback

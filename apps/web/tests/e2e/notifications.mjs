@@ -60,6 +60,11 @@ const skip = async (name) => {
   await bar().getByRole('button', { name }).click()
   await page.waitForTimeout(800)
 }
+/** The song in the bar, and its artist · album. */
+const playing = async () => ({
+  title: (await bar().getAttribute('aria-label')).replace(/^Now playing: /, ''),
+  names: (await bar().locator('a:not([aria-hidden])').allTextContents()).join(' · '),
+})
 
 step('turned on in Settings: the group switches appear')
 await settings()
@@ -69,10 +74,11 @@ for (const name of ['Playback', 'Casting']) await page.getByRole('switch', { nam
 step('a new song, while Lithium is not in front: title and artist · album')
 await page.evaluate(() => (window.__front = false))
 await skip('Next track')
-await waitNote('Song 2')
-const second = (await notes()).filter((n) => n.title === 'Song 2')
-if (second.length !== 1) throw new Error(`Song 2 notified ${second.length} times`)
-if (!/Test Band/.test(second[0].body)) throw new Error(`body: ${second[0].body}`)
+const song2 = await playing()
+await waitNote(song2.title)
+const second = (await notes()).filter((n) => n.title === song2.title)
+if (second.length !== 1) throw new Error(`${song2.title} notified ${second.length} times`)
+if (second[0].body !== song2.names) throw new Error(`body: “${second[0].body}”, not “${song2.names}”`)
 
 step('in front: nothing, unless set to Always')
 await page.evaluate(() => {
@@ -85,7 +91,7 @@ if ((await notes()).length) throw new Error(`notified while in front: ${JSON.str
 await page.getByRole('combobox', { name: 'Show notifications' }).click()
 await page.getByRole('option', { name: 'Always' }).click()
 await skip('Next track')
-await waitNote('Song 2')
+await waitNote(song2.title)
 
 step('the Playback switch off: nothing')
 await page.getByRole('switch', { name: 'Playback', exact: true }).click()

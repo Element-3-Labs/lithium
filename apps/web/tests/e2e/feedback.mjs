@@ -83,8 +83,8 @@ try {
 
   step('the palette opens "Declare an issue", which asks neither where nor which version')
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
-  await page.keyboard.press(`${mod}+p`)
-  const palette = page.getByRole('dialog', { name: 'Search or jump to' })
+  await page.keyboard.press(`${mod}+Shift+p`)
+  const palette = page.getByRole('dialog', { name: 'Actions' })
   await palette.getByRole('combobox').fill('declare')
   await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
   await page.keyboard.press('Enter')
@@ -124,7 +124,7 @@ try {
   await dialog.waitFor({ state: 'detached' })
 
   step('with "Include diagnostics" off, only the text is sent')
-  await page.keyboard.press(`${mod}+p`)
+  await page.keyboard.press(`${mod}+Shift+p`)
   await palette.getByRole('combobox').fill('declare')
   await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
   await page.keyboard.press('Enter')

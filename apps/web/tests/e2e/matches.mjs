@@ -21,6 +21,8 @@ async function run(name) {
        WHERE title = 'Severance' AND kind = 'show'`)
   // And a film nothing was found for.
   sql(`UPDATE items SET metadata_status = 'unmatched', match_checked = 0 WHERE title = 'Night Sky'`)
+  // Only those two to check: the fixture's other doubtful matches (from the real providers) are checked.
+  sql(`UPDATE items SET match_checked = 1 WHERE title NOT IN ('Severance', 'Night Sky')`)
   const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []

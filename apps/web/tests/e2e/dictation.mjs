@@ -45,8 +45,8 @@ try {
 
   step('"Declare an issue" shows a mic in its text field')
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
-  await page.keyboard.press(`${mod}+p`)
-  const palette = page.getByRole('dialog', { name: 'Search or jump to' })
+  await page.keyboard.press(`${mod}+Shift+p`)
+  const palette = page.getByRole('dialog', { name: 'Actions' })
   await palette.getByRole('combobox').fill('declare')
   await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
   await page.keyboard.press('Enter')

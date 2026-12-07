@@ -35,11 +35,13 @@ async function run(name) {
 
   step('play the first episode: title, episode, time left and end time')
   await page.goto(`${base}/title/thetvdb-81189~1e1`)
-  await page.getByRole('button', { name: /^(Resume|Play|From the start)/ }).first().click()
+  // In the page: the sidebar's "Playlists" is a button too.
+  await page.locator('main').getByRole('button', { name: /^(Resume|Play|From the start)\b/ }).first().click()
   const player = page.getByRole('dialog', { name: /^Playing / })
   await playingPast(page, 0.5)
-  await player.getByText('Breaking Bad', { exact: true }).waitFor()
-  await player.getByText('S01E01 · Pilot').waitFor()
+  // The show and the episode link to their pages (the details card repeats them).
+  await player.getByRole('link', { name: 'Breaking Bad', exact: true }).waitFor()
+  await player.getByRole('link', { name: 'S01E01 · Pilot', exact: true }).waitFor()
   const left = await player.getByLabel('Time left').textContent()
   if (!/^−\d+:\d\d$/.test(left)) throw new Error(`time left reads "${left}"`)
   await player.getByText(/^Ends at \d/).waitFor()
@@ -110,7 +112,7 @@ async function run(name) {
   await page.keyboard.press('Escape')
   await info.waitFor({ state: 'detached' })
 
-  step('episode list: play the second episode, in its own colours')
+  step('episode list: play the second episode, still in the show’s colours')
   const pageAccent = await accent(page)
   await player.getByRole('button', { name: 'Episodes' }).click()
   const list = page.getByRole('dialog', { name: 'Episodes' })
@@ -119,10 +121,11 @@ async function run(name) {
   if (!(await current.evaluate((el) => el === document.activeElement))) throw new Error('the playing episode is not focused')
   await page.screenshot({ path: `${out}/player-${name}-episodes.png` })
   await list.getByRole('button', { name: /Cat's in the Bag/ }).click()
-  await player.getByText("S01E02 · Cat's in the Bag...").waitFor({ timeout: 20_000 })
+  await player.getByRole('link', { name: "S01E02 · Cat's in the Bag...", exact: true }).waitFor({ timeout: 20_000 })
   await playingPast(page, 0.5)
   const episodeAccent = await accent(page)
-  if (!episodeAccent || episodeAccent === pageAccent) throw new Error(`accent stayed ${pageAccent} for another episode`)
+  // Episodes take their season's or show's colours (the server's `colors`): the switch keeps them, never drops them.
+  if (!pageAccent || episodeAccent !== pageAccent) throw new Error(`the accent went from ${pageAccent} to ${episodeAccent} for an episode of the same show`)
 
   step('Up next shows near the end, then plays the next episode')
   const upNext = page.getByRole('region', { name: 'Up next' })
@@ -130,7 +133,7 @@ async function run(name) {
   await upNext.getByText('Up next · S01E03').waitFor()
   await upNext.getByRole('button', { name: 'Play now' }).waitFor()
   await page.screenshot({ path: `${out}/player-${name}-upnext.png` })
-  await player.getByText("S01E03 · ...and the Bag's in the River").waitFor({ timeout: 30_000 })
+  await player.getByRole('link', { name: "S01E03 · ...and the Bag's in the River", exact: true }).waitFor({ timeout: 30_000 })
   await playingPast(page, 0.5)
 
   step('→ with the controls hidden jumps forward')

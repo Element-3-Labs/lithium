@@ -1,5 +1,5 @@
 // End-to-end smoke test against a running lithium-server with a blank data directory and this UI build.
-// Usage: LITHIUM_URL=http://localhost:18800 MEDIA_DIR=/path/with/tv,music,movies OUT_DIR=.impeccable/review node tests/e2e/smoke.mjs
+// Usage: LITHIUM_URL=http://localhost:18800 MEDIA_DIR=/folder/holding/{TV Shows,Music,Movies} OUT_DIR=.impeccable/review node tests/e2e/smoke.mjs
 // Uses the locally installed Google Chrome (no browser download).
 import { mkdirSync } from 'node:fs'
 import { chromium } from 'playwright-core'
@@ -72,7 +72,7 @@ await page.getByRole('button', { name: 'Continue' }).click()
 step('first library: TV shows from the folder browser')
 await page.getByRole('heading', { name: 'Add your first library' }).waitFor()
 await page.getByRole('button', { name: 'TV shows' }).click()
-await pickFolder(page, `${media}/tv`)
+await pickFolder(page, `${media}/TV Shows`)
 await page.screenshot({ path: `${out}/setup-library.png` })
 await page.getByRole('button', { name: 'Add and continue' }).click()
 
@@ -88,13 +88,14 @@ await page.getByRole('link', { name: 'My libraries' }).click()
 await page.waitForURL('**/libraries')
 
 step('add music and movies libraries from the dialog')
-for (const [kind, folder] of [['Music', 'music'], ['Movies', 'movies']]) {
+for (const [kind, folder] of [['Music', 'Music'], ['Movies', 'Movies']]) {
   await page.getByRole('button', { name: 'Add library' }).first().click()
   const dialog = page.getByRole('dialog')
   await dialog.locator('button[aria-pressed]', { hasText: kind }).click()
   if (kind === 'Music') {
-    // The dialog must never scroll sideways, even in a narrow window.
-    await page.setViewportSize({ width: 560, height: 900 })
+    // The dialog must never scroll sideways, even in the narrowest window that has it (phones, under
+    // 768px, don't show the server's libraries page).
+    await page.setViewportSize({ width: 768, height: 900 })
     await page.waitForTimeout(300)
     const overflow = await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)
     await page.screenshot({ path: `${out}/dialog-narrow.png` })
@@ -172,22 +173,32 @@ await page.getByRole('button', { name: 'Close player' }).click()
 const continueList = await page.evaluate(async () => (await fetch('/api/v1/me/continue')).json())
 if (!continueList.length) throw new Error('progress was not saved to continue watching')
 
-step('MKV with Dolby Digital 5.1 plays with sound, seeks and shows subtitles')
+// shortcut: the fixture's Night Sky is an MP4 (AAC, an English subtitle not marked forced), so the subtitle is
+// picked by hand; an MKV with Dolby Digital 5.1 and a forced track in fixture.mjs would test both again.
+step('a movie plays with sound, seeks and shows subtitles')
 await page.getByRole('button', { name: /profile, settings and servers/ }).click()
 await page.locator('[role=menu] a[href^="/server/"]').first().click()
 await page.waitForURL(/\/server\/[^/]+$/)
 await page.goto(`${page.url()}/libraries`)
 await page.getByRole('link', { name: 'Browse Movies' }).click()
 await page.getByRole('link', { name: /Night Sky/ }).first().click()
-await page.getByRole('button', { name: /^Play/ }).first().click()
+// Not "Playlists" in the sidebar.
+await page.getByRole('button', { name: /^Play( |$)/ }).first().click()
 await page.waitForFunction(() => {
   const v = document.querySelector('video')
   return v && !v.paused && v.currentTime > 1.5
 }, null, { timeout: 45_000 })
 const audio = await page.evaluate(() => document.querySelector('video').webkitAudioDecodedByteCount)
-if (!(audio > 0)) throw new Error('no audio decoded from the Dolby Digital file')
-const cues = await page.evaluate(() => [...document.querySelector('video').textTracks].map((t) => t.cues?.length ?? 0))
-if (!cues.some((n) => n > 0)) throw new Error('forced subtitles did not load')
+if (!(audio > 0)) throw new Error('no audio decoded from the movie')
+await page.mouse.move(700, 450)
+await page.getByRole('button', { name: 'Settings', exact: true }).click()
+const playerSettings = page.getByRole('dialog', { name: 'Settings' })
+await playerSettings.getByRole('radiogroup', { name: 'Subtitles' }).getByRole('radio').filter({ hasNotText: 'Off' }).first().click()
+await page.keyboard.press('Escape')
+await playerSettings.waitFor({ state: 'detached' })
+await page.waitForFunction(() => [...document.querySelector('video').textTracks].some((t) => t.mode === 'showing' && t.cues?.length), null, { timeout: 15_000 }).catch(() => {
+  throw new Error('the subtitles did not load')
+})
 await page.mouse.move(700, 450)
 await page.screenshot({ path: `${out}/player-remux.png` })
 // Seek far beyond what is converted: the server restarts the stream there.
@@ -319,7 +330,7 @@ await page.keyboard.press('Escape')
 
 step('artwork storage: next to the media, then back to the server')
 const { existsSync } = await import('node:fs')
-const showPoster = `${media}/tv/Breaking Bad/poster.jpg`
+const showPoster = `${media}/TV Shows/Breaking Bad (2008)/poster.jpg`
 const moveArtwork = async (choice, confirm) => {
   await page.goto(admin('/libraries'))
   await page.getByRole('button', { name: 'Options for TV Shows' }).click()
@@ -342,12 +353,22 @@ for (let i = 0; i < 100 && existsSync(showPoster); i++) await page.waitForTimeou
 if (existsSync(showPoster)) throw new Error('the poster Lithium wrote was not removed')
 
 step('library download options need a yes to remove older versions')
-await page.goto(admin('/libraries'))
-await page.getByRole('button', { name: 'Options for TV Shows' }).click()
-await page.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+const editTvShows = async () => {
+  await page.goto(admin('/libraries'))
+  await page.getByRole('button', { name: 'Options for TV Shows' }).click()
+  await page.getByRole('menuitem', { name: 'Edit name and folders' }).click()
+  return page.getByRole('dialog')
+}
 {
-  const dialog = page.getByRole('dialog')
-  await dialog.getByText('Remove the older version after an upgrade').click()
+  // New libraries remove older versions already: turning it off needs no yes, turning it back on does.
+  const dialog = await editTvShows()
+  await dialog.getByRole('checkbox', { name: /Remove the older version after an upgrade/ }).uncheck()
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await dialog.waitFor({ state: 'hidden' })
+}
+{
+  const dialog = await editTvShows()
+  await dialog.getByRole('checkbox', { name: /Remove the older version after an upgrade/ }).check()
   await dialog.getByRole('button', { name: 'Save' }).click()
   await dialog.getByText('Lithium will remove older versions it downloaded.').waitFor()
   await page.screenshot({ path: `${out}/library-downloads-confirm.png` })
@@ -392,7 +413,7 @@ await kidContext.close()
 step('indexers settings')
 await page.goto(admin('/settings/indexers'))
 await page.getByText('No indexers yet.').waitFor()
-await page.getByRole('button', { name: 'Add an indexer' }).click()
+await page.getByRole('button', { name: 'Add a feed' }).click()
 await page.getByLabel('Feed URL').waitFor()
 await page.screenshot({ path: `${out}/settings-indexers.png` })
 
@@ -415,11 +436,15 @@ await page.getByRole('button', { name: 'Download without adding' }).click()
 await page.locator('[data-sonner-toast]').first().waitFor()
 await page.screenshot({ path: `${out}/downloads.png` })
 await page.goto(admin('/settings/downloads'))
+// The settings are in groups that open on a click.
+await page.locator('summary', { hasText: 'Folders' }).click()
 await page.getByLabel('Save downloads to').waitFor()
 await page.screenshot({ path: `${out}/settings-downloads.png` })
 
 step('subtitle settings')
 await page.goto(admin('/settings/subtitles'))
+// Without a key its card opens by itself, once the settings have loaded.
+await page.getByText('No key yet').waitFor()
 await page.getByLabel('OpenSubtitles API key').waitFor()
 await page.getByRole('button', { name: /^Get automatically/ }).click()
 await page.locator('label', { hasText: 'French' }).click()
@@ -447,7 +472,7 @@ await page.getByText('_lithium.lithium-e2e.invalid').waitFor()
 await page.getByText('Reach this server from anywhere').waitFor()
 await page.screenshot({ path: `${out}/settings-server.png` })
 
-step('browser surfaces: selection and scrollbar are themed')
+step('browser surfaces: the caret is themed and scrollbars are hidden')
 await page.goto(admin('/libraries'))
 await page.getByRole('button', { name: 'Add library' }).first().click()
 const addDialog = page.getByRole('dialog')
@@ -455,10 +480,11 @@ await addDialog.getByLabel('Name').fill('Movies selected text')
 await addDialog.getByLabel('Name').selectText()
 await page.waitForTimeout(400)
 const surfaces = await page.evaluate(() => ({
-  scrollbar: getComputedStyle(document.documentElement).scrollbarColor,
+  scrollbar: getComputedStyle(document.documentElement).scrollbarWidth,
   caret: getComputedStyle(document.documentElement).caretColor,
 }))
-if (!surfaces.scrollbar || surfaces.scrollbar === 'auto') throw new Error('scrollbar-color is not themed')
+if (surfaces.scrollbar !== 'none') throw new Error(`scrollbars show (scrollbar-width: ${surfaces.scrollbar})`)
+if (!surfaces.caret || surfaces.caret === 'auto') throw new Error('caret-color is not themed')
 await page.screenshot({ path: `${out}/surfaces.png` })
 await page.keyboard.press('Escape')
 

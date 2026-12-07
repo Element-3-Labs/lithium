@@ -3,7 +3,7 @@
 // goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch, and the media keys (with their setting).
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
 // The server has an `alex` owner account and a Music library with an album of 2+ tracks; CLIPS is a
-// folder of short videos, added as a "Clips" library when missing.
+// folder of two short videos, Clip 1 and Clip 2, added as a "Queue clips" library when missing.
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
@@ -44,10 +44,11 @@ async function run(name) {
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
   await page.waitForLoadState('networkidle')
-  const key = await page.evaluate(() => JSON.parse(localStorage.getItem('lithium-servers') ?? '[]')[0]?.key)
-  let clipsId = sql(`SELECT id FROM libraries WHERE name = 'Clips'`)
+  // The page's own server isn't kept in lithium-servers: its key comes from the server.
+  const key = (await (await page.request.get(`${base}/api/v1/health`)).json()).public_key
+  let clipsId = sql(`SELECT id FROM libraries WHERE name = 'Queue clips'`)
   if (!clipsId) {
-    const made = await page.request.post(`${base}/api/v1/libraries`, { data: { name: 'Clips', kind: 'other', folders: [clips] } })
+    const made = await page.request.post(`${base}/api/v1/libraries`, { data: { name: 'Queue clips', kind: 'other', folders: [clips] } })
     if (!made.ok()) throw new Error(`clips library: ${made.status()}`)
     clipsId = String((await made.json()).id)
     for (let i = 0; i < 40 && sql(`SELECT count(*) FROM items WHERE library_id = ${clipsId} AND kind = 'video'`) !== '2'; i++) await page.waitForTimeout(500)
@@ -95,9 +96,12 @@ async function run(name) {
   step('the seek bar is passed through with the arrows; OK adjusts it, Back stops without closing')
   await bar.getByRole('button', { name: /^Pause / }).click()
   const seek = bar.getByLabel('Position')
-  await bar.getByRole('button', { name: 'Next track' }).focus()
+  // Keys from here (after the mouse, the first arrow goes to the page's first media): Tab from Play to Next track.
+  await bar.getByRole('button', { name: /^Play / }).focus()
+  await page.keyboard.press('Tab')
+  if ((await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))) !== 'Next track') throw new Error('Tab from Play should reach Next track')
   await page.keyboard.press('ArrowRight')
-  if (!(await seek.evaluate((el) => el === document.activeElement))) throw new Error('Right from Next track should reach the seek bar')
+  if (!(await seek.evaluate((el) => el === document.activeElement))) throw new Error(`Right from Next track should reach the seek bar, not ${await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 200))}`)
   const before = await audioTime()
   await page.keyboard.press('ArrowRight')
   const leftTo = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
@@ -139,17 +143,18 @@ async function run(name) {
   await page.keyboard.press('q')
   await panel.waitFor()
   const order = await queued()
-  if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], tracks[1], tracks[1]])) throw new Error(`queue order: ${order}`)
+  // Play queues the whole album; Play next goes after the current song, Add to queue at the end.
+  if (JSON.stringify(order) !== JSON.stringify([tracks[0], tracks[0], ...tracks.slice(1), tracks[1]])) throw new Error(`queue order: ${order}`)
   await page.screenshot({ path: `${out}/queue-${name}-panel.png` })
 
   step('Alt+↓ moves a row, Remove and Clear up next')
   const rows = panel.locator('[data-queue-key]')
   await rows.nth(1).focus()
   await page.keyboard.press('Alt+ArrowDown')
-  if ((await queued()).join() !== [tracks[0], tracks[1], tracks[0], tracks[1]].join()) throw new Error(`after move: ${await queued()}`)
+  if ((await queued()).join() !== [tracks[0], tracks[1], tracks[0], ...tracks.slice(2), tracks[1]].join()) throw new Error(`after move: ${await queued()}`)
   if (!(await rows.nth(2).evaluate((el) => el === document.activeElement))) throw new Error('focus did not follow the moved row')
   await panel.getByRole('button', { name: `Remove ${tracks[1]}` }).first().click()
-  if ((await queued()).length !== 3) throw new Error(`after remove: ${await queued()}`)
+  if ((await queued()).length !== tracks.length + 1) throw new Error(`after remove: ${await queued()}`)
   await panel.getByRole('button', { name: 'Clear up next' }).click()
   if ((await queued()).length !== 1) throw new Error(`after clear: ${await queued()}`)
 

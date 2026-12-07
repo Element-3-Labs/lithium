@@ -48,7 +48,7 @@ await page.screenshot({ path: `${out}/multi-search.png` })
 step('an episode on both servers asks where to play from')
 // Resume picks up the copy last played; starting over asks which copy.
 await page.goto(`${A}/title/thetvdb-81189~1e1`)
-const start = page.getByRole('button', { name: /^(From the start|Play)/ }).first()
+const start = page.getByRole('main').getByRole('button', { name: /^(From the start|Play)\b/ }).first()
 await start.waitFor({ timeout: 20_000 })
 await start.click()
 const picker = page.getByRole('dialog', { name: 'Play from' })

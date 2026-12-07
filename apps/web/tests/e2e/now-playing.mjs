@@ -1,4 +1,4 @@
-// The full-screen music player: opened from the music bar, kept open across songs, closed by Back
+// The full-screen music player: opened on a phone by playing a song, and from the music bar; kept open across songs, closed by Back
 // (the page stays), a swipe down and Escape; its sleep timer and details; side by side when wide.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
 // The server has an `alex` owner account and a Music library with an album of 2 songs or more,
@@ -32,12 +32,17 @@ async function run(name) {
   await page.getByRole('button', { name: /^Play / }).first().waitFor()
   const album = page.url()
   await page.getByRole('button', { name: /^Play / }).first().click()
+  // On a phone, playing a song opens the full player straight away.
+  const player = page.getByRole('dialog')
+  await player.waitFor({ timeout: 15000 })
+  await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 15000 })
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
   const bar = page.getByRole('region', { name: /^Now playing/ })
-  await bar.waitFor({ timeout: 15000 })
+  await bar.waitFor()
 
   step('the bar opens the full player, focus on play/pause')
   await bar.locator('button[aria-describedby]').click()
-  const player = page.getByRole('dialog')
   await player.waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-np') === 'play')
   await page.screenshot({ path: `${out}/now-playing-${name}-phone.png` })
@@ -47,8 +52,9 @@ async function run(name) {
   const lyrics = player.getByRole('list', { name: 'Lyrics' })
   await lyrics.locator('[aria-current]').waitFor({ timeout: 10000 })
   await page.screenshot({ path: `${out}/now-playing-${name}-lyrics.png` })
-  await lyrics.getByRole('button').nth(6).click()
-  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Lyrics"] button')[6]?.hasAttribute('aria-current'))
+  // The fixture's .lrc has 4 lines, the last at 0:09 (ahead of where the song is).
+  await lyrics.getByRole('button').nth(3).click()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Lyrics"] button')[3]?.hasAttribute('aria-current'))
   await player.getByRole('button', { name: 'Lyrics' }).click()
 
   step('details and the sleep timer')
