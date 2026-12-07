@@ -22,6 +22,8 @@ Tap the **cover or the title** to open the **full player**. It fills the screen 
 
 Close it with the chevron at the top, **Escape**, or your phone's **Back**: you're back on the page you were on.
 
+On a phone, picking a song opens the full player straight away; elsewhere it plays in the bar, and the full player opens when you ask for it.
+
 On a phone the bar keeps only the cover, the names, play and next, with a thin line along its top showing how far the song is. Everything else is in the full player.
 
 ## Keys and gestures
@@ -90,6 +92,10 @@ With synced lyrics, the line being sung lights up and stays in view; tap a line 
 
 **Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device. **About this song** in the full player says which curve a song uses, and why.
 
+## Covers
+
+Songs show their album's cover. An album or artist with no picture at all, in its files or from MusicBrainz, gets a drawn cover with its name, so no tile is ever blank.
+
 ## The album's colours
 
-While music plays, the whole app takes the colours of the album's cover. A movie or album page you open shows its own colours while it's open. Turn this off in **Settings → Appearance → Colors from the artwork**. TV mode keeps its usual colours.
+While music plays, the whole app takes the colours of the album's cover, and keeps them from one song to the next. A song has its album's colours and cover. Pointing at or focusing an album or a song tints the page with its colours too, as a movie's poster does. A movie or album page you open shows its own colours while it's open. Turn this off in **Settings → Appearance → Colors from the artwork**. TV mode keeps its usual colours.

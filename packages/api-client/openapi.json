@@ -5066,7 +5066,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Image (WebP or JPEG when resized)",
+            "description": "Image (WebP or JPEG when resized); for music with no picture at all, a drawn SVG cover with its name",
             "content": {
               "image/jpeg": {}
             }
@@ -19950,7 +19950,7 @@
               },
               {
                 "$ref": "#/components/schemas/Palette",
-                "description": "Palette derived from the poster, for artwork-adaptive UIs."
+                "description": "Palette derived from the poster, for artwork-adaptive UIs. A song has its album's."
               }
             ]
           },
@@ -20057,7 +20057,7 @@
               "string",
               "null"
             ],
-            "description": "Image URL; add `width=` for a resized JPEG."
+            "description": "Image URL; add `width=` for a resized JPEG. A season or a song without its own has its\nshow's or album's; music with no picture at all, a drawn cover."
           },
           "rating_source": {
             "type": [

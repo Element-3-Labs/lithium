@@ -5929,7 +5929,10 @@ export interface components {
              * @description Signed-in user's resume position in seconds (0 when not started or finished).
              */
             position: number;
-            /** @description Image URL; add `width=` for a resized JPEG. */
+            /**
+             * @description Image URL; add `width=` for a resized JPEG. A season or a song without its own has its
+             *     show's or album's; music with no picture at all, a drawn cover.
+             */
             poster_url?: string | null;
             /** @description `provider` or `manual` (set by an admin; providers never replace it). */
             rating_source?: string | null;
@@ -12096,7 +12099,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Image (WebP or JPEG when resized) */
+            /** @description Image (WebP or JPEG when resized); for music with no picture at all, a drawn SVG cover with its name */
             200: {
                 headers: {
                     [name: string]: unknown;

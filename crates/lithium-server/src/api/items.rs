@@ -42,10 +42,11 @@ pub struct Item {
     pub external_ids: DbJson<BTreeMap<String, String>>,
     /// `pending`, `matched`, `local` (info from an NFO only), `unmatched`, `failed` or `none`.
     pub metadata_status: String,
-    /// Image URL; add `width=` for a resized JPEG.
+    /// Image URL; add `width=` for a resized JPEG. A season or a song without its own has its
+    /// show's or album's; music with no picture at all, a drawn cover.
     pub poster_url: Option<String>,
     pub backdrop_url: Option<String>,
-    /// Palette derived from the poster, for artwork-adaptive UIs.
+    /// Palette derived from the poster, for artwork-adaptive UIs. A song has its album's.
     #[schema(value_type = Option<crate::metadata::palette::Palette>)]
     pub colors: Option<DbJson<crate::metadata::palette::Palette>>,
     /// Signed-in user's resume position in seconds (0 when not started or finished).
@@ -1071,7 +1072,7 @@ pub struct ImageQuery {
         ImageQuery,
     ),
     responses(
-        (status = 200, description = "Image (WebP or JPEG when resized)", content_type = "image/jpeg"),
+        (status = 200, description = "Image (WebP or JPEG when resized); for music with no picture at all, a drawn SVG cover with its name", content_type = "image/jpeg"),
         (status = 404, body = crate::error::Problem),
     )
 )]
