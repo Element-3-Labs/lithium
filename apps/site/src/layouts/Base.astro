@@ -7,7 +7,7 @@ import { Image } from 'astro:assets'
 import CookieBanner from '../components/CookieBanner.astro'
 import FeedbackDialog from '../components/FeedbackDialog.astro'
 import Icon from '../components/Icon.astro'
-import { devices, media, nav, repoUrl } from '../data/site'
+import { devices, media, nav, product, repoUrl } from '../data/site'
 
 interface Props {
   title: string
@@ -19,10 +19,10 @@ interface Props {
 }
 const { title, description, backdrop, plain = false } = Astro.props
 const path = Astro.url.pathname
-const current = (href: string) => (href.startsWith('/features/') ? path.startsWith('/features/') : path.startsWith(href))
 const menus = [
   { id: 'media', label: 'Media', icon: 'movies', items: media },
   { id: 'devices', label: 'Devices', icon: 'laptop', items: devices },
+  { id: 'product', label: 'Product', icon: 'features', items: product },
 ] as const
 const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : `${title} · Lithium`
 ---
@@ -80,7 +80,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
             </div>
           ))}
           {nav.map((n) => (
-            <a href={n.href} class="nav-item py-2" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} class="hidden size-5 xl:block" />{n.label}</a>
+            <a href={n.href} class="nav-item py-2" aria-current={path.startsWith(n.href) ? 'page' : undefined}><Icon name={n.icon} class="hidden size-5 xl:block" />{n.label}</a>
           ))}
         </nav>
         <div class="relative ml-auto hidden lg:block" data-menu>
@@ -114,7 +114,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
             <hr class="my-1 border-border" />
           </>
         ))}
-        {nav.map((n) => <a href={n.href} class="nav-item" aria-current={current(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
+        {nav.map((n) => <a href={n.href} class="nav-item" aria-current={path.startsWith(n.href) ? 'page' : undefined}><Icon name={n.icon} />{n.label}</a>)}
         <hr class="my-1 border-border" />
         <button type="button" data-feedback="feature" class="nav-item text-left"><Icon name="sparkles" />Request a feature</button>
         <button type="button" data-feedback="issue" class="nav-item text-left"><Icon name="shield" />Declare an issue</button>
