@@ -61,11 +61,11 @@ export default function MusicBar(props: MusicBarProps) {
   const slim = onExpand && 'hidden sm:inline-flex'
   const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, up: onExpand })
   return (
-    <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
+    <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, '@container', onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
       {props.children}
-      {/* Phones and tablets have no timeline in the bar (the full player has it): a line along its top shows how far the song is. */}
-      {onExpand && duration > 0 && (
-        <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full lg:hidden" aria-hidden>
+      {/* A bar too narrow for its timeline (it needs about 64rem beside the song and the buttons): a line along its top shows how far the song is. */}
+      {duration > 0 && (
+        <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full @5xl:hidden" aria-hidden>
           <div className="h-full bg-primary" style={{ width: `${Math.min(100, (position / duration) * 100)}%` }} />
         </div>
       )}
@@ -140,7 +140,7 @@ export default function MusicBar(props: MusicBarProps) {
             {props.error}
           </p>
         ) : (
-          <div className={cn('hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums', onExpand ? 'lg:flex' : 'sm:flex')}>
+          <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums @5xl:flex">
             <span>{formatDuration(position)}</span>
             <div className="min-w-0 flex-1">
               <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
