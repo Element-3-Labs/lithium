@@ -36,7 +36,7 @@ const items = Array.from({ length: COUNT }, (_, i) => {
     width,
     gradient: `linear-gradient(${(i * 47) % 360}deg, ${poster.colors[0]}, ${poster.colors[1]})`,
     rotate: ((i * 13) % 15) - 7,
-    opacity: 0.13 + ((i * 7) % 4) * 0.03,
+    opacity: 0.09 + ((i * 7) % 4) * 0.02,
     // Share of the scroll each blob drifts against: they move at roughly half the page's speed.
     speed: 0.4 + ((i * 5) % 4) * 0.06,
   }
