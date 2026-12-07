@@ -1,0 +1,63 @@
+---
+// A page of the Media or Devices menus: its siblings as pills, the lead, the sections with a
+// visual, the rest as cards, and the next page.
+import type { CollectionEntry } from 'astro:content'
+import BuiltOn from './BuiltOn.astro'
+import DeviceFrame from './DeviceFrame.astro'
+import FeatureRow from './FeatureRow.astro'
+import Icon from './Icon.astro'
+import type { IconName } from './icons'
+import MoreCards from './MoreCards.astro'
+import Visual from './Visual.astro'
+import Base from '../layouts/Base.astro'
+import { shot } from '../lib/shots'
+import { hasVisual } from '../lib/visual'
+
+type Entry = CollectionEntry<'media'> | CollectionEntry<'devices'>
+interface Props { entry: Entry; all: Entry[]; next: Entry; menu: string; items: readonly { href: string; label: string; icon: IconName }[] }
+const { entry, all, next, menu, items } = Astro.props
+const { title, description, lead, sections } = entry.data
+const link = (e: Entry) => items.find((i) => i.href.endsWith(`/${e.id}/`))!
+const shown = sections.filter(hasVisual)
+const more = sections.filter((s) => !hasVisual(s))
+const firstShot = sections.find((s) => !s.frame && s.shot && shot(s.shot))?.shot
+---
+<Base title={title} description={description} backdrop={firstShot ? shot(firstShot) : undefined}>
+  <div class="wrap pt-6">
+    <nav aria-label={menu} class="-mx-1 flex gap-1 overflow-x-auto p-1">
+      {all.map((m) => (
+        <a href={link(m).href} class="pill" aria-current={m.id === entry.id ? 'page' : undefined}><Icon name={link(m).icon} class="size-4" />{m.data.title}</a>
+      ))}
+    </nav>
+  </div>
+  <header class="wrap pt-14 pb-10 sm:pt-20">
+    <h1 class="flex items-center gap-4 text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl">
+      <span class="grid size-12 shrink-0 place-items-center rounded-xl bg-primary/15 text-primary sm:size-16"><Icon name={link(entry).icon} class="size-6 sm:size-8" /></span>
+      {title}
+    </h1>
+    <p class="mt-6 max-w-[62ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">{lead}</p>
+  </header>
+
+  {shown.map((s, i) => (
+    <FeatureRow heading={s.heading} body={s.body} points={s.points} flip={i % 2 === 1}>
+      {s.frame && s.shot ? <DeviceFrame kind={s.frame} shot={s.shot} alt={s.alt} eager={i === 0} /> : <Visual shot={s.shot} diagram={s.diagram} alt={s.alt} eager={i === 0} />}
+    </FeatureRow>
+  ))}
+
+  <MoreCards items={more} />
+
+  {entry.data.builtOn.length > 0 && <section class="wrap pt-12"><BuiltOn ids={entry.data.builtOn} /></section>}
+
+  <section class="wrap pt-12">
+    <a href={link(next).href} class="group panel lift flex flex-col items-start justify-between gap-6 transition-colors hover:bg-surface-raised sm:flex-row sm:items-center">
+      <div class="flex items-center gap-4">
+        <span class="grid size-12 place-items-center rounded-xl bg-surface-raised text-muted-foreground group-hover:text-primary"><Icon name={link(next).icon} class="size-6" /></span>
+        <div>
+          <p class="text-muted-foreground">Next</p>
+          <p class="text-2xl font-semibold tracking-tight group-hover:text-primary">{next.data.title}</p>
+        </div>
+      </div>
+      <span class="btn btn-secondary">Continue</span>
+    </a>
+  </section>
+</Base>

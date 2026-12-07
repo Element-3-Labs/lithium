@@ -1,0 +1,17 @@
+---
+// A screenshot inside a phone or tablet's bezel, at that device's size on the page.
+import Shot from './Shot.astro'
+import { shot as find } from '../lib/shots'
+
+interface Props { kind: 'phone' | 'tablet'; shot: string; alt: string; class?: string; eager?: boolean }
+const { kind, shot, alt, class: extra, eager } = Astro.props
+const phone = kind === 'phone'
+// An upright tablet would fill a column and run very tall: keep it to a tablet's proportions on the page.
+const image = find(shot)
+const upright = image ? image.height > image.width : false
+---
+<div class:list={['mx-auto bg-black shadow-[0_40px_80px_-30px_rgb(0_0_0/0.9)] ring-1 ring-white/15', phone ? 'w-full max-w-[300px] rounded-[2.6rem] p-2.5' : ['w-full rounded-[1.8rem] p-3', upright && 'max-w-[520px]'], extra]}>
+  <div class:list={['overflow-hidden', phone ? 'rounded-[2.1rem]' : 'rounded-[1.1rem]']}>
+    <Shot name={shot} alt={alt} eager={eager} class="rounded-none shadow-none ring-0" sizes={phone ? '300px' : '(min-width: 1200px) 760px, 100vw'} />
+  </div>
+</div>

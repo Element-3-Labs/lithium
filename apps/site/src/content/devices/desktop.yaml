@@ -1,0 +1,32 @@
+title: Desktop
+description: Lithium on a Mac, Windows or Linux computer, as an app or in any browser. The desktop app can be your media server too.
+lead: The whole of Lithium on a big screen, with a keyboard and a mouse. Install the app for macOS, Windows or Linux, or open your server in any browser. The app can run the server for your whole home.
+order: 1
+builtOn: [tauri, react]
+sections:
+  - heading: Everything at a glance
+    body: Rows of what you're watching, what's new and what's coming, with the artwork of your films, shows and albums. Libraries, playlists and your servers sit in a sidebar, one click away.
+    points:
+      - The sidebar in the order you choose, across every server you use
+      - Every name links to its page
+    shot: home
+    alt: Lithium's Home screen with rows of films and albums
+  - heading: Keys for everything
+    body: Press ⌘K or Ctrl+K and type. The command palette finds titles, pages and actions, and plays music without leaving the page you're on.
+    points:
+      - Space plays or pauses from any page
+      - Arrow keys move between tiles, like on a TV
+    shot: palette
+    alt: The command palette open over Home, with search results
+  - heading: Your computer is the server
+    body: The desktop app can run a Lithium server for you. Choose a folder, and the TVs, phones and tablets at home find it on their own.
+    points:
+      - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
+  - heading: A mini player in your menu bar
+    body: A small player in the menu bar on a Mac, or the tray on Windows and Linux. See what's playing, skip, and change the queue without opening the window.
+    points:
+      - Takes on the colours of the album that's playing
+  - heading: Always up to date
+    body: The app finds new versions and installs them on its own. Nothing to check, nothing to download by hand.
+  - heading: Or just a browser
+    body: No app needed. Open your server's address in Chrome, Safari, Firefox or Edge and you get the same Lithium.

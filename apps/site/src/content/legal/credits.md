@@ -44,6 +44,7 @@ Albums released by their artists under Creative Commons licenses.
 - *Out of It*, Brad Sucks
 - *Divider*, Chris Zabriskie
 - *Breadcrumbs*, Josh Woodward
+- *The Simple Life*, Josh Woodward
 
 ### People
 

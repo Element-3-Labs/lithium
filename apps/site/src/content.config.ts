@@ -26,8 +26,9 @@ const legal = defineCollection({
 })
 
 
-const media = defineCollection({
-  loader: glob({ pattern: '*.yaml', base: './src/content/media' }),
+/** A page of the Media or Devices menus: sections with a screenshot (in a device's frame if `frame`), a diagram, or neither. */
+const topic = (folder: string) => defineCollection({
+  loader: glob({ pattern: '*.yaml', base: `./src/content/${folder}` }),
   schema: z.object({
     title: z.string(),
     description: z.string(),
@@ -39,11 +40,15 @@ const media = defineCollection({
       body: z.string(),
       points: z.array(z.string()).default([]),
       shot: z.string().optional(),
+      frame: z.enum(['phone', 'tablet']).optional(),
       diagram: diagram.optional(),
       alt: z.string().default(''),
     })),
   }),
 })
+
+const media = topic('media')
+const devices = topic('devices')
 
 /** Documentation pages; `group` sets their place in the sidebar, `order` within it. */
 const docs = defineCollection({
@@ -51,4 +56,4 @@ const docs = defineCollection({
   schema: z.object({ title: z.string(), description: z.string(), group: z.enum(['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it']), order: z.number(), builtOn }),
 })
 
-export const collections = { features, legal, media, docs }
+export const collections = { features, legal, media, devices, docs }
