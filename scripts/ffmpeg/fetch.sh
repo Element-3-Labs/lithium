@@ -48,4 +48,8 @@ for program in ffmpeg ffprobe; do
   chmod 755 "$bin/$program-$triple$ext"
 done
 tar -xzf "$work/ffmpeg-licenses-$triple.tar.gz" -C "$licenses"
+# This platform's own too: fetching several platforms in one checkout (the release's server
+# archives) mustn't give one platform another's notice.
+rm -rf "$licenses-$triple" && mkdir -p "$licenses-$triple"
+tar -xzf "$work/ffmpeg-licenses-$triple.tar.gz" -C "$licenses-$triple"
 echo "FFmpeg $version for $triple: binaries/ffmpeg-$triple$ext, binaries/ffprobe-$triple$ext, licenses/"

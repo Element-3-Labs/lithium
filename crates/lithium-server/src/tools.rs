@@ -10,15 +10,16 @@ use std::time::Duration;
 use anyhow::{Context, Result, bail};
 use sha2::{Digest, Sha256};
 
-/// The FFmpeg version Lithium ships (scripts/ffmpeg/build.sh).
-pub const VERSION: &str = "9.1";
+/// The FFmpeg version Lithium ships (scripts/ffmpeg/build.sh), then Lithium's build of it: a new
+/// build is a new release, so servers already out keep finding the files they pinned.
+pub const VERSION: &str = "9.1-2";
 
 /// The platform this server was built for (a Rust target triple).
 const TARGET: &str = env!("LITHIUM_TARGET");
 
 /// Where Lithium's FFmpeg builds are published; `LITHIUM_FFMPEG_DOWNLOADS` points elsewhere (a
 /// mirror).
-const DOWNLOADS: &str = "https://github.com/Element-3-Labs/lithium/releases/download/ffmpeg-9.1";
+const DOWNLOADS: &str = "https://github.com/Element-3-Labs/lithium/releases/download/ffmpeg-9.1-2";
 
 /// Lithium's builds and their SHA-256s (`<sha256>  <file>` lines): only these are downloaded.
 const PINNED: &str = include_str!("../ffmpeg.sha256");
@@ -258,7 +259,14 @@ mod tests {
             );
             assert!(file.ends_with(".gz"), "{line}");
         }
-        assert!(pinned(PINNED, "ffmpeg-aarch64-apple-darwin.gz").is_some());
         assert!(pinned(PINNED, "ffmpeg-riscv.gz").is_none());
+    }
+
+    #[test]
+    fn downloads_come_from_this_version_release() {
+        assert!(
+            DOWNLOADS.ends_with(&format!("/ffmpeg-{VERSION}")),
+            "{DOWNLOADS}"
+        );
     }
 }

@@ -4,9 +4,11 @@
 export const PLATFORMS = [
   { triple: 'x86_64-unknown-linux-gnu', label: 'Linux x64' },
   { triple: 'aarch64-unknown-linux-gnu', label: 'Linux arm64' },
+  { triple: 'armv7-unknown-linux-gnueabihf', label: 'Linux 32-bit Arm' },
   { triple: 'aarch64-apple-darwin', label: 'macOS, Apple silicon' },
   { triple: 'x86_64-apple-darwin', label: 'macOS, Intel' },
   { triple: 'x86_64-pc-windows-msvc', label: 'Windows x64' },
+  { triple: 'aarch64-pc-windows-msvc', label: 'Windows on Arm' },
 ] as const
 
 export const NAMES = ['server', 'ws', 'host', 'token', 'archive'] as const

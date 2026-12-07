@@ -1,0 +1,4 @@
+# Windows: the C runtime goes inside the programs (the server, the desktop apps), so they run
+# without the Visual C++ Redistributable installed.
+[target.'cfg(all(windows, target_env = "msvc"))']
+rustflags = ["-C", "target-feature=+crt-static"]

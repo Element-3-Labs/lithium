@@ -3,3 +3,4 @@
 /binaries/
 # FFmpeg's license and notice, written by scripts/ffmpeg/build.sh.
 /licenses/
+/licenses-*/
