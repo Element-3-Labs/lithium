@@ -1,25 +1,19 @@
 ---
-// Soft colour along the content column's edges: blurred posters over their own colour gradient, with film
-// grain, faded out by a round mask, drifting at their own speed as you scroll. Hidden on narrow screens,
-// still for reduced motion. The posters are the hero's credited ones (see /credits/).
-import { Image } from 'astro:assets'
-import { FADE, grain, posters } from '../lib/posterBlobs'
-
+// Soft warm light along the content column's edges: the hero screenshot's amber glow (`.glow`), as round
+// pools that drift at their own speed as you scroll, each turning and breathing on its own beat. Hidden on
+// narrow screens, still for reduced motion.
 const COUNT = 14
-// Fixed pseudo-random layout, so every build and visit looks the same. Each blob straddles an edge
-// of the content column (not the window), so wide screens keep the colour next to the content.
+// Fixed pseudo-random layout, so every build and visit looks the same. Each pool straddles an edge
+// of the content column (not the window), so wide screens keep the light next to the content.
 const items = Array.from({ length: COUNT }, (_, i) => {
   const width = 46 + ((i * 11) % 12) // rem
-  const poster = posters[(i * 5) % posters.length]!
   return {
-    poster: poster.image,
     side: `${i % 2 === 0 ? 'left' : 'right'}: ${-width / 2 + (((i * 7) % 7) - 3)}rem`,
     top: `${4 + ((i + 0.5) / COUNT) * 84}%`,
     width,
-    gradient: `linear-gradient(${(i * 47) % 360}deg, ${poster.colors[0]}, ${poster.colors[1]})`,
-    rotate: ((i * 13) % 15) - 7,
-    opacity: 0.09 + ((i * 7) % 4) * 0.02,
-    // Share of the scroll each blob drifts against: they move at roughly half the page's speed.
+    // Out of step with each other: negative delays start each turn and breath at a different point.
+    delay: `-${(i * 23) % 60}s, -${(i * 7) % 12}s`,
+    // Share of the scroll each pool drifts against: they move at roughly half the page's speed.
     speed: 0.4 + ((i * 5) % 4) * 0.06,
   }
 })
@@ -27,17 +21,16 @@ const items = Array.from({ length: COUNT }, (_, i) => {
 <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)] lg:block">
   <div class="relative mx-auto h-full max-w-[1200px]">
   {items.map((m) => (
-    <div data-float={m.speed} class="absolute aspect-[4/5] overflow-hidden will-change-transform [mask-image:var(--fade)]"
-      style={`--fade: ${FADE}; ${m.side}; top: ${m.top}; width: ${m.width}rem; background-image: ${m.gradient}; opacity: ${m.opacity}`}>
-      <Image src={m.poster} alt="" width={240} height={360} class="absolute inset-0 size-full scale-125 object-cover blur-[64px] saturate-125" style={`rotate: ${m.rotate}deg`} />
-      <div class="absolute inset-0 mix-blend-overlay" style={`background-image: ${grain}`}></div>
+    <div data-float={m.speed} class="absolute aspect-square opacity-70 will-change-transform" style={`${m.side}; top: ${m.top}; width: ${m.width}rem`}>
+      <div class="glow absolute inset-[15%] rounded-full" style={`animation-delay: ${m.delay}`}></div>
+      <div class="grain absolute inset-0"></div>
     </div>
   ))}
   </div>
 </div>
 
 <script>
-  // Subtle parallax: each blob moves a little less than the page, at its own pace, and sits at its
+  // Subtle parallax: each pool moves a little less than the page, at its own pace, and sits at its
   // laid-out spot when it reaches the middle of the screen. Off for reduced motion.
   const floats = [...document.querySelectorAll<HTMLElement>('[data-float]')].map((el) => ({ el, speed: Number(el.dataset.float), at: 0 }))
   if (floats.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
