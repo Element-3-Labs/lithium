@@ -1,6 +1,6 @@
 title: One app on every screen
-description: The same Lithium app on TVs, computers and in the browser, designed for a remote as much as a mouse.
-lead: Lithium looks and works the same on your TV, your computer and in any browser. Learn it once, use it everywhere.
+description: The same Lithium app on TVs, computers, phones and in the browser, designed for a remote, a mouse or a finger.
+lead: Lithium works the same on your TV, your computer, your phone and in any browser, with a layout made for each. Learn it once, use it everywhere.
 order: 9
 builtOn: [react, tauri, capacitor, reactNativeTvos, expo, hlsjs]
 sections:
@@ -11,6 +11,12 @@ sections:
       - Works with a remote alone, no pointer needed
     shot: tv
     alt: Lithium in TV mode with large posters and a backdrop
+  - heading: On your phone
+    body: Open your server in your phone's browser and Lithium takes a phone layout. Tabs along the bottom for Home, Search, Music, Video and You, a music player that fills the screen, and settings as simple lists. Add it to your home screen and it opens full screen, like an app.
+    points:
+      - Swipe the music bar to skip, tap it for the full player
+      - Your servers' status, requests and downloads; their settings stay on the computer
+      - Phone apps for iOS and Android will wrap this same app
   - heading: Your computer is the server
     body: The desktop app for macOS, Windows and Linux can run a Lithium server for you. Install it, choose a folder, and your TV finds it on its own. Prefer a NAS or a home server? Run the server there and connect to it.
     points:
@@ -25,6 +31,7 @@ sections:
     points:
       - The queue with durations, reordering, and a search to add songs at the end or next
       - Takes on the colors of the album that's playing
+      - Start typing to search for a song to add
       - Turn it off in Settings → Playback
   - heading: Hear about it where you are
     body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem.

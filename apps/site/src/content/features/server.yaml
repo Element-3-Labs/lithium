@@ -37,6 +37,12 @@ sections:
       - Or a config file, environment variables and flags, for scripts
     diagram: ServerSettings
     alt: The server settings list with Quality picked, showing 1080p preferred with an upgrade to 4K when found, and the Advanced switch off
+  - heading: Backups that run themselves
+    body: Every night the server saves your accounts, libraries, settings, playlists and keys in one file, and keeps the last seven. Put them on another disk or a network share, lock them with a password, and restore in a few clicks.
+    points:
+      - Restore on the same server, or on a new computer from its first screen
+      - The apps stay signed in after a restore
+      - Verify, download or delete any backup; hear about it when one fails
   - heading: Yours alone
-    body: No account, nothing sent home. Back up three files and you have it all; the Install and Configuration docs show how, with commands for your server.
+    body: No account, nothing sent home. Your data stays on your server and in backups you keep; the Install and Configuration docs show how, with commands for your server.
     points: []

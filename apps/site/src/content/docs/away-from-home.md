@@ -24,7 +24,7 @@ Under the switch, **Status** tells you where things stand:
 - **Reachable on the local network; looking for a relay**: it's still connecting. If it stays this way, check the server's internet connection.
 - **Starting…**: it has just been turned on.
 
-The apps don't use remote access yet; they will. For now, they connect to your server by its address, so away from home they need an address that works from where you are.
+The apps don't use remote access yet; they will. For now, they connect to your server by its address, so away from home they need an address that works from where you are: a VPN to your home, or your own domain [behind a reverse proxy](/docs/networking/#behind-a-reverse-proxy). On a phone, see [Lithium on your phone](/docs/phone/).
 
 With **Advanced** settings on, you can use a relay of your own. The **Server** settings also offer a **Public name**: a domain you own, so people find your server by name instead of by key. Both are optional; see [Networking & remote access](/docs/networking/#remote-access).
 

@@ -1,6 +1,6 @@
 ---
 title: Networking & remote access
-description: "Ports, how apps find the server, reaching it from anywhere, network shares, and what leaves your network."
+description: "Ports, how apps find the server, reaching it from anywhere, behind a reverse proxy, network shares, and what leaves your network."
 group: Run it
 order: 2
 builtOn: [iroh, mdns]
@@ -48,6 +48,63 @@ _lithium.{{host}}  TXT  "lithium=1 key=<your server key>"
 ```
 
 The **Server** settings show the exact record to add, and whether it checks out. The name only points to the key, and the key is what's verified. A hijacked DNS record can at worst send someone to a server that isn't yours, and the connection then fails visibly.
+
+## Behind a reverse proxy
+
+To reach your server at your own domain with HTTPS, put a reverse proxy in front of its port: Caddy, nginx, Nginx Proxy Manager or Traefik. The server itself speaks plain HTTP. Whatever the proxy, it needs to:
+
+- **send plain HTTP** to the server's address and port (`http://`, not `https://`);
+- **pass WebSockets**: the apps get live updates (download progress, scans, remote control) at `/api/v1/events`;
+- **accept large uploads**: restoring a backup from a file sends the whole backup;
+- **not buffer, and wait**: music, video and live events stream for a long time.
+
+In the examples, the server runs at `192.168.1.10:8730` and your domain is `media.example.com`. Give the server's computer a fixed address on your network (a DHCP reservation in your router) so the proxy keeps finding it.
+
+**Caddy** gets the HTTPS certificate and handles WebSockets and uploads by itself:
+
+```
+media.example.com {
+    reverse_proxy 192.168.1.10:8730
+}
+```
+
+**nginx:**
+
+```
+server {
+    listen 443 ssl;
+    server_name media.example.com;
+    # ssl_certificate and ssl_certificate_key: from certbot, or your own
+
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://192.168.1.10:8730;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+}
+```
+
+**Nginx Proxy Manager**, in the proxy host:
+
+- **Details:** **Scheme** `http`; **Forward Hostname / IP** the address alone (`192.168.1.10`, without `http://` or a port); **Forward Port** `8730`; **Websockets Support** on.
+- **SSL:** request a Let's Encrypt certificate, and turn on **Force SSL**.
+- **Advanced:** `client_max_body_size 0;` and `proxy_buffering off;`.
+
+### When it doesn't work
+
+- **502 Bad Gateway:** the proxy can't reach the server. Test from the proxy's machine, and from inside its container if it runs in Docker: `curl -I http://192.168.1.10:8730/`.
+  - **No answer:** a network problem between the two. Look for Wi-Fi client isolation or a guest network (common when the server's computer is on Wi-Fi), separate networks or VLANs, a firewall on either machine, or a server address that changed. A Docker container may also be on a network that doesn't reach your other machines.
+  - **It answers `200`:** the proxy's settings. The scheme is `https` instead of `http`, or the address field also holds `http://` or the port.
+- **The page loads but nothing updates live** (download progress stands still): WebSockets aren't passed.
+- **Restoring a backup from a file fails** (`413`): the upload limit.
+
+Testing from the server's own computer doesn't tell you much: it reaches itself even when nothing else can.
 
 ## Invites
 
