@@ -21,14 +21,14 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
   let bestScore = Infinity
   candidates.forEach((box, index) => {
     const c = center(box)
-    const along = direction === 'left' ? origin.x - c.x : direction === 'right' ? c.x - origin.x : direction === 'up' ? origin.y - c.y : c.y - origin.y
+    // Sideways, from the near edge: under a wide control (two columns of a grid) isn't beside it.
+    const along = direction === 'left' ? from.left - c.x : direction === 'right' ? c.x - (from.left + from.width) : direction === 'up' ? origin.y - c.y : c.y - origin.y
     if (along <= 1) return
     const [start, size, fromStart, fromSize] = vertical ? [box.left, box.width, from.left, from.width] : [box.top, box.height, from.top, from.height]
     const gap = Math.max(0, start - (fromStart + fromSize), fromStart - (start + size))
     // Sideways, only what is roughly level: Right at a row's end doesn't jump to a control far above.
     if (!vertical && gap > along) return
-    // Sideways, anything level comes first: a wide control's centre makes the next row look nearer.
-    const score = along + gap * 3 + Math.abs(start - fromStart) * 0.1 + (!vertical && gap > 0 ? 1e4 : 0)
+    const score = along + gap * 3 + Math.abs(start - fromStart) * 0.1
     if (score < bestScore) {
       bestScore = score
       best = index
