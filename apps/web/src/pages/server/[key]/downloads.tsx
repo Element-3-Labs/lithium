@@ -451,8 +451,9 @@ export default function Downloads() {
                 <li className="relative flex items-center gap-4 overflow-hidden rounded-xl bg-surface px-5 py-3.5">
                   <Cover url={d.poster_url} />
                   <div className="flex min-w-0 flex-1 flex-col gap-1">
-                    <div className="flex items-center gap-1">
-                      <p className="min-w-0 flex-1 truncate font-medium" title={d.release_title ?? d.name}>
+                    {/* Phones: the name on its own line, the actions under it. */}
+                    <div className="flex flex-wrap items-center gap-1">
+                      <p className="min-w-0 flex-1 basis-full truncate font-medium sm:basis-0" title={d.release_title ?? d.name}>
                         {d.release_title ?? d.name}
                       </p>
                       {canPlay(d) && (
