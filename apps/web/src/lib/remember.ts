@@ -58,14 +58,19 @@ export function setRemember(patch: Partial<Remember>) {
 export const isApp = () => isDesktop || isTv() || !!nativePlayer
 
 const PAGE = 'lithium-last-page'
-/** Pages not worth coming back to. */
-const PASSING = /^\/(login|setup|join|connect|profiles|voice)(\/|$)/
+/**
+ * Pages not worth coming back to. The desktop's tray and voice windows share the app's storage:
+ * their pages are never the main window's last page (it would open on them, and be sent Home, again and again).
+ */
+const PASSING = /^\/(login|setup|join|connect|profiles|voice|tray)(\/|$)/
+/** Whether the app may reopen on `path`. */
+export const reopensOn = (path: string) => path !== '/' && !PASSING.test(path)
 
 /** Apps reopen on the page they were on; every page is noted as it opens. */
 export function installPageMemory(router: ReturnType<typeof createBrowserRouter>) {
   const saved = read(PAGE)
   const { pathname } = router.state.location
-  if (saved && saved !== '/' && !PASSING.test(saved) && pathname === '/' && isApp() && remember.get().page) void router.navigate(saved, { replace: true })
+  if (saved && reopensOn(saved) && pathname === '/' && isApp() && remember.get().page) void router.navigate(saved, { replace: true })
   return router.subscribe(({ location }) => {
     if (!remember.get().page) return write(PAGE, null)
     if (!PASSING.test(location.pathname)) write(PAGE, location.pathname + location.search)
