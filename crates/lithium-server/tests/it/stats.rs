@@ -135,6 +135,7 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     .await;
     assert_eq!(activity["now_playing"][0]["item_id"], movie);
     assert_eq!(activity["now_playing"][0]["method"], "direct");
+
     let days = activity["days"].as_array().unwrap();
     assert_eq!(days.len(), 7);
     assert_eq!(days[6]["plays"], 1);
@@ -209,6 +210,60 @@ async fn the_overview_counts_the_collection_and_its_quality() {
         let response = call(&app, Method::GET, uri, Some(&sam), None).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
+
+    // A song playing shows its album's cover.
+    let album: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, poster_remote)
+         SELECT library_id, 'album', 'Origin', 'Origin', 'album:origin', '2026-01-01T00:00:00Z', 'https://example.org/cover.jpg'
+         FROM items WHERE id = ? RETURNING id",
+    )
+    .bind(movie)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let track: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, parent_id)
+         SELECT library_id, 'track', 'Plug In Baby', 'Plug In Baby', 'track:plug', '2026-01-01T00:00:00Z', ? FROM items WHERE id = ? RETURNING id",
+    )
+    .bind(album)
+    .bind(album)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    let body = json!({ "position": 5.0, "duration": 220.0 });
+    let response = call(
+        &app,
+        Method::PUT,
+        &format!("/api/v1/items/{track}/progress"),
+        Some(&owner),
+        Some(body),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let activity = json(
+        call(
+            &app,
+            Method::GET,
+            "/api/v1/stats/activity?days=7",
+            Some(&owner),
+            None,
+        )
+        .await,
+    )
+    .await;
+    let song = activity["now_playing"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["item_id"] == track)
+        .expect("the song plays");
+    assert!(
+        song["poster_url"]
+            .as_str()
+            .unwrap_or("")
+            .starts_with(&format!("/api/v1/items/{album}/images/poster")),
+        "{song}"
+    );
 }
 
 #[tokio::test]
