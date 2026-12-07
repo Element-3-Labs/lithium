@@ -40,6 +40,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useArtworkTheme } from '@/hooks/useArtworkTheme'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useHeroDetail } from '@/hooks/useHeroPoster'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
@@ -192,6 +193,8 @@ export default function Page() {
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
   useArtworkTheme(item?.colors)
+  // An album or season focused here tints the page with its colours (its backdrop stays the page's).
+  const { feature } = useFocusArtwork()
   // The palette's Recent.
   useEffect(() => {
     if (!item || !server) return
@@ -702,7 +705,7 @@ export default function Page() {
             <AlbumGrid>
               {children.map((child) => {
                 const link = childLink(child)
-                return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} />
+                return <PosterTile key={link} item={child.sources[0]!.item} server={child.sources[0]!.server} reference={link} onFeature={feature} />
               })}
             </AlbumGrid>
           )}

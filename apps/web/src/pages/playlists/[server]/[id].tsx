@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import UserAvatar from '@/components/UserAvatar'
 import { GAP_CLASS, useDragReorder } from '@/hooks/useDragReorder'
+import { useFocusArtwork } from '@/hooks/useFocusArtwork'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
 import { ServerImg } from '@/lib/image'
@@ -58,6 +59,8 @@ export default function Page() {
     setParams({}, { replace: true })
   }, [params])
   const { libraries } = useLibraries()
+  // The row focused or hovered tints the page with its colours, as tiles do elsewhere.
+  const { feature } = useFocusArtwork()
   const [said, setSaid] = useState('')
   const list = useRef<HTMLOListElement>(null)
   useTitle(`${playlist?.name ?? 'Playlist'} · Lithium`)
@@ -279,6 +282,11 @@ export default function Page() {
                       data-act="play"
                       aria-label={`Play from here: ${entry.title}`}
                       onClick={() => !dragged.current && playNow(queueEntries(), index)}
+                      onFocus={() => feature(entry, server)}
+                      onBlur={() => feature(null, server)}
+                      // A real move onto it, not the list scrolling under a still pointer (a move of 0).
+                      onPointerMove={(event) => (event.movementX || event.movementY) && event.pointerType === 'mouse' && feature(entry, server)}
+                      onMouseLeave={() => feature(null, server)}
                       onKeyDown={(event) => {
                         if (!editable || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
                         event.preventDefault()

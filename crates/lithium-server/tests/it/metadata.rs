@@ -741,8 +741,10 @@ async fn music_matches_artist_and_album_cover() {
     assert_eq!(cover.status(), StatusCode::OK);
     let track = &f.children(&album["id"]).await[0];
     assert_eq!(track["metadata_status"], "none");
-    // A song has no cover of its own: it shows its album's.
+    // A song has no cover of its own: it shows its album's, and takes its colours.
     assert_eq!(track["poster_url"], album["poster_url"]);
+    assert!(album["colors"].is_object(), "{album}");
+    assert_eq!(track["colors"], album["colors"]);
 
     let log = f.mock.log.lock().unwrap().clone();
     assert!(

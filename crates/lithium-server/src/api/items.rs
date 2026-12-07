@@ -520,6 +520,9 @@ fn item_columns() -> String {
         -- An artist has no picture of its own: its latest album's colours.
         WHEN i.kind = 'artist' THEN coalesce(i.colors,
         (SELECT a.colors FROM items a WHERE a.parent_id = i.id AND a.colors IS NOT NULL ORDER BY a.year DESC LIMIT 1))
+        -- A song has no picture of its own: its album's colours.
+        WHEN i.kind = 'track' THEN coalesce(i.colors,
+        (SELECT a.colors FROM items a WHERE a.id = i.parent_id))
         ELSE i.colors END AS colors,
     coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
     {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
