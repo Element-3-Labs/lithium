@@ -23,6 +23,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 mod links;
+mod manager;
 mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
@@ -411,6 +412,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(move || async move { ([(header::CONTENT_TYPE, "application/json")], json) }),
         )
         // Unknown API paths get a problem-details 404, never the web UI.
+        .merge(manager::routes())
         .route("/api", any(not_found))
         .route("/api/{*rest}", any(not_found));
     // MCP tools call this same API with the caller's token (see `mcp`).

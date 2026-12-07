@@ -17,6 +17,7 @@ fn config(data_dir: &std::path::Path, port: u16) -> Config {
         ffmpeg: "ffmpeg".into(),
         hardware_acceleration: lithium_server::config::HardwareAcceleration::None,
         max_transcodes: 1,
+        manager_secret: None,
     }
 }
 

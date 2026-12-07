@@ -16460,7 +16460,8 @@
           "flag",
           "env",
           "file",
-          "desktop"
+          "desktop",
+          "server-app"
         ]
       },
       "Day": {

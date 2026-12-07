@@ -106,6 +106,8 @@ pub struct AppState {
     pub data_dir: std::path::PathBuf,
     /// How the server was started (defaults for `data_dir` in tests).
     pub config: Arc<config::Config>,
+    /// Stops the server gracefully when notified (see `api::manager`).
+    pub shutdown: Arc<tokio::sync::Notify>,
 }
 
 impl AppState {
@@ -185,6 +187,7 @@ impl AppState {
                 data_dir: Some(data_dir.to_path_buf()),
                 ..config::Cli::default()
             })?),
+            shutdown: Arc::default(),
         })
     }
 }
@@ -392,8 +395,16 @@ pub async fn run_until(
         state.remote.start(&state.data_dir, network).await;
     }
     let events = state.events.clone();
+    let asked = Arc::clone(&state.shutdown);
+    if state.config.manager_secret.is_some() {
+        stop_with_parent(Arc::clone(&state.shutdown));
+    }
+    let app = app.into_make_service_with_connect_info::<std::net::SocketAddr>();
     let server = axum::serve(listener, app).with_graceful_shutdown(async move {
-        shutdown.await;
+        tokio::select! {
+            () = shutdown => {}
+            () = asked.notified() => {}
+        }
         info!("shutting down");
         events.shutdown();
         let _ = drain_tx.send(());
@@ -417,6 +428,26 @@ pub async fn run_until(
     state.db.close().await;
     info!("stopped");
     Ok(())
+}
+
+/// Started by the Lithium Server app: when that app is gone (quit without stopping the server, or
+/// crashed), the server stops gracefully instead of running on alone and holding the port.
+/// shortcut: Unix only (the parent changes when it exits); Windows would need a job object.
+fn stop_with_parent(shutdown: Arc<tokio::sync::Notify>) {
+    #[cfg(unix)]
+    tokio::spawn(async move {
+        let parent = std::os::unix::process::parent_id();
+        loop {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            if std::os::unix::process::parent_id() != parent {
+                warn!("the Lithium Server app is gone: stopping");
+                shutdown.notify_one();
+                return;
+            }
+        }
+    });
+    #[cfg(not(unix))]
+    drop(shutdown);
 }
 
 async fn shutdown_signal() {

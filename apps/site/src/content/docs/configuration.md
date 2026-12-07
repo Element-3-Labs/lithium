@@ -34,7 +34,8 @@ Each setting can come from a flag, an environment variable or the config file. W
 | `--ffprobe` | `LITHIUM_FFPROBE` | See [FFmpeg](#ffmpeg) | The `ffprobe` program, to read media files. |
 | `--hardware-acceleration` | `LITHIUM_HARDWARE_ACCELERATION` | `auto` | `auto` uses a hardware video encoder when the machine has one; `none` never does. |
 | `--max-transcodes` | `LITHIUM_MAX_TRANSCODES` | `4` | How many conversions may run at once (at least 1). |
-| `--launched-by` | `LITHIUM_LAUNCHED_BY` | none | Set by the desktop app (`desktop`) for the server it starts, so the Overview says how its data folder is handled. Leave it unset. |
+| `--launched-by` | `LITHIUM_LAUNCHED_BY` | none | Set by the desktop app (`desktop`) and the Lithium Server app (`server-app`) for the server they start, so the Overview says how its data folder is handled. Leave it unset. |
+| `--manager-secret` | `LITHIUM_MANAGER_SECRET` | none | Set by the Lithium Server app, a new one at each launch: only that app, on this computer, can then ask the server how busy it is and stop it. Leave it unset. |
 
 Two flags do something else and exit:
 

@@ -1,5 +1,5 @@
 /** Where the server's data folder was chosen (`data_dir_source` of `GET /stats/server`). */
-export type DataDirSource = 'default' | 'flag' | 'env' | 'file' | 'desktop'
+export type DataDirSource = 'default' | 'flag' | 'env' | 'file' | 'desktop' | 'server-app'
 
 /** How to move the server's data elsewhere, for where its folder was chosen. */
 export function dataFolderHint(source: DataDirSource, configFile?: string | null): string {
@@ -7,6 +7,8 @@ export function dataFolderHint(source: DataDirSource, configFile?: string | null
   switch (source) {
     case 'desktop':
       return 'The desktop app keeps its server’s data here. It can’t be moved yet.'
+    case 'server-app':
+      return `Set in the Lithium Server app: choose another folder in its Settings. ${move}`
     case 'file':
       return `Change data_dir in ${configFile ?? 'lithium.toml'}. ${move}`
     case 'flag':

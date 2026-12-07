@@ -22,6 +22,7 @@ mod invites;
 mod libraries;
 mod library_sort;
 mod links;
+mod manager;
 mod media_downloads;
 mod metadata;
 mod models;

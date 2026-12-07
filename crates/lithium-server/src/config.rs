@@ -75,6 +75,14 @@ pub struct Cli {
     /// The app that starts this server (`desktop`), so the server overview says how to change things.
     #[arg(long, env = "LITHIUM_LAUNCHED_BY", hide = true)]
     pub launched_by: Option<String>,
+    /// The per-launch secret of the app that manages this server (see `api::manager`).
+    #[arg(
+        long,
+        env = "LITHIUM_MANAGER_SECRET",
+        hide = true,
+        hide_env_values = true
+    )]
+    pub manager_secret: Option<String>,
 }
 
 /// Where the data folder was chosen.
@@ -92,6 +100,19 @@ pub enum DataDirSource {
     File,
     /// The desktop app, which keeps its server's data in its own folder.
     Desktop,
+    /// The Lithium Server app, which passes `--data-dir` from its settings.
+    #[serde(rename = "server-app")]
+    ServerApp,
+}
+
+/// A secret that never shows in logs or `Debug` output.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(pub String);
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(..)")
+    }
 }
 
 /// Settings accepted in the TOML file.
@@ -128,6 +149,8 @@ pub struct Config {
     pub ffmpeg: PathBuf,
     pub hardware_acceleration: HardwareAcceleration,
     pub max_transcodes: usize,
+    /// Set when an app manages this server: it unlocks `api::manager` for that app only.
+    pub manager_secret: Option<Secret>,
 }
 
 impl Config {
@@ -147,6 +170,8 @@ impl Config {
         };
         let data_dir_source = if cli.launched_by.as_deref() == Some("desktop") {
             DataDirSource::Desktop
+        } else if cli.launched_by.as_deref() == Some("server-app") {
+            DataDirSource::ServerApp
         } else if let Some(dir) = &cli.data_dir {
             // clap folds the variable into the flag: it was the variable when they match.
             if std::env::var_os("LITHIUM_DATA_DIR").is_some_and(|v| Path::new(&v) == dir) {
@@ -191,6 +216,7 @@ impl Config {
                 .or(file.max_transcodes)
                 .unwrap_or(4)
                 .max(1),
+            manager_secret: cli.manager_secret.filter(|s| !s.is_empty()).map(Secret),
         })
     }
 }
@@ -251,6 +277,14 @@ mod tests {
         assert_eq!(
             Config::load(desktop).unwrap().data_dir_source,
             DataDirSource::Desktop
+        );
+        let server_app = Cli {
+            launched_by: Some("server-app".into()),
+            ..cli_in(dir.path())
+        };
+        assert_eq!(
+            Config::load(server_app).unwrap().data_dir_source,
+            DataDirSource::ServerApp
         );
 
         let elsewhere = tempfile::tempdir().unwrap();

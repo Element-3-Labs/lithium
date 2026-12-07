@@ -4678,7 +4678,7 @@ export interface components {
          * @description Where the data folder was chosen.
          * @enum {string}
          */
-        DataDirSource: "default" | "flag" | "env" | "file" | "desktop";
+        DataDirSource: "default" | "flag" | "env" | "file" | "desktop" | "server-app";
         Day: {
             /** @description `YYYY-MM-DD` (UTC). */
             date: string;
