@@ -5167,6 +5167,49 @@
         }
       }
     },
+    "/api/v1/items/{id}/lyrics": {
+      "get": {
+        "tags": [
+          "items"
+        ],
+        "summary": "A song's lyrics, from its file: a `.lrc` or `.txt` beside it, else its embedded tag. Synced\nlines when they carry timestamps. 404 when it has none.",
+        "operationId": "item_lyrics",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Item id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lyrics"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/items/{id}/metadata/candidates": {
       "get": {
         "tags": [
@@ -20807,6 +20850,23 @@
           }
         }
       },
+      "Line": {
+        "type": "object",
+        "description": "One synced line: when it starts, and its words (empty for an instrumental pause).",
+        "required": [
+          "at_ms",
+          "text"
+        ],
+        "properties": {
+          "at_ms": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "LinkBundle": {
         "type": "object",
         "required": [
@@ -21066,6 +21126,27 @@
               "string",
               "null"
             ]
+          }
+        }
+      },
+      "Lyrics": {
+        "type": "object",
+        "description": "A song's lyrics: synced lines when the source has timestamps, and the words as plain text.",
+        "properties": {
+          "plain": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "synced": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/Line"
+            }
           }
         }
       },

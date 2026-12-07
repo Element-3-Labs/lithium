@@ -934,6 +934,41 @@ pub async fn item_playable(
     ))
 }
 
+/// A song's lyrics, from its file: a `.lrc` or `.txt` beside it, else its embedded tag. Synced
+/// lines when they carry timestamps. 404 when it has none.
+#[utoipa::path(
+    operation_id = "item_lyrics",
+    get,
+    path = "/items/{id}/lyrics",
+    tag = "items",
+    params(("id" = i64, Path, description = "Item id")),
+    responses(
+        (status = 200, body = crate::library::lyrics::Lyrics),
+        (status = 404, body = crate::error::Problem)
+    )
+)]
+pub async fn item_lyrics(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<crate::library::lyrics::Lyrics>, ApiError> {
+    visible_item(&state, &current, id).await?;
+    let path: String = sqlx::query_scalar(
+        "SELECT path FROM media_files WHERE item_id = ? ORDER BY id DESC LIMIT 1",
+    )
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)?;
+    let fs = crate::share::Blocking::new(&state.shares);
+    let found = tokio::task::spawn_blocking(move || {
+        crate::library::lyrics::read(&fs, std::path::Path::new(&path))
+    })
+    .await
+    .map_err(anyhow::Error::from)?;
+    found.map(Json).ok_or(ApiError::NotFound)
+}
+
 /// All the tracks or videos of a library, to play or shuffle: music by artist, album and track,
 /// videos by title. At most 1000.
 #[utoipa::path(

@@ -29,6 +29,12 @@ sections:
       - Media keys and your system's Now Playing
     shot: queue
     alt: The play queue open beside the music bar
+  - heading: Full screen, with the words
+    body: Tap the music bar and the song fills the screen, on a phone or a desktop, over its album's colours. Swipe the cover to skip, read along with synced lyrics, and set a sleep timer for the end of the album.
+    points:
+      - Lyrics from your files, synced when they have timestamps (.lrc beside the song, or in its tags)
+      - Sleep timer in minutes, at the end of the song or of the album
+      - The whole app takes the album's colours while it plays
   - heading: Playlists that fill themselves
     body: A smart playlist is a set of rules, genre, years, recently added, rating, length, and it shows how many songs match while you edit it.
     shot: playlist

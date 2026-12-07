@@ -1,7 +1,8 @@
 // The full-screen music player: opened from the music bar, kept open across songs, closed by Back
 // (the page stays), a swipe down and Escape; its sleep timer and details; side by side when wide.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
-// The server has an `alex` owner account and a Music library with an album of 2 songs or more.
+// The server has an `alex` owner account and a Music library with an album of 2 songs or more,
+// its first song with a synced `.lrc` beside it.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
@@ -40,6 +41,15 @@ async function run(name) {
   await player.waitFor()
   await page.waitForFunction(() => document.activeElement?.getAttribute('data-np') === 'play')
   await page.screenshot({ path: `${out}/now-playing-${name}-phone.png` })
+
+  step('synced lyrics follow the song, and a line plays from there')
+  await player.getByRole('button', { name: 'Lyrics' }).click()
+  const lyrics = player.getByRole('list', { name: 'Lyrics' })
+  await lyrics.locator('[aria-current]').waitFor({ timeout: 10000 })
+  await page.screenshot({ path: `${out}/now-playing-${name}-lyrics.png` })
+  await lyrics.getByRole('button').nth(6).click()
+  await page.waitForFunction(() => document.querySelectorAll('[aria-label="Lyrics"] button')[6]?.hasAttribute('aria-current'))
+  await player.getByRole('button', { name: 'Lyrics' }).click()
 
   step('details and the sleep timer')
   await player.getByRole('button', { name: 'About this song' }).click()

@@ -976,7 +976,7 @@ export default function MediaPlayer(props: Props) {
         <MusicBar {...bar} barRef={root} cardId={songCardId} card={song && <SongCard id={songCardId} {...song} />} onExpand={openNowPlaying}>
           <AudioSlot element={audioElement!} media={mediaProps} />
         </MusicBar>
-        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} />
+        <NowPlaying {...bar} details={song && <SongFacts {...song} bare />} itemId={download ? undefined : item?.id} />
       </>
     )
   }

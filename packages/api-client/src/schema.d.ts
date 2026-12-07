@@ -1622,6 +1622,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/items/{id}/lyrics": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A song's lyrics, from its file: a `.lrc` or `.txt` beside it, else its embedded tag. Synced
+         *     lines when they carry timestamps. 404 when it has none.
+         */
+        get: operations["item_lyrics"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/items/{id}/metadata/candidates": {
         parameters: {
             query?: never;
@@ -6237,6 +6257,12 @@ export interface components {
              */
             size: number;
         };
+        /** @description One synced line: when it starts, and its words (empty for an instrumental pause). */
+        Line: {
+            /** Format: int64 */
+            at_ms: number;
+            text: string;
+        };
         LinkBundle: {
             servers: components["schemas"]["LinkedServer"][];
         };
@@ -6309,6 +6335,11 @@ export interface components {
             thetvdb?: string | null;
             tmdb?: string | null;
             tvmaze?: string | null;
+        };
+        /** @description A song's lyrics: synced lines when the source has timestamps, and the words as plain text. */
+        Lyrics: {
+            plain?: string | null;
+            synced?: components["schemas"]["Line"][] | null;
         };
         /** @description A provider entry an item could be matched to. */
         MatchCandidate: {
@@ -12125,6 +12156,36 @@ export interface operations {
             };
             /** @description No release could be fetched */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    item_lyrics: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Item id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Lyrics"];
+                };
+            };
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
