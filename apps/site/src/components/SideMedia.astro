@@ -27,7 +27,7 @@ const COUNT = 14
 // Fixed pseudo-random layout, so every build and visit looks the same. Each blob straddles an edge
 // of the content column (not the window), so wide screens keep the colour next to the content.
 const items = Array.from({ length: COUNT }, (_, i) => {
-  const width = 34 + ((i * 11) % 10) // rem
+  const width = 46 + ((i * 11) % 12) // rem
   const poster = posters[(i * 5) % posters.length]!
   return {
     poster: poster.image,
@@ -36,7 +36,7 @@ const items = Array.from({ length: COUNT }, (_, i) => {
     width,
     gradient: `linear-gradient(${(i * 47) % 360}deg, ${poster.colors[0]}, ${poster.colors[1]})`,
     rotate: ((i * 13) % 15) - 7,
-    opacity: 0.16 + ((i * 7) % 4) * 0.035,
+    opacity: 0.13 + ((i * 7) % 4) * 0.03,
     // Share of the scroll each blob drifts against: they move at roughly half the page's speed.
     speed: 0.4 + ((i * 5) % 4) * 0.06,
   }
@@ -47,7 +47,7 @@ const items = Array.from({ length: COUNT }, (_, i) => {
   {items.map((m) => (
     <div data-float={m.speed} class="absolute aspect-[4/5] overflow-hidden will-change-transform [mask-image:var(--fade)]"
       style={`--fade: ${FADE}; ${m.side}; top: ${m.top}; width: ${m.width}rem; background-image: ${m.gradient}; opacity: ${m.opacity}`}>
-      <Image src={m.poster} alt="" width={240} height={360} class="absolute inset-0 size-full scale-125 object-cover blur-[40px] saturate-125" style={`rotate: ${m.rotate}deg`} />
+      <Image src={m.poster} alt="" width={240} height={360} class="absolute inset-0 size-full scale-125 object-cover blur-[64px] saturate-125" style={`rotate: ${m.rotate}deg`} />
       <div class="absolute inset-0 mix-blend-overlay" style={`background-image: ${grain}`}></div>
     </div>
   ))}
