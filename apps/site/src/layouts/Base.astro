@@ -40,6 +40,11 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
     <a href="#main" class="sr-only focus:not-sr-only focus:fixed focus:top-5 focus:left-5 focus:z-[60] focus:rounded-md focus:bg-surface-raised focus:px-4 focus:py-2">Skip to content</a>
 
 
+    <!-- The header's light: the site's amber glow, fixed under the bar and behind the content. -->
+    <div aria-hidden="true" class="pointer-events-none fixed inset-x-0 top-0 -z-10 mx-auto h-28 max-w-[1100px]">
+      <div class="glow absolute inset-x-[8%] inset-y-0 rounded-full"></div>
+    </div>
+
     <header class="fixed inset-x-3 top-3 z-50">
       <div class="floating mx-auto flex h-16 max-w-[1200px] items-center gap-2 pr-3 pl-0.5">
         <a href="/" class="mr-4 flex shrink-0 items-center gap-1.5 font-logo text-xl font-medium tracking-tight">
