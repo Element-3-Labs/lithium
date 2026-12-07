@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Lets an owner save everything a server needs except its media, on a schedule and to a place they choose, and restore a whole server from one backup, on the same machine or on a new one.
+Lets the people who manage a server (owner and admins) save everything a server needs except its media, on a schedule and to a place they choose, and restore a whole server from one backup, on the same machine or on a new one.
 
 ## ADDED Requirements
 
@@ -112,7 +112,7 @@ A failed backup run SHALL send the admin "server problem" notification with its 
 - **THEN** the owners get "Backup failed" with the share's error, and the Backups page shows the failure as the last run
 
 ### Requirement: Restore a whole server
-An owner SHALL be able to restore a backup from Settings → Backups. A server with no owner yet SHALL offer the same restore on its setup screen. The backup can come from:
+An owner or admin SHALL be able to restore a backup from Settings → Backups. A server with no owner yet SHALL offer the same restore on its setup screen. The backup can come from:
 - the destination's list;
 - a file uploaded from the browser (streamed to disk, refused when free space is too low);
 - a file in a folder or share the server can read.
@@ -159,7 +159,7 @@ When a new server version is about to migrate an existing database, it SHALL fir
 - **THEN** no copy is made
 
 ### Requirement: Backups settings page
-The server settings SHALL have a Backups page, for owners. Every option SHALL work with no setup. The page SHALL show:
+The server settings SHALL have a Backups page, for the people who manage the server: its owner and admins, signed in on a device (not with an API token). Every option SHALL work with no setup. The page SHALL show:
 - the last run (time, size, result) and the next one, with "Back up now";
 - what is always saved, and the optional parts with their sizes;
 - the destination, its fields and Test;

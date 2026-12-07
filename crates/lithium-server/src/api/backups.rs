@@ -5,7 +5,8 @@ use std::path::{Path, PathBuf};
 
 use axum::Json;
 use axum::body::Body;
-use axum::extract::State;
+use axum::extract::{FromRequestParts, State};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, StatusCode, header};
 use futures_util::TryStreamExt;
 use serde::{Deserialize, Serialize};
@@ -21,10 +22,45 @@ use crate::backup::restore::{self, Inspection, Remap};
 use crate::backup::{self, LastRun, Listed, Settings, dest};
 use crate::error::{ApiError, ApiJson, ApiPath};
 
-/// Backups hold every stored password and the server's key: the owner's alone.
-fn require_owner(current: &CurrentUser) -> Result<(), ApiError> {
+/// Backups hold every stored password and the server's key: for the people who manage the
+/// server (owner and admins), signed in on a device (not an API token).
+/// An owner or admin signed in on a device, or the app that manages this server (its launch
+/// secret, from this computer: `api::manager`). The routes sit outside the sign-in layer for that.
+pub struct BackupManager;
+
+impl FromRequestParts<AppState> for BackupManager {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        if crate::api::manager::is_manager(state, &parts.extensions, &parts.headers) {
+            return Ok(Self);
+        }
+        let token = auth::request_token(&parts.headers).ok_or(ApiError::Unauthorized)?;
+        let current = auth::resolve_session(&state.db, token)
+            .await?
+            .ok_or(ApiError::Unauthorized)?;
+        require_manager(&current).map(|()| Self)
+    }
+}
+
+/// Who may restore: the managing app, anyone while the server has no account (as setup), else
+/// an owner or admin with a device session (an API token can't replace a server).
+pub struct Restorer;
+
+impl FromRequestParts<AppState> for Restorer {
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        if crate::api::manager::is_manager(state, &parts.extensions, &parts.headers) {
+            return Ok(Self);
+        }
+        may_restore(state, &parts.headers).await.map(|()| Self)
+    }
+}
+
+fn require_manager(current: &CurrentUser) -> Result<(), ApiError> {
     match (current.user.role, current.scope) {
-        (Role::Owner, None) => Ok(()),
+        (Role::Owner | Role::Admin, None) => Ok(()),
         _ => Err(ApiError::Forbidden),
     }
 }
@@ -111,9 +147,8 @@ async fn read(state: &AppState) -> Result<BackupState, ApiError> {
 )]
 pub async fn get_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
 ) -> Result<Json<BackupState>, ApiError> {
-    require_owner(&current)?;
     Ok(Json(read(&state).await?))
 }
 
@@ -132,10 +167,9 @@ pub async fn get_settings(
 )]
 pub async fn put_settings(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
     ApiJson(body): ApiJson<UpdateBackups>,
 ) -> Result<Json<BackupState>, ApiError> {
-    require_owner(&current)?;
     let settings = body.settings;
     if !settings.schedule.valid() {
         return Err(ApiError::BadRequest(
@@ -176,10 +210,9 @@ pub async fn put_settings(
 )]
 pub async fn test_destination(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
     ApiJson(body): ApiJson<TestDestination>,
 ) -> Result<Json<Tested>, ApiError> {
-    require_owner(&current)?;
     let secret = match body.secret {
         Some(secret) => Some(secret),
         None => backup::dest_secret(&state).await?,
@@ -209,9 +242,8 @@ pub async fn test_destination(
 )]
 pub async fn list(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
 ) -> Result<Json<Vec<Listed>>, ApiError> {
-    require_owner(&current)?;
     Ok(Json(
         backup::list(&state)
             .await
@@ -233,9 +265,8 @@ pub async fn list(
 )]
 pub async fn back_up(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
 ) -> Result<(StatusCode, Json<Started>), ApiError> {
-    require_owner(&current)?;
     let job = backup::start(&state, backup::Reason::Asked)
         .ok_or_else(|| ApiError::Conflict("A backup is already running.".into()))?;
     Ok((StatusCode::ACCEPTED, Json(Started { job })))
@@ -275,10 +306,9 @@ fn open_error(e: OpenError) -> ApiError {
 )]
 pub async fn verify(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
     ApiPath(name): ApiPath<String>,
 ) -> Result<Json<Manifest>, ApiError> {
-    require_owner(&current)?;
     checked_name(&name)?;
     let local = backup::fetch(&state, &name)
         .await
@@ -303,10 +333,9 @@ pub async fn verify(
 )]
 pub async fn download(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
     ApiPath(name): ApiPath<String>,
 ) -> Result<Json<DownloadLink>, ApiError> {
-    require_owner(&current)?;
     checked_name(&name)?;
     let settings = backup::settings(&state).await?;
     let destination = dest::open(&state, &settings.destination).await?;
@@ -349,10 +378,9 @@ pub async fn download(
 )]
 pub async fn delete(
     State(state): State<AppState>,
-    current: CurrentUser,
+    _: BackupManager,
     ApiPath(name): ApiPath<String>,
 ) -> Result<StatusCode, ApiError> {
-    require_owner(&current)?;
     checked_name(&name)?;
     let settings = backup::settings(&state).await?;
     dest::open(&state, &settings.destination)
@@ -378,7 +406,7 @@ async fn may_restore(state: &AppState, headers: &HeaderMap) -> Result<(), ApiErr
     let current = auth::resolve_session(&state.db, token)
         .await?
         .ok_or(ApiError::Unauthorized)?;
-    require_owner(&current)
+    require_manager(&current)
 }
 
 /// Which backup to inspect: one at the destination (`name`), a file the server can read (`path`),
@@ -411,10 +439,9 @@ pub struct InspectRequest {
 )]
 pub async fn inspect(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    _: Restorer,
     ApiJson(body): ApiJson<InspectRequest>,
 ) -> Result<Json<Inspection>, ApiError> {
-    may_restore(&state, &headers).await?;
     let file: PathBuf = match (&body.name, &body.path) {
         (Some(name), _) => {
             checked_name(name)?;
@@ -483,10 +510,10 @@ async fn readable(state: &AppState, path: &str) -> Result<PathBuf, ApiError> {
 )]
 pub async fn upload(
     State(state): State<AppState>,
+    _: Restorer,
     headers: HeaderMap,
     body: Body,
 ) -> Result<StatusCode, ApiError> {
-    may_restore(&state, &headers).await?;
     let target = restore::upload(&state.data_dir);
     let dir = target.parent().expect("in the restore folder");
     tokio::fs::create_dir_all(dir)
@@ -553,10 +580,9 @@ pub struct ApplyRequest {
 )]
 pub async fn apply(
     State(state): State<AppState>,
-    headers: HeaderMap,
+    _: Restorer,
     ApiJson(body): ApiJson<ApplyRequest>,
 ) -> Result<StatusCode, ApiError> {
-    may_restore(&state, &headers).await?;
     restore::apply(&state, &body.remaps)
         .await
         .map_err(|e| match e {

@@ -95,7 +95,7 @@ use lithium_server::build_router;
 use serde_json::json;
 
 #[tokio::test]
-async fn backups_are_the_owners_and_restore_is_open_only_before_setup() {
+async fn backups_are_for_managers_and_restore_is_open_only_before_setup() {
     let (state, _dir) = common::state().await;
     let app = build_router(state.clone(), None);
     // No owner yet: a new server can be restored by whoever sets it up.
@@ -116,6 +116,7 @@ async fn backups_are_the_owners_and_restore_is_open_only_before_setup() {
 
     let owner = setup_owner(&app).await;
     let (_, admin) = create_user(&app, &owner, "admin", "admin").await;
+    let (_, viewer) = create_user(&app, &owner, "viewer", "user").await;
     let anonymous = call(
         &app,
         Method::POST,
@@ -130,9 +131,19 @@ async fn backups_are_the_owners_and_restore_is_open_only_before_setup() {
         ("/api/v1/server/backups/settings", Method::GET),
         ("/api/v1/server/backups", Method::POST),
     ] {
-        let response = call(&app, method, uri, Some(&admin), Some(inspect.clone())).await;
+        let response = call(&app, method, uri, Some(&viewer), Some(inspect.clone())).await;
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
+    // Admins manage backups as the owner does.
+    let managed = call(
+        &app,
+        Method::GET,
+        "/api/v1/server/backups/settings",
+        Some(&admin),
+        None,
+    )
+    .await;
+    assert_eq!(managed.status(), StatusCode::OK);
     let mine = call(
         &app,
         Method::GET,
@@ -354,15 +365,13 @@ async fn a_whole_server_moves_to_another_machine() {
     let movies = media.path().join("Movies");
     std::fs::create_dir_all(&movies).unwrap();
     let library = common::create_library(&app, &owner, "movies", &movies).await;
-    // Its first scan ends before the test's title is added (a title with no file goes).
-    old.scanner
-        .scan(library["id"].as_i64().unwrap())
-        .await
-        .unwrap();
+    let _ = library;
     let sealed = old.shares.secrets.seal("share password").unwrap();
+    // The title goes in a library without folders: no scan runs there to drop a title with no file.
     for statement in [
+        "INSERT INTO libraries (id, name, kind, created_at) VALUES (50, 'Kept', 'movies', 'x')",
         "INSERT INTO items (id, library_id, kind, title, sort_title, match_key, added_at)
-         SELECT 100, id, 'movie', 'Alien', 'alien', 'alien', 'x' FROM libraries LIMIT 1",
+         VALUES (100, 50, 'movie', 'Alien', 'alien', 'alien', 'x')",
         "INSERT INTO user_item_state (user_id, item_id, position) SELECT id, 100, 61 FROM users",
         "INSERT INTO playlists (owner_id, name, created_at, updated_at) SELECT id, 'Road trip', 'x', 'x' FROM users",
     ] {
@@ -492,7 +501,13 @@ async fn a_whole_server_moves_to_another_machine() {
             .json()
             .await
             .unwrap();
-        assert_eq!(libraries[0]["folders"][0], moved.to_string_lossy().as_ref());
+        let movies = libraries
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["name"] != "Kept")
+            .unwrap();
+        assert_eq!(movies["folders"][0], moved.to_string_lossy().as_ref());
     };
     tokio::select! {
         _ = server => panic!("the server stopped"),

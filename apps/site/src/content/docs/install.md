@@ -39,16 +39,18 @@ The mini player takes on the colors of the album that's playing. While it's on, 
 
 Get it from the [releases page](https://github.com/Element-3-Labs/lithium/releases): `Lithium-Server_<version>_<platform>` as a `.dmg` (macOS), `.msi` (Windows), `.deb` or `.AppImage` (Linux). It lives in the menu bar on a Mac, or the system tray on Windows and Linux, and runs the server for you:
 
+- **First launch:** before anything starts, the app asks for the server's name (this computer's, to begin with), its data folder and its port. **Start the server** starts it; from then on it starts on its own. A folder that already holds a Lithium server keeps its library and its name.
 - **Status:** whether the server runs, **Start**, **Stop** and **Restart**, **Open Lithium** (the web app in your browser; **Set up your server** the first time), and the address other devices use.
 - **Settings:**
+  - the server's **Name**, as phones, TVs and other computers show it;
   - the data folder: by default the standalone server's own (below), so a library you ran with the archive carries over;
   - **Share with devices on your network** (on);
   - **Start at login** (on): it starts in the tray, without its window;
   - **Install updates automatically** (on): an update downloads in the background and installs when nobody is watching or listening; off, the app asks first.
-  - Under **Advanced settings**: the port (8730), hardware acceleration and how many conversions run at once.
+  - the port (8730), hardware acceleration and how many conversions run at once.
 - **Logs:** the server log as it's written, filtered by level, with **Copy** and **Open the logs folder**.
 
-Closing the window keeps the server running. **Quit Lithium Server** in the tray menu stops it: the server finishes what it's serving first. If the server stops unexpectedly, the app starts it again, up to three times in a row.
+Closing the window keeps the server running; **Open Server App** in the tray menu brings it back. **Quit Lithium Server** in the tray menu stops it: the server finishes what it's serving first. If the server stops unexpectedly, the app starts it again, up to three times in a row.
 
 Choosing another data folder moves nothing: to keep your library, stop the server, move the folder's contents, then choose the new folder.
 
@@ -172,7 +174,7 @@ Your media stays where it is. The server never moves it into the data folder.
 
 ## Backups
 
-The server backs itself up every night at 03:00 and keeps the last 7 backups. Change this in **Server settings → Backups**: only the server's owner sees that page.
+The server backs itself up every night at 03:00 and keeps the last 7 backups. Change this in **Server settings → Backups**: only the people who manage the server (its owner and admins) see that page.
 
 A backup is one `.zip` file holding everything but your media:
 
@@ -185,7 +187,7 @@ On the page you choose:
 - **When:** every day, every week, or only when you click **Back up now**, and how many to keep.
 - **A password:** it encrypts new backups (AES, which 7-Zip also opens). Keep it somewhere safe: nobody can restore a backup without it.
 
-Each backup in the list can be downloaded, checked with **Verify**, restored or deleted. The owner gets a notification when a backup fails, or when none has worked for a while.
+Each backup in the list can be downloaded, checked with **Verify**, restored or deleted. The people who manage the server get a notification when a backup fails, or when none has worked for a while.
 
 ### Restore, or move to a new computer
 

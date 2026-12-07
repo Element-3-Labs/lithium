@@ -207,6 +207,29 @@ impl AppState {
     }
 }
 
+/// `lithium-server name [NEW]`: the server's name, after renaming it to `new` when given. Works
+/// next to a running server (SQLite WAL); a new data folder gets its identity first.
+pub async fn server_name(config: &Config, new: Option<&str>) -> Result<String> {
+    let new = new
+        .map(|name| db::clean_name(name).context("the name must be 1 to 100 characters"))
+        .transpose()?;
+    let data_dir = &config.data_dir;
+    std::fs::create_dir_all(data_dir)
+        .with_context(|| format!("cannot create data directory {}", data_dir.display()))?;
+    let pool = db::open(data_dir).await?;
+    let mut name = db::identity(&pool, data_dir).await?.name;
+    if let Some(new) = new {
+        db::set_name(&pool, new).await?;
+        name = new.to_owned();
+        // shortcut: same as a rename in the web settings; the advertisement needs a restart.
+        if std::net::TcpStream::connect(("127.0.0.1", config.port)).is_ok() {
+            eprintln!("A running server announces the new name on the network once it restarts.");
+        }
+    }
+    pool.close().await;
+    Ok(name)
+}
+
 /// Installs the global log subscriber: stdout (pretty or JSON lines), and the in-memory buffer
 /// of recent warnings and errors that diagnostics read.
 pub fn init_logging(config: &Config) -> Result<()> {

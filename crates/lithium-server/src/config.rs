@@ -4,7 +4,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, anyhow};
-use clap::{Parser, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 use serde::Deserialize;
 
 pub const DEFAULT_PORT: u16 = 8730;
@@ -35,10 +35,10 @@ pub struct Cli {
     #[arg(long)]
     pub openapi: bool,
     /// Config file [default: <data dir>/lithium.toml, optional]
-    #[arg(long, env = "LITHIUM_CONFIG")]
+    #[arg(long, env = "LITHIUM_CONFIG", global = true)]
     pub config: Option<PathBuf>,
     /// Data directory (database, config)
-    #[arg(long, env = "LITHIUM_DATA_DIR")]
+    #[arg(long, env = "LITHIUM_DATA_DIR", global = true)]
     pub data_dir: Option<PathBuf>,
     /// Address to listen on [default: 0.0.0.0]
     #[arg(long, env = "LITHIUM_HOST")]
@@ -83,6 +83,19 @@ pub struct Cli {
         hide_env_values = true
     )]
     pub manager_secret: Option<String>,
+    /// Without a command, the server runs.
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Commands that do one thing and exit, without starting the server.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Print the server's name, or rename it: `lithium-server name "Living room"`
+    Name {
+        /// The new name, 1 to 100 characters
+        name: Option<String>,
+    },
 }
 
 /// Where the data folder was chosen.

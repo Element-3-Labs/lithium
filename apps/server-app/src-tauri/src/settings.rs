@@ -102,9 +102,32 @@ pub fn default_data_dir(system_data_dir: &Path) -> PathBuf {
     })
 }
 
+/// The name a new server takes: the hostname without its domain, as the server picks it.
+pub fn suggested_name(hostname: &str) -> String {
+    match hostname.split('.').next().unwrap_or_default().trim() {
+        "" => "Lithium".into(),
+        host => host.into(),
+    }
+}
+
+/// A name as typed, trimmed; None unless it is 1 to 100 characters (the server's rule).
+pub fn clean_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    (1..=100).contains(&name.chars().count()).then_some(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_follow_the_servers_rules() {
+        assert_eq!(suggested_name("MacBook-Pro.local"), "MacBook-Pro");
+        assert_eq!(suggested_name(""), "Lithium");
+        assert_eq!(clean_name(" Attic "), Some("Attic"));
+        assert_eq!(clean_name(" "), None);
+        assert_eq!(clean_name(&"a".repeat(101)), None);
+    }
 
     #[test]
     fn defaults_share_on_the_usual_port() {

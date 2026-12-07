@@ -54,3 +54,47 @@ async fn stops_when_shutdown_resolves() {
     let result = lithium_server::run_until(config(dir.path(), 0), async {}).await;
     assert!(result.is_ok(), "{result:?}");
 }
+
+/// Runs `lithium-server name [args…] --data-dir <dir>`: (exit code, stdout, stderr).
+fn name_command(dir: &std::path::Path, args: &[&str]) -> (i32, String, String) {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_lithium-server"))
+        .arg("name")
+        .args(args)
+        .arg("--data-dir")
+        .arg(dir)
+        // A port nothing listens on, so no note about a running server.
+        .env("LITHIUM_PORT", "9")
+        .output()
+        .unwrap();
+    let text = |b: Vec<u8>| String::from_utf8(b).unwrap().trim().to_owned();
+    (
+        out.status.code().unwrap(),
+        text(out.stdout),
+        text(out.stderr),
+    )
+}
+
+#[test]
+fn the_name_command_names_a_new_folder_and_refuses_an_empty_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path().join("new");
+    assert_eq!(name_command(&data, &["  Living room "]).1, "Living room");
+    assert_eq!(
+        name_command(&data, &[]),
+        (0, "Living room".into(), String::new())
+    );
+
+    let (code, out, err) = name_command(&data, &["   "]);
+    assert_eq!((code, out.as_str()), (2, ""));
+    assert!(err.contains("1 to 100 characters"), "{err}");
+    assert_eq!(name_command(&data, &[]).1, "Living room");
+}
+
+#[tokio::test]
+async fn the_name_command_renames_a_server_in_use() {
+    let (state, dir) = crate::common::state().await;
+    let app = lithium_server::api::router(state.clone()).with_state(state);
+    assert_eq!(name_command(dir.path(), &["Attic"]).0, 0);
+    let health = crate::common::json(crate::common::get(&app, "/api/v1/health").await).await;
+    assert_eq!(health["server_name"], "Attic");
+}

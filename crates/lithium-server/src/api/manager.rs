@@ -6,7 +6,7 @@
 use std::net::SocketAddr;
 
 use axum::extract::{ConnectInfo, Request, State};
-use axum::http::{StatusCode, header};
+use axum::http::{Extensions, HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
@@ -66,15 +66,19 @@ async fn shutdown(State(state): State<AppState>, request: Request) -> StatusCode
 /// From this computer, with the launch secret. Requests through remote access have no peer
 /// address, so they never pass.
 fn allowed(state: &AppState, request: &Request) -> bool {
+    is_manager(state, request.extensions(), request.headers())
+}
+
+/// Whether a request comes from the app that manages this server: a loopback peer carrying the
+/// launch secret as its bearer token. Backups and restore accept it too (`api::backups`).
+pub fn is_manager(state: &AppState, extensions: &Extensions, headers: &HeaderMap) -> bool {
     let Some(secret) = &state.config.manager_secret else {
         return false;
     };
-    let local = request
-        .extensions()
+    let local = extensions
         .get::<ConnectInfo<SocketAddr>>()
         .is_some_and(|ConnectInfo(peer)| peer.ip().is_loopback());
-    let given = request
-        .headers()
+    let given = headers
         .get(header::AUTHORIZATION)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.strip_prefix("Bearer "));

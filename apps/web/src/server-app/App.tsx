@@ -8,8 +8,10 @@ import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { cn } from '@/lib/utils'
 import { describe, keep, parseLine, type LevelFilter, type Settings, type Snapshot, type Tone } from './model'
+import { Backups } from './Backups'
+import { Setup } from './Setup'
 
-type Tab = 'status' | 'settings' | 'logs'
+type Tab = 'status' | 'backups' | 'settings' | 'logs'
 
 const DOT: Record<Tone, string> = { success: 'bg-success', warning: 'bg-warning', danger: 'bg-danger', muted: 'bg-muted-foreground' }
 
@@ -19,6 +21,11 @@ export function App() {
   const [update, setUpdate] = useState<string | null>(null)
   const [installing, setInstalling] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  const [setUp, setSetUp] = useState<boolean | null>(null)
+
+  useEffect(() => {
+    void invoke<{ setUp: boolean }>('settings_get').then((v) => setSetUp(v.setUp))
+  }, [])
 
   useEffect(() => {
     void invoke<Snapshot>('state').then(setSnapshot)
@@ -46,6 +53,8 @@ export function App() {
     }
   }, [])
 
+  if (setUp === null) return null
+  if (!setUp) return <Setup onDone={() => setSetUp(true)} />
   return (
     <main className="flex min-h-dvh flex-col gap-5 px-6 pt-6 pb-8">
       <header className="flex items-center gap-3">
@@ -70,10 +79,12 @@ export function App() {
       <Tabs value={tab} onValueChange={(v) => setTab(v as Tab)} className="flex-1 gap-5">
         <TabsList className="h-11 w-full">
           <TabsTrigger value="status" className="px-4">Status</TabsTrigger>
+          <TabsTrigger value="backups" className="px-4">Backups</TabsTrigger>
           <TabsTrigger value="settings" className="px-4">Settings</TabsTrigger>
           <TabsTrigger value="logs" className="px-4">Logs</TabsTrigger>
         </TabsList>
         <TabsContent value="status">{snapshot && <Status snapshot={snapshot} run={run} />}</TabsContent>
+        <TabsContent value="backups">{snapshot && <Backups snapshot={snapshot} run={run} />}</TabsContent>
         <TabsContent value="settings">
           <SettingsTab run={run} onRestart={() => void run('restart')} />
         </TabsContent>
@@ -202,7 +213,6 @@ function LogExcerpt() {
 function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
   const [view, setView] = useState<{ settings: Settings; dataDir: string; defaultDataDir: string } | null>(null)
   const [restartNeeded, setRestartNeeded] = useState(false)
-  const [advanced, setAdvanced] = useState(() => localStorage.getItem('advanced') === 'true')
 
   const load = useCallback(() => void invoke<typeof view>('settings_get').then(setView), [])
   useEffect(load, [load])
@@ -232,6 +242,9 @@ function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
           </Button>
         </div>
       )}
+      <ul className="rounded-xl bg-surface">
+        <NameRow onRenamed={(restart) => restart && setRestartNeeded(true)} />
+      </ul>
       <section className="flex flex-col gap-3">
         <h2 className="font-semibold">Data folder</h2>
         <div className="flex flex-col gap-3 rounded-xl bg-surface p-4">
@@ -264,18 +277,7 @@ function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
         <Toggle label="Start the server when the app opens" checked={settings.startServer} onChange={(startServer) => void save({ startServer })} />
         <Toggle label="Install updates automatically" hint="When nobody is watching or listening. Off: the app asks first." checked={settings.autoUpdate} onChange={(autoUpdate) => void save({ autoUpdate })} />
       </ul>
-      <label className="flex cursor-pointer items-center justify-end gap-3 text-sm text-muted-foreground">
-        Advanced settings
-        <Switch
-          checked={advanced}
-          onCheckedChange={(on) => {
-            setAdvanced(on)
-            localStorage.setItem('advanced', String(on))
-          }}
-        />
-      </label>
-      {advanced && (
-        <ul className="divide-y rounded-xl bg-surface">
+      <ul className="divide-y rounded-xl bg-surface">
           <Row label="Port" hint="Where the server listens. Devices you already set up keep the old port until you change it there.">
             <NumberField label="Port" value={settings.port} min={1} max={65535} onCommit={(port) => port != null && void save({ port })} />
           </Row>
@@ -284,8 +286,70 @@ function SettingsTab({ run, onRestart }: { run: Run; onRestart: () => void }) {
             <NumberField label="Conversions at once" value={settings.maxTranscodes} min={1} max={32} onCommit={(maxTranscodes) => void save({ maxTranscodes })} />
           </Row>
         </ul>
-      )}
     </div>
+  )
+}
+
+/** The server's name, saved when the field loses focus or on Enter. */
+function NameRow({ onRenamed }: { onRenamed: (restartNeeded: boolean) => void }) {
+  const [saved, setSaved] = useState<string | null>(null)
+  const [text, setText] = useState('')
+  const [error, setError] = useState('')
+  useEffect(() => {
+    void invoke<string>('name_get').then(
+      (name) => {
+        setSaved(name)
+        setText(name)
+      },
+      (e) => setError(String(e)),
+    )
+  }, [])
+  const commit = async () => {
+    const name = text.trim()
+    if (saved == null || name === saved) return setText(saved ?? text)
+    if ([...name].length < 1 || [...name].length > 100) {
+      setError('Use 1 to 100 characters.')
+      return setText(saved)
+    }
+    try {
+      const result = await invoke<{ restartNeeded: boolean }>('name_set', { name })
+      setSaved(name)
+      setText(name)
+      setError('')
+      onRenamed(result.restartNeeded)
+    } catch (e) {
+      setError(String(e))
+      setText(saved)
+    }
+  }
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3">
+      <div className="flex items-center gap-4">
+        <div className="flex-1">
+          <label htmlFor="server-name" className="text-sm font-medium">
+            Name
+          </label>
+          <p className="mt-0.5 text-sm text-muted-foreground">How phones, TVs and other computers show this server.</p>
+        </div>
+        <Input
+          id="server-name"
+          className="w-56"
+          value={text}
+          maxLength={100}
+          disabled={saved == null}
+          aria-invalid={!!error}
+          aria-describedby={error ? 'server-name-error' : undefined}
+          onChange={(e) => setText(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => e.key === 'Enter' && void commit()}
+        />
+      </div>
+      {error && (
+        <p id="server-name-error" role="alert" className="text-sm text-danger">
+          {error}
+        </p>
+      )}
+    </li>
   )
 }
 

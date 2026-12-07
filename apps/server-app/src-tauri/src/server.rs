@@ -105,6 +105,22 @@ impl Default for Server {
     }
 }
 
+/// A failed backup request: the HTTP status (0: no answer) and what to show.
+#[derive(Debug, Serialize)]
+pub struct ApiFailure {
+    pub status: u16,
+    pub message: String,
+}
+
+impl ApiFailure {
+    fn new(status: u16, message: impl Into<String>) -> Self {
+        Self {
+            status,
+            message: message.into(),
+        }
+    }
+}
+
 /// The exit code the server uses to ask to be started again (a restore finishes at start).
 const RESTART_CODE: i32 = 75;
 
@@ -300,6 +316,67 @@ impl Server {
             .ok()
     }
 
+    /// Sends a backup or restore request to the server with the launch secret: only paths under
+    /// `/server/backups` and `/server/restore/`, so the secret opens nothing else. Errors carry the
+    /// HTTP status (0 when the server didn't answer) and the server's message.
+    pub async fn backups_api(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<serde_json::Value>,
+    ) -> Result<serde_json::Value, ApiFailure> {
+        let allowed = (path == "/server/backups"
+            || path.starts_with("/server/backups/")
+            || path.starts_with("/server/restore/"))
+            && !path.contains("..");
+        if !allowed {
+            return Err(ApiFailure::new(0, "Not a backup request."));
+        }
+        let method = reqwest::Method::from_bytes(method.as_bytes())
+            .map_err(|_| ApiFailure::new(0, "Not a method."))?;
+        let secret = self.lock().secret.clone();
+        // Backups and verifying take as long as the data does.
+        let mut request = self
+            .client
+            .request(method, format!("{}{path}", self.base()))
+            .bearer_auth(secret)
+            .timeout(Duration::from_secs(6 * 3600));
+        if let Some(body) = body {
+            request = request.json(&body);
+        }
+        let response = request.send().await.map_err(|_| {
+            ApiFailure::new(0, "The server isn't answering. Start it to manage backups.")
+        })?;
+        let status = response.status();
+        let text = response.text().await.unwrap_or_default();
+        if status.is_success() {
+            return Ok(serde_json::from_str(&text).unwrap_or(serde_json::Value::Null));
+        }
+        let message = serde_json::from_str::<serde_json::Value>(&text)
+            .ok()
+            .and_then(|problem| problem["detail"].as_str().map(str::to_owned))
+            .unwrap_or_else(|| format!("The server answered {status}."));
+        Err(ApiFailure::new(status.as_u16(), message))
+    }
+
+    /// The server's public key: its pages' address in the web UI.
+    pub async fn key(&self) -> Option<String> {
+        #[derive(Deserialize)]
+        struct Health {
+            public_key: String,
+        }
+        let health: Health = self
+            .client
+            .get(format!("{}/health", self.base()))
+            .send()
+            .await
+            .ok()?
+            .json()
+            .await
+            .ok()?;
+        Some(health.public_key)
+    }
+
     async fn health(&self, base: &str) -> Result<String, reqwest::Error> {
         #[derive(Deserialize)]
         struct Health {
@@ -475,6 +552,36 @@ fn spawn(app: &AppHandle, settings: &Settings, secret: &str) -> Result<Child, St
         .map_err(|e| format!("Can't start the server: {e}"))
 }
 
+/// Runs `lithium-server name [new] --data-dir <dir>`: the server's name, after renaming it.
+/// Works whether the server runs or not; a folder without a server gets one.
+pub async fn name(dir: &Path, new: Option<&str>) -> Result<String, String> {
+    let mut command = Command::new(sidecar()?);
+    command.arg("name");
+    if let Some(new) = new {
+        command.arg(new);
+    }
+    command.arg("--data-dir").arg(dir);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000);
+    }
+    let out = tauri::async_runtime::spawn_blocking(move || command.output())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("Can't run the server: {e}"))?;
+    let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
+    if out.status.success() {
+        Ok(text(&out.stdout))
+    } else {
+        let err = text(&out.stderr);
+        Err(err
+            .strip_prefix("lithium-server: ")
+            .unwrap_or(&err)
+            .to_owned())
+    }
+}
+
 /// The data folder the server uses: the chosen one, or the standalone server's default.
 pub fn data_dir(app: &AppHandle, settings: &Settings) -> Result<PathBuf, String> {
     match &settings.data_dir {
@@ -516,7 +623,7 @@ fn new_secret() -> Result<String, String> {
 /// Whether another program has the port. A bind alone isn't enough: with SO_REUSEADDR (Rust's
 /// default on Unix) 127.0.0.1 binds while another server holds 0.0.0.0, so anything that
 /// answers on this computer counts too.
-fn port_taken(share: bool, port: u16) -> bool {
+pub fn port_taken(share: bool, port: u16) -> bool {
     let host = if share { "0.0.0.0" } else { "127.0.0.1" };
     TcpListener::bind((host, port)).is_err()
         || std::net::TcpStream::connect_timeout(
@@ -526,7 +633,7 @@ fn port_taken(share: bool, port: u16) -> bool {
         .is_ok()
 }
 
-fn free_port() -> Option<u16> {
+pub fn free_port() -> Option<u16> {
     let listener = TcpListener::bind(("0.0.0.0", 0)).ok()?;
     Some(listener.local_addr().ok()?.port())
 }

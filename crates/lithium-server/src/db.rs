@@ -155,6 +155,22 @@ pub async fn identity(pool: &SqlitePool, data_dir: &Path) -> Result<Identity> {
     })
 }
 
+/// A server name as typed, trimmed; None unless it is 1 to 100 characters.
+pub fn clean_name(name: &str) -> Option<&str> {
+    let name = name.trim();
+    (1..=100).contains(&name.chars().count()).then_some(name)
+}
+
+/// Renames the server; `name` comes from `clean_name`.
+pub async fn set_name(pool: &SqlitePool, name: &str) -> Result<()> {
+    sqlx::query("UPDATE server_identity SET name = ? WHERE id = 'self'")
+        .bind(name)
+        .execute(pool)
+        .await
+        .context("cannot rename the server")?;
+    Ok(())
+}
+
 /// The machine's hostname without its domain (`mac.home` → `mac`), or "Lithium".
 fn default_server_name() -> String {
     server_name_from(&gethostname::gethostname().to_string_lossy())
@@ -407,6 +423,14 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(n, "8", "no lost updates");
+    }
+
+    #[test]
+    fn names_are_trimmed_and_1_to_100_characters() {
+        assert_eq!(clean_name("  Living room "), Some("Living room"));
+        assert_eq!(clean_name("   "), None);
+        assert_eq!(clean_name(&"é".repeat(100)), Some("é".repeat(100).as_str()));
+        assert_eq!(clean_name(&"a".repeat(101)), None);
     }
 
     #[test]

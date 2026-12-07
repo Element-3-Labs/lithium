@@ -29,6 +29,8 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-dialog = "2"
 # Updates from Lithium's releases, checked against its update key (src/updater.rs).
 tauri-plugin-updater = "2"
+# The suggested server name at first launch: the hostname, as the server picks it.
+gethostname = "1"
 
 [dev-dependencies]
 tempfile = "3"

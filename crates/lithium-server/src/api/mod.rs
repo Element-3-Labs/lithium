@@ -24,7 +24,7 @@ mod invites;
 pub(crate) mod items;
 mod libraries;
 mod links;
-mod manager;
+pub mod manager;
 mod matches;
 pub(crate) mod me;
 pub mod media_downloads;
@@ -133,6 +133,13 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
         .routes(routes!(session::login))
+        // Owners and admins, or the app that manages this server (checked by `BackupManager`).
+        .routes(routes!(backups::get_settings, backups::put_settings))
+        .routes(routes!(backups::test_destination))
+        .routes(routes!(backups::list, backups::back_up))
+        .routes(routes!(backups::verify))
+        .routes(routes!(backups::download))
+        .routes(routes!(backups::delete))
         // Open while the server has no owner (a new server restoring), else the owner's.
         .routes(routes!(backups::inspect))
         .routes(routes!(backups::upload))
@@ -198,12 +205,6 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
                 ))
                 .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
         )
-        .routes(routes!(backups::get_settings, backups::put_settings))
-        .routes(routes!(backups::test_destination))
-        .routes(routes!(backups::list, backups::back_up))
-        .routes(routes!(backups::verify))
-        .routes(routes!(backups::download))
-        .routes(routes!(backups::delete))
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::get, users::update, users::delete))
         .routes(routes!(users::get_libraries, users::set_libraries))

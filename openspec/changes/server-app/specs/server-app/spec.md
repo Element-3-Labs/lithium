@@ -35,7 +35,7 @@ The app SHALL offer these settings, each with a working default:
 - start the server when the app opens (on);
 - install updates automatically (on).
 
-Behind "Advanced" it SHALL offer port (8730), hardware acceleration and maximum simultaneous transcodes. Changes that need a restart SHALL say so and offer it. Changing the data folder SHALL NOT move or delete any data, and the setting SHALL say so. When "share" is off, the server SHALL listen on this computer only and SHALL NOT announce itself on the network.
+Below them, without an "Advanced" toggle, it SHALL offer port (8730), hardware acceleration and maximum simultaneous transcodes. Changes that need a restart SHALL say so and offer it. Changing the data folder SHALL NOT move or delete any data, and the setting SHALL say so. When "share" is off, the server SHALL listen on this computer only and SHALL NOT announce itself on the network.
 
 #### Scenario: Port in use
 - **WHEN** the server can't start because its port is taken

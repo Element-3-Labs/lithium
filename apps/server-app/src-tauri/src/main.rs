@@ -7,7 +7,7 @@ mod settings;
 mod tray;
 mod updater;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -26,6 +26,8 @@ const MAX_LINES: usize = 2000;
 struct Config {
     path: PathBuf,
     settings: Mutex<Settings>,
+    /// False until the first-launch setup saves the settings: no server starts before.
+    set_up: AtomicBool,
 }
 
 /// Set once quitting started, so the exit it ends with isn't held back again.
@@ -44,6 +46,35 @@ struct SettingsView {
     /// The folder the server uses now (the chosen one or the default).
     data_dir: String,
     default_data_dir: String,
+    set_up: bool,
+}
+
+/// What the first-launch setup starts from.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupView {
+    /// The name of the server already in the default folder, else this computer's.
+    name: String,
+    data_dir: String,
+    /// The name of the server already in the default folder, if any.
+    existing: Option<String>,
+    /// 8730, or a free port when another program has it.
+    port: u16,
+    port_taken: bool,
+}
+
+/// A setup step that failed, with the field it concerns (`name`, `dataDir`, `port`) or none.
+#[derive(Serialize)]
+struct SetupError {
+    field: Option<&'static str>,
+    message: String,
+}
+
+fn field_error(field: &'static str, message: impl Into<String>) -> SetupError {
+    SetupError {
+        field: Some(field),
+        message: message.into(),
+    }
 }
 
 #[derive(Serialize)]
@@ -59,6 +90,10 @@ fn state(server: State<'_, Server>) -> Snapshot {
 
 #[tauri::command]
 async fn start(app: AppHandle) -> Result<(), String> {
+    if !app.state::<Config>().set_up.load(Ordering::SeqCst) {
+        show_window(&app, None);
+        return Err("Choose the server's name and folder first.".into());
+    }
     let server = app.state::<Server>();
     server.reset_failures();
     server.start(&app).await
@@ -84,7 +119,127 @@ fn settings_get(app: AppHandle) -> Result<SettingsView, String> {
     Ok(SettingsView {
         data_dir: server::data_dir(&app, &settings)?.display().to_string(),
         default_data_dir: default.display().to_string(),
+        set_up: app.state::<Config>().set_up.load(Ordering::SeqCst),
         settings,
+    })
+}
+
+/// The name of the server already in `dir`, without creating one there.
+async fn existing_name(dir: &Path) -> Option<String> {
+    if !dir.join("lithium.db").is_file() {
+        return None;
+    }
+    server::name(dir, None).await.ok()
+}
+
+#[tauri::command]
+async fn setup_get(app: AppHandle) -> Result<SetupView, String> {
+    let dir = settings::default_data_dir(&app.path().data_dir().map_err(|e| e.to_string())?);
+    let existing = existing_name(&dir).await;
+    let port_taken = server::port_taken(true, settings::DEFAULT_PORT);
+    Ok(SetupView {
+        name: existing.clone().unwrap_or_else(|| {
+            settings::suggested_name(&gethostname::gethostname().to_string_lossy())
+        }),
+        data_dir: dir.display().to_string(),
+        existing,
+        port: if port_taken {
+            server::free_port().unwrap_or(settings::DEFAULT_PORT)
+        } else {
+            settings::DEFAULT_PORT
+        },
+        port_taken,
+    })
+}
+
+/// The name of the server already in a folder the person picked, if any.
+#[tauri::command]
+async fn setup_inspect(data_dir: String) -> Option<String> {
+    existing_name(Path::new(&data_dir)).await
+}
+
+/// Ends the first-launch setup: checks everything, names the server, saves, then starts it.
+/// Nothing is saved when a step fails, so the next launch asks again.
+#[tauri::command]
+async fn setup_finish(
+    app: AppHandle,
+    name: String,
+    data_dir: String,
+    port: u16,
+) -> Result<(), SetupError> {
+    let name = settings::clean_name(&name)
+        .ok_or_else(|| field_error("name", "Use 1 to 100 characters."))?
+        .to_owned();
+    if port == 0 {
+        return Err(field_error("port", "Choose a port between 1 and 65535."));
+    }
+    if server::port_taken(true, port) {
+        let free = server::free_port()
+            .map(|p| format!(" Port {p} is free."))
+            .unwrap_or_default();
+        return Err(field_error(
+            "port",
+            format!("Port {port} is in use by another program.{free}"),
+        ));
+    }
+    let dir = PathBuf::from(data_dir.trim());
+    if !dir.is_absolute() {
+        return Err(field_error("dataDir", "Choose a full folder path."));
+    }
+    let probe = dir.join(".lithium-write-test");
+    std::fs::create_dir_all(&dir)
+        .and_then(|()| std::fs::write(&probe, b""))
+        .and_then(|()| std::fs::remove_file(&probe))
+        .map_err(|e| {
+            field_error(
+                "dataDir",
+                format!("Lithium can't write in this folder: {e}"),
+            )
+        })?;
+    server::name(&dir, Some(&name))
+        .await
+        .map_err(|message| SetupError {
+            field: None,
+            message,
+        })?;
+
+    let default = settings::default_data_dir(&app.path().data_dir().map_err(|e| SetupError {
+        field: None,
+        message: e.to_string(),
+    })?);
+    let config = app.state::<Config>();
+    let settings = Settings {
+        data_dir: (dir != default).then_some(dir),
+        port,
+        ..settings_lock(&config).clone()
+    };
+    settings.save(&config.path).map_err(|message| SetupError {
+        field: None,
+        message,
+    })?;
+    if let Err(e) = login_item(&app, settings.start_at_login) {
+        eprintln!("{e}");
+    }
+    *settings_lock(&config) = settings;
+    config.set_up.store(true, Ordering::SeqCst);
+    // The server's own errors (it crashed, say) show on the Status tab like any start's.
+    let _ = start(app.clone()).await;
+    Ok(())
+}
+
+#[tauri::command]
+async fn name_get(app: AppHandle) -> Result<String, String> {
+    server::name(&server::data_dir(&app, &settings(&app))?, None).await
+}
+
+/// Renames the server; a running one announces the new name on the network after a restart.
+#[tauri::command]
+async fn name_set(app: AppHandle, name: String) -> Result<Saved, String> {
+    let name = settings::clean_name(&name).ok_or("Use 1 to 100 characters.")?;
+    server::name(&server::data_dir(&app, &settings(&app))?, Some(name)).await?;
+    let phase = app.state::<Server>().snapshot().phase;
+    Ok(Saved {
+        restart_needed: matches!(phase, server::Phase::Running | server::Phase::Starting),
     })
 }
 
@@ -126,6 +281,52 @@ async fn choose_folder(app: AppHandle) -> Option<String> {
     .await
     .ok()??;
     picked.into_path().ok().map(|p| p.display().to_string())
+}
+
+/// A backup or restore request to the server (see `Server::backups_api`).
+#[tauri::command]
+async fn backups_api(
+    server: State<'_, Server>,
+    method: String,
+    path: String,
+    body: Option<serde_json::Value>,
+) -> Result<serde_json::Value, server::ApiFailure> {
+    server.backups_api(&method, &path, body).await
+}
+
+/// The system file chooser for a backup to restore; None when cancelled.
+#[tauri::command]
+async fn choose_backup(app: AppHandle) -> Option<String> {
+    use tauri_plugin_dialog::DialogExt;
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        app.dialog()
+            .file()
+            .set_title("Choose a backup to restore")
+            .add_filter("Lithium backup", &["zip"])
+            .blocking_pick_file()
+    })
+    .await
+    .ok()??;
+    picked.into_path().ok().map(|p| p.display().to_string())
+}
+
+/// Opens a folder in the file manager (only an existing folder).
+#[tauri::command]
+fn open_folder(path: String) -> Result<(), String> {
+    if !Path::new(&path).is_dir() {
+        return Err(format!("{path} isn't a folder on this computer."));
+    }
+    open(&path)
+}
+
+/// Opens the server's backup settings in the browser.
+#[tauri::command]
+async fn open_backup_settings(server: State<'_, Server>) -> Result<(), String> {
+    let key = server.key().await.ok_or("Start the server first.")?;
+    open(&format!(
+        "http://localhost:{}/server/{key}/settings/backups",
+        server.snapshot().port
+    ))
 }
 
 /// Opens the web UI in the default browser (its setup wizard when there's no owner yet).
@@ -224,6 +425,7 @@ pub fn menu_action(app: &AppHandle, id: &str) {
         "stop" => run(|app| tauri::async_runtime::spawn(stop(app))),
         "restart" => run(|app| tauri::async_runtime::spawn(restart(app))),
         "update" => run(|app| tauri::async_runtime::spawn(install_update(app))),
+        "window" => show_window(app, None),
         "settings" => show_window(app, Some("settings")),
         "quit" => quit(app),
         _ => {}
@@ -248,20 +450,19 @@ fn main() {
         .setup(move |app| {
             let handle = app.handle().clone();
             let path = app.path().app_data_dir()?.join("settings.json");
-            let first_run = !path.exists();
+            // No settings yet: the window asks for the name, folder and port before anything
+            // starts or is saved (see `setup_finish`).
+            let set_up = path.exists();
             let settings = Settings::load(&path);
-            if first_run {
-                // Saved now, so the login item's state and the file agree from the start.
-                let _ = settings.save(&path);
-            }
             // The login item follows the setting (it may have been removed in System Settings).
-            if let Err(e) = login_item(&handle, settings.start_at_login) {
+            if set_up && let Err(e) = login_item(&handle, settings.start_at_login) {
                 eprintln!("{e}");
             }
-            let start = settings.start_server;
+            let start = set_up && settings.start_server;
             app.manage(Config {
                 path,
                 settings: Mutex::new(settings),
+                set_up: AtomicBool::new(set_up),
             });
             tray::install(&handle)?;
             Server::watch(handle.clone());
@@ -272,7 +473,7 @@ fn main() {
                 });
             }
             updater::spawn(handle.clone());
-            if hidden {
+            if hidden && set_up {
                 #[cfg(target_os = "macos")]
                 let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
             } else {
@@ -298,7 +499,16 @@ fn main() {
             restart,
             settings_get,
             settings_set,
+            setup_get,
+            setup_inspect,
+            setup_finish,
+            name_get,
+            name_set,
             choose_folder,
+            backups_api,
+            choose_backup,
+            open_folder,
+            open_backup_settings,
             open_ui,
             open_logs,
             log_tail,

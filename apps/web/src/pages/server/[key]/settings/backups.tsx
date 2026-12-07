@@ -79,12 +79,12 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', tim
 
 export default function Page() {
   useTitle('Backups · Lithium')
-  const { user } = useSession()
-  return user?.role === 'owner' ? (
+  const { isAdmin } = useSession()
+  return isAdmin ? (
     <Backups />
   ) : (
     <ServerSettingsLayout title="Backups" description="Backups hold everything on this server but your media.">
-      <p className={help}>Only the server’s owner can see and restore its backups.</p>
+      <p className={help}>Only the people who manage this server can see and restore its backups.</p>
     </ServerSettingsLayout>
   )
 }
@@ -414,17 +414,14 @@ function Backups() {
                 {files.map((f) => {
                   const date = backupDate(f)
                   return (
-                    <li key={f.name} className="flex flex-col gap-2 py-3">
-                      <div className="text-sm">
-                        <span className="font-medium">{date ? dateFormat.format(date) : f.name}</span>
-                        <span className="text-muted-foreground">
-                          {' '}
-                          · {formatBytes(f.size)}
-                          {!f.ours && ' · from another server'}
-                        </span>
-                        {advanced && <div className="truncate text-xs text-muted-foreground">{f.name}</div>}
+                    <li key={f.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2">
+                      <div className="flex min-w-0 flex-1 items-baseline gap-2 text-sm">
+                        <span className="shrink-0 font-medium tabular-nums">{date ? dateFormat.format(date) : f.name}</span>
+                        <span className="shrink-0 text-muted-foreground tabular-nums">{formatBytes(f.size)}</span>
+                        {!f.ours && <span className="shrink-0 text-muted-foreground">from another server</span>}
+                        {advanced && <span className="truncate text-xs text-muted-foreground">{f.name}</span>}
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex shrink-0 gap-1">
                         <Button size="sm" variant="secondary" onClick={() => void download(f.name)} disabled={!!busy}>
                           Download
                         </Button>

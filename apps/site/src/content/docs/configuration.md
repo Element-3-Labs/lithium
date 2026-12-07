@@ -43,6 +43,10 @@ Two flags do something else and exit:
 - `--openapi` prints the server's [OpenAPI document](/docs/api/#openapi).
 - `--version` prints the version.
 
+One command does too, with the same `--data-dir` (or `--config`) as the server:
+
+- `lithium-server name` prints the server's name; `lithium-server name "Living room"` renames it (1 to 100 characters). It works while the server runs; devices on the network see the new name once the server restarts.
+
 `--help` lists every flag.
 
 ## The config file
