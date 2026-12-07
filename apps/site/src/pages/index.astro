@@ -359,13 +359,19 @@ const player = shot('player')
     </div>
   </section>
 
-  <section class="wrap py-16" aria-labelledby="support">
-    <div class="relative isolate overflow-hidden rounded-2xl bg-surface px-6 py-16 text-center ring-1 ring-primary/30 sm:px-16">
-      <div aria-hidden="true" class="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--primary)_18%,transparent),transparent_65%)]"></div>
-      <h2 id="support" class="text-3xl font-semibold tracking-tight sm:text-4xl">Lithium is free. Help keep it that way.</h2>
-      <p class="mx-auto mt-4 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, TVs to test on and app store fees. Give once or monthly, what you like, through GitHub Sponsors.</p>
-      <div class="mt-8 flex flex-wrap justify-center gap-3">
-        <a href="/donate/" class="btn btn-primary btn-lg">Donate</a>
+  <section class="relative isolate overflow-x-clip py-20 sm:py-28" aria-labelledby="support">
+    {/* The site's amber light, pooled behind the call. */}
+    <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-1/2 -z-10 mx-auto h-72 max-w-[900px] -translate-y-1/2">
+      <div class="glow absolute inset-0 rounded-full"></div>
+      <div class="grain absolute -inset-20 [--grain:0.1]"></div>
+    </div>
+    <div class="wrap grid items-end gap-10 lg:grid-cols-12">
+      <div class="lg:col-span-7">
+        <h2 id="support" class="text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">Lithium is free.<span class="block text-primary">Help keep it that way.</span></h2>
+        <p class="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, TVs to test on and app store fees. Give once or monthly, what you like, through GitHub Sponsors.</p>
+      </div>
+      <div class="flex flex-wrap gap-3 lg:col-span-5 lg:justify-end">
+        <a href="/donate/" class="btn btn-primary btn-lg"><Icon name="heart" class="size-4" />Donate</a>
         <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
       </div>
     </div>
