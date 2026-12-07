@@ -7,6 +7,10 @@ Space SHALL play or pause what plays (on this device, cast, or in the app being 
 - **WHEN** a song plays and the person, having just clicked a button, presses Space
 - **THEN** the song pauses and the button is not pressed
 
+#### Scenario: After a restart
+- **WHEN** the app reopens with the last song in the bar, paused, and the person presses Space
+- **THEN** the song plays on from where it was
+
 #### Scenario: Typing
 - **WHEN** the person types a space in the search field
 - **THEN** the field gets the space and playback carries on
