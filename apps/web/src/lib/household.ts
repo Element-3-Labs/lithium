@@ -380,7 +380,8 @@ type HomeServer = { key: string; url: string; name: string; household: string | 
  * Opens a home server's household on this install with its owner's or an admin's password: made
  * there first when it keeps none. Other accounts can't. Nobody is in yet.
  */
-async function openHome(server: HomeServer, username: string, password: string): Promise<void> {
+/** Signs in to the home server and opens its household; `peek` only reads its people, leaving this device's as is. */
+async function openHome(server: HomeServer, username: string, password: string, peek = false): Promise<Person[]> {
   // This device's server from now on, even at an address only this computer reaches.
   if (!servers.get().some((s) => s.key === server.key)) putServer({ key: server.key, url: server.url, name: server.name, token: null, user: null })
   const { data, response } = await createClient(server.url).POST('/api/v1/auth/login', { body: { username, password, device_name: deviceName() } })
@@ -389,14 +390,18 @@ async function openHome(server: HomeServer, username: string, password: string):
   try {
     const user = await unwrap(signed.GET('/api/v1/me'))
     if (user.role === 'user') throw new Error(`Only the owner or an admin of ${server.name || 'this server'} connects a device: ask them to.`)
-    if (!server.household) return await createHousehold('Home', server.key, password, [{ key: server.key, url: server.url, name: server.name, api: signed, user }])
+    // Without a household, it's made when joining.
+    if (!server.household) return peek ? [] : (await createHousehold('Home', server.key, password, [{ key: server.key, url: server.url, name: server.name, api: signed, user }]), [])
     const config = await unwrap(signed.GET('/api/v1/household/config'))
     if (!config.config) throw new Error('This server keeps no household.')
     const blob = JSON.parse(config.config) as Blob
     const { uid, keys } = await unlockBlob(blob, password)
     const shared = await unseal<Shared>(keys.household, blob.shared)
+    // Peeking writes nothing: the settings page would take the home household for this device's.
+    if (peek) return shared.people
     household.set({ household: keys.household, version: config.version, shared, current: null })
     unlocked.set({ uid, keys, vault: await unseal<Vault>(keys.vault, blob.vault) })
+    return shared.people
   } finally {
     await signed.POST('/api/v1/auth/logout').catch(() => {})
   }
@@ -432,23 +437,11 @@ export function defaultFates(mine: Person[], home: Person[]): Record<string, Fat
 
 /** The home household's people, to choose each profile's fate before joining: this install doesn't change. */
 export async function peekHome(server: HomeServer, username: string, password: string): Promise<Person[]> {
-  const before = { household: household.get(), unlocked: unlocked.get(), known: servers.get().some((s) => s.key === server.key) }
+  const known = servers.get().some((s) => s.key === server.key)
   try {
-    if (!server.household) {
-      // Only checks the account may connect: the household is made when joining.
-      const { data, response } = await createClient(server.url).POST('/api/v1/auth/login', { body: { username, password, device_name: deviceName() } })
-      if (!response.ok || !data) throw new Error(response.status === 429 ? 'Too many tries: wait a few minutes.' : 'Wrong username or password.')
-      const signed = createClient(server.url, data.token)
-      const user = await unwrap(signed.GET('/api/v1/me')).finally(() => signed.POST('/api/v1/auth/logout').catch(() => {}))
-      if (user.role === 'user') throw new Error(`Only the owner or an admin of ${server.name || 'this server'} connects a device: ask them to.`)
-      return []
-    }
-    await openHome(server, username, password)
-    return household.get()!.shared.people
+    return await openHome(server, username, password, true)
   } finally {
-    household.set(before.household)
-    unlocked.set(before.unlocked)
-    if (!before.known) removeServer(server.key)
+    if (!known) removeServer(server.key)
   }
 }
 
