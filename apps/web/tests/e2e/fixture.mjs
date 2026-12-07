@@ -85,7 +85,9 @@ export async function freePort() {
 }
 
 /** Starts a server on `dataDir`; resolves once it answers. `restart`: started again on exit code 75. */
-export async function startServer(dataDir, uiDir, { port, log, restart = false } = {}) {
+export async function startServer(dataDir, uiDir, { port, log, restart = false, tries = 3 } = {}) {
+  // A port picked here can be taken before the server binds it: then another one is tried.
+  const picked = port == null
   port ??= await freePort()
   mkdirSync(dataDir, { recursive: true })
   const args = ['--data-dir', dataDir, '--port', String(port), '--ui-dir', uiDir, ...(serverFfmpeg ? ['--ffmpeg', serverFfmpeg] : [])]
@@ -112,6 +114,7 @@ export async function startServer(dataDir, uiDir, { port, log, restart = false }
     try {
       if ((await fetch(`${server.url}/api/v1/health`)).ok) return server
     } catch {}
+    if (server.process.exitCode !== null && picked && tries > 1) return startServer(dataDir, uiDir, { log, restart, tries: tries - 1 })
     await new Promise((r) => setTimeout(r, 200))
   }
   await server.stop()
