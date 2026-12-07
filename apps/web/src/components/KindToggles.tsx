@@ -19,7 +19,7 @@ export default function KindToggles({ setting }: { setting: KindsKey }) {
             aria-pressed={on}
             aria-disabled={last || undefined}
             onClick={() => !last && setHomeSections({ [setting]: on ? kinds.filter((k) => k !== kind) : ROW_KINDS[setting].filter((k) => k === kind || kinds.includes(k)) })}
-            className={cn('rounded-full px-3 py-1 text-sm transition-colors', on ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', last && 'cursor-default')}
+            className={cn('rounded-full px-3 py-1 text-sm whitespace-nowrap transition-colors', on ? 'bg-surface-raised font-medium text-foreground' : 'text-muted-foreground hover:text-foreground', last && 'cursor-default')}
           >
             {LABELS[kind]}
           </button>

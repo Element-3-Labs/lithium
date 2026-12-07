@@ -1288,7 +1288,7 @@ function VideoCard(props: { id: string; item: Schemas['ItemDetail']; title: stri
     <span
       id={props.id}
       role="tooltip"
-      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/video:visible group-hover/video:opacity-100 group-hover/video:delay-300 group-has-[:focus-visible]/video:visible group-has-[:focus-visible]/video:opacity-100"
+      className="pointer-events-none invisible absolute bottom-full left-0 z-50 mb-4 flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-3 rounded-xl border border-border [background:linear-gradient(var(--popover),var(--popover)),var(--background)] p-4 text-sm text-popover-foreground opacity-0 shadow-xl transition-opacity duration-150 group-hover/video:visible group-hover/video:opacity-100 group-hover/video:delay-300 group-has-[:focus-visible]/video:visible group-has-[:focus-visible]/video:opacity-100 group-data-[held]/video:visible group-data-[held]/video:opacity-100"
     >
       <span className="flex items-center gap-3">
         {props.poster && <ServerImg server={props.server} src={props.poster} width={56} alt="" className="aspect-[2/3] w-14 flex-none rounded-md object-cover" />}

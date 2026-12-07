@@ -1,5 +1,5 @@
 import { formatDuration } from '@lithium/core'
-import type { CSSProperties, ReactNode } from 'react'
+import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
 import TileBadge from '@/components/TileBadge'
 import { Link } from '@/lib/nav'
@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
 import { endsAt, remaining } from '@/lib/playerTime'
 import { cn } from '@/lib/utils'
+import { createLongPress } from '@/lib/longPress'
 import Scrubber from './Scrubber'
 
 type Props = {
@@ -53,6 +54,14 @@ export default function Controls(props: Props) {
   const VolumeIcon = muted || volume === 0 ? VolumeX : volume < 0.5 ? Volume1 : Volume2
   const FullscreenIcon = fullscreen ? Minimize : Maximize
   const fullscreenLabel = fullscreen ? 'Exit full screen' : 'Full screen'
+  // A finger has no hover: holding the title shows its card for a few seconds (a tap opens its page).
+  const [held, setHeld] = useState(false)
+  const press = useMemo(() => createLongPress(() => setHeld(true)), [])
+  useEffect(() => {
+    if (!held) return
+    const timer = setTimeout(() => setHeld(false), 5000)
+    return () => clearTimeout(timer)
+  }, [held])
 
   return (
     <>
@@ -89,7 +98,15 @@ export default function Controls(props: Props) {
 
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
           {/* The title, and on hover or focus its card. The poster and the title open its page. */}
-          <div className="group/video relative flex min-w-0 items-center gap-4">
+          <div
+            className="group/video relative flex min-w-0 items-center gap-4 [-webkit-touch-callout:none]"
+            data-held={held || undefined}
+            onTouchStart={() => press.start()}
+            onTouchMove={() => press.cancel()}
+            // A long press doesn't also open the page.
+            onTouchEnd={(event) => press.end() === 'long' && event.preventDefault()}
+            onContextMenu={(event) => held && event.preventDefault()}
+          >
             {poster &&
               (props.to ? (
                 <Link to={props.to} onClick={props.onClose} tabIndex={-1} aria-hidden className="hidden flex-none sm:block">

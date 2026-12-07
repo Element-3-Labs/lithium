@@ -126,6 +126,11 @@
   .bleed > * { transition: opacity 200ms ease-out; }
   .bleed > [data-outside] { opacity: 0.35; }
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
+  /* Fingers: a switch (32×18) takes taps over a 44 px tall area, without changing its look. */
+  @media (pointer: coarse) {
+    [data-slot='switch'] { position: relative; }
+    [data-slot='switch']::after { content: ''; position: absolute; inset: -13px -6px; }
+  }
   /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
   @media (min-width: 64rem) { .bleed { --pad: calc(3.5rem + max(0px, (100vw - 14.5rem - 1600px) / 2)); } }
   /*

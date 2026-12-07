@@ -39,6 +39,11 @@ async function run(name) {
   }
   await page.screenshot({ path: `${out}/phone-shell-${name}-home.png` })
 
+  step('the calendar keeps its week in its own scroller')
+  await page.goto(`${base}/calendar`)
+  await page.locator('[data-day]').first().waitFor()
+  if ((await wider()) > 0) throw new Error('/calendar is wider than the screen')
+
   step('a library opened from Music stays under Music, and so does its album')
   await tabs.getByRole('link', { name: 'Music' }).click()
   await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()

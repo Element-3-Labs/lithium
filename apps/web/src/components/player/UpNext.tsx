@@ -23,7 +23,7 @@ export default function UpNext({ next, counting, onCancel }: { next: PlayerNext;
   }, [counting, left])
 
   return (
-    <div role="region" aria-label="Up next" className="absolute right-8 bottom-44 z-20 flex w-[26rem] max-w-[calc(100%-4rem)] gap-4 rounded-xl bg-surface/95 p-4 shadow-2xl">
+    <div role="region" aria-label="Up next" className="absolute right-4 bottom-44 z-20 flex w-[26rem] max-w-[calc(100%-2rem)] sm:right-8 sm:max-w-[calc(100%-4rem)] gap-4 rounded-xl bg-surface/95 p-4 shadow-2xl">
       <div className="relative aspect-video w-36 flex-none overflow-hidden rounded-md bg-surface-raised">
         {next.poster && <ServerImg server={next.server} src={next.poster} width={144} alt="" className="size-full object-cover" />}
         {counting && (
