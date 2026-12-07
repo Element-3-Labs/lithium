@@ -52,6 +52,7 @@ jobs:
           workspaces: |
             . -> target
             apps/desktop/src-tauri -> target
+            apps/server-app/src-tauri -> target
       - name: Linux libraries for the app (WebKitGTK)
         if: runner.os == 'Linux'
         run: |
@@ -107,6 +108,52 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: sh scripts/pack-server.sh ${{ inputs.version }} ${{ matrix.triple }}
+      # The Lithium Server app: the same server and FFmpeg, its own window and update feed.
+      - name: The server, beside the Server app
+        shell: bash
+        run: sh scripts/desktop-sidecar.sh server-app
+      - name: Build the Lithium Server app
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm --filter server-app exec tauri build
+      # Named without spaces and with the target, so the two Macs' bundles don't collide; the
+      # update bundles' signatures go along for server-app.json (scripts/updater-json.mjs).
+      - name: Upload the Server app to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          bundle=apps/server-app/src-tauri/target/release/bundle
+          name="Lithium-Server_${{ inputs.version }}_${{ matrix.triple }}"
+          mkdir -p out
+          for f in "$bundle"/macos/*.app.tar.gz; do cp "$f" "out/$name.app.tar.gz"; cp "$f.sig" "out/$name.app.tar.gz.sig"; done
+          for f in "$bundle"/dmg/*.dmg; do cp "$f" "out/$name.dmg"; done
+          for f in "$bundle"/appimage/*.AppImage; do cp "$f" "out/$name.AppImage"; cp "$f.sig" "out/$name.AppImage.sig"; done
+          for f in "$bundle"/deb/*.deb; do cp "$f" "out/$name.deb"; done
+          for f in "$bundle"/msi/*.msi; do cp "$f" "out/$name.msi"; cp "$f.sig" "out/$name.msi.sig"; done
+          ls out
+          gh release upload "v${{ inputs.version }}" out/* --clobber
+
+  # The Server app's update feed, from the signatures every platform uploaded.
+  server-app-feed:
+    needs: desktop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Write and upload server-app.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "v${{ inputs.version }}" --pattern 'Lithium-Server_*.sig' --dir sigs
+          node scripts/updater-json.mjs "${{ inputs.version }}" sigs > server-app.json
+          cat server-app.json
+          gh release upload "v${{ inputs.version }}" server-app.json --clobber
 
   # Linux arm64 has no desktop build: its server archive is built on its own.
   server:

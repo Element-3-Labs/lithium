@@ -1,11 +1,15 @@
 ---
 title: Install & run
-description: "The desktop app or a standalone server, the data folder, backups and updates."
+description: "The desktop app, the Lithium Server app or a standalone server, the data folder, backups and updates."
 group: Get started
 order: 2
 ---
 
-There are two ways to run Lithium. Pick the desktop app if the computer you use is also where your media lives. Pick the standalone server for a NAS, a home server or a computer that stays on.
+There are three ways to run Lithium:
+
+- **The desktop app:** the computer you use is also where your media lives, and you're the only one watching.
+- **The Lithium Server app:** a server for the whole household, on a Mac, Windows or Linux computer, without a terminal. It starts at login, restarts after a crash and updates itself.
+- **The standalone server:** a NAS, a headless home server, or a computer you manage from a terminal.
 
 ## The desktop app
 
@@ -29,6 +33,23 @@ The desktop app puts a mini player in the menu bar on a Mac, or the system tray 
 - **Add** searches your libraries and adds a song at the end or plays it next.
 
 The mini player takes on the colors of the album that's playing. While it's on, closing the window keeps Lithium running and the music playing, and the server with it. Quit from the tray icon's menu. To turn it off, open **Settings → Playback → Tray player**: closing the window then quits Lithium.
+
+## The Lithium Server app
+
+Get it from the [releases page](https://github.com/Element-3-Labs/lithium/releases): `Lithium-Server_<version>_<platform>` as a `.dmg` (macOS), `.msi` (Windows), `.deb` or `.AppImage` (Linux). It lives in the menu bar on a Mac, or the system tray on Windows and Linux, and runs the server for you:
+
+- **Status:** whether the server runs, **Start**, **Stop** and **Restart**, **Open Lithium** (the web app in your browser; **Set up your server** the first time), and the address other devices use.
+- **Settings:**
+  - the data folder: by default the standalone server's own (below), so a library you ran with the archive carries over;
+  - **Share with devices on your network** (on);
+  - **Start at login** (on): it starts in the tray, without its window;
+  - **Install updates automatically** (on): an update downloads in the background and installs when nobody is watching or listening; off, the app asks first.
+  - Under **Advanced settings**: the port (8730), hardware acceleration and how many conversions run at once.
+- **Logs:** the server log as it's written, filtered by level, with **Copy** and **Open the logs folder**.
+
+Closing the window keeps the server running. **Quit Lithium Server** in the tray menu stops it: the server finishes what it's serving first. If the server stops unexpectedly, the app starts it again, up to three times in a row.
+
+Choosing another data folder moves nothing: to keep your library, stop the server, move the folder's contents, then choose the new folder.
 
 ## The standalone server
 
@@ -121,4 +142,5 @@ Artwork, thumbnails and the rest can be fetched or made again, so a backup can s
 ## Updates
 
 - **Desktop app:** it looks for a new version each time it starts, and offers to install it. A progress bar shows the download and the install, then the app restarts. Updates are signed: the app refuses one that isn't.
+- **Lithium Server app:** automatic, when nobody is watching or listening (or when you click **Install and restart**, if automatic updates are off). Updates are signed: the app refuses one that isn't.
 - **Standalone server:** for now, by hand. Stop the server, unpack the new archive over the old one, and start it again. The database is upgraded on start. Back it up first.

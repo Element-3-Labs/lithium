@@ -18,6 +18,10 @@ export default defineConfig(({ mode }) => ({
   // `--mode file`: the build TV apps load from files (Tizen, webOS). Module scripts can't load from
   // file:// (null origin), so it is one classic script, with relative paths, for TV browsers from
   // 2023 on (Chromium 94: Tizen 7.0 and webOS 23).
+  // `--mode server-app`: the Lithium Server app's window (apps/server-app), its own page.
+  ...(mode === 'server-app' && {
+    build: { outDir: 'dist-server-app', rolldownOptions: { input: 'server-app.html' } },
+  }),
   ...(mode === 'file' && {
     base: './',
     build: {

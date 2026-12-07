@@ -59,13 +59,16 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
 ## Each release
 
 1. On `main`, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
-   `apps/desktop/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`), then run
+   `apps/desktop/src-tauri/Cargo.toml`, `apps/server-app/src-tauri/tauri.conf.json`,
+   `apps/server-app/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`), then run
    `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it). Commit.
 2. Deploy: force-push `main` into `env/production`: `git push --force origin main:env/production`.
    That's the only way to deploy: `env/production` is always a copy of `main`, never committed on.
 3. **lithium-production** runs: tests → builds → release "Lithium 0.2.0" published (with
-   `latest.json`) → website deployed with links to it. Installed apps see the update at their next
-   start and offer to install it.
+   `latest.json`, the desktop app's update feed, and `server-app.json`, the Lithium Server app's,
+   written by `scripts/updater-json.mjs` from the bundles' signatures) → website deployed with
+   links to it. Installed desktop apps see the update at their next start and offer to install
+   it; Lithium Server apps install it on their own when nobody is watching.
 
 A push to `env/production` without a new version (the website changed, say) runs the tests and
 deploys the website; the apps aren't rebuilt. A version whose builds failed stays a draft: fix,
@@ -75,5 +78,6 @@ push again, and its draft is rebuilt.
 
 - `scripts/ffmpeg/build.sh`: builds FFmpeg for this machine (about 3 minutes on an M-series Mac).
 - `scripts/ffmpeg/fetch.sh [triple]`: fetches the pinned build from the release instead.
-- `scripts/desktop-sidecar.sh`: builds the server for the app, and FFmpeg when it's missing.
+- `scripts/desktop-sidecar.sh [desktop|server-app]`: builds the server for the app, and FFmpeg when it's missing.
+- `pnpm build:server-app`: the Lithium Server app, unsigned. `scripts/server-app-icons.sh` redraws its icons.
 - `pnpm --filter desktop exec tauri build --bundles app`: the Mac app, unsigned.

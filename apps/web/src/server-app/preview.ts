@@ -1,0 +1,45 @@
+// Dev only: the window in a plain browser, with a stand-in for the app's commands, for design
+// work. `?phase=crashed` (or another phase) and `?setup` pick the state shown.
+import { mockIPC } from '@tauri-apps/api/mocks'
+import type { Settings, Snapshot } from './model'
+
+const query = new URLSearchParams(location.search)
+const snapshot: Snapshot = {
+  phase: (query.get('phase') as Snapshot['phase']) ?? 'running',
+  port: 8730,
+  version: '0.3.0',
+  needsSetup: query.has('setup'),
+  addresses: query.has('local') ? [] : ['http://192.168.1.20:8730'],
+  error: query.get('phase') === 'crashed' ? 'The server stopped unexpectedly.' : null,
+  suggestedPort: null,
+  restartIn: query.get('phase') === 'crashed' ? 10 : null,
+}
+let settings: Settings = { dataDir: null, share: true, startAtLogin: true, startServer: true, autoUpdate: true, port: 8730, hardwareAcceleration: true, maxTranscodes: null }
+const log = [
+  { timestamp: '2026-12-07T15:31:10.001Z', level: 'INFO', fields: { message: 'listening', address: '0.0.0.0:8730' } },
+  { timestamp: '2026-12-07T15:31:11.123Z', level: 'WARN', fields: { message: 'slow disk', path: '/Volumes/Media' } },
+  { timestamp: '2026-12-07T15:31:12.500Z', level: 'ERROR', fields: { message: 'scan failed', library: 'Movies' } },
+]
+  .map((l) => JSON.stringify(l))
+  .join('\n')
+
+mockIPC(
+  (cmd, args) => {
+    switch (cmd) {
+      case 'state':
+        return snapshot
+      case 'update_ready':
+        return query.get('update')
+      case 'settings_get':
+        return { settings, dataDir: settings.dataDir ?? '/Users/you/Library/Application Support/Lithium', defaultDataDir: '/Users/you/Library/Application Support/Lithium' }
+      case 'settings_set':
+        settings = (args as { settings: Settings }).settings
+        return { restartNeeded: true }
+      case 'log_tail':
+        return log
+      default:
+        return null
+    }
+  },
+  { shouldMockEvents: true },
+)

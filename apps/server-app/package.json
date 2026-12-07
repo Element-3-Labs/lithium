@@ -1,0 +1,13 @@
+{
+  "name": "server-app",
+  "private": true,
+  "license": "Apache-2.0",
+  "scripts": {
+    "sidecar": "../../scripts/desktop-sidecar.sh server-app",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}
