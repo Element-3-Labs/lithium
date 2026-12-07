@@ -1,0 +1,31 @@
+title: Mobile
+description: Lithium on your phone, with tabs at your thumb, music that fills the screen with synced lyrics and a sleep timer, and your server's requests and downloads wherever you are.
+lead: Your phone is a Lithium app too. Open your server in its browser and Lithium takes a phone layout, with tabs at the bottom, music that fills the screen, and the server in your pocket.
+order: 3
+builtOn: [react]
+sections:
+  - heading: Music that fills the screen
+    body: Pick a song and the player opens full screen, in the colours of the album. The cover, the timeline and big buttons, all within reach of your thumb.
+    points:
+      - Swipe the cover to skip, swipe down to close
+      - Synced lyrics, from your files
+      - A sleep timer, down to the end of the song or the album
+    shot: phone-player
+    frame: phone
+    alt: The full-screen music player on a phone, with the album cover, the timeline and the play button
+  - heading: Tabs at your thumb
+    body: Home, Search, Music, Video and You, along the bottom of the screen. The music bar sits just above them, so what's playing is always one tap away.
+    points:
+      - Swipe the music bar to skip, tap it for the full player
+      - Settings as simple lists, one section at a time
+    shot: phone-album
+    frame: phone
+    alt: An album page on a phone, with the music bar and the tabs at the bottom
+  - heading: Add it to your home screen
+    body: In Safari, Share → Add to Home Screen; in Chrome, Install app. Lithium then opens full screen, without the browser around it.
+  - heading: Your server in your pocket
+    body: See your servers' status, approve requests and follow downloads from your phone. Their settings stay on the computer, where there's room for them.
+  - heading: Away from home
+    body: Turn on remote access and your phone reaches your server from anywhere, on Wi-Fi or mobile data.
+  - heading: Phone apps are coming
+    body: Apps for iPhone and Android will wrap this same app.

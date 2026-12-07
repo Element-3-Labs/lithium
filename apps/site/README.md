@@ -49,3 +49,5 @@ Already set up in Cloudflare:
 ## Screenshots
 
 See `scripts/` (demo media and capture). Only public-domain and openly licensed works may appear; credit each one in `src/content/legal/credits.md`.
+
+**Fixed choice, keep it in every new capture:** the music the device shots play is *The Simple Life* by Josh Woodward (CC BY, MusicBrainz release c428c3e2-6bcb-429f-9546-d7e11fec9f6c). Its warm amber cover gives the player and the app colours close to the site's own; cool covers (blue, purple) look wrong next to it. Don't swap it for another album when retaking screenshots.

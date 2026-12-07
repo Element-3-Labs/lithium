@@ -1,0 +1,29 @@
+title: Tablet
+description: Lithium on an iPad or an Android tablet, made for touch, with a full-screen music player that fills the screen on its side.
+lead: Lithium on a tablet is made for your fingers. Big touch targets, the music bar under your thumb, and a full-screen player for the sofa. Open your server in the tablet's browser and add it to the home screen.
+order: 2
+builtOn: [react]
+sections:
+  - heading: Made for touch
+    body: Browse your albums, films and shows with taps and swipes. The music bar stays at the bottom while you look around, with a thin line showing how far the song is.
+    points:
+      - Swipe the music bar left or right to skip
+      - Tap the bar for the full player
+    shot: tablet-album
+    frame: tablet
+    alt: An album page on a tablet, with its tracks and the music bar at the bottom
+  - heading: Turn it on its side
+    body: The full-screen player puts the cover on one side and the controls on the other, in the colours of the album. Swipe the cover to skip, swipe down to close.
+    points:
+      - Synced lyrics, from your files
+      - A sleep timer that fades the music out
+      - The queue, and which device plays it
+    shot: tablet-player
+    frame: tablet
+    alt: The full-screen music player on a tablet held sideways, with the cover beside the controls
+  - heading: Add it to your home screen
+    body: In Safari, Share → Add to Home Screen; in Chrome, Install app. Lithium then opens full screen, like any other app.
+  - heading: The whole app
+    body: A tablet gets every page of Lithium, settings and server administration included. Nothing is held back for the computer.
+  - heading: Away from home
+    body: Reach your server from anywhere with remote access, and keep listening on the train.

@@ -13,6 +13,12 @@ export const media = [
   { href: '/music/', label: 'Music', icon: 'music', blurb: 'Lossless, an equalizer by genre' },
 ] as const
 
+export const devices = [
+  { href: '/devices/desktop/', label: 'Desktop', icon: 'laptop', blurb: 'Mac, Windows and Linux; it can be your server' },
+  { href: '/devices/tablet/', label: 'Tablet', icon: 'tablet', blurb: 'Made for touch, the player on its side' },
+  { href: '/devices/mobile/', label: 'Mobile', icon: 'phone', blurb: 'Tabs at your thumb, music full screen' },
+] as const
+
 export const replaces = [
   { tool: 'Plex or Jellyfin', job: 'Media server and streaming' },
   { tool: 'Sonarr', job: 'TV show monitoring' },
@@ -28,6 +34,7 @@ export const platforms: { name: string; soon?: true }[] = [
   { name: 'Windows' },
   { name: 'Linux' },
   { name: 'Any browser' },
+  { name: 'Phones & tablets' },
   { name: 'Android TV & Google TV', soon: true },
   { name: 'Fire TV', soon: true },
   { name: 'Apple TV', soon: true },

@@ -1,0 +1,11 @@
+---
+import { getCollection } from 'astro:content'
+import TopicPage from '../../components/TopicPage.astro'
+import { devices } from '../../data/site'
+
+export async function getStaticPaths() {
+  const all = (await getCollection('devices')).sort((a, b) => a.data.order - b.data.order)
+  return all.map((entry, i) => ({ params: { device: entry.id }, props: { entry, all, next: all[(i + 1) % all.length]! } }))
+}
+---
+<TopicPage {...Astro.props} menu="Devices" items={devices} />
