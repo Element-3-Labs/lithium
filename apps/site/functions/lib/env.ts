@@ -2,6 +2,10 @@ export type Env = {
   TURNSTILE_SECRET: string
   /** The mailer Worker (workers/mailer), which sends feedback emails. */
   MAILER?: Fetcher
+  /** A classic token of an Element-3-Labs owner (read:org, read:user), to read the sponsors for the board. */
+  GITHUB_SPONSORS_TOKEN?: string
+  /** GitHub logins kept off the supporters board. */
+  HIDDEN_SPONSORS?: string
 }
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>

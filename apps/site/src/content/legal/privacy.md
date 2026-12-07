@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 description: What this website collects, why, and how to have it removed.
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 This policy covers the Lithium website. The Lithium apps and server are software you run yourself: they have no analytics, send nothing to us, and what they store stays on your own devices.
@@ -24,7 +24,7 @@ It records no recording of your screen and nothing you type. Your IP address is 
 
 ## What is public
 
-If your sponsorship is **public**, GitHub lists your GitHub account among Lithium's sponsors on its GitHub Sponsors page; the amount is not shown. If you make it **private**, only you, GitHub and us know about it.
+If your sponsorship is **public**, your GitHub name, avatar and profile link appear on GitHub's page of Lithium's sponsors and on the supporters board of the [donate page](/donate/). The board ranks supporters by what they've given in all, one-time and monthly together, but never shows an amount. Avatars there load from GitHub's servers. If you make it **private**, your name is never shown: the board only counts you among the private supporters, and only you, GitHub and us know about it.
 
 ## How long we keep it
 

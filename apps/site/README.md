@@ -31,7 +31,7 @@ Already set up: the Pages project `lithium-site` and the mailer Worker `lithium-
 pnpm deploy            # builds, then wrangler pages deploy dist --project-name lithium-site --branch main
 ```
 
-Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`.
+Secrets of the Pages project (`pnpm exec wrangler pages secret put <NAME> --project-name lithium-site`): `TURNSTILE_SECRET`; `GITHUB_SPONSORS_TOKEN`, a classic token of an Element-3-Labs owner with `read:org` and `read:user`, which `/api/board` uses to read the sponsors (without it the donate page's supporters board says it isn't available); optionally `HIDDEN_SPONSORS`, GitHub logins kept off the board.
 
 Store links live in `src/data/downloads.ts`: fill a `href` and its "Coming soon" becomes a button.
 
