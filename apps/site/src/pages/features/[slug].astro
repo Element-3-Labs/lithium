@@ -6,7 +6,6 @@ import MoreCards from '../../components/MoreCards.astro'
 import Visual from '../../components/Visual.astro'
 import BuiltOn from '../../components/BuiltOn.astro'
 import Base from '../../layouts/Base.astro'
-import { shot } from '../../lib/shots'
 import { hasVisual } from '../../lib/visual'
 
 export async function getStaticPaths() {
@@ -18,10 +17,8 @@ const { entry, all, next } = Astro.props
 const { title, description, lead, sections } = entry.data
 const shown = sections.filter(hasVisual)
 const more = sections.filter((s) => !hasVisual(s))
-const firstShot = sections.find((s) => s.shot && shot(s.shot))?.shot
-const backdrop = firstShot ? shot(firstShot) : undefined
 ---
-<Base title={title} description={description} backdrop={backdrop}>
+<Base title={title} description={description}>
   <div>
     <div class="wrap pt-6">
       <nav aria-label="Features" class="-mx-1 flex gap-1 overflow-x-auto p-1">
