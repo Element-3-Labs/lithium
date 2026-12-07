@@ -4,14 +4,14 @@
 // the links, and each device glows softly as one lands. No labels, no detail, low contrast.
 // The scene is 1600 × 820; its bottom edge sits just behind the top of the screenshot.
 type Kind = 'tv' | 'laptop' | 'tablet' | 'phone'
-type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1360 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
+type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1440 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
 
 const devices: Device[] = [
-  { kind: 'tv', x: 235, y: 300, ax: 235, ay: 345, wide: true, t: 5.2, d: 0 },
-  { kind: 'laptop', x: 1370, y: 306, ax: 1370, ay: 345, wide: true, t: 5.6, d: 1.4 },
-  { kind: 'tablet', x: 330, y: 540, ax: 366, ay: 540, t: 4.8, d: 2.6 },
+  { kind: 'tv', x: 175, y: 340, ax: 175, ay: 385, wide: true, t: 5.2, d: 0 },
+  { kind: 'laptop', x: 1425, y: 346, ax: 1425, ay: 385, wide: true, t: 5.6, d: 1.4 },
+  { kind: 'tablet', x: 235, y: 540, ax: 271, ay: 540, t: 4.8, d: 2.6 },
   // A friend's phone, away from home: its link is dashed.
-  { kind: 'phone', x: 1240, y: 640, ax: 1218, ay: 640, away: true, t: 5, d: 3.6 },
+  { kind: 'phone', x: 1330, y: 640, ax: 1308, ay: 640, away: true, t: 5, d: 3.6 },
 ]
 
 /** Links rise from behind the top of the app screenshot (the scene's bottom edge sits under it) and curve out to each device. */
@@ -24,14 +24,14 @@ function link({ ax, ay, x }: Device) {
 <div aria-hidden="true" class="home-network pointer-events-none relative -z-10 mx-auto h-6 sm:h-8">
   <svg viewBox="0 0 1600 820" width="1600" height="820" fill="none" class="absolute bottom-0 left-1/2 max-w-none origin-bottom -translate-x-1/2 translate-y-18 scale-[.6] sm:scale-[.8] xl:scale-100">
     {devices.map((dev) => (
-      <g class:list={[dev.wide && 'hidden min-[1360px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
+      <g class:list={[dev.wide && 'hidden min-[1440px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
         <path d={link(dev)} class:list={['net-link', dev.away && 'net-away']} />
         <path d={link(dev)} pathLength="100" class="net-pulse" />
       </g>
     ))}
 
     {devices.map((dev) => (
-      <g transform={`translate(${dev.x} ${dev.y})`} class:list={['net-device', dev.wide && 'hidden min-[1360px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
+      <g transform={`translate(${dev.x} ${dev.y})`} class:list={['net-device', dev.wide && 'hidden min-[1440px]:inline']} style={`--t: ${dev.t}s; --d: ${dev.d}s`}>
         {dev.kind === 'tv' && (
           <>
             <rect class="net-frame" x="-75" y="-52" width="150" height="88" rx="6" />
