@@ -1,6 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { openNowPlaying } from './nowPlaying'
+import { isPhone } from './phone'
 import { api, entry } from './servers'
 import { remember } from './remember'
 import { createStore } from './store'
@@ -195,8 +196,8 @@ export function playNow(entries: Entry[], index = 0) {
   const state = queue.get()
   if (isCurrent(state, entry) && !state?.closed && playerToggle.current) return playerToggle.current()
   queue.set((previous) => fresh(entries, index, previous))
-  // A song the person picks opens the full-screen player (QueuePlayer closes it when it plays elsewhere).
-  if (entry.item.kind === 'track') openNowPlaying()
+  // On a phone, a song the person picks opens the full-screen player (QueuePlayer closes it when it plays elsewhere).
+  if (entry.item.kind === 'track' && isPhone()) openNowPlaying()
 }
 export const shufflePlay = (entries: Entry[]) => playNow(shuffled(entries))
 export const playNext = (entries: Entry[]) => queue.set((state) => insertNext(state, entries))
