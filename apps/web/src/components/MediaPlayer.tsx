@@ -4,7 +4,7 @@ import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithi
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
-import { type KeyboardEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, type PointerEvent, type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import CastButton, { castPickerOpen } from '@/components/CastButton'
 import AppPicker from '@/components/AppPicker'
 import Controls from '@/components/player/Controls'
@@ -185,6 +185,8 @@ export default function MediaPlayer(props: Props) {
   const [position, setPosition, positionRef] = useLive(0)
   const [buffered, setBuffered] = useState<{ start: number; end: number }[]>([])
   const [controlsVisible, setControlsVisible, controlsRef] = useLive(true)
+  /** What a touch on the video does, decided as it starts (moving the finger already shows the controls). */
+  const tap = useRef<'show' | 'hide' | null>(null)
   const [panel, setPanel, panelRef] = useLive<Panel | null>(null)
   /** Focus before a panel opened, to go back to on close. */
   const opener = useRef<Element | null>(null)
@@ -876,7 +878,16 @@ export default function MediaPlayer(props: Props) {
     playsInline: true,
     crossOrigin: 'anonymous' as const,
     className: 'max-h-full w-full',
-    onClick: toggle,
+    // A finger can't hover: a tap shows the controls, or hides them when shown. A click plays or pauses.
+    onPointerDown: (event: PointerEvent) => {
+      tap.current = event.pointerType === 'touch' ? (controlsRef.current ? 'hide' : 'show') : null
+    },
+    onClick: () => {
+      if (!tap.current) return toggle()
+      if (tap.current === 'show') return reveal()
+      clearTimeout(hideTimer.current)
+      setControlsVisible(false)
+    },
     onTimeUpdate: onTime,
     onPlaying,
     onWaiting,
@@ -996,7 +1007,7 @@ export default function MediaPlayer(props: Props) {
       onFocus={reveal}
     >
       <style>{`video::cue { font-size: ${subtitleSizes[size]}; line-height: 1.35; background: rgb(0 0 0 / 0.65); color: #fff; }`}</style>
-      <div className="relative grid flex-1 place-items-center">
+      <div className="relative grid min-h-0 flex-1 grid-rows-[minmax(0,1fr)] place-items-center">
         {error && (
           <div className="flex max-w-md flex-col items-center gap-6 px-6 text-center" role="alert">
             <div>
@@ -1013,7 +1024,8 @@ export default function MediaPlayer(props: Props) {
             </div>
           </div>
         )}
-        <video {...mediaProps} />
+        {/* Fits the window both ways (a phone on its side is shorter than the picture), letterboxed. */}
+        <video {...mediaProps} className="size-full object-contain" />
         {loading && !error && (
           <div className="pointer-events-none absolute grid place-items-center gap-4" aria-live="polite">
             <span className="size-10 animate-spin rounded-full border-4 border-white/20 border-t-white" />

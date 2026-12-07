@@ -73,7 +73,8 @@ export function ItemMenuButton({ actions, label, className, size = 'icon', tabIn
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      {/* In a header the menu opens under the button, from its left edge; in a row, from its right. */}
+      <DropdownMenuContent align={size === 'lg' ? 'start' : 'end'} className="w-60">
         <Items actions={actions} Item={DropdownMenuItem} Separator={DropdownMenuSeparator} />
       </DropdownMenuContent>
     </DropdownMenu>

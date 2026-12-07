@@ -11,8 +11,10 @@ export function ContextMenuContent({ className, ...props }: React.ComponentProps
   return (
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Content
+        data-slot="context-menu-content"
+        collisionPadding={12}
         className={cn(
-          'z-50 max-h-(--radix-context-menu-content-available-height) min-w-[12rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 backdrop-blur-xl text-popover-foreground shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
+          'z-50 max-h-(--radix-context-menu-content-available-height) min-w-[12rem] origin-(--radix-context-menu-content-transform-origin) overflow-x-hidden overflow-y-auto rounded-md border bg-popover p-1 pointer-coarse:rounded-xl pointer-coarse:p-1.5 backdrop-blur-xl text-popover-foreground shadow-md data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0',
           className,
         )}
         {...props}
@@ -26,5 +28,5 @@ export function ContextMenuItem({ className, ...props }: React.ComponentProps<ty
 }
 
 export function ContextMenuSeparator({ className, ...props }: React.ComponentProps<typeof ContextMenuPrimitive.Separator>) {
-  return <ContextMenuPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-border', className)} {...props} />
+  return <ContextMenuPrimitive.Separator className={cn('-mx-1 my-1 h-px bg-border pointer-coarse:-mx-1.5 pointer-coarse:my-1.5', className)} {...props} />
 }

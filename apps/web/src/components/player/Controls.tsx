@@ -65,7 +65,7 @@ export default function Controls(props: Props) {
 
   return (
     <>
-      <div className={cn('absolute inset-x-0 top-0 z-10 flex items-center gap-2 bg-gradient-to-b from-black/90 to-transparent px-6 pt-5 pb-16 transition-opacity duration-200', shown)}>
+      <div className={cn('absolute inset-x-0 top-0 z-10 flex items-center gap-2 bg-gradient-to-b from-black/90 to-transparent px-3 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-16 sm:px-6 sm:pt-5 transition-opacity duration-200', shown)}>
         <Button variant="ghost" size="icon-lg" aria-label="Close player" onClick={props.onClose}>
           <ArrowLeft className="size-6" />
         </Button>
@@ -86,7 +86,7 @@ export default function Controls(props: Props) {
       <div
         className={cn(
           // The music bar's surface; with Floating UI, inset with rounded corners like it.
-          'absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-surface/95 px-8 pt-5 pb-6 backdrop-blur transition-opacity duration-200 floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg', shown)}>
+          'absolute inset-x-0 bottom-0 z-10 flex flex-col gap-3 border-t border-border bg-surface/95 px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] backdrop-blur sm:px-8 sm:pt-5 sm:pb-6 [@media(max-height:30rem)]:gap-2 [@media(max-height:30rem)]:pt-3 [@media(max-height:30rem)]:pb-3 transition-opacity duration-200 floating:inset-x-4 floating:bottom-4 floating:rounded-xl floating:border floating:shadow-lg', shown)}>
         <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} fileId={props.fileId} server={server ?? undefined} />
         <div className="flex items-baseline justify-between text-sm text-white/80 tabular-nums">
           <span>{formatDuration(position)}</span>
@@ -96,10 +96,10 @@ export default function Controls(props: Props) {
           </span>
         </div>
 
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-6">
+        <div className="grid grid-cols-[auto_1fr] items-center gap-x-2 gap-y-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-6">
           {/* The title, and on hover or focus its card. The poster and the title open its page. */}
           <div
-            className="group/video relative flex min-w-0 items-center gap-4 [-webkit-touch-callout:none]"
+            className="group/video relative col-span-2 flex min-w-0 items-center gap-4 [-webkit-touch-callout:none] sm:col-span-1"
             data-held={held || undefined}
             onTouchStart={() => press.start()}
             onTouchMove={() => press.cancel()}
@@ -142,11 +142,11 @@ export default function Controls(props: Props) {
             {props.card}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="-ml-2 flex items-center gap-1 sm:ml-0 sm:gap-2">
             <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => props.onSeek(position - 10)}>
               <RotateCcw className="size-6" />
             </Button>
-            <Button size="icon-lg" className="size-16 rounded-full" aria-label={paused ? 'Play' : 'Pause'} data-autofocus onClick={props.onToggle}>
+            <Button size="icon-lg" className="size-14 rounded-full sm:size-16 [@media(max-height:30rem)]:size-12" aria-label={paused ? 'Play' : 'Pause'} data-autofocus onClick={props.onToggle}>
               {paused ? <Play className="size-7 fill-current" /> : <Pause className="size-7 fill-current" />}
             </Button>
             <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => props.onSeek(position + 30)}>
@@ -170,7 +170,7 @@ export default function Controls(props: Props) {
                 <Settings className="size-5" />
               </Button>
             )}
-            <Button variant="ghost" size="icon-lg" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
+            <Button variant="ghost" size="icon-lg" className="max-sm:hidden" aria-label={muted ? 'Unmute' : 'Mute'} onClick={props.onMute}>
               <VolumeIcon className="size-5" />
             </Button>
             <input
@@ -187,8 +187,9 @@ export default function Controls(props: Props) {
               style={{ '--fill': `${(muted ? 0 : volume) * 100}%` } as CSSProperties}
               onChange={(event) => props.onVolume(Number(event.target.value))}
             />
+            {/* On phones, full screen is at the top only. */}
             {!audioOnly && (
-              <Button variant="ghost" size="icon-lg" aria-label={fullscreenLabel} onClick={props.onFullscreen}>
+              <Button variant="ghost" size="icon-lg" className="max-sm:hidden" aria-label={fullscreenLabel} onClick={props.onFullscreen}>
                 <FullscreenIcon className="size-5" />
               </Button>
             )}

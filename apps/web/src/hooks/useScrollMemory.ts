@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useLocation, useNavigationType } from 'react-router'
 import { remember } from '@/lib/remember'
+import { scrollPageTo } from '@/lib/smoothScroll'
 
 /** How long Back waits for a page to grow (its content loads after it shows) before giving up. */
 const WAIT_MS = 3000
@@ -30,7 +31,7 @@ export function useScrollMemory() {
     const y = positions.current.get(key)
     let frame = 0
     const quit = () => cancelAnimationFrame(frame)
-    if (type === 'PUSH') scrollTo({ top: 0, behavior: 'instant' })
+    if (type === 'PUSH') scrollPageTo(0)
     else if (type === 'POP' && on && y) {
       const until = performance.now() + WAIT_MS
       let height = 0
@@ -41,7 +42,7 @@ export function useScrollMemory() {
         const page = document.documentElement.scrollHeight
         still = page === height ? still + 1 : 0
         height = page
-        scrollTo({ top: Math.min(y, page - innerHeight), behavior: 'instant' })
+        scrollPageTo(Math.min(y, page - innerHeight))
         if ((page - innerHeight < y || still < STILL_FRAMES) && performance.now() < until) frame = requestAnimationFrame(step)
       }
       step()

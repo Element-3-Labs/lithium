@@ -44,7 +44,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           aria-describedby={undefined}
-          className={cn('fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none', !reopened && 'motion-safe:duration-200 motion-safe:data-[state=open]:animate-in motion-safe:data-[state=open]:fade-in-0 motion-safe:data-[state=open]:slide-in-from-bottom-8')}
+          className={cn('fixed inset-0 z-50 overflow-y-auto bg-background text-foreground outline-none [--sheet-from:translateY(100%)] motion-safe:data-[state=closed]:animate-[sheet-out_300ms_cubic-bezier(0.32,0.72,0,1)]', !reopened && 'motion-safe:data-[state=open]:animate-[sheet-in_500ms_cubic-bezier(0.32,0.72,0,1)]')}
           onOpenAutoFocus={(event) => {
             event.preventDefault()
             const target = event.currentTarget as HTMLElement
@@ -54,14 +54,15 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
         >
           {/* The cover, blurred, behind everything: the album's colours carry the rest. */}
           {poster && <ServerImg server={server} src={poster} width={96} alt="" aria-hidden className="pointer-events-none fixed inset-0 size-full scale-125 object-cover opacity-35 blur-3xl" />}
-          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-8">
-            <div className="flex items-center justify-between gap-2">
-              <Button variant="ghost" size="icon" aria-label="Close the player" data-np="close" onClick={closeNowPlaying}>
+          <div className="relative mx-auto flex min-h-full max-w-6xl flex-col px-5 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-[calc(1.5rem+env(safe-area-inset-bottom))] sm:px-8 mac-app:pt-10">
+            {/* In the Mac app the window buttons sit above this row; the row drags the window. */}
+            <div data-tauri-drag-region className="flex items-center justify-between gap-2">
+              <Button variant="ghost" size="icon" aria-label="Close the player" title="Close the player (the music goes on)" data-np="close" onClick={closeNowPlaying}>
                 <ChevronDown className="size-6" />
               </Button>
               <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Now playing</span>
-              <Button variant="ghost" size="icon" aria-label={props.closeLabel} data-np="stop" onClick={() => (closeNowPlaying(), props.onClose())}>
-                <Square className="size-4 fill-current" />
+              <Button variant="ghost" size="sm" aria-label={props.closeLabel} title={props.closeLabel} data-np="stop" onClick={() => (closeNowPlaying(), props.onClose())}>
+                <Square className="size-3.5 fill-current" aria-hidden /> Stop
               </Button>
             </div>
             <div className="grid flex-1 content-center items-center gap-6 py-6 md:grid-cols-2 md:gap-12">

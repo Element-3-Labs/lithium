@@ -49,6 +49,7 @@ import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
 import MonitorSwitch from '@/components/MonitorSwitch'
 import { api, isAdminOf, servers, useServers } from '@/lib/servers'
+import { usePhone } from '@/lib/phone'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, playChoice, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
@@ -185,6 +186,8 @@ export default function Page() {
   /** Item management acts on the first copy: only its server's admins see it. */
   const isAdmin = isAdminOf(signedIn.find((s) => s.key === server))
   const watched = watchedAnywhere(sources)
+  // Phones keep the main buttons in view; the others go to the ⋯ menu.
+  const phone = usePhone()
   const resumable = latest(sources)
 
   useTitle(`${item?.title ?? 'Item'} · Lithium`)
@@ -256,8 +259,14 @@ export default function Page() {
     ? []
     : [
         ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
+        // On phones these leave the button row for the menu (see the header's actions).
+        ...(phone && playable && resumable ? [{ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => void play(sources, true), group: true }] : []),
+        ...(phone && !isMusic(item.kind)
+          ? [{ label: watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched', icon: Check, onSelect: () => void setWatched(!watched), group: !(playable && resumable) }]
+          : []),
+        ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
-        ...playlistActions(item, server, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
+        ...playlistActions(item, server, { builtin: phone || !builtinKinds.includes(item.kind) || item.kind === 'track' }),
         ...(isAdmin && matchable
           ? [
               { label: 'Fill in missing info', icon: RefreshCw, onSelect: () => void refreshMetadata('missing'), group: true },
@@ -537,6 +546,14 @@ export default function Page() {
         shape={item.kind === 'artist' ? 'round' : ['album', 'track'].includes(item.kind) ? 'square' : ['episode', 'video'].includes(item.kind) ? 'video' : 'poster'}
         coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
         cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
+        meta={
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+            {watched && !isMusic(item.kind) && <TileBadge state="watched" inline />}
+            {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
+            {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
+            <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+          </div>
+        }
         actions={
           <>
             {(item.kind === 'album' && queue.length > 0) || item.kind === 'artist' ? (
@@ -553,7 +570,7 @@ export default function Page() {
             ) : nextUp ? (
               playButtons(nextUp.sources, nextUpLabel)
             ) : null}
-            {downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
+            {!phone && downloadable.includes(item.kind) && <DownloadButton server={server} itemId={item.id} can={item.can_download} />}
             {downloadable.includes(item.kind) && item.can_download && (
               <OfflineToggle server={server} kind="item" id={item.id} title={item.title} video={!isMusic(item.kind)} />
             )}
@@ -561,17 +578,17 @@ export default function Page() {
             {playable && item.kind !== 'track' && item.files.length > 0 && (
               <CastButton pickerKey="page" server={server} item={item} fileId={item.files[0]?.id} options={() => ({ start: item.position > 0 && !item.watched ? item.position : 0 })} />
             )}
-            {playable && resumable && (
+            {!phone && playable && resumable && (
               <Button size="lg" variant="secondary" onClick={() => play(sources, true)}>
                 <RotateCcw /> From the start
               </Button>
             )}
-            {!isMusic(item.kind) && (
+            {!phone && !isMusic(item.kind) && (
               <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
                 <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
               </Button>
             )}
-            {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
+            {!phone && builtinKinds.includes(item.kind) && item.kind !== 'track' && (
               <>
                 <BuiltinToggle server={server} item={item.id} kind="favorites" />
                 <BuiltinToggle server={server} item={item.id} kind="later" />
@@ -581,12 +598,6 @@ export default function Page() {
           </>
         }
       >
-        <div className="flex flex-wrap items-center gap-3">
-          {watched && !isMusic(item.kind) && <TileBadge state="watched" inline />}
-          {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
-          {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
-          <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
-        </div>
         {item.stream && (
           <p className={cn('flex items-center gap-2 text-sm font-medium', item.stream.state === 'available' ? 'text-success' : 'text-muted-foreground')}>
             <Radio className="size-4" aria-hidden="true" />

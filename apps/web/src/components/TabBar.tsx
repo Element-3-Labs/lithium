@@ -43,7 +43,11 @@ export default function TabBar() {
   last.current = current
   const tab = 'flex flex-1 flex-col items-center justify-center gap-1 rounded-lg text-[0.7rem] font-medium text-muted-foreground transition-colors'
   return (
-    <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
+    <nav
+      aria-label="Main"
+      // With Floating UI, inset with rounded corners like the player bars above it (styles.css adds the gap to --dock).
+      className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden floating:inset-x-3 floating:bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] floating:rounded-xl floating:border floating:pb-0 floating:shadow-lg"
+    >
       <div className="flex h-[3.75rem] px-1">
         {TABS.map(({ tab: id, to, label, icon: Icon }) => (
           <Link key={id} to={to} aria-current={current === id ? 'page' : undefined} className={cn(tab, current === id && 'text-foreground')}>

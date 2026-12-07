@@ -57,7 +57,7 @@ export type MusicBarProps = {
 export default function MusicBar(props: MusicBarProps) {
   const { title, poster, server, paused, position, duration } = props
   const { onExpand } = props
-  // On phones, what the full player has: previous, the queue's buttons, the app picker and stop.
+  // On phones, what the full player has: the queue's buttons, the app picker and stop.
   const slim = onExpand && 'hidden sm:inline-flex'
   const swipe = useSwipe({ left: props.onNext, right: props.onPrevious, up: onExpand })
   return (
@@ -71,7 +71,7 @@ export default function MusicBar(props: MusicBarProps) {
       )}
       <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
         {/* The song, and on hover or focus its card. The cover and the title open the album, the names their pages. */}
-        <div className="group/song relative flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+        <div className="group/song relative flex min-w-0 flex-1 items-center gap-3 sm:w-64 sm:flex-none">
           {/* A note under the cover: what shows when the album has none (or it can't load). */}
           {(() => {
             const cover = (
@@ -118,8 +118,8 @@ export default function MusicBar(props: MusicBarProps) {
           </span>
           {props.card}
         </div>
-        <div className="flex flex-none items-center gap-1">
-          <Button variant="ghost" size="icon" className={slim} aria-label="Previous track" disabled={!props.onPrevious} onClick={props.onPrevious}>
+        <div className={cn('flex flex-none items-center gap-1', onExpand && 'max-sm:-mr-2')}>
+          <Button variant="ghost" size="icon" aria-label="Previous track" disabled={!props.onPrevious} onClick={props.onPrevious}>
             <SkipBack className="size-5 fill-current" />
           </Button>
           <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${title}` : `Pause ${title}`} onClick={props.onToggle} disabled={!!props.error}>
@@ -148,7 +148,8 @@ export default function MusicBar(props: MusicBarProps) {
             <span>{formatDuration(duration)}</span>
           </div>
         )}
-        <div className="ml-auto flex flex-none items-center gap-1">
+        {/* On phones with the full player, everything here lives in it: the group goes, and its gap. */}
+        <div className={cn('ml-auto flex flex-none items-center gap-1', onExpand && 'max-sm:hidden')}>
           <span className={cn('flex items-center gap-1', onExpand && 'hidden sm:flex')}>{props.actions}</span>
           <Volume {...props} />
           <Button variant="ghost" size="icon" className={slim} aria-label={props.closeLabel} onClick={props.onClose}>

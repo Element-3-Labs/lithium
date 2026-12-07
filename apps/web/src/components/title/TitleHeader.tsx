@@ -4,27 +4,38 @@ import { cn } from '@/lib/utils'
 type Shape = 'poster' | 'square' | 'round' | 'video'
 const SHAPES: Record<Shape, string> = { poster: 'aspect-[2/3] rounded-xl', square: 'aspect-square rounded-xl', round: 'aspect-square rounded-full', video: 'aspect-video rounded-xl' }
 
+/** On phones the cover sits beside the title, this wide. */
+const PHONE_WIDTH: Record<Shape, string> = { poster: 'w-24', square: 'w-28', round: 'w-28', video: 'w-36' }
+
 /**
  * A title's header, the same in a library and on Discover: its cover, an optional kicker, the
- * title (focused on arrival through `ref`), then `children` (facts, scores, overview) and `actions`
- * (the main buttons and the one "⋯").
+ * title (focused on arrival through `ref`) and `meta` (the facts line), then `children` (scores,
+ * overview) and `actions` (the main buttons and the one "⋯"). On phones, a small cover sits beside
+ * the title and its facts; from `md`, a large one stands to the left of everything.
  */
-export default forwardRef<HTMLHeadingElement, { cover: ReactNode; shape: Shape; coverStyle?: CSSProperties; kicker?: string; title: string; children?: ReactNode; actions: ReactNode; after?: ReactNode }>(function TitleHeader(
-  { cover, shape, coverStyle, kicker, title, children, actions, after },
-  ref,
-) {
+export default forwardRef<
+  HTMLHeadingElement,
+  { cover: ReactNode; shape: Shape; coverStyle?: CSSProperties; kicker?: string; title: string; meta?: ReactNode; children?: ReactNode; actions: ReactNode; after?: ReactNode }
+>(function TitleHeader({ cover, shape, coverStyle, kicker, title, meta, children, actions, after }, ref) {
   return (
-    <header className="grid gap-10 md:grid-cols-[minmax(12rem,18rem)_1fr] md:items-end">
-      <div className={cn('overflow-hidden bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)]', SHAPES[shape])} style={coverStyle}>
+    <header className="grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-5 md:grid-cols-[minmax(12rem,18rem)_1fr] md:grid-rows-[1fr_auto] md:gap-x-10">
+      <div
+        className={cn('overflow-hidden bg-surface-raised shadow-[0_24px_48px_-16px_rgb(0_0_0/0.7)] md:row-span-2 md:w-auto md:self-end', SHAPES[shape], PHONE_WIDTH[shape])}
+        style={coverStyle}
+      >
         {cover}
       </div>
-      <div className="flex flex-col gap-5">
-        {kicker && <p className="text-sm font-medium tracking-wide text-muted-foreground uppercase">{kicker}</p>}
-        <h1 ref={ref} tabIndex={-1} className="text-4xl font-semibold tracking-tight text-balance outline-none md:text-5xl">
+      <div className="flex min-w-0 flex-col gap-2 md:gap-5 md:self-end">
+        {kicker && <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase md:text-sm">{kicker}</p>}
+        <h1 ref={ref} tabIndex={-1} className="text-2xl font-semibold tracking-tight text-balance outline-none sm:text-4xl md:text-5xl">
           {title}
         </h1>
+        {meta}
+      </div>
+      <div className="col-span-2 flex flex-col gap-5 md:col-span-1 md:col-start-2">
         {children}
-        <div className="flex flex-wrap items-center gap-3 pt-2">{actions}</div>
+        {/* On phones, each row of buttons fills the width; the menus (⋯) and the Favorites/Later toggles keep their size. */}
+        <div className="flex flex-wrap items-center gap-3 pt-2 max-sm:[&>*:not([aria-haspopup]):not([aria-pressed])]:grow">{actions}</div>
         {after}
       </div>
     </header>
@@ -36,7 +47,7 @@ export function Facts({ facts, rating, ratingTitle }: { facts: (string | number 
   const shown = facts.filter(Boolean)
   if (!shown.length && !rating) return null
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
+    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground sm:text-base">
       {rating && (
         <span className="rounded-sm border border-current px-1.5 text-sm leading-6" title={ratingTitle}>
           {rating}

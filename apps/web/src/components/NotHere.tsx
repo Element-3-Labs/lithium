@@ -264,8 +264,8 @@ export default function NotHere({
           </>
         }
         after={found.next && <NextAiring next={found.next} />}
+        meta={<Facts facts={facts} />}
       >
-        <Facts facts={facts} />
         <ScoreChips scores={mergeScores(found.scores, omdb)} />
         {found.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{found.overview}</p>}
       </TitleHeader>

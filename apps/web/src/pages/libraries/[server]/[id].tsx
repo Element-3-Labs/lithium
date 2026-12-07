@@ -233,8 +233,8 @@ export default function Page() {
   return (
     <div className="flex flex-col gap-10">
       <FocusBackdrop item={featured} server={featuredServer} />
-      <header className="flex flex-wrap items-end justify-between gap-6">
-        <div>
+      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div className="w-full sm:w-auto">
           <h1 className="text-3xl font-semibold tracking-tight">{library?.name}</h1>
           <p className="mt-2 text-muted-foreground">
             {[
@@ -247,20 +247,20 @@ export default function Page() {
               .join(' · ')}
           </p>
           {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
-            <div className="mt-5 flex flex-wrap gap-3">
-              <Button size="lg" onClick={() => void playableOf(server, { library: id }).then((entries) => playNow(entries))}>
+            <div className="mt-5 flex gap-3">
+              <Button size="lg" className="flex-1 sm:flex-none" onClick={() => void playableOf(server, { library: id }).then((entries) => playNow(entries))}>
                 <Play className="fill-current" /> Play
               </Button>
-              <Button size="lg" variant="secondary" onClick={() => void playableOf(server, { library: id }, true).then((entries) => playNow(entries))}>
+              <Button size="lg" variant="secondary" className="flex-1 sm:flex-none" onClick={() => void playableOf(server, { library: id }, true).then((entries) => playNow(entries))}>
                 <Shuffle /> Shuffle
               </Button>
               <ItemMenuButton size="lg" label={`More for ${library.name}`} actions={queueActions((shuffle) => playableOf(server, { library: id }, shuffle)).slice(1)} />
             </div>
           )}
         </div>
-        <div className="flex w-full flex-wrap items-center justify-end gap-3 lg:w-auto">
+        <div className="flex w-full flex-wrap items-center gap-3 lg:w-auto lg:justify-end">
           <Select value={view.sort} onValueChange={(sort) => setView({ sort: sort as Sort, order: naturalOrder(sort as Sort) })}>
-            <SelectTrigger className="data-[size=default]:h-11 min-w-44" aria-label="Sort by">
+            <SelectTrigger className="min-w-44 flex-1 data-[size=default]:h-11 lg:flex-none" aria-label="Sort by">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -323,7 +323,7 @@ export default function Page() {
           )}
           {genres.length > 0 && (
             <Select value={view.genre || 'all'} onValueChange={(genre) => setView({ genre: genre === 'all' ? '' : genre })}>
-              <SelectTrigger className="data-[size=default]:h-11 min-w-40" aria-label="Genre">
+              <SelectTrigger className="min-w-40 flex-1 data-[size=default]:h-11 lg:flex-none" aria-label="Genre">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>

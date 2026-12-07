@@ -16,7 +16,7 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
         aria-expanded={open}
         aria-controls={`${id}-body`}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-4 rounded-xl p-5 text-left transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="flex w-full items-center gap-3 rounded-xl p-4 text-left sm:gap-4 sm:p-5 transition-colors hover:bg-foreground/5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {icon}
         <span className="flex min-w-0 flex-1 flex-col">
@@ -24,16 +24,20 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
             <span id={`${id}-name`} className="font-semibold">
               {title}
             </span>
-            {badge}
+            {badge && <span className="max-sm:hidden">{badge}</span>}
           </span>
-          <span className={cn('truncate text-sm', warning ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">
-            {status}
+          {/* Narrow screens: where it applies follows the status, so a long name doesn't wrap around it. */}
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className={cn('max-w-full truncate text-sm empty:hidden', warning ? 'text-warning' : 'text-muted-foreground')} aria-live="polite">
+              {status}
+            </span>
+            {badge && <span className="sm:hidden">{badge}</span>}
           </span>
         </span>
         <ChevronDown aria-hidden className={cn('size-5 shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
-        <div id={`${id}-body`} className="flex flex-col gap-4 px-5 pt-1 pb-5">
+        <div id={`${id}-body`} className="flex flex-col gap-4 px-4 pt-1 pb-4 sm:px-5 sm:pb-5">
           {children}
         </div>
       )}
@@ -43,10 +47,10 @@ export default function SettingsCard({ icon, title, badge, status, warning, defa
 
 /** A card's icon, for settings without an app logo. */
 export function CardIcon({ children }: { children: ReactNode }) {
-  return <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-surface-raised text-foreground [&>svg]:size-5">{children}</span>
+  return <span className="grid size-9 shrink-0 place-items-center sm:size-10 rounded-lg bg-surface-raised text-foreground [&>svg]:size-5">{children}</span>
 }
 
 /** The grid settings cards sit in: one column, two on wide screens. */
 export function CardGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">{children}</div>
+  return <div className="grid grid-cols-1 items-start gap-3 sm:gap-4 lg:grid-cols-2">{children}</div>
 }
