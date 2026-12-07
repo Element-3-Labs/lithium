@@ -207,3 +207,15 @@ export function useAllServers(): ServerEntry[] {
 }
 
 export const isAdminOf = (server: ServerEntry | undefined) => server?.user?.role === 'owner' || server?.user?.role === 'admin'
+
+/** Where the Lithium Server app (or any server started on this computer) listens by default. */
+export const THIS_COMPUTER = 'http://127.0.0.1:8730'
+
+/** A server already running on this computer (the Lithium Server app's), for the desktop app's first screen; null when none answers. */
+export async function findOnThisComputer(probe: (base: string) => ReturnType<typeof probeServer> = probeServer) {
+  try {
+    return { url: THIS_COMPUTER, ...(await probe(THIS_COMPUTER)) }
+  } catch {
+    return null
+  }
+}

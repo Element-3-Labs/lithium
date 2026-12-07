@@ -1,5 +1,5 @@
-import { ChevronRight, House, Laptop, type LucideIcon, MonitorSmartphone } from 'lucide-react'
-import { type FormEvent, type ReactNode, useState } from 'react'
+import { ChevronRight, House, Laptop, type LucideIcon, MonitorSmartphone, Server } from 'lucide-react'
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import NearbyList from '@/components/NearbyList'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -12,7 +12,7 @@ import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
 import { connectHome, household } from '@/lib/household'
 import { session } from '@/lib/session'
-import { checkServer, probeServer, putServer, useAllServers } from '@/lib/servers'
+import { checkServer, findOnThisComputer, probeServer, putServer, useAllServers } from '@/lib/servers'
 
 export const layout = 'bare'
 
@@ -30,6 +30,12 @@ export default function Connect() {
   const [linkError, setLinkError] = useState('')
   /** First launch: what the person wants. Adding a server later goes straight to its address. */
   const [choice, setChoice] = useState<Choice | null>(() => (known.length || new URLSearchParams(location.search).has('address') ? 'server' : null))
+
+  /** Desktop, first launch: a server already running here (the Lithium Server app's). */
+  const [here, setHere] = useState<Awaited<ReturnType<typeof findOnThisComputer>>>(null)
+  useEffect(() => {
+    if (isDesktop && !choice) void findOnThisComputer().then(setHere)
+  }, [choice])
 
   /** The home server to sign in to: at first launch, or a household's master added later. */
   const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
@@ -108,7 +114,18 @@ export default function Connect() {
   if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => location.assign('/')} />
   if (!choice)
     return (
-      <Welcome busy={busy === 'local'} error={error} onChoose={(c) => (c === 'local' ? void local() : setChoice(c))}>
+      <Welcome
+        busy={busy === 'local'}
+        error={error}
+        here={here != null}
+        onChoose={(c) => {
+          if (c === 'here' && here) {
+            setChoice('home')
+            void add(here, true, false, true)
+          } else if (c === 'local') void local()
+          else setChoice(c)
+        }}
+      >
         <NearbyList
           className=""
           // A server found at first launch is the home server, as under "Connect to my home server".
@@ -261,11 +278,12 @@ function HomeSignIn({ server, onSkip, onDone }: { server: { url: string; key: st
 }
 
 /** First launch: a home server, or this computer's own (desktop), or another device's servers. `server`: one added later. */
-type Choice = 'home' | 'local' | 'device' | 'server'
+type Choice = 'home' | 'local' | 'device' | 'server' | 'here'
 
 /** The first screen: what this Lithium is for, in plain words. `children`: what was found on the network. */
-function Welcome({ busy, error, onChoose, children }: { busy: boolean; error: string; onChoose: (choice: Choice) => void; children: ReactNode }) {
+function Welcome({ busy, error, here, onChoose, children }: { busy: boolean; error: string; here: boolean; onChoose: (choice: Choice) => void; children: ReactNode }) {
   const options: { id: Choice; icon: LucideIcon; title: string; text: string }[] = [
+    ...(here ? [{ id: 'here' as const, icon: Server, title: 'Lithium Server on this computer', text: 'It runs here already: connect to it.' }] : []),
     { id: 'home', icon: House, title: 'Connect to my home server', text: 'Your Lithium server, at home or elsewhere: everyone in the household gets their profile here.' },
     ...(isDesktop ? [{ id: 'local' as const, icon: Laptop, title: 'Start on this computer', text: 'No server yet: Lithium runs here. Tell it your name and pick the folders with your media.' }] : []),
     { id: 'device', icon: MonitorSmartphone, title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
