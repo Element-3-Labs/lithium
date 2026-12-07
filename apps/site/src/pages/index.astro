@@ -138,9 +138,30 @@ const highlights = [
     </div>
     <div class="wrap relative mt-14 sm:mt-20">
       <Shot name="home" alt="Lithium’s Home screen with rows of films and albums" eager sizes="(min-width: 1200px) 1100px, 100vw" />
-      <Shot name="player" alt="" class="absolute -right-2 -bottom-10 hidden w-[38%] ring-2 ring-white/10 lg:block xl:-right-10" sizes="440px" />
+      <div data-hero-float class="absolute -right-2 -bottom-10 hidden w-[38%] will-change-transform lg:block xl:-right-10">
+        <Shot name="player" alt="" class="ring-2 ring-white/10" sizes="440px" />
+      </div>
     </div>
   </section>
+  <script>
+    // The player preview rises faster than the page as you scroll, lifting off the Home screen. Off for reduced motion.
+    const float = document.querySelector<HTMLElement>('[data-hero-float]')
+    if (float && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      let queued = false
+      const update = () => {
+        queued = false
+        // Only over the hero's first screens; past that it is out of view.
+        float.style.translate = `0 ${-Math.min(scrollY, 1200) * 0.18}px`
+      }
+      update()
+      addEventListener('scroll', () => {
+        if (!queued) {
+          queued = true
+          requestAnimationFrame(update)
+        }
+      }, { passive: true })
+    }
+  </script>
 
   <div class="relative isolate">
   <SideMedia />
