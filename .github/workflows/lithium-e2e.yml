@@ -17,6 +17,8 @@ jobs:
       E2E_HOME: ${{ github.workspace }}/e2e-home
       # The prepared server's matching (posters, cast and crew the scripts check).
       TMDB_KEY: ${{ secrets.TMDB_KEY }}
+      # The web UI's own (Discover, titles not in a library), as apps/web/.env.local gives it locally.
+      VITE_TMDB_KEY: ${{ secrets.TMDB_KEY }}
       BROWSERS: chrome
     steps:
       - uses: actions/checkout@v7

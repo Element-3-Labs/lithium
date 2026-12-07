@@ -126,8 +126,8 @@ try {
   step('with "Include diagnostics" off, only the text is sent')
   await page.keyboard.press(`${mod}+Shift+p`)
   await palette.getByRole('combobox').fill('declare')
-  await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
-  await page.keyboard.press('Enter')
+  // Clicked: Enter can come before the list has picked the option (seen on slow CI runners).
+  await palette.getByRole('option', { name: /Declare an issue/ }).click()
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   await page.keyboard.type('Second issue')
   await dialog.getByRole('switch', { name: 'Include diagnostics' }).click()

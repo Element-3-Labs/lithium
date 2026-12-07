@@ -69,7 +69,12 @@ const SCRIPTS = {
   library: golden1,
   matches: golden1,
   models: golden1,
-  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' }) },
+  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }), before: async (c) => {
+      // Named here: by default a server takes the machine's name.
+      await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
+      await (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' })
+    },
+  },
   music: golden1,
   'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'notification-channels': golden1,
@@ -102,7 +107,8 @@ const SCRIPTS = {
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
-  streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }) },
+  // Its own torrent port: another Lithium on this machine may hold the default one.
+  streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
   voice: golden1,
 }
 
@@ -129,9 +135,10 @@ async function buildUi() {
 /** A web origin of its own serving the build (as the TV and desktop shells do). */
 async function preview(ui) {
   const port = await freePort()
-  const child = spawn('npx', ['vite', 'preview', '--outDir', ui, '--port', String(port), '--strictPort'], { cwd: web, stdio: 'ignore' })
-  const url = `http://localhost:${port}`
-  for (let i = 0; i < 100; i++) {
+  // 127.0.0.1: "localhost" can be IPv6 for Vite and IPv4 for fetch (Linux).
+  const child = spawn('npx', ['vite', 'preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: web, stdio: 'ignore' })
+  const url = `http://127.0.0.1:${port}`
+  for (let i = 0; i < 300; i++) {
     try {
       if ((await fetch(url)).ok) return { url, stop: () => child.kill() }
     } catch {}
