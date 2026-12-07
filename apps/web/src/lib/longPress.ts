@@ -61,7 +61,6 @@ function swallowHeldKey(key: string) {
 
 const typing = (target: EventTarget) => target instanceof HTMLElement && !!target.closest('input, textarea, select, [contenteditable]')
 /** Space presses buttons; on links and tiles it keeps scrolling the page. */
-const pressable = (element: HTMLElement) => element.tagName === 'BUTTON' || element.getAttribute('role') === 'button'
 
 /**
  * Handlers (spread on a context-menu trigger) that open its menu by holding: a finger (touch or pen),
@@ -121,7 +120,8 @@ export function longPressHandlers() {
         keyboardMenu = Date.now()
         return openMenu(element)
       }
-      if (event.key !== 'Enter' && !(event.key === ' ' && pressable(element))) return
+      // Space is the page's: it plays or pauses (lib/playerKeys.ts).
+      if (event.key !== 'Enter') return
       event.preventDefault()
       if (event.repeat) return
       target = element
@@ -130,7 +130,7 @@ export function longPressHandlers() {
       press.start()
     },
     onKeyUp(event: KeyboardEvent<HTMLElement>) {
-      if (event.key !== 'Enter' && event.key !== ' ') return
+      if (event.key !== 'Enter') return
       const result = press.end()
       if (result === 'none') return
       event.preventDefault()

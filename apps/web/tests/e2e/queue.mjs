@@ -1,4 +1,4 @@
-// The play queue: Shuffle a library, Space plays and pauses from the page, Play next / Add to queue from track rows, the queue panel
+// The play queue: Shuffle a library, Space plays and pauses from anywhere but a field, Play next / Add to queue from track rows, the queue panel
 // (reorder, remove, clear), Repeat one, a restart restores it, videos play full screen and the queue
 // goes on, and item menus open by right-click, Shift+F10, a held Enter and a long touch, and the media keys (with their setting).
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db CLIPS=…/clips BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/queue.mjs
@@ -78,7 +78,7 @@ async function run(name) {
   const playingSession = await page.evaluate(() => /\/playback\/([0-9a-f]+)\//.exec(document.querySelector('audio')?.src ?? '')?.[1])
   if (sessionFile.get(playingSession) !== fileOf) throw new Error(`“${shownTitle}” (file ${fileOf}) plays session ${playingSession} of file ${sessionFile.get(playingSession)}`)
 
-  step('Space on the page pauses and plays the bar; on a button, it presses the button')
+  step('Space pauses and plays the bar, from the page and from a button')
   const audioPaused = () => page.evaluate(() => document.querySelector('audio')?.paused)
   await page.evaluate(() => document.activeElement?.blur?.())
   await page.keyboard.press('Space')
@@ -87,10 +87,10 @@ async function run(name) {
   await page.waitForFunction(() => document.querySelector('audio')?.paused === false)
   await bar.getByRole('button', { name: 'Queue (Q)' }).focus()
   await page.keyboard.press('Space')
-  await panel.waitFor()
-  if (await audioPaused()) throw new Error('Space on a button should press it, not pause the music')
-  await page.keyboard.press('Escape')
-  await panel.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.querySelector('audio')?.paused === true)
+  if (await panel.isVisible()) throw new Error('Space on a button should pause the music, not press it')
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => document.querySelector('audio')?.paused === false)
 
   step('the seek bar is passed through with the arrows; OK adjusts it, Back stops without closing')
   await bar.getByRole('button', { name: /^Pause / }).click()

@@ -754,8 +754,7 @@ export default function MediaPlayer(props: Props) {
     reveal()
     const action = playerAction(event.key, state)
     if (!action) return
-    // Buttons click with Space; sliders move with arrows.
-    if (event.key === ' ' && event.target instanceof HTMLButtonElement) return
+    // Space plays or pauses even on a button; sliders move with arrows.
     if (event.key.startsWith('Arrow') && event.target instanceof HTMLInputElement) return
     event.preventDefault()
     run(action)
