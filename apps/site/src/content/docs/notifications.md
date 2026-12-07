@@ -3,6 +3,7 @@ title: Notifications
 description: "Hear about requests, new episodes and downloads on Telegram, Discord, Slack, email, ntfy, a webhook or this device. Each person chooses what and where."
 group: The big picture
 order: 5
+builtOn: [lettre]
 ---
 
 Lithium can tell you when something happens, even with every app closed: what you asked for has arrived, a new episode of your show is in, someone shared a playlist with you. Each person chooses what they hear about and where it goes. Open **Settings → Notifications**.

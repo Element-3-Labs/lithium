@@ -5,6 +5,7 @@ import { downloads, releaseLinks } from '../src/data/downloads'
 import { textHtml, typeOf } from '../src/lib/openapi'
 import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
 import { releaseAsset } from '../src/lib/releaseAsset'
+import { projectGroups, projects } from '../src/data/builtOn'
 
 const files = (dir: string): string[] =>
   readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
@@ -218,5 +219,23 @@ describe('"Your server" in the docs', () => {
     for (const page of files('dist/docs').filter((f) => f.endsWith('.html'))) expect(readFileSync(page, 'utf8'), page).not.toMatch(/\{\{\w+\}\}/)
     expect(readFileSync('dist/docs/mcp/index.html', 'utf8')).toContain('data-var="token"')
     expect(readFileSync('dist/docs/api/index.html', 'utf8')).toContain('data-var="ws"')
+  })
+})
+
+describe('open-source credits', () => {
+  it('lists every project once on the Credits page, with its link and license', () => {
+    const grouped = projectGroups.flatMap((g) => g.ids)
+    expect([...grouped].sort()).toEqual(Object.keys(projects).sort())
+    const html = readFileSync('dist/credits/index.html', 'utf8')
+    for (const p of Object.values(projects)) {
+      expect(p.url).toMatch(/^https:\/\//)
+      expect(html).toContain(`href="${p.url}"`)
+      expect(html).toContain(p.license)
+    }
+  })
+
+  it('names the projects behind a page there', () => {
+    expect(readFileSync('dist/features/downloads/index.html', 'utf8')).toContain('href="https://github.com/ikatson/rqbit"')
+    expect(readFileSync('dist/docs/playback/index.html', 'utf8')).toMatch(/Built on open source[\s\S]*FFmpeg/)
   })
 })

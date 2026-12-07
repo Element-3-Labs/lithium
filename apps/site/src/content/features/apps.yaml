@@ -2,6 +2,7 @@ title: One app on every screen
 description: The same Lithium app on TVs, computers and in the browser, designed for a remote as much as a mouse.
 lead: Lithium looks and works the same on your TV, your computer and in any browser. Learn it once, use it everywhere.
 order: 9
+builtOn: [react, tauri, capacitor, reactNativeTvos, expo, hlsjs]
 sections:
   - heading: Made for the couch
     body: On a TV, Lithium shows a ten-foot layout you drive with the arrow keys of your remote. Focus is always visible, text is large, and the artwork of what you're on fills the screen.

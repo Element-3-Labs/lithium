@@ -2,6 +2,7 @@ title: Your library, organized
 description: Lithium recognizes your movies, shows and music, fetches posters and details, and keeps your folders tidy.
 lead: Point Lithium at the folders where your media lives. It works out what each file is, fetches posters, descriptions, cast and track lists, and turns a pile of files into a library you want to browse.
 order: 1
+builtOn: [ffmpeg, lofty, image, sqlite]
 sections:
   - heading: Movies, shows, music and home videos
     body: Create a library for each kind of media and add one or more folders to it, on this computer, on a NAS or on a network share. Lithium watches them and picks up new files on its own.

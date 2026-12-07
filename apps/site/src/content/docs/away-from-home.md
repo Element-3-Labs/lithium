@@ -3,9 +3,10 @@ title: Using Lithium away from home
 description: "How your server can be reached from outside your home, which devices are signed in, and what leaves your network."
 group: The big picture
 order: 4
+builtOn: [iroh]
 ---
 
-Outside your home, your router normally blocks anyone from reaching your server. Lithium's **remote access** gets through without changing anything on the router: no port forwarding, no VPN, and no account with Lithium.
+Outside your home, your router normally blocks anyone from reaching your server. Lithium's **remote access** gets through without changing anything on the router: no port forwarding, no VPN, and no account with Lithium. It's built on [iroh](https://www.iroh.computer/), an open-source networking library.
 
 ## Remote access
 

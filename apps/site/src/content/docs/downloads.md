@@ -3,9 +3,10 @@ title: Downloads and seeding
 description: "How Lithium's built-in torrent client fetches files, shares them back, and files them in your library."
 group: Getting new media
 order: 4
+builtOn: [librqbit]
 ---
 
-Lithium has its own torrent client, so there's nothing else to install. Everything it fetches shows on the **Downloads** page: what your [wanted list](/docs/wanted/) grabs, and torrents you add with **Add a torrent** or drop anywhere in the app.
+Lithium has its own torrent client, built on the open-source [librqbit](https://github.com/ikatson/rqbit) engine, so there's nothing else to install. Everything it fetches shows on the **Downloads** page: what your [wanted list](/docs/wanted/) grabs, and torrents you add with **Add a torrent** or drop anywhere in the app.
 
 ## Torrents in plain words
 

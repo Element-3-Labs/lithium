@@ -3,6 +3,7 @@ title: Install & run
 description: "The desktop app, the Lithium Server app or a standalone server, the data folder, backups and updates."
 group: Get started
 order: 2
+builtOn: [tauri, ffmpeg, sqlite]
 ---
 
 There are three ways to run Lithium:
@@ -13,7 +14,7 @@ There are three ways to run Lithium:
 
 ## The desktop app
 
-Get it from the [Download page](/download/). On first launch it offers to start a server on this computer, or to connect to one you already have.
+Get it from the [Download page](/download/). It's built with [Tauri](https://tauri.app/), like the Lithium Server app. On first launch it offers to start a server on this computer, or to connect to one you already have.
 
 The server it starts runs in the background while the app is open:
 

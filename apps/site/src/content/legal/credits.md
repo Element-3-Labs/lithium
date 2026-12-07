@@ -1,12 +1,14 @@
 ---
 title: Credits
-description: The open-licensed and public-domain works shown in the screenshots on this site.
-updated: 2026-12-04
+description: The open-source projects Lithium is built on, and the open-licensed and public-domain works shown in the screenshots on this site.
+updated: 2026-12-07
 ---
+
+## In the screenshots
 
 The screenshots on this site show the real Lithium app with a demo library made only of works that are in the public domain or under open licenses. Thank you to their authors.
 
-## Open movies by Blender Studio
+### Open movies by Blender Studio
 
 Released by the Blender Foundation / Blender Studio under the [Creative Commons Attribution](https://creativecommons.org/licenses/by/4.0/) license. See [studio.blender.org/films](https://studio.blender.org/films/).
 
@@ -25,7 +27,7 @@ Released by the Blender Foundation / Blender Studio under the [Creative Commons 
 - *Charge* (2022)
 - *Wing It!* (2023)
 
-## Public-domain films
+### Public-domain films
 
 Their authors died more than 70 years ago, so these films are in the public domain in Switzerland, the European Union and the United States.
 
@@ -35,7 +37,7 @@ Their authors died more than 70 years ago, so these films are in the public doma
 - *Nosferatu* (1922), F. W. Murnau
 - *Battleship Potemkin* (1925), Sergei Eisenstein
 
-## Music
+### Music
 
 Albums released by their artists under Creative Commons licenses.
 
@@ -43,7 +45,7 @@ Albums released by their artists under Creative Commons licenses.
 - *Divider*, Chris Zabriskie
 - *Breadcrumbs*, Josh Woodward
 
-## People
+### People
 
 The names in the screenshots (Alex, Sam, Mia, Leo) are made up for the demo.
 

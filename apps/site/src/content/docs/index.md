@@ -3,6 +3,7 @@ title: Overview
 description: "How Lithium is put together, what runs where, and where to start reading."
 group: Get started
 order: 1
+builtOn: [rust, sqlite, ffmpeg, librqbit, iroh, react, tauri]
 ---
 
 Lithium is two things: a **server** that holds your media, and **apps** that play it.
@@ -12,11 +13,11 @@ Lithium is two things: a **server** that holds your media, and **apps** that pla
 The server is one program, `lithium-server`. It:
 
 - scans your libraries and fetches their artwork and details;
-- streams to every app, playing files as they are when it can, and converting them with FFmpeg when it must;
-- follows the movies, shows and albums you want, searches the sources you added, and downloads them with its built-in torrent engine;
+- streams to every app, playing files as they are when it can, and converting them with [FFmpeg](https://ffmpeg.org/) when it must;
+- follows the movies, shows and albums you want, searches the sources you added, and downloads them with its built-in torrent engine, [librqbit](https://github.com/ikatson/rqbit);
 - serves the web app, so any browser on your network can use Lithium.
 
-Everything it keeps is in one **data folder**: the database, its keys, artwork, and downloaded tools. Back up that folder and you have backed up the server.
+Everything it keeps is in one **data folder**: the database ([SQLite](https://sqlite.org/)), its keys, artwork, and downloaded tools. Back up that folder and you have backed up the server.
 
 ## The apps
 
