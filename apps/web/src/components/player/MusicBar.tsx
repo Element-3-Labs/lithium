@@ -63,9 +63,9 @@ export default function MusicBar(props: MusicBarProps) {
   return (
     <div ref={props.barRef} role="region" aria-label={props.label} className={cn(dockedBar, onExpand && 'touch-none', props.className)} {...(onExpand && swipe)}>
       {props.children}
-      {/* Phones have no timeline in the bar: a line along its top shows how far the song is. */}
+      {/* Phones and tablets have no timeline in the bar (the full player has it): a line along its top shows how far the song is. */}
       {onExpand && duration > 0 && (
-        <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full sm:hidden" aria-hidden>
+        <div className="pointer-events-none absolute inset-x-3 top-0 h-0.5 overflow-hidden rounded-full lg:hidden" aria-hidden>
           <div className="h-full bg-primary" style={{ width: `${Math.min(100, (position / duration) * 100)}%` }} />
         </div>
       )}
@@ -140,7 +140,7 @@ export default function MusicBar(props: MusicBarProps) {
             {props.error}
           </p>
         ) : (
-          <div className="hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums sm:flex">
+          <div className={cn('hidden min-w-0 flex-1 items-center gap-3 text-sm text-muted-foreground tabular-nums', onExpand ? 'lg:flex' : 'sm:flex')}>
             <span>{formatDuration(position)}</span>
             <div className="min-w-0 flex-1">
               <Scrubber position={position} duration={duration} buffered={props.buffered} onSeek={props.onSeek} />
