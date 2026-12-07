@@ -7,3 +7,4 @@
 - [x] 1.5 Devices spread out to the window edges, away from the text; the TV and laptop show from 1440 px.
 - [x] 1.6 Devices lower and smaller, clear of the header and the window edges, with room around each; no link passes another device.
 - [x] 1.7 TV and laptop further out; every link curves (the outer ones bow outward), none straight.
+- [x] 1.8 Faint guide lines: the screenshot's top, bottom and a third of the way down run out to the window's sides; its sides extend a little above and below, fading.
