@@ -152,7 +152,7 @@ const highlights = [
       const update = () => {
         queued = false
         // Only over the hero's first screens; past that it is out of view.
-        float.style.translate = `0 ${200 - Math.min(scrollY, 1200) * 0.35}px`
+        float.style.translate = `0 ${120 - Math.min(scrollY, 1200) * 0.2}px`
       }
       update()
       addEventListener('scroll', () => {
