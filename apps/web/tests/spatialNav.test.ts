@@ -66,4 +66,38 @@ describe('spatial navigation and the player bar', () => {
     moveFocus('up')
     expect(document.activeElement?.id).toBe('top')
   })
+
+  it('Left and Right stay in a tile row: never to the buttons over it', () => {
+    document.body.innerHTML = `
+      <nav><a href="#" id="side" data-box="-200,0" style="">Home</a></nav>
+      <button id="show-all" data-box="180,100">Show all</button>
+      <div data-nav-row data-box="0,200">
+        <a href="#" id="one" data-box="0,200">One</a>
+        <a href="#" id="two" data-box="100,200">Two</a>
+        <a href="#" id="three" data-box="400,200">Three</a>
+      </div>`
+    document.getElementById('two')!.focus()
+    moveFocus('right')
+    expect(document.activeElement?.id).toBe('three')
+    expect(moveFocus('right')).toBe(false)
+    expect(document.activeElement?.id).toBe('three')
+    moveFocus('up')
+    expect(document.activeElement?.id).toBe('show-all')
+  })
+
+  it('Left goes through a row’s tiles, scrolled away ones too, before the sidebar', () => {
+    document.body.innerHTML = `
+      <nav><a href="#" id="side" data-box="-100,200">Home</a></nav>
+      <div data-nav-row data-box="0,200">
+        <a href="#" id="hidden" data-box="-300,200">Scrolled away</a>
+        <a href="#" id="first" data-box="0,200">First</a>
+      </div>`
+    document.getElementById('first')!.focus()
+    moveFocus('left') // the sidebar is nearer, but the row's tiles come first
+    expect(document.activeElement?.id).toBe('hidden')
+    // Focused, it scrolls into view: the row moves right, past the sidebar.
+    for (const [id, x] of [['hidden', 0], ['first', 300]] as const) document.getElementById(id)!.dataset.box = `${x},200`
+    moveFocus('left')
+    expect(document.activeElement?.id).toBe('side')
+  })
 })

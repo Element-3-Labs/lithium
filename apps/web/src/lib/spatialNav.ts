@@ -198,7 +198,7 @@ export function moveFocus(direction: Direction, root: Document = document): bool
   const scope = active?.closest('[role="dialog"]') ?? root.body
   // The sidebar (`data-nav-side`) is entered sideways only: Up or Down at a page's top or bottom stays put.
   const sideways = direction === 'left' || direction === 'right' || !!active?.closest('[data-nav-side]')
-  const candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+  let candidates = [...scope.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     // tabindex -1 is reachable by pointer only (a tile's "⋯": its menu opens with a long press).
     (el) => el !== active && el.tabIndex >= 0 && el.offsetParent !== null && !el.closest('[inert]') && (sideways || !el.closest('[data-nav-side]')),
   )
@@ -207,6 +207,20 @@ export function moveFocus(direction: Direction, root: Document = document): bool
     return !!candidates[0]
   }
   const from = active.getBoundingClientRect()
+  // In a side-scrolling row (`data-nav-row`), Left and Right go through all its tiles first (scrolled
+  // away ones too), then only to what spans its height (the sidebar), never the buttons over it.
+  const row = (direction === 'left' || direction === 'right') && active.closest('[data-nav-row]')
+  if (row) {
+    const tiles = candidates.filter((el) => row.contains(el))
+    const band = row.getBoundingClientRect()
+    candidates =
+      pickNeighbor(from, tiles.map((el) => el.getBoundingClientRect()), direction) >= 0
+        ? tiles
+        : candidates.filter((el) => {
+            const box = el.getBoundingClientRect()
+            return box.top < band.top + band.height && box.top + box.height > band.top
+          })
+  }
   // From the page, the player bar comes last: the rows under it first (they scroll up), the bar once nothing is left.
   const inBar = (el: Element) => !!el.closest(PLAYER_BAR)
   // In the bar, only Up leaves it: the other arrows move between its controls.

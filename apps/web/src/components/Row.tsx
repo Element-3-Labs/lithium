@@ -22,7 +22,7 @@ export default function Row({ id, title, tiles, expanded = false, more, end }: {
         </div>
       ) : (
         // Side to side; room above and below for the focus ring and hover zoom.
-        <div className="bleed flex gap-6 overflow-x-auto pt-3 pb-4">
+        <div data-nav-row className="bleed flex gap-6 overflow-x-auto pt-3 pb-4">
           {tiles.map((tile, i) => (
             <div key={i} className="w-40 flex-none">
               {tile}
