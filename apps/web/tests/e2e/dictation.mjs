@@ -42,14 +42,15 @@ try {
   await page.getByLabel('Password').fill('a long password')
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.waitForURL(`${base}/`)
+  // The app is up (its shortcuts listen) once the sidebar shows.
+  await page.getByRole('navigation', { name: 'Main' }).waitFor()
 
   step('"Declare an issue" shows a mic in its text field')
   const mod = await page.evaluate(() => (/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent) ? 'Meta' : 'Control'))
   await page.keyboard.press(`${mod}+Shift+p`)
   const palette = page.getByRole('dialog', { name: 'Actions' })
   await palette.getByRole('combobox').fill('declare')
-  await palette.getByRole('option', { name: /Declare an issue/ }).waitFor()
-  await page.keyboard.press('Enter')
+  await palette.getByRole('option', { name: /Declare an issue/ }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('heading', { name: 'Declare an issue' }).waitFor()
   const mics = dialog.getByRole('button', { name: 'Hold to dictate' })

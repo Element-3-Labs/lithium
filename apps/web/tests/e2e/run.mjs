@@ -7,8 +7,9 @@
 //              unless E2E_UI_READY is set
 //   BROWSERS   chrome (default) or chrome,webkit
 import { execFileSync, spawn } from 'node:child_process'
-import { copyFileSync, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
+import { basename, extname, join, normalize } from 'node:path'
 import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
 
 const web = join(repo, 'apps/web')
@@ -17,7 +18,7 @@ const one = browsers.split(',')[0]
 
 /**
  * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
- * its variables; `app`: a separate web origin (vite preview) as APP_URL; `skip`: why it can't run here.
+ * its variables; `app`: a separate web origin (a static server of the build) as APP_URL; `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
 const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSERS: browsers, BROWSER: one, OUT_DIR: ctx.out, DB: join(ctx.dirs[0], 'lithium.db') })
@@ -132,20 +133,18 @@ async function buildUi() {
   return out
 }
 
-/** A web origin of its own serving the build (as the TV and desktop shells do). */
+/** A web origin of its own serving the build (as the TV and desktop shells do); other paths get the app. */
 async function preview(ui) {
-  const port = await freePort()
-  // 127.0.0.1: "localhost" can be IPv6 for Vite and IPv4 for fetch (Linux).
-  const child = spawn('npx', ['vite', 'preview', '--outDir', ui, '--host', '127.0.0.1', '--port', String(port), '--strictPort'], { cwd: web, stdio: 'ignore' })
-  const url = `http://127.0.0.1:${port}`
-  for (let i = 0; i < 300; i++) {
-    try {
-      if ((await fetch(url)).ok) return { url, stop: () => child.kill() }
-    } catch {}
-    await new Promise((r) => setTimeout(r, 200))
-  }
-  child.kill()
-  throw new Error('vite preview did not start')
+  const types = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' }
+  const server = createHttpServer((req, res) => {
+    const path = normalize(decodeURIComponent(new URL(req.url, 'http://x').pathname)).replace(/^([/\\])+/, '')
+    let file = join(ui, path)
+    if (!file.startsWith(ui) || !existsSync(file) || statSync(file).isDirectory()) file = join(ui, 'index.html')
+    res.writeHead(200, { 'content-type': types[extname(file)] ?? 'application/octet-stream' })
+    createReadStream(file).pipe(res)
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  return { url: `http://127.0.0.1:${server.address().port}`, stop: () => server.close() }
 }
 
 async function dav(dir) {
