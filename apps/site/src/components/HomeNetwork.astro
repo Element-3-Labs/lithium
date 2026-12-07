@@ -1,29 +1,25 @@
 ---
-// The hero's backdrop: your server under the buttons, the devices of the people it serves in an arc
-// around the headline, drawn as wireframes. Pulses run along the links from the server, and each
-// device lights up as one lands. The scene is 1600 × 820, its server at the bottom centre; it is
-// placed so the server sits in the slot this component takes in the page.
-type Kind = 'tv' | 'laptop' | 'tablet' | 'phone' | 'monitor'
-type Device = { kind: Kind; x: number; y: number; label: string; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1360 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
+// The hero's backdrop: your server under the buttons, a few of the devices it serves around the
+// headline, drawn as faint outlines. Pulses run along the links from the server, and each device
+// glows softly as one lands. It stays in the background: no labels, no detail, low contrast.
+// The scene is 1600 × 820, its server at the bottom centre, placed in the slot this component takes.
+type Kind = 'tv' | 'laptop' | 'tablet' | 'phone'
+type Device = { kind: Kind; x: number; y: number; /** Where its link ends. */ ax: number; ay: number; away?: boolean; /** Only from 1360 px: at narrower widths the headline needs the room. */ wide?: boolean; t: number; d: number }
 
 const devices: Device[] = [
-  { kind: 'tv', x: 235, y: 300, label: 'Living room', ax: 235, ay: 380, wide: true, t: 4.4, d: 0 },
-  { kind: 'tablet', x: 330, y: 515, label: 'Sofa', ax: 375, ay: 515, t: 4, d: 1.6 },
-  { kind: 'phone', x: 395, y: 728, label: 'A friend, away', ax: 424, ay: 728, away: true, t: 4.8, d: 3.1 },
-  { kind: 'laptop', x: 1370, y: 306, label: 'Study', ax: 1370, ay: 386, wide: true, t: 4.6, d: 0.8 },
-  { kind: 'phone', x: 1275, y: 515, label: 'On the go', ax: 1246, ay: 515, t: 3.8, d: 2.3 },
-  { kind: 'monitor', x: 1215, y: 718, label: 'Office', ax: 1151, ay: 718, t: 4.2, d: 3.8 },
+  { kind: 'tv', x: 235, y: 300, ax: 235, ay: 345, wide: true, t: 5.2, d: 0 },
+  { kind: 'laptop', x: 1370, y: 306, ax: 1370, ay: 345, wide: true, t: 5.6, d: 1.4 },
+  { kind: 'tablet', x: 330, y: 540, ax: 366, ay: 540, t: 4.8, d: 2.6 },
+  // A friend's phone, away from home: its link is dashed.
+  { kind: 'phone', x: 1240, y: 640, ax: 1218, ay: 640, away: true, t: 5, d: 3.6 },
 ]
 
 const server = { x: 800, y: 742 }
 /** From the server's side, out along the ground, then up to the device: links frame the text instead of crossing it. */
 function link({ ax, ay, x }: Device) {
-  const left = x < server.x
-  const sx = server.x + (left ? -75 : 75)
-  const sy = server.y + (ay < 650 ? -14 : 14)
-  if (ay < 650) return `M${sx} ${sy} C${ax + (sx - ax) * 0.55} ${sy} ${ax} ${sy - (sy - ay) * 0.35} ${ax} ${ay}`
-  const mid = (sx + ax) / 2
-  return `M${sx} ${sy} C${mid} ${sy} ${mid} ${ay} ${ax} ${ay}`
+  const sx = server.x + (x < server.x ? -60 : 60)
+  const sy = server.y - 10
+  return `M${sx} ${sy} C${ax + (sx - ax) * 0.55} ${sy} ${ax} ${sy - (sy - ay) * 0.35} ${ax} ${ay}`
 }
 ---
 <div aria-hidden="true" class="home-network pointer-events-none relative -z-10 mx-auto h-24 sm:h-36">
@@ -40,105 +36,62 @@ function link({ ax, ay, x }: Device) {
         {dev.kind === 'tv' && (
           <>
             <rect class="net-frame" x="-75" y="-52" width="150" height="88" rx="6" />
-            {[-63, -37, -11, 15].map((x) => <rect class="net-ui" x={x} y="-40" width="20" height="30" rx="2" />)}
-            <path class="net-ui" d="M-63 6H8M-63 16H-20" />
-            <path class="net-frame" d="M0 36v9M-22 45h44" />
+            <path class="net-frame" d="M-22 45h44" />
           </>
         )}
         {dev.kind === 'laptop' && (
           <>
             <rect class="net-frame" x="-64" y="-52" width="128" height="80" rx="6" />
-            <rect class="net-ui" x="-56" y="-44" width="22" height="64" rx="2" />
-            {[-26, -2, 22].map((x) => <rect class="net-ui" x={x} y="-44" width="18" height="27" rx="2" />)}
-            <path class="net-ui" d="M-26 -6H40M-26 4H10" />
-            <path class="net-frame" d="M-80 30H80L72 38H-72Z" />
+            <path class="net-frame" d="M-80 34H80" />
           </>
         )}
-        {dev.kind === 'tablet' && (
-          <>
-            <rect class="net-frame" x="-42" y="-58" width="84" height="116" rx="10" />
-            {[[-32, -46], [4, -46], [-32, 0], [4, 0]].map(([x, y]) => <rect class="net-ui" x={x} y={y} width="28" height="40" rx="2" />)}
-            <path class="net-ui" d="M-12 50H12" />
-          </>
-        )}
-        {dev.kind === 'phone' && (
-          <>
-            <rect class:list={['net-frame', dev.away && 'net-away']} x="-26" y="-50" width="52" height="100" rx="10" />
-            <rect class="net-ui" x="-17" y="-38" width="34" height="34" rx="3" />
-            <path class="net-ui" d="M-17 6H12M-17 14H2M-17 26H17" />
-            <circle class="net-ui" cx="0" cy="38" r="5" />
-          </>
-        )}
-        {dev.kind === 'monitor' && (
-          <>
-            <rect class="net-frame" x="-62" y="-48" width="124" height="78" rx="5" />
-            <rect class="net-ui" x="-54" y="-40" width="108" height="56" rx="2" />
-            <path class="net-ui" d="M-6 -20v16l13-8Z" />
-            <path class="net-frame" d="M-6 30l-4 13h20l-4-13M-16 43h32" />
-          </>
-        )}
-        <text class="net-label" y={dev.kind === 'tablet' ? 80 : dev.kind === 'phone' ? 72 : dev.kind === 'monitor' ? 64 : 66} text-anchor="middle">{dev.label}</text>
+        {dev.kind === 'tablet' && <rect class="net-frame" x="-36" y="-50" width="72" height="100" rx="9" />}
+        {dev.kind === 'phone' && <rect class:list={['net-frame', dev.away && 'net-away']} x="-22" y="-42" width="44" height="84" rx="9" />}
       </g>
     ))}
 
     <g transform={`translate(${server.x} ${server.y})`}>
-      <rect class="net-server" x="-75" y="-46" width="150" height="92" rx="10" />
-      {[-36, -10, 16].map((y, i) => (
-        <>
-          <rect class="net-ui" x="-63" y={y} width="126" height="20" rx="3" />
-          <path class="net-ui" d={`M-53 ${y + 7}H-23M-53 ${y + 13}H-33`} />
-          <circle class:list={['net-led', i === 0 && 'net-led-on']} cx="50" cy={y + 10} r="2.5" />
-        </>
-      ))}
-      <text class="net-label net-label-server" y="70" text-anchor="middle">Your server</text>
+      <rect class="net-server" x="-60" y="-38" width="120" height="76" rx="9" />
+      <path class="net-frame" d="M-44 -12H44M-44 12H44" />
+      <circle class="net-led" cx="40" cy="-25" r="2.5" />
     </g>
   </svg>
 </div>
 
 <style>
   .home-network {
-    --line: rgb(255 255 255 / 0.09);
-    --frame: rgb(255 255 255 / 0.24);
-    --ui: rgb(255 255 255 / 0.1);
+    --line: rgb(255 255 255 / 0.05);
+    --frame: rgb(255 255 255 / 0.1);
   }
   .net-link { stroke: var(--line); stroke-width: 1.25; }
   .net-away { stroke-dasharray: 3 6; }
-  .net-frame { stroke: var(--frame); stroke-width: 1.5; fill: var(--background); }
-  .net-ui { stroke: var(--ui); stroke-width: 1.25; }
-  .net-server { stroke: color-mix(in oklab, var(--primary) 55%, transparent); stroke-width: 1.5; fill: var(--background); }
-  .net-led { fill: rgb(255 255 255 / 0.2); }
-  .net-led-on { fill: var(--primary); }
-  .net-label { fill: rgb(255 255 255 / 0.34); font-size: 13px; letter-spacing: 0.01em; }
-  .net-label-server { fill: rgb(255 255 255 / 0.55); font-weight: 500; }
+  .net-frame { stroke: var(--frame); stroke-width: 1.25; }
+  .net-server { stroke: color-mix(in oklab, var(--primary) 30%, transparent); stroke-width: 1.25; }
+  .net-led { fill: var(--primary); opacity: 0.6; }
 
-  /* A short amber dash runs from the server to the device, then rests; the device's outline lights
-     up as it lands. Both share the link's duration and delay, so they stay in step. */
+  /* A short amber dash runs from the server to the device, then rests; the device's outline warms as
+     it lands. Both share the link's duration and delay, so they stay in step. */
   .net-pulse {
-    stroke: var(--primary);
-    stroke-width: 2;
+    stroke: color-mix(in oklab, var(--primary) 70%, transparent);
+    stroke-width: 1.75;
     stroke-linecap: round;
-    stroke-dasharray: 5 200;
-    stroke-dashoffset: 5;
+    stroke-dasharray: 4 200;
+    stroke-dashoffset: 4;
     animation: net-flow var(--t) cubic-bezier(0.45, 0, 0.25, 1) var(--d) infinite both;
   }
   .net-device .net-frame { animation: net-land var(--t) linear var(--d) infinite both; }
-  .net-led-on { animation: net-blink 2.4s ease-in-out infinite; }
 
   @keyframes net-flow {
-    0% { stroke-dashoffset: 5; }
+    0% { stroke-dashoffset: 4; }
     68%, 100% { stroke-dashoffset: -100; }
   }
   @keyframes net-land {
     0%, 64%, 92%, 100% { stroke: var(--frame); }
-    70% { stroke: color-mix(in oklab, var(--primary) 75%, transparent); }
-  }
-  @keyframes net-blink {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.35; }
+    70% { stroke: color-mix(in oklab, var(--primary) 40%, transparent); }
   }
 
   @media (prefers-reduced-motion: reduce) {
     .net-pulse { display: none; }
-    .net-device .net-frame, .net-led-on { animation: none; }
+    .net-device .net-frame { animation: none; }
   }
 </style>

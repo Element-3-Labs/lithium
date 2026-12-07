@@ -13,7 +13,7 @@ The drawing SHALL be decorative only: hidden from assistive technology, never ca
 
 #### Scenario: A wide screen
 - **WHEN** a visitor opens the homepage at 1440 pixels wide
-- **THEN** six devices surround the headline, each linked to the server under the buttons, and amber pulses run along the links
+- **THEN** four devices surround the headline, each linked to the server under the buttons, and amber pulses run along the links
 
 #### Scenario: A phone
 - **WHEN** a visitor opens the homepage at 390 pixels wide
