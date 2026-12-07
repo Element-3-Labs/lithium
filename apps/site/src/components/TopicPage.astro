@@ -8,6 +8,7 @@ import FeatureRow from './FeatureRow.astro'
 import Icon from './Icon.astro'
 import type { IconName } from './icons'
 import MoreCards from './MoreCards.astro'
+import NextLink from './NextLink.astro'
 import Visual from './Visual.astro'
 import Base from '../layouts/Base.astro'
 import { hasVisual } from '../lib/visual'
@@ -48,16 +49,5 @@ const more = sections.filter((s) => !hasVisual(s))
 
   {entry.data.builtOn.length > 0 && <section class="wrap pt-12"><BuiltOn ids={entry.data.builtOn} /></section>}
 
-  <section class="wrap pt-12">
-    <a href={link(next).href} class="group panel lift flex flex-col items-start justify-between gap-6 transition-colors hover:bg-surface-raised sm:flex-row sm:items-center">
-      <div class="flex items-center gap-4">
-        <span class="grid size-12 place-items-center rounded-xl bg-surface-raised text-muted-foreground group-hover:text-primary"><Icon name={link(next).icon} class="size-6" /></span>
-        <div>
-          <p class="text-muted-foreground">Next</p>
-          <p class="text-2xl font-semibold tracking-tight group-hover:text-primary">{next.data.title}</p>
-        </div>
-      </div>
-      <span class="btn btn-secondary">Continue</span>
-    </a>
-  </section>
+  <NextLink href={link(next).href} title={next.data.title} description={next.data.description} icon={link(next).icon} />
 </Base>
