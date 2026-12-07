@@ -1,0 +1,90 @@
+// The full-screen music player: opened from the music bar, kept open across songs, closed by Back
+// (the page stays), a swipe down and Escape; its sleep timer and details; side by side when wide.
+// Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
+// The server has an `alex` owner account and a Music library with an album of 2 songs or more.
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const errors = []
+  // WebKit reports a cross-site request the page drops (Home's release calendar) as an error.
+  page.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+
+  step('an album plays')
+  await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).click()
+  await page.locator('main').getByRole('link', { name: /^Music/ }).first().click()
+  await page.locator('[data-media]').first().click()
+  await page.locator('[data-media]').first().click()
+  await page.getByRole('button', { name: /^Play / }).first().waitFor()
+  const album = page.url()
+  await page.getByRole('button', { name: /^Play / }).first().click()
+  const bar = page.getByRole('region', { name: /^Now playing/ })
+  await bar.waitFor({ timeout: 15000 })
+
+  step('the bar opens the full player, focus on play/pause')
+  await bar.locator('button[aria-describedby]').click()
+  const player = page.getByRole('dialog')
+  await player.waitFor()
+  await page.waitForFunction(() => document.activeElement?.getAttribute('data-np') === 'play')
+  await page.screenshot({ path: `${out}/now-playing-${name}-phone.png` })
+
+  step('details and the sleep timer')
+  await player.getByRole('button', { name: 'About this song' }).click()
+  await player.getByText('Sound', { exact: true }).waitFor()
+  await player.getByRole('button', { name: 'Sleep timer' }).click()
+  await page.getByRole('menuitem', { name: 'At the end of this album' }).click()
+  await player.getByRole('button', { name: /Stops after this album/ }).waitFor()
+
+  step('next keeps it open; Back closes it and the page stays')
+  const first = await player.getByRole('heading').textContent()
+  await player.getByRole('button', { name: 'Next track' }).click()
+  await page.waitForFunction((title) => document.querySelector('[role="dialog"] h2')?.textContent !== title, first)
+  await page.goBack()
+  await player.waitFor({ state: 'detached' })
+  if (page.url() !== album) throw new Error(`Back left the album: ${page.url()}`)
+
+  step('a swipe down closes it, and so does Escape')
+  await page.keyboard.press('n')
+  await player.waitFor()
+  await player.locator('.touch-none').first().evaluate((el) => {
+    const box = el.getBoundingClientRect()
+    const at = (type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', clientX: box.x + box.width / 2, clientY: y }))
+    at('pointerdown', box.y + 20)
+    at('pointerup', box.y + 200)
+  })
+  await player.waitFor({ state: 'detached' })
+  await page.keyboard.press('n')
+  await player.waitFor()
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
+  if (page.url() !== album) throw new Error(`Escape left the album: ${page.url()}`)
+
+  step('side by side on a wide window, with the album colours')
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.keyboard.press('n')
+  await player.waitFor()
+  const art = await page.evaluate(() => document.documentElement.style.getPropertyValue('--art-bg'))
+  if (!art) throw new Error('the album colours are not applied')
+  await page.waitForTimeout(400)
+  await page.screenshot({ path: `${out}/now-playing-${name}-wide.png` })
+  await page.keyboard.press('Escape')
+
+  if (errors.length) throw new Error(`page errors: ${errors.join('; ')}`)
+  await browser.close()
+}
+
+for (const name of browsers) await run(name)
+console.log('now-playing: ok')

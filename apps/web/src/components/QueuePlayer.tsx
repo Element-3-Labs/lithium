@@ -7,7 +7,7 @@ import { clearNextUp, prepareNext } from '@/lib/nextUp'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
-import { Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
@@ -15,11 +15,13 @@ import Scrubber from '@/components/player/Scrubber'
 import QueuePanel from '@/components/QueuePanel'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
+import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entryLine, type Queue, entryPoster, queuePanel, nextIndex, notePosition, takeRestoredAt, playerToggle, previousIndex, queue, type Repeat as RepeatMode, resume, setPaused, setRepeat, shuffleQueue, step, stop, unshuffleQueue } from '@/lib/queue'
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
 import { useMediaSession } from '@/lib/mediaSession'
+import { closeNowPlaying, openNowPlaying } from '@/lib/nowPlaying'
+import { sleepsAfter, sleepTimer } from '@/lib/sleepTimer'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
@@ -67,7 +69,7 @@ export default function QueuePlayer() {
   const [detail, setDetail] = useState<Schemas['ItemDetail'] | null>(null)
 
   useEffect(() => {
-    // Q opens the queue, unless typing. Space never scrolls the page: it plays or pauses what
+    // Q opens the queue and N the full player, unless typing. Space never scrolls the page: it plays or pauses what
     // plays, here or cast.
     const onKey = (event: KeyboardEvent) => {
       if (pageSpaceToggles(event)) {
@@ -85,7 +87,14 @@ export default function QueuePlayer() {
         return
       }
       const target = event.target as HTMLElement
-      if (event.key.toLowerCase() !== 'q' || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
+      const key = event.key.toLowerCase()
+      if ((key !== 'q' && key !== 'n') || event.metaKey || event.ctrlKey || event.altKey || target.closest('input, textarea, select, [contenteditable]')) return
+      if (key === 'n') {
+        // Only for a song playing here.
+        if (current(queue.get())?.item.kind !== 'track' || controlling.get()) return
+        event.preventDefault()
+        return openNowPlaying()
+      }
       if (!queue.get() && !controlling.get()) return
       event.preventDefault()
       queuePanel.set(true)
@@ -148,6 +157,13 @@ export default function QueuePlayer() {
   // The bar slides up when it appears and down when the queue ends: while it slides out, the
   // last bar stays drawn (same element, so the player isn't started again).
   const present = !!(state && entry)
+  // The crossfade follows the sleep timer (none into a stop).
+  sleepTimer.use()
+  // The full player goes with the music (else the next song would open in it).
+  const playingSong = present && entry?.item.kind === 'track' && !away
+  useEffect(() => {
+    if (!playingSong) closeNowPlaying()
+  }, [playingSong])
   // Only this entry's details: right after a change, the state still holds the previous one's,
   // and a player given them would play the previous song under the new title.
   const entryDetail = entry && (detail?.id === entry.item.id ? detail : (loadedDetail(entry) ?? null))
@@ -196,6 +212,7 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
     ...(previousIndex(state) != null ? [cmd('previous', 'Previous track', SkipBack, () => step(-1))] : []),
     cmd('repeat', `Repeat ${REPEAT_WORD[next]}`, next === 'one' ? Repeat1 : Repeat, () => setRepeat(next)),
     cmd('shuffle', state.original ? 'Shuffle off' : 'Shuffle on', Shuffle, () => (state.original ? unshuffleQueue() : shuffleQueue())),
+    ...(entry.item.kind === 'track' ? [cmd('player', 'Show the player full screen', ChevronUp, openNowPlaying, 'N')] : []),
     cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
     ...(state.items.length > state.index + 1 ? [cmd('clear', 'Clear the rest of the queue', ListX, clearUpcoming)] : []),
     cmd('go', `Go to ${goTo.title}`, Disc3, () => navigate(`/title/s-${entry.server}-${goTo.id}`)),
@@ -228,11 +245,12 @@ function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | n
       }}
       next={following && { label: 'Next', title: following.item.title, server: following.server, play: () => step(1) }}
       previous={previousIndex(state) == null ? undefined : () => step(-1)}
-      onEnded={ended}
+      // The sleep timer, at the end of this song or album: the queue moves on, paused.
+      onEnded={() => (sleepsAfter(sleepTimer.get(), entry, following) ? (sleepTimer.set(null), queue.set((s) => s && { ...afterEnd(s), paused: true })) : ended())}
       nextUpKey={entry.key}
       resumeAt={() => takeRestoredAt(entry.key)}
       onPosition={entry.item.kind === 'track' ? (seconds) => notePosition(entry.key, seconds) : undefined}
-      crossfade={entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
+      crossfade={entry.item.kind === 'track' && following?.item.kind === 'track' && !following.preview && !sleepsAfter(sleepTimer.get(), entry, following) ? crossfadeFor({ albumId: entry.albumId, length: entry.item.length }, { albumId: following.albumId, length: following.item.length }, crossfade.get(), state.repeat === 'one') : 0}
       onCrossfade={(seconds) => following && (fadingInto = { key: following.key, seconds })}
       fadeIn={fadingInto?.key === entry.key ? fadingInto.seconds : undefined}
       onPausedChange={setPaused}
