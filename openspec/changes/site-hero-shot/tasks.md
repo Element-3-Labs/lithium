@@ -12,3 +12,4 @@
 - [x] 1.10 Ambient glow: a blurred copy of the screenshot behind it, like a TV backlight.
 - [x] 1.11 The glow turns orange: a blurred amber-to-ember ring that slowly turns and breathes.
 - [x] 1.12 Bigger, smoother glow: wider spread, softer blur, neighbouring hues only, slower turn; the hero clips only sideways so it fades out below instead of being cut.
+- [x] 1.13 Subtler glow: about half the strength.

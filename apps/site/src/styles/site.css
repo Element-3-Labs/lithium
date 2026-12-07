@@ -139,11 +139,11 @@
   /* Neighbouring hues only, so the turning colour never shows a seam. */
   background: conic-gradient(from var(--glow-angle), #e5a00d, #f08a1c, #d9661a, #f08a1c, #e5a00d, #f5b82e, #e5a00d);
   filter: blur(120px);
-  opacity: 0.32;
+  opacity: 0.15;
   animation: glow-turn 60s linear infinite, glow-breathe 12s ease-in-out infinite alternate;
 }
 @keyframes glow-turn { to { --glow-angle: 360deg; } }
-@keyframes glow-breathe { from { opacity: 0.24; } to { opacity: 0.4; } }
+@keyframes glow-breathe { from { opacity: 0.11; } to { opacity: 0.19; } }
 @media (prefers-reduced-motion: reduce) {
   .hero-glow { animation: none; }
 }
