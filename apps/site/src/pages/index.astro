@@ -151,7 +151,8 @@ const player = shot('player')
       </div>
       {/* Ambient light, as behind a modern TV: warm colours that slowly turn around the screenshot's edges. */}
       <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-5 left-5 -z-10 sm:right-10 sm:left-10 lg:right-14 lg:left-14">
-        <div class="hero-glow absolute -inset-x-16 -inset-y-12 rounded-[4rem]"></div>
+        <div class="glow absolute -inset-x-16 -inset-y-12 rounded-[4rem]"></div>
+        <div class="grain absolute -inset-x-40 -inset-y-32 [--grain:0.5] [mask-image:radial-gradient(farthest-side,black_55%,transparent)]"></div>
       </div>
       <Shot name="home" alt="Lithium’s Home screen with rows of films and albums" eager sizes="(min-width: 1200px) 1100px, 100vw" />
       {/* The player's guides: an empty frame of its size that moves with it, but behind the Home screen (the
