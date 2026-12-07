@@ -17,7 +17,7 @@
         "title": "Lithium",
         "width": 1440,
         "height": 900,
-        "minWidth": 900,
+        "minWidth": 360,
         "minHeight": 600,
         "backgroundColor": "#141518",
         "dragDropEnabled": false,
