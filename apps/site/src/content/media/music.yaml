@@ -27,6 +27,7 @@ sections:
       - Play next and Add to queue anywhere
       - Repeat and shuffle for the whole queue
       - Media keys and your system's Now Playing
+      - Space plays or pauses from any page
     shot: queue
     alt: The play queue open beside the music bar
   - heading: Full screen, with the words

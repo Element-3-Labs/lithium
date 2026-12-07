@@ -25,14 +25,14 @@ Everything it keeps is in one **data folder**: the database ([SQLite](https://sq
 - **Any browser**: open the server's address (port 8730 by default).
 - **TV apps** (Android TV, Google TV, Fire TV, Apple TV, Samsung, LG, Xbox): coming.
 
-Apps find servers on your network by themselves. Away from home, they connect by an address that works from where you are. Reaching your server through remote access, without port forwarding, is coming to the apps (see [Networking & remote access](/docs/networking/)).
+Apps find servers on your network by themselves. Away from home, they connect by an address that works from where you are. Reaching your server through remote access, without port forwarding, is coming to the apps; until then, use a VPN or your own domain behind a reverse proxy (see [Networking & remote access](/docs/networking/#behind-a-reverse-proxy)). On a phone, open the server in the browser: see [Lithium on your phone](/docs/phone/).
 
 ## Understand Lithium
 
 Plain-language guides to the ideas behind the apps:
 
 - **The big picture**: [how it fits together](/docs/how-it-fits/), [household, profiles and users](/docs/household/), [several servers](/docs/friends-servers/), [using it away from home](/docs/away-from-home/), [notifications](/docs/notifications/).
-- **Watching**: [offline](/docs/offline/), [playing as is or converting](/docs/playback/), [casting and remote control](/docs/casting/), [streaming libraries](/docs/streaming-libraries/).
+- **Watching**: [offline](/docs/offline/), [playing as is or converting](/docs/playback/), [casting and remote control](/docs/casting/), [streaming libraries](/docs/streaming-libraries/), [listening to music](/docs/music/).
 - **Getting new media**: [wanted and monitoring](/docs/wanted/), [quality profiles and release rules](/docs/quality/), [indexers and sites](/docs/indexers/), [downloads and seeding](/docs/downloads/).
 - **Looking after the library**: [matches and AI matches](/docs/matches/), [requests](/docs/requests/), [network shares](/docs/network-shares/), [connections: Plex and the *arr apps](/docs/connections/).
 

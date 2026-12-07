@@ -1,0 +1,95 @@
+---
+title: Listening to music
+description: "The music bar and the full-screen player, the queue, keys and gestures, the sleep timer, lyrics, crossfade and the equalizer."
+group: Watching
+order: 5
+builtOn: [ffmpeg, lofty]
+---
+
+Music plays in a bar along the bottom of the app, so you can keep browsing while it plays. The same queue holds songs and videos, and it's kept when Lithium closes.
+
+## The music bar and the full player
+
+The bar shows the song, previous, play and next, the timeline, shuffle, repeat, the queue and the volume. Its artist and album names open their pages.
+
+Tap the **cover or the title** to open the **full player**. It fills the screen on a phone, a tablet or a computer, over the album's colours: a large cover, the timeline, and every control. From there:
+
+- **About this song** (ⓘ): the file's format and quality, whether it plays as is or converted, its genres, the equalizer it uses, and how often you've played it.
+- **Lyrics**, when the song has some (see below).
+- **Sleep timer** (the moon).
+- **Play on**: send what's playing to another of your apps (see [Casting and remote control](/docs/casting/)).
+- The artist and album names open their pages.
+
+Close it with the chevron at the top, **Escape**, or your phone's **Back**: you're back on the page you were on.
+
+On a phone the bar keeps only the cover, the names, play and next, with a thin line along its top showing how far the song is. Everything else is in the full player.
+
+## Keys and gestures
+
+| Key | What it does |
+|---|---|
+| **Space** | Play or pause, from any page (not while typing in a field) |
+| **N** | Open the full player |
+| **Q** | Open the queue |
+| Media keys, headphones | Play, pause, next and previous; turn them off in **Settings → Playback → Media keys** |
+
+On a touch screen:
+
+- **The music bar:** swipe left or right to skip, swipe up to open the full player.
+- **The full player's cover:** swipe left or right to skip, down to close, up to open the queue.
+
+Every gesture has a button that does the same.
+
+## The queue
+
+**Play** on an album, an artist or a playlist starts a queue; **Play next** and **Add to queue** in any item's menu add to it. In the queue (**Q**, or its button):
+
+- Pick any song to play from there.
+- Reorder by dragging, with **Alt+↑ / Alt+↓**, or from a song's menu.
+- Remove songs, one or several at a time, or clear what's after the current one.
+- Save it as a playlist.
+
+**Shuffle** mixes the whole queue; turning it off puts the original order back. **Repeat** cycles through off, the whole queue, and this song.
+
+## Sleep timer
+
+In the full player, the moon button stops the music:
+
+- **In 15, 30, 45 or 60 minutes.** The music fades out over the last 10 seconds, then pauses.
+- **At the end of this song**, or **of this album.** The queue moves on to the next song and waits there, paused.
+
+The button shows what's left. Choose **Turn off** to cancel. The timer is for the device it was set on, and a restart forgets it.
+
+## Lyrics
+
+Lithium reads lyrics from your files; it doesn't fetch them online. For each song it looks for, in order:
+
+1. **A `.lrc` file** with the song's name, beside it: `03 Sea Glass.lrc` next to `03 Sea Glass.flac`.
+2. **A `.txt` file** with the song's name.
+3. **Lyrics in the song's tags** (ID3 `USLT`, Vorbis `LYRICS`, MP4 `©lyr`), as most taggers write them.
+
+A `.lrc` file has a time before each line, so the full player can follow the song:
+
+```
+[ar:Aurora Lines]
+[ti:Sea Glass]
+[00:12.40]The tide comes in without a sound
+[00:17.90]and leaves the glass behind
+[01:02.15][02:10.30]We keep what the water gives
+```
+
+Lines can carry several times (a repeated chorus); `[ar:…]`-style lines about the file are skipped. Text without times shows as plain lyrics that scroll.
+
+With synced lyrics, the line being sung lights up and stays in view; tap a line to play from there. Nothing to rescan: Lithium reads the lyrics when you open them, so a `.lrc` added today shows up at once.
+
+## Between songs: crossfade and gapless albums
+
+**Settings → Playback → Crossfade between songs** blends the end of a song into the next, from 0 (off) to 12 seconds. **Not within an album**, on by default, keeps an album's songs following each other without a gap, as recorded: live albums and concept albums play as one. The next song is always made ready before the current one ends. Both are set per device.
+
+## The equalizer
+
+**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device. **About this song** in the full player says which curve a song uses, and why.
+
+## The album's colours
+
+While music plays, the whole app takes the colours of the album's cover. A movie or album page you open shows its own colours while it's open. Turn this off in **Settings → Appearance → Colors from the artwork**. TV mode keeps its usual colours.
