@@ -6,7 +6,8 @@ Work happens on `main`. **Deploying is force-pushing `main` into `env/production
 | Workflow | Runs | Makes |
 |---|---|---|
 | **lithium-ci** (`.github/workflows/lithium-ci.yml`) | Pushes to `main`, pull requests, and inside lithium-production | The tests: Rust, web UI, Apple TV app, website |
-| **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests; then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
+| **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests and every e2e script (lithium-e2e); then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
+| **lithium-e2e** (`.github/workflows/lithium-e2e.yml`) | Inside lithium-production (or by hand) | Every e2e script of `apps/web/tests/e2e/` in Chrome, through `run.mjs`, on a release build of the server; needs the repository secret `TMDB_KEY` (the fixture matches its titles). On a failure, the scripts' logs and screenshots are the run's `e2e-runs` artifact |
 | **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, server archives, and the server's Docker image `ghcr.io/element-3-labs/lithium:<version>` |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
 
@@ -17,8 +18,8 @@ the app's copy is also packed as the server archive (`scripts/pack-server.sh`). 
 are built apart, on an old glibc (the manylinux_2_28 images; Ubuntu 20.04 for 32-bit Arm), so they run
 on any distribution since 2018; Windows on Arm's too. The Docker image is made from Linux's archives.
 
-**The gate:** each step of lithium-production needs the ones before it. A failed test or a failed
-build stops everything after it: the release stays a draft (apps don't see it), and the website
+**The gate:** each step of lithium-production needs the ones before it. A failed test, a failed e2e
+script or a failed build stops everything after it: the release stays a draft (apps don't see it), and the website
 isn't deployed.
 
 Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage).

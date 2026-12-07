@@ -1,6 +1,6 @@
 name: lithium-production
 
-# A push to env/production: every test, then (for a new version) every app and server built into a
+# A push to env/production: every test and every e2e script, then (for a new version) every app and server built into a
 # draft release, published only when all built, then the website deployed with links to it.
 # Anything failing stops what comes after: nothing half-built is published or deployed.
 # See docs/RELEASING.md.
@@ -50,6 +50,12 @@ jobs:
     if: needs.tested.outputs.done != 'true'
     uses: ./.github/workflows/lithium-ci.yml
 
+  # Every e2e script, on every push here (lithium-ci doesn't run them): nothing is released or
+  # deployed unless they all pass.
+  e2e:
+    uses: ./.github/workflows/lithium-e2e.yml
+    secrets: inherit
+
   version:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -74,10 +80,10 @@ jobs:
           fi
 
   release:
-    needs: [tested, ci, version]
-    # Tested now, or already: never after a failed test.
+    needs: [tested, ci, e2e, version]
+    # Tested now, or already, and every e2e script passed: never after a failed test.
     if: >-
-      always() && needs.version.outputs.new == 'true' &&
+      always() && needs.version.outputs.new == 'true' && needs.e2e.result == 'success' &&
       (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true'))
     uses: ./.github/workflows/lithium-release.yml
     with:
@@ -105,10 +111,10 @@ jobs:
           docker buildx imagetools create -t "$image:latest" "$image:${{ needs.version.outputs.version }}"
 
   site:
-    needs: [tested, ci, version, publish]
+    needs: [tested, ci, e2e, version, publish]
     # After the release was published, or when there was nothing to release; never after a failure.
     if: >-
-      always() && needs.version.result == 'success' &&
+      always() && needs.version.result == 'success' && needs.e2e.result == 'success' &&
       (needs.ci.result == 'success' || (needs.ci.result == 'skipped' && needs.tested.outputs.done == 'true')) &&
       (needs.publish.result == 'success' || (needs.publish.result == 'skipped' && needs.version.outputs.new == 'false'))
     runs-on: ubuntu-24.04

@@ -1,0 +1,53 @@
+name: lithium-e2e
+
+# Every e2e script of apps/web/tests/e2e/ against a real server, through its runner (run.mjs): a
+# release build of the server, the web UI, and a prepared server (generated media, matched with TMDB
+# and MusicBrainz) copied for each script. Called by lithium-production before anything is released.
+# Skipped by the runner itself: android (needs a device) and shares (needs an SMB share).
+
+on:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      E2E_HOME: ${{ github.workspace }}/e2e-home
+      # The prepared server's matching (posters, cast and crew the scripts check).
+      TMDB_KEY: ${{ secrets.TMDB_KEY }}
+      BROWSERS: chrome
+    steps:
+      - uses: actions/checkout@v7
+      - name: A TMDB key is set
+        run: |
+          if [ -z "$TMDB_KEY" ]; then
+            echo "::error::Add the repository secret TMDB_KEY: the e2e fixture matches its titles with TMDB."
+            exit 1
+          fi
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: FFmpeg (the fixture's media, the server) and rclone (the backups script's WebDAV)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg rclone
+      - run: cargo build --release -p lithium-server
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The scripts drive the runner's Google Chrome (channel: 'chrome'), already installed.
+      - name: Every e2e script
+        working-directory: apps/web
+        run: node tests/e2e/run.mjs
+      - name: Logs and screenshots of the scripts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-runs
+          # Not the data folders' copies: just what each script said and saw.
+          path: |
+            e2e-home/runs/**/*.log
+            e2e-home/runs/**/*.png
+          retention-days: 14

@@ -21,7 +21,7 @@ Lithium is a self-hosted media platform: media server + *arr-style monitoring + 
    | While coding | Only what the change touches: `cargo nextest run -E 'test(/^search::/)'` (a test module of `tests/it/`, or a `src/` module) and `pnpm --filter web exec vitest run <file>` |
    | Before each commit, once | `cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo nextest run`, then `pnpm typecheck && pnpm test` |
    | The UI changed | The matching e2e scripts in `apps/web/tests/e2e/`, Chrome only, through the runner: `cd apps/web && node tests/e2e/run.mjs <script>…` (it builds the UI and a prepared server once, under `E2E_HOME`, and gives each script a fresh copy; no names runs them all) |
-   | CI, before a release | Everything, e2e in Chrome and WebKit, plus `cargo test --doc` (nextest skips doctests) |
+   | CI, before a release | Everything, plus `cargo test --doc` (nextest skips doctests); lithium-production also runs every e2e script in Chrome (lithium-e2e) and releases nothing unless they all pass |
 
    Server integration tests are modules of one binary, `crates/lithium-server/tests/it/`: a new area is a new module in `main.rs`, not a new file in `tests/`.
 5. **Disk space**: Cargo never deletes stale builds. Run `pnpm clean:rust` (needs `cargo install cargo-sweep`) now and then to drop artifacts unused for 7 days.
