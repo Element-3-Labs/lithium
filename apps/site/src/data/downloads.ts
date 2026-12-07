@@ -3,7 +3,7 @@
 // (PUBLIC_LITHIUM_VERSION, set by the lithium-production workflow).
 export type Download = {
   name: string
-  kind: 'desktop' | 'tv' | 'server'
+  kind: 'desktop' | 'tv' | 'server-app' | 'server'
   note: string
   href: string
   store: string
@@ -21,25 +21,29 @@ export function releaseLinks(version: string | undefined, assets?: string[]) {
   if (!version) return null
   const url = (file: string) => (!assets || assets.includes(file) ? `${RELEASES}/download/v${version}/${file}` : '')
   const file = (arch: string) => url(`Lithium_${version}_${arch}`)
+  const app = (triple: string, ext: string) => url(`Lithium-Server_${version}_${triple}.${ext}`)
   const server = (triple: string) => url(`lithium-server-${version}-${triple}.${triple.includes('windows') ? 'zip' : 'tar.gz'}`)
   const links: Record<string, { href: string; alt?: Download['alt'] }> = {}
-  // The first present file is the button, the others become extra links.
+  // Keyed `kind:name`. The first present file is the button, the others become extra links.
   const add = (name: string, files: [label: string, href: string][]) => {
     const [first, ...rest] = files.filter(([, href]) => href)
     if (!first) return
     links[name] = { href: first[1], ...(rest.length && { alt: rest.map(([label, href]) => ({ label, href })) }) }
   }
-  add('macOS', [['Apple silicon', file('aarch64.dmg')], ['Intel Mac', file('x64.dmg')]])
-  add('Windows', [['x64', file('x64_en-US.msi')]])
-  add('Linux', [['AppImage', file('amd64.AppImage')], ['.deb', file('amd64.deb')]])
-  add('Linux server', [
+  add('desktop:macOS', [['Apple silicon', file('aarch64.dmg')], ['Intel Mac', file('x64.dmg')]])
+  add('desktop:Windows', [['x64', file('x64_en-US.msi')]])
+  add('desktop:Linux', [['AppImage', file('amd64.AppImage')], ['.deb', file('amd64.deb')]])
+  add('server-app:macOS', [['Apple silicon', app('aarch64-apple-darwin', 'dmg')], ['Intel Mac', app('x86_64-apple-darwin', 'dmg')]])
+  add('server-app:Windows', [['x64', app('x86_64-pc-windows-msvc', 'msi')]])
+  add('server-app:Linux', [['AppImage', app('x86_64-unknown-linux-gnu', 'AppImage')], ['.deb', app('x86_64-unknown-linux-gnu', 'deb')]])
+  add('server:Linux', [
     ['x64', server('x86_64-unknown-linux-gnu')],
     ['arm64', server('aarch64-unknown-linux-gnu')],
     ['32-bit Arm', server('armv7-unknown-linux-gnueabihf')],
   ])
-  add('macOS server', [['Apple silicon', server('aarch64-apple-darwin')], ['Intel Mac', server('x86_64-apple-darwin')]])
-  add('Windows server', [['x64', server('x86_64-pc-windows-msvc')], ['Windows on Arm', server('aarch64-pc-windows-msvc')]])
-  links.Docker = { href: '/docs/install/#docker' }
+  add('server:macOS', [['Apple silicon', server('aarch64-apple-darwin')], ['Intel Mac', server('x86_64-apple-darwin')]])
+  add('server:Windows', [['x64', server('x86_64-pc-windows-msvc')], ['Windows on Arm', server('aarch64-pc-windows-msvc')]])
+  links['server:Docker'] = { href: '/docs/install/#docker' }
   return links
 }
 
@@ -56,10 +60,13 @@ const stores: Download[] = [
   { name: 'Samsung TV', kind: 'tv', note: 'For Samsung Smart TVs (Tizen).', href: '', store: 'Get it on Samsung Apps' },
   { name: 'LG TV', kind: 'tv', note: 'For LG Smart TVs (webOS).', href: '', store: 'Get it on LG Content Store' },
   { name: 'Xbox', kind: 'tv', note: 'For Xbox Series X|S and Xbox One.', href: '', store: 'Get it from Microsoft' },
-  { name: 'Linux server', kind: 'server', note: 'For a NAS, a home server or a VPS. x64, arm64 and 32-bit Arm.', href: '', store: 'Download for Linux' },
-  { name: 'macOS server', kind: 'server', note: 'The server alone, for a Mac that stays on.', href: '', store: 'Download for macOS' },
-  { name: 'Windows server', kind: 'server', note: 'The server alone, for a PC that stays on.', href: '', store: 'Download for Windows' },
+  { name: 'macOS', kind: 'server-app', note: 'In the menu bar. Starts at login and updates itself.', href: '', store: 'Download for macOS' },
+  { name: 'Windows', kind: 'server-app', note: 'In the system tray. Starts at login and updates itself.', href: '', store: 'Download for Windows' },
+  { name: 'Linux', kind: 'server-app', note: 'AppImage and .deb, in the system tray. Starts at login.', href: '', store: 'Download for Linux' },
+  { name: 'Linux', kind: 'server', note: 'For a NAS, a home server or a VPS. x64, arm64 and 32-bit Arm.', href: '', store: 'Download for Linux' },
+  { name: 'macOS', kind: 'server', note: 'One archive: the server, FFmpeg and the web app.', href: '', store: 'Download for macOS' },
+  { name: 'Windows', kind: 'server', note: 'One archive: the server, FFmpeg and the web app.', href: '', store: 'Download for Windows' },
   { name: 'Docker', kind: 'server', note: 'One image for x64, arm64 and 32-bit Arm.', href: '', store: 'Run with Docker' },
 ]
 
-export const downloads: Download[] = stores.map((d) => ({ ...d, ...released?.[d.name] }))
+export const downloads: Download[] = stores.map((d) => ({ ...d, ...released?.[`${d.kind}:${d.name}`] }))
