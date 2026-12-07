@@ -12,7 +12,8 @@ const donateUrl = `${sponsors}/sponsorships`
 ---
 <Base title="Donate" description="Lithium is free. Support its development with a one-time or monthly donation of any amount through GitHub Sponsors.">
   <div class="wrap grid gap-12 pt-16 lg:grid-cols-[1fr_1fr] lg:gap-16">
-    <section aria-labelledby="donate-title">
+    <!-- Stays in view beside a long supporters list. On shorter windows the title scrolls away and the form stays; too short for the form, nothing sticks. -->
+    <section aria-labelledby="donate-title" class="lg:self-start [@media(min-width:64rem)_and_(min-height:38rem)]:sticky [@media(min-width:64rem)_and_(min-height:38rem)]:-top-24 [@media(min-width:64rem)_and_(min-height:50rem)]:top-24">
       <h1 id="donate-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Support Lithium</h1>
       <p class="mt-5 max-w-[56ch] text-lg leading-relaxed text-muted-foreground">
         Lithium is free and will stay free. Donations pay for development time, TVs and devices to test on, and app store fees. Give what feels right.

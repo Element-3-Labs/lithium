@@ -10,3 +10,4 @@
 ## 3. Docs and checks
 - [x] 3.1 Privacy policy and README (secrets)
 - [x] 3.2 e2e `donate.mjs`: monthly, board order, private count, error state
+- [x] 2.4 The donate form stays in view (sticky) beside a long supporters list, on wide and tall enough windows
