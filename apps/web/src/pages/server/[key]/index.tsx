@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { BarList, Meter, Panel, PlaysChart } from '@/components/overview/charts'
 import ServerAbout from '@/components/overview/ServerAbout'
 import ServerHealth from '@/components/overview/ServerHealth'
-import { useOverviewTab } from '@/components/ServerLayout'
+import { OVERVIEW_TABS, useOverviewTab } from '@/components/ServerLayout'
 import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useTitle } from '@/lib/head'
@@ -69,8 +69,22 @@ export default function Page() {
         {error}
       </p>
     )
-  if (tab === 'system') return <ServerAbout />
-  if (tab === 'activity') return <ActivityTab activity={activity} />
+  // The tab names the panels under it, for screen readers (Status has its own heading).
+  const heading = tab !== 'status' && <h2 className="sr-only">{OVERVIEW_TABS.find((t) => t.value === tab)?.label}</h2>
+  if (tab === 'system')
+    return (
+      <>
+        {heading}
+        <ServerAbout />
+      </>
+    )
+  if (tab === 'activity')
+    return (
+      <>
+        {heading}
+        <ActivityTab activity={activity} />
+      </>
+    )
   if (!stats)
     return (
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-6" aria-busy="true">
@@ -79,7 +93,14 @@ export default function Page() {
         ))}
       </div>
     )
-  return tab === 'collection' ? <CollectionTab stats={stats} /> : <StatusTab stats={stats} activity={activity} />
+  return tab === 'collection' ? (
+    <>
+      {heading}
+      <CollectionTab stats={stats} />
+    </>
+  ) : (
+    <StatusTab stats={stats} activity={activity} />
+  )
 }
 
 const titlePath = (key: string, id: number) => `/title/s-${encodeURIComponent(key)}-${id}`

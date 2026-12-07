@@ -53,7 +53,7 @@
   - a "Your other apps" button in every player (3.6).
   - The first app is marked `data-arrival`.
   - Verify: a D-pad walk-through in TV mode, plus `/impeccable audit` on the panel.
-  - Done: the ways in, focus on the first app, and the keyboard alone through the e2e (OK opens, OK adjusts the scrubber). Still to do: the walk-through on a TV app and `/impeccable audit`.
+  - Done: the ways in, focus on the first app, and the keyboard alone through the e2e (OK opens, OK adjusts the scrubber). Audit done (a too-old app stays focusable with `aria-disabled`). Still to do: the walk-through on a TV app.
 - [x] 3.4 End-to-end test `apps/web/tests/e2e/remote.mjs` with two browser contexts of one account: A plays music, B opens the panel, pauses A, seeks A, then plays from its queue.
   - Verify: `BROWSERS=chrome node apps/web/tests/e2e/remote.mjs` passes.
 

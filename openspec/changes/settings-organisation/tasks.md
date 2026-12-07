@@ -19,4 +19,4 @@
 
 - [x] 4.1 Update the e2e scripts that open settings pages; `pnpm typecheck && pnpm test`.
 - [x] 4.2 Run languages and notification-channels e2e in Chrome on a blank server.
-- [ ] 4.3 `/impeccable audit` on the settings pages.
+- [x] 4.3 `/impeccable audit` on the settings pages.

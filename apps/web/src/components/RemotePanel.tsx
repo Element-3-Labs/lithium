@@ -73,14 +73,16 @@ function AppRow({ app, clock, first, controlled, onChoose }: { app: OpenApp; clo
   const Icon = KIND_ICON[kindOf(app)] ?? Laptop
   const state = tooOld(app) ? 'Update this app to control it' : playing ? `${playing.paused ? 'Paused' : 'Playing'} · ${playing.title}` : 'Nothing playing'
   const line = controlled ? `Controlling · ${state}` : state
+  // Too old: still focusable (not `disabled`), so a remote or a screen reader reaches the reason.
+  const old = tooOld(app)
   return (
     <button
       type="button"
       data-arrival={first || undefined}
-      disabled={tooOld(app)}
+      aria-disabled={old || undefined}
       aria-current={controlled || undefined}
-      className="flex w-full items-center gap-3 rounded-lg p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-      onClick={onChoose}
+      className="flex w-full items-center gap-3 rounded-lg p-2 text-left outline-none hover:bg-foreground/5 focus-visible:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60"
+      onClick={old ? undefined : onChoose}
     >
       <span className="flex size-12 flex-none items-center justify-center overflow-hidden rounded-md bg-surface-raised">
         {playing?.poster ? <ServerImg src={playing.poster} width={48} alt="" className="size-full object-cover" /> : <Icon className="size-5 text-muted-foreground" aria-hidden />}

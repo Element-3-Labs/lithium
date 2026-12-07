@@ -12,3 +12,4 @@
 - [x] 3.1 README mentions it.
 - [x] 3.3 The Overview in four tabs (Status, Activity, Collection, System), kept in `?tab=`; e2e updated.
 - [ ] 3.2 Pre-commit checks; check by hand on 8730 and in the desktop app.
+  - Done: the checks and an audit (each tab now has a heading). Still to do: the look on 8730 and in the desktop app.
