@@ -74,13 +74,14 @@ export default function QueuePlayer() {
         event.preventDefault()
         if (event.repeat) return
         const cast = casting.get()
-        const playing = queue.get()
         const held = controlling.get()
         const app = held && otherApps.get()?.find((a) => a.id === held.id)
         // shortcut: only Space follows the controlled app; the OS media keys still drive this one's player.
         if (app && playingOf(app)) void command(app.id, { type: 'player', command: 'toggle' }).catch((e: Error) => toast.error(e.message))
         else if (cast?.state) void control({ action: cast.state.paused ? 'play' : 'pause' }).catch((e: Error) => toast.error(e.message))
-        else if (playing && !playing.closed) playerToggle.current?.()
+        // Whatever player shows, even a song restored at start (its queue stays marked closed);
+        // a put-away video has none.
+        else playerToggle.current?.()
         return
       }
       const target = event.target as HTMLElement
