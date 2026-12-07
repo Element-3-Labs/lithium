@@ -1,4 +1,4 @@
-// Shared by the blurred-poster backdrops (SideMedia along the page, HeroMedia behind the hero): the
+// For SideMedia's blurred posters along the homepage: the
 // hero's credited posters (see /credits/), each with its colour gradient, the film grain and the fade.
 import type { ImageMetadata } from 'astro'
 
