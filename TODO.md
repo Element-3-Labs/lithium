@@ -2,13 +2,11 @@
 
 - e2e tests
 - more classic display for music
-- server benhance the display for secackup system
 - wanted - Add a movie + tv show + artist
-- import/export (sonarr, radarr, etc...)
-- shared queue
+- shared queueI wan
 - media keys not working anytime
-- raycast: when open in lithium, change space if not in current
 - connect servers and share libraries
+- dev: migrate computers (.env, etc...)
 
 # Later
 
@@ -23,6 +21,12 @@
 
 # Done
 
+- import/export (sonarr, radarr, etc...)
+- standelone server app (update, etc...)
+- server backup system
+- raycast: when open in lithium, change space if not in current
+- binary server platforms?
+- space key not working in app
 - support "search" key (remote)
 - tray player (island?)
 - roten tomatoes
