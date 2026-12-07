@@ -40,6 +40,13 @@ movies=(
 for m in "${movies[@]}"; do video "$out/Movies/$m/$m.mkv"; done
 
 # Albums released under Creative Commons licenses (check each license on its release page).
+album() { # $1: artist $2: album $3: year; stdin: "title|seconds" per track
+  local n=0 title seconds
+  while IFS='|' read -r title seconds; do
+    n=$((n + 1))
+    track "$1" "$2" "$3" "$n" "$title" "$seconds"
+  done
+}
 # Out of It with its titles and lengths (MusicBrainz release 49f17519-45ae-4ad9-bc7a-28afd7e97141).
 n=0
 while IFS='|' read -r title seconds; do
@@ -89,4 +96,52 @@ I Wanna Know|158
 Afterglow|207
 TRACKS
 
+# More albums with covers, for the device captures (MusicBrainz releases 0b397a0b, fed79b91, 6e89ca45, 82a7ffc6).
+album "Josh Woodward" "Dirty Wings" 2011 <<'TRACKS'
+I Want to Destroy Something Beautiful|228
+Stickybee|199
+Insomnia|210
+Gravity|235
+The Vagabond|267
+But It Did|211
+The Raven and the Swan|233
+Cien Volando|186
+Omaha|183
+Methylchloroisothiazolinone|239
+Gallows Hill|266
+Nincompoop|112
+TRACKS
+album "Josh Woodward" "Here Today" 2004 <<'TRACKS'
+Incoherent|278
+Mona Lisa|241
+Dust|286
+Troublemaker|238
+House in My Head|226
+Learn to Fly|205
+Nothing in the Dark|284
+Soft Orange Glow|194
+Morning After|190
+Home Improvement|240
+Midnight Sun|214
+Wake Up|240
+Sleepy Thought|270
+TRACKS
+album "Chris Zabriskie" "Undercover Vampire Policeman" 2012 <<'TRACKS'
+The Temperature of the Air on the Bow of the Kaleetan|264
+John Stockton Slow Drag|283
+There's Probably No Time|312
+NirvanaVEVO|191
+The 49th Street Galleria|236
+That Kid in Fourth Grade Who Really Liked the Denver Broncos|263
+Undercover Vampire Policeman|731
+TRACKS
+album "Chris Zabriskie" "Reappear" 2012 <<'TRACKS'
+Unfoldment, Revealment, Evolution, Exposition, Integration, Arson|653
+Readers! Do You Read?|305
+Out of the Skies, Under the Earth|363
+Is That You or Are You You?|301
+What True Self? Feels Bogus, Let’s Watch Jason X|371
+Chance, Luck, Errors in Nature, Fate, Destruction as a Finale|656
+Virtues Inherited, Vices Passed On|372
+TRACKS
 echo "Demo media in $out: $(find "$out" -type f | wc -l | tr -d ' ') files"

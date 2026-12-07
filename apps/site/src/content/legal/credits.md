@@ -45,6 +45,14 @@ Albums released by their artists under Creative Commons licenses.
 - *Divider*, Chris Zabriskie
 - *Breadcrumbs*, Josh Woodward
 - *The Simple Life*, Josh Woodward
+- *Dirty Wings* and *Here Today*, Josh Woodward
+- *Undercover Vampire Policeman* and *Reappear*, Chris Zabriskie
+
+The lyrics shown are from *Heritage Place* by Josh Woodward ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [joshwoodward.com](https://www.joshwoodward.com/song/HeritagePlace)).
+
+### Artist photos
+
+From Wikimedia Commons: Josh Woodward (2007 promo photo, CC BY-SA 3.0), Brad Turcotte of Brad Sucks (press photo, CC BY-SA 2.5) and Chris Zabriskie (2008, CC BY-SA 2.0). Film posters and stills come from Wikimedia Commons too, under the films' own licenses.
 
 ### People
 

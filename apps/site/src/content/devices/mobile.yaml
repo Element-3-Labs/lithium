@@ -21,11 +21,39 @@ sections:
     shot: phone-album
     frame: phone
     alt: An album page on a phone, with the music bar and the tabs at the bottom
+  - heading: The words on screen
+    body: Tap Lyrics in the player. Synced lines follow the song, and a tap on one jumps there. They come from your files, a sidecar .lrc or the song's own tags.
+    points:
+      - Plain lyrics scroll on their own
+    shot: phone-lyrics
+    frame: phone
+    alt: Synced lyrics in the phone's full-screen player, the current line lit
+  - heading: Home in your hand
+    body: What you were watching, what's new and what you play most, in rows made for a thumb. The music keeps playing as you move around.
+    points:
+      - Continue where you stopped, on any device
+    shot: phone-home
+    frame: phone
+    alt: Home on a phone, with Continue watching and the albums played most
+  - heading: Find anything
+    body: Search looks through every library on every server you use, films, shows, artists, albums and songs, as you type.
+    shot: phone-search
+    frame: phone
+    alt: Search results on a phone, with film posters and artist photos
+  - heading: The remote for your TV
+    body: Start a film on the living-room TV and your phone becomes its remote. Play, pause, seek and change the queue from where you sit.
+    points:
+      - AirPlay from Safari, Cast from Chrome on Android
+      - Or control any Lithium app you're signed in to
+    diagram: RemoteControl
+    alt: The Remote panel listing the living-room TV playing Sintel, and a player controlling it
   - heading: Add it to your home screen
     body: In Safari, Share → Add to Home Screen; in Chrome, Install app. Lithium then opens full screen, without the browser around it.
   - heading: Your server in your pocket
     body: See your servers' status, approve requests and follow downloads from your phone. Their settings stay on the computer, where there's room for them.
+    points:
+      - Pause, resume or remove a download from its menu
   - heading: Away from home
-    body: Turn on remote access and your phone reaches your server from anywhere, on Wi-Fi or mobile data.
+    body: Through a VPN to your home, like Tailscale or WireGuard, or your own domain, your server answers from anywhere, on Wi-Fi or mobile data. Or keep titles offline before you leave.
   - heading: Phone apps are coming
     body: Apps for iPhone and Android will wrap this same app.

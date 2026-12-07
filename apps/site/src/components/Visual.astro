@@ -1,6 +1,7 @@
 ---
 // A section's visual: a screenshot of the app, or a diagram.
 import Shot from './Shot.astro'
+import { shot as find } from '../lib/shots'
 import AiMatch from './diagrams/AiMatch.astro'
 import CalendarWeek from './diagrams/CalendarWeek.astro'
 import Crossfade from './diagrams/Crossfade.astro'
@@ -32,5 +33,11 @@ const diagrams = { AiMatch, CalendarWeek, DiscoverRows, VoiceCommand, Crossfade,
 interface Props { shot?: string; diagram?: keyof typeof diagrams; alt?: string; eager?: boolean }
 const { shot, diagram, alt = '', eager } = Astro.props
 const Diagram = diagram ? diagrams[diagram] : undefined
+// Captures are taken at twice their size: a small window (the tray) shows at its real size, not blown up.
+const image = shot ? find(shot) : undefined
 ---
-{Diagram ? <Diagram /> : shot && <Shot name={shot} alt={alt} eager={eager} sizes="(min-width: 1200px) 760px, 100vw" />}
+{Diagram ? <Diagram /> : shot && (
+  <div class="mx-auto" style={image ? `max-width: ${image.width / 2}px` : undefined}>
+    <Shot name={shot} alt={alt} eager={eager} sizes="(min-width: 1200px) 760px, 100vw" />
+  </div>
+)}
