@@ -4,3 +4,4 @@
 - [x] 1.2 Network links rise from behind the screenshot; the server box goes; the drawing takes almost no row.
 - [x] 1.3 Warm glow moves behind the screenshot.
 - [x] 1.4 Checks at 1440, 1280, 1024 and 390, site checks and e2e.
+- [x] 1.5 Devices spread out to the window edges, away from the text; the TV and laptop show from 1440 px.
