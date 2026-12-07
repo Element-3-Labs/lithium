@@ -106,20 +106,6 @@
   .ref-table td:last-child { @apply min-w-[16rem]; }
 }
 
-/*
- * The Backdrop Rule (DESIGN.md): artwork sits behind the top of the page at 30%, top right,
- * faded into the ground by two gradients. Decoration only.
- */
-@layer components {
-  .backdrop {
-    @apply pointer-events-none absolute top-0 right-0 -z-10 h-[70vh] w-full overflow-hidden opacity-30 lg:w-[70%];
-    mask-image: linear-gradient(to right, transparent, black 30%), linear-gradient(to top, transparent, black 35%);
-    -webkit-mask-image: linear-gradient(to right, transparent, black 30%), linear-gradient(to top, transparent, black 35%);
-    mask-composite: intersect;
-    -webkit-mask-composite: source-in;
-  }
-}
-
 /* The app's chrome (apps/web AppNav, Default layout with floating UI on). */
 @layer components {
   .floating { @apply rounded-xl border border-border bg-surface/90 shadow-lg backdrop-blur-xl; }
@@ -145,3 +131,18 @@
   .chip { @apply inline-flex items-center gap-1.5 rounded-full bg-surface-raised px-3 py-1 text-xs font-medium; }
 }
 
+
+/* The hero screenshot's ambient light: an amber-to-ember ring of colour, blurred, that slowly turns
+   and breathes. Still for reduced motion. */
+@property --glow-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.hero-glow {
+  background: conic-gradient(from var(--glow-angle), #e5a00d, #f97316, #b4410f, #e5a00d, #fbbf24, #c2410c, #e5a00d);
+  filter: blur(64px);
+  opacity: 0.3;
+  animation: glow-turn 36s linear infinite, glow-breathe 9s ease-in-out infinite alternate;
+}
+@keyframes glow-turn { to { --glow-angle: 360deg; } }
+@keyframes glow-breathe { from { opacity: 0.22; } to { opacity: 0.38; } }
+@media (prefers-reduced-motion: reduce) {
+  .hero-glow { animation: none; }
+}
