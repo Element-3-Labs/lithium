@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from 'react'
+import { reloadHome } from '@/lib/nav'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
 import { Button } from '@/components/ui/button'
@@ -55,7 +56,7 @@ export default function JoinHome() {
       const secret = await localSecret()
       if (!secret) throw new Error('This computer’s owner password isn’t in the keychain.')
       await joinHome(home, username, password, fates, secret, share)
-      location.assign('/')
+      reloadHome()
     } catch (e) {
       toast.error((e as Error).message)
       setBusy(false)

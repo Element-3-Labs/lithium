@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { reloadHome } from '@/lib/nav'
 import { ApiError, unwrap } from '@lithium/core'
 import { type FormEvent, useEffect, useState } from 'react'
 import FolderPicker from '@/components/FolderPicker'
@@ -131,7 +132,7 @@ export default function RestoreDialog({ name, setup, onClose }: { name?: string;
         if (now && now !== boot && !stop) {
           stop = true
           // From setup, the restored server has accounts: leave the setup screen.
-          if (setup) location.assign('/')
+          if (setup) reloadHome()
           else location.reload()
         }
       })

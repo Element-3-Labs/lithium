@@ -1,5 +1,6 @@
 import { setUnauthorizedHandler } from '@lithium/core'
 import { type ComponentType, useEffect, useState } from 'react'
+import { fromFiles } from '@/lib/nav'
 import { createBrowserRouter, createHashRouter, Navigate, Outlet, type RouteObject, useLocation, useMatches, useNavigation } from 'react-router'
 import BareLayout from './layouts/Bare'
 import ServerLayout from './components/ServerLayout'
@@ -84,9 +85,6 @@ function Root() {
   return <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
 }
 
-// TV apps that load the UI from files (Tizen, webOS, Xbox's packaged folder) open `…/index.html`
-// and have no server to answer other paths: routes live in the hash there.
-const fromFiles = location.protocol === 'file:' || location.pathname.endsWith('/index.html')
 const createRouter = fromFiles ? createHashRouter : createBrowserRouter
 export const router = createRouter([{ element: <Root />, children: pages, HydrateFallback: () => null }])
 

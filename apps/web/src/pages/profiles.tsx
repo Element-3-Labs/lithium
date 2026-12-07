@@ -11,7 +11,7 @@ import { isOwnServer, localSecret } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { enter, household, unlock } from '@/lib/household'
 import { refreshLibraries } from '@/lib/libraries'
-import { Link, useNav } from '@/lib/nav'
+import { Link, useNav, reloadHome } from '@/lib/nav'
 import { session, useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -60,7 +60,7 @@ export default function Profiles() {
         if (profile.password) await unlock(code)
         await enter(profile.uid, profile.password ? undefined : code || undefined)
         // A fresh start as them: their libraries, queue and last page.
-        location.assign('/')
+        reloadHome()
       } catch (e) {
         setBusy(false)
         setPin('')
