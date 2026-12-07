@@ -12,4 +12,4 @@ In the overview's "Now playing", a song SHALL show a square cover and, under its
 
 #### Scenario: A song plays
 - **WHEN** someone plays "Sunburn" from Muse's "Showbiz"
-- **THEN** "Now playing" shows the square Showbiz cover, "Sunburn", and "Muse · Showbiz"
+- **THEN** "Now playing" shows the square Showbiz cover, "Sunburn", and "Muse · Showbiz", each name linking to its page

@@ -6180,9 +6180,13 @@ export interface components {
         };
         /** @description Someone playing something now. */
         NowPlaying: {
-            /** @description The album and its artist, for a song. */
+            /** @description The album and its artist, for a song, with their ids (for links). */
             album?: string | null;
+            /** Format: int64 */
+            album_id?: number | null;
             artist?: string | null;
+            /** Format: int64 */
+            artist_id?: number | null;
             /** Format: double */
             duration: number;
             /** Format: int64 */

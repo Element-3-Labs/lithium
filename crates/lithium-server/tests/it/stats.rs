@@ -275,6 +275,8 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     );
     assert_eq!(song["album"], "Origin");
     assert_eq!(song["artist"], "Muse");
+    assert_eq!(song["album_id"], album);
+    assert_eq!(song["artist_id"], artist);
 }
 
 #[tokio::test]
