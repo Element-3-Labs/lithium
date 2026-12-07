@@ -60,9 +60,14 @@ describe('Space on the page', () => {
     expect(press(add('<a href="/title/x">Muse</a>'))).toBe(true)
   })
 
-  it('leaves Space to fields and to controls it presses', () => {
+  it('plays or pauses from buttons too', () => {
+    expect(press(add('<button>Play</button>'))).toBe(true)
+    expect(press(add('<div role="button" tabindex="0">Muse</div>'))).toBe(true)
+  })
+
+  it('leaves Space to form fields', () => {
     expect(press(add('<input>'))).toBe(false)
-    expect(press(add('<button>Play</button>'))).toBe(false)
+    expect(press(add('<button role="switch">Sounds</button>'))).toBe(false)
     expect(press(add('<div role="option">Muse</div>'))).toBe(false)
     expect(press(add('<div contenteditable="true"></div>'))).toBe(false)
   })

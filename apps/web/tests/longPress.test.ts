@@ -64,20 +64,11 @@ describe('longPressHandlers keys', () => {
     expect(clicks).not.toHaveBeenCalled()
   })
 
-  it('Space held on a button opens the menu', () => {
+  it('a short press clicks on release', () => {
     const { menus, clicks, key } = setup('button')
-    key('onKeyDown', ' ')
-    vi.advanceTimersByTime(LONG_PRESS)
-    key('onKeyUp', ' ')
-    expect(menus).toHaveLength(1)
-    expect(clicks).not.toHaveBeenCalled()
-  })
-
-  it('a short press clicks on release (Space toggles play on a row)', () => {
-    const { menus, clicks, key } = setup('button')
-    key('onKeyDown', ' ')
+    key('onKeyDown', 'Enter')
     vi.advanceTimersByTime(100)
-    key('onKeyUp', ' ')
+    key('onKeyUp', 'Enter')
     expect(clicks).toHaveBeenCalledTimes(1)
     expect(menus).toHaveLength(0)
   })
@@ -94,8 +85,8 @@ describe('longPressHandlers keys', () => {
     expect(clicks).not.toHaveBeenCalled()
   })
 
-  it('Space on a link is left to the page (it scrolls)', () => {
-    const { menus, key } = setup('a')
+  it('Space is left to the page (it plays or pauses), even on a button', () => {
+    const { menus, key } = setup('button')
     expect(key('onKeyDown', ' ').preventDefault).not.toHaveBeenCalled()
     vi.advanceTimersByTime(LONG_PRESS)
     expect(menus).toHaveLength(0)

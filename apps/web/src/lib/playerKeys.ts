@@ -1,10 +1,10 @@
-/** Controls that Space presses or types into: Space stays theirs. */
+/** Form fields, which Space types into or sets: Space stays theirs. Buttons and links don't keep it. */
 const SPACE_OWNERS =
-  'input, textarea, select, button, summary, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="checkbox"], [role="switch"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="tab"], [role="slider"], [role="combobox"]'
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"], [role="checkbox"], [role="switch"], [role="radio"], [role="option"], [role="menuitem"], [role="menuitemcheckbox"], [role="menuitemradio"], [role="slider"], [role="combobox"]'
 
 /**
  * Whether Space is the page's (it then never scrolls; it plays or pauses what plays): not while
- * typing, on a control Space presses, or with a dialog open (the full-screen player, `data-player`,
+ * typing, on a form field, or with a dialog open (the full-screen player, `data-player`,
  * handles its own keys and still counts as the page).
  */
 export function pageSpaceToggles(event: KeyboardEvent): boolean {
