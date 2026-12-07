@@ -1,10 +1,15 @@
 import { describe, expect, it, vi } from 'vitest'
-import { albumPalette, trayFind, trayState } from '../src/lib/desktopTray'
+import { albumPalette, inTurns, trayFind, trayFindAll, trayState } from '../src/lib/desktopTray'
 
 const searched = vi.hoisted(() => ({ items: [] as unknown[] }))
 vi.mock('../src/lib/servers', async (real) => ({
   ...(await real<object>()),
-  api: () => ({ GET: async () => ({ data: { items: searched.items, people: [] }, response: new Response() }) }),
+  api: (key: string) => ({
+    GET: async () => {
+      if (key === 'down') throw new Error('unreachable')
+      return { data: { items: searched.items, people: [] }, response: new Response() }
+    },
+  }),
 }))
 import type { NowPlaying } from '../src/lib/mediaSession'
 import type { OpenApp } from '../src/lib/remote'
@@ -77,5 +82,14 @@ describe('what the tray’s mini player shows', () => {
       { id: 5, kind: 'album', title: 'T5', line: 'Muse', poster: null, server: 'home' },
     ])
     expect(await trayFind('home', '  ')).toEqual([])
+  })
+
+  it('found on every server: in turns, and null only when none answered', async () => {
+    const f = (server: string, id: number) => ({ id, kind: 'track', title: `T${id}`, line: null, poster: null, server })
+    expect(inTurns([[f('a', 1), f('a', 2), f('a', 3)], [f('b', 9)], []]).map((x) => `${x.server}${x.id}`)).toEqual(['a1', 'b9', 'a2', 'a3'])
+    expect(inTurns([Array.from({ length: 40 }, (_, i) => f('a', i))])).toHaveLength(30)
+    searched.items = [{ item: { id: 7, kind: 'album', title: 'T7', poster_url: null } }]
+    expect((await trayFindAll(['home', 'down', 'work'], 'x'))?.map((x) => x.server)).toEqual(['home', 'work'])
+    expect(await trayFindAll(['down'], 'x')).toBeNull()
   })
 })
