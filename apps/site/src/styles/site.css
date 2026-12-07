@@ -136,13 +136,14 @@
    and breathes. Still for reduced motion. */
 @property --glow-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .hero-glow {
-  background: conic-gradient(from var(--glow-angle), #e5a00d, #f97316, #b4410f, #e5a00d, #fbbf24, #c2410c, #e5a00d);
-  filter: blur(64px);
-  opacity: 0.3;
-  animation: glow-turn 36s linear infinite, glow-breathe 9s ease-in-out infinite alternate;
+  /* Neighbouring hues only, so the turning colour never shows a seam. */
+  background: conic-gradient(from var(--glow-angle), #e5a00d, #f08a1c, #d9661a, #f08a1c, #e5a00d, #f5b82e, #e5a00d);
+  filter: blur(120px);
+  opacity: 0.32;
+  animation: glow-turn 60s linear infinite, glow-breathe 12s ease-in-out infinite alternate;
 }
 @keyframes glow-turn { to { --glow-angle: 360deg; } }
-@keyframes glow-breathe { from { opacity: 0.22; } to { opacity: 0.38; } }
+@keyframes glow-breathe { from { opacity: 0.24; } to { opacity: 0.4; } }
 @media (prefers-reduced-motion: reduce) {
   .hero-glow { animation: none; }
 }
