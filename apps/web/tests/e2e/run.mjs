@@ -1,0 +1,207 @@
+// Runs the e2e scripts, each against its own fresh server (a copy of the golden fixture, or a blank
+// one), with the variables it expects. Chrome only unless BROWSERS says otherwise.
+// Usage: node tests/e2e/run.mjs [script …]   (none: all of them)
+//   E2E_HOME   where the media, golden data and runs go (default: the system's temp folder)
+//   LITHIUM_BIN the server binary (default: target/release/lithium-server; build it first)
+//   E2E_UI     where the web build goes (default: E2E_HOME/ui), built from this checkout at each run
+//              unless E2E_UI_READY is set
+//   BROWSERS   chrome (default) or chrome,webkit
+import { execFileSync, spawn } from 'node:child_process'
+import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { PASSWORD, bin, copyGolden, freePort, golden, home, repo, session, setupOwner, startServer, waitIdle } from './fixture.mjs'
+
+const web = join(repo, 'apps/web')
+const browsers = process.env.BROWSERS ?? 'chrome'
+const one = browsers.split(',')[0]
+
+/**
+ * What each script needs. `servers`: how many, each `golden` (the fixture) or `blank`; `env(ctx)`:
+ * its variables; `app`: a separate web origin (vite preview) as APP_URL; `skip`: why it can't run here.
+ */
+const golden1 = { servers: ['golden'] }
+const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSERS: browsers, BROWSER: one, OUT_DIR: ctx.out, DB: join(ctx.dirs[0], 'lithium.db') })
+const SCRIPTS = {
+  agents: golden1,
+  'ai-matches': golden1,
+  android: { skip: 'needs an Android device or emulator' },
+  appmode: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  'arr-import': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'arr-folder') }), before: (c) => mkdirSync(join(c.out, 'arr-folder'), { recursive: true }) },
+  backups: { servers: ['golden', 'blank-restart'], dav: true, env: (c) => ({ NEW_URL: c.urls[1], DAV_URL: c.dav }) },
+  calendar: golden1,
+  cast: { servers: ['golden'], env: (c) => ({ ITEM: String(c.fixture.movie) }) },
+  dictation: golden1,
+  discover: golden1,
+  'download-plan': golden1,
+  downloads: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie), ALBUM: String(c.fixture.album) }) },
+  equalizer: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  feedback: golden1,
+  // The Tizen build (apps/tizen/build, git-ignored), opened from file://.
+  filemode: {
+    servers: ['golden'],
+    env: (c) => ({ SERVER: c.hosts[0], START_URL: `file://${join(repo, 'apps/tizen/build/index.html')}`, OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }),
+    before: () => execFileSync('sh', [join(repo, 'apps/tizen/build.sh')], { stdio: 'ignore' }),
+  },
+  'first-launch': { servers: ['blank'], env: (c) => ({ MEDIA_DIR: join(c.fixture.media, 'TV Shows') }) },
+  genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  grab: golden1,
+  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: c.hosts[0], HOME_SERVER: c.hosts[1] }) },
+  home: golden1,
+  household: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
+  'indexer-catalog': golden1,
+  'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  jobs: golden1,
+  languages: { servers: ['blank'] },
+  'library-icons': { servers: ['golden'], env: () => ({ LIBRARY: 'Movies' }) },
+  library: golden1,
+  matches: golden1,
+  models: golden1,
+  multiserver: { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
+  music: golden1,
+  'nearby-prompt': { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.urls[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
+  'notification-channels': golden1,
+  notifications: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  'now-playing': golden1,
+  offline: golden1,
+  'one-at-a-time': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  overview: golden1,
+  'palette-catalog': golden1,
+  palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
+  'phone-settings': golden1,
+  'phone-shell': golden1,
+  player: golden1,
+  playlists: golden1,
+  queue: { servers: ['golden'], env: (c) => ({ CLIPS: join(c.fixture.media, 'Clips') }) },
+  remember: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
+  remote: golden1,
+  'remove-completed': golden1,
+  requests: golden1,
+  'server-down': golden1,
+  shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
+  sidebar: { servers: ['golden'], before: sidebarFixture },
+  signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
+  smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
+  streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }) },
+  voice: golden1,
+}
+
+/** Sidebar: 8 libraries (Lib 1…Lib 8) and 8 pinned playlists. */
+async function sidebarFixture(c) {
+  const api = await session(c.urls[0])
+  for (let i = 1; i <= 8; i++) {
+    const folder = join(c.out, `lib-${i}`)
+    mkdirSync(folder, { recursive: true })
+    await api.post('/libraries', { name: `Lib ${i}`, kind: 'movies', folders: [folder] })
+    const playlist = await api.post('/playlists', { name: `Pinned ${i}` })
+    await api.patch(`/playlists/${playlist.id}`, { pinned: true }).catch(() => {})
+  }
+}
+
+async function buildUi() {
+  const out = process.env.E2E_UI ?? join(home, 'ui')
+  if (process.env.E2E_UI && process.env.E2E_UI_READY) return out
+  execFileSync('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir'], { cwd: web, stdio: 'ignore' })
+  return out
+}
+
+/** A web origin of its own serving the build (as the TV and desktop shells do). */
+async function preview(ui) {
+  const port = await freePort()
+  const child = spawn('npx', ['vite', 'preview', '--outDir', ui, '--port', String(port), '--strictPort'], { cwd: web, stdio: 'ignore' })
+  const url = `http://localhost:${port}`
+  for (let i = 0; i < 100; i++) {
+    try {
+      if ((await fetch(url)).ok) return { url, stop: () => child.kill() }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 200))
+  }
+  child.kill()
+  throw new Error('vite preview did not start')
+}
+
+async function dav(dir) {
+  const port = await freePort()
+  mkdirSync(join(dir, 'lithium'), { recursive: true })
+  const child = spawn('rclone', ['serve', 'webdav', dir, '--addr', `127.0.0.1:${port}`], { stdio: 'ignore' })
+  await new Promise((r) => setTimeout(r, 1500))
+  return { url: `http://127.0.0.1:${port}/lithium`, stop: () => child.kill() }
+}
+
+async function runOne(name, ui, fixture) {
+  // Not listed: the golden fixture and the usual variables.
+  const spec = SCRIPTS[name] ?? golden1
+  if (spec.skip) return { name, result: 'skipped', note: spec.skip }
+  const out = join(home, 'runs', name)
+  rmSync(out, { recursive: true, force: true })
+  mkdirSync(out, { recursive: true })
+  const log = createWriteStream(join(out, 'server.log'))
+  const started = []
+  const stops = []
+  try {
+    for (const [i, kind] of spec.servers.entries()) {
+      const dir = join(out, `data-${i}`)
+      if (kind === 'golden') copyGolden(fixture.data, dir)
+      const server = await startServer(dir, ui, { log, restart: kind === 'blank-restart' })
+      stops.push(server.stop)
+      if (kind === 'owner' || kind === 'first-episode') await setupOwner(server.url)
+      if (kind === 'first-episode') {
+        const api = await session(server.url)
+        await api.post('/libraries', { name: 'TV Shows', kind: 'shows', folders: [join(fixture.media, 'first-episode')] })
+        await new Promise((r) => setTimeout(r, 2000))
+        await waitIdle(api)
+      }
+      started.push(server)
+    }
+    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), out, fixture }
+    if (spec.app) {
+      const app = await preview(ui)
+      stops.push(app.stop)
+      ctx.app = app.url
+    }
+    if (spec.dav) {
+      const d = await dav(join(out, 'dav'))
+      stops.push(d.stop)
+      ctx.dav = d.url
+    }
+    await spec.before?.(ctx)
+    const env = { ...process.env, ...base(ctx), ...(ctx.app ? { APP_URL: ctx.app } : {}), ...spec.env?.(ctx) }
+    const started_at = Date.now()
+    const code = await new Promise((ok) => {
+      const child = spawn('node', [join('tests/e2e', `${name}.mjs`)], { cwd: web, env, stdio: ['ignore', 'pipe', 'pipe'] })
+      const script = createWriteStream(join(out, 'script.log'))
+      child.stdout.pipe(script)
+      child.stderr.pipe(script)
+      const timer = setTimeout(() => child.kill('SIGKILL'), 15 * 60_000)
+      child.on('exit', (c) => {
+        clearTimeout(timer)
+        ok(c)
+      })
+    })
+    const seconds = Math.round((Date.now() - started_at) / 1000)
+    return { name, result: code === 0 ? 'passed' : 'failed', note: `${seconds}s, logs in ${out}` }
+  } catch (e) {
+    return { name, result: 'failed', note: `setup: ${e.message}` }
+  } finally {
+    for (const stop of stops.reverse()) await stop()
+    log.end()
+  }
+}
+
+if (!existsSync(bin)) throw new Error(`no server binary at ${bin}: cargo build --release -p lithium-server`)
+const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(join(web, 'tests/e2e')).filter((f) => f.endsWith('.mjs') && !['run.mjs', 'fixture.mjs'].includes(f)).map((f) => basename(f, '.mjs'))
+console.log('• building the web UI')
+const ui = await buildUi()
+console.log('• preparing the fixture (the first time takes a few minutes)')
+mkdirSync(home, { recursive: true })
+const fixture = await golden(ui, createWriteStream(join(home, 'golden.log')))
+fixture.tmdbKey = (await import('./fixture.mjs')).tmdbKey()
+const results = []
+for (const name of names) {
+  process.stdout.write(`• ${name} … `)
+  const r = await runOne(name, ui, fixture)
+  console.log(`${r.result}${r.note ? ` (${r.note})` : ''}`)
+  results.push(r)
+}
+const count = (r) => results.filter((x) => x.result === r).length
+console.log(`\n${count('passed')} passed, ${count('failed')} failed, ${count('skipped')} skipped`)
+process.exit(count('failed') ? 1 : 0)

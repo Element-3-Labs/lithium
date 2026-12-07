@@ -49,7 +49,7 @@ async function run(name) {
   await rita.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Requests' }).click()
   await rita.getByRole('button', { name: 'Shows' }).click()
   await rita.getByLabel('show title').fill('Slow Horses')
-  await rita.getByRole('button', { name: 'Search' }).click()
+  await rita.getByRole('button', { name: 'Search', exact: true }).click()
   const result = rita.getByRole('button', { name: /^Slow Horses/ }).first()
   await result.waitFor({ timeout: 20000 })
   await rita.screenshot({ path: `${out}/requests-${name}-search.png` })

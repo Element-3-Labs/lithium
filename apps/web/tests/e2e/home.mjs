@@ -71,10 +71,15 @@ async function run(name) {
   const expected = await firstOnScreen()
   await page.keyboard.press('ArrowDown')
   if ((await focusedMedia()) !== expected) throw new Error(`Down focused media ${await focusedMedia()}, not the first on screen (${expected})`)
-  // From there, arrows move as before.
+  // From there, Right goes to the row's next tile, and stays put at the row's end (never the buttons over it).
+  const hasNext = await page.evaluate(() => {
+    const row = document.activeElement?.closest('[data-nav-row]')
+    const tiles = row ? [...row.querySelectorAll('[data-media]')] : []
+    return tiles.indexOf(document.activeElement) < tiles.length - 1
+  })
   await page.keyboard.press('ArrowRight')
   const moved = await focusedMedia()
-  if (moved < 0 || moved === expected) throw new Error('Right didn’t move on from the first media')
+  if (hasNext ? moved < 0 || moved === expected : moved !== expected) throw new Error(`Right went to media ${moved} from ${expected} (next tile in the row: ${hasNext})`)
 
   step('rows are single lines; Top watched has no progress bars; shelves link to their library')
   const line = await row('Recently added').evaluate((el) => {

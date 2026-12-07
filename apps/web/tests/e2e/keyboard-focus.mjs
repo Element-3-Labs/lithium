@@ -1,0 +1,279 @@
+// Keyboard and remote only: a new page focuses its first media; in a row of tiles Right and Left go
+// tile by tile (scrolled-away ones too), stop at the row's end and never land on the buttons over it,
+// Left leaves for the sidebar only from the first tile, Up reaches the buttons; Enter then Back puts
+// focus back on the same tile (a later row, a tile scrolled out of view, a second copy of a title);
+// the focus ring shows throughout; TV mode (`?tv=1`) starts on the first media and Escape goes back.
+// Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/keyboard-focus.mjs
+// The server has an `alex` / "a long password" owner and libraries Movies (3 movies), TV Shows and
+// Music; the script adds a playlist of everything ("Everything", 15 entries) to Home for a long row.
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
+mkdirSync(out, { recursive: true })
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } })
+  const page = await context.newPage()
+  const errors = []
+  // WebKit reports a cross-site request the page drops (Home's release calendar) as an error.
+  page.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
+
+  /** What has focus: its link, its place among the links to the same page, its row and tile index. */
+  const focused = (p = page) =>
+    p.evaluate(() => {
+      const a = document.activeElement
+      const main = document.querySelector('main')
+      const href = a?.getAttribute('href') ?? null
+      const row = a?.closest('[data-nav-row]')
+      return {
+        tag: a?.tagName,
+        href,
+        label: (a?.getAttribute('aria-label') || a?.textContent || '').trim().slice(0, 40),
+        nth: href ? [...main.querySelectorAll(`a[href="${CSS.escape(href)}"]`)].indexOf(a) : -1,
+        media: !!a?.hasAttribute('data-media'),
+        side: !!a?.closest('[data-nav-side]'),
+        sideIndex: [...document.querySelectorAll('[data-nav-side] a[href], [data-nav-side] button')].indexOf(a),
+        row: a?.closest('section')?.querySelector('h2')?.textContent ?? null,
+        tile: row ? [...row.querySelectorAll('[data-media]')].indexOf(a) : -1,
+        tiles: row ? row.querySelectorAll('[data-media]').length : 0,
+      }
+    })
+  const show = (f) => `${f.tag} ${f.href ?? ''} "${f.label}" row=${f.row} tile=${f.tile}`
+  /** The focused element shows a ring: a tile's poster has the outline, other controls their own outline or ring. */
+  const ring = (p = page) =>
+    p.evaluate(() => {
+      const a = document.activeElement
+      const s = getComputedStyle(a.hasAttribute('data-media') ? (a.querySelector(':scope > div') ?? a) : a)
+      return (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0) || s.boxShadow !== 'none'
+    })
+  const expectRing = async (where, p = page) => {
+    if (!(await ring(p))) throw new Error(`no focus ring on ${where}: ${show(await focused(p))}`)
+  }
+  const press = async (key, p = page) => {
+    await p.keyboard.press(key)
+    // Smooth scrolling into view, and the tint following focus.
+    await p.waitForTimeout(150)
+  }
+  /** Waits until focus is on the first media of the page. */
+  const onFirstMedia = (p = page) =>
+    p
+      .waitForFunction(() => {
+        const first = document.querySelector('main [data-media]')
+        return first && document.activeElement === first
+      }, null, { timeout: 10000 })
+      .catch(async () => {
+        throw new Error(`the page didn't focus its first media: ${show(await focused(p))}`)
+      })
+  /** Back to the page before: focus returns to `spot` (the same link, the same copy of it). */
+  const backTo = async (spot, p = page) => {
+    await p.goBack()
+    await p
+      .waitForFunction(({ href, nth }) => {
+        const a = document.activeElement
+        return a?.getAttribute('href') === href && [...document.querySelectorAll(`main a[href="${CSS.escape(href)}"]`)].indexOf(a) === nth
+      }, spot, { timeout: 10000 })
+      .catch(async () => {
+        throw new Error(`Back didn't return focus to ${show(spot)} (copy ${spot.nth}): ${show(await focused(p))}`)
+      })
+    // The page's scroll comes back too, a moment later.
+    await p
+      .waitForFunction(() => {
+        const r = document.activeElement.getBoundingClientRect()
+        return r.top >= 0 && r.bottom <= innerHeight && r.left >= 0 && r.right <= innerWidth
+      }, null, { timeout: 5000 })
+      .catch(() => {
+        throw new Error(`the tile focus came back to is off screen: ${show(spot)}`)
+      })
+  }
+  /** Presses `key` until `done(focused)`, at most `max` times. */
+  const until = async (key, done, max = 20) => {
+    for (let i = 0; i < max; i++) {
+      if (done(await focused())) return
+      await press(key)
+    }
+    if (!done(await focused())) throw new Error(`${key} didn't get there: ${show(await focused())}`)
+  }
+  /** In the sidebar, Up or Down to its link named `label`. */
+  const sideTo = async (label) => {
+    const target = await page.evaluate((label) => [...document.querySelectorAll('[data-nav-side] a[href], [data-nav-side] button')].findIndex((a) => a.tagName === 'A' && a.textContent.trim() === label), label)
+    if (target < 0) throw new Error(`no "${label}" in the sidebar`)
+    for (let i = 0; i < 20; i++) {
+      const at = await focused()
+      if (!at.side) throw new Error(`focus left the sidebar: ${show(at)}`)
+      if (at.sideIndex === target) return
+      await press(at.sideIndex < target ? 'ArrowDown' : 'ArrowUp')
+    }
+    throw new Error(`"${label}" not reached in the sidebar: ${show(await focused())}`)
+  }
+
+  step('sign in; a playlist of everything goes on Home (a row longer than the screen)')
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill('alex')
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  const made = await page.evaluate(async () => {
+    const send = async (method, url, body) => {
+      const r = await fetch(url, { method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      if (!r.ok) throw new Error(`${method} ${url}: ${r.status}`)
+      return r.json()
+    }
+    const libraries = await (await fetch('/api/v1/libraries')).json()
+    const ids = []
+    for (const library of libraries) ids.push(...(await (await fetch(`/api/v1/libraries/${library.id}/items?limit=100`)).json()).items.map((i) => i.id))
+    const playlist = await send('POST', '/api/v1/playlists', { name: 'Everything' })
+    // Shows add their episodes, artists their songs.
+    const { added } = await send('POST', `/api/v1/playlists/${playlist.id}/items`, { item_ids: ids })
+    await send('PATCH', `/api/v1/playlists/${playlist.id}/me`, { on_home: true })
+    return added
+  })
+  if (made < 12) throw new Error(`the playlist has only ${made} entries`)
+  await page.reload()
+  const everything = page.getByRole('region', { name: 'Everything', exact: true })
+  await everything.locator('[data-media]').nth(made - 1).waitFor({ state: 'attached' })
+  await page.getByRole('region', { name: 'Movies', exact: true }).locator('[data-media]').first().waitFor()
+
+  step('the first arrow focuses the first media, with a ring')
+  await press('ArrowDown')
+  let f = await focused()
+  if (!f.media || f.row !== 'Recently added' || f.tile !== 0) throw new Error(`the first arrow focused ${show(f)}`)
+  await expectRing('the first media')
+
+  step('in the long row, Right goes tile by tile (scrolled-away ones too) and stops at its end')
+  await until('ArrowDown', (x) => x.row === 'Everything')
+  await until('ArrowLeft', (x) => x.tile === 0)
+  f = await focused()
+  if (f.tiles !== made) throw new Error(`the row has ${f.tiles} tiles, not ${made}`)
+  const offscreen = await everything.locator('[data-media]').evaluateAll((tiles) => tiles.filter((t) => t.getBoundingClientRect().left > innerWidth).length)
+  if (!offscreen) throw new Error('every tile of the long row fits on screen: nothing to scroll to')
+  for (let i = 1; i < made; i++) {
+    await press('ArrowRight')
+    f = await focused()
+    if (f.row !== 'Everything' || f.tile !== i) throw new Error(`Right from tile ${i - 1} went to ${show(f)}`)
+  }
+  await expectRing('the last tile of the row')
+  const last = await page.evaluate(() => {
+    const r = document.activeElement.getBoundingClientRect()
+    return r.left >= 0 && r.right <= innerWidth
+  })
+  if (!last) throw new Error('the last tile wasn’t scrolled into view')
+  for (let i = 0; i < 2; i++) {
+    await press('ArrowRight')
+    f = await focused()
+    if (f.row !== 'Everything' || f.tile !== made - 1) throw new Error(`Right at the row's end went to ${show(f)}`)
+  }
+  await page.screenshot({ path: `${out}/keyboard-focus-${name}-row-end.png` })
+
+  step('Up from the row’s end reaches the buttons over it; Down comes back to the row')
+  await press('ArrowUp')
+  f = await focused()
+  if (f.tag !== 'BUTTON' && f.tag !== 'A') throw new Error(`Up went to ${show(f)}`)
+  if (f.media || !/^(Play Everything|Show all)$/.test(f.label)) throw new Error(`Up went to ${show(f)}, not the row's Play or Show all`)
+  await expectRing(`the "${f.label}" button`)
+  await press('ArrowDown')
+  f = await focused()
+  if (f.row !== 'Everything' || !f.media) throw new Error(`Down from the buttons went to ${show(f)}`)
+
+  step('Left goes back through every tile, then to the sidebar')
+  await until('ArrowRight', (x) => x.tile === made - 1)
+  for (let i = made - 2; i >= 0; i--) {
+    await press('ArrowLeft')
+    f = await focused()
+    if (f.row !== 'Everything' || f.tile !== i) throw new Error(`Left from tile ${i + 1} went to ${show(f)}`)
+  }
+  await press('ArrowLeft')
+  f = await focused()
+  if (!f.side) throw new Error(`Left from the first tile went to ${show(f)}, not the sidebar`)
+  await expectRing('the sidebar')
+
+  step('a library opened from the sidebar focuses its first media')
+  await sideTo('Movies')
+  await press('Enter')
+  await page.waitForURL(/\/libraries\//)
+  await onFirstMedia()
+  await expectRing('the library’s first media')
+
+  step('in the library, Right moves to the next title; Enter then Back returns to it')
+  const first = await focused()
+  await press('ArrowRight')
+  f = await focused()
+  if (!f.media || f.href === first.href) throw new Error(`Right in the library went to ${show(f)}`)
+  await press('Enter')
+  await page.waitForURL(`${base}${f.href}`)
+  await page.waitForTimeout(800)
+  await backTo(f)
+  await expectRing('the library tile after Back')
+
+  step('Home from the sidebar focuses its first media')
+  await until('ArrowLeft', (x) => x.side)
+  await sideTo('Home')
+  await press('Enter')
+  await page.waitForURL(`${base}/`)
+  // Also when a lower row (the playlist's) loads before the ones above it.
+  await onFirstMedia()
+  await expectRing('Home’s first media')
+
+  step('Enter on a tile scrolled out of view, then Back: focus returns to that same tile (a second copy of its link)')
+  await until('ArrowDown', (x) => x.row === 'Everything')
+  await until('ArrowLeft', (x) => x.tile === 0)
+  // The first tile out of view whose link shows earlier on the page too (an album's second song, a title in Recently added).
+  const far = await everything.locator('[data-media]').evaluateAll((tiles) =>
+    tiles.findIndex((t) => t.getBoundingClientRect().left > innerWidth && [...document.querySelectorAll(`main a[href="${CSS.escape(t.getAttribute('href'))}"]`)].indexOf(t) > 0),
+  )
+  if (far < 0) throw new Error('no tile out of view repeats a link shown before it')
+  await until('ArrowRight', (x) => x.tile === far)
+  f = await focused()
+  await press('Enter')
+  await page.waitForURL(/\/title\//)
+  await page.waitForTimeout(800)
+  await backTo(f)
+  await expectRing('the tile after Back')
+
+  step('the same title in a later row (its second copy on Home): Back returns to that copy')
+  await until('ArrowDown', (x) => x.row === 'Movies')
+  await until('ArrowLeft', (x) => x.tile === 0)
+  f = await focused()
+  if (f.nth < 1) throw new Error(`the Movies row's first title isn't a second copy: ${show(f)}`)
+  await press('Enter')
+  await page.waitForURL(`${base}${f.href}`)
+  await page.waitForTimeout(800)
+  await backTo(f)
+  await expectRing('the later row’s tile after Back')
+  await page.screenshot({ path: `${out}/keyboard-focus-${name}-back.png` })
+
+  step('TV mode: Home starts on its first media; Right, Enter, then Escape (Back) return to the tile')
+  const tv = await context.newPage()
+  tv.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
+  await tv.goto(`${base}/?tv=1`)
+  if (!(await tv.evaluate(() => document.documentElement.classList.contains('tv')))) throw new Error('?tv=1 didn’t turn on TV mode')
+  await onFirstMedia(tv)
+  await press('ArrowRight', tv)
+  f = await focused(tv)
+  if (!f.media || f.tile !== 1) throw new Error(`Right in TV mode went to ${show(f)}`)
+  await expectRing('a tile in TV mode', tv)
+  await press('Enter', tv)
+  await tv.waitForURL(/\/title\//)
+  await tv.waitForTimeout(800)
+  await tv.keyboard.press('Escape')
+  await tv.waitForURL(`${base}/?tv=1`)
+  await tv
+    .waitForFunction(({ href, nth }) => {
+      const a = document.activeElement
+      return a?.getAttribute('href') === href && [...document.querySelectorAll(`main a[href="${CSS.escape(href)}"]`)].indexOf(a) === nth
+    }, f, { timeout: 10000 })
+    .catch(async () => {
+      throw new Error(`Escape in TV mode didn't return focus to ${show(f)}: ${show(await focused(tv))}`)
+    })
+  await tv.screenshot({ path: `${out}/keyboard-focus-${name}-tv.png` })
+
+  if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
+  console.log(`✓ [${name}] keyboard focus test passed`)
+  await browser.close()
+}
+
+for (const name of browsers) await run(name)

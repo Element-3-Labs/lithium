@@ -1,0 +1,264 @@
+// Title page actions on a movie and a show: Play and Resume, Mark watched / unwatched, Favorite and
+// Later, the ⋯ menu (Add to playlist…, Fill in missing info, Replace all info, Fix match…, Change
+// rating…), and the Monitored switch (admins, matched movies and shows only, never music, clips or
+// phones). On a phone: a small cover beside the title, Play in the button row, the rest in the ⋯ menu.
+// Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/title-actions.mjs
+// The server has the movie "Night Sky" (10 s or more, matched with TMDB), the show "Breaking Bad" (matched),
+// the album "Discovery", the clip "Sunset clip", an `alex` owner and a `rita` user ("a long password").
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { chromium, webkit } from 'playwright-core'
+
+const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const out = process.env.OUT_DIR ?? '.impeccable/review'
+const browsers = (process.env.BROWSERS ?? 'chrome').split(',')
+mkdirSync(out, { recursive: true })
+const sql = (statement) => execFileSync('sqlite3', [process.env.DB, statement]).toString().trim()
+
+async function signIn(page, username = 'alex') {
+  await page.goto(`${base}/login`)
+  await page.getByLabel('Username').fill(username)
+  await page.getByLabel('Password').fill('a long password')
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.waitForURL(`${base}/`)
+  // WebKit reports Home's requests cut short by leaving it as page errors.
+  await page.waitForLoadState('networkidle')
+}
+
+/** A call to the API with the page's session. */
+const call = (page, method, path, body) =>
+  page.evaluate(
+    async ([method, path, body]) => {
+      const r = await fetch(`/api/v1${path}`, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body && JSON.stringify(body) })
+      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`)
+      return r.status === 204 ? null : r.json().catch(() => null)
+    },
+    [method, path, body],
+  )
+
+/** The page's address of a title: `s-<server key>-<id>`. */
+async function titleUrl(page, title, kind) {
+  // The server's key (its public key): this page's own server isn't kept in localStorage.
+  const key = (await call(page, 'GET', '/health')).public_key
+  const id = sql(`SELECT id FROM items WHERE kind = '${kind}' AND title = '${title}'`)
+  if (!id) throw new Error(`no ${kind} "${title}"`)
+  return { id: Number(id), url: `${base}/title/s-${key}-${id}` }
+}
+
+/** The ⋯ menu's item labels. */
+async function menuLabels(page) {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  const menu = page.getByRole('menu')
+  await menu.waitFor()
+  return (await menu.getByRole('menuitem').allInnerTexts()).map((t) => t.trim())
+}
+const pick = async (page, label) => {
+  await page.getByRole('button', { name: 'More actions' }).click()
+  await page.getByRole('menuitem', { name: label, exact: true }).click()
+}
+const expectIn = (labels, wanted, where) => {
+  for (const label of wanted) if (!labels.includes(label)) throw new Error(`${where}: no "${label}" in the ⋯ menu (${labels.join(', ')})`)
+}
+
+async function run(name) {
+  const step = (text) => console.log(`• [${name}] ${text}`)
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const errors = []
+  const open = async (options) => {
+    const page = await browser.newPage(options)
+    // WebKit reports a cross-site request the page drops (Home's release calendar) as an error.
+    page.on('pageerror', (e) => /access control checks/.test(e.message) || errors.push(e.message))
+    return page
+  }
+  const page = await open({ viewport: { width: 1440, height: 900 } })
+  await signIn(page)
+  const movie = await titleUrl(page, 'Night Sky', 'movie')
+  const show = await titleUrl(page, 'Breaking Bad', 'show')
+  const album = await titleUrl(page, 'Discovery', 'album')
+  const clip = await titleUrl(page, 'Sunset clip', 'video')
+  const heading = (title) => page.getByRole('heading', { level: 1, name: title })
+  const button = (label) => page.getByRole('button', { name: label, exact: true })
+  const monitored = page.getByRole('switch', { name: 'Monitored' })
+
+  step('a movie: Mark watched, then unwatched')
+  await page.goto(movie.url)
+  await heading('Night Sky').waitFor()
+  await button('Play').waitFor()
+  await button('Mark watched').click()
+  await button('Mark unwatched').waitFor()
+  if (!(await call(page, 'GET', `/items/${movie.id}`)).watched) throw new Error('Mark watched didn’t save')
+  await button('Mark unwatched').click()
+  await button('Mark watched').waitFor()
+  if ((await call(page, 'GET', `/items/${movie.id}`)).watched) throw new Error('Mark unwatched didn’t save')
+
+  step('Favorite and Later toggle, and stay after a reload')
+  for (const [off, on] of [['Add to Favorites', 'In your Favorites'], ['Save for later', 'In your Later']]) {
+    if ((await button(off).getAttribute('aria-pressed')) !== 'false') throw new Error(`"${off}" starts pressed`)
+    await button(off).click()
+    await button(on).waitFor()
+    if ((await button(on).getAttribute('aria-pressed')) !== 'true') throw new Error(`"${on}" isn’t pressed`)
+  }
+  await page.reload()
+  await button('In your Favorites').waitFor()
+  await button('In your Later').waitFor()
+  await button('In your Favorites').click()
+  await button('In your Later').click()
+  await button('Add to Favorites').waitFor()
+  await button('Save for later').waitFor()
+
+  step('Monitored: shown to the owner on a matched movie, and it saves')
+  await monitored.waitFor()
+  const wasOn = (await monitored.getAttribute('aria-checked')) === 'true'
+  await monitored.click()
+  await page.waitForFunction((on) => document.querySelector('[role=switch][aria-labelledby^="monitored-"]')?.getAttribute('aria-checked') === String(on), !wasOn)
+  if ((await call(page, 'GET', `/items/${movie.id}/monitoring`)).monitored === wasOn) throw new Error('Monitored didn’t save')
+  await monitored.click()
+  await page.waitForFunction((on) => document.querySelector('[role=switch][aria-labelledby^="monitored-"]')?.getAttribute('aria-checked') === String(on), wasOn)
+
+  step('the ⋯ menu has the playlist and info actions')
+  const labels = await menuLabels(page)
+  expectIn(labels, ['Add to playlist…', 'Fill in missing info', 'Replace all info', 'Fix match…', 'Change rating…'], 'movie')
+  // On a desktop, Favorites and Later are buttons, not menu items.
+  if (labels.includes('Add to Favorites')) throw new Error('the desktop ⋯ menu repeats Favorites')
+  await page.screenshot({ path: `${out}/title-actions-${name}-menu.png` })
+  await page.keyboard.press('Escape')
+
+  step('Add to playlist… creates a playlist with the movie')
+  await pick(page, 'Add to playlist…')
+  const adding = page.getByRole('dialog', { name: 'Add to playlist' })
+  await adding.getByLabel('New playlist name').fill('Movie night')
+  await adding.getByRole('button', { name: 'Create' }).click()
+  await adding.waitFor({ state: 'detached' })
+  const playlists = await call(page, 'GET', '/playlists')
+  const created = (playlists.items ?? playlists).find((p) => p.name === 'Movie night')
+  if (!created || created.item_count !== 1) throw new Error(`the playlist wasn’t made with the movie: ${JSON.stringify(created)}`)
+
+  step('Fill in missing info and Replace all info ask the server')
+  for (const [label, mode] of [['Fill in missing info', 'missing'], ['Replace all info', 'replace']]) {
+    const asked = page.waitForResponse((r) => r.url().includes(`/items/${movie.id}/metadata/refresh`) && r.url().includes(`mode=${mode}`))
+    await pick(page, label)
+    const response = await asked
+    if (!response.ok()) throw new Error(`${label}: ${response.status()}`)
+  }
+
+  step('Fix match… opens its dialog')
+  await pick(page, 'Fix match…')
+  const fix = page.getByRole('dialog', { name: /^Fix match/ })
+  await fix.waitFor()
+  await page.keyboard.press('Escape')
+  await fix.waitFor({ state: 'detached' })
+
+  step('Change rating… sets a rating shown beside the facts, and the provider’s comes back')
+  await pick(page, 'Change rating…')
+  const rating = page.getByRole('dialog', { name: 'Change rating' })
+  await rating.getByLabel('Rating').fill('E2E-15')
+  await rating.getByLabel(/^Ages/).fill('15')
+  await rating.getByRole('button', { name: 'Save rating' }).click()
+  await rating.waitFor({ state: 'detached' })
+  await page.locator('main header').getByText('E2E-15', { exact: true }).waitFor()
+  if ((await call(page, 'GET', `/items/${movie.id}`)).content_rating !== 'E2E-15') throw new Error('the rating didn’t save')
+  await pick(page, 'Change rating…')
+  await rating.getByRole('button', { name: 'Use the provider’s rating' }).click()
+  await rating.waitFor({ state: 'detached' })
+  await page.locator('main header').getByText('E2E-15', { exact: true }).waitFor({ state: 'detached' })
+
+  step('a movie in progress: Resume plays from there, From the start is offered')
+  await call(page, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
+  await page.reload()
+  await button('Resume from 0:05').click()
+  const player = page.getByRole('dialog', { name: /^Playing / })
+  await player.waitFor()
+  await page.waitForFunction(() => {
+    const v = document.querySelector('video')
+    return v && v.currentTime > 4.5
+  }, null, { timeout: 30_000 })
+  await page.keyboard.press('Escape')
+  await player.waitFor({ state: 'detached' })
+  await button('From the start').waitFor()
+
+  step('a show: Play its next episode, Mark all watched and back, Monitored, the ⋯ menu')
+  await page.goto(show.url)
+  await heading('Breaking Bad').waitFor()
+  await page.getByRole('button', { name: /^(Play|Resume) S1 · E1/ }).waitFor()
+  await button('Mark all watched').click()
+  await button('Mark unwatched').waitFor()
+  if (!(await call(page, 'GET', `/items/${show.id}`)).watched) throw new Error('Mark all watched didn’t save')
+  await button('Mark unwatched').click()
+  await button('Mark all watched').waitFor()
+  // Favorites and Later hold movies, episodes, songs and videos, not whole shows.
+  if (await button('Add to Favorites').count()) throw new Error('a show has Favorite')
+  await monitored.waitFor()
+  expectIn(await menuLabels(page), ['Add to playlist…', 'Fill in missing info', 'Replace all info', 'Fix match…', 'Change rating…'], 'show')
+  await page.keyboard.press('Escape')
+  await page.screenshot({ path: `${out}/title-actions-${name}-show.png` })
+
+  step('no Monitored switch on music or clips')
+  for (const [{ url }, title] of [[album, 'Discovery'], [clip, 'Sunset clip']]) {
+    await page.goto(url)
+    await heading(title).waitFor()
+    await page.getByRole('button', { name: 'More actions' }).waitFor()
+    await page.waitForLoadState('networkidle')
+    if (await monitored.count()) throw new Error(`"${title}" shows Monitored`)
+  }
+  if (!(await page.getByRole('button', { name: /^Mark (un)?watched/ }).count())) throw new Error('a clip page lost Mark watched')
+
+  step('another user: no Monitored switch, no info tools')
+  const ritaId = sql(`SELECT id FROM users WHERE username = 'rita'`)
+  const movies = sql(`SELECT id FROM libraries WHERE name = 'Movies'`)
+  await call(page, 'PUT', `/users/${ritaId}/libraries`, { library_ids: [Number(movies)] })
+  const rita = await open({ viewport: { width: 1440, height: 900 } })
+  await signIn(rita, 'rita')
+  await rita.goto(movie.url)
+  await rita.getByRole('heading', { level: 1, name: 'Night Sky' }).waitFor()
+  await rita.waitForLoadState('networkidle')
+  if (await rita.getByRole('switch', { name: 'Monitored' }).count()) throw new Error('a user who isn’t an admin sees Monitored')
+  const ritaLabels = await menuLabels(rita)
+  if (ritaLabels.some((l) => ['Fix match…', 'Replace all info', 'Change rating…'].includes(l))) throw new Error(`a user who isn’t an admin has info tools: ${ritaLabels.join(', ')}`)
+  await rita.close()
+
+  step('a phone: a small cover beside the title, Play in the row, the rest in ⋯')
+  const phone = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true })
+  await signIn(phone)
+  await call(phone, 'PUT', `/items/${movie.id}/progress`, { position: 5, duration: 10 })
+  await phone.goto(movie.url)
+  const title = phone.getByRole('heading', { level: 1, name: 'Night Sky' })
+  await title.waitFor()
+  const cover = await phone.locator('main header > div').first().boundingBox()
+  const h1 = await title.boundingBox()
+  if (cover.width > 130) throw new Error(`the phone cover is ${cover.width} px wide`)
+  if (cover.x + cover.width > h1.x || h1.y + h1.height / 2 < cover.y || h1.y + h1.height / 2 > cover.y + cover.height)
+    throw new Error(`the cover (${JSON.stringify(cover)}) isn’t beside the title (${JSON.stringify(h1)})`)
+  const resume = phone.getByRole('button', { name: /^Resume from / })
+  const play = await resume.boundingBox()
+  if (play.y < cover.y + cover.height || play.y + play.height > 844) throw new Error('Resume isn’t in the button row under the title')
+  for (const label of ['Mark watched', 'Add to Favorites', 'Save for later', 'From the start']) {
+    if (await phone.getByRole('button', { name: label, exact: true }).count()) throw new Error(`"${label}" stays a button on a phone`)
+  }
+  if (await phone.getByRole('button', { name: /^Download/ }).count()) throw new Error('Download stays a button on a phone')
+  if (await phone.getByRole('switch', { name: 'Monitored' }).count()) throw new Error('Monitored shows on a phone')
+  const can = (await call(phone, 'GET', `/items/${movie.id}`)).can_download
+  const phoneLabels = await menuLabels(phone)
+  expectIn(phoneLabels, ['Play from the beginning', 'Mark watched', 'Add to Favorites', 'Save for later', 'Add to playlist…', ...(can ? ['Download'] : [])], 'phone')
+  await phone.screenshot({ path: `${out}/title-actions-${name}-phone-menu.png` })
+  await phone.keyboard.press('Escape')
+
+  step('the phone menu’s Mark watched and Favorites work')
+  await phone.getByRole('button', { name: 'More actions' }).click()
+  await phone.getByRole('menuitem', { name: 'Add to Favorites' }).click()
+  await phone.getByRole('menu').waitFor({ state: 'detached' })
+  expectIn(await menuLabels(phone), ['Remove from Favorites'], 'phone after adding')
+  await phone.getByRole('menuitem', { name: 'Remove from Favorites' }).click()
+  await phone.getByRole('menu').waitFor({ state: 'detached' })
+  await phone.getByRole('button', { name: 'More actions' }).click()
+  await phone.getByRole('menuitem', { name: 'Mark watched' }).click()
+  await phone.waitForFunction(async (id) => (await (await fetch(`/api/v1/items/${id}`)).json()).watched, movie.id)
+  expectIn(await menuLabels(phone), ['Mark unwatched'], 'phone after marking')
+  await phone.getByRole('menuitem', { name: 'Mark unwatched' }).click()
+  await phone.screenshot({ path: `${out}/title-actions-${name}-phone.png` })
+
+  if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
+  await browser.close()
+  console.log(`✓ [${name}] title actions`)
+}
+
+for (const name of browsers) await run(name)

@@ -42,7 +42,7 @@ const page = await context.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
 page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
-await page.goto('http://localhost:4173/')
+await page.goto(`${process.env.APP_URL ?? 'http://localhost:4173'}/`)
 const step = (name) => console.log(`• ${name}`)
 await page.waitForFunction(() => window.__fire['nearby-request'] && window.__fire['nearby-expired'], null, { timeout: 15_000 })
 

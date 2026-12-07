@@ -74,11 +74,11 @@ async function run(name) {
   const second = rows.nth(1)
   const secondTitle = (await second.getAttribute('aria-label')).replace(/^(Play|Pause) /, '')
   await second.click()
-  await bar.getByText(secondTitle).waitFor()
+  await bar.getByText(secondTitle).first().waitFor()
   await bar.getByRole('button', { name: 'Previous track' }).click()
-  await bar.getByText(firstTitle).waitFor()
+  await bar.getByText(firstTitle).first().waitFor()
   await bar.getByRole('button', { name: 'Next track' }).click()
-  await bar.getByText(secondTitle).waitFor()
+  await bar.getByText(secondTitle).first().waitFor()
   await page.waitForFunction(() => (document.querySelector('audio')?.currentTime ?? 0) > 0.3, null, { timeout: 20000 })
 
   step('it keeps playing on another page')
@@ -87,7 +87,7 @@ async function run(name) {
   const before = await time()
   await page.waitForTimeout(1200)
   if (!((await time()) > before)) throw new Error('music stopped on navigation')
-  await bar.getByText(secondTitle).waitFor()
+  await bar.getByText(secondTitle).first().waitFor()
   await page.screenshot({ path: `${out}/music-${name}-elsewhere.png` })
 
   step('closing the bar stops it')

@@ -37,7 +37,7 @@ try {
   if ((await allow.getAttribute('aria-checked')) !== 'false') throw new Error('casting is on by default in a browser')
   await allow.click()
   await tv.getByLabel('Screen name').fill('Living room')
-  await tv.getByRole('button', { name: 'Save' }).click()
+  await tv.locator('form', { has: tv.getByLabel('Screen name') }).getByRole('button', { name: 'Save' }).click()
   await tv.goto(`${base}/`)
   // Browsers only autoplay with sound in a tab the person used: someone left the TV tab open after touching it.
   await tv.mouse.click(700, 10)
