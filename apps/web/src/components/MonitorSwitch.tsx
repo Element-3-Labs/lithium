@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { Switch } from '@/components/ui/switch'
 import { api } from '@/lib/servers'
 
-/** "Monitored" on a movie, show, album or artist, for its server's admins: new episodes, better quality, new albums are searched. */
+/** "Monitored" on a matched movie or show, for its server's admins: new episodes and better quality are searched. */
 export default function MonitorSwitch({ server, id, kind }: { server: string; id: number; kind: string }) {
   const [on, setOn] = useState<boolean | null>(null)
   const path = { params: { path: { id } } }
@@ -29,7 +29,7 @@ export default function MonitorSwitch({ server, id, kind }: { server: string; id
   }
 
   if (on === null) return null
-  const hint = kind === 'artist' ? 'Their new albums join Wanted.' : kind === 'show' ? 'New episodes and better quality are searched.' : 'Better quality is searched.'
+  const hint = kind === 'show' ? 'New episodes and better quality are searched.' : 'Better quality is searched.'
   return (
     <label className="flex cursor-pointer items-center gap-3 self-start text-sm">
       <Switch checked={on} onCheckedChange={(v) => void change(v)} aria-labelledby={`monitored-${id}`} aria-describedby={`monitored-hint-${id}`} />

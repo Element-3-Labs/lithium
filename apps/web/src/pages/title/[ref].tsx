@@ -605,7 +605,10 @@ export default function Page() {
           </p>
         )}
         <ScoreChips scores={item.scores} />
-        {isAdmin && matchable && sources[0] && !isStream(sources[0]) && <MonitorSwitch server={server} id={item.id} kind={item.kind} />}
+        {/* Monitoring searches by a provider id: TMDB for movies; TVmaze for shows, else found from their TVDB or IMDb id (`monitoring::provider_id`). */}
+        {isAdmin && !phone && ((item.kind === 'movie' && item.external_ids.tmdb) || (item.kind === 'show' && (item.external_ids.tvmaze || item.external_ids.thetvdb || item.external_ids.imdb))) && sources[0] && !isStream(sources[0]) && (
+          <MonitorSwitch server={server} id={item.id} kind={item.kind} />
+        )}
         {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
         {item.tagline && <p className="text-lg text-foreground/80 italic">{item.tagline}</p>}
         {item.overview && <p className="max-w-[68ch] text-lg leading-relaxed text-foreground/90">{item.overview}</p>}
