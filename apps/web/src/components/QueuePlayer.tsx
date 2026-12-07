@@ -25,6 +25,8 @@ import { sleepsAfter, sleepTimer } from '@/lib/sleepTimer'
 import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { useNav } from '@/lib/nav'
 import { cn } from '@/lib/utils'
+import { useArtworkTheme } from '@/hooks/useArtworkTheme'
+import { isTv } from '@/lib/tv'
 import { dockedBar } from '@/lib/floatingUi'
 import { command, controlling, otherApps, playingOf, tell, useControlled } from '@/lib/remote'
 
@@ -179,6 +181,10 @@ export default function QueuePlayer() {
     return () => clearTimeout(done)
   }, [present])
   const view = present ? { state: state!, entry: entry!, detail: entryDetail ?? null } : shown.current
+  // The whole app takes the playing song's album colours (a title page opened since still shows
+  // its own), held here so a song change never drops them while the next one loads. Not on a TV,
+  // where music plays under pages that keep theirs.
+  useArtworkTheme(present && entry?.item.kind === 'track' && !isTv() ? (entryDetail?.colors ?? entry.item.colors) : undefined)
   // Controlling another app with nothing here: its queue still opens.
   if (!view) return away ? <QueuePanel /> : null
   // The panel keeps one place in the tree whatever the player shows, so switching entries never

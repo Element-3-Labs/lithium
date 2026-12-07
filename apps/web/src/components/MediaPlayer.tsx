@@ -155,10 +155,9 @@ export default function MediaPlayer(props: Props) {
   const latestProps = useRef(props)
   latestProps.current = props
   const [server] = useState(() => props.server ?? activeKey())
-  // The playing title's colours, even after Up next or the episode list switches episodes. Music
-  // too: the whole app takes its album's (a title page opened since still shows its own). Not on
-  // a TV, where music plays under pages that keep theirs.
-  useArtworkTheme(item?.kind === 'track' && isTv() ? undefined : item?.colors)
+  // The playing title's colours, even after Up next or the episode list switches episodes. A
+  // song's are QueuePlayer's, which stays mounted from one song to the next.
+  useArtworkTheme(item?.kind === 'track' ? undefined : item?.colors)
 
   const root = useRef<HTMLDivElement>(null)
   const media = useRef<HTMLMediaElement | null>(null)
