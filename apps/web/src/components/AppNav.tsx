@@ -45,15 +45,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   const user = activeUser ?? signedIn[0]?.user ?? null
   const several = signedIn.length > 1
   const serverName = (key: string) => signedIn.find((s) => s.key === key)?.name ?? ''
-  /** Profiles this device can switch to; the menu offers it only when there are some. */
-  const [canSwitch, setCanSwitch] = useState(false)
-  const inHousehold = household.use() !== null
-  useEffect(() => {
-    if (activeUser?.kind !== 'local') return
-    void api()
-      .GET('/api/v1/profiles')
-      .then(({ data }) => setCanSwitch(!!data?.length))
-  }, [activeUser?.kind])
+  const switchProfile = useCanSwitchProfile()
   const offlineRoots = catalog.use().roots.length > 0
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
 
@@ -194,7 +186,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
               <ChevronsUpDown className="size-4 flex-none" />
             </DropdownMenuTrigger>
             <DropdownMenuContent side="top" align="start" className="w-60">
-              {(canSwitch || inHousehold) && (
+              {switchProfile && (
                 <MenuLink to="/profiles" icon={Repeat} onNavigate={onNavigate}>
                   Switch profile
                 </MenuLink>
@@ -254,6 +246,20 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     </nav>
     </Tooltip.Provider>
   )
+}
+
+/** Whether this device can switch profile: profiles to switch to, or a household. */
+export function useCanSwitchProfile() {
+  const { user } = useSession()
+  const [canSwitch, setCanSwitch] = useState(false)
+  const inHousehold = household.use() !== null
+  useEffect(() => {
+    if (user?.kind !== 'local') return
+    void api()
+      .GET('/api/v1/profiles')
+      .then(({ data }) => setCanSwitch(!!data?.length))
+  }, [user?.kind])
+  return canSwitch || inHousehold
 }
 
 function FeedbackItem({ kind, icon: Icon, opener, onNavigate, children }: { kind: FeedbackKind; icon: ComponentType<{ className?: string }>; opener: RefObject<HTMLButtonElement | null>; onNavigate?: () => void; children: ReactNode }) {

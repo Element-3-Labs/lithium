@@ -128,6 +128,12 @@
   @media (min-width: 40rem) { .bleed { --pad: 2.5rem; } }
   /* With the 14.5rem sidebar: px-14, plus half of whatever exceeds the 1600 px content width. */
   @media (min-width: 64rem) { .bleed { --pad: calc(3.5rem + max(0px, (100vw - 14.5rem - 1600px) / 2)); } }
+  /*
+   * The bottom stack: --dock is the phone tab bar's height (none on wider screens or TV), so the
+   * player bars sit above it; --dock-pad keeps a bar clear of the home indicator when it's lowest.
+   */
+  :root { --dock: 0px; --dock-pad: env(safe-area-inset-bottom); }
+  @media (max-width: 47.99rem) { :root:not(.tv) { --dock: calc(3.75rem + env(safe-area-inset-bottom)); --dock-pad: 0px; } }
   /* 10-foot scale for TV (?tv=1). */
   html.tv { font-size: 150%; }
   @media (prefers-reduced-motion: reduce) {

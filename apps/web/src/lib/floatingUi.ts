@@ -30,8 +30,12 @@ export function installFloatingUi() {
 }
 
 /**
- * A player bar docked at the bottom, beside the sidebar on wide screens; with Floating UI, inset
- * from the edges with rounded corners.
+ * A player bar docked at the bottom: above the phone tab bar (`--dock`), clear of the home
+ * indicator (`--dock-pad`), beside the sidebar on wide screens; with Floating UI, inset from the
+ * edges with rounded corners.
  */
 export const dockedBar =
-  'fixed inset-x-0 bottom-0 z-40 border-t border-border bg-surface/95 backdrop-blur lg:left-[14.5rem] floating:inset-x-3 floating:bottom-3 floating:rounded-xl floating:border floating:shadow-lg lg:floating:left-[15.25rem]'
+  'fixed inset-x-0 bottom-[var(--dock)] z-40 border-t border-border bg-surface/95 pb-[var(--dock-pad)] backdrop-blur lg:left-[14.5rem] floating:inset-x-3 floating:bottom-[calc(var(--dock)+var(--dock-pad)+0.75rem)] floating:rounded-xl floating:border floating:pb-0 floating:shadow-lg lg:floating:left-[15.25rem]'
+
+/** A second bar stacked on a docked one (a cast above the music). */
+export const stackedBar = 'bottom-[calc(var(--dock)+var(--dock-pad)+4.5rem)] pb-0 floating:bottom-[calc(var(--dock)+var(--dock-pad)+6rem)]'
