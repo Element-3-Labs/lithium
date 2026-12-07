@@ -74,7 +74,7 @@ step('the checklist on Home: the household ticked, the skipped posters key next'
 const checklist = page.getByRole('region', { name: 'Setup' })
 await checklist.waitFor()
 const ticked = async (label) => (await checklist.locator('li', { hasText: label }).locator('svg').count()) > 0
-await checklist.getByRole('link', { name: 'Add TMDB key' }).waitFor()
+await checklist.getByRole('link', { name: 'Add a TMDB key for posters' }).waitFor()
 if (!(await ticked('Set up your household'))) throw new Error('the household step is not ticked')
 if (await ticked('Add your other servers')) throw new Error('other servers ticked with one server')
 await page.screenshot({ path: `${out}/first-launch-home-${name}.png` })
