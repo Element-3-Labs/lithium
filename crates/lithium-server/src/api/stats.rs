@@ -526,6 +526,10 @@ pub async fn activity(
              LEFT JOIN items al ON al.id = i.parent_id AND i.kind = 'track'
              LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE julianday(p.updated_at) > julianday('now', '-60 seconds')
+               -- One entry per person and item: their latest play of it (an offline report
+               -- or a second device can leave another recent row).
+               AND NOT EXISTS (SELECT 1 FROM plays q WHERE q.user_id = p.user_id
+                   AND q.item_id = p.item_id AND (q.updated_at, q.id) > (p.updated_at, p.id))
              ORDER BY p.updated_at DESC",
         poster("s"),
         poster("al"),
