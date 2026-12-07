@@ -23,4 +23,4 @@ On wide screens, the player preview overlapping the hero's Home screen SHALL ris
 
 #### Scenario: Scrolling past the hero
 - **WHEN** a visitor scrolls 600 pixels down the homepage
-- **THEN** the player preview, which starts about 200 pixels lower, has risen about 210 pixels relative to the Home screen, and is never seen cut off at the hero's bottom edge
+- **THEN** the player preview, which starts about 120 pixels lower, has risen about 120 pixels relative to the Home screen, and is never seen cut off at the hero's bottom edge
