@@ -10,3 +10,10 @@ The tray's mini player SHALL search every server the app is signed in to, list t
 #### Scenario: An entry without a sign-in comes first
 - **WHEN** the device keeps a server entry without a sign-in before the signed-in one
 - **THEN** the mini player's search and other apps still come from the signed-in server
+
+### Requirement: Typing in the mini player searches
+A letter or a digit typed in the tray's mini player outside a field, without a modifier, SHALL open its search with that character typed.
+
+#### Scenario: Typing a name
+- **WHEN** the mini player shows what plays and the person types "m"
+- **THEN** the search opens with "m" in its field, and the next letters go on after it

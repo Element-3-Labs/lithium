@@ -29,11 +29,19 @@ const print = 'relative grid flex-none place-items-center overflow-hidden rounde
  * behind a button. A view only: the main window sends it everything (`tray-state`) and runs what
  * it asks (`tray-command`). The window is transparent; this draws the rounded panel.
  */
+/** A letter or a digit typed outside a field, without a modifier: it opens the search. */
+export function typesToSearch(event: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey' | 'target'>): boolean {
+  const field = event.target instanceof Element && event.target.closest('input, textarea, [contenteditable]')
+  return !field && !event.ctrlKey && !event.metaKey && !event.altKey && /^[\p{L}\p{N}]$/u.test(event.key)
+}
+
 export default function TrayWindow() {
   const [state, setState] = useState<TrayState | null>(null)
   const [tauri, setTauri] = useState<Tauri | null>(null)
   const [clock, setClock] = useState(() => Date.now())
   const [view, setView] = useState<'player' | 'apps' | 'add'>('player')
+  // The letter or digit that opened the search by typing: it starts the query.
+  const [typed, setTyped] = useState('')
   /** The last search's answer (null: the server didn't answer). */
   const [found, setFound] = useState<{ query: string; found: TrayFound[] | null } | null>(null)
   const panelRef = useRef<HTMLElement>(null)
@@ -76,6 +84,13 @@ export default function TrayWindow() {
       if (event.key === ' ' && event.target === panelRef.current) {
         event.preventDefault()
         tauri?.send({ command: 'toggle' })
+      }
+      // A letter or a digit anywhere outside a field: straight to the search, with it typed.
+      if (view !== 'add' && typesToSearch(event)) {
+        event.preventDefault()
+        setTyped(event.key)
+        setView('add')
+        return
       }
       if (event.key !== 'Escape') return
       if (view !== 'player') setView('player')
@@ -137,7 +152,7 @@ export default function TrayWindow() {
           </ul>
         </section>
       ) : view === 'add' ? (
-        <AddSongs found={found} send={send} back={() => setView('player')} />
+        <AddSongs initial={typed} found={found} send={send} back={() => setView('player')} />
       ) : (
         <section aria-label="Up next" className="flex min-h-0 flex-1 flex-col border-t border-border">
           {queue.length ? (
@@ -151,7 +166,7 @@ export default function TrayWindow() {
       <footer className="flex items-center gap-1.5 border-t border-border px-3 py-3">
         {/* Pressed while adding: pressed again (or Escape), it goes back to the queue. */}
         {view !== 'apps' && (
-          <Button variant="ghost" size="sm" aria-pressed={view === 'add'} className="aria-pressed:bg-foreground/10" onClick={() => setView(view === 'add' ? 'player' : 'add')}>
+          <Button variant="ghost" size="sm" aria-pressed={view === 'add'} className="aria-pressed:bg-foreground/10" onClick={() => (setTyped(''), setView(view === 'add' ? 'player' : 'add'))}>
             <Plus /> Add
           </Button>
         )}
@@ -184,8 +199,8 @@ const TYPING_MS = 250
  * Finds music on the server (through the main window) and puts it in the queue: played now,
  * next, or at the end. An album or an artist brings its songs.
  */
-function AddSongs({ found, send, back }: { found: { query: string; found: TrayFound[] | null } | null; send: (asked: TrayCommand) => void; back: () => void }) {
-  const [query, setQuery] = useState('')
+function AddSongs({ initial = '', found, send, back }: { initial?: string; found: { query: string; found: TrayFound[] | null } | null; send: (asked: TrayCommand) => void; back: () => void }) {
+  const [query, setQuery] = useState(initial)
   const asked = query.trim()
   useEffect(() => {
     if (!asked) return
@@ -214,6 +229,8 @@ function AddSongs({ found, send, back }: { found: { query: string; found: TrayFo
             aria-label="Search songs, albums and artists"
             placeholder="Songs, albums, artists…"
             autoFocus
+            // After the letter that opened it, so typing goes on from there.
+            onFocus={(event) => event.currentTarget.setSelectionRange(query.length, query.length)}
             className="h-9 pl-8"
           />
         </div>
