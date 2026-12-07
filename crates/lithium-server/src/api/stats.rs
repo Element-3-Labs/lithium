@@ -431,6 +431,9 @@ pub struct NowPlaying {
     pub show: Option<String>,
     pub season: Option<i64>,
     pub episode: Option<i64>,
+    /// The album and its artist, for a song.
+    pub album: Option<String>,
+    pub artist: Option<String>,
     pub poster_url: Option<String>,
     /// Seconds.
     pub position: f64,
@@ -505,16 +508,19 @@ pub async fn activity(
         Option<i64>,
         Option<i64>,
         Option<String>,
+        Option<String>,
+        Option<String>,
         f64,
         f64,
     )> = sqlx::query_as(&format!(
         "SELECT p.user_id, u.display_name, i.id, i.kind, i.title, s.title, se.index_number,
-                    i.index_number, coalesce({}, {}, {}), p.last_position, p.duration
+                    i.index_number, al.title, ar.title, coalesce({}, {}, {}), p.last_position, p.duration
              FROM plays p JOIN users u ON u.id = p.user_id JOIN items i ON i.id = p.item_id
              LEFT JOIN items se ON se.id = i.parent_id AND i.kind = 'episode'
              LEFT JOIN items s ON s.id = se.parent_id
              -- A song shows its album's cover (tracks have none of their own).
              LEFT JOIN items al ON al.id = i.parent_id AND i.kind = 'track'
+             LEFT JOIN items ar ON ar.id = al.parent_id AND ar.kind = 'artist'
              WHERE julianday(p.updated_at) > julianday('now', '-60 seconds')
              ORDER BY p.updated_at DESC",
         poster("s"),
@@ -546,6 +552,8 @@ pub async fn activity(
                 show,
                 season,
                 episode,
+                album,
+                artist,
                 poster_url,
                 position,
                 duration,
@@ -563,6 +571,8 @@ pub async fn activity(
                     show,
                     season,
                     episode,
+                    album,
+                    artist,
                     poster_url,
                     position,
                     duration,

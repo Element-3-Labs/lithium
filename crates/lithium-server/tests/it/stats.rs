@@ -212,11 +212,20 @@ async fn the_overview_counts_the_collection_and_its_quality() {
     }
 
     // A song playing shows its album's cover.
+    let artist: i64 = sqlx::query_scalar(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at)
+         SELECT library_id, 'artist', 'Muse', 'Muse', 'artist:muse', '2026-01-01T00:00:00Z' FROM items WHERE id = ? RETURNING id",
+    )
+    .bind(movie)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
     let album: i64 = sqlx::query_scalar(
-        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, poster_remote)
-         SELECT library_id, 'album', 'Origin', 'Origin', 'album:origin', '2026-01-01T00:00:00Z', 'https://example.org/cover.jpg'
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, added_at, poster_remote, parent_id)
+         SELECT library_id, 'album', 'Origin', 'Origin', 'album:origin', '2026-01-01T00:00:00Z', 'https://example.org/cover.jpg', ?
          FROM items WHERE id = ? RETURNING id",
     )
+    .bind(artist)
     .bind(movie)
     .fetch_one(&state.db)
     .await
@@ -264,6 +273,8 @@ async fn the_overview_counts_the_collection_and_its_quality() {
             .starts_with(&format!("/api/v1/items/{album}/images/poster")),
         "{song}"
     );
+    assert_eq!(song["album"], "Origin");
+    assert_eq!(song["artist"], "Muse");
 }
 
 #[tokio::test]
