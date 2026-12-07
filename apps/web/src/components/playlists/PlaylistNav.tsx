@@ -7,7 +7,7 @@ import { playlistPath, usePlaylists } from '@/lib/playlists'
 import { useServers } from '@/lib/servers'
 import { cn } from '@/lib/utils'
 
-const row = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
+const row = 'flex items-center gap-3 rounded-md px-3 py-2 [@media(max-height:56rem)]:py-1.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
 
 /** Pinned playlists shown before "All playlists". */
@@ -60,7 +60,7 @@ export default function PlaylistNav({ onNavigate, open = true, onOpenChange }: {
       {open && (
         <Link to="/playlists" className={cn(row, pathname === '/playlists' && current)} aria-current={pathname === '/playlists' ? 'page' : undefined} onClick={onNavigate}>
           <Library className="size-5 flex-none" aria-hidden />
-          {pinned.length > SHOWN ? `All playlists · ${pinned.length - SHOWN} more` : 'All playlists'}
+          <span className="min-w-0 truncate">{pinned.length > SHOWN ? `All playlists · ${pinned.length - SHOWN} more` : 'All playlists'}</span>
         </Link>
       )}
     </div>

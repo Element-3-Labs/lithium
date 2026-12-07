@@ -28,7 +28,8 @@ import { onTv } from '@/lib/tv'
 import { cn } from '@/lib/utils'
 import { controlling, openRemote, otherApps, tooOld } from '@/lib/remote'
 
-const item = 'flex items-center gap-3 rounded-md px-3 py-2 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
+// Rows tighten on short windows: 8 libraries and the playlists fit at 1280×800 without scrolling.
+const item = 'flex items-center gap-3 rounded-md px-3 py-2 [@media(max-height:56rem)]:py-1.5 text-[0.95rem] text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const current = 'bg-surface-raised font-medium text-foreground'
 const rowButton = 'grid h-9 flex-1 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground'
 const rowCurrent = 'bg-surface-raised text-primary'
