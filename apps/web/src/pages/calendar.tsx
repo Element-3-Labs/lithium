@@ -289,7 +289,7 @@ export default function Page() {
             style={{ height }}
             onKeyDown={onStripKey}
             className={cn(
-              'bleed flex snap-x snap-mandatory gap-2 overflow-x-auto pb-3 motion-safe:scroll-smooth motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300',
+              'bleed relative flex snap-x snap-mandatory gap-2 overflow-x-auto pb-3 motion-safe:scroll-smooth motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300',
               slide === 'right' && 'motion-safe:slide-in-from-right-8',
               slide === 'left' && 'motion-safe:slide-in-from-left-8',
             )}
