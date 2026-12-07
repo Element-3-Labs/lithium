@@ -1,3 +1,4 @@
+import { cn } from '@/lib/utils'
 import type { Schemas } from '@lithium/api-client'
 import { formatBytes, formatDuration, plural, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
@@ -157,12 +158,19 @@ function StatusTab({ stats, activity }: { stats: Stats; activity: Activity | nul
           <ul className="grid gap-4 md:grid-cols-2">
             {activity.now_playing.map((p) => (
               <li key={`${p.user_id}-${p.item_id}`} className="flex gap-4 rounded-lg bg-surface-raised p-3">
-                {p.poster_url ? <ServerImg server={key} src={p.poster_url} width={64} alt="" className="h-24 w-16 flex-none rounded-md object-cover" /> : <div className="h-24 w-16 flex-none rounded-md bg-surface" />}
+                {/* A song's album cover is square; posters are 2:3. */}
+                {p.poster_url ? (
+                  <ServerImg server={key} src={p.poster_url} width={p.kind === 'track' ? 96 : 64} alt="" className={cn('flex-none rounded-md object-cover', p.kind === 'track' ? 'size-24' : 'h-24 w-16')} />
+                ) : (
+                  <div className={cn('flex-none rounded-md bg-surface', p.kind === 'track' ? 'size-24' : 'h-24 w-16')} />
+                )}
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <Link to={title(p.item_id)} className="truncate font-medium hover:underline">
                     {p.show ?? p.title}
                   </Link>
-                  <span className="truncate text-sm text-muted-foreground">{p.show ? `${episodeCode(p.season, p.episode)} · ${p.title}` : p.kind}</span>
+                  <span className="truncate text-sm text-muted-foreground">
+                    {p.show ? `${episodeCode(p.season, p.episode)} · ${p.title}` : [p.artist, p.album].filter(Boolean).join(' · ') || p.kind}
+                  </span>
                   <span className="text-sm">
                     {p.user} · {p.method === 'direct' ? 'Direct play' : p.method === 'remux' ? 'Direct stream' : 'Converting'}
                   </span>

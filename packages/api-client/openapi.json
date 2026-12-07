@@ -20594,6 +20594,19 @@
           "method"
         ],
         "properties": {
+          "album": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The album and its artist, for a song."
+          },
+          "artist": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "duration": {
             "type": "number",
             "format": "double"
