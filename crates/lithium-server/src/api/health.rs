@@ -26,7 +26,13 @@ pub struct Health {
     pub public_key: String,
     /// The household whose config this server keeps (its id only), for installs setting up nearby.
     pub household: Option<String>,
+    /// Changes each time the server process starts: a page waiting for a restart compares it.
+    pub boot: String,
 }
+
+/// This process's boot mark (a new process makes a new one).
+static BOOT: std::sync::LazyLock<String> =
+    std::sync::LazyLock::new(|| uuid::Uuid::new_v4().to_string());
 
 /// Server health and identity.
 #[utoipa::path(
@@ -58,6 +64,7 @@ pub async fn health(State(state): State<AppState>) -> (StatusCode, Json<Health>)
         server_name: name.map_or_else(|| state.identity.name.clone(), |(name,)| name),
         public_key: state.identity.public_key.clone(),
         household: crate::api::household::master_of(&state).await,
+        boot: BOOT.clone(),
     };
     (code, Json(body))
 }

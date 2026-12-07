@@ -3423,6 +3423,110 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/backups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The backups at the destination, newest first. */
+        get: operations["list_backups"];
+        put?: never;
+        /** Backs up now; the run shows on the Activity page. */
+        post: operations["back_up"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/backups/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Backup settings, the last run and the next one. */
+        get: operations["get_backup_settings"];
+        /** Saves the backup settings and secrets. */
+        put: operations["put_backup_settings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/backups/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks the server can write, list and delete at a destination (nothing is saved). */
+        post: operations["test_backup_destination"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/backups/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a backup from the destination. */
+        delete: operations["delete_backup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/backups/{name}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Gives a link to download a backup. */
+        post: operations["download_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/backups/{name}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Checks a backup whole without restoring it. */
+        post: operations["verify_backup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server/email": {
         parameters: {
             query?: never;
@@ -3450,6 +3554,63 @@ export interface paths {
         put?: never;
         /** Sends a test email through the saved settings. */
         post: operations["test_server_email"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/restore/apply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restores the inspected backup: the server restarts with it (exit code 75), keeping its
+         *     current files in a `before-restore` folder.
+         */
+        post: operations["apply_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/restore/inspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Unpacks and checks a backup for restoring: what it holds, and which of its library folders
+         *     this server can reach.
+         */
+        post: operations["inspect_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/restore/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Receives a backup file to restore, streamed to disk. */
+        put: operations["upload_restore"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4233,6 +4394,10 @@ export interface components {
             /** @description What's open, like a title's name. */
             title?: string | null;
         };
+        ApplyRequest: {
+            /** @description New places for library folders missing on this machine. */
+            remaps?: components["schemas"]["FolderRemap"][];
+        };
         /** @enum {string} */
         ArtworkStorage: "cache" | "media" | "none";
         /** @description Something that needs a look: `unmatched`, `no_poster`, `unreadable` or `no_thumbnails`. */
@@ -4271,6 +4436,175 @@ export interface components {
             item: components["schemas"]["Item"];
             /** Format: int64 */
             request_id: number;
+        };
+        /** @description A destination's settings; its secret (password or key) is kept apart, sealed. */
+        BackupDestination: {
+            /** @enum {string} */
+            kind: "folder";
+            path: string;
+        } | {
+            bucket: string;
+            /** @description `https://s3.eu-central-1.amazonaws.com`, `http://nas:9000`, … */
+            endpoint: string;
+            key_id: string;
+            /** @enum {string} */
+            kind: "s3";
+            /** @description A folder in the bucket, if any. */
+            prefix?: string;
+            /** @description Empty: `us-east-1`. */
+            region?: string;
+        } | {
+            /** @enum {string} */
+            kind: "webdav";
+            url: string;
+            user?: string;
+        } | {
+            host: string;
+            /** @description The server's key (SHA-256 fingerprint), trusted when the destination was tested. */
+            host_key?: string | null;
+            /** @enum {string} */
+            kind: "sftp";
+            path: string;
+            /** Format: int32 */
+            port?: number;
+            user: string;
+        };
+        BackupEntry: {
+            name: string;
+            sha256: string;
+            /** Format: int64 */
+            size: number;
+        };
+        /** @enum {string} */
+        BackupEvery: "off" | "daily" | "weekly";
+        /** @description One backup at the destination. */
+        BackupFile: {
+            /** @description When it was written (RFC 3339), from the destination. */
+            modified?: string | null;
+            name: string;
+            /** @description Made by this server. */
+            ours: boolean;
+            /** Format: int64 */
+            size: number;
+        };
+        BackupFolder: {
+            /** @description The folder can be reached from this server. */
+            found: boolean;
+            path: string;
+        };
+        /** @description What the backup holds, and how its library folders fare on this machine. */
+        BackupInspection: {
+            folders: components["schemas"]["BackupFolder"][];
+            manifest: components["schemas"]["BackupManifest"];
+            /** @description The backup is this server's own (same server id). */
+            same_server: boolean;
+        };
+        /** @description What a backup says about itself. */
+        BackupManifest: {
+            /** @description When it was made (RFC 3339, UTC). */
+            created: string;
+            /** @description The data folder it came from; restoring elsewhere rewrites paths under it. */
+            data_dir: string;
+            encrypted: boolean;
+            files: components["schemas"]["BackupEntry"][];
+            /** Format: int32 */
+            format: number;
+            /** @description The libraries' folders, for remapping on another machine. */
+            library_folders: string[];
+            parts: components["schemas"]["BackupParts"];
+            /**
+             * Format: int64
+             * @description The last database migration applied.
+             */
+            schema: number;
+            server_id: string;
+            server_name: string;
+            server_version: string;
+        };
+        /** @description The optional parts of a backup. */
+        BackupParts: {
+            /**
+             * @description Posters, backdrops and people pictures.
+             * @default false
+             */
+            artwork: boolean;
+            /**
+             * @description Plays, watch progress and ratings.
+             * @default true
+             */
+            history: boolean;
+            /**
+             * @description Downloaded subtitles.
+             * @default true
+             */
+            subtitles: boolean;
+            /**
+             * @description Preview thumbnails.
+             * @default false
+             */
+            thumbnails: boolean;
+            /**
+             * @description Torrent resume state.
+             * @default true
+             */
+            torrents: boolean;
+        };
+        /** @description The last backup run. */
+        BackupRun: {
+            /** @description When it ended (RFC 3339). */
+            at: string;
+            /** @description Why it failed. */
+            error?: string | null;
+            /** @description The backup's file name, when it succeeded. */
+            name?: string | null;
+            ok: boolean;
+            /** Format: int64 */
+            size?: number | null;
+        };
+        BackupSchedule: {
+            every: components["schemas"]["BackupEvery"];
+            /**
+             * Format: int32
+             * @description Hour of the day, 0–23, server local time.
+             */
+            hour: number;
+            /**
+             * Format: int32
+             * @description For weekly backups: 0 = Monday … 6 = Sunday.
+             */
+            weekday: number;
+        };
+        /** @description Backup settings, saved as JSON under [`SETTINGS_KEY`]. Secrets are kept apart, sealed. */
+        BackupSettings: {
+            destination: components["schemas"]["BackupDestination"];
+            /**
+             * Format: int32
+             * @description How many of this server's backups to keep at the destination.
+             */
+            keep: number;
+            parts: components["schemas"]["BackupParts"];
+            schedule: components["schemas"]["BackupSchedule"];
+        };
+        BackupState: {
+            /** @description The default folder, inside the data folder. */
+            default_folder: string;
+            /** @description A password protects new backups. */
+            has_password: boolean;
+            /** @description The destination's password or key is saved. */
+            has_secret: boolean;
+            last?: null | components["schemas"]["BackupRun"];
+            /** @description When the last successful backup ended (RFC 3339). */
+            last_ok?: string | null;
+            /** @description The next scheduled backup (local time, `YYYY-MM-DDTHH:MM:SS`); none when off. */
+            next?: string | null;
+            /** @description A backup runs now. */
+            running: boolean;
+            settings: components["schemas"]["BackupSettings"];
+            /**
+             * @description The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`,
+             *     `thumbnails`, …).
+             */
+            sizes: components["schemas"]["StoragePart"][];
         };
         /** @description Someone who watched a title and shares it. */
         Badge: {
@@ -5149,6 +5483,11 @@ export interface components {
             /** Format: int64 */
             started_at: number;
         };
+        /** @description A library folder's new place on this machine. */
+        FolderRemap: {
+            from: string;
+            to: string;
+        };
         /** @description An account that was a person of the household: another household can adopt it. */
         FormerPerson: {
             uid: string;
@@ -5184,6 +5523,8 @@ export interface components {
             tracks: number;
         };
         Health: {
+            /** @description Changes each time the server process starts: a page waiting for a restart compares it. */
+            boot: string;
             /** @description The household whose config this server keeps (its id only), for installs setting up nearby. */
             household?: string | null;
             /** @description The server's public key (z-base-32): its identity towards other servers. */
@@ -5453,6 +5794,17 @@ export interface components {
             definitions_source?: string | null;
             /** @description A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off. */
             solver_url?: string | null;
+        };
+        /**
+         * @description Which backup to inspect: one at the destination (`name`), a file the server can read (`path`),
+         *     or, with neither, the file uploaded last (`PUT /server/restore/upload`).
+         */
+        InspectRequest: {
+            name?: string | null;
+            /** @description For an encrypted backup. */
+            password?: string | null;
+            /** @description A local path or `smb://…`. */
+            path?: string | null;
         };
         /** @description A pending invite. */
         Invite: {
@@ -7194,6 +7546,10 @@ export interface components {
             /** Format: int64 */
             output_tokens: number;
         };
+        Started: {
+            /** @description The job on the Activity page. */
+            job: string;
+        };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
             /** Format: int64 */
@@ -7474,10 +7830,22 @@ export interface components {
             movie_template?: string | null;
             track_template?: string | null;
         };
+        TestDestination: {
+            destination: components["schemas"]["BackupDestination"];
+            /** @description Absent: the saved one. */
+            secret?: string | null;
+        };
         TestResult: {
             caps: components["schemas"]["Caps"];
             error?: string | null;
             ok: boolean;
+        };
+        Tested: {
+            /**
+             * @description For SFTP: the server's key, to save with the destination (`host_key`) so later backups
+             *     trust only that server.
+             */
+            host_key?: string | null;
         };
         /**
          * @description Layout of a file's seek preview thumbnails: tile `i` shows time `i * interval` and sits at
@@ -7614,6 +7982,13 @@ export interface components {
              * @description Set when it's already wanted.
              */
             wanted_id?: number | null;
+        };
+        UpdateBackups: {
+            /** @description The backup password: absent keeps it, empty removes it. */
+            password?: string | null;
+            /** @description The destination's password or key: absent keeps it, empty removes it. */
+            secret?: string | null;
+            settings: components["schemas"]["BackupSettings"];
         };
         UpdateConnection: {
             name?: string | null;
@@ -16609,6 +16984,324 @@ export interface operations {
             };
         };
     };
+    list_backups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupFile"][];
+                };
+            };
+            /** @description The destination can't be read */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    back_up: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Started"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description A backup runs already */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_backup_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupState"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    put_backup_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBackups"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupState"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    test_backup_destination: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TestDestination"];
+            };
+        };
+        responses: {
+            /** @description It works */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Tested"];
+                };
+            };
+            /** @description It doesn't, and why */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's file name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    download_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's file name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadLink"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    verify_backup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The backup's file name */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The backup is good */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupManifest"];
+                };
+            };
+            /** @description It isn't, and why */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It needs a password, and none is saved */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_server_email: {
         parameters: {
             query?: never;
@@ -16697,6 +17390,164 @@ export interface operations {
                 };
             };
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    apply_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplyRequest"];
+            };
+        };
+        responses: {
+            /** @description Restarting to finish */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    inspect_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InspectRequest"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BackupInspection"];
+                };
+            };
+            /** @description Not a backup, damaged, newer, or the wrong password */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description It needs a password */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/zip": number[];
+            };
+        };
+        responses: {
+            /** @description Received */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not enough free space */
+            507: {
                 headers: {
                     [name: string]: unknown;
                 };

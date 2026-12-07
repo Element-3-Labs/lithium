@@ -4,6 +4,7 @@ mod activity;
 pub mod apps;
 mod artwork;
 mod avatars;
+mod backups;
 mod calendar;
 pub mod cast;
 pub mod cast_dlna;
@@ -81,6 +82,7 @@ pub const PREFIX: &str = "/api/v1";
     tags(
         (name = "system", description = "Server status and API description"),
         (name = "auth", description = "First-run setup, sign-in and sign-out"),
+        (name = "backups", description = "Server backups, and restoring a whole server from one"),
         (name = "me", description = "The signed-in user"),
         (name = "notifications", description = "What each person is told, and where (channels)"),
         (name = "household", description = "Households: the people sharing Lithium installs, and their config"),
@@ -131,6 +133,10 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(health::health))
         .routes(routes!(session::status, session::setup))
         .routes(routes!(session::login))
+        // Open while the server has no owner (a new server restoring), else the owner's.
+        .routes(routes!(backups::inspect))
+        .routes(routes!(backups::upload))
+        .routes(routes!(backups::apply))
         // The link code is the authorization (throttled like passwords).
         .routes(routes!(links::claim))
         // The invite code is the authorization.
@@ -192,6 +198,12 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
                 ))
                 .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
         )
+        .routes(routes!(backups::get_settings, backups::put_settings))
+        .routes(routes!(backups::test_destination))
+        .routes(routes!(backups::list, backups::back_up))
+        .routes(routes!(backups::verify))
+        .routes(routes!(backups::download))
+        .routes(routes!(backups::delete))
         .routes(routes!(users::list, users::create))
         .routes(routes!(users::get, users::update, users::delete))
         .routes(routes!(users::get_libraries, users::set_libraries))

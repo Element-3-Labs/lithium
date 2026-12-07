@@ -7,6 +7,7 @@ mod diagnostics;
 mod agents;
 mod api;
 mod auth;
+mod backups;
 mod cast;
 mod discovery;
 mod dlna;

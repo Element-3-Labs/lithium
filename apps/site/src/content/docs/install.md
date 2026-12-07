@@ -88,7 +88,7 @@ To change the port, the data folder or anything else, see [Configuration](/docs/
 
 ### Keep it running
 
-On Linux, a systemd service starts the server with the machine and restarts it if it stops. Adjust the paths and the user to yours:
+On Linux, a systemd service starts the server with the machine and restarts it if it stops. `RestartForceExitStatus=75` restarts it when it asks to, to finish restoring a backup. Adjust the paths and the user to yours:
 
 ```ini
 # /etc/systemd/system/lithium.service
@@ -101,6 +101,7 @@ Wants=network-online.target
 User=lithium
 ExecStart=/opt/lithium/lithium-server --data-dir /var/lib/lithium
 Restart=on-failure
+RestartForceExitStatus=75
 
 [Install]
 WantedBy=multi-user.target
@@ -163,6 +164,7 @@ What's in it:
 | `lithium.toml` | The config file, when you make one. |
 | `images`, `thumbnails`, `subtitles` | Artwork, preview thumbnails and subtitles the server saved. |
 | `torrents`, `downloads` | The torrent engine's state and downloads in progress. |
+| `backups` | Backups, unless you chose another place, and copies made before upgrades. |
 | `transcode`, `offline-cache` | Temporary conversions; safe to lose. |
 | `tools` | FFmpeg, when the server had to download it. |
 
@@ -170,18 +172,33 @@ Your media stays where it is. The server never moves it into the data folder.
 
 ## Backups
 
-Back up `lithium.db`, `identity.key` and `secrets.key` together:
+The server backs itself up every night at 03:00 and keeps the last 7 backups. Change this in **Server settings → Backups**: only the server's owner sees that page.
 
-- Without `identity.key`, the server gets a new key for remote access.
-- Without `secrets.key`, the passwords of network shares must be entered again.
+A backup is one `.zip` file holding everything but your media:
 
-To copy the database while the server runs, use SQLite's backup command rather than copying the file:
+- **Always:** the database (accounts, sign-ins, libraries, settings, playlists, requests, the wanted list), `identity.key`, `secrets.key` and `lithium.toml`.
+- **You choose:** watch history, downloaded subtitles and torrent progress (on by default), artwork and preview pictures (off: they are fetched or made again).
 
-```sh
-sqlite3 lithium.db ".backup '/path/to/backup/lithium.db'"
-```
+On the page you choose:
 
-Artwork, thumbnails and the rest can be fetched or made again, so a backup can skip them.
+- **Where:** a folder on the server, another disk, or a network share. The default folder is `backups` in the data folder; another disk is safer, since a failed disk would take both.
+- **When:** every day, every week, or only when you click **Back up now**, and how many to keep.
+- **A password:** it encrypts new backups (AES, which 7-Zip also opens). Keep it somewhere safe: nobody can restore a backup without it.
+
+Each backup in the list can be downloaded, checked with **Verify**, restored or deleted. The owner gets a notification when a backup fails, or when none has worked for a while.
+
+### Restore, or move to a new computer
+
+- **On the same server:** **Restore…** next to a backup, or **Restore from a file…**.
+- **On a new computer:** install Lithium, and on its first screen click **Restore from a backup** instead of creating an account.
+
+Lithium shows what the backup holds and asks where each library folder is now, if it isn't at the same place. It then restarts to finish. The server comes back with the same accounts, sign-ins and identity, so the apps stay connected; turn the old server off. What was there before is kept aside in the data folder, in `before-restore-<date>`.
+
+The desktop app and the Lithium Server app restart the server on their own. Under systemd, `RestartForceExitStatus=75` does it. Run by hand, the server stops and says so: start it again to finish.
+
+### Before upgrades
+
+Before a new version changes the database, the server copies it with both keys to `backups/before-<version>-<date>` in the data folder, and keeps the last 3. To go back to the previous version, put that `lithium.db` back with the previous server.
 
 ## Updates
 

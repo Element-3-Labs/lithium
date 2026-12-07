@@ -12,6 +12,7 @@ group('describe', () => {
   it('offers nothing while it starts or stops', () => {
     expect(describe({ ...base, phase: 'starting' }).action).toBeNull()
     expect(describe({ ...base, phase: 'stopping' }).action).toBeNull()
+    expect(describe({ ...base, phase: 'restarting' })).toMatchObject({ title: 'Restarting…', action: null })
   })
 
   it('says when a crashed server restarts, and offers to start it', () => {
