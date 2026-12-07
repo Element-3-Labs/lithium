@@ -7,6 +7,11 @@ name: lithium-ffmpeg
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the release and pin its SHA-256s on main (off to only try the builds).
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -19,26 +24,44 @@ jobs:
         include:
           - { os: macos-15, triple: aarch64-apple-darwin, shell: bash }
           - { os: macos-15-intel, triple: x86_64-apple-darwin, shell: bash }
-          - { os: ubuntu-22.04, triple: x86_64-unknown-linux-gnu, shell: bash }
-          - { os: ubuntu-22.04-arm, triple: aarch64-unknown-linux-gnu, shell: bash }
-          # MSYS2's MinGW shell: FFmpeg's configure and make need a Unix shell on Windows.
-          - { os: windows-latest, triple: x86_64-pc-windows-msvc, shell: 'msys2 {0}' }
+          # Linux: on an old glibc (2.28), so the programs run on any distribution since 2018.
+          - { os: ubuntu-24.04, triple: x86_64-unknown-linux-gnu, shell: bash, container: 'quay.io/pypa/manylinux_2_28_x86_64' }
+          - { os: ubuntu-24.04-arm, triple: aarch64-unknown-linux-gnu, shell: bash, container: 'quay.io/pypa/manylinux_2_28_aarch64' }
+          # 32-bit Arm (older Raspberry Pis): cross-built on Ubuntu 20.04 (glibc 2.31), checked under QEMU.
+          - { os: ubuntu-24.04, triple: armv7-unknown-linux-gnueabihf, shell: bash, container: 'ubuntu:20.04', cross: arm-linux-gnueabihf- }
+          # MSYS2's MinGW shells: FFmpeg's configure and make need a Unix shell on Windows.
+          - { os: windows-latest, triple: x86_64-pc-windows-msvc, shell: 'msys2 {0}', msystem: MINGW64, msys: mingw-w64-x86_64, extra: 'mingw-w64-x86_64-nasm mingw-w64-x86_64-ffnvcodec-headers' }
+          - { os: windows-11-arm, triple: aarch64-pc-windows-msvc, shell: 'msys2 {0}', msystem: CLANGARM64, msys: mingw-w64-clang-aarch64, extra: '' }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    container: ${{ matrix.container }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: ${{ matrix.shell }}
+    env:
+      FFMPEG_TARGET: ${{ matrix.triple }}
+      FFMPEG_CROSS: ${{ matrix.cross }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Tools (Linux)
-        if: runner.os == 'Linux'
+      - name: Tools (manylinux)
+        if: startsWith(matrix.container, 'quay.io/pypa/manylinux')
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends nasm cmake pkg-config zlib1g-dev libbz2-dev
+          dnf install -y git
+          if [ "$(uname -m)" = x86_64 ]; then dnf install -y nasm; fi
+      - name: Tools (Ubuntu, 32-bit Arm cross)
+        if: matrix.container == 'ubuntu:20.04'
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl git make cmake pkg-config xz-utils perl gcc libc6-dev \
+            gcc-arm-linux-gnueabihf g++-arm-linux-gnueabihf libc6-dev-armhf-cross qemu-user
+          echo "FFMPEG_RUN=qemu-arm -L /usr/arm-linux-gnueabihf" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+      - name: NVENC headers (Linux x64 and arm64)
+        if: startsWith(matrix.container, 'quay.io/pypa/manylinux')
+        run: |
           # NVENC's headers (MIT): it loads NVIDIA's driver only when there is one.
           git clone --depth 1 --branch n13.0.19.0 https://github.com/FFmpeg/nv-codec-headers.git /tmp/nvh
-          sudo make -C /tmp/nvh install PREFIX=/usr/local
+          make -C /tmp/nvh install PREFIX=/usr/local
       - name: Tools (macOS)
         if: runner.os == 'macOS'
         run: brew install nasm || true
@@ -46,12 +69,11 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          msystem: ${{ matrix.msystem }}
           path-type: inherit
           install: >-
             make diffutils tar
-            mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-nasm
-            mingw-w64-x86_64-pkgconf mingw-w64-x86_64-ffnvcodec-headers
+            ${{ matrix.msys }}-cc ${{ matrix.msys }}-cmake ${{ matrix.msys }}-pkgconf ${{ matrix.extra }}
       - name: Build
         run: sh scripts/ffmpeg/build.sh
       - uses: actions/upload-artifact@v4
@@ -62,6 +84,7 @@ jobs:
 
   publish:
     needs: build
+    if: inputs.publish
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -81,8 +104,8 @@ jobs:
           cat SHA256SUMS-* | sort -k2 > SHA256SUMS
           rm SHA256SUMS-*
           gh release view "ffmpeg-$version" >/dev/null 2>&1 \
-            || gh release create "ffmpeg-$version" --title "FFmpeg $version for Lithium" --prerelease \
-                 --notes "Lithium's LGPL build of FFmpeg $version (ffmpeg and ffprobe), made by scripts/ffmpeg/build.sh. Licenses and the build notice are in the ffmpeg-licenses archives. Source: https://ffmpeg.org/releases/ffmpeg-$version.tar.xz"
+            || gh release create "ffmpeg-$version" --title "FFmpeg ${version%-*} for Lithium (build ${version##*-})" --prerelease \
+                 --notes "Lithium's LGPL build of FFmpeg ${version%-*} (ffmpeg and ffprobe), build ${version##*-}, made by scripts/ffmpeg/build.sh. Licenses and the build notice are in the ffmpeg-licenses archives. Source: https://ffmpeg.org/releases/ffmpeg-${version%-*}.tar.xz"
           gh release upload "ffmpeg-$version" ./* --clobber
           {
             echo "### FFmpeg $version: SHA-256s pinned"

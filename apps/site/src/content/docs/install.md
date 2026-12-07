@@ -59,11 +59,19 @@ Each release has a server archive per platform, on the [releases page](https://g
 |---|---|
 | Linux x64 | `lithium-server-<version>-x86_64-unknown-linux-gnu.tar.gz` |
 | Linux arm64 | `lithium-server-<version>-aarch64-unknown-linux-gnu.tar.gz` |
+| Linux 32-bit Arm (Raspberry Pi 2 and up with a 32-bit system) | `lithium-server-<version>-armv7-unknown-linux-gnueabihf.tar.gz` |
 | macOS, Apple silicon | `lithium-server-<version>-aarch64-apple-darwin.tar.gz` |
 | macOS, Intel | `lithium-server-<version>-x86_64-apple-darwin.tar.gz` |
 | Windows x64 | `lithium-server-<version>-x86_64-pc-windows-msvc.zip` |
+| Windows on Arm | `lithium-server-<version>-aarch64-pc-windows-msvc.zip` |
 
-Each archive holds the server, Lithium's own FFmpeg and ffprobe, the web app (`web/`) and the licenses. Unpack it anywhere and start the server:
+Each archive holds the server, Lithium's own FFmpeg and ffprobe, the web app (`web/`) and the licenses. Nothing else needs installing:
+
+- **Linux:** any distribution with glibc 2.28 or later (2018 on: Debian 10, Ubuntu 18.10, RHEL and Rocky 8, Fedora, openSUSE Leap 15, most NAS systems); 2.31 for 32-bit Arm (Raspberry Pi OS 11). It uses the system's certificates for HTTPS: most systems have them; on a minimal one, install `ca-certificates`. Distributions built on musl, like Alpine, run [the Docker image](#docker) instead.
+- **macOS:** 12 or later. The programs are signed and notarized.
+- **Windows:** 10 or later.
+
+Unpack it anywhere and start the server:
 
 ```sh
 tar -xzf {{archive}}.tar.gz
@@ -100,6 +108,41 @@ WantedBy=multi-user.target
 ```sh
 sudo systemctl enable --now lithium
 ```
+
+## Docker
+
+The server is also an image for `linux/amd64`, `linux/arm64` and `linux/arm/v7`, with the same FFmpeg and web app: `ghcr.io/element-3-labs/lithium`. Its data folder is `/data`; mount your libraries wherever you like and add them from the web app.
+
+```sh
+docker run -d --name lithium --restart unless-stopped \
+  -p 8730:8730 \
+  -v lithium-data:/data \
+  -v /path/to/media:/media \
+  ghcr.io/element-3-labs/lithium:latest
+```
+
+Or with Docker Compose:
+
+```yaml
+# compose.yaml
+services:
+  lithium:
+    image: ghcr.io/element-3-labs/lithium:latest
+    restart: unless-stopped
+    ports:
+      - "8730:8730"
+    volumes:
+      - lithium-data:/data
+      - /path/to/media:/media
+volumes:
+  lithium-data:
+```
+
+- **Your files:** the server runs as user 1000. If your media belongs to someone else, run it as them with `--user <uid>:<gid>` (`user:` in Compose), and give that user the data folder.
+- **Apps finding it on your network:** the server announces itself with mDNS, which needs the host's network: `--network host` (`network_mode: host`), without `-p`.
+- **NVIDIA hardware conversions:** with the NVIDIA Container Toolkit, add `--gpus all` (or a `deploy.resources.reservations.devices` entry in Compose).
+- **Updating:** `docker pull ghcr.io/element-3-labs/lithium:latest`, then recreate the container. The data folder stays. Each version has its own tag too, like `:<version>`, to stay on one.
+- **Settings:** any setting from [Configuration](/docs/configuration/) as an environment variable, like `-e LITHIUM_LOG=debug`.
 
 ## The data folder
 

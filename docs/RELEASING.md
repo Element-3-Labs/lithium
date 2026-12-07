@@ -7,20 +7,25 @@ Work happens on `main`. **Deploying is force-pushing `main` into `env/production
 |---|---|---|
 | **lithium-ci** (`.github/workflows/lithium-ci.yml`) | Pushes to `main`, pull requests, and inside lithium-production | The tests: Rust, web UI, Apple TV app, website |
 | **lithium-production** (`.github/workflows/lithium-production.yml`) | Pushes to `env/production` | The tests; then, for a new version, every app and server (lithium-release), published only if all built; then the website, deployed with links to that release |
-| **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, and server archives |
+| **lithium-release** (`.github/workflows/lithium-release.yml`) | Called by lithium-production (or by hand, to retry a version) | A draft release `v<version>`: the app for macOS (Apple silicon, Intel), Windows and Linux, its update manifest, server archives, and the server's Docker image `ghcr.io/element-3-labs/lithium:<version>` |
 | **lithium-ffmpeg** (`.github/workflows/lithium-ffmpeg.yml`) | By hand, once per FFmpeg version | Release `ffmpeg-<version>`: Lithium's LGPL `ffmpeg` and `ffprobe` for every platform, their licenses, `SHA256SUMS` |
 
 **Saving compute:** on `main` and pull requests, lithium-ci runs only the suites a change touches
 (none for docs). In production, the tests aren't run again when every suite already passed on that
-exact commit on `main`. Each release compiles the server once per platform: the app's copy is also
-packed as the server archive (`scripts/pack-server.sh`).
+exact commit on `main`. Each release compiles the server once per platform: on macOS and Windows x64
+the app's copy is also packed as the server archive (`scripts/pack-server.sh`). Linux's archives
+are built apart, on an old glibc (the manylinux_2_28 images; Ubuntu 20.04 for 32-bit Arm), so they run
+on any distribution since 2018; Windows on Arm's too. The Docker image is made from Linux's archives.
 
 **The gate:** each step of lithium-production needs the ones before it. A failed test or a failed
 build stops everything after it: the release stays a draft (apps don't see it), and the website
 isn't deployed.
 
-Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage),
-and server archives for Linux x64 and arm64 too.
+Platforms: macOS 12+ (Apple silicon and Intel), Windows 10+ (x64), Linux x64 (`.deb`, AppImage).
+Server archives for those and for Linux arm64, Linux 32-bit Arm (armv7) and Windows on Arm; the
+Docker image for `linux/amd64`, `linux/arm64` and `linux/arm/v7`. The Linux archives need glibc 2.28
+(2.31 on armv7) and nothing else; the Windows programs carry their C runtime; the macOS archives'
+programs are signed and notarized like the app (`scripts/macos-sign.sh`).
 
 ## Once: secrets
 
@@ -33,7 +38,7 @@ In the repository's **Settings → Secrets and variables → Actions**:
 | `APPLE_CERTIFICATE` | The Developer ID Application certificate, exported as `.p12`, base64 (`base64 -i cert.p12`) | The Mac app isn't signed: macOS refuses to open it |
 | `APPLE_CERTIFICATE_PASSWORD` | The `.p12`'s password | Same |
 | `APPLE_SIGNING_IDENTITY` | e.g. `Developer ID Application: Your Name (TEAMID)` | Same |
-| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns |
+| `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID` | The Apple account, an app-specific password, the team id: for notarization | Signed but not notarized: macOS still warns (the server archives' programs aren't signed either) |
 | `CLOUDFLARE_API_TOKEN` | A Cloudflare API token with **Cloudflare Pages: Edit** | The website isn't deployed (the step fails) |
 | `CLOUDFLARE_ACCOUNT_ID` | The Cloudflare account id (dashboard sidebar) | Same |
 
@@ -42,14 +47,22 @@ The update key's public half is in `apps/desktop/src-tauri/tauri.conf.json` (`pl
 apps can't update any more (a new key needs a manual reinstall), and leaking them lets someone
 sign an update.
 
+The Docker image needs no secret (the workflow's own token pushes it). **Once, after the first
+release:** GitHub makes the package `lithium` private; make it public in the organization's
+**Packages → lithium → Package settings → Change visibility**.
+
 Windows signing (to avoid SmartScreen's warning) needs a code-signing certificate and
 `bundle.windows.certificateThumbprint` or a signing command in `tauri.conf.json`: not set up yet.
 
 ## When FFmpeg changes (rarely)
 
 1. Raise `FFMPEG_VERSION` and its SHA-256 in `scripts/ffmpeg/build.sh` (check the release's
-   signature), and `VERSION` in `crates/lithium-server/src/tools.rs`.
-2. Run the **lithium-ffmpeg** workflow (Actions → lithium-ffmpeg → Run workflow).
+   signature), and `VERSION` in `crates/lithium-server/src/tools.rs` (and its `DOWNLOADS`).
+   `VERSION` is FFmpeg's version then Lithium's build of it (`9.1-2`): a new build of the same
+   FFmpeg (other flags, other platforms) raises the build number, so it's a new release and servers
+   already out keep downloading the files they pinned.
+2. Run the **lithium-ffmpeg** workflow (Actions → lithium-ffmpeg → Run workflow). Untick
+   **publish** to only try the builds.
 3. Nothing else: when it has published the builds, it commits their SHA-256s to `main` as
    `crates/lithium-server/ffmpeg.sha256`. Release builds and servers accept only the files pinned
    there.

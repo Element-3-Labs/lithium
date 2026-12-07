@@ -53,6 +53,8 @@ describe('analytics', () => {
     expect(hrefs.map((h) => releaseAsset(h.split('/').pop()!)?.platform)).toEqual(['macos', 'macos', 'windows', 'linux', 'linux'])
     expect(releaseAsset('Lithium_0.2.0_aarch64.dmg')).toEqual({ app: 'desktop', platform: 'macos', arch: 'arm64', format: 'dmg', version: '0.2.0' })
     expect(releaseAsset('lithium-server-0.2.0-aarch64-unknown-linux-gnu.tar.gz')).toMatchObject({ app: 'server', platform: 'linux', arch: 'arm64' })
+    expect(releaseAsset('lithium-server-0.2.0-armv7-unknown-linux-gnueabihf.tar.gz')).toMatchObject({ app: 'server', platform: 'linux', arch: 'arm' })
+    expect(releaseAsset('lithium-server-0.2.0-aarch64-pc-windows-msvc.zip')).toMatchObject({ app: 'server', platform: 'windows', arch: 'arm64' })
     expect(releaseAsset('Lithium_0.2.0_x64_en-US.msi.sig')).toBeNull()
   })
 

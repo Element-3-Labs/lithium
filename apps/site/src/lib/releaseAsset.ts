@@ -3,14 +3,14 @@
 export type ReleaseAsset = {
   app: 'desktop' | 'server'
   platform: 'macos' | 'windows' | 'linux'
-  arch: 'arm64' | 'x64'
+  arch: 'arm64' | 'x64' | 'arm'
   format: string
   version: string
 }
 
-const ARCH: Record<string, ReleaseAsset['arch']> = { aarch64: 'arm64', x64: 'x64', amd64: 'x64', x86_64: 'x64' }
+const ARCH: Record<string, ReleaseAsset['arch']> = { aarch64: 'arm64', x64: 'x64', amd64: 'x64', x86_64: 'x64', armv7: 'arm' }
 const DESKTOP: Record<string, ReleaseAsset['platform']> = { dmg: 'macos', msi: 'windows', AppImage: 'linux', deb: 'linux' }
-const SERVER: Record<string, ReleaseAsset['platform']> = { 'apple-darwin': 'macos', 'pc-windows-msvc': 'windows', 'unknown-linux-gnu': 'linux' }
+const SERVER: Record<string, ReleaseAsset['platform']> = { 'apple-darwin': 'macos', 'pc-windows-msvc': 'windows', 'unknown-linux-gnu': 'linux', 'unknown-linux-gnueabihf': 'linux' }
 
 /** `null` for anything that isn't an installer or a server archive (signatures, updater files, latest.json). */
 export function releaseAsset(file: string): ReleaseAsset | null {
@@ -19,7 +19,7 @@ export function releaseAsset(file: string): ReleaseAsset | null {
     const [, version, arch, format] = desktop
     return { app: 'desktop', platform: DESKTOP[format!]!, arch: ARCH[arch!]!, format: format!, version: version! }
   }
-  const server = /^lithium-server-(\d[^-]*)-(aarch64|x86_64)-(apple-darwin|pc-windows-msvc|unknown-linux-gnu)\.(tar\.gz|zip)$/.exec(file)
+  const server = /^lithium-server-(\d[^-]*)-(aarch64|x86_64|armv7)-(apple-darwin|pc-windows-msvc|unknown-linux-gnu|unknown-linux-gnueabihf)\.(tar\.gz|zip)$/.exec(file)
   if (server) {
     const [, version, arch, target, format] = server
     return { app: 'server', platform: SERVER[target!]!, arch: ARCH[arch!]!, format: format!, version: version! }
