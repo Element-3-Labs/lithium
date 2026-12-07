@@ -1,23 +1,9 @@
 ## Why
-
-Lithium stands on open-source projects (FFmpeg, librqbit, iroh, SQLite, Tauri and more), but the website names them only in passing. They should be credited where Lithium uses them, and all in one place.
+The "Built on open source" block was a grey card with underlined names: heavy, and out of step with the site's card-free sections.
 
 ## What Changes
-
-- One list of the projects Lithium is built on (`apps/site/src/data/builtOn.ts`): name, link, license, what it does in Lithium.
-- The Credits page opens with all of them, grouped (server, media, networking, apps), with their licenses.
-- The home page shows the main ones, linking to the Credits page.
-- Each feature page, media page and documentation page can name the projects behind it (`builtOn` in its front matter), shown as a "Built on" panel.
-- The documentation names the project where it does the work (librqbit for downloads, FFmpeg and hls.js for playback, iroh for remote access, the SMB library for shares, Tauri for the desktop apps).
-- The footer links "Open source" to the list.
-
-## Capabilities
-
-### New Capabilities
-- `website-credits`: the website credits the open-source projects Lithium is built on.
-
-### Modified Capabilities
+- No card: the open source keyhole mark in amber, the heading, a line saying Lithium is open source too (Apache License 2.0), and the link to every project.
+- The projects as hairline rows (name, then what it does); beside the heading on wide pages, under it in narrow columns such as the docs.
 
 ## Impact
-
-`apps/site`: content schemas, feature, media, docs and credits pages, the home page, the footer, docs and feature content, tests.
+- `apps/site/src/components/BuiltOn.astro`; more space above it on topic and feature pages.

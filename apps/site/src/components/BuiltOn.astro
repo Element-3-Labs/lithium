@@ -1,21 +1,38 @@
 ---
 // The open-source projects behind a page, linked, with a link to all of them on the Credits page.
+// No card: the open source mark and heading on one side, the projects as hairline rows on the other
+// (stacked when the container is narrow, as in the docs column).
+import Icon from './Icon.astro'
 import { type ProjectId, projects } from '../data/builtOn'
 
 interface Props { ids: ProjectId[]; class?: string }
 const { ids, class: extra } = Astro.props
 ---
 {ids.length > 0 && (
-  <aside class:list={['panel', extra]} aria-labelledby="built-on">
-    <h2 id="built-on" class="text-lg font-semibold tracking-tight">Built on open source</h2>
-    <ul class="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-      {ids.map((id) => (
-        <li class="text-sm leading-relaxed">
-          <a href={projects[id].url} class="font-medium text-foreground underline underline-offset-4 hover:text-primary">{projects[id].name}</a>
-          <span class="text-muted-foreground"> · {projects[id].does}</span>
-        </li>
-      ))}
-    </ul>
-    <p class="mt-5 text-sm"><a href="/credits/#built-on" class="text-primary underline underline-offset-4">Every project Lithium is built on</a></p>
+  <aside class:list={['@container', extra]} aria-labelledby="built-on">
+    <div class="grid gap-8 @3xl:grid-cols-[17rem_1fr] @3xl:gap-16">
+      <div>
+        <!-- The open source keyhole mark, drawn in the accent. -->
+        <svg viewBox="0 0 100 100" class="size-10 text-primary" aria-hidden="true">
+          <path fill="currentColor" d="M33 94.89A48 48 0 1 1 67 94.89L59 72.25A24 24 0 1 0 41 72.25Z" />
+        </svg>
+        <h2 id="built-on" class="mt-5 text-2xl font-semibold tracking-tight">Built on open source</h2>
+        <p class="mt-2 max-w-[40ch] text-sm leading-relaxed text-muted-foreground">Lithium stands on these projects, and is open source too, under the Apache License 2.0.</p>
+        <a href="/credits/#built-on" class="group mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+          Every project Lithium is built on
+          <Icon name="arrow" class="size-4 transition-transform group-hover:translate-x-0.5" />
+        </a>
+      </div>
+      <ul class="divide-y divide-white/[0.07] self-start border-y border-white/[0.07]">
+        {ids.map((id) => (
+          <li>
+            <a href={projects[id].url} class="group flex flex-col gap-1 rounded-sm py-4 outline-none focus-visible:ring-2 focus-visible:ring-ring @lg:flex-row @lg:items-baseline @lg:gap-6">
+              <span class="shrink-0 font-medium transition-colors group-hover:text-primary @lg:w-36">{projects[id].name}</span>
+              <span class="text-sm leading-relaxed text-muted-foreground">{projects[id].does}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   </aside>
 )}
