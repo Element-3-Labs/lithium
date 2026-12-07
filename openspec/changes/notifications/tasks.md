@@ -99,12 +99,13 @@
   - turn the main switch off;
   - D-pad: the page opens on the main switch and every control is reachable.
   - Verify: `node apps/web/tests/e2e/notification-channels.mjs` passes.
-- [ ] 4.6 `/impeccable audit` and `/impeccable polish` on both pages.
+- [x] 4.6 `/impeccable audit` and `/impeccable polish` on both pages.
   - Verify: the audit's findings are fixed or noted.
+  - Done: rendered scan clean; the beta badge was raised to 11px.
 
 ## 5. Docs
 
-- [ ] 5.1 `apps/site/src/content/docs/notifications.md`:
+- [x] 5.1 `apps/site/src/content/docs/notifications.md`:
   - each notification;
   - how to set up each channel (Telegram bot and chat id, Discord and Slack webhooks, ntfy topic, a webhook's JSON);
   - overrides;

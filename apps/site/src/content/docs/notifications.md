@@ -37,6 +37,8 @@ Under **Where they go**, press **Add a channel** and pick one. Each channel gets
 | **ntfy** | A **Topic**: pick a name that's hard to guess, and subscribe to it in the ntfy app. With **Advanced** on, you can use your own ntfy server and an access token. |
 | **Webhook** | A **URL**. Lithium posts JSON to it: `{key, title, body, link}`. Home Assistant, n8n and others take it. |
 
+To choose otherwise for one channel, open its **Notifications** under the channel and set any notification to **On** or **Off**; **As above** follows the switches in **What you get**. For example: everything on this device, but only **Request available** on Telegram.
+
 Each channel has a **Test** button, and says when it last sent something. When a delivery fails, it shows **Last try failed** with the reason.
 
 Tokens and webhook URLs are kept on your server and never shown again.
