@@ -62,3 +62,15 @@ describe('the full player and Back', () => {
     expect(nowPlaying.get()).toBe(false)
   })
 })
+
+describe('lyrics', () => {
+  it('follows the line being sung', async () => {
+    const { currentLine } = await import('@/components/player/LyricsPanel')
+    const lines = [{ at_ms: 1000 }, { at_ms: 4000 }, { at_ms: 9000 }]
+    expect(currentLine(lines, 0)).toBe(-1)
+    expect(currentLine(lines, 1000)).toBe(0)
+    expect(currentLine(lines, 8999)).toBe(1)
+    expect(currentLine(lines, 60_000)).toBe(2)
+    expect(currentLine([], 5000)).toBe(-1)
+  })
+})

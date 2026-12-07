@@ -1,8 +1,9 @@
 import { formatDuration } from '@lithium/core'
-import { ChevronDown, Info, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
+import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { type MusicBarProps, Volume } from '@/components/player/MusicBar'
+import LyricsPanel, { useLyrics } from '@/components/player/LyricsPanel'
 import Scrubber from '@/components/player/Scrubber'
 import { Button } from '@/components/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
@@ -16,15 +17,21 @@ import { cn } from '@/lib/utils'
 
 /** Which control had focus when the player was redrawn for the next song, to keep it there. */
 let lastFocus: string | undefined
+/** The panel open under the controls, kept for the next song. */
+let lastPanel: 'details' | 'lyrics' | null = null
 
 /**
  * The playing song full screen (Plexamp-style): its cover large, its names, the timeline and every
  * control, over its album's colours. Opened from the music bar; Escape, Back, a swipe down or the
  * chevron put it away. A swipe on the cover skips, a swipe up opens the queue.
  */
-export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode }) {
+export default function NowPlaying(props: MusicBarProps & { /** The song's facts (format, genres, equalizer). */ details?: ReactNode; /** The library song, for its lyrics. */ itemId?: number }) {
   const open = nowPlaying.use()
-  const [details, setDetails] = useState(false)
+  const [panel, setPanelHere] = useState(lastPanel)
+  const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
+  const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
+  // Asked for only while the player shows.
+  const lyrics = useLyrics(props.server, open ? props.itemId : undefined)
   // Already open when drawn: the next song, not an opening, so it doesn't slide in again.
   const [reopened] = useState(open)
   const { title, poster, server, paused, position, duration } = props
@@ -115,8 +122,13 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                 <div className="flex flex-wrap items-center justify-center gap-1 md:justify-start">
                   {props.actions}
                   <SleepMenu />
+                  {lyrics && (
+                    <Button variant="ghost" size="icon" aria-label="Lyrics" aria-expanded={panel === 'lyrics'} data-np="lyrics" className={cn(panel === 'lyrics' && 'text-primary')} onClick={() => toggle('lyrics')}>
+                      <MicVocal className="size-5" />
+                    </Button>
+                  )}
                   {props.details && (
-                    <Button variant="ghost" size="icon" aria-label="About this song" aria-expanded={details} data-np="details" className={cn(details && 'text-primary')} onClick={() => setDetails(!details)}>
+                    <Button variant="ghost" size="icon" aria-label="About this song" aria-expanded={panel === 'details'} data-np="details" className={cn(panel === 'details' && 'text-primary')} onClick={() => toggle('details')}>
                       <Info className="size-5" />
                     </Button>
                   )}
@@ -124,9 +136,14 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                     <Volume {...props} />
                   </span>
                 </div>
-                {details && (
+                {panel === 'details' && props.details && (
                   <div ref={reveal} className="flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
                     {props.details}
+                  </div>
+                )}
+                {panel === 'lyrics' && lyrics && (
+                  <div ref={reveal} className="rounded-xl bg-surface/70 p-3 backdrop-blur">
+                    <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
                   </div>
                 )}
               </div>

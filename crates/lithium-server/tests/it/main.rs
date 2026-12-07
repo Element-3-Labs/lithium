@@ -23,6 +23,7 @@ mod invites;
 mod libraries;
 mod library_sort;
 mod links;
+mod lyrics;
 mod manager;
 mod media_downloads;
 mod metadata;
