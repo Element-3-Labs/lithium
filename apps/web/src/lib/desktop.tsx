@@ -122,3 +122,10 @@ export async function installDesktopUpdates(): Promise<(() => void) | undefined>
     })
   })
 }
+
+/** Brings the main window forward: restored, shown and focused. On macOS that switches to its Space, on Windows to its desktop. */
+export async function bringToFront() {
+  if (!isDesktop) return
+  const { invoke } = await import('@tauri-apps/api/core')
+  await invoke('tray_open_main')
+}
