@@ -41,7 +41,12 @@ export function focusFirstMedia(main: HTMLElement, wait = WAIT_MS): () => void {
     const active = document.activeElement
     const lost = !active || active === document.body
     if (!lost) {
-      if (active === placed) return
+      // Still where this put it: move up when an earlier row shows its tiles (it loaded later).
+      if (active === placed) {
+        const first = arrivalTarget(main)
+        if (first && first !== placed) (first.focus({ preventScroll: true }), (placed = first))
+        return
+      }
       // The page focused something of its own (its heading, a search field), or focus moved on
       // from where it was when the page opened (the menu): leave it.
       if (main.contains(active) || active !== start) return void finish()

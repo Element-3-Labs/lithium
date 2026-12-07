@@ -44,6 +44,15 @@ describe('focus on arrival', () => {
     expect((document.activeElement as HTMLElement).textContent).toBe('Three')
   })
 
+  it('moves up when an earlier row loads after a later one', async () => {
+    const main = page('<section id="recent"></section><section><a href="/t/9" data-media>Playlist</a></section>')
+    focusFirstMedia(main)
+    expect((document.activeElement as HTMLElement).textContent).toBe('Playlist')
+    main.querySelector('#recent')!.innerHTML = '<a href="/t/1" data-media>Recent</a>'
+    await tick()
+    expect((document.activeElement as HTMLElement).textContent).toBe('Recent')
+  })
+
   it('leaves focus the page took itself, and stops when cancelled', async () => {
     const main = page('<input aria-label="Search">')
     main.querySelector('input')!.focus()
