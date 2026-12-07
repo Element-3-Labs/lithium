@@ -1,32 +1,35 @@
 ---
-// Very blurry posters floating along the page's sides, drifting at their own speed as you scroll.
+// Very blurry posters straddling the content column's edges: soft colour behind the page, drifting at their own speed as you scroll.
 // The same credited posters as the hero (see /credits/). Hidden on narrow screens, still for reduced motion.
 import type { ImageMetadata } from 'astro'
 import { Image } from 'astro:assets'
 
 const files = import.meta.glob<{ default: ImageMetadata }>('../assets/posters/*.jpg', { eager: true })
 const posters = Object.values(files).map((f) => f.default)
-const COUNT = 22
-// Fixed pseudo-random layout, so every build and visit looks the same.
+const COUNT = 14
+// Fixed pseudo-random layout, so every build and visit looks the same. Each poster straddles an edge
+// of the content column (not the window), so wide screens keep the colour next to the content.
 const items = Array.from({ length: COUNT }, (_, i) => {
-  const left = i % 2 === 0
+  const width = 18 + ((i * 11) % 10) // rem
   return {
     poster: posters[(i * 5) % posters.length]!,
-    side: left ? `left: ${-5 + ((i * 7) % 5)}%` : `right: ${-5 + ((i * 3) % 5)}%`,
-    top: `${6 + ((i + 0.5) / COUNT) * 84}%`,
-    width: 10 + ((i * 11) % 8), // rem
+    side: `${i % 2 === 0 ? 'left' : 'right'}: ${-width / 2 + (((i * 7) % 7) - 3)}rem`,
+    top: `${4 + ((i + 0.5) / COUNT) * 84}%`,
+    width,
     rotate: ((i * 13) % 15) - 7,
-    opacity: 0.14 + ((i * 7) % 4) * 0.03,
+    opacity: 0.12 + ((i * 7) % 4) * 0.025,
     speed: 0.06 + ((i * 5) % 4) * 0.04,
   }
 })
 ---
 <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)] lg:block">
+  <div class="relative mx-auto h-full max-w-[1200px]">
   {items.map((m) => (
     <div data-float={m.speed} class="absolute will-change-transform" style={`${m.side}; top: ${m.top}; width: ${m.width}rem`}>
-      <Image src={m.poster} alt="" width={160} height={240} class="aspect-[2/3] w-full rounded-2xl object-cover blur-[90px] saturate-125" style={`opacity: ${m.opacity}; rotate: ${m.rotate}deg`} />
+      <Image src={m.poster} alt="" width={240} height={360} class="aspect-[2/3] w-full rounded-[3rem] object-cover blur-[120px] saturate-125" style={`opacity: ${m.opacity}; rotate: ${m.rotate}deg`} />
     </div>
   ))}
+  </div>
 </div>
 
 <script>
