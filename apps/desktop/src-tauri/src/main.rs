@@ -68,6 +68,89 @@ fn listening(port: u16) -> bool {
     .is_ok()
 }
 
+/// Starts the bundled server on `port`. Its log is `server.log` in the app's log folder; `append`
+/// keeps the previous run's lines (a restart the server asked for).
+fn spawn_server(app: &AppHandle, port: u16, shared: bool, append: bool) -> Result<Child, String> {
+    let paths = app.path();
+    let data = paths
+        .app_data_dir()
+        .map_err(|e| e.to_string())?
+        .join("server");
+    let logs = paths.app_log_dir().map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
+    let log = File::options()
+        .create(true)
+        .write(true)
+        .append(append)
+        .truncate(!append)
+        .open(logs.join("server.log"))
+        .map_err(|e| e.to_string())?;
+    let mut command = Command::new(sidecar()?);
+    command
+        .env("LITHIUM_LAUNCHED_BY", "desktop")
+        .arg("--data-dir")
+        .arg(&data)
+        .arg("--port")
+        .arg(port.to_string())
+        .arg("--log-format")
+        .arg("json")
+        .args(if shared {
+            &[][..]
+        } else {
+            &["--host", "127.0.0.1", "--discovery", "false"][..]
+        })
+        .stdout(log.try_clone().map_err(|e| e.to_string())?)
+        .stderr(log);
+    if let Some(ui) = paths
+        .resource_dir()
+        .ok()
+        .map(|r| r.join("web"))
+        .filter(|p| p.is_dir())
+    {
+        command.arg("--ui-dir").arg(ui);
+    }
+    command
+        .spawn()
+        .map_err(|e| format!("cannot start the server: {e}"))
+}
+
+/// The exit code the server uses to ask to be started again (a restore finishes at start).
+const RESTART_CODE: i32 = 75;
+
+/// Starts the server again, on the same port, when it exits asking for it.
+fn watch_restarts(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            let server = app.state::<Server>();
+            let Ok(mut running) = server.0.lock() else {
+                continue;
+            };
+            let Some((child, port)) = running.as_mut() else {
+                continue;
+            };
+            if child.try_wait().ok().flatten().and_then(|s| s.code()) != Some(RESTART_CODE) {
+                continue;
+            }
+            let port = *port;
+            let shared = app
+                .path()
+                .app_data_dir()
+                .ok()
+                .and_then(|d| std::fs::read_to_string(d.join("server-shared")).ok())
+                .is_none_or(|s| s.trim() != "false");
+            match spawn_server(&app, port, shared, true) {
+                Ok(child) => *running = Some((child, port)),
+                Err(e) => {
+                    eprintln!("the server asked to restart but couldn't: {e}");
+                    *running = None;
+                }
+            }
+        }
+    });
+}
+
 /// Starts the server on this computer (or returns the one already running): its local address.
 /// `shared`: reachable and announced on the home network, or for this computer only; remembered,
 /// and a change restarts the server. Missing keeps the last choice (shared for older installs).
@@ -100,42 +183,8 @@ async fn start_server(
             let _ = child.kill();
             let _ = child.wait();
         }
-        let data = paths
-            .app_data_dir()
-            .map_err(|e| e.to_string())?
-            .join("server");
-        let logs = paths.app_log_dir().map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&data).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&logs).map_err(|e| e.to_string())?;
-        let log = File::create(logs.join("server.log")).map_err(|e| e.to_string())?;
         let port = pick_port()?;
-        let mut command = Command::new(sidecar()?);
-        command
-            .env("LITHIUM_LAUNCHED_BY", "desktop")
-            .arg("--data-dir")
-            .arg(&data)
-            .arg("--port")
-            .arg(port.to_string())
-            .arg("--log-format")
-            .arg("json")
-            .args(if shared {
-                &[][..]
-            } else {
-                &["--host", "127.0.0.1", "--discovery", "false"][..]
-            })
-            .stdout(log.try_clone().map_err(|e| e.to_string())?)
-            .stderr(log);
-        if let Some(ui) = paths
-            .resource_dir()
-            .ok()
-            .map(|r| r.join("web"))
-            .filter(|p| p.is_dir())
-        {
-            command.arg("--ui-dir").arg(ui);
-        }
-        let child = command
-            .spawn()
-            .map_err(|e| format!("cannot start the server: {e}"))?;
+        let child = spawn_server(&app, port, shared, false)?;
         *running = Some((child, port));
         port
     };
@@ -280,6 +329,7 @@ fn main() {
             media::install(app.handle());
             tray::install(app.handle())?;
             updater::check(app.handle());
+            watch_restarts(app.handle().clone());
             #[cfg(target_os = "macos")]
             follow_mouse_history(app.handle());
             let handle = app.handle().clone();

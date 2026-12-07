@@ -38,6 +38,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         Phase::Running => "Lithium is running",
         Phase::Starting => "Lithium is starting…",
         Phase::Stopping => "Lithium is stopping…",
+        Phase::Restarting => "Lithium is restarting…",
         Phase::Stopped => "Lithium is stopped",
         Phase::Crashed => "Lithium stopped unexpectedly",
     };
@@ -74,7 +75,7 @@ fn menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
                 None::<&str>,
             )?)?;
         }
-        Phase::Stopping => {
+        Phase::Stopping | Phase::Restarting => {
             menu.append(&MenuItem::with_id(
                 app,
                 "stop",

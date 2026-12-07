@@ -5,6 +5,7 @@ pub mod ai;
 pub mod analysis;
 pub mod api;
 pub mod auth;
+pub mod backup;
 pub mod config;
 pub mod connections;
 pub mod db;
@@ -108,7 +109,20 @@ pub struct AppState {
     pub config: Arc<config::Config>,
     /// Stops the server gracefully when notified (see `api::manager`).
     pub shutdown: Arc<tokio::sync::Notify>,
+    /// Set with `shutdown` when the server must start again (a restore finishes at start).
+    pub restart: Arc<std::sync::atomic::AtomicBool>,
 }
+
+/// How the server ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Exit {
+    Stopped,
+    /// It asked to be started again: exit code [`RESTART_CODE`].
+    Restart,
+}
+
+/// The exit code that asks whoever runs the server to start it again (`EX_TEMPFAIL`).
+pub const RESTART_CODE: u8 = 75;
 
 impl AppState {
     /// Creates the data directory if needed, opens the database and loads the identity.
@@ -188,6 +202,7 @@ impl AppState {
                 ..config::Cli::default()
             })?),
             shutdown: Arc::default(),
+            restart: Arc::default(),
         })
     }
 }
@@ -253,8 +268,8 @@ fn cors() -> tower_http::cors::CorsLayer {
         .max_age(Duration::from_secs(3600))
 }
 
-/// Runs the server until SIGINT/SIGTERM.
-pub async fn run(config: Config) -> Result<()> {
+/// Runs the server until SIGINT/SIGTERM, or until it asks for a restart.
+pub async fn run(config: Config) -> Result<Exit> {
     run_until(config, shutdown_signal()).await
 }
 
@@ -262,7 +277,11 @@ pub async fn run(config: Config) -> Result<()> {
 pub async fn run_until(
     config: Config,
     shutdown: impl Future<Output = ()> + Send + 'static,
-) -> Result<()> {
+) -> Result<Exit> {
+    // A restore applied before the last stop replaces the data now, while nothing has it open.
+    if let Err(e) = backup::restore::finish(&config.data_dir) {
+        tracing::error!(error = format!("{e:#}"), "restore not finished");
+    }
     // FFmpeg comes with Lithium: downloaded now when it's nowhere to be found.
     let (ffmpeg, ffprobe) = tools::ensure(
         config.ffmpeg.clone(),
@@ -316,6 +335,7 @@ pub async fn run_until(
     library::pictures::spawn(state.clone());
     library::genres::spawn(state.clone());
     notify::sources::spawn(state.clone());
+    backup::schedule::spawn(state.clone());
     // Work that may touch slow folders or shares runs once the server answers.
     let background = state.clone();
     tokio::spawn(async move {
@@ -427,7 +447,11 @@ pub async fn run_until(
     state.torrents.restart().await;
     state.db.close().await;
     info!("stopped");
-    Ok(())
+    Ok(if state.restart.load(std::sync::atomic::Ordering::SeqCst) {
+        Exit::Restart
+    } else {
+        Exit::Stopped
+    })
 }
 
 /// Started by the Lithium Server app: when that app is gone (quit without stopping the server, or

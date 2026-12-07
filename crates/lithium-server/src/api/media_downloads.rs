@@ -80,6 +80,15 @@ impl Links {
         })
     }
 
+    /// A link to one file (a server backup), for 10 minutes.
+    pub(crate) fn file(&self, name: String, path: String) -> String {
+        self.add(Link {
+            name: name.clone(),
+            files: vec![LinkFile { name, path }],
+            expires: Instant::now() + self.lifetime,
+        })
+    }
+
     /// The link's name and files, while it's valid.
     fn get(&self, token: &str) -> Option<(String, Vec<(String, String)>)> {
         let links = self.links.lock().expect("links lock");

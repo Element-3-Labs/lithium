@@ -12068,6 +12068,399 @@
         }
       }
     },
+    "/api/v1/server/backups": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "The backups at the destination, newest first.",
+        "operationId": "list_backups",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BackupFile"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The destination can't be read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Backs up now; the run shows on the Activity page.",
+        "operationId": "back_up",
+        "responses": {
+          "202": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Started"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A backup runs already",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/backups/settings": {
+      "get": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Backup settings, the last run and the next one.",
+        "operationId": "get_backup_settings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupState"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Saves the backup settings and secrets.",
+        "operationId": "put_backup_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBackups"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupState"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/backups/test": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Checks the server can write, list and delete at a destination (nothing is saved).",
+        "operationId": "test_backup_destination",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestDestination"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "It works",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Tested"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It doesn't, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/backups/{name}": {
+      "delete": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Deletes a backup from the destination.",
+        "operationId": "delete_backup",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The backup's file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/backups/{name}/download": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Gives a link to download a backup.",
+        "operationId": "download_backup",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The backup's file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/server/backups/{name}/verify": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Checks a backup whole without restoring it.",
+        "operationId": "verify_backup",
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "description": "The backup's file name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backup is good",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupManifest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "It isn't, and why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It needs a password, and none is saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/server/email": {
       "get": {
         "tags": [
@@ -12185,6 +12578,218 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/server/restore/apply": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Restores the inspected backup: the server restarts with it (exit code 75), keeping its\ncurrent files in a `before-restore` folder.",
+        "operationId": "apply_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Restarting to finish"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/server/restore/inspect": {
+      "post": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Unpacks and checks a backup for restoring: what it holds, and which of its library folders\nthis server can reach.",
+        "operationId": "inspect_restore",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BackupInspection"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a backup, damaged, newer, or the wrong password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "It needs a password",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/server/restore/upload": {
+      "put": {
+        "tags": [
+          "backups"
+        ],
+        "summary": "Receives a backup file to restore, streamed to disk.",
+        "operationId": "upload_restore",
+        "requestBody": {
+          "content": {
+            "application/zip": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Received"
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "507": {
+            "description": "Not enough free space",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ]
       }
     },
     "/api/v1/settings/downloads": {
@@ -15085,6 +15690,18 @@
           }
         }
       },
+      "ApplyRequest": {
+        "type": "object",
+        "properties": {
+          "remaps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FolderRemap"
+            },
+            "description": "New places for library folders missing on this machine."
+          }
+        }
+      },
       "ArtworkStorage": {
         "type": "string",
         "enum": [
@@ -15218,6 +15835,476 @@
           "request_id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "BackupDestination": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A local folder or a folder on a network share (`smb://…`).",
+            "required": [
+              "path",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "folder"
+                ]
+              },
+              "path": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "S3-compatible storage; the secret is the secret access key.",
+            "required": [
+              "endpoint",
+              "bucket",
+              "key_id",
+              "kind"
+            ],
+            "properties": {
+              "bucket": {
+                "type": "string"
+              },
+              "endpoint": {
+                "type": "string",
+                "description": "`https://s3.eu-central-1.amazonaws.com`, `http://nas:9000`, …"
+              },
+              "key_id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "s3"
+                ]
+              },
+              "prefix": {
+                "type": "string",
+                "description": "A folder in the bucket, if any."
+              },
+              "region": {
+                "type": "string",
+                "description": "Empty: `us-east-1`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A WebDAV folder (`https://host/remote.php/dav/files/me/backups`); the secret is the password.",
+            "required": [
+              "url",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "webdav"
+                ]
+              },
+              "url": {
+                "type": "string"
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A folder over SFTP; the secret is the password or a private key (OpenSSH or PEM text).",
+            "required": [
+              "host",
+              "user",
+              "path",
+              "kind"
+            ],
+            "properties": {
+              "host": {
+                "type": "string"
+              },
+              "host_key": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The server's key (SHA-256 fingerprint), trusted when the destination was tested."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "sftp"
+                ]
+              },
+              "path": {
+                "type": "string"
+              },
+              "port": {
+                "type": "integer",
+                "format": "int32",
+                "minimum": 0
+              },
+              "user": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "description": "A destination's settings; its secret (password or key) is kept apart, sealed."
+      },
+      "BackupEntry": {
+        "type": "object",
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "BackupEvery": {
+        "type": "string",
+        "enum": [
+          "off",
+          "daily",
+          "weekly"
+        ]
+      },
+      "BackupFile": {
+        "type": "object",
+        "description": "One backup at the destination.",
+        "required": [
+          "name",
+          "size",
+          "ours"
+        ],
+        "properties": {
+          "modified": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When it was written (RFC 3339), from the destination."
+          },
+          "name": {
+            "type": "string"
+          },
+          "ours": {
+            "type": "boolean",
+            "description": "Made by this server."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "BackupFolder": {
+        "type": "object",
+        "required": [
+          "path",
+          "found"
+        ],
+        "properties": {
+          "found": {
+            "type": "boolean",
+            "description": "The folder can be reached from this server."
+          },
+          "path": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupInspection": {
+        "type": "object",
+        "description": "What the backup holds, and how its library folders fare on this machine.",
+        "required": [
+          "manifest",
+          "folders",
+          "same_server"
+        ],
+        "properties": {
+          "folders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupFolder"
+            }
+          },
+          "manifest": {
+            "$ref": "#/components/schemas/BackupManifest"
+          },
+          "same_server": {
+            "type": "boolean",
+            "description": "The backup is this server's own (same server id)."
+          }
+        }
+      },
+      "BackupManifest": {
+        "type": "object",
+        "description": "What a backup says about itself.",
+        "required": [
+          "format",
+          "server_version",
+          "schema",
+          "server_id",
+          "server_name",
+          "created",
+          "encrypted",
+          "parts",
+          "data_dir",
+          "library_folders",
+          "files"
+        ],
+        "properties": {
+          "created": {
+            "type": "string",
+            "description": "When it was made (RFC 3339, UTC)."
+          },
+          "data_dir": {
+            "type": "string",
+            "description": "The data folder it came from; restoring elsewhere rewrites paths under it."
+          },
+          "encrypted": {
+            "type": "boolean"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BackupEntry"
+            }
+          },
+          "format": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "library_folders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The libraries' folders, for remapping on another machine."
+          },
+          "parts": {
+            "$ref": "#/components/schemas/BackupParts"
+          },
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The last database migration applied."
+          },
+          "server_id": {
+            "type": "string"
+          },
+          "server_name": {
+            "type": "string"
+          },
+          "server_version": {
+            "type": "string"
+          }
+        }
+      },
+      "BackupParts": {
+        "type": "object",
+        "description": "The optional parts of a backup.",
+        "properties": {
+          "artwork": {
+            "type": "boolean",
+            "description": "Posters, backdrops and people pictures.",
+            "default": false
+          },
+          "history": {
+            "type": "boolean",
+            "description": "Plays, watch progress and ratings.",
+            "default": true
+          },
+          "subtitles": {
+            "type": "boolean",
+            "description": "Downloaded subtitles.",
+            "default": true
+          },
+          "thumbnails": {
+            "type": "boolean",
+            "description": "Preview thumbnails.",
+            "default": false
+          },
+          "torrents": {
+            "type": "boolean",
+            "description": "Torrent resume state.",
+            "default": true
+          }
+        }
+      },
+      "BackupRun": {
+        "type": "object",
+        "description": "The last backup run.",
+        "required": [
+          "at",
+          "ok"
+        ],
+        "properties": {
+          "at": {
+            "type": "string",
+            "description": "When it ended (RFC 3339)."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it failed."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup's file name, when it succeeded."
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "BackupSchedule": {
+        "type": "object",
+        "required": [
+          "every",
+          "weekday",
+          "hour"
+        ],
+        "properties": {
+          "every": {
+            "$ref": "#/components/schemas/BackupEvery"
+          },
+          "hour": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hour of the day, 0–23, server local time.",
+            "minimum": 0
+          },
+          "weekday": {
+            "type": "integer",
+            "format": "int32",
+            "description": "For weekly backups: 0 = Monday … 6 = Sunday.",
+            "minimum": 0
+          }
+        }
+      },
+      "BackupSettings": {
+        "type": "object",
+        "description": "Backup settings, saved as JSON under [`SETTINGS_KEY`]. Secrets are kept apart, sealed.",
+        "required": [
+          "destination",
+          "schedule",
+          "keep",
+          "parts"
+        ],
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/BackupDestination"
+          },
+          "keep": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many of this server's backups to keep at the destination.",
+            "minimum": 0
+          },
+          "parts": {
+            "$ref": "#/components/schemas/BackupParts"
+          },
+          "schedule": {
+            "$ref": "#/components/schemas/BackupSchedule"
+          }
+        }
+      },
+      "BackupState": {
+        "type": "object",
+        "required": [
+          "settings",
+          "has_password",
+          "has_secret",
+          "running",
+          "sizes",
+          "default_folder"
+        ],
+        "properties": {
+          "default_folder": {
+            "type": "string",
+            "description": "The default folder, inside the data folder."
+          },
+          "has_password": {
+            "type": "boolean",
+            "description": "A password protects new backups."
+          },
+          "has_secret": {
+            "type": "boolean",
+            "description": "The destination's password or key is saved."
+          },
+          "last": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BackupRun"
+              }
+            ]
+          },
+          "last_ok": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the last successful backup ended (RFC 3339)."
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The next scheduled backup (local time, `YYYY-MM-DDTHH:MM:SS`); none when off."
+          },
+          "running": {
+            "type": "boolean",
+            "description": "A backup runs now."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
+          "sizes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoragePart"
+            },
+            "description": "The data folder's parts and their sizes (`database`, `subtitles`, `torrents`, `images`,\n`thumbnails`, …)."
           }
         }
       },
@@ -17735,6 +18822,22 @@
           }
         }
       },
+      "FolderRemap": {
+        "type": "object",
+        "description": "A library folder's new place on this machine.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
       "FormerPerson": {
         "type": "object",
         "description": "An account that was a person of the household: another household can adopt it.",
@@ -17848,9 +18951,14 @@
           "version",
           "server_id",
           "server_name",
-          "public_key"
+          "public_key",
+          "boot"
         ],
         "properties": {
+          "boot": {
+            "type": "string",
+            "description": "Changes each time the server process starts: a page waiting for a restart compares it."
+          },
           "household": {
             "type": [
               "string",
@@ -18607,6 +19715,32 @@
               "null"
             ],
             "description": "A FlareSolverr-compatible service that passes anti-bot challenges; none turns it off."
+          }
+        }
+      },
+      "InspectRequest": {
+        "type": "object",
+        "description": "Which backup to inspect: one at the destination (`name`), a file the server can read (`path`),\nor, with neither, the file uploaded last (`PUT /server/restore/upload`).",
+        "properties": {
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an encrypted backup."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A local path or `smb://…`."
           }
         }
       },
@@ -23552,6 +24686,18 @@
           }
         }
       },
+      "Started": {
+        "type": "object",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "job": {
+            "type": "string",
+            "description": "The job on the Activity page."
+          }
+        }
+      },
       "Stats": {
         "type": "object",
         "required": [
@@ -24350,6 +25496,24 @@
           }
         }
       },
+      "TestDestination": {
+        "type": "object",
+        "required": [
+          "destination"
+        ],
+        "properties": {
+          "destination": {
+            "$ref": "#/components/schemas/BackupDestination"
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Absent: the saved one."
+          }
+        }
+      },
       "TestResult": {
         "type": "object",
         "required": [
@@ -24368,6 +25532,18 @@
           },
           "ok": {
             "type": "boolean"
+          }
+        }
+      },
+      "Tested": {
+        "type": "object",
+        "properties": {
+          "host_key": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For SFTP: the server's key, to save with the destination (`host_key`) so later backups\ntrust only that server."
           }
         }
       },
@@ -24766,6 +25942,31 @@
             ],
             "format": "int64",
             "description": "Set when it's already wanted."
+          }
+        }
+      },
+      "UpdateBackups": {
+        "type": "object",
+        "required": [
+          "settings"
+        ],
+        "properties": {
+          "password": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The backup password: absent keeps it, empty removes it."
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The destination's password or key: absent keeps it, empty removes it."
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
           }
         }
       },
@@ -25820,6 +27021,10 @@
     {
       "name": "auth",
       "description": "First-run setup, sign-in and sign-out"
+    },
+    {
+      "name": "backups",
+      "description": "Server backups, and restoring a whole server from one"
     },
     {
       "name": "me",

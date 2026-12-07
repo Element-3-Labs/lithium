@@ -5,6 +5,7 @@ import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import Choice from '@/components/Choice'
 import Confetti from '@/components/Confetti'
 import LibraryFields, { defaultNames } from '@/components/LibraryFields'
+import RestoreDialog from '@/components/RestoreDialog'
 import SecretField from '@/components/SecretField'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -53,6 +54,8 @@ export default function Setup() {
   const [step, setStep] = useState<Step>(session.user.get() ? 'library' : 'account')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  /** Moving a server here: restore a backup instead of making an account. */
+  const [restoring, setRestoring] = useState(false)
   const [account, setAccount] = useState({ display_name: '', username: '', password: '' })
   const [languages, setLanguages] = useState(() => ({ spoken: bestLocale(navigator.language), content: bestLocale(navigator.language) }))
   const [kind, setKind] = useState<Schemas['LibraryKind']>('movies')
@@ -145,6 +148,7 @@ export default function Setup() {
           : 'A few short steps and your media is ready to watch. Everything after your account can be skipped and done later.'}
       </p>
 
+      {restoring && <RestoreDialog setup onClose={() => setRestoring(false)} />}
       {step !== 'done' && (
         <ol className="mb-10 flex gap-3" aria-label="Setup steps">
           {steps.map((s, i) => (
@@ -221,9 +225,14 @@ export default function Setup() {
               </div>
             </div>
             {errorText}
-            <Button type="submit" size="lg" className="self-end" disabled={busy}>
-              Continue
-            </Button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Button type="button" variant="ghost" size="lg" onClick={() => setRestoring(true)}>
+                Restore from a backup
+              </Button>
+              <Button type="submit" size="lg" disabled={busy}>
+                Continue
+              </Button>
+            </div>
           </form>
         ) : step === 'library' ? (
           <form className="flex flex-col gap-6" onSubmit={(e) => addLibrary(e)}>

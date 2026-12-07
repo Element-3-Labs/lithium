@@ -10,6 +10,9 @@ use sqlx::{ConnectOptions, Connection, SqlitePool};
 
 pub const DATABASE_FILE_NAME: &str = "lithium.db";
 
+/// The migrations this server knows.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!();
+
 /// Opens (creating if needed) the database in `data_dir` and applies pending migrations.
 pub async fn open(data_dir: &Path) -> Result<SqlitePool> {
     let path = data_dir.join(DATABASE_FILE_NAME);
@@ -19,7 +22,7 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool> {
         .journal_mode(SqliteJournalMode::Wal)
         .synchronous(SqliteSynchronous::Normal)
         .busy_timeout(Duration::from_secs(5));
-    migrate(options.clone().foreign_keys(false))
+    migrate(options.clone().foreign_keys(false), data_dir)
         .await
         .with_context(|| format!("database migration failed ({})", path.display()))?;
     SqlitePoolOptions::new()
@@ -31,15 +34,79 @@ pub async fn open(data_dir: &Path) -> Result<SqlitePool> {
 /// Applies migrations on one connection with foreign keys off, as SQLite requires for table
 /// rebuilds (dropping a referenced table would otherwise cascade-delete its children), then
 /// checks that every reference is still valid.
-async fn migrate(options: SqliteConnectOptions) -> Result<()> {
+async fn migrate(options: SqliteConnectOptions, data_dir: &Path) -> Result<()> {
     let mut conn = options.connect().await?;
-    sqlx::migrate!().run(&mut conn).await?;
+    if let Some(copy) = before_upgrade(&mut conn, data_dir)
+        .await
+        .context("couldn't back up the database before upgrading it, so it was left as it was")?
+    {
+        tracing::info!(copy = %copy.display(), "backed up the database before upgrading it");
+    }
+    MIGRATOR.run(&mut conn).await?;
     let broken: Vec<(String,)> = sqlx::query_as("SELECT \"table\" FROM pragma_foreign_key_check")
         .fetch_all(&mut conn)
         .await?;
     anyhow::ensure!(broken.is_empty(), "broken references in {broken:?}");
     conn.close().await?;
     Ok(())
+}
+
+/// How many copies made before upgrades are kept.
+const KEEP_BEFORE_UPGRADE: usize = 3;
+
+/// When an existing database has migrations to apply, copies it and the keys to
+/// `backups/before-<version>-<date>/` first (keeping the last 3), so an upgrade can be undone.
+async fn before_upgrade(
+    conn: &mut sqlx::SqliteConnection,
+    data_dir: &Path,
+) -> Result<Option<std::path::PathBuf>> {
+    let (tracked,): (i64,) = sqlx::query_as(
+        "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = '_sqlx_migrations'",
+    )
+    .fetch_one(&mut *conn)
+    .await?;
+    if tracked == 0 {
+        return Ok(None);
+    }
+    let applied: Vec<(i64,)> = sqlx::query_as("SELECT version FROM _sqlx_migrations")
+        .fetch_all(&mut *conn)
+        .await?;
+    let applied: std::collections::HashSet<i64> = applied.into_iter().map(|(v,)| v).collect();
+    let pending = MIGRATOR
+        .iter()
+        .any(|m| m.migration_type.is_up_migration() && !applied.contains(&m.version));
+    if applied.is_empty() || !pending {
+        return Ok(None);
+    }
+    let backups = data_dir.join("backups");
+    let dir = backups.join(format!(
+        "before-{}-{}",
+        crate::VERSION,
+        chrono::Local::now().format("%Y-%m-%d-%H%M%S")
+    ));
+    std::fs::create_dir_all(&dir)?;
+    let db = dir.join(DATABASE_FILE_NAME);
+    sqlx::query("VACUUM INTO ?")
+        .bind(db.to_string_lossy().as_ref())
+        .execute(&mut *conn)
+        .await?;
+    for key in ["identity.key", "secrets.key"] {
+        let from = data_dir.join(key);
+        if from.exists() {
+            std::fs::copy(&from, dir.join(key))?;
+        }
+    }
+    // Keep the newest few.
+    let mut old: Vec<_> = std::fs::read_dir(&backups)?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("before-") && e.path().is_dir())
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        .collect();
+    old.sort();
+    for (_, path) in old.iter().rev().skip(KEEP_BEFORE_UPGRADE) {
+        std::fs::remove_dir_all(path)?;
+    }
+    Ok(Some(dir))
 }
 
 /// Starts a write transaction. `BEGIN IMMEDIATE` takes the write lock up front, so the busy
@@ -134,6 +201,95 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(applied as usize, sqlx::migrate!().migrations.len());
+    }
+
+    /// A database from an older server: migration 1 applied, the rest pending.
+    async fn older_database(dir: &Path) {
+        let path = dir.join(DATABASE_FILE_NAME);
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .connect()
+            .await
+            .unwrap();
+        let first = MIGRATOR.iter().next().unwrap().version;
+        sqlx::query("CREATE TABLE _sqlx_migrations (version BIGINT PRIMARY KEY, description TEXT, installed_on TEXT, success BOOLEAN, checksum BLOB, execution_time BIGINT)")
+            .execute(&mut conn).await.unwrap();
+        sqlx::query(
+            "INSERT INTO _sqlx_migrations (version, description, success) VALUES (?, 'old', 1)",
+        )
+        .bind(first)
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+        std::fs::write(dir.join("identity.key"), b"id").unwrap();
+    }
+
+    #[tokio::test]
+    async fn backs_up_before_an_upgrade_and_keeps_three() {
+        let dir = tempfile::tempdir().unwrap();
+        older_database(dir.path()).await;
+        let path = dir.path().join(DATABASE_FILE_NAME);
+        let backups = dir.path().join("backups");
+        for i in 0..4 {
+            // Each start that upgrades makes a copy; names differ by the second.
+            let mut conn = SqliteConnectOptions::new()
+                .filename(&path)
+                .connect()
+                .await
+                .unwrap();
+            let copy = before_upgrade(&mut conn, dir.path())
+                .await
+                .unwrap()
+                .unwrap();
+            assert!(copy.join(DATABASE_FILE_NAME).exists() && copy.join("identity.key").exists());
+            if i < 3 {
+                tokio::time::sleep(Duration::from_millis(1100)).await;
+            }
+        }
+        assert_eq!(
+            std::fs::read_dir(&backups).unwrap().count(),
+            KEEP_BEFORE_UPGRADE
+        );
+
+        // Up to date: no copy.
+        let fresh = tempfile::tempdir().unwrap();
+        open(fresh.path()).await.unwrap().close().await;
+        let mut conn = SqliteConnectOptions::new()
+            .filename(fresh.path().join(DATABASE_FILE_NAME))
+            .connect()
+            .await
+            .unwrap();
+        assert!(
+            before_upgrade(&mut conn, fresh.path())
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(!fresh.path().join("backups").exists());
+    }
+
+    #[tokio::test]
+    async fn a_failed_copy_stops_the_start_and_leaves_the_database() {
+        let dir = tempfile::tempdir().unwrap();
+        older_database(dir.path()).await;
+        std::fs::write(dir.path().join("backups"), b"not a folder").unwrap();
+        let err = open(dir.path()).await.unwrap_err();
+        assert!(
+            format!("{err:#}").contains("back up the database"),
+            "{err:#}"
+        );
+        let mut conn = SqliteConnectOptions::new()
+            .filename(dir.path().join(DATABASE_FILE_NAME))
+            .connect()
+            .await
+            .unwrap();
+        let (applied,): (i64,) = sqlx::query_as("SELECT count(*) FROM _sqlx_migrations")
+            .fetch_one(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(applied, 1);
     }
 
     #[tokio::test]

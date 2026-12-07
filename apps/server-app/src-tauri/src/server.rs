@@ -30,6 +30,8 @@ pub enum Phase {
     Starting,
     Running,
     Stopping,
+    /// It asked to be started again (exit code 75, after a restore).
+    Restarting,
     Crashed,
 }
 
@@ -101,6 +103,14 @@ impl Default for Server {
                 .unwrap_or_default(),
         }
     }
+}
+
+/// The exit code the server uses to ask to be started again (a restore finishes at start).
+const RESTART_CODE: i32 = 75;
+
+/// Whether an exit was the server asking to be started again, rather than a crash.
+pub fn asked_restart(code: Option<i32>) -> bool {
+    code == Some(RESTART_CODE)
 }
 
 /// Waits before the `failures`th restart in a row; None after three: it stays stopped.
@@ -330,6 +340,7 @@ impl Server {
                 tokio::time::sleep(Duration::from_millis(500)).await;
                 tick = tick.wrapping_add(1);
                 let server = app.state::<Server>();
+                let mut restart = None;
                 let crashed = {
                     let mut inner = server.lock();
                     let exited = inner
@@ -337,6 +348,11 @@ impl Server {
                         .as_mut()
                         .and_then(|c| c.try_wait().ok().flatten());
                     match exited {
+                        Some(status) if inner.wanted && asked_restart(status.code()) => {
+                            inner.child = None;
+                            restart = Some(inner.generation);
+                            None
+                        }
                         Some(status) if inner.wanted => {
                             inner.child = None;
                             if inner.started_at.is_some_and(|t| t.elapsed() > STABLE) {
@@ -352,6 +368,18 @@ impl Server {
                         None => None,
                     }
                 };
+                if let Some(generation) = restart {
+                    server.update(&app, |s| {
+                        s.phase = Phase::Restarting;
+                        s.error = None;
+                        s.restart_in = None;
+                    });
+                    let current = server.lock().generation == generation;
+                    if current {
+                        let _ = server.start(&app).await;
+                    }
+                    continue;
+                }
                 if let Some((status, failures, generation)) = crashed {
                     eprintln!("server exited unexpectedly ({status})");
                     match backoff(failures) {
@@ -544,6 +572,10 @@ mod tests {
         assert_eq!(backoff(2), Some(Duration::from_secs(10)));
         assert_eq!(backoff(3), Some(Duration::from_secs(60)));
         assert_eq!(backoff(4), None);
+        // A restart asked for isn't a crash; other codes and signals are.
+        assert!(asked_restart(Some(75)));
+        assert!(!asked_restart(Some(1)));
+        assert!(!asked_restart(None));
     }
 
     #[test]

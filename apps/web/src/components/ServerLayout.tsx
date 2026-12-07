@@ -50,6 +50,7 @@ const SETTING_GROUPS = [
       { path: '/settings/shares', label: 'Network shares' },
       { path: '/settings/connections', label: 'Connections' },
       { path: '/settings/email', label: 'Email' },
+      { path: '/settings/backups', label: 'Backups' },
       { path: '/settings/models', label: 'AI models' },
     ],
   },

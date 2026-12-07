@@ -22,7 +22,13 @@ async fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
     match lithium_server::run(config).await {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(lithium_server::Exit::Stopped) => ExitCode::SUCCESS,
+        Ok(lithium_server::Exit::Restart) => {
+            // The Lithium Server app, the desktop app and systemd (RestartForceExitStatus) start it
+            // again on this code; by hand, someone has to.
+            tracing::warn!("Restore ready: start the server again to finish");
+            ExitCode::from(lithium_server::RESTART_CODE)
+        }
         Err(e) => {
             tracing::error!("{e:#}");
             ExitCode::FAILURE

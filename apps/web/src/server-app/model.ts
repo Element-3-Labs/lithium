@@ -1,5 +1,5 @@
 /** The Lithium Server app's view of its server (see apps/server-app/src-tauri/src/server.rs). */
-export type Phase = 'stopped' | 'starting' | 'running' | 'stopping' | 'crashed'
+export type Phase = 'stopped' | 'starting' | 'running' | 'stopping' | 'restarting' | 'crashed'
 
 export interface Snapshot {
   phase: Phase
@@ -40,6 +40,8 @@ export function describe(s: Snapshot): { title: string; detail: string; tone: To
       return { title: 'Starting…', detail: `On port ${s.port}`, tone: 'warning', action: null }
     case 'stopping':
       return { title: 'Stopping…', detail: 'Letting what plays now finish.', tone: 'warning', action: null }
+    case 'restarting':
+      return { title: 'Restarting…', detail: 'Finishing a restore from a backup.', tone: 'warning', action: null }
     case 'crashed':
       return {
         title: 'Stopped unexpectedly',

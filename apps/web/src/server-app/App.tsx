@@ -89,7 +89,7 @@ type Run = (command: string, args?: Record<string, unknown>) => Promise<unknown>
 
 function Status({ snapshot, run }: { snapshot: Snapshot; run: Run }) {
   const { title, detail, tone, action } = describe(snapshot)
-  const busy = snapshot.phase === 'starting' || snapshot.phase === 'stopping'
+  const busy = snapshot.phase === 'starting' || snapshot.phase === 'stopping' || snapshot.phase === 'restarting'
   const live = snapshot.phase === 'running' || snapshot.phase === 'starting'
   return (
     <div className="flex flex-col gap-6">

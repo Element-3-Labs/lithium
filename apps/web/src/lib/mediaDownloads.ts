@@ -28,7 +28,11 @@ export const downloadLink = (server: string, id: number) => unwrap(api(server).P
  * with it). The desktop app's web view can't save files: there, the default browser opens it.
  */
 export async function download(server: string, id: number) {
-  const link = await downloadLink(server, id)
+  await saveLink(server, await downloadLink(server, id))
+}
+
+/** Saves what a download link points at (see `download`). */
+export async function saveLink(server: string, link: Pick<DownloadLink, 'url' | 'name'>) {
   const url = absolute(link.url, server)
   if (isDesktop) {
     const { invoke } = await import('@tauri-apps/api/core')

@@ -54,7 +54,7 @@ pub struct AboutStorage {
     pub parts: Vec<StoragePart>,
 }
 
-#[derive(Clone, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct StoragePart {
     pub name: String,
     pub bytes: u64,
@@ -119,7 +119,7 @@ fn sizes(data_dir: &Path) -> Vec<StoragePart> {
     parts
 }
 
-async fn cached_sizes(data_dir: &Path) -> Result<Vec<StoragePart>, ApiError> {
+pub(crate) async fn cached_sizes(data_dir: &Path) -> Result<Vec<StoragePart>, ApiError> {
     static CACHE: Mutex<Option<(Instant, PathBuf, Vec<StoragePart>)>> = Mutex::new(None);
     if let Some((at, dir, parts)) = &*CACHE.lock().unwrap()
         && dir == data_dir
