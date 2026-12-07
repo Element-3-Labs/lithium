@@ -1,4 +1,5 @@
-import { type FormEvent, useState } from 'react'
+import { ChevronRight, House, Laptop, type LucideIcon, MonitorSmartphone } from 'lucide-react'
+import { type FormEvent, type ReactNode, useState } from 'react'
 import NearbyList from '@/components/NearbyList'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -33,10 +34,10 @@ export default function Connect() {
   /** The home server to sign in to: at first launch, or a household's master added later. */
   const [master, setMaster] = useState<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null } | null>(null)
 
-  /** Remembers the server, then its setup (no owner yet) or its sign-in. */
-  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true, localOnly = false) {
+  /** Remembers the server, then its setup (no owner yet) or its sign-in. `home`: chosen as the home server. */
+  async function add(server: { url: string; key: string; name: string; needsSetup: boolean; household: string | null }, offer = true, localOnly = false, home = choice === 'home') {
     // A home server signs in its owner or an admin, who brings its household (made there if needed).
-    if (offer && !server.needsSetup && !household.get() && (choice === 'home' || server.household)) return setMaster(server)
+    if (offer && !server.needsSetup && !household.get() && (home || server.household)) return setMaster(server)
     const existing = known.find((s) => s.key === server.key)
     putServer({ key: server.key, url: existing?.url === '' ? '' : server.url, name: server.name, token: existing?.token ?? null, user: existing?.user ?? null })
     if (existing?.user) return navigate('/', { replace: true })
@@ -105,7 +106,25 @@ export default function Connect() {
   }
 
   if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => location.assign('/')} />
-  if (!choice) return <Welcome busy={busy === 'local'} error={error} onChoose={(c) => (c === 'local' ? void local() : setChoice(c))} />
+  if (!choice)
+    return (
+      <Welcome busy={busy === 'local'} error={error} onChoose={(c) => (c === 'local' ? void local() : setChoice(c))}>
+        <NearbyList
+          className=""
+          // A server found at first launch is the home server, as under "Connect to my home server".
+          onServer={(found) =>
+            void probeServer(found.url).then(
+              (server) => {
+                setChoice('home')
+                return add({ url: found.url, ...server }, true, false, true)
+              },
+              (e: Error) => setError(e.message),
+            )
+          }
+          onAdded={() => void navigate('/', { replace: true })}
+        />
+      </Welcome>
+    )
   const back = !known.length && (
     <Button type="button" variant="ghost" className="self-start" onClick={() => setChoice(null)}>
       Back
@@ -244,30 +263,38 @@ function HomeSignIn({ server, onSkip, onDone }: { server: { url: string; key: st
 /** First launch: a home server, or this computer's own (desktop), or another device's servers. `server`: one added later. */
 type Choice = 'home' | 'local' | 'device' | 'server'
 
-/** The first screen: what this Lithium is for, in plain words. */
-function Welcome({ busy, error, onChoose }: { busy: boolean; error: string; onChoose: (choice: Choice) => void }) {
-  const options: { id: Choice; title: string; text: string }[] = [
-    { id: 'home', title: 'Connect to my home server', text: 'Your Lithium server, at home or elsewhere: everyone in the household gets their profile here.' },
-    ...(isDesktop ? [{ id: 'local' as const, title: 'Start on this computer', text: 'No server yet: Lithium runs here. Tell it your name and pick the folders with your media.' }] : []),
-    { id: 'device', title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
+/** The first screen: what this Lithium is for, in plain words. `children`: what was found on the network. */
+function Welcome({ busy, error, onChoose, children }: { busy: boolean; error: string; onChoose: (choice: Choice) => void; children: ReactNode }) {
+  const options: { id: Choice; icon: LucideIcon; title: string; text: string }[] = [
+    { id: 'home', icon: House, title: 'Connect to my home server', text: 'Your Lithium server, at home or elsewhere: everyone in the household gets their profile here.' },
+    ...(isDesktop ? [{ id: 'local' as const, icon: Laptop, title: 'Start on this computer', text: 'No server yet: Lithium runs here. Tell it your name and pick the folders with your media.' }] : []),
+    { id: 'device', icon: MonitorSmartphone, title: 'From another device', text: 'Another device of yours shows a code: its servers come here, signed in.' },
   ]
   return (
     <div className="flex w-full max-w-lg flex-col gap-8">
-      <div>
-        <h1 className="text-3xl font-semibold tracking-tight">Welcome to Lithium</h1>
+      <div className="text-center">
+        <h1 className="text-3xl font-semibold tracking-tight text-balance">Welcome to Lithium</h1>
         <p className="mt-2 text-muted-foreground">Where is your media?</p>
       </div>
-      <ul className="flex flex-col gap-3">
-        {options.map((option) => (
+      {children}
+      <ul className="flex flex-col divide-y divide-border overflow-hidden rounded-xl bg-surface">
+        {options.map((option, i) => (
           <li key={option.id}>
             <button
               type="button"
               disabled={busy}
+              data-arrival={i === 0 || undefined}
               onClick={() => onChoose(option.id)}
-              className="flex w-full flex-col gap-1 rounded-xl bg-surface px-6 py-5 text-left transition-colors hover:bg-surface-raised focus-visible:bg-surface-raised disabled:opacity-60"
+              className="group flex w-full items-center gap-4 px-5 py-4 text-left transition-colors outline-none hover:bg-surface-raised focus-visible:bg-surface-raised focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:opacity-60"
             >
-              <span className="font-semibold">{busy && option.id === 'local' ? 'Getting ready…' : option.title}</span>
-              <span className="text-sm text-muted-foreground">{option.text}</span>
+              <span className="grid size-11 flex-none place-items-center rounded-lg bg-surface-raised text-muted-foreground transition-colors group-hover:text-foreground group-focus-visible:text-primary">
+                <option.icon className="size-5" aria-hidden />
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="font-semibold">{busy && option.id === 'local' ? 'Getting ready…' : option.title}</span>
+                <span className="text-sm text-muted-foreground">{option.text}</span>
+              </span>
+              <ChevronRight className="size-5 flex-none text-muted-foreground transition-transform group-hover:translate-x-0.5" aria-hidden />
             </button>
           </li>
         ))}

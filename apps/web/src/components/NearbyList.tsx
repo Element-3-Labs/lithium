@@ -9,7 +9,8 @@ import { useAllServers } from '@/lib/servers'
  * Desktop and Android apps: Lithium apps and servers found on the home network. An app's servers
  * are requested (confirmed on that app with a matching code); a server is added like a typed one.
  */
-export default function NearbyList({ onServer, onAdded }: { onServer: (found: Found) => void; onAdded?: () => void }) {
+/** `className`: the section's frame, a top rule by default (set apart from a form above it). */
+export default function NearbyList({ onServer, onAdded, className = 'border-t pt-6' }: { onServer: (found: Found) => void; onAdded?: () => void; className?: string }) {
   const known = useAllServers()
   const [apps, setApps] = useState<(Found & { offer: string[] })[]>([])
   const [servers, setServers] = useState<Found[]>([])
@@ -52,7 +53,7 @@ export default function NearbyList({ onServer, onAdded }: { onServer: (found: Fo
   }
 
   return (
-    <section className="flex flex-col gap-4 border-t pt-6" aria-labelledby="nearby-title">
+    <section className={`flex flex-col gap-4 ${className}`} aria-labelledby="nearby-title">
       <div>
         <h2 id="nearby-title" className="font-semibold">
           Nearby
