@@ -5,6 +5,7 @@ import HomeNetwork from '../components/HomeNetwork.astro'
 import SideMedia from '../components/SideMedia.astro'
 import DeviceFrame from '../components/DeviceFrame.astro'
 import Shot from '../components/Shot.astro'
+import { shot } from '../lib/shots'
 import Visual from '../components/Visual.astro'
 import Base from '../layouts/Base.astro'
 import Icon from '../components/Icon.astro'
@@ -120,6 +121,7 @@ const highlights = [
     points: ['Drives the apps you have open, with a Stop button on screen', 'Read, Control, Manage or Full tokens', 'A documented API and docs for your server'],
   },
 ]
+const player = shot('player')
 ---
 <Base plain title="Lithium" description="Lithium is a free media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
   <section class="relative isolate -mt-24 overflow-hidden pt-24 pb-20">
@@ -151,6 +153,16 @@ const highlights = [
         ))}
       </div>
       <Shot name="home" alt="Lithium’s Home screen with rows of films and albums" eager sizes="(min-width: 1200px) 1100px, 100vw" />
+      {/* The player's guides: an empty frame of its size that moves with it, but behind the Home screen (the
+          player is its own layer, so guides drawn inside it would cross the Home screen). */}
+      {player && (
+        <div data-hero-float aria-hidden="true" class="pointer-events-none absolute -right-2 -bottom-10 -z-10 hidden w-[38%] will-change-transform lg:block xl:-right-10" style={`aspect-ratio: ${player.width} / ${player.height}`}>
+          {['top-0', 'bottom-0'].map((y) => <div class={`absolute left-1/2 h-px w-[200vw] -translate-x-1/2 bg-white/[0.07] ${y}`} />)}
+          {['left-0', 'right-0'].map((x) => (
+            <div class={`absolute -top-20 -bottom-20 w-px bg-[linear-gradient(to_bottom,transparent,rgb(255_255_255/0.07)_5rem,rgb(255_255_255/0.07)_calc(100%-5rem),transparent)] ${x}`} />
+          ))}
+        </div>
+      )}
       <div data-hero-float class="absolute -right-2 -bottom-10 hidden w-[38%] will-change-transform lg:block xl:-right-10">
         <Shot name="player" alt="" class="ring-2 ring-white/10" sizes="440px" />
       </div>
@@ -159,13 +171,14 @@ const highlights = [
   <script>
     // The player preview starts low and rises faster than the page as you scroll, lifting off the Home screen.
     // The hero's bottom padding leaves it room below without being cut. Off for reduced motion.
-    const float = document.querySelector<HTMLElement>('[data-hero-float]')
-    if (float && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // The player and its guide frame move together.
+    const floats = document.querySelectorAll<HTMLElement>('[data-hero-float]')
+    if (floats.length && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       let queued = false
       const update = () => {
         queued = false
         // Only over the hero's first screens; past that it is out of view.
-        float.style.translate = `0 ${120 - Math.min(scrollY, 1200) * 0.2}px`
+        for (const f of floats) f.style.translate = `0 ${120 - Math.min(scrollY, 1200) * 0.2}px`
       }
       update()
       addEventListener('scroll', () => {

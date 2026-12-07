@@ -3,7 +3,7 @@
 ## ADDED Requirements
 
 ### Requirement: The app screenshot leads the hero
-The homepage hero SHALL make the app screenshot its main visual: the screenshot SHALL be wider than the page's text column, start within the first screen with app content in view, and sit over a soft warm glow. Faint wireframe guide lines SHALL extend its edges out to the sides of the window. Decorations around it SHALL stay fainter than it and never cover it.
+The homepage hero SHALL make the app screenshot its main visual: the screenshot SHALL be wider than the page's text column, start within the first screen with app content in view, and sit over a soft warm glow. Faint wireframe guide lines SHALL extend its edges, and those of the floating player preview, out to the sides of the window. Decorations around it SHALL stay fainter than it and never cover it.
 
 #### Scenario: A laptop screen
 - **WHEN** a visitor opens the homepage at 1440 × 900
