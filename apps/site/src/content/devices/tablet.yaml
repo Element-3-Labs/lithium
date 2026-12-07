@@ -21,9 +21,37 @@ sections:
     shot: tablet-player
     frame: tablet
     alt: The full-screen music player on a tablet held sideways, with the cover beside the controls
+  - heading: Sing along
+    body: Lyrics come from your files, a sidecar .lrc or the song's own tags. Synced lines follow the song and light up as it plays; tap one to jump there.
+    points:
+      - Plain lyrics scroll on their own
+      - Nothing fetched from outside your server
+    shot: tablet-lyrics
+    frame: tablet
+    alt: Synced lyrics beside the album cover on a tablet held sideways
+  - heading: A film on the sofa
+    body: Films and shows play full screen, with the controls under your fingers. Stop halfway and pick up where you left off on the TV or the computer.
+    points:
+      - Subtitles and audio tracks one tap away
+      - Your place kept on every device
+    shot: tablet-video
+    frame: tablet
+    alt: Sintel playing full screen on a tablet, with the player's controls
+  - heading: The remote for your TV
+    body: Start a film on the living-room TV and the tablet becomes its remote. Play, pause, seek and change the queue from the sofa.
+    points:
+      - AirPlay from Safari, Cast from Chrome on Android
+      - Or control any Lithium app you're signed in to
+    diagram: RemoteControl
+    alt: The Remote panel listing the living-room TV playing Sintel, and a player controlling it
+  - heading: Run the server from the sofa
+    body: A tablet gets every page of Lithium, settings and server administration included. See what was watched and listened to this month, approve requests and follow downloads.
+    points:
+      - Nothing is held back for the computer
+    shot: tablet-admin
+    frame: tablet
+    alt: The server overview's Activity on a tablet, with a month of plays and the most watched films
   - heading: Add it to your home screen
     body: In Safari, Share → Add to Home Screen; in Chrome, Install app. Lithium then opens full screen, like any other app.
-  - heading: The whole app
-    body: A tablet gets every page of Lithium, settings and server administration included. Nothing is held back for the computer.
   - heading: Away from home
-    body: Reach your server from anywhere with remote access, and keep listening on the train.
+    body: Through a VPN to your home, like Tailscale or WireGuard, or your own domain, your server answers from anywhere, on Wi-Fi or mobile data. Or keep titles offline before you leave.

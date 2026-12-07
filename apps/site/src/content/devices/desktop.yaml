@@ -26,6 +26,16 @@ sections:
     body: A small player in the menu bar on a Mac, or the tray on Windows and Linux. See what's playing, skip, and change the queue without opening the window.
     points:
       - Takes on the colours of the album that's playing
+      - The queue, one click from any song
+    shot: desktop-tray
+    alt: The tray's mini player, with the album cover, the controls and the songs coming next
+  - heading: Keep it for the road
+    body: On a film, a show, an album or a playlist, press Keep offline. It downloads to this computer and plays without a network, on the plane or the train.
+    points:
+      - A mark on everything kept, so you see what's on this computer
+      - Kept titles follow your server, new episodes included
+    shot: desktop-offline
+    alt: An artist's page with two of three albums marked Offline
   - heading: Always up to date
     body: The app finds new versions and installs them on its own. Nothing to check, nothing to download by hand.
   - heading: Or just a browser

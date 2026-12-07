@@ -1,5 +1,6 @@
 ---
 import { getCollection } from 'astro:content'
+import DeviceExtras from '../../components/DeviceExtras.astro'
 import TopicPage from '../../components/TopicPage.astro'
 import { devices } from '../../data/site'
 
@@ -8,4 +9,6 @@ export async function getStaticPaths() {
   return all.map((entry, i) => ({ params: { device: entry.id }, props: { entry, all, next: all[(i + 1) % all.length]! } }))
 }
 ---
-<TopicPage {...Astro.props} menu="Devices" items={devices} />
+<TopicPage {...Astro.props} menu="Devices" items={devices}>
+  <DeviceExtras device={Astro.props.entry.id} />
+</TopicPage>

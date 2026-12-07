@@ -17,7 +17,7 @@ export function StatTile({ label, value, detail }: { label: string; value: strin
 /** A titled panel of the overview. */
 export function Panel({ title, note, children, className }: { title: string; note?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section className={cn('flex flex-col gap-5 rounded-xl bg-surface p-6', className)} aria-label={title}>
+    <section className={cn('flex min-w-0 flex-col gap-5 rounded-xl bg-surface p-6', className)} aria-label={title}>
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-lg font-semibold">{title}</h3>
         {note && <span className="text-sm text-muted-foreground">{note}</span>}

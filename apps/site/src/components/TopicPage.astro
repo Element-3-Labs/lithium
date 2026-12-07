@@ -46,6 +46,8 @@ const firstShot = sections.find((s) => !s.frame && s.shot && shot(s.shot))?.shot
 
   <MoreCards items={more} />
 
+  <slot />
+
   {entry.data.builtOn.length > 0 && <section class="wrap pt-12"><BuiltOn ids={entry.data.builtOn} /></section>}
 
   <section class="wrap pt-12">

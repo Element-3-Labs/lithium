@@ -1,0 +1,133 @@
+---
+// The end of a device page: its download buttons and shortcuts (desktop), how to start, and what
+// each device does.
+import Icon from './Icon.astro'
+import { downloads } from '../data/downloads'
+
+interface Props { device: string }
+const { device } = Astro.props
+
+const steps: Record<string, { text: string; href: string; link: string }[]> = {
+  desktop: [
+    { text: 'Download the app for your computer.', href: '/download/', link: 'Download' },
+    { text: 'Choose “Run a server on this computer” and add your media folders.', href: '/docs/install/#the-desktop-app', link: 'The desktop app' },
+    { text: 'Press “Share with your other devices”: your TVs, tablets and phones can now reach it.', href: '/docs/how-it-fits/', link: 'How it fits together' },
+  ],
+  tablet: [
+    { text: 'Run a server, on a computer at home with the desktop app.', href: '/devices/desktop/', link: 'Desktop' },
+    { text: 'Open its address in Safari or Chrome on the tablet, and sign in.', href: '/docs/phone/#open-it', link: 'Open it' },
+    { text: 'Add it to the home screen: it opens full screen, with its own icon.', href: '/docs/phone/#open-it', link: 'Add it' },
+  ],
+  mobile: [
+    { text: 'Run a server, on a computer at home with the desktop app.', href: '/devices/desktop/', link: 'Desktop' },
+    { text: 'Open its address in Safari or Chrome on your phone, and sign in.', href: '/docs/phone/#open-it', link: 'Open it' },
+    { text: 'Add it to the home screen: it opens full screen, with its own icon.', href: '/docs/phone/#open-it', link: 'Add it' },
+  ],
+}
+
+// What each device does; a string is a "yes, but".
+const columns = [
+  { id: 'desktop', label: 'Desktop' },
+  { id: 'tablet', label: 'Tablet' },
+  { id: 'mobile', label: 'Mobile' },
+] as const
+const rows: { label: string; values: (boolean | string)[] }[] = [
+  { label: 'Films, shows and music', values: [true, true, true] },
+  { label: 'Full-screen music player, synced lyrics', values: [true, true, true] },
+  { label: 'Keep titles offline', values: [true, true, true] },
+  { label: 'The remote for your TV', values: [true, true, true] },
+  { label: 'Run the server', values: [true, false, false] },
+  { label: 'Server settings', values: [true, true, 'Status, requests, downloads'] },
+  { label: 'Mini player in the menu bar', values: [true, false, false] },
+  { label: 'Installs as', values: ['An app', 'Home screen', 'Home screen'] },
+]
+
+const shortcuts = [
+  { title: 'Anywhere', keys: [['Space', 'Play or pause'], ['⌘K or Ctrl+K', 'Find a title, a page or an action'], ['N', 'The full music player'], ['Q', 'The queue'], ['Arrows', 'Move between tiles']] },
+  { title: 'Watching', keys: [['J or ←', 'Back 10 seconds'], ['L or →', 'Forward 30 seconds'], ['↑ ↓', 'Volume'], ['F', 'Full screen'], ['M', 'Mute'], ['S', 'Next subtitles'], ['I', 'About this title'], ['N', 'Next episode'], ['Esc', 'Close the player']] },
+]
+const apps = downloads.filter((d) => d.kind === 'desktop')
+const here = columns.findIndex((c) => c.id === device)
+---
+{device === 'desktop' && (
+  <section class="wrap pt-12" aria-labelledby="get-app">
+    <h2 id="get-app" class="text-2xl font-semibold tracking-tight sm:text-3xl">Get the app</h2>
+    <ul class="mt-6 grid gap-4 sm:grid-cols-3">
+      {apps.map((d) => (
+        <li class="flex flex-col rounded-xl bg-surface p-6">
+          <h3 class="text-lg font-semibold">{d.name}</h3>
+          <p class="mt-1 mb-5 text-sm text-muted-foreground">{d.note}</p>
+          {d.href ? (
+            <div class="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2">
+              <a href={d.href} class="btn btn-secondary">{d.store}</a>
+              {d.alt?.map((a) => <a href={a.href} class="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">{a.label}</a>)}
+            </div>
+          ) : (
+            <p class="mt-auto w-fit rounded-full bg-surface-raised px-3 py-1 text-xs font-medium text-muted-foreground">Coming soon</p>
+          )}
+        </li>
+      ))}
+    </ul>
+  </section>
+)}
+
+{device === 'desktop' && (
+  <section class="wrap pt-16" aria-labelledby="keys">
+    <h2 id="keys" class="text-2xl font-semibold tracking-tight sm:text-3xl">Keyboard shortcuts</h2>
+    <p class="mt-3 text-muted-foreground">The play, pause and skip keys on your keyboard work too.</p>
+    <div class="mt-6 grid gap-4 md:grid-cols-2">
+      {shortcuts.map((group) => (
+        <div class="panel">
+          <h3 class="text-lg font-semibold">{group.title}</h3>
+          <dl class="mt-4 divide-y divide-white/5">
+            {group.keys.map(([key, does]) => (
+              <div class="flex items-baseline justify-between gap-4 py-2.5">
+                <dt><kbd class="rounded-md bg-surface-raised px-2 py-0.5 font-mono text-sm">{key}</kbd></dt>
+                <dd class="text-right text-muted-foreground">{does}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
+  </section>
+)}
+
+<section class="wrap pt-16" aria-labelledby="start">
+  <h2 id="start" class="text-2xl font-semibold tracking-tight sm:text-3xl">Get started</h2>
+  <ol class="mt-6 grid gap-4 md:grid-cols-3">
+    {steps[device]!.map((s, i) => (
+      <li class="panel flex flex-col">
+        <span class="grid size-9 place-items-center rounded-full bg-primary/15 font-semibold text-primary" aria-hidden="true">{i + 1}</span>
+        <p class="mt-4 leading-relaxed">{s.text}</p>
+        <a href={s.href} class="mt-auto inline-flex items-center gap-1.5 pt-4 text-sm text-primary underline-offset-4 hover:underline">{s.link}<Icon name="chevron" class="size-4 -rotate-90" /></a>
+      </li>
+    ))}
+  </ol>
+</section>
+
+<section class="wrap pt-16" aria-labelledby="compare">
+  <h2 id="compare" class="text-2xl font-semibold tracking-tight sm:text-3xl">Which device does what</h2>
+  <div class="relative mt-6 overflow-x-auto rounded-xl bg-surface">
+    <table class="w-full min-w-[20rem] text-left">
+      <thead>
+        <tr class="border-b border-white/5">
+          <th scope="col" class="p-3 font-medium text-muted-foreground sm:p-4"><span class="sr-only">Feature</span></th>
+          {columns.map((c, i) => <th scope="col" class:list={['w-1/5 p-3 font-semibold sm:p-4', i === here && 'text-primary']}>{i === here ? c.label : <a href={`/devices/${c.id}/`} class="hover:text-primary">{c.label}</a>}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr class="border-b border-white/5 last:border-0">
+            <th scope="row" class="p-3 text-sm font-normal sm:p-4 sm:text-base">{r.label}</th>
+            {r.values.map((v, i) => (
+              <td class:list={['p-3 text-sm sm:p-4', i === here && 'bg-primary/5']}>
+                {v === true ? <><Icon name="check" class="size-5 text-primary" /><span class="sr-only">Yes</span></> : v === false ? <span class="text-muted-foreground/60">—<span class="sr-only">No</span></span> : <span class="text-muted-foreground">{v}</span>}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+</section>
