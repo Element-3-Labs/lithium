@@ -1,6 +1,5 @@
 ---
 import { mainProjects, projects } from '../data/builtOn'
-import HeroMedia from '../components/HeroMedia.astro'
 import HomeNetwork from '../components/HomeNetwork.astro'
 import SideMedia from '../components/SideMedia.astro'
 import DeviceFrame from '../components/DeviceFrame.astro'
@@ -122,11 +121,10 @@ const highlights = [
 ]
 const player = shot('player')
 ---
-<Base plain title="Lithium" description="Lithium is a free media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
+<Base title="Lithium" description="Lithium is a free media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
   <section class="relative isolate -mt-24 overflow-hidden pt-24 pb-20">
-    <HeroMedia />
-    <div class="wrap pt-12 text-center sm:pt-16">
-      <h1 class="mx-auto max-w-5xl text-[2.6rem] leading-[1.04] font-semibold tracking-tight sm:text-7xl">Your movies, shows and music.{' '}<span class="block text-primary">One app to rule them all.</span></h1>
+    <div class="wrap pt-16 text-center">
+      <h1 class="mx-auto max-w-5xl text-4xl leading-tight font-semibold tracking-tight sm:text-6xl">Your movies, shows and music.{' '}<span class="block text-primary">One app to rule them all.</span></h1>
       <p class="mx-auto mt-6 max-w-[58ch] text-lg leading-relaxed text-muted-foreground sm:text-xl">
         Lithium organizes your media, gets what’s missing, and plays it on every screen in your home and beyond. It replaces a media server, the monitoring apps and a download client, and it costs nothing.
       </p>
