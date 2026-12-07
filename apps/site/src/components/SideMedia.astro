@@ -21,7 +21,7 @@ const items = Array.from({ length: COUNT }, (_, i) => {
 <div aria-hidden="true" class="pointer-events-none absolute inset-0 -z-10 hidden overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_8%,black_92%,transparent)] lg:block">
   <div class="relative mx-auto h-full max-w-[1200px]">
   {items.map((m) => (
-    <div data-float={m.speed} class="absolute aspect-square opacity-70 will-change-transform" style={`${m.side}; top: ${m.top}; width: ${m.width}rem`}>
+    <div data-float={m.speed} class="absolute aspect-square opacity-35 will-change-transform" style={`${m.side}; top: ${m.top}; width: ${m.width}rem`}>
       <div class="glow absolute inset-[15%] rounded-full" style={`animation-delay: ${m.delay}`}></div>
       <div class="grain absolute inset-0"></div>
     </div>
