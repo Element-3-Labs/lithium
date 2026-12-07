@@ -6,7 +6,7 @@ import { type AppCommand, parseRef, type Playing } from './agentControl'
 import { livePosition } from './cast'
 import { currentNow } from './mediaSession'
 import { type Entry, toEntries } from './queue'
-import { activeKey, api } from './servers'
+import { activeKey, api, useServers } from './servers'
 import { createStore } from './store'
 import { useEvents } from './events'
 
@@ -45,6 +45,8 @@ export const otherApps = createStore<OpenApp[] | null>(null)
 
 /** Keeps `otherApps` current (mounted once, with the panel). */
 export function useFollowOtherApps() {
+  // Follows sign-ins: the server to ask changes once the accounts are known.
+  useServers()
   const server = activeKey()
   const load = () => {
     if (!server) return otherApps.set([])

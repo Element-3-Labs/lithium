@@ -108,11 +108,12 @@ export const pageFetch: typeof fetch = (input, init) => {
 const clients = new Map<string, ApiClient>()
 let active: string | null = null
 
-/** The server key-less calls use: the server being administered or set up, else the first one. */
+/** The server key-less calls use: the server being administered or set up, else the first one signed in to (else the first). */
 export function activeKey(): string | null {
   const list = servers.get()
   if (active && list.some((s) => s.key === active)) return active
-  return list[0]?.key ?? null
+  // An entry kept without a sign-in (an old address, a household's other server) would answer nothing.
+  return (list.find((s) => s.user) ?? list[0])?.key ?? null
 }
 
 /** Makes `key` the server that key-less `api()` calls and personal settings use. */

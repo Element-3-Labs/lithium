@@ -6,7 +6,7 @@ import { command, type OpenApp, otherApps, playingOf, tell, tooOld } from './rem
 import { unwrap } from '@lithium/core'
 import { artworkColors } from './artworkColors'
 import { addToQueue, current, entryLine, entryPoster, isMusic, jump, move, playableOf, playNext, playNow, queue, type Queue } from './queue'
-import { activeKey, api } from './servers'
+import { activeKey, api, servers } from './servers'
 import { isDesktop } from './desktop'
 import { createStore } from './store'
 
@@ -82,6 +82,21 @@ export async function trayFind(server: string, query: string): Promise<TrayFound
     .filter((hit) => isMusic(hit.item.kind))
     .slice(0, FOUND_SHOWN)
     .map(({ item, context }) => ({ id: item.id, kind: item.kind, title: item.title, line: context ?? null, poster: item.poster_url ?? null, server }))
+}
+
+/** One list from each server's: in turns, so every server's best come first; at most `FOUND_SHOWN`. */
+export function inTurns(lists: TrayFound[][]): TrayFound[] {
+  const out: TrayFound[] = []
+  for (let i = 0; out.length < FOUND_SHOWN && lists.some((l) => i < l.length); i++)
+    for (const list of lists) if (list[i] && out.length < FOUND_SHOWN) out.push(list[i]!)
+  return out
+}
+
+/** The music on every server in `keys` matching `query`; null when none of them answered. */
+export async function trayFindAll(keys: string[], query: string): Promise<TrayFound[] | null> {
+  const answers = await Promise.allSettled(keys.map((key) => trayFind(key, query)))
+  const found = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []))
+  return keys.length && !found.length ? null : inTurns(found)
 }
 
 /** Puts what was found in the queue: a song itself, an album or an artist as its songs. */
@@ -182,11 +197,12 @@ export async function installDesktopTray(): Promise<(() => void) | undefined> {
     await listen<TrayCommand>('tray-command', ({ payload }) => {
       if (payload.command !== 'search') return run(payload)
       // The answer names its query: the mini player keeps only the one for what it shows.
-      const server = activeKey()
+      // Every server this app is signed in to: songs, albums and artists from all of them.
+      const signedIn = servers.get().filter((s) => s.user).map((s) => s.key)
       const query = payload.query ?? ''
       const answer = (found: TrayFound[] | null) => void emitTo('tray', 'tray-found', { query, found }).catch(() => {})
-      if (!server) return answer(null)
-      trayFind(server, query).then(answer, () => answer(null))
+      if (!signedIn.length) return answer(null)
+      void trayFindAll(signedIn, query).then(answer)
     }),
   )
   // The first time the window closes: Lithium is still there, in the tray.
