@@ -132,7 +132,7 @@ const reachableHere = (server: HouseholdServer) => !isOwnServer(server.url) || s
 async function readBlob(shared: Shared, token?: string): Promise<{ version: number; blob: Blob | null }> {
   const server = master(shared)
   if (!server) throw new Error('The household’s master server is missing.')
-  const config = await unwrap(client(server, token ?? server.install).GET('/api/v1/household/config'))
+  const config = await unwrap(client(server, token ?? server.install).GET('/api/v1/household/config'), false)
   return { version: config.version, blob: config.config ? (JSON.parse(config.config) as Blob) : null }
 }
 
@@ -269,6 +269,7 @@ async function pushPerson(shared: Shared, vault: Vault, key: string, person: Per
         ...(person.language !== undefined && { spoken_language: person.language ?? '', content_language: person.language ?? '' }),
       },
     }),
+    false,
   )
 }
 
@@ -333,7 +334,7 @@ export async function createHousehold(name: string, masterKey: string, password:
   const vault: Vault = { manage: {}, pins: {}, pending: [] }
   for (const s of signed) {
     const { token: manage } = await unwrap(s.api.POST('/api/v1/household/link', { body: { household_id: id, person_uid: owner, name: deviceName() } }))
-    const { token: install } = await unwrap(createClient(s.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }))
+    const { token: install } = await unwrap(createClient(s.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }), false)
     shared.servers.push({ key: s.key, url: s.url, name: s.name, install })
     vault.manage[s.key] = { [owner]: manage }
   }
@@ -368,7 +369,7 @@ export async function createHousehold(name: string, masterKey: string, password:
   const keys = { household: newKey(), vault: newKey() }
   const blob = await sealBlob(keys, shared, vault, [{ uid: owner, password }])
   const masterServer = shared.servers.find((s) => s.key === masterKey)!
-  await unwrap(createClient(masterServer.url, vault.manage[masterKey]![owner]).PUT('/api/v1/household/config', { body: { base_version: 0, config: JSON.stringify(blob) } }))
+  await unwrap(createClient(masterServer.url, vault.manage[masterKey]![owner]).PUT('/api/v1/household/config', { body: { base_version: 0, config: JSON.stringify(blob) } }), false)
   household.set({ household: keys.household, version: 1, shared, current: owner })
   unlocked.set({ uid: owner, keys, vault })
 }
@@ -476,7 +477,7 @@ export async function joinHome(server: HomeServer, username: string, password: s
   if (!ownerManage) throw new Error('This computer’s server can’t be changed from here.')
   const home = unlocked.get()!
   // This computer's server leaves its own household; who was who comes back, to be adopted.
-  const session = await unwrap(client(here, ownerManage).POST('/api/v1/household/people/{uid}/session', { params: { path: { uid: owner.uid } }, body: { pin: null, device_name: deviceName() } }))
+  const session = await unwrap(client(here, ownerManage).POST('/api/v1/household/people/{uid}/session', { params: { path: { uid: owner.uid } }, body: { pin: null, device_name: deviceName() } }), false)
   const signed = createClient(here.url, session.token)
   // Shared: the household's other devices reach it by its address on the home network.
   let url = here.url
@@ -493,7 +494,7 @@ export async function joinHome(server: HomeServer, username: string, password: s
   }
   // It joins the home household; its owner is the home person who signed in.
   const { token: manage } = await unwrap(signed.POST('/api/v1/household/link', { body: { household_id: household.get()!.shared.id, person_uid: home.uid, name: deviceName() } }))
-  const { token: install } = await unwrap(createClient(here.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }))
+  const { token: install } = await unwrap(createClient(here.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }), false)
   await signed.POST('/api/v1/auth/logout').catch(() => {})
   const uids = new Map(
     profiles.map((p) => {
@@ -550,7 +551,7 @@ export async function addServer(server: { key: string; url: string; name: string
   const open = unlocked.get()
   if (!local || !open) throw new Error('Unlock the household with an owner or admin password first.')
   const { token: manage } = await unwrap(server.api.POST('/api/v1/household/link', { body: { household_id: local.shared.id, person_uid: open.uid, name: deviceName() } }))
-  const { token: install } = await unwrap(createClient(server.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }))
+  const { token: install } = await unwrap(createClient(server.url, manage).POST('/api/v1/household/installs', { body: { name: 'Lithium' } }), false)
   await write((shared, vault) => {
     shared.servers = [...shared.servers.filter((s) => s.key !== server.key), { key: server.key, url: server.url, name: server.name, install }]
     vault.manage[server.key] = { ...(vault.manage[server.key] ?? {}), [open.uid]: manage }

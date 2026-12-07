@@ -30,8 +30,12 @@ export function setUnauthorizedHandler(handler: ((url: string) => void | Promise
   onUnauthorized = handler
 }
 
-/** Unwraps an openapi-fetch result: returns data, throws `ApiError` otherwise. A 401 calls the unauthorized handler. */
-export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>): Promise<T> {
+/**
+ * Unwraps an openapi-fetch result: returns data, throws `ApiError` otherwise. A 401 calls the
+ * unauthorized handler, unless `session` is false: the request used another token (a household's),
+ * whose refusal says nothing about the person's sign-in.
+ */
+export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; response: Response }>, session = true): Promise<T> {
   let result: { data?: T; error?: unknown; response: Response }
   try {
     result = await request
@@ -40,7 +44,7 @@ export async function unwrap<T>(request: Promise<{ data?: T; error?: unknown; re
   }
   const { data, error, response } = result
   if (response.ok) return data as T
-  if (response.status === 401) await onUnauthorized?.(response.url)
+  if (response.status === 401 && session) await onUnauthorized?.(response.url)
   throw new ApiError(response.status, problemMessage(response.status, error))
 }
 
