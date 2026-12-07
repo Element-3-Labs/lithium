@@ -128,8 +128,9 @@ export default function Profiles() {
         setChosen(null)
       }
     }
-    addEventListener('keydown', onKey)
-    return () => removeEventListener('keydown', onKey)
+    // Captured: before the app's Escape-goes-back, so Escape returns to the list instead.
+    addEventListener('keydown', onKey, true)
+    return () => removeEventListener('keydown', onKey, true)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- state is read through the ref
   }, [])
 
