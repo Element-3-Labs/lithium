@@ -224,7 +224,7 @@ export default function Page() {
     : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
   /** An album's tracks, each on the album's server when it has a copy there. */
-  /** An album's artist, for the queue's "Artist · Album" line. */
+  /** An album's artist: under its title, and for the queue's "Artist · Album" line. */
   const [artist, setArtist] = useState<string | null>(null)
   useEffect(() => {
     setArtist(null)
@@ -550,11 +550,19 @@ export default function Page() {
         coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
         cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
         meta={
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            {watched && !isMusic(item.kind) && <TileBadge state="watched" inline />}
-            {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
-            {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
-            <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+          <div className="flex flex-col gap-2">
+            {/* An album names its artist, linked to their page. */}
+            {item.kind === 'album' && artist && item.parent_id != null && (
+              <Link to={`/title/s-${server}-${item.parent_id}`} className="-mx-1 w-fit rounded-sm px-1 text-lg font-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring sm:text-xl">
+                {artist}
+              </Link>
+            )}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              {watched && !isMusic(item.kind) && <TileBadge state="watched" inline />}
+              {sources.some((s) => keptOffline(s.server, s.item.id)) && <TileBadge state="offline" inline />}
+              {sources.length > 0 && sources.every(isStream) && <TileBadge state="stream" inline />}
+              <Facts facts={facts} rating={item.content_rating} ratingTitle={item.min_age != null ? `Ages ${item.min_age} and up` : undefined} />
+            </div>
           </div>
         }
         actions={

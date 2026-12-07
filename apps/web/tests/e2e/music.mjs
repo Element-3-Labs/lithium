@@ -1,5 +1,5 @@
 // Music: an album's track rows play and pause in the bar along the bottom, which keeps playing
-// across pages; a song's own URL opens its album; music has no "watched".
+// across pages; a song's own URL opens its album; music has no "watched"; an album links to its artist.
 // Usage: BASE_URL=http://localhost:18802 DB=…/lithium.db BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/music.mjs
 // The server has an `alex` owner account and a Music library with an album of at least 2 tracks.
 import { execFileSync } from 'node:child_process'
@@ -16,6 +16,7 @@ const [albumId, firstTrack] = sql(
   `SELECT a.id, (SELECT t.id FROM items t WHERE t.parent_id = a.id ORDER BY t.index_number LIMIT 1) FROM items a
    WHERE a.kind = 'album' AND (SELECT count(*) FROM items t WHERE t.parent_id = a.id) >= 2 LIMIT 1`,
 ).split('|')
+const [artistId, artistName] = sql(`SELECT p.id, p.title FROM items a JOIN items p ON p.id = a.parent_id WHERE a.id = ${Number(albumId)}`).split('|')
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
@@ -93,6 +94,12 @@ async function run(name) {
   step('closing the bar stops it')
   await bar.getByRole('button', { name: 'Stop and close the player' }).click()
   await bar.waitFor({ state: 'detached' })
+
+  step('the album names its artist, linked to their page')
+  await page.goto(`${base}/title/s-${key}-${albumId}`)
+  await page.locator('main').getByRole('link', { name: artistName, exact: true }).click()
+  await page.waitForURL(`${base}/title/s-${key}-${artistId}`)
+  await page.getByRole('heading', { level: 1, name: artistName }).waitFor()
 
   if (errors.length) throw new Error(errors.join('\n'))
   await browser.close()
