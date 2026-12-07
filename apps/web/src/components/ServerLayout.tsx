@@ -1,8 +1,10 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { unwrap } from '@lithium/core'
+import { MonitorSmartphone } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
 import AdvancedToggle from '@/components/AdvancedToggle'
 import { Link } from '@/lib/nav'
+import { usePhone } from '@/lib/phone'
 import { serverPath, useServerKey } from '@/lib/serverPaths'
 import { useEvents } from '@/lib/events'
 import { api, useAllServers } from '@/lib/servers'
@@ -62,6 +64,20 @@ export const SETTINGS = SETTING_GROUPS.flatMap((g) => g.pages)
 /** Every section, for the quick finder. */
 export const SECTIONS = [...MAIN, ...SETTINGS]
 
+/** What a phone offers of a server: its status, the requests to answer and the downloads. */
+const PHONE = [
+  { path: '', label: 'Status' },
+  { path: '/requests', label: 'Requests' },
+  { path: '/downloads', label: 'Downloads' },
+]
+
+/** Whether a phone shows server page `rest` (the path after `/server/<key>`, with its query): the rest is for bigger screens. */
+export function onPhone(rest: string): boolean {
+  const [path = '', query = ''] = rest.split('?')
+  if (path === '' || path === '/') return !new URLSearchParams(query).get('tab') || new URLSearchParams(query).get('tab') === 'status'
+  return PHONE.some((p) => p.path !== '' && (path === p.path || path.startsWith(`${p.path}/`)))
+}
+
 /** The Overview's tabs, in `?tab=` (Status has none). */
 export const OVERVIEW_TABS = [
   { value: 'status', label: 'Status' },
@@ -93,6 +109,44 @@ export default function ServerLayout({ children }: { children: ReactNode }) {
   const currentGroup = SETTING_GROUPS.find((g) => g.pages.some((p) => isHere(p.path)))
   const inSettings = !!currentGroup
   const overviewTab = useOverviewTab()
+  const phone = usePhone()
+
+  if (phone) {
+    const base = serverPath(key, '')
+    const allowed = onPhone(pathname.slice(base.length) + location.search)
+    return (
+      <div className="flex flex-col gap-8">
+        <header className="flex flex-col gap-5">
+          <h1 className="truncate text-3xl font-semibold tracking-tight">{name || 'Server'}</h1>
+          <nav className="flex gap-2" aria-label="Server sections">
+            {PHONE.map((section) => (
+              <SectionLink
+                key={section.path}
+                to={serverPath(key, section.path)}
+                label={section.label}
+                here={section.path === '' ? pathname === base && overviewTab === 'status' : isHere(section.path)}
+                badge={section.path === '/requests' ? pending : 0}
+              />
+            ))}
+          </nav>
+        </header>
+        {allowed ? (
+          <div data-arrival className="contents">
+            {children}
+          </div>
+        ) : (
+          <div role="status" className="flex flex-col items-start gap-3 rounded-xl bg-surface p-5">
+            <MonitorSmartphone className="size-6 text-muted-foreground" aria-hidden />
+            <p className="font-medium">This page is made for a bigger screen.</p>
+            <p className="text-muted-foreground">Open Lithium on a computer or a TV to change the server’s settings, libraries and users.</p>
+            <Link to={base} className="mt-2 text-primary underline underline-offset-4" data-arrival>
+              Back to the server’s status
+            </Link>
+          </div>
+        )}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-10">
