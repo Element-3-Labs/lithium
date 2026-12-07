@@ -8,6 +8,11 @@ name: lithium-e2e
 on:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      scripts:
+        description: Only these scripts, space-separated (e.g. "signout dictation"); empty runs them all
+        required: false
+        default: ''
 
 jobs:
   e2e:
@@ -42,7 +47,10 @@ jobs:
       # The scripts drive the runner's Google Chrome (channel: 'chrome'), already installed.
       - name: Every e2e script
         working-directory: apps/web
-        run: node tests/e2e/run.mjs
+        # A deploy (workflow_call) always runs them all.
+        run: node tests/e2e/run.mjs $SCRIPTS
+        env:
+          SCRIPTS: ${{ github.event_name == 'workflow_dispatch' && inputs.scripts || '' }}
       - name: Logs and screenshots of the scripts
         if: failure()
         uses: actions/upload-artifact@v4
