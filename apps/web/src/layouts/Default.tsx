@@ -45,11 +45,12 @@ import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
 import { isTv } from '@/lib/tv'
 import { usePhone } from '@/lib/phone'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
+import { noteFocus, restoreFocus } from '@/lib/focusMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
-  // A new page (not back or forward, which restore their own focus) starts on its first media,
-  // for keyboard and TV users; so does a TV app's first page.
+  // For keyboard and TV users, a new page starts on its first media (so does a TV app's first
+  // page); Back and Forward return focus where it was.
   const main = useRef<HTMLElement>(null)
   const location = useLocation()
   const navigation = useNavigationType()
@@ -57,8 +58,14 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   useEffect(() => {
     const launch = first.current
     first.current = false
-    if (!main.current || (navigation === 'POP' && !(launch && isTv())) || !keyboardOrTv()) return
-    return focusFirstMedia(main.current)
+    if (!main.current) return
+    const unnote = noteFocus(main.current, location.key)
+    if (!keyboardOrTv()) return unnote
+    const cancel = navigation === 'POP' && !launch ? restoreFocus(main.current, location.key) : navigation !== 'POP' || isTv() ? focusFirstMedia(main.current) : undefined
+    return () => {
+      unnote()
+      cancel?.()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per page, as it arrives
   }, [location.key])
   // Both hooks run on every render (a short-circuit would skip one and break React's hook order).
