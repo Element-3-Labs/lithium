@@ -691,6 +691,29 @@ async fn provider_errors_fail_and_unknown_titles_are_unmatched() {
 }
 
 #[tokio::test]
+async fn music_without_any_picture_gets_a_drawn_cover() {
+    let f = fixture().await;
+    let (id, _media) = f
+        .library("music", &["Nobody Known/Lost & Tapes/01 - Hum.mp3"])
+        .await;
+    let artist = &f.top(id).await[0];
+    let album = &f.children(&artist["id"]).await[0];
+    let track = &f.children(&album["id"]).await[0];
+    let url = album["poster_url"].as_str().expect("a drawn cover");
+    // A song shows its album's; the artist, its own name.
+    assert_eq!(track["poster_url"], album["poster_url"]);
+    assert_ne!(artist["poster_url"], album["poster_url"]);
+    let cover = call(&f.app, Method::GET, url, Some(&f.token), None).await;
+    assert_eq!(cover.status(), StatusCode::OK);
+    assert_eq!(cover.headers()["content-type"], "image/svg+xml");
+    let body = axum::body::to_bytes(cover.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let svg = String::from_utf8(body.to_vec()).unwrap();
+    assert!(svg.contains(">Lost &amp; Tapes<"), "{svg}");
+}
+
+#[tokio::test]
 async fn music_matches_artist_and_album_cover() {
     let f = fixture().await;
     let (id, _media) = f

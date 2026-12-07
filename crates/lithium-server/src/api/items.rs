@@ -414,7 +414,8 @@ pub(crate) const NEWEST: &str =
 
 /// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
 /// its newest album (MusicBrainz has no artist images); a season, its show's poster; a track, its
-/// album's cover; an episode, a frame of its newest file (made on request, see [`image_file`]).
+/// album's cover; an episode, a frame of its newest file; music with no picture at all, a drawn
+/// cover ([`drawn_cover`]) (made on request, see [`image_file`]).
 pub(crate) fn poster_url(i: &str) -> String {
     format!(
         "coalesce(
@@ -430,7 +431,13 @@ pub(crate) fn poster_url(i: &str) -> String {
                 FROM items g WHERE g.id = {i}.parent_id AND coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL) END,
             CASE WHEN {i}.kind = 'episode' THEN (
                 SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
-                FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END)"
+                FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END,
+            -- Music without any picture: a drawn cover (a song, its album's).
+            CASE WHEN {i}.kind IN ('artist', 'album')
+                 THEN '/api/v1/items/' || {i}.id || '/images/poster?v=d-' || coalesce({i}.metadata_updated_at, '')
+                 WHEN {i}.kind = 'track' THEN (
+                SELECT '/api/v1/items/' || a.id || '/images/poster?v=d-' || coalesce(a.metadata_updated_at, '')
+                FROM items a WHERE a.id = {i}.parent_id) END)"
     )
 }
 
@@ -1104,14 +1111,15 @@ pub(crate) async fn image_file(
 ) -> Result<Option<(Vec<u8>, &'static str)>, ApiError> {
     let ffmpeg = webp.then_some(state.transcoder.ffmpeg.as_path());
     #[allow(clippy::type_complexity)]
-    let (item_kind, local, stored, remote, version): (
+    let (item_kind, local, stored, remote, version, title): (
         ItemKind,
         Option<String>,
         Option<String>,
         Option<String>,
         i64,
+        String,
     ) = sqlx::query_as(&format!(
-        "SELECT kind, local_{kind}, {kind}, {kind}_remote, local_mtime FROM items WHERE id = ?"
+        "SELECT kind, local_{kind}, {kind}, {kind}_remote, local_mtime, title FROM items WHERE id = ?"
     ))
     .bind(id)
     .fetch_one(&state.db)
@@ -1182,7 +1190,13 @@ pub(crate) async fn image_file(
         return episode_frame(state, id, width, webp).await;
     }
     // Not stored (the library keeps no artwork): from the provider, through a memory cache.
-    let Some(url) = remote else { return Ok(None) };
+    let Some(url) = remote else {
+        let music = matches!(
+            item_kind,
+            ItemKind::Artist | ItemKind::Album | ItemKind::Track
+        );
+        return Ok((music && kind == "poster").then(|| (drawn_cover(&title), "image/svg+xml")));
+    };
     let bytes = state
         .metadata
         .remote_image(&url, width, ffmpeg)
@@ -1199,6 +1213,52 @@ pub(crate) async fn image_file(
         };
         (bytes.to_vec(), content_type)
     }))
+}
+
+/// A square cover for music with no picture: its name, on a gradient whose colour comes from the
+/// name (the same every time).
+pub(crate) fn drawn_cover(title: &str) -> Vec<u8> {
+    let hash = title.bytes().fold(2_166_136_261_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(16_777_619)
+    });
+    let (from, to) = (hash % 360, (hash % 360 + 40) % 360);
+    // Words on up to 4 lines of about 14 characters; what doesn't fit ends in "…".
+    let mut lines: Vec<String> = Vec::new();
+    for word in title.split_whitespace() {
+        match lines.last_mut() {
+            Some(line) if line.chars().count() + 1 + word.chars().count() <= 14 => {
+                line.push(' ');
+                line.push_str(word);
+            }
+            _ => lines.push(word.to_owned()),
+        }
+    }
+    if lines.len() > 4 {
+        lines.truncate(4);
+        lines[3].push('…');
+    }
+    let escape = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+    };
+    let first = 600 - 56 - 72 * (lines.len().max(1) as i32 - 1);
+    let text: String = lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| {
+            format!(
+                r#"<tspan x="48" y="{}">{}</tspan>"#,
+                first + 72 * i as i32,
+                escape(line)
+            )
+        })
+        .collect();
+    format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl({from},45%,38%)"/><stop offset="1" stop-color="hsl({to},55%,16%)"/></linearGradient></defs><rect width="600" height="600" fill="url(#g)"/><text font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif" font-size="64" font-weight="700" fill="white">{text}</text></svg>"#
+    )
+    .into_bytes()
 }
 
 /// A frame of the episode's newest file, made on the first request; else the show's backdrop.
