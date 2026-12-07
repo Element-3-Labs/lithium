@@ -27,7 +27,8 @@ export function pickNeighbor(from: Box, candidates: Box[], direction: Direction)
     const gap = Math.max(0, start - (fromStart + fromSize), fromStart - (start + size))
     // Sideways, only what is roughly level: Right at a row's end doesn't jump to a control far above.
     if (!vertical && gap > along) return
-    const score = along + gap * 3 + Math.abs(start - fromStart) * 0.1
+    // Sideways, anything level comes first: a wide control's centre makes the next row look nearer.
+    const score = along + gap * 3 + Math.abs(start - fromStart) * 0.1 + (!vertical && gap > 0 ? 1e4 : 0)
     if (score < bestScore) {
       bestScore = score
       best = index

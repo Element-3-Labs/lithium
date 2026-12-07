@@ -23,6 +23,13 @@ describe('spatial navigation', () => {
     expect(pickNeighbor(field, choices, 'down')).toBe(0)
     expect(pickNeighbor(choices[2]!, [field], 'up')).toBe(0)
   })
+  it('goes sideways to the choice beside a wide one, not the next row', () => {
+    // Icon choices: "Automatic" spans two columns, Film beside it, Skull under its right half.
+    const automatic = { left: 0, top: 0, width: 84, height: 40 }
+    const film = { left: 88, top: 0, width: 40, height: 40 }
+    const skull = { left: 44, top: 44, width: 40, height: 40 }
+    expect(pickNeighbor(automatic, [skull, film], 'right')).toBe(1)
+  })
   it('stays put sideways rather than jumping to a control far above', () => {
     const toggle = { left: 0, top: 900, width: 50, height: 30 }
     expect(pickNeighbor(toggle, [{ left: 60, top: 0, width: 50, height: 30 }], 'right')).toBe(-1)
