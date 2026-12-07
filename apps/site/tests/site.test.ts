@@ -31,26 +31,43 @@ describe('release links', () => {
     expect(releaseLinks(undefined)).toBeNull()
     const links = releaseLinks('0.2.0')!
     const base = 'https://github.com/Element-3-Labs/lithium/releases'
-    expect(links.macOS).toEqual({ href: `${base}/download/v0.2.0/Lithium_0.2.0_aarch64.dmg`, alt: { label: 'Intel Mac', href: `${base}/download/v0.2.0/Lithium_0.2.0_x64.dmg` } })
-    expect(links.Windows!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_x64_en-US.msi`)
-    expect(links.Linux!.alt!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_amd64.deb`)
-    expect(links.Server!.href).toBe(`${base}/tag/v0.2.0`)
+    expect(links.macOS).toEqual({ href: `${base}/download/v0.2.0/Lithium_0.2.0_aarch64.dmg`, alt: [{ label: 'Intel Mac', href: `${base}/download/v0.2.0/Lithium_0.2.0_x64.dmg` }] })
+    expect(links.Windows).toEqual({ href: `${base}/download/v0.2.0/Lithium_0.2.0_x64_en-US.msi` })
+    expect(links.Linux!.alt![0]!.href).toBe(`${base}/download/v0.2.0/Lithium_0.2.0_amd64.deb`)
+    expect(links['Linux server']).toEqual({
+      href: `${base}/download/v0.2.0/lithium-server-0.2.0-x86_64-unknown-linux-gnu.tar.gz`,
+      alt: [
+        { label: 'arm64', href: `${base}/download/v0.2.0/lithium-server-0.2.0-aarch64-unknown-linux-gnu.tar.gz` },
+        { label: '32-bit Arm', href: `${base}/download/v0.2.0/lithium-server-0.2.0-armv7-unknown-linux-gnueabihf.tar.gz` },
+      ],
+    })
+    expect(links['Windows server']!.href).toBe(`${base}/download/v0.2.0/lithium-server-0.2.0-x86_64-pc-windows-msvc.zip`)
+    expect(links.Docker!.href).toBe('/docs/install/#docker')
   })
 
   it('link only the files the release has', () => {
-    const links = releaseLinks('0.2.0', ['Lithium_0.2.0_aarch64.dmg', 'Lithium_0.2.0_amd64.deb'])!
+    const links = releaseLinks('0.2.0', [
+      'Lithium_0.2.0_aarch64.dmg',
+      'Lithium_0.2.0_amd64.deb',
+      'lithium-server-0.2.0-aarch64-unknown-linux-gnu.tar.gz',
+      'lithium-server-0.2.0-x86_64-pc-windows-msvc.zip',
+    ])!
     expect(links.macOS!.alt).toBeUndefined()
     expect(links.Windows).toBeUndefined()
     expect(links.Linux!.href).toMatch(/Lithium_0\.2\.0_amd64\.deb$/)
     expect(links.Linux!.alt).toBeUndefined()
+    expect(links['Linux server']).toEqual({ href: expect.stringMatching(/aarch64-unknown-linux-gnu\.tar\.gz$/) })
+    expect(links['macOS server']).toBeUndefined()
+    expect(links['Windows server']!.alt).toBeUndefined()
   })
 })
 
 describe('analytics', () => {
   it('knows every installer the download page links, so its clicks count by platform', () => {
     const links = releaseLinks('0.2.0')!
-    const hrefs = [links.macOS!.href, links.macOS!.alt!.href, links.Windows!.href, links.Linux!.href, links.Linux!.alt!.href]
-    expect(hrefs.map((h) => releaseAsset(h.split('/').pop()!)?.platform)).toEqual(['macos', 'macos', 'windows', 'linux', 'linux'])
+    const hrefs = Object.values(links).flatMap((l) => [l.href, ...(l.alt ?? []).map((a) => a.href)]).filter((h) => h.startsWith('https://github.com'))
+    expect(hrefs).toHaveLength(12)
+    for (const h of hrefs) expect(releaseAsset(h.split('/').pop()!), h).not.toBeNull()
     expect(releaseAsset('Lithium_0.2.0_aarch64.dmg')).toEqual({ app: 'desktop', platform: 'macos', arch: 'arm64', format: 'dmg', version: '0.2.0' })
     expect(releaseAsset('lithium-server-0.2.0-aarch64-unknown-linux-gnu.tar.gz')).toMatchObject({ app: 'server', platform: 'linux', arch: 'arm64' })
     expect(releaseAsset('lithium-server-0.2.0-armv7-unknown-linux-gnueabihf.tar.gz')).toMatchObject({ app: 'server', platform: 'linux', arch: 'arm' })

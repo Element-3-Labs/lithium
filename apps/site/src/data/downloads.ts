@@ -1,5 +1,5 @@
 // Store links: fill `href` when an app is published. An empty href shows "Coming soon".
-// The desktop apps and the server link to the release the site was built for
+// The desktop apps and the server archives link to the release the site was built for
 // (PUBLIC_LITHIUM_VERSION, set by the lithium-production workflow).
 export type Download = {
   name: string
@@ -7,8 +7,8 @@ export type Download = {
   note: string
   href: string
   store: string
-  /** Another file of the same app (Intel Macs, .deb). */
-  alt?: { label: string; href: string }
+  /** Other files of the same app (Intel Macs, .deb, other architectures). */
+  alt?: { label: string; href: string }[]
 }
 
 const RELEASES = 'https://github.com/Element-3-Labs/lithium/releases'
@@ -19,18 +19,27 @@ const RELEASES = 'https://github.com/Element-3-Labs/lithium/releases'
  */
 export function releaseLinks(version: string | undefined, assets?: string[]) {
   if (!version) return null
-  const name = (arch: string) => `Lithium_${version}_${arch}`
-  const file = (arch: string) => (!assets || assets.includes(name(arch)) ? `${RELEASES}/download/v${version}/${name(arch)}` : '')
-  const links: Record<string, { href: string; alt?: Download['alt'] }> = {
-    Server: { href: `${RELEASES}/tag/v${version}` },
+  const url = (file: string) => (!assets || assets.includes(file) ? `${RELEASES}/download/v${version}/${file}` : '')
+  const file = (arch: string) => url(`Lithium_${version}_${arch}`)
+  const server = (triple: string) => url(`lithium-server-${version}-${triple}.${triple.includes('windows') ? 'zip' : 'tar.gz'}`)
+  const links: Record<string, { href: string; alt?: Download['alt'] }> = {}
+  // The first present file is the button, the others become extra links.
+  const add = (name: string, files: [label: string, href: string][]) => {
+    const [first, ...rest] = files.filter(([, href]) => href)
+    if (!first) return
+    links[name] = { href: first[1], ...(rest.length && { alt: rest.map(([label, href]) => ({ label, href })) }) }
   }
-  const mac = file('aarch64.dmg')
-  const intel = file('x64.dmg')
-  if (mac || intel) links.macOS = { href: mac || intel, alt: mac && intel ? { label: 'Intel Mac', href: intel } : undefined }
-  if (file('x64_en-US.msi')) links.Windows = { href: file('x64_en-US.msi') }
-  const image = file('amd64.AppImage')
-  const deb = file('amd64.deb')
-  if (image || deb) links.Linux = { href: image || deb, alt: image && deb ? { label: '.deb', href: deb } : undefined }
+  add('macOS', [['Apple silicon', file('aarch64.dmg')], ['Intel Mac', file('x64.dmg')]])
+  add('Windows', [['x64', file('x64_en-US.msi')]])
+  add('Linux', [['AppImage', file('amd64.AppImage')], ['.deb', file('amd64.deb')]])
+  add('Linux server', [
+    ['x64', server('x86_64-unknown-linux-gnu')],
+    ['arm64', server('aarch64-unknown-linux-gnu')],
+    ['32-bit Arm', server('armv7-unknown-linux-gnueabihf')],
+  ])
+  add('macOS server', [['Apple silicon', server('aarch64-apple-darwin')], ['Intel Mac', server('x86_64-apple-darwin')]])
+  add('Windows server', [['x64', server('x86_64-pc-windows-msvc')], ['Windows on Arm', server('aarch64-pc-windows-msvc')]])
+  links.Docker = { href: '/docs/install/#docker' }
   return links
 }
 
@@ -47,7 +56,10 @@ const stores: Download[] = [
   { name: 'Samsung TV', kind: 'tv', note: 'For Samsung Smart TVs (Tizen).', href: '', store: 'Get it on Samsung Apps' },
   { name: 'LG TV', kind: 'tv', note: 'For LG Smart TVs (webOS).', href: '', store: 'Get it on LG Content Store' },
   { name: 'Xbox', kind: 'tv', note: 'For Xbox Series X|S and Xbox One.', href: '', store: 'Get it from Microsoft' },
-  { name: 'Server', kind: 'server', note: 'One binary or a Docker image, for a NAS, a home server or a VPS.', href: '', store: 'Get the server' },
+  { name: 'Linux server', kind: 'server', note: 'For a NAS, a home server or a VPS. x64, arm64 and 32-bit Arm.', href: '', store: 'Download for Linux' },
+  { name: 'macOS server', kind: 'server', note: 'The server alone, for a Mac that stays on.', href: '', store: 'Download for macOS' },
+  { name: 'Windows server', kind: 'server', note: 'The server alone, for a PC that stays on.', href: '', store: 'Download for Windows' },
+  { name: 'Docker', kind: 'server', note: 'One image for x64, arm64 and 32-bit Arm.', href: '', store: 'Run with Docker' },
 ]
 
 export const downloads: Download[] = stores.map((d) => ({ ...d, ...released?.[d.name] }))
