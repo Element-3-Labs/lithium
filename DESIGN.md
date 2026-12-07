@@ -281,7 +281,7 @@ The algorithm is platform-neutral: the native apps consume the same three values
 
 ## Layout
 
-A sidebar app at desktop widths, a top bar below `lg` (1024 px).
+A sidebar app at desktop widths, a top bar with a menu on tablets (`md` to `lg`, 768 to 1023 px), and a bottom tab bar on phones (below `md`, never in TV mode).
 
 - **Frame:** a 232 px sidebar (`14.5rem`, sticky, full height, `charcoal-surface`, 24 px vertical and 16 px horizontal padding) and a fluid main column. Below `lg` the sidebar becomes a 288 px left sheet behind a sticky top bar with a menu button.
 - **Main column:** max 1600 px, centred, horizontal padding 20 / 40 / 56 px (base, `sm`, `lg`), vertical padding 32 px (48 px at `lg`).
@@ -350,7 +350,8 @@ Centred, max 512 px (wider where a form needs it), ground-coloured with a hairli
 
 ### Navigation
 - **Sidebar:** the "Lithium" wordmark (`title-sm` at 1.25rem, tight) and a muted server name; nav items 12 px by 10 px with 20 px icons and a 12 px gap, muted at rest, raised fill and strong text on hover; the current item keeps the raised fill, medium weight and an accent icon. A "Browse" group lists libraries with item counts. The Advanced settings switch and Sign out sit at the bottom.
-- **Mobile:** sticky top bar (surface at 95%, blur) with a menu button opening the same nav in a left sheet.
+- **Tablet:** sticky top bar (surface at 95%, blur) with a menu button opening the same nav in a left sheet.
+- **Phone:** a bottom tab bar (surface at 95%, blur, 60 px plus the home indicator's inset): Home, Search, Music, Video and You, each a 24 px icon over a label; the current tab has strong text and an accent icon (You shows the avatar, ringed in the accent). A page outside the tabs stays under the tab it was opened from; tab pages show no Back. Player bars dock above it (`--dock`). Music, Video and You are lists of 56 px rows (a 40 px icon tile, a name and a muted line, a chevron).
 
 ### Setup banner
 Across the top of Home while setup is incomplete (admins only, dismissible): `charcoal-surface`, 12 px corners, a 1 px accent outline at 50%, 20 by 24 px padding. "Setup · 2 of 4", then the steps as 20 px round markers (filled accent with a check when done, muted outline when not; the next step in medium weight), then one primary button naming the next step and a ghost close.

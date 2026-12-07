@@ -26,6 +26,7 @@ import FocusBackdrop from '@/components/FocusBackdrop'
 import JobsPill from '@/components/JobsPill'
 import TorrentDrop from '@/components/TorrentDrop'
 import SystemNotifications from '@/components/SystemNotifications'
+import TabBar from '@/components/TabBar'
 import NearbyPrompt from '@/components/NearbyPrompt'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -42,6 +43,7 @@ import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
 import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
 import { isTv } from '@/lib/tv'
+import { usePhone } from '@/lib/phone'
 import { useScrollMemory } from '@/hooks/useScrollMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
@@ -64,6 +66,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
   const cast = casting.use()
   const held = controlling.use()
   const playing = !!music || !!cast || !!held
+  const phone = usePhone()
   useEffect(() => {
     void refreshLibraries().catch(() => {})
   }, [])
@@ -111,7 +114,8 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
         <AppNav />
       </aside>
 
-      <header data-tauri-drag-region className="sticky top-0 z-20 flex items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 lg:hidden">
+      {/* Tablets: a top bar with the menu; phones have the tab bar instead. */}
+      <header data-tauri-drag-region className="sticky top-0 z-20 hidden items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 md:flex lg:hidden">
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open menu">
@@ -134,10 +138,18 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
 
       {/* Mac app: the strip above the page moves the window, like a title bar. */}
       <div data-tauri-drag-region className="fixed top-0 right-0 left-[14.5rem] z-30 hidden h-8 lg:mac-app:block" />
-      <main ref={main} className={cn('mx-auto w-full max-w-[1600px] px-5 py-8 sm:px-10 lg:px-14 lg:py-12', playing && 'pb-28 lg:pb-32 floating:pb-32 lg:floating:pb-36')}>
+      {/* Phones: clear of the status bar at the top, and of the tab bar and player bars at the bottom. */}
+      <main
+        ref={main}
+        className={cn(
+          'mx-auto w-full max-w-[1600px] px-5 py-8 pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(var(--dock)+2rem)] sm:px-10 md:pt-8 lg:px-14 lg:py-12',
+          playing && 'pb-[calc(var(--dock)+7rem)] lg:pb-32 floating:pb-[calc(var(--dock)+8rem)] lg:floating:pb-36',
+        )}
+      >
         <BackButton />
         {children}
       </main>
+      {!isTv() && <TabBar />}
       <QueuePlayer />
       <CastReceiver />
       <CastBar />
@@ -146,7 +158,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       <CommandPalette />
       <FeedbackDialog />
       <AddToPlaylistDialog />
-      <Toaster richColors position="top-right" />
+      <Toaster richColors position={phone ? 'top-center' : 'top-right'} />
       <NearbyPrompt />
       <VoicePill />
       <AgentControl />
