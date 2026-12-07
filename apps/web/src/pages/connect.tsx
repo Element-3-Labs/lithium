@@ -4,9 +4,10 @@ import NearbyList from '@/components/NearbyList'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 import { isDesktop, shareServer } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
-import { useNav } from '@/lib/nav'
+import { useNav, reloadHome } from '@/lib/nav'
 import { normalizeAddress } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
@@ -111,7 +112,7 @@ export default function Connect() {
     }
   }
 
-  if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => location.assign('/')} />
+  if (master) return <HomeSignIn server={master} onSkip={choice === 'home' ? undefined : () => void add(master, false)} onDone={() => reloadHome()} />
   if (!choice)
     return (
       <Welcome
@@ -190,8 +191,9 @@ export default function Connect() {
         onServer={(found) => void probeServer(found.url).then((server) => add({ url: found.url, ...server }), (e: Error) => setError(e.message))}
         onAdded={() => void navigate('/', { replace: true })}
       />}
-      {choice === 'device' && (
-      <form className="flex flex-col gap-4" onSubmit={claim}>
+      {/* Also under "Add a server": a device that already knows one can still take a link code. */}
+      {(choice === 'device' || choice === 'server') && (
+      <form className={cn('flex flex-col gap-4', choice === 'server' && 'border-t pt-6')} onSubmit={claim}>
         <div>
           <h2 className="font-semibold">From another device</h2>
           <p className="mt-1 text-sm text-muted-foreground">On a device that already has your servers, open Settings → Servers → Link a device, then type what it shows.</p>
@@ -221,7 +223,7 @@ export default function Connect() {
         <Button type="submit" variant="secondary" size="lg" disabled={!!busy}>
           {busy === 'link' ? 'Adding servers…' : 'Add my servers'}
         </Button>
-        {back}
+        {choice === 'device' && back}
       </form>
       )}
     </div>
