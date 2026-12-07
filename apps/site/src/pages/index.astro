@@ -11,6 +11,7 @@ import type { IconName } from '../components/icons'
 import { catalog } from '../data/catalog'
 import { media, platforms, replaces, repoUrl } from '../data/site'
 import { shot } from '../lib/shots'
+import { Image } from 'astro:assets'
 
 // Each tile shows the first capture that exists.
 const tileShot = { movies: ['library'], shows: ['tv'], music: ['music'] } as const
@@ -119,6 +120,7 @@ const highlights = [
     points: ['Drives the apps you have open, with a Stop button on screen', 'Read, Control, Manage or Full tokens', 'A documented API and docs for your server'],
   },
 ]
+const home = shot('home')
 const player = shot('player')
 ---
 <Base title="Lithium" description="Lithium is a free media platform you run yourself: a media server, automatic downloads and one app for every screen, in place of Plex, Sonarr, Radarr and friends.">
@@ -149,6 +151,12 @@ const player = shot('player')
           <div class={`absolute -top-20 -bottom-20 w-px bg-[linear-gradient(to_bottom,transparent,rgb(255_255_255/0.07)_5rem,rgb(255_255_255/0.07)_calc(100%-5rem),transparent)] ${x}`} />
         ))}
       </div>
+      {/* Ambient light, as behind a modern TV: the screenshot itself, blurred, spilling softly past its edges. */}
+      {home && (
+        <div aria-hidden="true" class="pointer-events-none absolute inset-y-0 right-5 left-5 -z-10 sm:right-10 sm:left-10 lg:right-14 lg:left-14">
+          <Image src={home} alt="" widths={[480]} sizes="480px" class="size-full scale-x-[1.08] scale-y-[1.14] object-cover opacity-60 blur-[72px] brightness-150 saturate-200" />
+        </div>
+      )}
       <Shot name="home" alt="Lithium’s Home screen with rows of films and albums" eager sizes="(min-width: 1200px) 1100px, 100vw" />
       {/* The player's guides: an empty frame of its size that moves with it, but behind the Home screen (the
           player is its own layer, so guides drawn inside it would cross the Home screen). */}
