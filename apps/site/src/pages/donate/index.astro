@@ -3,10 +3,14 @@ import Base from '../../layouts/Base.astro'
 
 const presets = [5, 10, 25, 50]
 const sponsors = 'https://github.com/sponsors/Element-3-Labs'
-// GitHub Sponsors' checkout with a one-time custom amount, in whole dollars.
+const frequencies = [
+  { value: 'one-time', label: 'One time' },
+  { value: 'recurring', label: 'Monthly' },
+]
+// GitHub Sponsors' checkout with a custom amount in whole dollars, one-time or monthly.
 const donateUrl = `${sponsors}/sponsorships`
 ---
-<Base title="Donate" description="Lithium is free. Support its development with a donation of any amount through GitHub Sponsors.">
+<Base title="Donate" description="Lithium is free. Support its development with a one-time or monthly donation of any amount through GitHub Sponsors.">
   <div class="wrap grid gap-12 pt-16 lg:grid-cols-[1fr_1fr] lg:gap-16">
     <section aria-labelledby="donate-title">
       <h1 id="donate-title" class="text-4xl font-semibold tracking-tight sm:text-5xl">Support Lithium</h1>
@@ -15,7 +19,18 @@ const donateUrl = `${sponsors}/sponsorships`
       </p>
 
       <form id="donate-form" action={donateUrl} method="get" class="panel mt-8 space-y-6" novalidate>
-        <input type="hidden" name="frequency" value="one-time" />
+        <fieldset>
+          <legend class="mb-3 font-medium">How often</legend>
+          <div class="grid grid-cols-2 gap-2">
+            {frequencies.map((f) => (
+              <label class="relative">
+                <input type="radio" name="frequency" value={f.value} checked={f.value === 'one-time'} class="peer sr-only" />
+                <span class="btn btn-secondary w-full px-0 peer-checked:bg-primary peer-checked:text-primary-foreground peer-focus-visible:outline-3 peer-focus-visible:outline-offset-3 peer-focus-visible:outline-ring">{f.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
         <fieldset>
           <legend class="mb-3 font-medium">Amount</legend>
           <div class="grid grid-cols-5 gap-2">
@@ -40,6 +55,7 @@ const donateUrl = `${sponsors}/sponsorships`
         <p id="donate-error" role="alert" class="text-sm text-danger empty:hidden"></p>
 
         <button type="submit" class="btn btn-primary btn-lg w-full">Continue on GitHub Sponsors</button>
+        <p id="monthly-hint" class="-mt-3 text-center text-sm text-muted-foreground" hidden>Charged every month. Change or cancel it anytime on GitHub.</p>
         <p class="text-center text-sm text-muted-foreground">
           Donations go through <a href={sponsors} class="underline underline-offset-2">GitHub Sponsors</a> and need a GitHub account. You choose there whether your sponsorship is public or private; amounts are never shown. GitHub takes the payment, so we never see your card. <a href="/privacy/" class="underline underline-offset-2">Privacy</a>
         </p>
@@ -48,8 +64,12 @@ const donateUrl = `${sponsors}/sponsorships`
 
     <section id="board" aria-labelledby="board-title" class="lg:pt-2">
       <h2 id="board-title" class="text-2xl font-semibold tracking-tight">Supporters</h2>
-      <p class="mt-2 max-w-[56ch] text-muted-foreground">Everyone who sponsors Lithium publicly is listed on its GitHub Sponsors page. Thank you all, the private ones too.</p>
-      <a href={sponsors} class="btn btn-secondary mt-6">See the supporters on GitHub</a>
+      <p class="mt-2 max-w-[56ch] text-muted-foreground">Ranked by what they've given, one-time and monthly together. Thank you all.</p>
+      <p id="board-status" role="status" class="mt-6 text-sm text-muted-foreground">Loading the supporters…</p>
+      <ol id="board-list" class="mt-6 grid gap-1 sm:grid-cols-2" hidden></ol>
+      <p id="board-private" class="mt-4 text-sm text-muted-foreground" hidden></p>
+      <noscript><p class="mt-6 text-sm text-muted-foreground">Turn on JavaScript to see the supporters here.</p></noscript>
+      <a href={sponsors} class="btn btn-secondary mt-6">Lithium on GitHub Sponsors</a>
     </section>
   </div>
 
@@ -59,6 +79,9 @@ const donateUrl = `${sponsors}/sponsorships`
     const form = document.getElementById('donate-form') as HTMLFormElement
     const error = document.getElementById('donate-error')!
     const custom = document.getElementById('custom') as HTMLInputElement
+    const hint = document.getElementById('monthly-hint')!
+    const frequency = () => (form.querySelector('input[name="frequency"]:checked') as HTMLInputElement | null)?.value ?? 'one-time'
+    form.addEventListener('change', () => (hint.hidden = frequency() !== 'recurring'))
     const chosen = () => (form.querySelector('input[name="amount"]:checked') as HTMLInputElement | null)?.value
 
     custom.addEventListener('input', () => {
@@ -83,10 +106,36 @@ const donateUrl = `${sponsors}/sponsorships`
         return
       }
       const url = new URL(form.action)
-      url.searchParams.set('frequency', 'one-time')
+      url.searchParams.set('frequency', frequency())
       url.searchParams.set('amount', String(value))
-      track('donate_started', { amount: value, preset: chosen() !== 'other' }, true)
+      track('donate_started', { amount: value, preset: chosen() !== 'other', frequency: frequency() }, true)
       location.assign(url.href)
     })
+
+    type Supporter = { name: string; avatar: string; url: string }
+    const status = document.getElementById('board-status')!
+    const list = document.getElementById('board-list')!
+    const hidden = document.getElementById('board-private')!
+    fetch('/api/board')
+      .then((r) => (r.ok ? (r.json() as Promise<{ supporters: Supporter[]; private: number }>) : Promise.reject()))
+      .then((board) => {
+        for (const s of board.supporters) {
+          const li = document.createElement('li')
+          const a = Object.assign(document.createElement('a'), { href: s.url, className: 'flex items-center gap-3 rounded-lg px-2 py-1.5 hover:bg-muted focus-visible:outline-3 focus-visible:outline-ring' })
+          // shortcut: avatars load from GitHub (named in the privacy policy); proxy them if that ever matters.
+          const img = Object.assign(document.createElement('img'), { src: `${s.avatar}${s.avatar.includes('?') ? '&' : '?'}s=64`, alt: '', width: 32, height: 32, loading: 'lazy', referrerPolicy: 'no-referrer', className: 'size-8 shrink-0 rounded-full bg-muted' })
+          const name = Object.assign(document.createElement('span'), { textContent: s.name, className: 'truncate' })
+          a.append(img, name)
+          li.append(a)
+          list.append(li)
+        }
+        const n = board.private
+        hidden.textContent = n ? `${board.supporters.length ? 'And' : 'Thank you to'} ${n} private supporter${n === 1 ? '' : 's'}.` : ''
+        hidden.hidden = !n
+        list.hidden = !board.supporters.length
+        status.textContent = board.supporters.length || n ? '' : 'No supporters yet. Be the first.'
+        status.hidden = !status.textContent
+      })
+      .catch(() => (status.textContent = 'The supporters list isn’t available right now. GitHub Sponsors shows the public ones.'))
   </script>
 </Base>
