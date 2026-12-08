@@ -16,8 +16,17 @@ const PLATFORMS = {
   'x86_64-pc-windows-msvc': ['windows-x86_64', '.msi'],
 }
 
+const NO_NOTES = 'See the changes since the last release.'
+
+/** `version`'s section of CHANGELOG.md (its "## <version> …" heading left out), or null. */
+export function changelogNotes(version, changelog) {
+  const sections = changelog.split(/^(?=## )/m)
+  const section = sections.find((s) => s.startsWith(`## ${version} `) || s.trimEnd() === `## ${version}`)
+  return section ? section.slice(section.indexOf('\n') + 1).trim() || null : null
+}
+
 /** The feed for `version`, from `signatures`: { [file name without .sig]: signature }. */
-export function feed(version, signatures, date = new Date()) {
+export function feed(version, signatures, date = new Date(), notes = NO_NOTES) {
   const platforms = {}
   for (const [triple, [key, ext]] of Object.entries(PLATFORMS)) {
     const asset = `Lithium-Server_${version}_${triple}${ext}`
@@ -25,7 +34,7 @@ export function feed(version, signatures, date = new Date()) {
     if (signature) platforms[key] = { signature: signature.trim(), url: `https://github.com/${REPO}/releases/download/v${version}/${asset}` }
   }
   if (!Object.keys(platforms).length) throw new Error(`no update signatures for ${version}`)
-  return { version, notes: 'See the changes since the last release.', pub_date: date.toISOString(), platforms }
+  return { version, notes, pub_date: date.toISOString(), platforms }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -39,5 +48,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       .filter((name) => name.endsWith('.sig'))
       .map((name) => [name.slice(0, -4), readFileSync(join(folder, name), 'utf8')]),
   )
-  process.stdout.write(JSON.stringify(feed(version, signatures), null, 2) + '\n')
+  const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
+  const notes = changelogNotes(version, changelog) ?? NO_NOTES
+  process.stdout.write(JSON.stringify(feed(version, signatures, new Date(), notes), null, 2) + '\n')
 }

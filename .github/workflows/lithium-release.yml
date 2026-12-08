@@ -86,6 +86,14 @@ jobs:
           for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
             if [ -n "${!name}" ]; then echo "$name=${!name}" >> "$GITHUB_ENV"; fi
           done
+      # The release's notes, and the apps' update prompt: this version's section of CHANGELOG.md.
+      - name: Release notes
+        shell: bash
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          notes=$(awk -v h="## $VERSION " '/^## /{p = index($0, h) == 1; next} p' CHANGELOG.md)
+          { echo 'RELEASE_NOTES<<__NOTES__'; echo "${notes:-See the changes since the last release.}"; echo '__NOTES__'; } >> "$GITHUB_ENV"
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -99,7 +107,7 @@ jobs:
           tagName: v${{ inputs.version }}
           releaseCommitish: ${{ github.sha }}
           releaseName: Lithium __VERSION__
-          releaseBody: See the changes since the last release.
+          releaseBody: ${{ env.RELEASE_NOTES }}
           releaseDraft: true
           prerelease: false
           includeUpdaterJson: true

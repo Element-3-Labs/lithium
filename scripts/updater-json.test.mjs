@@ -1,7 +1,7 @@
 // node --test scripts/updater-json.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { feed } from './updater-json.mjs'
+import { changelogNotes, feed } from './updater-json.mjs'
 
 test('lists each platform that has a signature, with its release asset', () => {
   const out = feed('1.2.3', {
@@ -20,4 +20,11 @@ test('lists each platform that has a signature, with its release asset', () => {
 
 test('refuses a feed with no platform', () => {
   assert.throws(() => feed('1.2.3', {}), /no update signatures/)
+})
+
+test("reads a version's notes from the changelog, and nothing for an unknown one", () => {
+  const log = '# Changelog\n\nIntro.\n\n## 1.2.3 — 2026-12-08\n\n### New\n- A thing.\n\n## 1.2.0 — 2026-12-01\n\n- Older.\n'
+  assert.equal(changelogNotes('1.2.3', log), '### New\n- A thing.')
+  assert.equal(changelogNotes('1.2.0', log), '- Older.')
+  assert.equal(changelogNotes('1.2', log), null)
 })

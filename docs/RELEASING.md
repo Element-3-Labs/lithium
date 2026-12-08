@@ -75,7 +75,7 @@ The `ffmpeg-<version>` release is public: a server without FFmpeg downloads its 
 1. On `main`, set the version in `apps/desktop/src-tauri/tauri.conf.json`,
    `apps/desktop/src-tauri/Cargo.toml`, `apps/server-app/src-tauri/tauri.conf.json`,
    `apps/server-app/src-tauri/Cargo.toml` and the root `Cargo.toml` (`0.2.0`), then run
-   `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it). Commit.
+   `pnpm --filter @lithium/api-client generate` (the API description carries the version; CI checks it).. Add the version's section to `CHANGELOG.md` (`## 0.2.0 — <date>`, what changed for the people who use it): it becomes the release's notes and the apps' update prompt. Commit.
 2. Deploy: force-push `main` into `env/production`: `git push --force origin main:env/production`.
    That's the only way to deploy: `env/production` is always a copy of `main`, never committed on.
 3. **lithium-production** runs: tests → builds → release "Lithium 0.2.0" published (with
