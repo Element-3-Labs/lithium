@@ -205,6 +205,7 @@ A **source** is a place media is read from or written to:
 - Automatic search for wanted languages (language profile) after import.
 - Embedded tracks are extracted to WebVTT for web and TV players. They are burned in when the client cannot render them (PGS/ASS on limited clients).
 - Additional providers can be added through the addon `subtitles` resource.
+- Song lyrics: read from an `.lrc`/`.txt` beside the song or its tags; when it has none, opening Lyrics in the full player downloads them from **LRCLIB** (no key), kept where the library keeps artwork (beside the song, or the server's data folder).
 
 ### FR-15 Users and multi-user state [v1]
 - Local accounts (owner, admin, user) and friend accounts (remote, via invite). Every account has a global `uid`; a person is identified across servers by (home server key, uid). See [architecture/federation.md](architecture/federation.md).

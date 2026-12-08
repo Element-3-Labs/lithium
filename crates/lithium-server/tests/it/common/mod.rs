@@ -24,6 +24,7 @@ pub async fn state() -> (AppState, TempDir) {
         omdb_api: offline.clone(),
         opensubtitles_api: offline,
         listenbrainz_api: "http://127.0.0.1:9".into(),
+        lrclib_api: "http://127.0.0.1:9".into(),
     };
     let state = AppState::open_with(dir.path(), providers).await.unwrap();
     (state, dir)

@@ -81,6 +81,7 @@ pub struct ProviderUrls {
     pub omdb_api: String,
     pub opensubtitles_api: String,
     pub listenbrainz_api: String,
+    pub lrclib_api: String,
 }
 
 impl Default for ProviderUrls {
@@ -95,6 +96,9 @@ impl Default for ProviderUrls {
             omdb_api: "https://www.omdbapi.com".into(),
             opensubtitles_api: "https://api.opensubtitles.com/api/v1".into(),
             listenbrainz_api: "https://api.listenbrainz.org".into(),
+            // Overridable so test servers (the e2e runner) talk to a fake LRCLIB.
+            lrclib_api: std::env::var("LITHIUM_LRCLIB_URL")
+                .unwrap_or_else(|_| "https://lrclib.net/api".into()),
         }
     }
 }

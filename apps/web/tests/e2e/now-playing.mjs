@@ -2,7 +2,7 @@
 // (the page stays), a swipe down and Escape; its sleep timer and details; side by side when wide.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/now-playing.mjs
 // The server has an `alex` owner account and a Music library with an album of 2 songs or more,
-// its first song with a synced `.lrc` beside it.
+// its first song with a synced `.lrc` beside it; the runner's fake LRCLIB knows the second one.
 import { mkdirSync } from 'node:fs'
 import { chromium, webkit } from 'playwright-core'
 
@@ -68,6 +68,14 @@ async function run(name) {
   const first = await player.getByRole('heading').textContent()
   await player.getByRole('button', { name: 'Next track' }).click()
   await page.waitForFunction((title) => document.querySelector('[role="dialog"] h2')?.textContent !== title, first)
+
+  step('a song without lyrics gets them from LRCLIB when Lyrics opens; the next one has none')
+  // The runner's fake LRCLIB knows the second song, Aerodynamic.
+  await player.getByRole('button', { name: 'Lyrics' }).click()
+  await player.getByRole('list', { name: 'Lyrics' }).getByText('Downloaded first line').waitFor({ timeout: 10000 })
+  await player.getByRole('button', { name: 'Next track' }).click()
+  await player.getByRole('status').getByText('No lyrics found for this song.').waitFor({ timeout: 10000 })
+  await player.getByRole('button', { name: 'Lyrics' }).click()
   await page.goBack()
   await player.waitFor({ state: 'detached' })
   if (page.url() !== album) throw new Error(`Back left the album: ${page.url()}`)

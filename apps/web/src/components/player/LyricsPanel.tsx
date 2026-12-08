@@ -5,22 +5,48 @@ import { cn } from '@/lib/utils'
 
 type Lyrics = Schemas['Lyrics']
 
-/** The song's lyrics from its server, or null when it has none (or can't say, offline). */
-export function useLyrics(server: string | undefined, itemId: number | undefined): Lyrics | null {
+/** Where a song's lyrics stand: its own are being read, found, missing (none of its own), or LRCLIB had none / failed. */
+export type LyricsStatus = 'checking' | 'found' | 'missing' | 'none' | 'failed'
+
+/**
+ * The song's lyrics from its server. With `download`, a song without lyrics of its own gets them
+ * from LRCLIB through the server (which keeps them); `missing` then means it's looking.
+ */
+export function useLyrics(server: string | undefined, itemId: number | undefined, download: boolean): { lyrics: Lyrics | null; status: LyricsStatus } {
   const [lyrics, setLyrics] = useState<Lyrics | null>(null)
+  const [status, setStatus] = useState<LyricsStatus>('checking')
   useEffect(() => {
     setLyrics(null)
+    setStatus('checking')
     if (itemId == null) return
     let live = true
-    void api(server)
+    api(server)
       .GET('/api/v1/items/{id}/lyrics', { params: { path: { id: itemId } } })
-      .then(({ data }) => live && setLyrics(data ?? null))
-      .catch(() => {})
+      .then(({ data, response }) => live && (data ? (setLyrics(data), setStatus('found')) : setStatus(response.status === 404 ? 'missing' : 'failed')))
+      .catch(() => live && setStatus('failed'))
     return () => {
       live = false
     }
   }, [server, itemId])
-  return lyrics
+  useEffect(() => {
+    if (!download || status !== 'missing' || itemId == null) return
+    let live = true
+    api(server)
+      .POST('/api/v1/items/{id}/lyrics', { params: { path: { id: itemId } } })
+      .then(({ data, response }) => live && (data ? (setLyrics(data), setStatus('found')) : setStatus(response.status === 404 ? 'none' : 'failed')))
+      .catch(() => live && setStatus('failed'))
+    return () => {
+      live = false
+    }
+  }, [download, status, server, itemId])
+  return { lyrics, status }
+}
+
+/** What the Lyrics panel says while it has no words to show. */
+export function lyricsNote(status: LyricsStatus): string {
+  if (status === 'none') return 'No lyrics found for this song.'
+  if (status === 'failed') return 'Lyrics can’t be fetched right now.'
+  return 'Looking for lyrics…'
 }
 
 /** The synced line sung at `ms`: the last one started, or -1 before the first. */

@@ -259,6 +259,25 @@ async function runOne(name, ui, fixture) {
 
 if (!existsSync(bin)) throw new Error(`no server binary at ${bin}: cargo build --release -p lithium-server`)
 const names = process.argv.slice(2).length ? process.argv.slice(2) : readdirSync(join(web, 'tests/e2e')).filter((f) => f.endsWith('.mjs') && !['run.mjs', 'fixture.mjs'].includes(f)).map((f) => basename(f, '.mjs'))
+/**
+ * A fake LRCLIB for every server started here (they inherit LITHIUM_LRCLIB_URL), never the real
+ * one: it knows the fixture's "Aerodynamic" (synced), nothing else.
+ */
+async function fakeLrclib() {
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    const known = url.searchParams.get('track_name') === 'Aerodynamic'
+    const record = { syncedLyrics: '[00:00.50]Downloaded first line\n[00:04.00]Downloaded second line', plainLyrics: null, instrumental: false }
+    res.setHeader('content-type', 'application/json')
+    // Like LRCLIB: `/get` is the exact match (404 without one), `/search` a list.
+    if (url.pathname.endsWith('/get')) res.statusCode = known ? 200 : 404
+    res.end(JSON.stringify(url.pathname.endsWith('/get') ? (known ? record : { code: 404 }) : []))
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  process.env.LITHIUM_LRCLIB_URL = `http://127.0.0.1:${server.address().port}`
+}
+await fakeLrclib()
 console.log('• building the web UI')
 const ui = await buildUi()
 console.log('• preparing the fixture (the first time takes a few minutes)')

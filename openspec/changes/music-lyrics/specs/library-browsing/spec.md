@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Song lyrics
-The server SHALL serve a song's lyrics to anyone who can see the song, read from a `.lrc` or `.txt` file with the song's name beside it, else from the song's embedded lyrics tag. Lines with LRC timestamps SHALL be returned as synced lines in time order, and the words also as plain text; text without timestamps SHALL be returned as plain text only. A song without lyrics SHALL answer 404. The server SHALL NOT fetch lyrics from online sources.
+The server SHALL serve a song's lyrics to anyone who can see the song, read from a `.lrc` or `.txt` file with the song's name beside it, else from the song's embedded lyrics tag. Lines with LRC timestamps SHALL be returned as synced lines in time order, and the words also as plain text; text without timestamps SHALL be returned as plain text only. A song without lyrics SHALL answer 404.
 
 #### Scenario: A synced sidecar
 - **WHEN** a song has `song.lrc` beside it with `[00:01.50]Hello` and `[00:00.20]Intro`
