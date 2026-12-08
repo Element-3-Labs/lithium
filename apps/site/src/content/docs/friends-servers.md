@@ -16,7 +16,9 @@ One device can use several Lithium servers, say a NAS and the desktop app's own 
 - **Signed out**: choose **Sign in again**.
 - **Can't be reached right now**: the server or its computer is off, or this device can't reach it from where it is.
 
-The libraries of every server you're signed in to show side by side in the sidebar. Your progress and lists stay on the server each title comes from.
+Under each signed-in server, **Your data: up to date** says your settings and lists are copied there.
+
+The libraries of every server you're signed in to show side by side in the sidebar. Each server keeps a copy of your settings, progress and lists: see [Your data on every server](/docs/your-data/).
 
 To add a server, choose **Add a server**: pick it from the servers found on your network, or type its address (shown in that server's settings, under **Server**).
 

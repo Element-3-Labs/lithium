@@ -44,7 +44,7 @@ The player's **Settings** panel also has:
 - **Audio**: the file's audio tracks, when there are several. A track other than the main one makes the server repackage the file, without converting the picture.
 - **Subtitles**: **Off**, or one of the tracks. Forced tracks are marked "forced".
 - **Find subtitles…**: search for more subtitles and download them.
-- **Subtitle size**: how big subtitles look on this device.
+- **Subtitle size**: how big subtitles look, on every device you use.
 
 Text subtitles are shown by the device, so you can switch them freely. Picture subtitles have to be drawn into the video by the server: turning them on or off converts the video and restarts it from where you were.
 
