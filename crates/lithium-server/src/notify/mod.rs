@@ -23,57 +23,69 @@ pub struct Kind {
     pub admin: bool,
     /// On until the person says otherwise.
     pub default: bool,
+    /// A server channel may carry it (not the personal ones); on for a new one unless `admin`.
+    pub server: bool,
 }
 
 /// Every notification, in the order the settings list them.
 pub const CATALOG: &[Kind] = &[
     Kind {
         key: "request.decided",
+        server: false,
         admin: false,
         default: true,
     },
     Kind {
         key: "request.available",
+        server: true,
         admin: false,
         default: true,
     },
     Kind {
         key: "episode.new",
+        server: true,
         admin: false,
         default: true,
     },
     Kind {
         key: "library.new",
+        server: true,
         admin: false,
         default: true,
     },
     Kind {
         key: "shared.with_you",
+        server: false,
         admin: false,
         default: true,
     },
     Kind {
         key: "request.new",
+        server: true,
         admin: true,
         default: true,
     },
     Kind {
         key: "download.done",
+        server: true,
         admin: true,
         default: true,
     },
     Kind {
         key: "download.failed",
+        server: true,
         admin: true,
         default: true,
     },
     Kind {
         key: "server.problem",
+        server: true,
         admin: true,
         default: true,
     },
     Kind {
         key: "update.available",
+        server: true,
         admin: true,
         default: true,
     },
@@ -131,11 +143,14 @@ pub fn wants(
             .unwrap_or_else(|| prefs.enabled(kind))
 }
 
-/// Who a notice is for.
+/// Who a notice is for. Server channels get `Admins`, `Everyone` and `Server` notices (as they
+/// chose), never `Users` ones.
 pub enum Audience {
     Users(Vec<i64>),
     Admins,
     Everyone,
+    /// Only the server's channels: the public twin of personal notices.
+    Server,
 }
 
 /// A notification, worded.
@@ -194,6 +209,72 @@ pub struct ChannelRow {
 
 pub const CHANNEL_ROW: &str =
     "id, user_id, kind, name, config, secret, session_id, enabled, overrides";
+
+/// Where a channel is kept: a person's, or the server's.
+#[derive(Debug, Clone, Copy)]
+pub enum Table {
+    People,
+    Server,
+}
+
+impl Table {
+    fn name(self) -> &'static str {
+        match self {
+            Table::People => "notification_channels",
+            Table::Server => "server_channels",
+        }
+    }
+}
+
+/// A server channel as stored.
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct ServerChannelRow {
+    pub id: i64,
+    pub kind: String,
+    pub name: String,
+    pub config: String,
+    pub secret: Option<String>,
+    pub enabled: bool,
+    /// JSON array of notification keys.
+    pub kinds: String,
+    /// JSON array of library ids; `None` = every library.
+    pub libraries: Option<String>,
+}
+
+pub const SERVER_CHANNEL_ROW: &str = "id, kind, name, config, secret, enabled, kinds, libraries";
+
+impl ServerChannelRow {
+    /// As a channel to deliver on (it has no person, session or overrides).
+    pub fn channel(&self) -> ChannelRow {
+        ChannelRow {
+            id: self.id,
+            user_id: 0,
+            kind: self.kind.clone(),
+            name: self.name.clone(),
+            config: self.config.clone(),
+            secret: self.secret.clone(),
+            session_id: None,
+            enabled: self.enabled,
+            overrides: "{}".into(),
+        }
+    }
+
+    /// Whether it carries `key` about `library` (`None`: not about one library).
+    pub fn wants(&self, key: &str, library: Option<i64>) -> bool {
+        let kinds: Vec<String> = serde_json::from_str(&self.kinds).unwrap_or_default();
+        let libraries: Option<Vec<i64>> = self
+            .libraries
+            .as_deref()
+            .and_then(|l| serde_json::from_str(l).ok());
+        self.enabled
+            && kind(key).is_some_and(|k| k.server)
+            && kinds.iter().any(|k| k == key)
+            && match (libraries, library) {
+                (Some(only), Some(library)) => only.contains(&library),
+                _ => true,
+            }
+    }
+}
 
 /// The person `id` as a signed-in user, to ask what they may see.
 async fn as_user(state: &AppState, id: i64) -> sqlx::Result<Option<CurrentUser>> {
@@ -268,8 +349,12 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
                 .fetch_all(&state.db)
                 .await?
         }
+        Audience::Server => Vec::new(),
     };
     let notice = std::sync::Arc::new(notice);
+    if !matches!(notice.audience, Audience::Users(_)) {
+        to_server_channels(state, &notice).await?;
+    }
     for (id, role, saved) in people {
         let prefs = Prefs::parse(saved.as_deref());
         if !prefs.on {
@@ -293,34 +378,75 @@ async fn route(state: &AppState, notice: Notice) -> sqlx::Result<()> {
                 serde_json::from_str(&channel.overrides).unwrap_or_default();
             if wants(&prefs, channel.enabled, &overrides, notice.key, is_admin) {
                 let (state, notice) = (state.clone(), notice.clone());
-                tokio::spawn(async move { deliver_twice(&state, &channel, &notice).await });
+                tokio::spawn(async move {
+                    deliver_twice(&state, Table::People, &channel, &notice).await
+                });
             }
         }
     }
     Ok(())
 }
 
+/// Delivers `notice` to the server channels that carry it.
+async fn to_server_channels(state: &AppState, notice: &std::sync::Arc<Notice>) -> sqlx::Result<()> {
+    let rows: Vec<ServerChannelRow> = sqlx::query_as(&format!(
+        "SELECT {SERVER_CHANNEL_ROW} FROM server_channels WHERE enabled = 1"
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let library = match (notice.library, notice.item) {
+        (Some(library), _) => Some(library),
+        (None, Some(item)) => {
+            sqlx::query_scalar("SELECT library_id FROM items WHERE id = ?")
+                .bind(item)
+                .fetch_optional(&state.db)
+                .await?
+        }
+        (None, None) => None,
+    };
+    for row in rows {
+        if row.wants(notice.key, library) {
+            let (state, notice, channel) = (state.clone(), notice.clone(), row.channel());
+            tokio::spawn(
+                async move { deliver_twice(&state, Table::Server, &channel, &notice).await },
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Delivers, tries once more after a while, and keeps the outcome on the channel.
-async fn deliver_twice(state: &AppState, channel: &ChannelRow, notice: &Notice) {
+async fn deliver_twice(state: &AppState, table: Table, channel: &ChannelRow, notice: &Notice) {
     let mut outcome = channels::deliver(state, channel, notice).await;
     if outcome.is_err() && channel.kind != "device" {
         tokio::time::sleep(state.notify.retry_after).await;
         outcome = channels::deliver(state, channel, notice).await;
     }
-    keep_outcome(state, channel.id, &outcome).await;
+    keep_outcome(state, table, channel.id, &outcome).await;
 }
 
-pub async fn keep_outcome(state: &AppState, channel: i64, outcome: &Result<(), String>) {
+pub async fn keep_outcome(
+    state: &AppState,
+    table: Table,
+    channel: i64,
+    outcome: &Result<(), String>,
+) {
+    let table = table.name();
     let result = match outcome {
-        Ok(()) => sqlx::query(&format!(
-            "UPDATE notification_channels SET last_error = NULL, last_ok_at = {NOW} WHERE id = ?"
-        ))
-        .bind(channel)
-        .execute(&state.db)
-        .await,
+        Ok(()) => {
+            sqlx::query(&format!(
+                "UPDATE {table} SET last_error = NULL, last_ok_at = {NOW} WHERE id = ?"
+            ))
+            .bind(channel)
+            .execute(&state.db)
+            .await
+        }
         Err(e) => {
             tracing::info!(channel, error = %e, "notification not delivered");
-            sqlx::query("UPDATE notification_channels SET last_error = ? WHERE id = ?")
+            sqlx::query(&format!("UPDATE {table} SET last_error = ? WHERE id = ?"))
                 .bind(e)
                 .bind(channel)
                 .execute(&state.db)

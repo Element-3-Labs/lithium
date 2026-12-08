@@ -14,6 +14,18 @@ export const NOTIFICATIONS: Record<string, { label: string; hint: string }> = {
   'update.available': { label: 'Update available', hint: 'A newer Lithium is out.' },
 }
 
+/** The same, as a server channel posts them: to everyone it reaches, never naming who asked. */
+export const SERVER_HINTS: Record<string, string> = {
+  'request.available': 'A requested title arrived (without who asked).',
+  'episode.new': 'New episodes, one post per show.',
+  'library.new': 'New titles after a scan, one post per library.',
+  'request.new': 'Someone asked for a title.',
+  'download.done': 'A download was imported.',
+  'download.failed': 'A download failed or got stuck.',
+  'server.problem': 'A scan or sync failed, a share went offline, or storage is almost full.',
+  'update.available': 'A newer Lithium is out.',
+}
+
 export const label = (key: string) => NOTIFICATIONS[key]?.label ?? key
 
 /** The notifications a page lists: everyone's, then the admins' (only for admins). */

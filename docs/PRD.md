@@ -219,6 +219,12 @@ A **source** is a place media is read from or written to:
 - Modes: off / notify only / automatic. An upgrade replaces the file through the normal import flow and keeps watch state.
 - Also works for media imported from existing libraries with no download history.
 
+### FR-17 Notifications [v1]
+- The server tells people what happens (a request decided or available, a new episode of a show they follow, new titles, something shared with them; for admins: new requests, downloads done or failed, server problems, updates), with no app open.
+- Each person picks what they get and where: Telegram, Discord, Slack, email (through the server's SMTP), ntfy, a webhook, or their device; per-channel overrides and a test.
+- The server has channels of its own, managed by admins (e.g. a public Telegram channel, an admins' Discord): each carries the notifications and libraries chosen for it, never personal notices (requests are announced without who asked).
+- Channel secrets are sealed on the server and never sent back.
+
 ---
 
 ## 6. Addon system

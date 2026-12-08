@@ -181,6 +181,15 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(notifications::test))
         .routes(routes!(notifications::get_email, notifications::put_email))
         .routes(routes!(notifications::test_email))
+        .routes(routes!(
+            notifications::list_server,
+            notifications::create_server
+        ))
+        .routes(routes!(
+            notifications::update_server,
+            notifications::delete_server
+        ))
+        .routes(routes!(notifications::test_server))
         .routes(routes!(equalizer::genres))
         .routes(routes!(me::change_password))
         .routes(routes!(

@@ -1,5 +1,5 @@
-//! A person's notifications: their switches, their channels (with a test), and the server's email
-//! for admins. Channel secrets are sealed and never sent back.
+//! A person's notifications: their switches, their channels (with a test); and for admins, the
+//! server's email and the server's own channels. Channel secrets are sealed and never sent back.
 
 use std::collections::HashMap;
 
@@ -13,7 +13,10 @@ use crate::AppState;
 use crate::auth::{CurrentUser, NOW};
 use crate::error::{ApiError, ApiJson, ApiPath};
 use crate::notify::channels::{self, ChannelConfig, Smtp};
-use crate::notify::{self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Notice, Prefs};
+use crate::notify::{
+    self, Audience, CATALOG, CHANNEL_ROW, ChannelRow, Notice, Prefs, SERVER_CHANNEL_ROW,
+    ServerChannelRow, Table,
+};
 
 /// One notification and the person's switch for it.
 #[derive(Debug, Serialize, ToSchema)]
@@ -343,25 +346,19 @@ fn checked_name(name: Option<String>, kind: &str) -> Result<String, ApiError> {
     Ok(name)
 }
 
-/// Adds a channel. "This device" is tied to the device asking (one per device).
-#[utoipa::path(post, path = "/me/channels", operation_id = "create_my_channel", tag = "notifications",
-    request_body = NewChannel,
-    responses((status = 201, body = Channel), (status = 400, body = crate::error::Problem)))]
-pub async fn create(
-    State(state): State<AppState>,
-    current: CurrentUser,
-    ApiJson(body): ApiJson<NewChannel>,
-) -> Result<(StatusCode, Json<Channel>), ApiError> {
-    let kind = body.kind.as_str();
-    if !KINDS.iter().any(|(k, _)| *k == kind) {
-        return Err(ApiError::BadRequest(format!(
-            "unknown channel kind: {kind}"
-        )));
+/// A known channel kind; "this device" only for a person.
+fn checked_kind(kind: &str, server: bool) -> Result<(), ApiError> {
+    if KINDS.iter().any(|(k, _)| *k == kind) && !(server && kind == "device") {
+        return Ok(());
     }
-    checked_keys(&current, body.overrides.keys())?;
-    let name = checked_name(body.name, kind)?;
-    let config = checked_config(kind, body.config)?;
-    let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
+    Err(ApiError::BadRequest(format!(
+        "unknown channel kind: {kind}"
+    )))
+}
+
+/// A Telegram, Discord, Slack or webhook channel needs its token or address; email, the server's
+/// email set up.
+async fn needs(state: &AppState, kind: &str, secret: &Option<String>) -> Result<(), ApiError> {
     if matches!(kind, "telegram" | "discord" | "slack" | "webhook") && secret.is_none() {
         return Err(ApiError::BadRequest(
             if kind == "telegram" {
@@ -372,11 +369,30 @@ pub async fn create(
             .into(),
         ));
     }
-    if kind == "email" && channels::smtp(&state).await?.is_none() {
+    if kind == "email" && channels::smtp(state).await?.is_none() {
         return Err(ApiError::BadRequest(
             "the server's email isn't set up: ask an admin".into(),
         ));
     }
+    Ok(())
+}
+
+/// Adds a channel. "This device" is tied to the device asking (one per device).
+#[utoipa::path(post, path = "/me/channels", operation_id = "create_my_channel", tag = "notifications",
+    request_body = NewChannel,
+    responses((status = 201, body = Channel), (status = 400, body = crate::error::Problem)))]
+pub async fn create(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<NewChannel>,
+) -> Result<(StatusCode, Json<Channel>), ApiError> {
+    let kind = body.kind.as_str();
+    checked_kind(kind, false)?;
+    checked_keys(&current, body.overrides.keys())?;
+    let name = checked_name(body.name, kind)?;
+    let config = checked_config(kind, body.config)?;
+    let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
+    needs(&state, kind, &secret).await?;
     let session = if kind == "device" {
         if current.scope.is_some() {
             return Err(ApiError::BadRequest(
@@ -488,7 +504,7 @@ pub async fn test(
         library: None,
     };
     let outcome = channels::deliver(&state, &row.channel, &notice).await;
-    notify::keep_outcome(&state, id, &outcome).await;
+    notify::keep_outcome(&state, Table::People, id, &outcome).await;
     Ok(Json(DeliveryTest {
         ok: outcome.is_ok(),
         error: outcome.err(),
@@ -599,6 +615,313 @@ pub async fn test_email(
         "The server's email works.",
     )
     .await;
+    Ok(Json(DeliveryTest {
+        ok: outcome.is_ok(),
+        error: outcome.err(),
+    }))
+}
+
+/// A notification a server channel can carry.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerKind {
+    pub key: String,
+    /// News for admins (requests, downloads, problems, updates).
+    pub admin: bool,
+    /// On for a new channel.
+    pub default: bool,
+}
+
+/// One of the server's channels, as admins see it (its secret only as `secret_set`).
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerChannel {
+    pub id: i64,
+    /// `telegram`, `discord`, `slack`, `email`, `ntfy` or `webhook`.
+    pub kind: String,
+    pub name: String,
+    pub config: ChannelConfig,
+    /// Its token or webhook address is saved.
+    pub secret_set: bool,
+    pub enabled: bool,
+    /// The notifications it carries.
+    pub kinds: Vec<String>,
+    /// The libraries it is told about; empty = every library.
+    pub libraries: Vec<i64>,
+    pub last_error: Option<String>,
+    pub last_ok_at: Option<String>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ServerChannels {
+    /// What a server channel can carry, in order.
+    pub kinds: Vec<ServerKind>,
+    pub channels: Vec<ServerChannel>,
+}
+
+#[derive(sqlx::FromRow)]
+struct ServerRow {
+    #[sqlx(flatten)]
+    channel: ServerChannelRow,
+    last_error: Option<String>,
+    last_ok_at: Option<String>,
+}
+
+fn server_view(row: ServerRow) -> ServerChannel {
+    let c = row.channel;
+    ServerChannel {
+        id: c.id,
+        kind: c.kind,
+        name: c.name,
+        config: serde_json::from_str(&c.config).unwrap_or_default(),
+        secret_set: c.secret.is_some(),
+        enabled: c.enabled,
+        kinds: serde_json::from_str(&c.kinds).unwrap_or_default(),
+        libraries: c
+            .libraries
+            .and_then(|l| serde_json::from_str(&l).ok())
+            .unwrap_or_default(),
+        last_error: row.last_error,
+        last_ok_at: row.last_ok_at,
+    }
+}
+
+async fn server_channel(state: &AppState, id: i64) -> Result<ServerRow, ApiError> {
+    sqlx::query_as(&format!(
+        "SELECT {SERVER_CHANNEL_ROW}, last_error, last_ok_at FROM server_channels WHERE id = ?"
+    ))
+    .bind(id)
+    .fetch_optional(&state.db)
+    .await?
+    .ok_or(ApiError::NotFound)
+}
+
+/// Keys a server channel may carry, as stored (catalog order, no repeats).
+fn server_keys(keys: &[String]) -> Result<String, ApiError> {
+    if let Some(bad) = keys
+        .iter()
+        .find(|k| !notify::kind(k).is_some_and(|k| k.server))
+    {
+        return Err(ApiError::BadRequest(format!(
+            "a server channel can't carry {bad}"
+        )));
+    }
+    let kept: Vec<&str> = CATALOG
+        .iter()
+        .filter(|k| keys.iter().any(|key| key == k.key))
+        .map(|k| k.key)
+        .collect();
+    Ok(serde_json::to_string(&kept).map_err(anyhow::Error::from)?)
+}
+
+/// Library ids as stored: `None` (every library) when empty; each must exist.
+async fn server_libraries(state: &AppState, ids: &[i64]) -> Result<Option<String>, ApiError> {
+    if ids.is_empty() {
+        return Ok(None);
+    }
+    for id in ids {
+        let known: i64 = sqlx::query_scalar("SELECT count(*) FROM libraries WHERE id = ?")
+            .bind(id)
+            .fetch_one(&state.db)
+            .await?;
+        if known == 0 {
+            return Err(ApiError::BadRequest(format!("no library {id}")));
+        }
+    }
+    let mut ids = ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(Some(
+        serde_json::to_string(&ids).map_err(anyhow::Error::from)?,
+    ))
+}
+
+/// The server's channels, for admins.
+#[utoipa::path(get, path = "/server/channels", operation_id = "list_server_channels", tag = "notifications",
+    responses((status = 200, body = ServerChannels), (status = 403, body = crate::error::Problem)))]
+pub async fn list_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+) -> Result<Json<ServerChannels>, ApiError> {
+    current.require_admin()?;
+    let rows: Vec<ServerRow> = sqlx::query_as(&format!(
+        "SELECT {SERVER_CHANNEL_ROW}, last_error, last_ok_at FROM server_channels ORDER BY id"
+    ))
+    .fetch_all(&state.db)
+    .await?;
+    Ok(Json(ServerChannels {
+        kinds: CATALOG
+            .iter()
+            .filter(|k| k.server)
+            .map(|k| ServerKind {
+                key: k.key.into(),
+                admin: k.admin,
+                default: !k.admin,
+            })
+            .collect(),
+        channels: rows.into_iter().map(server_view).collect(),
+    }))
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewServerChannel {
+    /// Any channel kind but `device`.
+    pub kind: String,
+    /// Shown on its card (default: the kind's name).
+    pub name: Option<String>,
+    #[serde(default)]
+    pub config: ChannelConfig,
+    /// The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access
+    /// token (ntfy).
+    pub secret: Option<String>,
+    /// The notifications it carries (absent: new in libraries, new episodes, request available).
+    pub kinds: Option<Vec<String>>,
+    /// The libraries it is told about; absent or empty = every library.
+    #[serde(default)]
+    pub libraries: Vec<i64>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct ServerChannelChange {
+    pub name: Option<String>,
+    pub config: Option<ChannelConfig>,
+    /// Blank or absent keeps the saved one.
+    pub secret: Option<String>,
+    pub enabled: Option<bool>,
+    pub kinds: Option<Vec<String>>,
+    /// Empty = every library; absent keeps the saved choice.
+    pub libraries: Option<Vec<i64>>,
+}
+
+/// Adds a server channel.
+#[utoipa::path(post, path = "/server/channels", operation_id = "create_server_channel", tag = "notifications",
+    request_body = NewServerChannel,
+    responses((status = 201, body = ServerChannel), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem)))]
+pub async fn create_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiJson(body): ApiJson<NewServerChannel>,
+) -> Result<(StatusCode, Json<ServerChannel>), ApiError> {
+    current.require_admin()?;
+    let kind = body.kind.as_str();
+    checked_kind(kind, true)?;
+    let name = checked_name(body.name, kind)?;
+    let config = checked_config(kind, body.config)?;
+    let secret = sealed_secret(&state, kind, body.secret.as_deref())?;
+    needs(&state, kind, &secret).await?;
+    let kinds = match body.kinds {
+        Some(keys) => server_keys(&keys)?,
+        None => server_keys(
+            &CATALOG
+                .iter()
+                .filter(|k| k.server && !k.admin)
+                .map(|k| k.key.to_string())
+                .collect::<Vec<_>>(),
+        )?,
+    };
+    let libraries = server_libraries(&state, &body.libraries).await?;
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO server_channels (kind, name, config, secret, kinds, libraries, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, {NOW}) RETURNING id"
+    ))
+    .bind(kind)
+    .bind(name)
+    .bind(serde_json::to_string(&config).map_err(anyhow::Error::from)?)
+    .bind(secret)
+    .bind(kinds)
+    .bind(libraries)
+    .fetch_one(&state.db)
+    .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(server_view(server_channel(&state, id).await?)),
+    ))
+}
+
+/// Changes a server channel.
+#[utoipa::path(patch, path = "/server/channels/{id}", operation_id = "update_server_channel", tag = "notifications",
+    params(("id" = i64, Path)), request_body = ServerChannelChange,
+    responses((status = 200, body = ServerChannel), (status = 400, body = crate::error::Problem), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn update_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<ServerChannelChange>,
+) -> Result<Json<ServerChannel>, ApiError> {
+    current.require_admin()?;
+    let row = server_channel(&state, id).await?;
+    let kind = row.channel.kind.clone();
+    let name = body
+        .name
+        .map(|n| checked_name(Some(n), &kind))
+        .transpose()?;
+    let config = body.config.map(|c| checked_config(&kind, c)).transpose()?;
+    let secret = sealed_secret(&state, &kind, body.secret.as_deref())?;
+    let kinds = body.kinds.as_deref().map(server_keys).transpose()?;
+    let libraries = match &body.libraries {
+        Some(ids) => Some(server_libraries(&state, ids).await?),
+        None => None,
+    };
+    sqlx::query(
+        "UPDATE server_channels SET name = coalesce(?, name), config = coalesce(?, config),
+           secret = coalesce(?, secret), enabled = coalesce(?, enabled), kinds = coalesce(?, kinds),
+           libraries = CASE WHEN ? THEN ? ELSE libraries END
+         WHERE id = ?",
+    )
+    .bind(name)
+    .bind(
+        config
+            .map(|c| serde_json::to_string(&c))
+            .transpose()
+            .map_err(anyhow::Error::from)?,
+    )
+    .bind(secret)
+    .bind(body.enabled)
+    .bind(kinds)
+    .bind(libraries.is_some())
+    .bind(libraries.flatten())
+    .bind(id)
+    .execute(&state.db)
+    .await?;
+    Ok(Json(server_view(server_channel(&state, id).await?)))
+}
+
+/// Removes a server channel.
+#[utoipa::path(delete, path = "/server/channels/{id}", operation_id = "delete_server_channel", tag = "notifications",
+    params(("id" = i64, Path)), responses((status = 204), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn delete_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    server_channel(&state, id).await?;
+    sqlx::query("DELETE FROM server_channels WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Sends a test message on a server channel, now.
+#[utoipa::path(post, path = "/server/channels/{id}/test", operation_id = "test_server_channel", tag = "notifications",
+    params(("id" = i64, Path)), responses((status = 200, body = DeliveryTest), (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem)))]
+pub async fn test_server(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<Json<DeliveryTest>, ApiError> {
+    current.require_admin()?;
+    let row = server_channel(&state, id).await?;
+    let notice = Notice {
+        key: "test",
+        audience: Audience::Server,
+        title: "Test from Lithium".into(),
+        body: format!("The server's notifications reach {}.", row.channel.name),
+        link: None,
+        item: None,
+        library: None,
+    };
+    let outcome = channels::deliver(&state, &row.channel.channel(), &notice).await;
+    notify::keep_outcome(&state, Table::Server, id, &outcome).await;
     Ok(Json(DeliveryTest {
         ok: outcome.is_ok(),
         error: outcome.err(),

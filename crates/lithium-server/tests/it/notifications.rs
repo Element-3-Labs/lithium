@@ -794,3 +794,236 @@ async fn a_playlist_shared_and_a_new_version_are_told() {
         ]
     );
 }
+
+async fn server_channel(app: &Router, token: &str, body: Value) -> Value {
+    let (status, created) = send(
+        app,
+        Method::POST,
+        "/api/v1/server/channels",
+        token,
+        Some(body),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    created
+}
+
+#[tokio::test]
+async fn server_channels_are_for_admins_and_keep_their_secret() {
+    let (_state, app, owner, url, got, _data) = setup().await;
+    let (_, lee) = create_user(&app, &owner, "lee", "user").await;
+    for (method, uri) in [
+        (Method::GET, "/api/v1/server/channels"),
+        (Method::POST, "/api/v1/server/channels"),
+        (Method::PATCH, "/api/v1/server/channels/1"),
+        (Method::DELETE, "/api/v1/server/channels/1"),
+        (Method::POST, "/api/v1/server/channels/1/test"),
+    ] {
+        let (status, _) = send(&app, method, uri, &lee, Some(json!({ "kind": "webhook" }))).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+    let hook = format!("{url}/server-hook");
+    let created = server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "name": "Public", "secret": hook }),
+    )
+    .await;
+    // New channels carry the news anyone may see; the secret never comes back.
+    assert_eq!(
+        created["kinds"],
+        json!(["request.available", "episode.new", "library.new"])
+    );
+    assert_eq!(created["secret_set"], true);
+    assert_eq!(created["libraries"], json!([]));
+    let (status, listed) = send(&app, Method::GET, "/api/v1/server/channels", &owner, None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(!listed.to_string().contains("server-hook"), "{listed}");
+    let keys: Vec<&str> = listed["kinds"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|k| k["key"].as_str().unwrap())
+        .collect();
+    assert!(!keys.contains(&"request.decided") && !keys.contains(&"shared.with_you"));
+    assert!(keys.contains(&"download.done"));
+    // No "this device", no personal notifications, no unknown library.
+    for bad in [
+        json!({ "kind": "device" }),
+        json!({ "kind": "webhook", "secret": hook, "kinds": ["request.decided"] }),
+        json!({ "kind": "webhook", "secret": hook, "libraries": [999] }),
+        json!({ "kind": "webhook" }),
+    ] {
+        let (status, _) = send(
+            &app,
+            Method::POST,
+            "/api/v1/server/channels",
+            &owner,
+            Some(bad.clone()),
+        )
+        .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+    }
+    let id = created["id"].as_i64().unwrap();
+    let (status, tested) = send(
+        &app,
+        Method::POST,
+        &format!("/api/v1/server/channels/{id}/test"),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(
+        (status, tested["ok"].as_bool()),
+        (StatusCode::OK, Some(true))
+    );
+    assert_eq!(received(&got, 1).await[0].0, "/server-hook");
+    let (status, changed) = send(
+        &app,
+        Method::PATCH,
+        &format!("/api/v1/server/channels/{id}"),
+        &owner,
+        Some(json!({ "enabled": false, "kinds": ["server.problem"], "secret": "" })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{changed}");
+    assert_eq!(
+        (
+            &changed["enabled"],
+            &changed["kinds"],
+            &changed["secret_set"]
+        ),
+        (&json!(false), &json!(["server.problem"]), &json!(true))
+    );
+    assert!(changed["last_ok_at"].is_string());
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/server/channels/{id}"),
+        &owner,
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn server_channels_carry_what_they_chose_once() {
+    let (state, app, owner, url, got, _data) = setup().await;
+    let shows =
+        create_library(&app, &owner, "shows", tempfile::tempdir().unwrap().path()).await["id"]
+            .as_i64()
+            .unwrap();
+    let movies = create_library(&app, &owner, "movies", tempfile::tempdir().unwrap().path()).await
+        ["id"]
+        .as_i64()
+        .unwrap();
+    let lee = two_people(&state, &app, &owner, &url, shows).await;
+    server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/server") }),
+    )
+    .await;
+    server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/elsewhere"), "libraries": [movies] }),
+    )
+    .await;
+    server_channel(
+        &app,
+        &owner,
+        json!({ "kind": "webhook", "secret": format!("{url}/admins"), "kinds": ["download.done"] }),
+    )
+    .await;
+    let show = item(&state, shows, None, "show", "Severance", json!({})).await;
+    let season = item(&state, shows, Some(show), "season", "Season 1", json!({})).await;
+    let first = item(&state, shows, Some(season), "episode", "Pilot", json!({})).await;
+    // Both people follow Severance.
+    let owner_id: i64 = sqlx::query_scalar("SELECT id FROM users WHERE role = 'owner'")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    for user in [owner_id, lee] {
+        sqlx::query(
+            "INSERT INTO plays (user_id, item_id, started_at, updated_at, last_position, duration)
+             VALUES (?, ?, strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '-7 days'), strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), 10, 3000)",
+        )
+        .bind(user)
+        .bind(first)
+        .execute(&state.db)
+        .await
+        .unwrap();
+    }
+    for title in ["Half Loop", "In Perpetuity"] {
+        item(&state, shows, Some(season), "episode", title, json!({})).await;
+    }
+    let other = item(&state, shows, None, "show", "Andor", json!({})).await;
+    item(&state, shows, Some(other), "episode", "Kassa", json!({})).await;
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "library.scan", "data": { "library_id": shows, "state": "finished", "added": 4, "after_item": first } }),
+    )
+    .await;
+    // Lee's request arrives: Lee is told, the server's channels without Lee's name.
+    let request: i64 = sqlx::query_scalar(
+        "INSERT INTO requests (user_id, kind, provider, provider_id, title, status, created_at)
+         VALUES (?, 'movie', 'tmdb', '603', 'The Matrix', 'accepted', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .bind(lee)
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    notify::sources::request_decided(&state, request).await;
+    item(
+        &state,
+        shows,
+        None,
+        "movie",
+        "The Matrix",
+        json!({ "tmdb": "603" }),
+    )
+    .await;
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "metadata.updated", "data": { "library_id": shows } }),
+    )
+    .await;
+    let download: i64 = sqlx::query_scalar(
+        "INSERT INTO downloads (info_hash, name, source, added_at) VALUES ('x', 'Dune.2021.mkv', 'magnet:?xt=urn:btih:x', '2026-01-01T00:00:00Z') RETURNING id",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+    notify::sources::on_event(
+        &state,
+        &json!({ "type": "download.imported", "data": { "id": download } }),
+    )
+    .await;
+    assert_eq!(
+        told(&got, 12).await,
+        [
+            "/admins download.done Downloaded",
+            "/lee episode.new 2 new episodes",
+            "/lee library.new 1 new in My shows",
+            "/lee request.available Request available",
+            "/lee request.decided Request accepted",
+            "/owner download.done Downloaded",
+            "/owner episode.new 2 new episodes",
+            "/owner library.new 1 new in My shows",
+            "/server episode.new 2 new episodes",
+            "/server episode.new New episode",
+            "/server library.new 1 new in My shows",
+            "/server request.available Now available",
+        ]
+    );
+    let server: Vec<String> = got
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(p, ..)| p == "/server")
+        .map(|(.., b)| b.to_lowercase())
+        .collect();
+    assert!(server.iter().all(|b| !b.contains("lee")), "{server:?}");
+}
