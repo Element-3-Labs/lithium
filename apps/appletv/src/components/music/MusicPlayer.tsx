@@ -77,7 +77,6 @@ export function MusicPlayer() {
   const sheet = queuePanel.use()
   const pathname = usePathname()
   const entry = currentEntry(state)
-  const song = playing.use()
   const [detail, setDetail] = useState<Detail | null>(null)
 
   // The queue this TV kept, once the server's key is known (its songs are on that server).
@@ -174,10 +173,16 @@ export function MusicPlayer() {
             />
           </Animated.View>
         ))}
-      {showing && present && song && <NowPlaying {...song} />}
+      {showing && present && <FullPlayer />}
       {sheet && present && <QueueSheet />}
     </View>
   )
+}
+
+/** The full-screen player, following what the song's player publishes (only it redraws, not the bar's owner). */
+function FullPlayer() {
+  const song = playing.use()
+  return song && <NowPlaying {...song} />
 }
 
 /**
