@@ -501,6 +501,90 @@ mod tests {
         }
     }
 
+    /// Upgrading to 0074 turns a household into profiles of the admin who linked it first: its
+    /// people who watch keep their history, PIN and libraries, and take the household's uid.
+    #[tokio::test]
+    async fn households_become_profiles_of_their_holder() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = SqliteConnectOptions::new()
+            .filename(dir.path().join(DATABASE_FILE_NAME))
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!();
+        before.migrations = before
+            .migrations
+            .iter()
+            .filter(|m| m.version < 74)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        before.run(&pool).await.unwrap();
+        for statement in [
+            // The owner (1) linked household h first; admin 2 joined it; 3 and 4 are its kids;
+            // 5 watches but isn't in it.
+            "INSERT INTO users (id, username, display_name, password_hash, role, created_at, household_id, person_uid, pin_hash, max_age)
+             VALUES (1, 'owner', 'Owner', 'h', 'owner', 'x', 'h', 'p-owner', NULL, NULL),
+                    (2, 'admin', 'Admin', 'h', 'admin', 'x', 'h', 'p-admin', NULL, NULL),
+                    (3, 'household-p-sam', 'Sam', 'h', 'user', 'x', 'h', 'p-sam-uid', '$argon2id$x', 12),
+                    (4, 'zoe', 'Zoé', 'h', 'user', 'x', 'h', 'p-zoe-uid', NULL, NULL),
+                    (5, 'friend', 'Friend', 'h', 'user', 'x', NULL, NULL, NULL, NULL)",
+            "INSERT INTO households (id, created_at) VALUES ('h', 'x')",
+            "INSERT INTO household_tokens (household_id, user_id, scope, name, token_hash, created_at)
+             VALUES ('h', 1, 'manage', 'Desktop', 't1', 'x'), ('h', 2, 'manage', 'TV', 't2', 'x'), ('h', NULL, 'install', 'Lithium', 't3', 'x')",
+            "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'Movies', 'movies', 'x')",
+            "INSERT INTO library_access (library_id, user_id) VALUES (1, 3)",
+            "INSERT INTO user_sync (user_id, key, value, changed_at, seq) VALUES (1, 'setting:advanced', 'true', 0, 1)",
+        ] {
+            sqlx::query(statement).execute(&pool).await.unwrap();
+        }
+        pool.close().await;
+
+        let pool = open(dir.path()).await.unwrap();
+        let rows: Vec<(i64, Option<i64>, String)> =
+            sqlx::query_as("SELECT id, profile_of, uid FROM users ORDER BY id")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(rows[0].1, None);
+        assert_eq!(rows[1].1, None, "an admin keeps their own account");
+        assert_eq!((rows[2].1, rows[2].2.as_str()), (Some(1), "p-sam-uid"));
+        assert_eq!((rows[3].1, rows[3].2.as_str()), (Some(1), "p-zoe-uid"));
+        assert_eq!(rows[4].1, None);
+        let kept: (Option<String>, Option<i64>, i64) = sqlx::query_as(
+            "SELECT pin_hash, max_age, (SELECT count(*) FROM library_access WHERE user_id = 3) FROM users WHERE id = 3",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(kept, (Some("$argon2id$x".into()), Some(12), 1));
+        let entries: Vec<(String, i64, String)> = sqlx::query_as(
+            "SELECT key, seq, value FROM user_sync WHERE user_id = 1 AND key LIKE 'profile:%' ORDER BY seq",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(
+            (entries[0].0.as_str(), entries[0].1),
+            ("profile:p-sam-uid", 2)
+        );
+        let sam: serde_json::Value = serde_json::from_str(&entries[0].2).unwrap();
+        assert_eq!(
+            sam,
+            serde_json::json!({ "name": "Sam", "max_age": 12, "requests": true, "pin_hash": "$argon2id$x" })
+        );
+        let tables: i64 = sqlx::query_scalar(
+            "SELECT count(*) FROM sqlite_master WHERE name IN ('households', 'household_tokens')",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(tables, 0);
+    }
+
     /// Concurrent read-then-write transactions wait for each other instead of failing.
     #[tokio::test]
     async fn write_transactions_do_not_fail_when_concurrent() {

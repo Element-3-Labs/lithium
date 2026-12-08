@@ -151,9 +151,9 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
   const [canSwitch, setCanSwitch] = useState(false)
   const [others, setOthers] = useState(0)
   useEffect(() => {
-    if (user.kind === 'local') void unwrap(api.GET('/api/v1/profiles')).then((p) => setCanSwitch(p.length > 0), () => {})
+    if (user.kind === 'local') void unwrap(api.GET('/api/v1/me/profiles')).then((family) => setCanSwitch(family.some((p) => p.id !== user.id)), () => {})
     void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app).length), () => {})
-  }, [api, user.kind])
+  }, [api, user.kind, user.id])
   // The page opens once the menu is gone: opened under it, its first item couldn't take the focus.
   const next = useRef<string | null>(null)
   const choose = (to: string) => () => {

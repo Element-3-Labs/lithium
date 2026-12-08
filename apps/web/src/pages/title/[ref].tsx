@@ -49,7 +49,7 @@ import { addToQueue, type Entry, isCurrent, isMusic, isQueueable, playableOf, pl
 import { Link, useNav } from '@/lib/nav'
 import { builtinEntry, builtinKinds, builtins, toggleBuiltin } from '@/lib/playlists'
 import MonitorSwitch from '@/components/MonitorSwitch'
-import { api, isAdminOf, servers, useServers } from '@/lib/servers'
+import { api, isAdminOf, inUse, servers, useServers } from '@/lib/servers'
 import { usePhone } from '@/lib/phone'
 import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
@@ -98,7 +98,7 @@ async function resolve(ref: string): Promise<Source[]> {
       throw e
     }
   }
-  const keys = servers.get().filter((s) => s.user).map((s) => s.key)
+  const keys = servers.get().filter(inUse).map((s) => s.key)
   const found = await Promise.all(
     keys.map((server) =>
       unwrap(api(server).GET('/api/v1/items/lookup', { params: { query: { [parsed.provider]: parsed.id } } })).then(

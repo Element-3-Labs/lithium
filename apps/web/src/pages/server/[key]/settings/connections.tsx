@@ -1,6 +1,6 @@
 import SettingsCard from '@/components/SettingsCard'
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { unwrap, withScheme } from '@lithium/core'
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import ArrImport from '@/components/ArrImport'
@@ -383,7 +383,7 @@ function ArrCard({ app, connection, libraries, onChange }: { app: (typeof ARR)[n
       <form className="grid gap-3 sm:grid-cols-2" onSubmit={(e) => void save(e)}>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${app.kind}-url`}>Address</Label>
-          <Input id={`${app.kind}-url`} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="http://192.168.1.10:7878" required />
+          <Input id={`${app.kind}-url`} value={url} onChange={(e) => setUrl(e.target.value)} onBlur={(e) => setUrl(withScheme(e.target.value))} placeholder="http://192.168.1.10:7878" required />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${app.kind}-key`}>API key</Label>

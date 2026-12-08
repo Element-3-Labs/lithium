@@ -31,9 +31,6 @@ export function usePersonalServer() {
 const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 
-/** Servers and the household: where the person's content comes from. */
-const SERVER_PAGES = ['/settings/servers', '/settings/household']
-
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
 /** With `cards`, the children are cards of their own: the frame is only the title and its description. */
 export default function SettingsLayout({ title, description, cards, children }: { title: string; description: string; cards?: boolean; children?: ReactNode }) {
@@ -49,6 +46,8 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const remote = user?.kind === 'remote'
   const sections = [
     { to: '/settings', label: 'Account' },
+    // Profiles are the account holder's: friends' accounts and profiles themselves have none.
+    ...(remote || user?.profile_of != null ? [] : [{ to: '/settings/profiles', label: 'Profiles' }]),
     { to: '/settings/languages', label: 'Languages' },
     { to: '/settings/playback', label: 'Playback' },
     ...(remote ? [] : [{ to: '/settings/notifications', label: 'Notifications' }]),
@@ -56,11 +55,6 @@ export default function SettingsLayout({ title, description, cards, children }: 
     { to: '/settings/devices', label: 'Devices' },
     ...(remote ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
     { to: '/settings/servers', label: 'Servers' },
-  ]
-  const inServers = SERVER_PAGES.includes(pathname)
-  const serverPages = [
-    { to: '/settings/servers', label: 'Your servers' },
-    { to: '/settings/household', label: 'Household' },
   ]
   const link = (to: string) => (perServerPage(to) ? to + query : to)
 
@@ -94,7 +88,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
         {!phone && (
         <nav className="mt-6 flex flex-wrap gap-2" aria-label="Settings sections">
           {sections.map((s) => {
-            const here = pathname === s.to || (s.to === '/settings' && pathname === '/settings/account') || (s.to === '/settings/servers' && inServers)
+            const here = pathname === s.to || (s.to === '/settings' && pathname === '/settings/account')
             return (
               <Link
                 key={s.to}
@@ -107,20 +101,6 @@ export default function SettingsLayout({ title, description, cards, children }: 
             )
           })}
         </nav>
-        )}
-        {inServers && (
-          <nav className="mt-4 flex flex-wrap gap-2 border-l-2 pl-3" aria-label="Servers">
-            {serverPages.map((s) => (
-              <Link
-                key={s.to}
-                to={perServerPage(s.to) ? s.to + query : s.to}
-                className={cn(pill, 'py-1.5', pathname === s.to && 'bg-surface-raised text-foreground font-medium')}
-                aria-current={pathname === s.to ? 'page' : undefined}
-              >
-                {s.label}
-              </Link>
-            ))}
-          </nav>
         )}
         {perServer && signedIn.length > 1 && phone && (
           <label className="mt-6 flex items-center gap-3 text-sm text-muted-foreground">

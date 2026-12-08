@@ -2,7 +2,7 @@
 
 ## 1. Server
 
-- [x] 1.1 Migration `0074_server_channels.sql`: table `server_channels` (kind without device, sealed secret, enabled, `kinds`, `libraries` NULL = all, last_error, last_ok_at).
+- [x] 1.1 Migration `0075_server_channels.sql`: table `server_channels` (kind without device, sealed secret, enabled, `kinds`, `libraries` NULL = all, last_error, last_ok_at).
 - [x] 1.2 `notify/mod.rs`: `Kind.server`, `Audience::Server`, routing to server channels (key and library filters; never `Users` notices), `Table` for outcomes.
 - [x] 1.3 `notify/sources.rs`: public twins of `episode.new` (per show, or one summary) and `request.available` ("Now available", once per title).
 - [x] 1.4 `api/notifications.rs` + routes: `GET`/`POST /server/channels`, `PATCH`/`DELETE /server/channels/{id}`, `POST /server/channels/{id}/test`, admins only, secrets sealed and never returned.

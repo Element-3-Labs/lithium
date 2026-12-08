@@ -29,7 +29,7 @@ Every notification channel belongs to a person (Settings → Notifications). A s
 
 ## Impact
 
-- Migration `0074_server_channels.sql` (table `server_channels`).
+- Migration `0075_server_channels.sql` (table `server_channels`).
 - `notify/{mod.rs,sources.rs}`: `Audience::Server`, routing to server channels, `Kind.server`, `Table` for outcomes, the public twins.
 - `api/notifications.rs`: `GET`/`POST /server/channels`, `PATCH`/`DELETE /server/channels/{id}`, `POST /server/channels/{id}/test` (admins only).
 - Web: `pages/server/[key]/settings/notifications.tsx` (from `email.tsx`, which now redirects), `components/settings/ChannelDialog.tsx` (the add dialog and fields, shared with the personal page), `lib/channels.ts`, the server settings nav.

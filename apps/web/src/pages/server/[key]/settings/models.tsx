@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { ApiError, plural, unwrap } from '@lithium/core'
+import { ApiError, plural, unwrap, withScheme } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import Choice from '@/components/Choice'
@@ -273,6 +273,7 @@ export default function Page() {
                 id="model-endpoint"
                 value={draft.endpoint}
                 onChange={(e) => setDraft({ ...draft, endpoint: e.target.value })}
+                onBlur={(e) => setDraft({ ...draft, endpoint: withScheme(e.target.value) })}
                 placeholder={draft.kind === 'azure' ? 'https://your-resource.openai.azure.com' : 'http://…/v1'}
                 required={!kind.endpoint}
                 spellCheck={false}

@@ -209,11 +209,11 @@ A **source** is a place media is read from or written to:
 
 ### FR-15 Users and multi-user state [v1]
 - Local accounts (owner, admin, user) and friend accounts (remote, via invite). Every account has a global `uid`; a person is identified across servers by (home server key, uid). See [architecture/federation.md](architecture/federation.md).
-- Invite links: single use, expiring, carrying a role and library grants. Household members create a local account from the link; friends on another Lithium server redeem it from their own server (M5).
+- Invite links: single use, expiring, carrying a role and library grants. People at home create a local account from the link; friends on another Lithium server redeem it from their own server (M5).
 - Per user: profile photo, optional email, watched state, resume position, ratings, watchlist, continue watching, Advanced toggle, audio and subtitle language preferences.
 - Permissions: library access (per library or per person), can download/request, can manage, max content rating (kids profiles: titles above the age, or unrated, are hidden on every path), max remote bitrate.
 - Content ratings come from TMDB (movies, and shows by TVDB/IMDb id) or are set by hand by an admin.
-- Profile switching on shared devices: people with a PIN (and kids profiles) appear on a "Who's watching?" screen; switching replaces the device session.
+- Profile switching on shared devices: see FR-18.
 
 ### FR-16 Enhance existing media [v1]
 - For items in the library with a quality below the profile cutoff, or a better custom-format score available, the server can search for upgrades.
@@ -225,6 +225,13 @@ A **source** is a place media is read from or written to:
 - Each person picks what they get and where: Telegram, Discord, Slack, email (through the server's SMTP), ntfy, a webhook, or their device; per-channel overrides and a test.
 - The server has channels of its own, managed by admins (e.g. a public Telegram channel, an admins' Discord): each carries the notifications and libraries chosen for it, never personal notices (requests are announced without who asked).
 - Channel secrets are sealed on the server and never sent back.
+
+### FR-18 Profiles of an account [v1]
+- Only accounts sign in to servers. An account holds profiles for the people it shares a screen with (family, kids): each has its own play state, settings, optional PIN, age limit, request right and libraries, but no password and no device of its own.
+- A profile never gets more than its holder: its age limit, request right, downloads and libraries are capped by the holder's.
+- Profiles follow their holder to every server the holder uses (synced with the rest of the person's data, same uid everywhere). Their libraries are chosen per server.
+- A "Who's watching?" screen lists the holder and their profiles; opening one checks its PIN and replaces the device session on each server.
+- Server admins see profiles under their holder ("Profile of …"); removing an account removes its profiles.
 
 ---
 

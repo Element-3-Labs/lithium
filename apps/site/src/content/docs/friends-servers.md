@@ -22,7 +22,7 @@ The libraries of every server you're signed in to show side by side in the sideb
 
 To add a server, choose **Add a server**: pick it from the servers found on your network, or type its address (shown in that server's settings, under **Server**).
 
-A [household](/docs/household/) can span several servers you own or manage: sign in to the server here first, then add it under **Servers** in **Settings → Household**.
+Your [profiles](/docs/profiles/) follow you to every server you sign in to: once a server is added, choose which of its libraries each profile sees in **Settings → Profiles**.
 
 ### Signing in and out
 
@@ -37,7 +37,7 @@ Open **Settings → Servers → Link a device**: it shows an address and a code.
 ## Common questions
 
 **How do I share my libraries with a friend?**
-In your server's **Users**, choose **Invite someone**, pick the libraries they'll see, then **Create link** and send it. It opens your server's address in a browser, where they create an account on your server. That address must be one they can reach from where they are. See [Household, profiles and users](/docs/household/).
+In your server's **Users**, choose **Invite someone**, pick the libraries they'll see, then **Create link** and send it. It opens your server's address in a browser, where they create an account on your server. That address must be one they can reach from where they are. See [Profiles and users](/docs/profiles/).
 
 **Can a friend who runs their own Lithium server use it to watch mine?**
 Not yet. Linking friends' servers is coming.

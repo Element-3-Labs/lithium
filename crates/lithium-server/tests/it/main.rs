@@ -16,7 +16,6 @@ mod equalizer;
 mod events;
 mod federation;
 mod home;
-mod household;
 mod indexer_catalog;
 mod indexers;
 mod invites;

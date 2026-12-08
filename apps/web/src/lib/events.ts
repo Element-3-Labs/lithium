@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { socketClosed, socketOpened, setMessage } from './reachability'
-import { api, entry, servers } from './servers'
+import { api, entry, inUse, servers } from './servers'
 
 /** A server event; `server` is the key of the server that sent it. */
 export type ServerEvent = { type: string; data: Record<string, unknown>; server: string }
@@ -54,7 +54,7 @@ function connect(key: string) {
 
 /** Opens sockets for signed-in servers and closes the others (or all, when nobody listens). */
 function sync() {
-  const wanted = new Set(listeners.size ? servers.get().filter((s) => s.user).map((s) => s.key) : [])
+  const wanted = new Set(listeners.size ? servers.get().filter(inUse).map((s) => s.key) : [])
   for (const [key, socket] of sockets) if (!wanted.has(key)) socket.close()
   for (const key of wanted) if (!sockets.has(key)) connect(key)
 }

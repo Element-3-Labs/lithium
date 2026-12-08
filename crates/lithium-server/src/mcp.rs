@@ -250,7 +250,7 @@ fn tools() -> Vec<Value> {
         tool(
             "api_operations",
             "Every operation of Lithium's API (method, path, summary), to use with api_call. \
-            Filter by tag: system, auth, me, household, users, requests, playlists, libraries, items, playback, \
+            Filter by tag: system, auth, me, users, requests, playlists, libraries, items, playback, \
             settings, acquisition, server, monitoring. Read.",
             json!({ "tag": text("Only this tag") }),
             &[],

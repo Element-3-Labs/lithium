@@ -15,12 +15,13 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { Switch } from '@/components/ui/switch'
 import { useTitle } from '@/lib/head'
 import { refreshLibraries } from '@/lib/libraries'
 import { Link, useNav } from '@/lib/nav'
 import { removeServer, type ServerEntry, useAllServers } from '@/lib/servers'
 import { messages, useDownTest } from '@/lib/reachability'
-import { signOut } from '@/lib/session'
+import { setServerEnabled, signOut } from '@/lib/session'
 import { dataText, syncStatus } from '@/lib/userSync'
 import { cn } from '@/lib/utils'
 
@@ -40,6 +41,11 @@ export default function Page() {
     await refreshLibraries()
   }
 
+  async function toggle(server: ServerEntry, on: boolean) {
+    await setServerEnabled(server.key, on)
+    await refreshLibraries()
+  }
+
   async function remove() {
     const server = removing
     if (!server) return
@@ -49,6 +55,7 @@ export default function Page() {
   }
 
   function status(server: ServerEntry): { text: string; tone: string } {
+    if (server.disabled) return { text: 'Turned off: nothing from it shows until you turn it on', tone: 'text-muted-foreground' }
     if (isDown(server.key)) return { text: `${downText(server.name)}.`, tone: 'text-muted-foreground' }
     if (server.user) return { text: `Signed in as ${server.user.display_name}`, tone: 'text-success' }
     return { text: 'Signed out', tone: 'text-muted-foreground' }
@@ -68,10 +75,20 @@ export default function Page() {
                   {isDown(server.key) && <Unplug className="size-3.5 flex-none" aria-hidden />}
                   {s.text}
                 </span>
-                {server.user && <span className="block text-sm text-muted-foreground">{dataText(server.key, copies)}</span>}
+                {server.user && !server.disabled && <span className="block text-sm text-muted-foreground">{dataText(server.key, copies)}</span>}
                 {isDown(server.key) && said[server.key] && <div className="mt-2"><OwnerMessage>{said[server.key]}</OwnerMessage></div>}
               </div>
-              {server.user ? (
+              <label className="flex cursor-pointer items-center gap-2 text-sm">
+                <Switch
+                  checked={!server.disabled}
+                  // The last server in use stays on: the app would have nothing to show.
+                  disabled={!server.disabled && list.filter((s) => s.user && !s.disabled).length <= 1 && !!server.user}
+                  onCheckedChange={(on) => void toggle(server, on)}
+                  aria-label={`Use ${server.name || 'this server'}`}
+                />
+                {server.disabled ? 'Off' : 'On'}
+              </label>
+              {server.disabled ? null : server.user ? (
                 <Button variant="ghost" size="sm" onClick={() => void leave(server)}>
                   Sign out of this server
                 </Button>

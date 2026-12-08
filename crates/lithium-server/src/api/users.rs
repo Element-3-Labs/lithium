@@ -56,6 +56,16 @@ async fn find(state: &AppState, id: i64) -> Result<User, ApiError> {
         .ok_or(ApiError::NotFound)
 }
 
+/// Profiles follow their account holder: they aren't changed on their own.
+fn not_a_profile(target: &User) -> Result<(), ApiError> {
+    if target.profile_of.is_some() {
+        return Err(ApiError::BadRequest(
+            "profiles are managed by their account holder".into(),
+        ));
+    }
+    Ok(())
+}
+
 fn no_owner_role(role: Option<Role>) -> Result<(), ApiError> {
     if role == Some(Role::Owner) {
         return Err(ApiError::BadRequest("role must be admin or user".into()));
@@ -169,6 +179,7 @@ pub async fn update(
 ) -> Result<Json<User>, ApiError> {
     current.require_admin()?;
     let target = find(&state, id).await?;
+    not_a_profile(&target)?;
     if target.role == Role::Owner && current.user.role != Role::Owner {
         return Err(ApiError::Forbidden);
     }
@@ -218,7 +229,10 @@ pub async fn update(
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
-    let synced = body.profile.synced();
+    let mut synced = body.profile.synced();
+    if body.pin.is_some() {
+        synced.push("pin");
+    }
     let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &target, body.profile).await?;
     if let Some(pin) = body.pin {
@@ -246,6 +260,7 @@ pub async fn update(
             .execute(&mut *tx)
             .await?;
     }
+    crate::api::profiles::cap(&mut tx, id).await?;
     tx.commit().await?;
     if !synced.is_empty() {
         crate::sync::stamp_settings(&state, id, &synced).await?;
@@ -253,7 +268,7 @@ pub async fn update(
     Ok(Json(user))
 }
 
-/// Deletes an account and signs it out everywhere.
+/// Deletes an account, and its profiles, and signs them out everywhere.
 #[utoipa::path(
     operation_id = "delete_user",
     delete,
@@ -274,6 +289,7 @@ pub async fn delete(
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
     let target = find(&state, id).await?;
+    not_a_profile(&target)?;
     if target.role == Role::Owner {
         return Err(ApiError::BadRequest(
             "the owner account cannot be deleted".into(),
@@ -301,6 +317,7 @@ pub struct UserLibraries {
 async fn watcher(state: &AppState, current: &CurrentUser, id: i64) -> Result<User, ApiError> {
     current.require_admin()?;
     let target = find(state, id).await?;
+    not_a_profile(&target)?;
     if target.role != Role::User {
         return Err(ApiError::BadRequest(
             "owners and admins see every library".into(),
@@ -381,6 +398,7 @@ pub async fn set_libraries(
             )));
         }
     }
+    crate::api::profiles::cap(&mut tx, id).await?;
     tx.commit().await?;
     Ok(Json(body))
 }

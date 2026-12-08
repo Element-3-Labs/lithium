@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatBytes, languageName, PREFERRED_LANGUAGES, unwrap } from '@lithium/core'
+import { formatBytes, languageName, PREFERRED_LANGUAGES, unwrap, withScheme } from '@lithium/core'
 import { BookOpen, CircleAlert, CircleCheck, Plus, Radar, Search, ShieldCheck } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -321,6 +321,7 @@ export default function Page() {
                   id="indexer-url"
                   value={form.url}
                   onChange={(e) => set({ url: e.target.value })}
+                  onBlur={(e) => set({ url: withScheme(e.target.value) })}
                   type="url"
                   required
                   placeholder="http://localhost:9696/1/api"
@@ -525,7 +526,7 @@ export default function Page() {
         >
           <Label htmlFor="solver-url">Solver address</Label>
           <div className="flex gap-3">
-            <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
+            <Input id="solver-url" value={solverUrl} onChange={(e) => setSolverUrl(e.target.value)} onBlur={(e) => setSolverUrl(withScheme(e.target.value))} type="url" placeholder="http://localhost:8191" spellCheck={false} className="h-11" />
             <Button type="submit" variant="secondary" className="h-11">
               Save
             </Button>

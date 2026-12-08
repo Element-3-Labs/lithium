@@ -331,7 +331,7 @@ function EditChannel({ channel, onSave }: { channel: ServerChannel; onSave: (bod
   if (!kind) return null
   async function submit(event: FormEvent) {
     event.preventDefault()
-    await onSave(channelChange(form))
+    await onSave(channelChange(channel.kind, form))
     setForm(initial())
   }
   return (

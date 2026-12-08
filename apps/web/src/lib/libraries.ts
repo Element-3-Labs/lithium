@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { formatEta, plural, unwrap } from '@lithium/core'
 import { type ServerEvent, useEvents } from './events'
-import { api, servers } from './servers'
+import { api, inUse, servers } from './servers'
 import { track } from './progress'
 import { createStore } from './store'
 
@@ -43,7 +43,7 @@ function writeCache(fetched: (readonly [string, Library[] | null])[], signedIn: 
 
 /** Reloads the libraries of one server (or all). A server that can't answer keeps its last list, or the cached one. */
 export async function refreshLibraries(only?: string) {
-  const targets = servers.get().filter((s) => s.user && (!only || s.key === only))
+  const targets = servers.get().filter((s) => inUse(s) && (!only || s.key === only))
   const fetched = await Promise.all(
     targets.map(async (server) => {
       try {
@@ -54,7 +54,7 @@ export async function refreshLibraries(only?: string) {
       }
     }),
   )
-  const signedIn = new Set(servers.get().filter((s) => s.user).map((s) => s.key))
+  const signedIn = new Set(servers.get().filter(inUse).map((s) => s.key))
   writeCache(fetched, signedIn)
   const cache = readCache()
   libraries.list.set((current) => {

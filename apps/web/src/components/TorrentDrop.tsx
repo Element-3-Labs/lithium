@@ -38,6 +38,8 @@ export default function TorrentDrop() {
       if (!e.relatedTarget) setShown(false)
     }
     const hide = () => setShown(false)
+    // Nothing in the app is draggable: a poster or link dragged out of the page must not look like a file drop.
+    const start = (e: DragEvent) => e.preventDefault()
     const drop = (e: DragEvent) => {
       if (!files(e)) return
       e.preventDefault()
@@ -49,11 +51,13 @@ export default function TorrentDrop() {
       droppedTorrents.set((waiting) => [...waiting, ...torrents])
       navRef.current(serverPath(key, '/downloads'))
     }
+    addEventListener('dragstart', start)
     addEventListener('dragover', over)
     addEventListener('dragleave', leave)
     addEventListener('dragend', hide)
     addEventListener('drop', drop)
     return () => {
+      removeEventListener('dragstart', start)
       removeEventListener('dragover', over)
       removeEventListener('dragleave', leave)
       removeEventListener('dragend', hide)

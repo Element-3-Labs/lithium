@@ -8,7 +8,6 @@ import DefaultLayout from './layouts/Default'
 import { mode } from './lib/connection'
 import { guard } from './lib/guard'
 import { routePath } from './lib/routes'
-import { household } from './lib/household'
 import { loadSession, session } from './lib/session'
 import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
 import { recordRoute } from './lib/diagnosticsLog'
@@ -73,7 +72,6 @@ function Root() {
     needsSetup,
     signedIn: list.some((s) => s.user),
     app: mode === 'app',
-    household: !!household.get(),
     adminOf: (key) => isAdminOf(list.find((s) => s.key === key)),
   })
   if (redirect) return <Navigate to={redirect} replace />

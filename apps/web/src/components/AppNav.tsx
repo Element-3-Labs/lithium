@@ -12,7 +12,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { setPaletteOpen } from '@/lib/commandPalette'
 import { api } from '@/lib/connection'
 import { type FeedbackKind, openFeedback } from '@/lib/feedback'
-import { household } from '@/lib/household'
 import { activity, activityDetails, type Library, libraryRef, useLibraries } from '@/lib/libraries'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { Link } from '@/lib/nav'
@@ -243,18 +242,17 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
   )
 }
 
-/** Whether this device can switch profile: profiles to switch to, or a household. */
+/** Whether this device can switch profile: the account has profiles (or is one). */
 export function useCanSwitchProfile() {
   const { user } = useSession()
   const [canSwitch, setCanSwitch] = useState(false)
-  const inHousehold = household.use() !== null
   useEffect(() => {
     if (user?.kind !== 'local') return
     void api()
-      .GET('/api/v1/profiles')
-      .then(({ data }) => setCanSwitch(!!data?.length))
-  }, [user?.kind])
-  return canSwitch || inHousehold
+      .GET('/api/v1/me/profiles')
+      .then(({ data }) => setCanSwitch((data?.length ?? 0) > 1))
+  }, [user?.kind, user?.id])
+  return canSwitch
 }
 
 function FeedbackItem({ kind, icon: Icon, opener, onNavigate, children }: { kind: FeedbackKind; icon: ComponentType<{ className?: string }>; opener: RefObject<HTMLButtonElement | null>; onNavigate?: () => void; children: ReactNode }) {

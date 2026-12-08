@@ -81,10 +81,7 @@ const SCRIPTS = {
   genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   // An indexer, so Settings → Indexers offers its search (the script stubs what it finds).
   grab: { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
-  // The desktop app's own server is at 127.0.0.1 (that's how the app recognises it), not localhost.
-  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: `127.0.0.1:${new URL(c.urls[0]).port}`, HOME_SERVER: c.hosts[1] }) },
   home: golden1,
-  household: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   jobs: golden1,
@@ -111,6 +108,7 @@ const SCRIPTS = {
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
   'phone-settings': golden1,
+  profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
   player: golden1,
   playlists: golden1,
@@ -131,9 +129,11 @@ const SCRIPTS = {
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
+  'setup-skip': { servers: ['blank'] },
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
+  'torrent-drop': { servers: ['golden'] },
   // B is stopped and started again by the script (its data folder and the UI to serve).
   'user-sync': { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], B_DIR: c.dirs[1], UI_DIR: c.ui }), before: async (c) => {
       await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })

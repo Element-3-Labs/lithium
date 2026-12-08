@@ -18,7 +18,6 @@ mod filesystem;
 mod health;
 mod home;
 mod hooks;
-mod household;
 pub mod indexers;
 mod invites;
 pub(crate) mod items;
@@ -36,7 +35,7 @@ mod organize;
 mod people;
 mod playback;
 pub(crate) mod playlists;
-mod profiles;
+pub(crate) mod profiles;
 pub(crate) mod quality_profiles;
 pub(crate) mod requests;
 mod scores;
@@ -87,7 +86,6 @@ pub const PREFIX: &str = "/api/v1";
         (name = "backups", description = "Server backups, and restoring a whole server from one"),
         (name = "me", description = "The signed-in user"),
         (name = "notifications", description = "What each person is told, and where (channels)"),
-        (name = "household", description = "Households: the people sharing Lithium installs, and their config"),
         (name = "users", description = "Account management (owner and admins)"),
         (name = "requests", description = "Titles people ask for, accepted or refused by admins"),
         (name = "playlists", description = "People's playlists, shared with others by role"),
@@ -151,12 +149,6 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         // The invite code is the authorization.
         .routes(routes!(invites::info, invites::accept))
         .routes(routes!(federation::join))
-        // Household tokens, not sessions: each handler checks its own.
-        .routes(routes!(household::create_install))
-        .routes(routes!(household::people))
-        .routes(routes!(household::put_person, household::remove_person))
-        .routes(routes!(household::open_person))
-        .routes(routes!(household::get_config, household::put_config))
         .routes(routes!(server_settings::resolve))
         // Playback session URLs: the unguessable session id is the authorization.
         .routes(routes!(stream::session_file))
@@ -206,9 +198,8 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
         .routes(routes!(profiles::list))
-        .routes(routes!(profiles::switch))
-        .routes(routes!(household::link))
-        .routes(routes!(household::leave))
+        .routes(routes!(profiles::put, profiles::delete))
+        .routes(routes!(profiles::open))
         .merge(
             OpenApiRouter::new()
                 .routes(routes!(avatars::set_mine, avatars::delete_mine))
