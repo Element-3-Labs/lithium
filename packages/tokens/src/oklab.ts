@@ -59,3 +59,13 @@ export function flatten(color: string, ground: string): string {
   const under = parse(ground)
   return `#${top.map((c, i) => hex2(Math.round((c * alpha + under[i]! * (1 - alpha)) * 255))).join('')}`
 }
+
+/** A CSS `oklch(L C H)` colour (L 0–1, H in degrees; as `avatarColor` makes them) as `#rrggbb`, for platforms without oklch(). */
+export function oklchToHex(css: string): string {
+  const m = /^oklch\(\s*([\d.]+)\s+([\d.]+)\s+([\d.]+)\s*\)$/.exec(css.trim())
+  if (!m) throw new Error(`not an oklch() colour: ${css}`)
+  const [l, c, h] = [Number(m[1]), Number(m[2]), (Number(m[3]) * Math.PI) / 180]
+  return `#${fromLab([l, c * Math.cos(h), c * Math.sin(h)])
+    .map((v) => hex2(byte(v)))
+    .join('')}`
+}

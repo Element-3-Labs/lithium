@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colors, flatten, mixOklab, surfaceMix } from '../src'
+import { colors, flatten, mixOklab, oklchToHex, surfaceMix } from '../src'
 
 const step = (ground: string, { ground: g, white }: { ground: number; white: number }) => flatten(mixOklab(ground, g, '#ffffff', white), ground)
 
@@ -21,5 +21,14 @@ describe('mixOklab', () => {
   it('refuses what isn’t a colour', () => {
     expect(() => mixOklab('red', 50, '#fff', 50)).toThrow()
     expect(() => mixOklab('#141518', 0, '#ffffff', 0)).toThrow()
+  })
+})
+
+describe('oklchToHex', () => {
+  it('converts as browsers do', () => {
+    // Chrome draws oklch(0.52 0.13 262) as rgb(62 102 179).
+    expect(oklchToHex('oklch(0.52 0.13 262)')).toBe('#3e66b3')
+    expect(oklchToHex('oklch(1 0 0)')).toBe('#ffffff')
+    expect(() => oklchToHex('red')).toThrow()
   })
 })

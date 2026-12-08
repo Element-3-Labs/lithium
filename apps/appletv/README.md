@@ -6,7 +6,9 @@ The Lithium app for Apple TV: Expo with `react-native-tvos`. tvOS has no web vie
 
 - **Connect.** Asks for the server address (`192.168.1.20` → `http://192.168.1.20:8730`), checks `/api/v1/health`, and remembers it.
 - **Sign in.** Then the profile picker, with a PIN pad. The token is kept in the device's secure store.
-- **Browse.** Home (Continue watching, then a shelf per library), a library's poster grid, details with play/resume, seasons and episodes, and watched state.
+- **Shell.** The web's TV layout: the sidebar (Explore row, Home, libraries and Playlists in the person's order from `/me/sidebar`, their menu), the main column, "Back". No server administration: that stays in the web UI.
+- **Browse.** Home (Continue watching, then a row per library), a library's poster grid, details with play/resume, seasons and episodes, and watched state.
+- **Effects.** The focused tile tints the page (OKLab surfaces from its palette, as the web's `color-mix`) and shows its backdrop; the amber glow and grain otherwise; the navigation tick.
 - **Player.** Server playback sessions with AVPlayer's capabilities, so files are converted only when needed. It resumes, saves progress every 10 s, and offers audio and subtitle choice.
 - **Input.** The Siri Remote, through tvOS's native focus engine.
 
@@ -22,7 +24,9 @@ pnpm --filter appletv typecheck && pnpm --filter appletv test
 
 Native builds need Xcode with the tvOS platform installed (Xcode → Settings → Components).
 
-When a label or screen changes in the web UI's TV mode, change it here too.
+When a label or screen changes in the web UI's TV mode, change it here too. Sizes are the web's at TV scale (rem × 16 × 1.5 points), from [`@lithium/tokens`](../../packages/tokens) (`src/theme.ts`).
+
+`node scripts/assets.mjs` makes the assets copied from the web: the glow and grain (drawn by Chrome from `styles.css`), the tick, the logo and the wordmark's font.
 
 ## End-to-end test
 
@@ -31,4 +35,5 @@ When a label or screen changes in the web UI's TV mode, change it here too.
 1. Once: `npm i -g appium && appium driver install xcuitest`.
 2. Build for the simulator: `pnpm --filter appletv prebuild`, then the `xcodebuild` command of `.github/workflows/lithium-tv-apps.yml` (run in `apps/appletv/ios`).
 3. Against the e2e fixture: `cd apps/web && node tests/e2e/run.mjs appletv`.
+   Side by side with the web in TV mode: `node tests/e2e/run.mjs appletv-parity` (PNGs in the run's folder).
    Against a real server: `SERVER=host:port LITHIUM_URL=http://host:port USER_NAME=… USER_PASSWORD=… OUT=<folder> APPLETV_APP=<the .app> node tests/e2e/appletv.mjs`. It plays a few seconds of the first movie, then puts its progress back.

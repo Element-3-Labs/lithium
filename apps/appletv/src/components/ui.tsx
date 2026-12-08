@@ -1,8 +1,10 @@
-import { type ReactNode, useState } from 'react'
+import { type ReactNode } from 'react'
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native'
-import { colors, radius, space, type } from '@/theme'
+import { useTheme } from '@/lib/artwork'
+import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 
+/** A bare page (connect, sign-in, profiles): no sidebar, as the web's 'bare' layout. */
 export function Screen({ children, scroll = true, style }: { children: ReactNode; scroll?: boolean; style?: ViewStyle }) {
   const content = <View style={[styles.content, style]}>{children}</View>
   return <View style={styles.screen}>{scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}</View>
@@ -22,24 +24,34 @@ export function ErrorText({ children }: { children: ReactNode }) {
 
 export function Loading() {
   return (
-    <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center' }]}>
+    <View style={[styles.screen, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'transparent' }]}>
       <ActivityIndicator color={colors.accent} size="large" />
     </View>
   )
 }
 
-export function Button({ label, onPress, primary, disabled, autoFocus }: { label: string; onPress: () => void; primary?: boolean; disabled?: boolean; autoFocus?: boolean }) {
+/** The web's Button: secondary (raised) or primary (accent), 40 px tall (48 with `large`), 8 px corners. */
+export function Button({ label, onPress, primary, large, disabled, autoFocus, icon }: { label: string; onPress: () => void; primary?: boolean; large?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode }) {
+  const theme = useTheme()
   return (
-    <Focusable onPress={disabled ? undefined : onPress} disabled={disabled} hasTVPreferredFocus={autoFocus} accessibilityRole="button" accessibilityLabel={label} style={[styles.button, primary ? { backgroundColor: colors.accent } : { backgroundColor: colors.surfaceRaised }, disabled && { opacity: 0.5 }]}>
-      <Text style={[styles.buttonLabel, primary && { color: colors.accentForeground }]}>{label}</Text>
+    <Focusable
+      onPress={disabled ? undefined : onPress}
+      disabled={disabled}
+      hasTVPreferredFocus={autoFocus}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      radius={radius.md}
+      style={[styles.button, large && { height: px(48), paddingHorizontal: icon ? space[5] : px(28) }, { backgroundColor: primary ? theme.accent : theme.surfaceRaised }, disabled && { opacity: 0.5 }]}
+    >
+      {icon}
+      <Text style={[large ? type.body : type.bodySm, { fontWeight: '500', color: primary ? theme.accentForeground : colors.foreground }]}>{label}</Text>
     </Focusable>
   )
 }
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
-  const [focused, setFocused] = useState(false)
   return (
-    <View style={{ gap: space.sm }}>
+    <View style={{ gap: space[2] }}>
       <Text style={styles.label}>{label}</Text>
       <TextInput
         accessibilityLabel={label}
@@ -47,16 +59,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         autoCapitalize="none"
         autoCorrect={false}
         {...props}
-        onFocus={(e) => {
-          setFocused(true)
-          props.onFocus?.(e)
-        }}
-        onBlur={(e) => {
-          setFocused(false)
-          props.onBlur?.(e)
-        }}
         // tvOS draws its own field (a pill that lights up when focused): a box of ours would frame it twice.
-        style={Platform.isTV ? styles.tvInput : [styles.input, focused && { borderColor: colors.accent }]}
+        style={Platform.isTV ? styles.tvInput : styles.input}
       />
     </View>
   )
@@ -64,13 +68,11 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
 
 export const styles = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.background },
-  content: { flex: 1, padding: space.gutter, gap: space.lg },
-  title: { color: colors.foreground, fontSize: type.display, fontWeight: '700' },
-  heading: { color: colors.foreground, fontSize: type.heading, fontWeight: '600' },
-  body: { color: colors.foreground, fontSize: type.body, lineHeight: type.body * 1.45 },
-  label: { color: colors.muted, fontSize: type.caption, fontWeight: '600' },
-  button: { paddingHorizontal: space.lg, paddingVertical: space.md, alignSelf: 'flex-start', borderRadius: radius.md },
-  buttonLabel: { color: colors.foreground, fontSize: type.body, fontWeight: '600' },
-  tvInput: { color: colors.foreground, fontSize: type.body, minWidth: 320 },
-  input: { color: colors.foreground, fontSize: type.body, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.surfaceRaised, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.md, minWidth: 320 },
+  content: { flex: 1, padding: px(56), gap: space[6] },
+  title: { ...type.headline, color: colors.foreground },
+  body: { ...type.body, color: colors.foreground },
+  label: { ...type.bodySm, color: colors.muted, fontWeight: '500' },
+  button: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space[2], height: px(40), paddingHorizontal: space[5], alignSelf: 'flex-start', borderRadius: radius.md },
+  tvInput: { ...type.body, color: colors.foreground, minWidth: px(320) },
+  input: { ...type.bodySm, color: colors.foreground, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: space[3], height: px(44), minWidth: px(320) },
 })

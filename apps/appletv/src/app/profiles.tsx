@@ -51,13 +51,13 @@ export default function Profiles() {
     <Screen style={{ alignItems: 'center', justifyContent: 'center' }}>
       <Title>Who’s watching?</Title>
       <ErrorText>{error}</ErrorText>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space.lg, justifyContent: 'center' }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: space[6], justifyContent: 'center' }}>
         {(profiles ?? []).map((p, n) => (
-          <Focusable key={p.id} grow hasTVPreferredFocus={n === 0} accessibilityRole="button" accessibilityLabel={p.display_name} onPress={() => (p.has_pin ? setChosen(p) : switchTo(p))} style={{ alignItems: 'center', gap: space.sm, padding: space.md }}>
-            <View style={{ width: 120, height: 120, borderRadius: 60, backgroundColor: colors.surfaceRaised, alignItems: 'center', justifyContent: 'center' }}>
-              <Text style={{ color: colors.foreground, fontSize: type.display, fontWeight: '700' }}>{p.display_name.slice(0, 1).toUpperCase()}</Text>
+          <Focusable key={p.id} hasTVPreferredFocus={n === 0} accessibilityRole="button" accessibilityLabel={p.display_name} onPress={() => (p.has_pin ? setChosen(p) : switchTo(p))} style={{ alignItems: 'center', gap: space[2], padding: space[4] }}>
+            <View style={{ width: 120, height: 120, borderRadius: 60, backgroundColor: colors.surfaceRaisedFlat, alignItems: 'center', justifyContent: 'center' }}>
+              <Text style={{ color: colors.foreground, fontSize: type.display.fontSize, fontWeight: '700' }}>{p.display_name.slice(0, 1).toUpperCase()}</Text>
             </View>
-            <Text style={{ color: colors.foreground, fontSize: type.title }}>{p.display_name}</Text>
+            <Text style={{ color: colors.foreground, fontSize: type.titleSm.fontSize }}>{p.display_name}</Text>
           </Focusable>
         ))}
       </View>

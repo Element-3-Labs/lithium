@@ -30,11 +30,11 @@ export default function SignIn() {
     <Screen style={{ justifyContent: 'center', maxWidth: 720 }}>
       <Title>Sign in to Lithium</Title>
       <Body muted>Use the account the owner made for you.</Body>
-      <View style={{ gap: space.md }}>
+      <View style={{ gap: space[4] }}>
         <Field label="Username" value={username} onChangeText={setUsername} textContentType="username" />
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry textContentType="password" onSubmitEditing={submit} />
         <ErrorText>{error}</ErrorText>
-        <View style={{ flexDirection: 'row', gap: space.md }}>
+        <View style={{ flexDirection: 'row', gap: space[4] }}>
           <Button label={busy ? 'Signing in…' : 'Sign in'} primary onPress={submit} disabled={busy || !username.trim() || !password} />
           <Button label="Another server" onPress={async () => { await forgetServer(); router.replace('/connect') }} />
         </View>

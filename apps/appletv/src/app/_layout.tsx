@@ -1,15 +1,30 @@
-import { Stack } from 'expo-router'
+import { router, Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
+import { useEffect } from 'react'
+import { BackHandler, TVEventControl } from 'react-native'
+import { ArtworkProvider } from '@/lib/artwork'
 import { useCastReceiver } from '@/lib/cast'
+import { loadNavSound } from '@/lib/navSound'
 import { SessionProvider, useSession } from '@/lib/session'
+import { motion } from '@lithium/tokens'
+import { useReducedMotion } from 'react-native-reanimated'
 import { colors } from '@/theme'
 
+/**
+ * Bare pages (connect, sign-in, profiles) and the player stand alone, as on the web (layout 'bare');
+ * the signed-in pages are in (app), with the sidebar.
+ */
 export default function Layout() {
+  useEffect(() => void loadNavSound(), [])
+  const still = useReducedMotion()
   return (
     <SessionProvider>
-      <StatusBar hidden />
-      <CastReceiver />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: 'fade' }} />
+      <ArtworkProvider>
+        <StatusBar hidden />
+        <CastReceiver />
+        <MenuKey />
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
+      </ArtworkProvider>
     </SessionProvider>
   )
 }
@@ -18,5 +33,23 @@ export default function Layout() {
 function CastReceiver() {
   const { server, token } = useSession()
   useCastReceiver(server, token)
+  return null
+}
+
+/**
+ * Menu goes back wherever the focus is (the sidebar too, outside the page), and leaves the app only
+ * when there's nothing to go back to (Home), as on tvOS and the web's TV mode (Escape).
+ */
+function MenuKey() {
+  const pathname = usePathname()
+  useEffect(() => {
+    if (!router.canGoBack()) return TVEventControl.disableTVMenuKey()
+    TVEventControl.enableTVMenuKey()
+    const listener = BackHandler.addEventListener('hardwareBackPress', () => {
+      router.back()
+      return true
+    })
+    return () => listener.remove()
+  }, [pathname])
   return null
 }
