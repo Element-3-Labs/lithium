@@ -117,7 +117,7 @@ pub(crate) async fn record_progress(
 
 /// Saves progress made without the server: a play of its own at `at` (never in the future),
 /// and the position unless a newer one was saved since (another device, later).
-async fn record_offline(
+pub(crate) async fn record_offline(
     state: &AppState,
     user: &crate::auth::User,
     id: i64,

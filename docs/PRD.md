@@ -199,6 +199,7 @@ A **source** is a place media is read from or written to:
 
 ### FR-13 Client API [v1]
 - Covered by FR-1. Auth: device tokens (FR-15). The same API is reachable over LAN HTTP(S) and over iroh (§9).
+- **Subsonic compatibility layer** for third-party music apps (Symfonium, Feishin, Tempo, DSub, Amperfy…): the Subsonic API 1.16.1 with OpenSubsonic at `/rest`, everyday music only (browse, search, stream or convert, covers, lyrics, stars, ratings, plays, playlists, play queue). Apps sign in with a per-person app password made in Settings, never the account password. LAN HTTP(S) only (or the person's own reverse proxy), not over iroh.
 
 ### FR-14 Subtitles [v1]
 - Search and download from **OpenSubtitles** (REST API; user-provided account for higher quotas), matched by file hash and then by title/episode.

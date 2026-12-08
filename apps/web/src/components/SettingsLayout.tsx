@@ -28,7 +28,7 @@ export function usePersonalServer() {
 }
 
 /** Settings pages read from one server (some of their settings are then copied to the person's other servers). */
-const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents']
+const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents', '/settings/music-apps']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 
 /** Personal settings frame with its section links, and a server picker on per-server pages. */
@@ -53,6 +53,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
     ...(remote ? [] : [{ to: '/settings/notifications', label: 'Notifications' }]),
     { to: '/settings/appearance', label: 'Appearance' },
     { to: '/settings/devices', label: 'Devices' },
+    ...(remote ? [] : [{ to: '/settings/music-apps', label: 'Music apps' }]),
     ...(remote ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
     { to: '/settings/servers', label: 'Servers' },
   ]

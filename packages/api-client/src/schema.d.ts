@@ -2361,6 +2361,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/subsonic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the signed-in person has an app password for music apps, and when it was last used. */
+        get: operations["get_subsonic_access"];
+        put?: never;
+        /** Makes a new app password, replacing the one before; the response carries it once. */
+        post: operations["create_subsonic_password"];
+        /** Turns the app password off: music apps can't sign in until a new one is made. */
+        delete: operations["delete_subsonic_password"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/sync": {
         parameters: {
             query?: never;
@@ -6500,6 +6519,10 @@ export interface components {
              */
             secret?: string | null;
         };
+        NewSubsonicPassword: components["schemas"]["SubsonicAccess"] & {
+            /** @description The app password itself: shown this once only. */
+            password: string;
+        };
         /** @description A title to add to a streaming library, by a provider's id. */
         NewTitle: {
             id: string;
@@ -7667,6 +7690,16 @@ export interface components {
             genre: string;
             /** @description A built-in preset's id or a custom one's. */
             preset: string;
+        };
+        SubsonicAccess: {
+            /** @description When the app password was made (ISO 8601, UTC). */
+            created_at?: string | null;
+            /** @description Whether an app password is on. */
+            enabled: boolean;
+            /** @description When a music app last used it; null: never. */
+            last_used_at?: string | null;
+            /** @description The username music apps sign in with. */
+            username: string;
         };
         /** @description A subtitle file outside the video. */
         SubtitleFile: {
@@ -14413,6 +14446,77 @@ export interface operations {
                 };
             };
             400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_subsonic_access: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubsonicAccess"];
+                };
+            };
+        };
+    };
+    create_subsonic_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NewSubsonicPassword"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_subsonic_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

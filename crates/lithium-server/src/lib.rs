@@ -25,6 +25,7 @@ pub mod playback;
 pub mod public_name;
 pub mod remote;
 pub mod share;
+mod subsonic;
 pub mod subtitles;
 pub mod sync;
 pub mod tools;
@@ -262,7 +263,14 @@ pub fn build_router(state: AppState, ui_dir: Option<&Path>) -> Router {
                         .get("x-request-id")
                         .and_then(|v| v.to_str().ok())
                         .unwrap_or_default();
-                    tracing::info_span!("request", method = %request.method(), uri = %request.uri(), request_id = %id)
+                    // Subsonic calls carry the app password (or a token for it) in the query.
+                    let uri = request.uri();
+                    let uri = if uri.path().starts_with("/rest/") {
+                        uri.path().to_owned()
+                    } else {
+                        uri.to_string()
+                    };
+                    tracing::info_span!("request", method = %request.method(), uri = %uri, request_id = %id)
                 })
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )

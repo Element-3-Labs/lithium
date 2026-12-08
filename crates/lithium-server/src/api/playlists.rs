@@ -229,7 +229,7 @@ fn changed(state: &AppState, id: i64) {
         .publish("playlist.changed", serde_json::json!({ "id": id }));
 }
 
-async fn touch(state: &AppState, id: i64) -> Result<(), ApiError> {
+pub(crate) async fn touch(state: &AppState, id: i64) -> Result<(), ApiError> {
     sqlx::query(&format!(
         "UPDATE playlists SET updated_at = {NOW} WHERE id = ?"
     ))
@@ -1301,7 +1301,7 @@ pub struct BuiltinPlaylist {
 }
 
 /// The id of `user`'s Favorites or Later (`kind`), made the first time it's asked for.
-async fn builtin_id(state: &AppState, user: i64, kind: &str) -> Result<i64, ApiError> {
+pub(crate) async fn builtin_id(state: &AppState, user: i64, kind: &str) -> Result<i64, ApiError> {
     let find = || {
         sqlx::query_scalar::<_, i64>("SELECT id FROM playlists WHERE owner_id = ? AND kind = ?")
             .bind(user)

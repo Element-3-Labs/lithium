@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Bot, Bug, CalendarDays, Compass, EyeOff, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import { ArrowLeftRight, Bot, Bug, CalendarDays, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
@@ -118,6 +118,7 @@ export function places(c: PaletteContext): PaletteItem[] {
       list.map((p) => go(`/playlists/${encodeURIComponent(server)}/${p.id}`, p.name, ListMusic, several ? `Playlist · ${name(server)}` : 'Playlist')),
     ),
     go('/settings', 'Settings', Settings),
+    go('/settings/music-apps', 'Music apps', Headphones),
     go('/settings/agents', 'Agents & API', Bot),
     ...(c.canSwitch ? [go('/profiles', 'Switch profile', Repeat)] : []),
     ...libraryViews(c),

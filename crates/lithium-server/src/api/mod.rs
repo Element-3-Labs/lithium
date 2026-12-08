@@ -13,7 +13,7 @@ mod diagnostics;
 mod downloads;
 pub(crate) mod equalizer;
 mod federation;
-mod files;
+pub(crate) mod files;
 mod filesystem;
 mod health;
 mod home;
@@ -33,7 +33,7 @@ mod notifications;
 mod offline;
 mod organize;
 mod people;
-mod playback;
+pub(crate) mod playback;
 pub(crate) mod playlists;
 pub(crate) mod profiles;
 pub(crate) mod quality_profiles;
@@ -49,6 +49,7 @@ pub(crate) mod sidebar;
 mod stats;
 mod stream;
 mod stream_items;
+mod subsonic;
 pub(crate) mod subtitles;
 mod sync;
 mod system;
@@ -194,6 +195,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::revoke_device))
         .routes(routes!(tokens::list, tokens::create))
         .routes(routes!(tokens::revoke))
+        .routes(routes!(subsonic::get, subsonic::create, subsonic::delete))
         .routes(routes!(apps::list))
         .routes(routes!(apps::command))
         .routes(routes!(profiles::set_pin, profiles::remove_pin))
@@ -436,6 +438,8 @@ pub fn router(state: AppState) -> Router<AppState> {
         .route("/api/{*rest}", any(not_found));
     // MCP tools call this same API with the caller's token (see `mcp`).
     let inner = router.clone().with_state(state.clone());
+    // The Subsonic API for music apps: each call signs in with its own parameters.
+    let router = router.merge(crate::subsonic::routes());
     router.route(
         "/mcp",
         axum::routing::post(move |headers, body| crate::mcp::handle(inner.clone(), headers, body))
