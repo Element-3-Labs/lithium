@@ -56,7 +56,7 @@ export default function Page() {
             <NavSoundSwitch />
           </Row>
         </SettingsSection>
-        <SettingsSection icon={Star} title="Ratings" scope="device" status={`${icons ? 'Icons' : 'Names'} · sorted by ${sourceLabel}`}>
+        <SettingsSection icon={Star} title="Ratings" scope="everywhere" status={`${icons ? 'Icons' : 'Names'} · sorted by ${sourceLabel}`}>
           <Row id="score-icons-heading" title="Rating icons" hint="Show IMDb, Rotten Tomatoes, Metacritic and TMDB as small icons instead of their names.">
             <ScoreIconsSwitch />
           </Row>

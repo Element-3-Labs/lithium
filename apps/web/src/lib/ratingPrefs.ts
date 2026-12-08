@@ -3,8 +3,8 @@ import { createStore } from './store'
 // This device's choices about scores: icons or names on score chips, and the source behind the
 // libraries' "Rating" sort.
 
-const ICONS = 'lithium-score-icons'
-const SOURCE = 'lithium-rating-source'
+export const SCORE_ICONS_KEY = 'lithium-score-icons'
+export const RATING_SOURCE_KEY = 'lithium-rating-source'
 
 export type RatingSource = 'best' | 'tmdb' | 'imdb' | 'rotten_tomatoes' | 'metacritic'
 export const RATING_SOURCES: { value: RatingSource; label: string }[] = [
@@ -34,14 +34,14 @@ function write(key: string, value: string) {
 }
 
 /** Score chips show icons (on unless this device turned them off). */
-export const scoreIcons = createStore(read(ICONS) !== 'off')
+export const scoreIcons = createStore(read(SCORE_ICONS_KEY) !== 'off')
 export function setScoreIcons(on: boolean) {
   scoreIcons.set(on)
-  write(ICONS, on ? 'on' : 'off')
+  write(SCORE_ICONS_KEY, on ? 'on' : 'off')
 }
 
-export const ratingSource = createStore(parseRatingSource(read(SOURCE)))
+export const ratingSource = createStore(parseRatingSource(read(RATING_SOURCE_KEY)))
 export function setRatingSource(source: RatingSource) {
   ratingSource.set(source)
-  write(SOURCE, source)
+  write(RATING_SOURCE_KEY, source)
 }

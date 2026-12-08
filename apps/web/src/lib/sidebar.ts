@@ -3,6 +3,7 @@ import { unwrap } from '@lithium/core'
 import { useEffect } from 'react'
 import { api, useServers } from '@/lib/servers'
 import { createStore } from '@/lib/store'
+import { synced } from '@/lib/userSync'
 
 /** A person's sidebar: entry ids in their order, the hidden ones, Playlists open or folded. */
 export type SidebarPrefs = Required<Schemas['Sidebar']>
@@ -27,7 +28,7 @@ const saved = createStore<Record<string, SidebarPrefs>>({})
 const loading = new Set<string>()
 let saving: ReturnType<typeof setTimeout> | undefined
 
-/** The server that keeps the person's sidebar: their first signed-in one (in a household, its first). */
+/** The server the sidebar is read from and saved to: the person's first signed-in one (sync copies it to the others). */
 function useHome(): string | null {
   return useServers()[0]?.key ?? null
 }
@@ -36,14 +37,17 @@ function useHome(): string | null {
 export function useSidebar(): [SidebarPrefs, (next: SidebarPrefs) => void] {
   const home = useHome()
   const all = saved.use()
+  // Loaded again after a sync round brought something (another device or server changed it).
+  const round = synced.use()
   useEffect(() => {
-    if (!home || loading.has(home)) return
-    loading.add(home)
+    const load = home && `${home} ${round}`
+    if (!home || !load || loading.has(load)) return
+    loading.add(load)
     void unwrap(api(home).GET('/api/v1/me/sidebar')).then(
       (prefs) => saved.set((s) => ({ ...s, [home]: { ...DEFAULT_SIDEBAR, ...prefs } })),
-      () => loading.delete(home),
+      () => loading.delete(load),
     )
-  }, [home])
+  }, [home, round])
   const set = (next: SidebarPrefs) => {
     if (!home) return
     saved.set((s) => ({ ...s, [home]: next }))

@@ -15,11 +15,11 @@
 
 ## 3. Client: the app keeps every server up to date
 
-- [ ] 3.1 `lib/userSync.ts`: cursor-per-pair rounds, newest per key, device preferences as a source; vitest for three servers' pushes and the one-year case.
-- [ ] 3.2 Triggers (after `loadSession`, sign-in, server back, `me.synced` debounced) and refreshing the user, sidebar and equalizer after a round.
-- [ ] 3.3 Remove `mirrorProgress`; Home layout, crossfade, subtitle size and rating preferences become synced account settings; household stops re-sending language on retries; vitest passes.
-- [ ] 3.4 Settings → Servers shows "Your data: up to date" or "Last copied …" per server; settings scope labels; e2e `tests/e2e/user-sync.mjs` (two servers) passes with `multiserver` and `home`.
+- [x] 3.1 `lib/userSync.ts`: cursor-per-pair rounds, newest per key, device preferences as a source; vitest for three servers' pushes and the one-year case.
+- [x] 3.2 Triggers (after `loadSession`, sign-in, server back, `me.synced` debounced) and refreshing the user, sidebar and equalizer after a round.
+- [x] 3.3 Remove `mirrorProgress`; Home layout, crossfade, subtitle size and rating preferences become synced account settings; household stops re-sending language on retries; vitest passes.
+- [x] 3.4 Settings → Servers shows "Your data: up to date" or "Last copied …" per server; settings scope labels; e2e `tests/e2e/user-sync.mjs` (two servers) passes with `multiserver` and `home`.
 
 ## 4. Docs
 
-- [ ] 4.1 Docs page "Your data on every server"; update pages saying equalizer/sidebar are kept on one server.
+- [x] 4.1 Docs page "Your data on every server"; update pages saying equalizer/sidebar are kept on one server.

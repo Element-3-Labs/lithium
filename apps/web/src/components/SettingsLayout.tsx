@@ -27,7 +27,7 @@ export function usePersonalServer() {
   return key
 }
 
-/** Settings pages saved on one server (the others are this device's, or the person's everywhere). */
+/** Settings pages read from one server (some of their settings are then copied to the person's other servers). */
 const PER_SERVER = ['/settings', '/settings/account', '/settings/languages', '/settings/notifications', '/settings/devices', '/settings/agents']
 const perServerPage = (to: string) => PER_SERVER.includes(to)
 

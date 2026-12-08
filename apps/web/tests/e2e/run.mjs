@@ -110,6 +110,12 @@ const SCRIPTS = {
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
+  // B is stopped and started again by the script (its data folder and the UI to serve).
+  'user-sync': { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], B_DIR: c.dirs[1], UI_DIR: c.ui }), before: async (c) => {
+      await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
+      await (await session(c.urls[1])).put('/settings/server', { name: 'Claudy' })
+    },
+  },
   voice: golden1,
 }
 
@@ -180,7 +186,7 @@ async function runOne(name, ui, fixture) {
       }
       started.push(server)
     }
-    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), out, fixture }
+    const ctx = { urls: started.map((s) => s.url), hosts: started.map((s) => `localhost:${s.port}`), dirs: started.map((s) => s.dataDir), out, fixture, ui }
     if (spec.app) {
       const app = await preview(ui)
       stops.push(app.stop)

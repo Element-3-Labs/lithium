@@ -8,7 +8,7 @@ export type ScopeKind = 'device' | 'account' | 'everywhere'
 
 /**
  * Where a setting applies: this device only, the person's account on the server shown, or the
- * person everywhere (kept on their first server, followed by every device).
+ * person everywhere (kept on each of their servers, followed by every device).
  */
 export function Scope({ of }: { of: ScopeKind }) {
   const several = useServers().length > 1

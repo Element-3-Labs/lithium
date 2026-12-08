@@ -51,7 +51,7 @@ export default function Page() {
   return (
     <SettingsLayout title="Languages" description="The language you speak, and the languages of what you watch." cards>
       <CardGrid>
-        <SettingsSection icon={Languages} title="Your languages" scope="account" status={spoken ? `You speak ${spoken}` : 'The same as this device'} defaultOpen>
+        <SettingsSection icon={Languages} title="Your languages" scope="everywhere" status={spoken ? `You speak ${spoken}` : 'The same as this device'} defaultOpen>
           <form
             className="flex flex-col gap-5"
             onSubmit={(e) => {

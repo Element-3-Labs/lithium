@@ -2,6 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { api } from '@/lib/servers'
 import { createStore } from '@/lib/store'
+import { synced } from '@/lib/userSync'
 
 export type Equalizer = Schemas['Equalizer']
 /** Ten gains (dB) and a preamp. */
@@ -118,10 +119,15 @@ const loading = new Set<string>()
 export function loadEqualizer(server: string) {
   if (loading.has(server) || equalizers.get()[server]) return
   loading.add(server)
+  fetchEqualizer(server)
+}
+function fetchEqualizer(server: string) {
   void unwrap(api(server).GET('/api/v1/me/equalizer'))
     .then((eq) => equalizers.set((all) => ({ ...all, [server]: eq })))
     .catch(() => loading.delete(server))
 }
+// A sync round may have brought a newer one (set on another device or server).
+synced.subscribe(() => loading.forEach(fetchEqualizer))
 
 const saving = new Map<string, ReturnType<typeof setTimeout>>()
 /** Sets `server`'s equalizer now (what plays follows) and saves it a moment later (sliders move a lot). */
