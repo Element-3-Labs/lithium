@@ -1,2 +1,12 @@
+# Link previews (X, Facebook, LinkedIn, Slack, Discord) read the pages' Open Graph tags.
+User-agent: Twitterbot
+User-agent: facebookexternalhit
+User-agent: LinkedInBot
+User-agent: Slackbot-LinkExpanding
+User-agent: Discordbot
+Allow: /
+
+# shortcut: keeps search engines out before launch; on launch, replace this group with `Allow: /`,
+# drop the X-Robots-Tag in _headers, and add `Sitemap: https://lithium.stream/sitemap-index.xml`.
 User-agent: *
 Disallow: /

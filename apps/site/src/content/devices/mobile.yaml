@@ -1,5 +1,6 @@
 title: Mobile
-description: Lithium on your phone, with tabs at your thumb, music that fills the screen with synced lyrics and a sleep timer, and your server's requests and downloads wherever you are.
+seoTitle: On your phone
+description: "Lithium on your phone: tabs at your thumb, full-screen music with synced lyrics, and your requests and downloads wherever you are."
 lead: Your phone is a Lithium app too. Open your server in its browser and Lithium takes a phone layout, with tabs at the bottom, music that fills the screen, and the server in your pocket.
 order: 3
 builtOn: [react, hlsjs, reactRouter, tailwind, shadcn, radix, lucide, vite, sonner]

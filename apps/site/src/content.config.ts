@@ -31,6 +31,8 @@ const topic = (folder: string) => defineCollection({
   loader: glob({ pattern: '*.yaml', base: `./src/content/${folder}` }),
   schema: z.object({
     title: z.string(),
+    /** The browser tab's and search result's title, when `title` alone says too little. */
+    seoTitle: z.string().optional(),
     description: z.string(),
     lead: z.string(),
     order: z.number(),
