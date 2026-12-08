@@ -1,0 +1,23 @@
+# Design
+
+## Library and storage
+`whatsapp-rust` 0.8 (MIT; the WhatsApp Web multi-device protocol), without voice/calls. Its session (keys, device, app state) lives in its own SQLite file, `whatsapp.db` in the data folder, through the library's `SqliteStore` (diesel).
+
+Rust links one SQLite per program: `SqliteStore` uses `libsqlite3-sys` 0.40, sqlx 0.8 uses 0.30. Two ways out were measured (spike):
+- **Our own storage backend** on Lithium's database: the `Backend` trait has ~168 methods; the library's in-memory reference is 4,600 lines. Too much code to own and keep in step with the protocol.
+- **sqlx 0.9**, which uses `libsqlite3-sys` 0.40 like `SqliteStore` (chosen). The upgrade is mechanical: sqlx 0.9 asks that SQL built at runtime be marked `sqlx::AssertSqlSafe(..)` (≈245 places, all `format!` around constants like `{NOW}`, never user input), plus a few `&str` parameters that become `AssertSqlSafe(sql)`. No behaviour change.
+
+## The session
+`notify/whatsapp.rs` owns one client, started at boot when `whatsapp.db` holds a linked device, and kept connected (the library reconnects). State for the UI: `unlinked`, `linking { qr | code }`, `connected { number }`, `disconnected { error }`.
+- Link: `POST /server/whatsapp/link` with nothing (QR: the codes rotate; the card shows the current one, refreshed through the events stream) or `{ phone }` (pairing code typed in WhatsApp → Linked devices → Link with phone number).
+- Unlink: logs out and deletes `whatsapp.db`.
+- Groups: `list_participating()` → `{ id, name }`.
+
+## Sending
+`trait Sender { send(to: Jid, text) }`: the live client, or a fake in tests that records what it would send. `channels::deliver` for kind `whatsapp`: a person's channel keeps a phone number (`config.phone`, E.164 digits → `<digits>@s.whatsapp.net`); a server channel keeps a group id (`config.group`, `…@g.us`) and its name for display. Text only: title, body, then the link path.
+
+## Kinds
+Migration widens the `kind` CHECKs of `notification_channels` and `server_channels` with `whatsapp` (SQLite: recreate the tables). The kind needs no secret. The UI greys it out unless `GET /server/whatsapp` (public part: `{ linked: bool }` for any signed-in person) says linked.
+
+## Tests
+Server tests use the fake sender: a personal channel sends to `<digits>@s.whatsapp.net`, a server channel to its group, nothing linked fails with a kept error, admin-only endpoints answer 403 to others. The e2e uses a server started with `LITHIUM_FAKE_WHATSAPP=1` (debug builds only), which links instantly with a fake QR and lists two groups.
