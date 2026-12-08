@@ -4,7 +4,8 @@
 
 use axum::Json;
 use axum::extract::State;
-use serde::Serialize;
+use axum::http::StatusCode;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use crate::AppState;
@@ -31,7 +32,8 @@ fn warning(kind: &'static str, path: &'static str, text: impl Into<String>) -> W
     }
 }
 
-/// What needs fixing on this server now (owners and admins).
+/// What needs fixing on this server now (owners and admins), less what the caller has
+/// acknowledged.
 #[utoipa::path(operation_id = "server_warnings", get, path = "/server/warnings", tag = "server",
     responses((status = 200, body = Vec<Warning>), (status = 403, body = crate::error::Problem)))]
 pub async fn list(
@@ -39,6 +41,59 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<Vec<Warning>>, ApiError> {
     current.require_admin()?;
+    let all = gather(&state).await?;
+    let user = current.user.id;
+    let acks: Vec<(String, String)> =
+        sqlx::query_as("SELECT kind, text FROM warning_acks WHERE user_id = ?")
+            .bind(user)
+            .fetch_all(&state.db)
+            .await?;
+    let is_current =
+        |(kind, text): &(String, String)| all.iter().any(|w| w.kind == kind && &w.text == text);
+    // An ack for a warning that's gone is dropped: if the problem comes back, it shows again.
+    for (kind, text) in acks.iter().filter(|a| !is_current(a)) {
+        sqlx::query("DELETE FROM warning_acks WHERE user_id = ? AND kind = ? AND text = ?")
+            .bind(user)
+            .bind(kind)
+            .bind(text)
+            .execute(&state.db)
+            .await?;
+    }
+    Ok(Json(
+        all.into_iter()
+            .filter(|w| !acks.iter().any(|(k, t)| k == w.kind && t == &w.text))
+            .collect(),
+    ))
+}
+
+/// A warning as Home showed it, to acknowledge.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct Ack {
+    pub kind: String,
+    pub text: String,
+}
+
+/// Hides a warning for the caller while it reads the same ("Got it").
+#[utoipa::path(operation_id = "ack_server_warning", post, path = "/server/warnings/ack", tag = "server",
+    request_body = Ack,
+    responses((status = 204), (status = 403, body = crate::error::Problem)))]
+pub async fn ack(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    Json(body): Json<Ack>,
+) -> Result<StatusCode, ApiError> {
+    current.require_admin()?;
+    sqlx::query("INSERT OR IGNORE INTO warning_acks (user_id, kind, text) VALUES (?, ?, ?)")
+        .bind(current.user.id)
+        .bind(&body.kind)
+        .bind(&body.text)
+        .execute(&state.db)
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Every warning on this server, for anyone.
+async fn gather(state: &AppState) -> Result<Vec<Warning>, ApiError> {
     let db = &state.db;
     let mut out = Vec::new();
 
@@ -55,7 +110,7 @@ pub async fn list(
         out.extend(text.map(|t| warning("public_name", "/settings/server", t)));
     }
 
-    let backups = crate::backup::settings(&state).await?;
+    let backups = crate::backup::settings(state).await?;
     if backups
         .schedule
         .next_due(chrono::Local::now().naive_local())
@@ -141,5 +196,5 @@ pub async fn list(
             ));
         }
     }
-    Ok(Json(out))
+    Ok(out)
 }

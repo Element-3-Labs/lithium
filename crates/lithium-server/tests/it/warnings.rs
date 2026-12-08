@@ -141,3 +141,102 @@ async fn warnings_for_admins_with_their_settings_page() {
     .await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+/// The warnings' texts, as `token` gets them.
+async fn texts(app: &axum::Router, token: &str) -> Vec<String> {
+    let response = call(
+        app,
+        Method::GET,
+        "/api/v1/server/warnings",
+        Some(token),
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    json(response)
+        .await
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|w| w["text"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+async fn ack(app: &axum::Router, token: &str, kind: &str, text: &str) -> StatusCode {
+    call(
+        app,
+        Method::POST,
+        "/api/v1/server/warnings/ack",
+        Some(token),
+        Some(serde_json::json!({ "kind": kind, "text": text })),
+    )
+    .await
+    .status()
+}
+
+#[tokio::test]
+async fn got_it_hides_a_warning_for_that_person_while_it_reads_the_same() {
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let (_, admin) = create_user(&app, &owner, "ada", "admin").await;
+    let (_, user) = create_user(&app, &owner, "sam", "user").await;
+    let db = &state.db;
+    let set_error = |error: &'static str| {
+        sqlx::query("UPDATE indexers SET last_error = ?")
+            .bind(error)
+            .execute(db)
+    };
+    sqlx::query(
+        "INSERT INTO indexers (name, kind, url, enabled, last_error, created_at)
+         VALUES ('Broken', 'torznab', 'http://127.0.0.1:9', 1, 'timed out', '2026-01-01')",
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    let broken = "Indexer Broken fails: timed out";
+    assert!(texts(&app, &owner).await.contains(&broken.to_owned()));
+
+    // Acknowledged: gone for the owner (twice is fine), still there for another admin.
+    assert_eq!(
+        ack(&app, &owner, "indexer", broken).await,
+        StatusCode::NO_CONTENT
+    );
+    assert_eq!(
+        ack(&app, &owner, "indexer", broken).await,
+        StatusCode::NO_CONTENT
+    );
+    assert!(!texts(&app, &owner).await.contains(&broken.to_owned()));
+    assert!(texts(&app, &admin).await.contains(&broken.to_owned()));
+    assert_eq!(
+        ack(&app, &user, "indexer", broken).await,
+        StatusCode::FORBIDDEN
+    );
+
+    // A new reason is a new warning.
+    set_error("refused").await.unwrap();
+    assert!(
+        texts(&app, &owner)
+            .await
+            .contains(&"Indexer Broken fails: refused".to_owned())
+    );
+
+    // Fixed, then broken again the same way: it shows again.
+    set_error("timed out").await.unwrap();
+    assert_eq!(
+        ack(&app, &owner, "indexer", broken).await,
+        StatusCode::NO_CONTENT
+    );
+    sqlx::query("UPDATE indexers SET last_error = NULL")
+        .execute(db)
+        .await
+        .unwrap();
+    assert!(
+        !texts(&app, &owner)
+            .await
+            .iter()
+            .any(|t| t.starts_with("Indexer"))
+    );
+    set_error("timed out").await.unwrap();
+    assert!(texts(&app, &owner).await.contains(&broken.to_owned()));
+}

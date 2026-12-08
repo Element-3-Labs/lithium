@@ -170,6 +170,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(sync::get, sync::put))
         .routes(routes!(tmdb::status))
         .routes(routes!(warnings::list))
+        .routes(routes!(warnings::ack))
         .routes(routes!(radio::search))
         .routes(routes!(radio::add))
         .routes(routes!(radio::update, radio::delete))
