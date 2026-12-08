@@ -180,7 +180,16 @@ async function run(name) {
     await album.focus()
     await page.keyboard.press('Enter')
     await page.waitForURL(/\/title\/mb-/)
-    await page.getByRole('heading', { name: albumName, level: 1 }).waitFor({ timeout: 60000 })
+    // MusicBrainz is often busy (503): the page then offers Try again, pressed as a person would.
+    const heading = page.getByRole('heading', { name: albumName, level: 1 })
+    const retry = page.getByRole('button', { name: 'Try again' })
+    for (let attempt = 0; ; attempt++) {
+      await heading.or(retry).first().waitFor({ timeout: 60000 })
+      if (await heading.isVisible()) break
+      if (attempt === 5) throw new Error('the album’s details stayed unreachable (MusicBrainz busy)')
+      await page.waitForTimeout(3000 * (attempt + 1))
+      await retry.click()
+    }
     await page.goBack()
     await page.getByRole('heading', { name: 'Calendar', level: 1 }).waitFor()
 

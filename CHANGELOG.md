@@ -8,7 +8,7 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Music apps:** play your music in apps made for Subsonic servers, like Symfonium, Feishin, Tempo, Substreamer or Amperfy. Make an app password in Settings → Music apps; your Lithium password never goes to those apps.
 - **Profiles of your account** replace households: one "Who's watching?" for your profiles on every server you use, and your data copied between those servers.
 - **Lyrics** that a song doesn't have are found online (LRCLIB) and kept.
-- **Web radio:** a Radio library of stations, picked from a directory or added by hand.
+- **Web radio:** a Radio library of stations, picked from a directory or added by hand, with a logo you can upload and its country.
 - **Server warnings on Home** for owners and admins: what needs fixing (a public name not verified, a failing backup, an indexer or connection in error…), each with a link to the page that fixes it. **Got it** hides a warning for you until it changes.
 - **The Jobs page says what is playing**, and a job that waits says for what: background work pauses while anything plays, so playback never stutters.
 - **Mark unwatched** on titles and clips you've started, from their menu.
