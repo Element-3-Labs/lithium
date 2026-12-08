@@ -17,6 +17,13 @@ ln -f "$exe" "$mac/lithium-desktop" 2>/dev/null || cp -f "$exe" "$mac/lithium-de
 # The bundled server is found next to the app's executable.
 if [ -e "$dir/lithium-server" ]; then ln -f "$dir/lithium-server" "$mac/lithium-server" 2>/dev/null || cp -f "$dir/lithium-server" "$mac/lithium-server"; fi
 cp -f "$(dirname "$0")/../icons/icon.icns" "$app/Contents/Resources/icon.icns"
+# macOS 26 sets icons without its own format on a grey plate: compile Icon.icon (Xcode 26's actool) when there is one.
+iconname=""
+if xcrun actool --version 2>/dev/null | grep -A1 short-bundle-version | grep -q '<string>2[6-9]'; then
+  xcrun actool "$(cd "$(dirname "$0")/../icons" && pwd)/Icon.icon" --compile "$app/Contents/Resources" --app-icon Icon \
+    --output-partial-info-plist "$dir/dev/icon.plist" --platform macosx --target-device mac --minimum-deployment-target 12.0 >/dev/null 2>&1 \
+    && iconname="<key>CFBundleIconName</key><string>Icon</string>"
+fi
 cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -26,6 +33,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleDisplayName</key><string>Lithium (dev)</string>
 <key>CFBundleExecutable</key><string>lithium-desktop</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
+$iconname
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Lithium listens while you hold the voice key, to understand your command.</string>
