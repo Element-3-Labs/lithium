@@ -1,3 +1,24 @@
 # Lithium's FFmpeg builds (scripts/ffmpeg/build.sh), as the ffmpeg-<VERSION> release carries them.
 # The server downloads only these, and release builds check them (scripts/ffmpeg/fetch.sh).
 # Written by the lithium-ffmpeg workflow when it publishes a build: not edited by hand.
+b6ae24de23d32323d0670ea4fb44a0dcce9907a67c72558784facc8e8bd08a73  ffmpeg-aarch64-apple-darwin.gz
+c41f478073c01ea09a090788ccf380a1566edc3dd1cd62c98a33eead7e02e2af  ffmpeg-aarch64-pc-windows-msvc.exe.gz
+618799c75746dfd67b346236a2da77aeeed8f95ba2d9080f4ae60ffe9fdb50c3  ffmpeg-aarch64-unknown-linux-gnu.gz
+ebef08a2c8718ab98c573a364f5ecd950ebb692f115acfb6e1cf88cef78af232  ffmpeg-armv7-unknown-linux-gnueabihf.gz
+6ce3eedac3bd543d5a3c5e9dc39b071c584ab1e583f75af746b304c3f91ddfc4  ffmpeg-licenses-aarch64-apple-darwin.tar.gz
+cc151095d1b56763aa0b4d42108e07d67e4da499f4d821422209b67c1f152581  ffmpeg-licenses-aarch64-pc-windows-msvc.tar.gz
+40bc6ce8d0155a629d138936bb2b3fa821d2a4b3fe22fcfe49b489960b78cd60  ffmpeg-licenses-aarch64-unknown-linux-gnu.tar.gz
+7470f20304f7e619ae4fdd423172aaef52cd9e03f9ee0bb57a1680586e7b3713  ffmpeg-licenses-armv7-unknown-linux-gnueabihf.tar.gz
+6457e0ae77ae3dd643a800f3e1f1a7d2c08c21e0e21448831f02714db3b76d3e  ffmpeg-licenses-x86_64-apple-darwin.tar.gz
+08d1c6cd7fead11ca4aca84d28ebe5ac944d5d91d91d9965c522bcaf7a192ca4  ffmpeg-licenses-x86_64-pc-windows-msvc.tar.gz
+77b361e16e2e518c9a0788483f35d50b9ecd867225a2926693d6680f8833f254  ffmpeg-licenses-x86_64-unknown-linux-gnu.tar.gz
+7c2968533cfa0b20101812fb4e27f0b7bfb259757714deff5140f52b3aa38ac0  ffmpeg-x86_64-apple-darwin.gz
+5fc49462095a12d7ae5fb99ae33f57101504e4f62c7fe931db4cb1bb15ff90c6  ffmpeg-x86_64-pc-windows-msvc.exe.gz
+34da58e559a963ce14b81680da4e31bb1c5b02d6068e1d9ecfea935059148517  ffmpeg-x86_64-unknown-linux-gnu.gz
+b6fe0704460c2267281d3ab5b66899068ad2e56311bd229fe7ce6e31814a607b  ffprobe-aarch64-apple-darwin.gz
+71a904b100dee92d92d51ce6fb2e1ae180209af2c71f762d72f5d5cff011f4e1  ffprobe-aarch64-pc-windows-msvc.exe.gz
+dfe6a4d6af412db91443543381878dc37036ce38131526f35be7d25e2d360fbf  ffprobe-aarch64-unknown-linux-gnu.gz
+5394b8441facb0d0f110a942ccb7362c3db440376f7385ab591fc9e6bcc27186  ffprobe-armv7-unknown-linux-gnueabihf.gz
+55e1fb7e09de5c0e2168deb0c20d7a2cceb650b9ff935b29abf99758f81a2347  ffprobe-x86_64-apple-darwin.gz
+5998f0002ea7e0e7f69e44fc20496d0c07e352cb4e1a41aef56228806146753e  ffprobe-x86_64-pc-windows-msvc.exe.gz
+3fad3bbf5f2f9ca726ce0829a97389faa545f4df9bb4d2a20a36b3eb9dc18ccb  ffprobe-x86_64-unknown-linux-gnu.gz
