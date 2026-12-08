@@ -46,6 +46,11 @@ let [album] = music ? (await api(`/libraries/${music.id}/items?limit=1`)).items 
 if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
 const [track] = album ? await api(`/items/${album.id}/children`) : []
 const movieFile = (await api(`/items/${movie.id}`)).files[0]
+const movieAudio = movieFile ? (await api(`/files/${movieFile.id}/info`)).audio : []
+const episodes = await api(`/items/${season.id}/children`)
+const episodeBefore = await api(`/items/${episode.id}`)
+// Audio languages as the player names them (ISO 639-2, as files carry them).
+const LANGUAGES = { eng: 'English', fre: 'French', fra: 'French', ger: 'German', deu: 'German', spa: 'Spanish', ita: 'Italian', jpn: 'Japanese', por: 'Portuguese', dut: 'Dutch' }
 // The Details panel is for people with "Advanced" on (read by the app as it starts): on for the run, then as it was.
 const advancedBefore = me.advanced
 await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: true }) })
@@ -59,10 +64,12 @@ async function restore() {
   const favorites = await api('/playlists/builtin/favorites')
   const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
   if (kept.length) await api(`/playlists/${favorites.id}/items`, { method: 'DELETE', body: JSON.stringify({ entry_ids: kept.map((e) => e.entry_id) }) })
-  const path = `/items/${movie.id}`
-  await api(`${path}/progress`, { method: 'PUT', body: JSON.stringify({ position: before.position, duration: before.duration ?? 1 }) })
-  const now = await api(path)
-  if (before.watched !== now.watched) await api(`${path}/watched`, { method: before.watched ? 'PUT' : 'DELETE' })
+  for (const was of [before, episodeBefore]) {
+    const path = `/items/${was.id}`
+    await api(`${path}/progress`, { method: 'PUT', body: JSON.stringify({ position: was.position, duration: was.duration ?? 1 }) })
+    const now = await api(path)
+    if (was.watched !== now.watched) await api(`${path}/watched`, { method: was.watched ? 'PUT' : 'DELETE' })
+  }
 }
 
 const favoriteBefore = (await api('/playlists/builtin/favorites')).entries.some((e) => e.item_id === movie.id)
@@ -162,16 +169,82 @@ try {
     step(`Cast & crew → ${credit.name}`)
   }
 
-  // Play, leave, and the place is kept.
+  // The player: the web's controls, Play focused; paused, its panels; Back keeps the place.
+  // (The fixture's movie lasts 10 s: at its end the player closes on its own, and it counts as watched.)
   await press('Play')
-  // A few seconds in (the fixture's movie lasts 10: at its end the player closes on its own, and it counts as watched).
-  await wait(5000)
+  await see('Close player', { button: true })
+  if (!(await tv.isFocused(await tv.find('Pause', { button: true })))) throw new Error('the player does not open on Play/Pause')
+  await remote('playpause')
+  await see('Play', { button: true })
+  for (const label of ['Stream info', 'Back 10 seconds', 'Forward 30 seconds', 'Settings']) await see(label, { button: true })
+  await see('Time left')
+  await see('Ends at', { partial: true })
+  await see(movie.title)
+  step('controls: Close, Stream info, ⟲ 10, Play, ⟳ 30, Settings, time left, Ends at')
   await shot('player')
+  // Settings: audio (language names, never codes), subtitles, their size, quality.
+  await press('Settings')
+  for (const label of ['Subtitles', 'Subtitle size', 'Quality', 'Off', 'Medium', 'Original']) await see(label)
+  if (movieAudio.length > 1) {
+    await see('Audio')
+    for (const name of movieAudio.map((a) => LANGUAGES[a.language]).filter(Boolean)) await see(name, { partial: true })
+    for (const code of movieAudio.map((a) => a.language).filter((l) => l && l !== 'und')) await gone(code, 1000)
+    step(`audio tracks named ${movieAudio.map((a) => LANGUAGES[a.language] ?? a.language).join(', ')}`)
+  } else step('one audio track: no Audio group (as on the web)')
+  await shot('player-settings')
+  await remote('menu')
+  await gone('Subtitle size')
+  // Stream info: how it plays.
+  await remote('up')
+  await press('Stream info')
+  await see('Playback')
+  await see('Container')
+  await remote('menu')
+  await gone('Container')
+  step('Settings and Stream info panels')
+  // Hidden after 5 s paused: the pause screen.
+  await wait(6000)
+  await see('Paused')
+  await gone('Close player', 2000)
+  step('controls hide; paused, the pause screen shows')
+  // Play a few seconds, then Back saves the place.
+  await remote('playpause')
+  await wait(3000)
   await remote('menu')
   await see('Resume from', { partial: true })
   const detail = await api(`/items/${movie.id}`)
   if (!(detail.position > before.position)) throw new Error(`progress not saved: ${detail.position}`)
   step(`progress saved at ${detail.position}s`)
+  // Seeking with the remote, controls hidden: two clicks left go 20 s back (applied 800 ms later).
+  await press('Resume from', { partial: true })
+  await see('Close player', { button: true })
+  await gone('Close player', 8000)
+  await remote('left')
+  await remote('left')
+  await wait(1500)
+  await remote('menu')
+  await see('Resume from', { partial: true })
+  const sought = await api(`/items/${movie.id}`)
+  if (!(sought.position < detail.position)) throw new Error(`the remote's left clicks did not seek back: ${detail.position}s → ${sought.position}s`)
+  step(`remote seek back: ${detail.position}s → ${sought.position}s`)
+  await remote('menu')
+  await see('Continue watching')
+
+  // An episode in the player: Episodes lists the season, the one playing marked; Next episode when there is one.
+  await tv.openUrl(`lithium://title/s-${encodeURIComponent(serverKey)}-${episode.id}`)
+  const resumeEpisode = episodeBefore.position > 0 && !episodeBefore.watched
+  await press(resumeEpisode ? 'Resume from' : 'Play', { partial: resumeEpisode })
+  await see('Close player', { button: true })
+  await remote('playpause')
+  await see('Episodes', { button: true })
+  if (episodes.length > 1 && episodes.at(-1).id !== episode.id) await see('Next episode', { button: true })
+  await press('Episodes')
+  await see('Playing', { partial: true })
+  await shot('player-episodes')
+  await remote('menu')
+  await gone('Playing', 3000).catch(() => {})
+  await remote('menu')
+  step('episode player: Episodes and Next episode')
   await remote('menu')
   await see('Continue watching')
 

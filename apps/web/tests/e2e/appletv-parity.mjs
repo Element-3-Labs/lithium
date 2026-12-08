@@ -24,7 +24,14 @@ const show = await firstOf('shows')
 const [season] = show ? await api(`/items/${show.id}/children`) : []
 let album = await firstOf('music')
 if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
-await api.close()
+// Playing moves the movie's place: put back afterwards.
+const movieDetail = await api(`/items/${movie.id}`)
+async function restore() {
+  const path = `/items/${movie.id}`
+  await api(`${path}/progress`, { method: 'PUT', body: JSON.stringify({ position: movieDetail.position, duration: movieDetail.duration ?? 1 }) })
+  if ((await api(path)).watched !== movieDetail.watched) await api(`${path}/watched`, { method: movieDetail.watched ? 'PUT' : 'DELETE' })
+  await api.close()
+}
 const { public_key: serverKey } = await fetch(`${LITHIUM_URL}/api/v1/health`).then((r) => r.json())
 /** A title page by its address, on both. */
 const titleScreen = (name, item) => ({
@@ -80,6 +87,50 @@ const screens = [
       await d.see('Play', { button: true })
     },
   },
+  // The player, paused at once (the fixture's movie lasts 10 s) with its controls showing (5 s when paused).
+  {
+    name: 'player',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/title/s-${encodeURIComponent(serverKey)}-${movie.id}`)
+      await page.getByRole('main').getByRole('button', { name: /^(Play|Resume from)/ }).first().click()
+      const player = page.locator('[data-player]')
+      await player.getByRole('button', { name: 'Pause' }).waitFor()
+      await page.keyboard.press('k')
+      await player.getByRole('button', { name: 'Play', exact: true }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl(`lithium://title/s-${encodeURIComponent(serverKey)}-${movie.id}`)
+      // The web's run played it a second: Resume, else Play.
+      const resume = await d.find('Resume from', { partial: true, button: true, ms: 3000 }).then(() => true, () => false)
+      await d.press(resume ? 'Resume from' : 'Play', { partial: resume })
+      await d.see('Close player', { button: true })
+      await d.remote('playpause')
+      await d.see('Settings', { button: true })
+    },
+  },
+  {
+    name: 'player-settings',
+    web: async (page) => {
+      await page.locator('[data-player]').getByRole('button', { name: 'Settings', exact: true }).click()
+      await page.getByRole('heading', { name: 'Settings' }).waitFor()
+    },
+    tv: async (d) => {
+      await d.press('Settings')
+      await d.see('Subtitle size')
+    },
+  },
+  // Out of the player (the panel, then the player) before the next screens.
+  {
+    name: null,
+    web: async (page) => {
+      await page.keyboard.press('Escape')
+      await page.keyboard.press('Escape')
+    },
+    tv: async (d) => {
+      await d.remote('menu')
+      await d.remote('menu')
+    },
+  },
   ...[['title-show', show], ['title-season', season], ['title-album', album]].filter(([, item]) => item).map(([name, item]) => titleScreen(name, item)),
   ...(person
     ? [
@@ -117,6 +168,7 @@ try {
 await page.goto(`${APP_URL}/`)
 for (const screen of screens) {
   await screen.web(page)
+  if (!screen.name) continue
   // The pointer out of the way: it would feature what it rests on.
   await page.mouse.move(1919, 1079)
   await wait(SETTLE)
@@ -126,6 +178,7 @@ for (const screen of screens) {
 } catch (e) {
   console.error('✗ web:', e.message)
   await page.screenshot({ path: `${OUT}/web-failure.png` }).catch(() => {})
+  await restore().catch(() => {})
   process.exit(1)
 }
 await browser.close()
@@ -138,6 +191,7 @@ try {
   await tv.signIn(SERVER, USER_NAME, USER_PASSWORD)
   for (const screen of screens) {
     await screen.tv(tv)
+    if (!screen.name) continue
     await wait(SETTLE)
     writeFileSync(`${OUT}/tv-${screen.name}-4k.png`, await tv.screenshot())
     execFileSync('magick', [`${OUT}/tv-${screen.name}-4k.png`, '-resize', '1920x1080', `${OUT}/tv-${screen.name}.png`])
@@ -151,5 +205,6 @@ try {
   await tv.shot('failure').catch(() => {})
 } finally {
   await tv.close()
+  await restore().catch((e) => console.error('✗ could not restore the movie’s progress:', e.message))
 }
 process.exit(failed ? 1 : 0)
