@@ -21,7 +21,7 @@ pnpm dev:api           # in another terminal: the functions on :8788, which `pnp
 pnpm preview           # or instead: the built site with its functions on http://127.0.0.1:8788
 ```
 
-End-to-end checks (Chrome): `tests/e2e/pages.mjs` (every route, console errors, phone width), `tests/e2e/cookies.mjs`, `tests/e2e/donate.mjs`. Each file's header says how to run it.
+End-to-end checks (Chrome): `tests/e2e/pages.mjs` (every route, console errors, phone width), `tests/e2e/cookies.mjs`, `tests/e2e/donate.mjs`, `tests/e2e/api-docs.mjs` (the API reference). Each file's header says how to run it.
 
 ## Deploy
 

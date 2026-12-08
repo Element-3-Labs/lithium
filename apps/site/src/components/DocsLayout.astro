@@ -13,15 +13,17 @@ interface Props {
   wide?: boolean
   /** The open-source projects behind the page. */
   builtOn?: ProjectId[]
+  /** The phone menu's label, when the page brings its own sidebar (the "nav" slot). */
+  navLabel?: string
 }
-const { title, description, wide = false, builtOn = [] } = Astro.props
+const { title, description, wide = false, builtOn = [], navLabel = 'Documentation' } = Astro.props
+const ownNav = Astro.slots.has('nav')
 const path = Astro.url.pathname
 
 const groups = ['Get started', 'The big picture', 'Watching', 'Getting new media', 'Looking after the library', 'Run it', 'Build on it'] as const
 const pages = (await getCollection('docs')).sort((a, b) => groups.indexOf(a.data.group) - groups.indexOf(b.data.group) || a.data.order - b.data.order)
 const href = (id: string) => (id === 'index' ? '/docs/' : `/docs/${id}/`)
-// The reference is generated, not Markdown: it follows the REST API page.
-const links = pages.flatMap((p) => [{ href: href(p.id), label: p.data.title, group: p.data.group }, ...(p.id === 'api' ? [{ href: '/docs/api/reference/', label: 'API reference', group: p.data.group }] : [])])
+const links = pages.map((p) => ({ href: href(p.id), label: p.data.title, group: p.data.group }))
 const at = links.findIndex((l) => l.href === path)
 const next = at >= 0 ? links[at + 1] : undefined
 ---
@@ -29,9 +31,10 @@ const next = at >= 0 ? links[at + 1] : undefined
   <div class="wrap grid gap-10 pt-10 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-14">
     <details class="docs-nav group lg:hidden">
       <summary class="btn btn-secondary w-full cursor-pointer justify-between list-none">
-        <span class="flex items-center gap-2"><Icon name="docs" class="size-4" />Documentation</span>
+        <span class="flex items-center gap-2"><Icon name="docs" class="size-4" />{navLabel}</span>
         <Icon name="chevron" class="size-4 transition-transform group-open:rotate-180" />
       </summary>
+      {ownNav ? <div class="mt-3 rounded-xl bg-surface p-3"><slot name="nav" /></div> : (
       <nav aria-label="Documentation" class="mt-3 rounded-xl bg-surface p-3">
         {groups.map((g) => (
           <div class="mb-3 last:mb-0">
@@ -40,9 +43,13 @@ const next = at >= 0 ? links[at + 1] : undefined
           </div>
         ))}
       </nav>
+      )}
     </details>
 
     <!-- data-lenis-prevent: Lenis smooth scrolling would otherwise take the wheel and scroll the page instead. -->
+    {ownNav ? (
+      <div data-lenis-prevent class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto lg:block"><slot name="nav" /></div>
+    ) : (
     <nav aria-label="Documentation" data-lenis-prevent class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] self-start overflow-y-auto lg:block">
       {groups.map((g) => (
         <div class="mb-6">
@@ -51,6 +58,7 @@ const next = at >= 0 ? links[at + 1] : undefined
         </div>
       ))}
     </nav>
+    )}
 
     <article class="min-w-0">
       <h1 class="text-4xl font-semibold tracking-tight">{title}</h1>

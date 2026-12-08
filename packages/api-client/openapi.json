@@ -38,7 +38,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/activity/{job}/cancel": {
@@ -90,7 +91,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/activity/{job}/pause": {
@@ -142,7 +144,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/activity/{job}/resume": {
@@ -194,7 +197,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/apps": {
@@ -218,7 +222,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/apps/{id}/command": {
@@ -291,7 +296,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/artwork/palette": {
@@ -333,7 +339,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/auth/login": {
@@ -401,7 +408,8 @@
           "204": {
             "description": "Signed out; clears the session cookie"
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/calendar": {
@@ -465,7 +473,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/calendar/discover": {
@@ -554,7 +563,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/cast/grants/{grant}/playback": {
@@ -626,7 +636,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/cast/lan": {
@@ -647,7 +658,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/cast/receivers": {
@@ -671,7 +683,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/cast/state": {
@@ -705,7 +718,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/cast/{receiver}/control": {
@@ -761,7 +775,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/cast/{receiver}/play": {
@@ -817,7 +832,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/connections": {
@@ -841,7 +857,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -900,7 +917,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/connections/{id}": {
@@ -936,7 +954,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/connections/{id}/check": {
@@ -979,7 +998,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/diagnostics": {
@@ -1010,7 +1030,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/discover/search": {
@@ -1073,7 +1094,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/download/{token}": {
@@ -1145,7 +1167,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -1204,7 +1227,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/pause-all": {
@@ -1218,7 +1242,8 @@
           "204": {
             "description": "Paused"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/remove-finished": {
@@ -1239,7 +1264,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/resume-all": {
@@ -1253,7 +1279,8 @@
           "204": {
             "description": "Resumed"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/torrent": {
@@ -1379,7 +1406,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/torrent/inspect": {
@@ -1446,7 +1474,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}": {
@@ -1491,7 +1520,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/destination": {
@@ -1544,7 +1574,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -1621,7 +1652,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/details": {
@@ -1664,7 +1696,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/downloads/{id}/files": {
@@ -1720,7 +1753,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -1774,7 +1808,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/import": {
@@ -1820,7 +1855,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/pause": {
@@ -1856,7 +1892,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/playback": {
@@ -1949,7 +1986,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/position": {
@@ -1995,7 +2033,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/recheck": {
@@ -2031,7 +2070,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/downloads/{id}/resume": {
@@ -2067,7 +2107,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/events": {
@@ -2082,7 +2123,8 @@
           "101": {
             "description": "Switching to the WebSocket event stream"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/federation/join": {
@@ -2229,7 +2271,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/files/{id}/playback": {
@@ -2302,7 +2345,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/files/{id}/stream": {
@@ -2344,7 +2388,8 @@
           "416": {
             "description": "Range not satisfiable"
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/files/{id}/subtitles": {
@@ -2390,7 +2435,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -2461,7 +2507,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/files/{id}/subtitles/search": {
@@ -2536,7 +2583,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/files/{id}/subtitles/{subtitle}": {
@@ -2582,7 +2630,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/files/{id}/thumbnails": {
@@ -2625,7 +2674,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/files/{id}/thumbnails/{n}": {
@@ -2675,7 +2725,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/filesystem": {
@@ -2727,7 +2778,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/health": {
@@ -2831,7 +2883,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/hooks/scan": {
@@ -2905,7 +2958,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/indexers": {
@@ -2939,7 +2993,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -2988,7 +3043,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/indexers/catalog": {
@@ -3022,7 +3078,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/indexers/catalog/refresh": {
@@ -3056,7 +3113,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/indexers/catalog/{id}": {
@@ -3108,7 +3166,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/indexers/{id}": {
@@ -3154,7 +3213,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -3225,7 +3285,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/indexers/{id}/test": {
@@ -3278,7 +3339,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations": {
@@ -3312,7 +3374,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -3361,7 +3424,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/plex/pin": {
@@ -3392,7 +3456,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/plex/pin/{id}": {
@@ -3450,7 +3515,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/integrations/{id}": {
@@ -3486,7 +3552,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -3547,7 +3614,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/{id}/import": {
@@ -3603,7 +3671,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -3664,7 +3733,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/{id}/import/placement": {
@@ -3730,7 +3800,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/{id}/people": {
@@ -3776,7 +3847,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -3830,7 +3902,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/{id}/playlists": {
@@ -3886,7 +3959,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/integrations/{id}/sync": {
@@ -3929,7 +4003,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/integrations/{id}/test": {
@@ -3972,7 +4047,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/invites": {
@@ -4006,7 +4082,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -4055,7 +4132,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/invites/{id}": {
@@ -4101,7 +4179,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/lookup": {
@@ -4176,7 +4255,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/playable": {
@@ -4220,7 +4300,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/presence": {
@@ -4264,7 +4345,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/present": {
@@ -4308,7 +4390,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/warm": {
@@ -4342,7 +4425,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/items/{id}": {
@@ -4385,7 +4469,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/{id}/children": {
@@ -4431,7 +4516,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/{id}/download": {
@@ -4484,7 +4570,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/images/{kind}": {
@@ -4543,7 +4630,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/{id}/keep": {
@@ -4626,7 +4714,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/items/{id}/lyrics": {
@@ -4669,7 +4758,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -4720,7 +4810,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/metadata/candidates": {
@@ -4815,7 +4906,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/{id}/metadata/confirm": {
@@ -4878,7 +4970,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/metadata/match": {
@@ -4951,7 +5044,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/metadata/refresh": {
@@ -5028,7 +5122,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/monitoring": {
@@ -5081,7 +5176,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -5142,7 +5238,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/items/{id}/playable": {
@@ -5197,7 +5294,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/items/{id}/playback": {
@@ -5270,7 +5368,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/items/{id}/progress": {
@@ -5333,7 +5432,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/items/{id}/rating": {
@@ -5406,7 +5506,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       },
       "delete": {
         "tags": [
@@ -5467,7 +5568,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/items/{id}/watched": {
@@ -5510,7 +5612,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       },
       "delete": {
         "tags": [
@@ -5551,7 +5654,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/join/{code}": {
@@ -5713,7 +5817,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -5762,7 +5867,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/libraries/{id}": {
@@ -5805,7 +5911,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "delete": {
         "tags": [
@@ -5858,7 +5965,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -5929,7 +6037,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/libraries/{id}/access": {
@@ -5982,7 +6091,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -6053,7 +6163,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/libraries/{id}/genres": {
@@ -6099,7 +6210,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/libraries/{id}/items": {
@@ -6253,7 +6365,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/libraries/{id}/items/index": {
@@ -6410,7 +6523,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/libraries/{id}/languages": {
@@ -6453,7 +6567,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -6514,7 +6629,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/libraries/{id}/metadata/refresh": {
@@ -6581,7 +6697,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/libraries/{id}/organize": {
@@ -6617,7 +6734,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -6678,7 +6796,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/libraries/{id}/playable": {
@@ -6733,7 +6852,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/libraries/{id}/scan": {
@@ -6789,7 +6909,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/libraries/{id}/titles": {
@@ -6862,7 +6983,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/links": {
@@ -6913,7 +7035,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/links/claim": {
@@ -7029,7 +7152,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/matches/ai": {
@@ -7060,7 +7184,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -7109,7 +7234,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/matches/ai/review": {
@@ -7171,7 +7297,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/matches/ai/run": {
@@ -7243,7 +7370,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/matches/ai/validate": {
@@ -7284,7 +7412,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/matches/check": {
@@ -7346,7 +7475,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me": {
@@ -7367,7 +7497,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "patch": {
         "tags": [
@@ -7416,7 +7547,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/avatar": {
@@ -7466,7 +7598,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -7478,7 +7611,8 @@
           "204": {
             "description": "Photo removed"
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/channels": {
@@ -7502,7 +7636,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -7541,7 +7676,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/channels/{id}": {
@@ -7576,7 +7712,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -7636,7 +7773,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/channels/{id}/test": {
@@ -7678,7 +7816,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/continue": {
@@ -7702,7 +7841,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/me/device": {
@@ -7736,7 +7876,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/devices": {
@@ -7760,7 +7901,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -7799,7 +7941,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -7811,7 +7954,8 @@
           "204": {
             "description": "Other devices signed out"
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/devices/{id}": {
@@ -7847,7 +7991,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/equalizer": {
@@ -7868,7 +8013,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -7907,7 +8053,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/notifications": {
@@ -7928,7 +8075,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -7967,7 +8115,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/password": {
@@ -8011,7 +8160,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/pin": {
@@ -8055,7 +8205,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -8087,7 +8238,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/profiles": {
@@ -8111,7 +8263,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/me/profiles/{uid}": {
@@ -8183,7 +8336,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -8236,7 +8390,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/profiles/{uid}/session": {
@@ -8318,7 +8473,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/sidebar": {
@@ -8339,7 +8495,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -8378,7 +8535,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/subsonic": {
@@ -8399,7 +8557,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -8428,7 +8587,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -8450,7 +8610,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/sync": {
@@ -8483,7 +8644,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -8522,7 +8684,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/tokens": {
@@ -8546,7 +8709,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -8595,7 +8759,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/me/tokens/{id}": {
@@ -8641,7 +8806,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/metadata/refresh": {
@@ -8688,7 +8854,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/models": {
@@ -8722,7 +8889,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -8771,7 +8939,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/models/catalog": {
@@ -8822,7 +8991,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/models/{id}": {
@@ -8885,7 +9055,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -8919,7 +9090,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/models/{id}/test": {
@@ -8962,7 +9134,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/monitored-artists": {
@@ -8986,7 +9159,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/monitored-artists/{id}": {
@@ -9022,7 +9196,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/music/genres": {
@@ -9046,7 +9221,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/network-shares": {
@@ -9080,7 +9256,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -9139,7 +9316,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/network-shares/test": {
@@ -9190,7 +9368,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/network-shares/{id}": {
@@ -9246,7 +9425,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -9327,7 +9507,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/network-shares/{id}/check": {
@@ -9380,7 +9561,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/network-shares/{id}/folders": {
@@ -9452,7 +9634,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/offline/items/{id}": {
@@ -9515,7 +9698,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/offline/items/{id}/choices": {
@@ -9578,7 +9762,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/offline/playlists/{id}": {
@@ -9641,7 +9826,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/openapi.json": {
@@ -9704,7 +9890,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/organize/{run}/apply": {
@@ -9757,7 +9944,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/organize/{run}/undo": {
@@ -9810,7 +9998,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/people/{id}": {
@@ -9853,7 +10042,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/people/{id}/photo": {
@@ -9903,7 +10093,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/playback/{session}": {
@@ -10072,7 +10263,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -10111,7 +10303,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/builtin/{kind}": {
@@ -10153,7 +10346,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/playlists/smart/preview": {
@@ -10194,7 +10388,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/playlists/{id}": {
@@ -10237,7 +10432,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "delete": {
         "tags": [
@@ -10291,7 +10487,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       },
       "patch": {
         "tags": [
@@ -10362,7 +10559,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/candidates": {
@@ -10418,7 +10616,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/playlists/{id}/items": {
@@ -10501,7 +10700,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       },
       "delete": {
         "tags": [
@@ -10555,7 +10755,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/me": {
@@ -10608,7 +10809,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/members": {
@@ -10684,7 +10886,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/members/{user_id}": {
@@ -10750,7 +10953,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/order": {
@@ -10816,7 +11020,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/playlists/{id}/playable": {
@@ -10871,7 +11076,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/qualities": {
@@ -10895,7 +11101,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/quality-profiles": {
@@ -10929,7 +11136,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -10978,7 +11186,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/quality-profiles/{id}": {
@@ -11041,7 +11250,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -11085,7 +11295,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/releases/identify": {
@@ -11137,7 +11348,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/releases/search": {
@@ -11280,7 +11492,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/remote": {
@@ -11311,7 +11524,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/requests": {
@@ -11375,7 +11589,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -11444,7 +11659,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/requests/search": {
@@ -11517,7 +11733,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/requests/{id}": {
@@ -11563,7 +11780,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/requests/{id}/accept": {
@@ -11646,7 +11864,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/requests/{id}/refuse": {
@@ -11729,7 +11948,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/requests/{id}/seen": {
@@ -11765,7 +11985,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "control"
       }
     },
     "/api/v1/resolve": {
@@ -11865,7 +12086,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/search": {
@@ -11920,7 +12142,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/search/everything": {
@@ -11962,7 +12185,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/server/backups": {
@@ -12006,7 +12230,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -12045,7 +12270,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/backups/settings": {
@@ -12076,7 +12302,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -12125,7 +12352,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/backups/test": {
@@ -12176,7 +12404,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/backups/{name}": {
@@ -12231,7 +12460,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/backups/{name}/download": {
@@ -12283,7 +12513,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/backups/{name}/verify": {
@@ -12355,7 +12586,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/channels": {
@@ -12386,7 +12618,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -12435,7 +12668,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/channels/{id}": {
@@ -12480,7 +12714,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -12550,7 +12785,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/channels/{id}/test": {
@@ -12602,7 +12838,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/email": {
@@ -12632,7 +12869,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -12680,7 +12918,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/email/test": {
@@ -12721,7 +12960,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/server/restore/apply": {
@@ -12781,7 +13021,8 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-scope": "full"
       }
     },
     "/api/v1/server/restore/inspect": {
@@ -12858,7 +13099,8 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-scope": "full"
       }
     },
     "/api/v1/server/restore/upload": {
@@ -12933,7 +13175,8 @@
           {
             "bearer": []
           }
-        ]
+        ],
+        "x-scope": "full"
       }
     },
     "/api/v1/server/warnings": {
@@ -12967,7 +13210,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/settings/downloads": {
@@ -12998,7 +13242,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -13047,7 +13292,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/downloads/preview": {
@@ -13098,7 +13344,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/indexers": {
@@ -13129,7 +13376,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -13177,7 +13425,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/metadata": {
@@ -13208,7 +13457,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -13257,7 +13507,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/remote": {
@@ -13308,7 +13559,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/scan-hook": {
@@ -13339,7 +13591,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -13368,7 +13621,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -13390,7 +13644,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/server": {
@@ -13421,7 +13676,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -13470,7 +13726,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/server/verify": {
@@ -13501,7 +13758,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/subtitles": {
@@ -13532,7 +13790,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -13580,7 +13839,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/setup": {
@@ -13687,7 +13947,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/stats/activity": {
@@ -13731,7 +13992,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/stats/server": {
@@ -13762,7 +14024,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/stats/system": {
@@ -13793,7 +14056,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/system/transcoding": {
@@ -13824,7 +14088,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/tmdb": {
@@ -13869,7 +14134,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/tmdb/status": {
@@ -13890,7 +14156,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/users": {
@@ -13924,7 +14191,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -13983,7 +14251,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/users/{id}": {
@@ -14036,7 +14305,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "delete": {
         "tags": [
@@ -14090,7 +14360,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "patch": {
         "tags": [
@@ -14161,7 +14432,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/users/{id}/avatar": {
@@ -14214,7 +14486,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -14294,7 +14567,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       },
       "delete": {
         "tags": [
@@ -14338,7 +14612,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/users/{id}/libraries": {
@@ -14401,7 +14676,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "put": {
         "tags": [
@@ -14472,7 +14748,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/wanted": {
@@ -14517,7 +14794,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "post": {
         "tags": [
@@ -14566,7 +14844,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/wanted/search": {
@@ -14580,7 +14859,8 @@
           "202": {
             "description": "Search queued"
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/wanted/{id}": {
@@ -14623,7 +14903,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       },
       "delete": {
         "tags": [
@@ -14657,7 +14938,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       },
       "patch": {
         "tags": [
@@ -14718,7 +15000,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     },
     "/api/v1/wanted/{id}/releases": {
@@ -14793,7 +15076,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "read"
       }
     },
     "/api/v1/wanted/{id}/search": {
@@ -14846,7 +15130,8 @@
               }
             }
           }
-        }
+        },
+        "x-scope": "manage"
       }
     }
   },

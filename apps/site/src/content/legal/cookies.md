@@ -1,7 +1,7 @@
 ---
 title: Cookie policy
 description: The cookies and storage this website uses.
-updated: 2026-12-06
+updated: 2026-12-08
 ---
 
 ## In short
@@ -14,6 +14,7 @@ This website sets no cookies. Unless you choose **Accept**, it loads no analytic
 |---|---|---|---|
 | `lithium-consent` | Local storage | Remembers whether you accepted or declined optional features, so we don't ask again | Until you clear it |
 | `lithium-docs` | Local and session storage | The server address and platform you entered in the docs (local storage), and the API token (session storage, forgotten when you close the tab). Never sent anywhere | Until you clear it, or press Reset |
+| `lithium-palette` | Local storage | Your last few picks in the site search, shown first when you open it again. Never sent anywhere | Until you clear it |
 | `ph_…_posthog` | Local storage, only after **Accept** | A random identifier that tells visits apart for visit counts | Until you choose Decline or clear it |
 
 ## Optional features

@@ -104,6 +104,15 @@
   .ref-table th { @apply border-b border-border py-2 pr-4 text-left font-medium text-muted-foreground; }
   .ref-table td { @apply border-b border-border/60 py-2 pr-4 align-top; }
   .ref-table td:last-child { @apply min-w-[16rem]; }
+  .ref-table tbody th { @apply border-border/60 align-top; }
+  .ref-table .ref-text p + p { @apply mt-1; }
+  .ref-h3 { @apply mt-6 mb-2 text-sm font-semibold text-foreground; }
+  .ref-type a { @apply text-primary underline decoration-primary/40 underline-offset-2 hover:decoration-primary; }
+  /* An HTTP method: the word itself, tinted by kind (Method.astro). */
+  .method { @apply inline-block font-mono text-xs font-semibold tracking-wide; }
+  .api-nav-link { @apply flex items-baseline gap-2 rounded-md px-2 py-1.5 text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground; }
+  .api-nav-link[aria-current] { @apply bg-surface-raised text-foreground; }
+  .api-nav summary::-webkit-details-marker { display: none; }
 }
 
 /* The app's chrome (apps/web AppNav, Default layout with floating UI on). */
@@ -120,6 +129,10 @@
   .pill[aria-current='page'] svg { @apply text-primary; }
   /* Poster lift: screenshots and cards rise like the app's poster tiles. */
   .lift { @apply transition-transform duration-200 hover:scale-[1.015]; }
+  /* A key, in shortcut hints. */
+  .kbd { @apply inline-block min-w-5 rounded-sm border border-white/10 bg-background/60 px-1 text-center font-sans text-[0.7rem] leading-[1.125rem] font-medium text-muted-foreground; }
+  /* The command palette (CommandPalette.astro) eases in; still for reduced motion (base layer). */
+  .palette[open] { animation: palette-in 140ms ease-out; }
   .footer-link { @apply rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground; }
 }
 
@@ -154,4 +167,8 @@
   mix-blend-mode: overlay;
   opacity: var(--grain, 0.12);
   mask-image: radial-gradient(closest-side, black 40%, transparent);
+}
+
+@keyframes palette-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.99); }
 }

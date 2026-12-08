@@ -70,7 +70,7 @@ use utoipa_axum::router::OpenApiRouter;
 use utoipa_axum::routes;
 
 use crate::AppState;
-use crate::auth::{COOKIE, require_auth};
+use crate::auth::{COOKIE, Scope, require_auth};
 use crate::error::ApiError;
 
 pub const PREFIX: &str = "/api/v1";
@@ -413,10 +413,46 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
 /// The OpenAPI document as JSON, without running a server.
 pub fn openapi_document() -> String {
     let (public, private) = routes();
-    let (_, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (_, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest(PREFIX, public.merge(private))
         .split_for_parts();
+    mark_scopes(&mut doc);
     doc.to_pretty_json().expect("OpenAPI document serializes")
+}
+
+/// Marks each operation with `x-scope`: the narrowest API token scope that may call it, by
+/// [`Scope::allows`]. Public operations need no token and get none.
+fn mark_scopes(doc: &mut utoipa::openapi::OpenApi) {
+    use axum::http::Method;
+    use utoipa::openapi::security::SecurityRequirement;
+    let public = vec![SecurityRequirement::default()];
+    for (path, item) in doc.paths.paths.iter_mut() {
+        let relative = path.strip_prefix(PREFIX).unwrap_or(path);
+        let operations = [
+            (Method::GET, &mut item.get),
+            (Method::PUT, &mut item.put),
+            (Method::POST, &mut item.post),
+            (Method::DELETE, &mut item.delete),
+            (Method::OPTIONS, &mut item.options),
+            (Method::HEAD, &mut item.head),
+            (Method::PATCH, &mut item.patch),
+            (Method::TRACE, &mut item.trace),
+        ];
+        for (method, operation) in operations {
+            let Some(operation) = operation else { continue };
+            if operation.security.as_ref() == Some(&public) {
+                continue;
+            }
+            let scope = [Scope::Read, Scope::Control, Scope::Manage, Scope::Full]
+                .into_iter()
+                .find(|s| s.allows(&method, relative))
+                .unwrap_or(Scope::Full);
+            operation
+                .extensions
+                .get_or_insert_with(Default::default)
+                .insert("x-scope".into(), scope.name().into());
+        }
+    }
 }
 
 /// Builds the API router. Routes are private unless registered in `public`.
@@ -424,9 +460,10 @@ pub fn router(state: AppState) -> Router<AppState> {
     let (public, private) = routes();
     let private = private.route_layer(middleware::from_fn_with_state(state.clone(), require_auth));
 
-    let (router, doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
+    let (router, mut doc) = OpenApiRouter::with_openapi(ApiDoc::openapi())
         .nest(PREFIX, public.merge(private))
         .split_for_parts();
+    mark_scopes(&mut doc);
 
     let json = doc.to_json().expect("OpenAPI document serializes");
     let router = router
