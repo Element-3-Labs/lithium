@@ -1,9 +1,20 @@
 export const repoUrl = 'https://github.com/Element-3-Labs/lithium'
 
-export const nav: { href: string; label: string; icon: 'download' | 'docs' }[] = [
+export const nav: { href: string; label: string; icon: 'download' }[] = [
   { href: '/download/', label: 'Download', icon: 'download' },
-  { href: '/docs/', label: 'Docs', icon: 'docs' },
 ]
+
+/** The header's Docs menu: the pages people look for first, then everything. */
+export const docs = [
+  { href: '/docs/install/', label: 'Install & run', icon: 'server', blurb: 'The desktop app, a server, updates and backups' },
+  { href: '/docs/how-it-fits/', label: 'How it fits together', icon: 'navigation', blurb: 'One server, every app talking to it' },
+  { href: '/docs/away-from-home/', label: 'Away from home', icon: 'streaming', blurb: 'Reach your server from anywhere' },
+  { href: '/docs/wanted/', label: 'Wanted & monitoring', icon: 'downloads', blurb: 'Ask for a title, Lithium finds and files it' },
+  { href: '/docs/music-apps/', label: 'Music apps', icon: 'music', blurb: 'Your music in Subsonic apps' },
+  { href: '/docs/api/', label: 'REST API', icon: 'apps', blurb: 'Every endpoint, by feature' },
+  { href: '/docs/mcp/', label: 'Agents & MCP', icon: 'agents', blurb: 'Let an AI agent use your server' },
+  { href: '/docs/', label: 'All documentation', icon: 'docs', blurb: 'Every guide, from the first steps' },
+] as const
 
 export const product = [
   { href: '/features/', label: 'Features', icon: 'features', blurb: 'Everything it does, all free' },

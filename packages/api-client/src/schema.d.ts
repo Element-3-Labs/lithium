@@ -1891,6 +1891,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/libraries/{id}/stations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Adds a station to a radio library, from the directory or by hand, once its stream answers. */
+        post: operations["add_station"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/libraries/{id}/titles": {
         parameters: {
             query?: never;
@@ -3133,6 +3150,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/radio/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stations of the directory (Radio Browser) matching a name, a country or a genre (owners and
+         *     admins, who pick the ones to add).
+         */
+        get: operations["search_radio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/releases/identify": {
         parameters: {
             query?: never;
@@ -3614,6 +3651,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/warnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What needs fixing on this server now (owners and admins), less what the caller has
+         *     acknowledged.
+         */
+        get: operations["server_warnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/warnings/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hides a warning for the caller while it reads the same ("Got it"). */
+        post: operations["ack_server_warning"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -3794,6 +3868,24 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes a station from its library. */
+        delete: operations["delete_station"];
+        options?: never;
+        head?: never;
+        /** Changes a station's name, stream, logo, homepage or genres. */
+        patch: operations["update_station"];
         trace?: never;
     };
     "/api/v1/stats": {
@@ -4156,6 +4248,11 @@ export interface components {
              * @description Default: the library's profile.
              */
             quality_profile_id?: number | null;
+        };
+        /** @description A warning as Home showed it, to acknowledge. */
+        Ack: {
+            kind: string;
+            text: string;
         };
         Activity: {
             /** @description Every day of the period, oldest first, including days without plays. */
@@ -5116,6 +5213,25 @@ export interface components {
              */
             warning?: string | null;
         };
+        /** @description A station as the directory describes it. */
+        DirectoryStation: {
+            /**
+             * Format: int64
+             * @description In kbit/s; null when unknown.
+             */
+            bitrate?: number | null;
+            /** @description `MP3`, `AAC`, `OGG`…; null when unknown. */
+            codec?: string | null;
+            country?: string | null;
+            /** @description The directory's id for it (Radio Browser's `stationuuid`). */
+            directory_id: string;
+            genres: string[];
+            homepage?: string | null;
+            logo_url?: string | null;
+            name: string;
+            /** @description The stream URL (playlists already resolved by the directory). */
+            url: string;
+        };
         /** @description A movie, show or album found at the provider. */
         Discovered: {
             /** @description Albums: the artist. */
@@ -5869,6 +5985,8 @@ export interface components {
             colors?: null | components["schemas"]["Palette"];
             /** @description Movies and shows: certification as shown, e.g. `PG-13` or `12`. */
             content_rating?: string | null;
+            country?: string | null;
+            directory_id?: string | null;
             /**
              * Format: double
              * @description Duration in seconds last reported by a player, if any (for drawing resume progress).
@@ -5879,6 +5997,7 @@ export interface components {
                 [key: string]: string;
             };
             genres: string[];
+            homepage?: string | null;
             /** Format: int64 */
             id: number;
             /**
@@ -5946,6 +6065,11 @@ export interface components {
              *     copy of the title in a library they can see (the stream isn't the only way to play it).
              */
             stream_state?: string | null;
+            /**
+             * @description A radio station: the stream it plays (straight from the station), its homepage, its
+             *     country and its id in the station directory. Null for everything else.
+             */
+            stream_url?: string | null;
             /** @description Studios (movies) or networks (shows). */
             studios: string[];
             tagline?: string | null;
@@ -5989,7 +6113,7 @@ export interface components {
             stream?: null | components["schemas"]["StreamInfo"];
         };
         /** @enum {string} */
-        ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video";
+        ItemKind: "movie" | "show" | "season" | "episode" | "artist" | "album" | "track" | "video" | "station";
         /** @description Whether an item is monitored. */
         ItemMonitoring: {
             monitored: boolean;
@@ -6048,6 +6172,8 @@ export interface components {
             /** @description Most recent first. */
             finished: components["schemas"]["Finished"][];
             jobs: components["schemas"]["Job"][];
+            /** @description What plays now: media analysis waits while anything does. */
+            playing: components["schemas"]["PlayingNow"][];
         };
         /** @description What a home server sends to redeem an invite for one of its users. */
         JoinRequest: {
@@ -6154,7 +6280,7 @@ export interface components {
             user_ids: number[];
         };
         /** @enum {string} */
-        LibraryKind: "movies" | "shows" | "music" | "other";
+        LibraryKind: "movies" | "shows" | "music" | "other" | "radio";
         /** @description The languages a streaming library offers, and those the person sees. */
         LibraryLanguages: {
             /** @description What the person sees, among `offered`. */
@@ -6518,6 +6644,16 @@ export interface components {
              *     token (ntfy).
              */
             secret?: string | null;
+        };
+        /** @description A station to add: one of the directory (`directory_id`), or one entered by hand (`name` and `url`). */
+        NewStation: {
+            directory_id?: string | null;
+            genres?: string[] | null;
+            homepage?: string | null;
+            logo_url?: string | null;
+            name?: string | null;
+            /** @description The stream, or a `.pls`/`.m3u` playlist of it. */
+            url?: string | null;
         };
         NewSubsonicPassword: components["schemas"]["SubsonicAccess"] & {
             /** @description The app password itself: shown this once only. */
@@ -6886,8 +7022,35 @@ export interface components {
              */
             user_id: number;
         };
+        /**
+         * @description How something plays.
+         * @enum {string}
+         */
+        PlayingHow: "converting" | "repackaging" | "direct" | "read";
         /** @enum {string} */
         PlayingKind: "video" | "music";
+        /** @description Something playing now, which background work waits for. */
+        PlayingNow: {
+            /** @description The device (its sign-in's name) or Subsonic app, when known. */
+            device?: string | null;
+            how: components["schemas"]["PlayingHow"];
+            /**
+             * Format: int64
+             * @description Seconds since its last request.
+             */
+            idle_seconds: number;
+            /**
+             * Format: int64
+             * @description Its item, for a link; none for a download's preview.
+             */
+            item_id?: number | null;
+            /** @description The title ("Breaking Bad · Pilot" for an episode). */
+            title: string;
+            /** @description The person, by name. */
+            user: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         Playlist: components["schemas"]["PlaylistSummary"] & {
             entries: components["schemas"]["PlaylistEntry"][];
             members: components["schemas"]["PlaylistMember"][];
@@ -7613,6 +7776,14 @@ export interface components {
         Started: {
             /** @description The job on the Activity page. */
             job: string;
+        };
+        /** @description Changes to a station; fields left out keep their value, an empty logo or homepage removes it. */
+        StationChange: {
+            genres?: string[] | null;
+            homepage?: string | null;
+            logo_url?: string | null;
+            name?: string | null;
+            url?: string | null;
         };
         Stats: {
             actors: components["schemas"]["PersonCount"][];
@@ -8436,6 +8607,17 @@ export interface components {
         Warm: {
             /** @description The songs coming next, in order (at most 20). */
             item_ids: number[];
+        };
+        Warning: {
+            /**
+             * @description Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,
+             *     `server_channel`, `subtitles_key`, `share_offline`.
+             */
+            kind: string;
+            /** @description The server settings page that fixes it (`/settings/server`), under `/server/<key>`. */
+            path: string;
+            /** @description What's wrong, in a sentence. */
+            text: string;
         };
         WatchedTitle: {
             /** @description Up to 5 people who share what they watch, most recent first. */
@@ -13245,6 +13427,72 @@ export interface operations {
             };
         };
     };
+    add_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Radio library id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NewStation"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     add_library_title: {
         parameters: {
             query?: never;
@@ -16457,6 +16705,48 @@ export interface operations {
             };
         };
     };
+    search_radio: {
+        parameters: {
+            query?: {
+                /** @description Words of the station's name. */
+                q?: string;
+                /** @description Country code (`FR`, `US`…). */
+                country?: string;
+                /** @description A genre (`jazz`). */
+                tag?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectoryStation"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     identify_release: {
         parameters: {
             query: {
@@ -17779,6 +18069,62 @@ export interface operations {
             };
         };
     };
+    server_warnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warning"][];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ack_server_warning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ack"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
     get_download_settings: {
         parameters: {
             query?: never;
@@ -18344,6 +18690,100 @@ export interface operations {
                 };
             };
             /** @description Setup already done */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Station (item) id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    update_station: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Station (item) id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StationChange"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
             409: {
                 headers: {
                     [name: string]: unknown;

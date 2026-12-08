@@ -1,6 +1,6 @@
 ---
 title: REST API
-description: "Signing in, tokens, errors, paging and live events: how to use the API every Lithium app is built on."
+description: "The API every Lithium app is built on: signing in, errors, paging, live events, and every endpoint by feature."
 group: Build on it
 order: 1
 builtOn: [axum, hyper, utoipa]
@@ -10,7 +10,9 @@ Every Lithium app uses the same HTTP API, and so can your scripts. Anything you 
 
 - **Base URL:** `{{server}}/api/v1`
 - **Format:** JSON in and out.
-- **Description:** an OpenAPI 3.1 document at `{{server}}/api/v1/openapi.json`, also shown as the [API reference](/docs/api/reference/).
+- **Signing in:** a bearer token in the `Authorization` header, or the web app's session cookie. See [Authentication](#authentication).
+- **Errors:** [problem details](#errors), `application/problem+json`.
+- **Description:** an OpenAPI 3.1 document at `{{server}}/api/v1/openapi.json`. The endpoints below are generated from it.
 
 ## Authentication
 
@@ -41,7 +43,7 @@ The session then appears in **Settings → Devices**, where it can be signed out
 
 In a browser on the server's own address, signing in also sets a session cookie, so the web app needs no header. Other origins must send the header.
 
-A few operations need no token: the server's health and identity, the setup status, and signing in. The [reference](/docs/api/reference/) marks them **Public**.
+A few operations need no token: the server's health and identity, the setup status, and signing in. Their pages mark them **Public**. Every other endpoint names the narrowest [token scope](/docs/tokens/#scopes) that may call it, and whether only admins may.
 
 ## Errors
 
@@ -74,7 +76,7 @@ curl -H "Authorization: Bearer {{token}}" \
 { "items": [ … ], "total": 1234 }
 ```
 
-Each operation's default and maximum page size are in the reference. Items in a library, for instance, come 100 at a time by default, 500 at most.
+Each endpoint's page gives its default and maximum page size. [Items in a library](/docs/api/items/#list_library_items), for instance, come 100 at a time by default, 500 at most.
 
 ## Live events
 
@@ -118,6 +120,10 @@ ws.onmessage = (e) => {
 ```
 
 The server answers with `lithium` alone, never echoing the token. It pings every 30 seconds, and closes a connection that stops answering or falls too far behind. Reconnect when that happens.
+
+## Versioning
+
+The version is in the path: `/api/v1`. The OpenAPI document's `info.version` is the version of the server that serves it. New endpoints, fields and event types are added over time, so ignore what you don't know.
 
 ## OpenAPI
 

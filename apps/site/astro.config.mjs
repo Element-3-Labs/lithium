@@ -4,7 +4,8 @@ import { defineConfig } from 'astro/config'
 
 export default defineConfig({
   site: 'https://lithium.stream',
-  integrations: [sitemap()],
+  // The old API reference only redirects to its new pages.
+  integrations: [sitemap({ filter: (page) => !page.endsWith('/docs/api/reference/') })],
   vite: {
     plugins: [tailwindcss()],
     // In `astro dev`, /api goes to the Pages Functions run by `pnpm dev:api` (donations, feedback).

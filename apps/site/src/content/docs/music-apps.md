@@ -33,7 +33,7 @@ Lithium's remote access, which the Lithium apps use away from home, doesn't reac
 
 - **Browsing**: artists, albums, songs, genres, folders, and the album lists (recently added, most played, recently played, random, by year, by genre, starred, best rated).
 - **Search**, including the full sync some apps make by searching for everything.
-- **Playing**: the original file, with seeking; or converted to MP3 or Opus when the app asks for a lower bitrate or another format (on mobile data, for example).
+- **Playing**: the original file, with seeking; or converted when the app asks for a lower bitrate or another format (on mobile data, for example): to MP3 or Opus when the server's FFmpeg can make them, else to AAC. The FFmpeg Lithium installs by itself makes AAC.
 - **Covers** and **lyrics**, synced when the song has a timed `.lrc` file.
 - **Stars**: what you star goes in your **Favorites** in Lithium, and the other way round. Starring an album or an artist stars all its songs.
 - **Ratings** (1 to 5 stars), **plays** (they count in your history and Home), **playlists** (yours and the ones shared with you; smart playlists are read-only), and the **play queue** some apps save to carry on from another device.

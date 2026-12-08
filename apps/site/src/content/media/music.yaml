@@ -45,6 +45,12 @@ sections:
     body: FLAC plays untouched whenever the device can. Track rows show the format, and a Lossless profile keeps automatic downloads in FLAC.
     shot: music
     alt: An album page with its cover, Play and Shuffle
+  - heading: In the music app you already like
+    body: Symfonium, Feishin, Amperfy, Tempo and other apps made for Subsonic servers play your Lithium music. Make an app password in Settings → Music apps, and the app sees your music libraries, playlists and lyrics, nothing more.
+    points:
+      - Stars become Favorites in Lithium, and plays count in your history
+      - A lighter format on mobile data, when the app asks for one
+      - At home, or away through your own address for the server
   - heading: Covers and credits from MusicBrainz
     body: Albums and artists are matched with MusicBrainz, with covers from the Cover Art Archive. Follow an artist and new albums arrive on their own.
     points: []

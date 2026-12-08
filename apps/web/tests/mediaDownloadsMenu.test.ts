@@ -17,3 +17,19 @@ describe('Download in an item menu', () => {
     expect(labels(movie(true))).not.toContain('Download')
   })
 })
+
+describe('Mark watched and unwatched in an item menu', () => {
+  const state = (watched: boolean, position: number) => labels({ ...movie(false), watched, position })
+  it('offers what changes the item: watched until watched, unwatched once watched or started', () => {
+    expect(state(false, 0)).toContain('Mark watched')
+    expect(state(false, 0)).not.toContain('Mark unwatched')
+    expect(state(false, 600)).toEqual(expect.arrayContaining(['Mark watched', 'Mark unwatched']))
+    expect(state(true, 0)).toContain('Mark unwatched')
+    expect(state(true, 0)).not.toContain('Mark watched')
+  })
+  it('clips get them too, music never', () => {
+    const clip = { id: 2, library_id: 1, kind: 'video', title: 'Clip', can_download: false, watched: false, position: 30 } as Schemas['Item']
+    expect(labels(clip)).toEqual(expect.arrayContaining(['Play next', 'Mark watched', 'Mark unwatched']))
+    expect(labels({ ...clip, kind: 'track' })).not.toContain('Mark watched')
+  })
+})

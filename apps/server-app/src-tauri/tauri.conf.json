@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Lithium Server",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "identifier": "computer.lithium.server",
   "build": {
     "frontendDist": "../../web/dist-server-app",

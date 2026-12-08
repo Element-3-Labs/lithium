@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { timeAgo, unwrap } from '@lithium/core'
+import { ApiError, timeAgo, unwrap } from '@lithium/core'
 import { KeyRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
@@ -43,7 +43,16 @@ export default function Page() {
   useTitle('Music apps · Lithium')
   const [access, setAccess] = useState<Schemas['SubsonicAccess'] | null>(null)
   const [password, setPassword] = useState<string | null>(null)
-  const load = async () => setAccess(await unwrap(api().GET('/api/v1/me/subsonic')))
+  const [failed, setFailed] = useState<string | null>(null)
+  const load = async () => {
+    try {
+      setAccess(await unwrap(api().GET('/api/v1/me/subsonic')))
+      setFailed(null)
+    } catch (e) {
+      // A server from before music apps doesn't know the route.
+      setFailed(e instanceof ApiError && e.status === 404 ? 'This server doesn’t offer music apps yet. Update Lithium on it, then come back here.' : (e as Error).message)
+    }
+  }
   useEffect(() => {
     void load()
   }, [])
@@ -79,6 +88,11 @@ export default function Page() {
     >
       <CardGrid>
         <SettingsSection icon={KeyRound} title="Sign-in details" scope="account" status={status} defaultOpen>
+          {failed && (
+            <p role="alert" className="text-sm text-muted-foreground">
+              {failed}
+            </p>
+          )}
           {access && (
             <div className="flex flex-col gap-6" data-arrival>
               <p className="text-sm text-muted-foreground">

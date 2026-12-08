@@ -7,10 +7,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { api } from '@/lib/connection'
 import { useEvents } from '@/lib/events'
 import { useTitle } from '@/lib/head'
+import { playingDetail } from '@/lib/jobs'
 import { Link } from '@/lib/nav'
 import { rootProgress } from '@/lib/offline/actions'
 import { catalog, loadCatalog } from '@/lib/offline/catalog'
 import { track } from '@/lib/progress'
+import { titlePath } from '@/lib/requests'
 import { useServerKey } from '@/lib/serverPaths'
 
 type Job = Schemas['Job']
@@ -73,6 +75,29 @@ export default function Page() {
               <JobRow key={job.id} job={job} onControl={(action) => void control(job, action)} />
             ))}
           </section>
+
+          {activity.playing.length > 0 && (
+            <section aria-labelledby="jobs-playing" className="flex flex-col gap-3">
+              <h3 id="jobs-playing" className="font-semibold">
+                Playing now
+              </h3>
+              <p className="text-sm text-muted-foreground">Background jobs wait while anything plays, so playback never stutters.</p>
+              <ul className="flex flex-col divide-y divide-border rounded-xl bg-surface">
+                {activity.playing.map((p) => (
+                  <li key={`${p.user_id}-${p.item_id ?? p.title}`} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 py-3">
+                    {p.item_id != null ? (
+                      <Link to={titlePath(key, p.item_id)} className="font-medium hover:underline">
+                        {p.title}
+                      </Link>
+                    ) : (
+                      <span className="font-medium">{p.title}</span>
+                    )}
+                    <span className="text-sm text-muted-foreground">{playingDetail(p)}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           {waiting.length > 0 && (
             <section aria-labelledby="jobs-waiting" className="flex flex-col gap-3">

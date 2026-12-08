@@ -30,10 +30,10 @@ export default function LibraryCard({
 }) {
   const [advanced] = useAdvanced()
   const Icon = libraryIcon(library)
-  const square = library.kind === 'music'
+  const square = library.kind === 'music' || library.kind === 'radio'
   const firstPoster = library.stats.samples.find((s) => s.poster_url)?.poster_url ?? null
   const n = library.stats.item_count
-  const count = { movies: plural(n, 'movie'), shows: plural(n, 'show'), music: plural(n, 'artist'), other: plural(n, 'video') }[library.kind]
+  const count = { movies: plural(n, 'movie'), shows: plural(n, 'show'), music: plural(n, 'artist'), other: plural(n, 'video'), radio: plural(n, 'station') }[library.kind]
 
   return (
     <article className={cn('flex flex-col overflow-hidden rounded-xl bg-surface', library.last_scan_error && 'opacity-80')}>

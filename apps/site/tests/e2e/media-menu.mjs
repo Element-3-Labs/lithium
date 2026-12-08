@@ -1,4 +1,5 @@
 // The header's Media menu: opens with Enter, lists the three pages, closes with Escape back on its button.
+// The Docs menu: key guides and the REST API, marked current on the API pages.
 // Usage: pnpm build, serve dist (e.g. wrangler pages dev dist --port 8788), then BASE_URL=… node tests/e2e/media-menu.mjs
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
@@ -36,4 +37,14 @@ await page.locator('#media-list').getByRole('link', { name: /^Music/ }).click()
 await page.waitForURL(/\/music\/$/)
 assert.equal(await button.getAttribute('aria-current'), 'page')
 console.log('• a link opens its page, and Media is marked current there')
+
+const docs = page.getByRole('button', { name: 'Docs' })
+await docs.click()
+for (const name of ['Install & run', 'REST API', 'All documentation']) await page.locator('#docs-list').getByRole('link', { name: new RegExp(`^${name}`) }).waitFor()
+await page.locator('#docs-list').getByRole('link', { name: /^REST API/ }).click()
+await page.waitForURL(/\/docs\/api\/$/)
+assert.equal(await docs.getAttribute('aria-current'), 'page')
+await docs.click()
+assert.equal(await page.locator('#docs-list').getByRole('link', { name: /^All documentation/ }).getAttribute('aria-current'), null)
+console.log('• Docs lists the key guides and the REST API, and is marked current on the API page')
 await browser.close()

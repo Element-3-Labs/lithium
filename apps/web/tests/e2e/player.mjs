@@ -1,10 +1,13 @@
 // The player, Plex-style: controls, settings, pause screen, shortcuts, episodes and Up next.
-// Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/player.mjs
-// The server has "Breaking Bad" season 1 (three short sample episodes) and an `alex` / "a long password" account.
+// Usage: BASE_URL=http://localhost:18802 MOVIE=1 BROWSERS=chrome,webkit,firefox OUT_DIR=… node tests/e2e/player.mjs
+// The server has "Breaking Bad" season 1 (three short sample episodes), the movie MOVIE with an English text
+// subtitle (cues at 1–5 s and 6–10 s), and an `alex` / "a long password" account.
+// Firefox is Playwright's: `npx playwright-core install firefox`.
 import { mkdirSync } from 'node:fs'
-import { chromium, webkit } from 'playwright-core'
+import { chromium, firefox, webkit } from 'playwright-core'
 
 const base = process.env.BASE_URL ?? 'http://localhost:18802'
+const movie = process.env.MOVIE
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
 mkdirSync(out, { recursive: true })
@@ -19,7 +22,7 @@ const playingPast = (page, seconds) =>
 
 async function run(name) {
   const step = (text) => console.log(`• [${name}] ${text}`)
-  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
+  const browser = name === 'webkit' ? await webkit.launch({ headless: true }) : name === 'firefox' ? await firefox.launch({ headless: true }) : await chromium.launch({ channel: 'chrome', headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
@@ -147,6 +150,42 @@ async function run(name) {
   await page.keyboard.press('Escape')
   await player.waitFor({ state: 'detached' })
   if ((await accent(page)) !== pageAccent) throw new Error(`the page kept the player's accent ${await accent(page)}`)
+
+  if (movie) {
+    // Firefox applies `default` to the first <track> of a load only: one added later stayed disabled, unloaded.
+    step('a text subtitle shows its cue, also when chosen again after Off')
+    await page.goto(`${base}/items/${movie}`)
+    await page.locator('main').getByRole('button', { name: /^(Resume|Play|From the start)\b/ }).first().click()
+    await playingPast(page, 0.5)
+    await page.keyboard.press('k')
+    await page.waitForFunction(() => document.querySelector('video')?.paused)
+    await page.mouse.move(600, 400)
+    await player.getByRole('button', { name: 'Settings' }).click()
+    const choices = page.getByRole('dialog', { name: 'Settings' }).getByRole('radiogroup', { name: 'Subtitles' })
+    const english = choices.getByRole('radio').filter({ hasNotText: 'Off' }).first()
+    await english.click()
+    await choices.getByRole('radio', { name: 'Off' }).click()
+    await english.click()
+    await page.keyboard.press('Escape')
+    await page.getByRole('dialog', { name: 'Settings' }).waitFor({ state: 'detached' })
+    // Inside the first cue (1–5 s).
+    await page.evaluate(() => (document.querySelector('video').currentTime = 2))
+    const shown = await page
+      .waitForFunction(() => {
+        const showing = [...document.querySelector('video').textTracks].filter((t) => t.mode === 'showing')
+        return showing.length === 1 && showing[0].activeCues?.length === 1 && showing[0].activeCues[0].text
+      }, null, { timeout: 15_000 })
+      .catch(async () => {
+        const tracks = await page.evaluate(() => [...document.querySelector('video').textTracks].map((t) => `${t.kind} ${t.mode} cues:${t.cues?.length ?? 'none'}`))
+        throw new Error(`the chosen subtitle does not show its cue: ${tracks.join(', ') || 'no text track'}`)
+      })
+    if ((await shown.jsonValue()) !== 'Hello from the test') throw new Error(`the subtitle reads "${await shown.jsonValue()}"`)
+    await page.mouse.move(5, 5)
+    await page.waitForTimeout(3_500)
+    await page.screenshot({ path: `${out}/player-${name}-subtitles.png` })
+    await page.keyboard.press('Escape')
+    await player.waitFor({ state: 'detached' })
+  }
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] player test passed`)

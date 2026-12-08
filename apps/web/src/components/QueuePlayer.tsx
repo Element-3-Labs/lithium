@@ -7,7 +7,7 @@ import { clearNextUp, prepareNext } from '@/lib/nextUp'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { snapshotDetail } from '@/lib/offline/player'
 import { formatDuration } from '@lithium/core'
-import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
+import { ChevronUp, Disc3, ListMusic, ListX, Pause, Play, Radio, Repeat, Repeat1, Shuffle, SkipBack, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import MediaPlayer, { isBoolean, isVolume, remembered } from '@/components/MediaPlayer'
@@ -19,6 +19,7 @@ import { afterEnd, clearUpcoming, closePlayer, current, ended, type Entry, entry
 import { api } from '@/lib/servers'
 import { casting, control } from '@/lib/cast'
 import { pageSpaceToggles } from '@/lib/playerKeys'
+import { stationProblem } from '@/lib/radio'
 import { useMediaSession } from '@/lib/mediaSession'
 import { closeNowPlaying, openNowPlaying } from '@/lib/nowPlaying'
 import { sleepsAfter, sleepTimer } from '@/lib/sleepTimer'
@@ -108,7 +109,7 @@ export default function QueuePlayer() {
   useEffect(() => {
     // The previous entry's player is going: its play/pause no longer applies.
     playerToggle.current = null
-    if (!entry || entry.preview || (state?.closed && entry.item.kind !== 'track')) return setDetail(null)
+    if (!entry || entry.preview || entry.item.kind === 'station' || (state?.closed && entry.item.kind !== 'track')) return setDetail(null)
     // Loaded ahead (the next entry is fetched while this one plays), so the bar doesn't blink.
     setDetail(loadedDetail(entry) ?? null)
     let live = true
@@ -202,7 +203,7 @@ export default function QueuePlayer() {
 /** How long the bar takes to slide out. */
 const BAR_OUT_MS = 220
 /** Shown as the bar at the bottom (music, a preview, a put-away queue), not full screen. */
-const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || !!entry.preview || !!state.closed
+const docked = ({ state, entry }: { state: Queue; entry: Entry }) => entry.item.kind === 'track' || entry.item.kind === 'station' || !!entry.preview || !!state.closed
 
 const REPEAT_WORD: Record<RepeatMode, string> = { off: 'off', all: 'the whole queue', one: 'this one' }
 
@@ -221,7 +222,9 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
     ...(entry.item.kind === 'track' ? [cmd('player', 'Show the player full screen', ChevronUp, openNowPlaying, 'N')] : []),
     cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
     ...(state.items.length > state.index + 1 ? [cmd('clear', 'Clear the rest of the queue', ListX, clearUpcoming)] : []),
-    cmd('go', `Go to ${goTo.title}`, Disc3, () => navigate(`/title/s-${entry.server}-${goTo.id}`)),
+    entry.item.kind === 'station'
+      ? cmd('go', 'Go to the station’s library', Disc3, () => navigate(`/libraries/${entry.server}/${entry.item.library_id}`))
+      : cmd('go', `Go to ${goTo.title}`, Disc3, () => navigate(`/title/s-${entry.server}-${goTo.id}`)),
   ]
 }
 
@@ -229,6 +232,8 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
 function playerFor(state: Queue, entry: Entry, detail: Schemas['ItemDetail'] | null) {
   // Music always shows its one bar (paused when put away); only a closed video needs a bar to come back to.
   if (state.closed && entry.item.kind !== 'track') return <PutAway entry={entry} canNext={nextIndex(state) != null} />
+  if (entry.item.kind === 'station')
+    return <StationBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   if (entry.preview)
     return <PreviewBar key={`${entry.key}-${state.round ?? 0}`} entry={entry} startPaused={state.paused} canPrevious={previousIndex(state) != null} canNext={nextIndex(state) != null} />
   // Still loading this track: the bar stays, with its title and cover, rather than vanishing.
@@ -369,6 +374,102 @@ function PreviewBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry
       </div>
     </div>
   )
+}
+
+/** A radio station in the bar: live, straight from the station, no server session, seeking or progress. */
+function StationBar({ entry, startPaused, canPrevious, canNext }: { entry: Entry; startPaused: boolean; canPrevious: boolean; canNext: boolean }) {
+  const audio = useRef<HTMLAudioElement>(null)
+  const [paused, setPausedHere] = useState(true)
+  const [failed, setFailed] = useState(false)
+  const url = entry.item.stream_url
+  const poster = entryPoster(entry)
+  const line = [entry.item.country, ...entry.item.genres.slice(0, 2)].filter(Boolean).join(' · ')
+  const toggle = () => {
+    const player = audio.current
+    if (!player) return
+    // A live stream picks up where the station is now, not where it was paused.
+    if (player.paused) {
+      player.load()
+      void player.play().catch(() => setFailed(true))
+    } else player.pause()
+  }
+  playerToggle.current = toggle
+  useMediaSession(
+    failed
+      ? null
+      : {
+          title: entry.item.title,
+          subtitle: line || 'Live radio',
+          poster,
+          server: entry.server,
+          paused,
+          position: 0,
+          duration: Infinity,
+          toggle,
+          next: canNext ? () => step(1) : undefined,
+          previous: canPrevious ? () => step(-1) : undefined,
+          stop,
+          kind: 'music',
+        },
+  )
+  useEffect(() => {
+    if (!startPaused) void audio.current?.play().catch(() => setFailed(true))
+  }, [])
+  return (
+    <div role="region" aria-label={`Now playing: ${entry.item.title} (live radio)`} className={dockedBar}>
+      {url && (
+        <audio
+          ref={audio}
+          src={url}
+          preload="none"
+          onPlay={() => (setPausedHere(false), setPaused(false))}
+          onPause={() => (setPausedHere(true), setPaused(true))}
+          onError={() => setFailed(true)}
+        />
+      )}
+      <div className="mx-auto flex max-w-[1600px] items-center gap-3 px-4 py-3 sm:gap-5 sm:px-8">
+        <div className="flex min-w-0 items-center gap-3 sm:w-64 sm:flex-none">
+          <span className="grid size-12 flex-none place-items-center overflow-hidden rounded-md bg-surface-raised text-muted-foreground">
+            {poster ? <ServerImg src={poster} server={entry.server} width={48} alt="" className="size-full object-cover" /> : <Radio className="size-5" />}
+          </span>
+          <span className="min-w-0">
+            <span className="flex items-center gap-2">
+              <span className="truncate font-medium">{entry.item.title}</span>
+              <LiveTag />
+            </span>
+            {line && <span className="block truncate text-sm text-muted-foreground">{line}</span>}
+          </span>
+        </div>
+        <div className="flex flex-none items-center gap-1">
+          <Button variant="ghost" size="icon" aria-label="Previous station" disabled={!canPrevious} onClick={() => step(-1)}>
+            <SkipBack className="size-5 fill-current" />
+          </Button>
+          <Button size="icon" className="size-11 rounded-full" aria-label={paused ? `Play ${entry.item.title}` : `Pause ${entry.item.title}`} onClick={toggle} disabled={failed || !url}>
+            {paused ? <Play className="size-5 fill-current" /> : <Pause className="size-5 fill-current" />}
+          </Button>
+          <Button variant="ghost" size="icon" aria-label="Next station" disabled={!canNext} onClick={() => step(1)}>
+            <SkipForward className="size-5 fill-current" />
+          </Button>
+        </div>
+        {(failed || !url) && (
+          <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground" role="alert">
+            {stationProblem(url)}
+          </p>
+        )}
+        <div className="ml-auto flex flex-none items-center gap-1">
+          <QueueButtons />
+          <Button variant="ghost" size="icon" aria-label="Stop and close the player" onClick={stop}>
+            <X className="size-5" />
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/** Marks a live radio station in the bar. */
+export function LiveTag() {
+  return <span className="flex-none rounded-sm bg-primary px-1 text-[0.7rem] leading-4 font-medium text-primary-foreground uppercase">Live</span>
 }
 
 /** Marks a 30-second store preview, in the bar, the panel and track lists. */

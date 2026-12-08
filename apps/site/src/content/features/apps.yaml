@@ -20,7 +20,7 @@ sections:
   - heading: Your computer is the server
     body: The desktop app for macOS, Windows and Linux can run a Lithium server for you. Install it, choose a folder, and your TV finds it on its own. Prefer a NAS or a home server? Run the server there and connect to it.
     points:
-      - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
+      - '"Start on this computer" or "Connect to a server", nothing else to decide'
       - Servers on your network show up by themselves
   - heading: Always up to date
     body: The desktop apps for macOS, Windows and Linux find new versions and install them on their own. There's nothing to check and nothing to download by hand.
@@ -34,10 +34,12 @@ sections:
       - Start typing to search for a song to add
       - Turn it off in Settings → Playback
   - heading: Hear about it where you are
-    body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem.
+    body: Lithium tells each person what they care about, on the channels they choose. A request is ready, a new episode is in, someone shared a playlist with you. Admins also hear when a download finishes or fails, or the server has a problem. The server can post to channels of its own too, like a public Telegram channel of what's new.
     points:
       - ntfy, Telegram, Discord, Slack, email, a webhook, or this device
       - Each person picks their own channels and what they hear about
+      - Server channels choose their notifications and libraries
+      - Emails with the Lithium logo, and a plain-text version
       - A test button for every channel, and its last error when one fails
     diagram: NotifyChannels
     alt: A notice that Sintel is ready to watch, going to Alex on ntfy and Telegram, Sam by email and the admins on Discord

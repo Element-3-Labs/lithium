@@ -1,0 +1,53 @@
+---
+// The API section's landing: the REST API page (content/docs/api.md), with the features after its intro.
+import { getEntry } from 'astro:content'
+import ApiNav from '../../../components/api/ApiNav.astro'
+import DocsLayout from '../../../components/DocsLayout.astro'
+import Icon from '../../../components/Icon.astro'
+import { fillHtml, values } from '../../../lib/docsVars'
+import { adminOperations, features, readDocument, readServerSources } from '../../../lib/openapi'
+
+const entry = (await getEntry('docs', 'api'))!
+const doc = readDocument()
+const all = features(doc, adminOperations(readServerSources()))
+const count = all.reduce((n, f) => n + f.operations.length, 0)
+const html = fillHtml(entry.rendered?.html ?? '', values({}, import.meta.env.PUBLIC_LITHIUM_VERSION))
+// The intro, then the features, then the rest (authentication, errors, paging…).
+const cut = html.indexOf('<h2')
+const [intro, rest] = cut < 0 ? [html, ''] : [html.slice(0, cut), html.slice(cut)]
+const sections = [
+  { label: 'Everyday use', features: all.filter((f) => !f.admin) },
+  { label: 'Running the server', features: all.filter((f) => f.admin), note: 'Most of these are for admins.' },
+]
+---
+<DocsLayout title={entry.data.title} description={entry.data.description} builtOn={entry.data.builtOn} wide navLabel="API reference">
+  <ApiNav slot="nav" features={all} />
+  <div class="prose"><Fragment set:html={intro} /></div>
+
+  <section aria-labelledby="features" class="mt-12">
+    <h2 id="features" class="text-2xl font-semibold tracking-tight">Endpoints by feature</h2>
+    <p class="mt-2 max-w-[68ch] text-foreground/90">{count} endpoints in {all.length} features, each with its parameters, bodies, responses, errors, token scope and a curl command.</p>
+    {sections.map((s) => (
+      <div class="mt-8">
+        <h3 class="text-lg font-semibold">{s.label}</h3>
+        {s.note && <p class="mt-1 text-sm text-muted-foreground">{s.note}</p>}
+        <ul class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {s.features.map((f) => (
+            <li>
+              <a href={`/docs/api/${f.slug}/`} class="group flex h-full flex-col rounded-xl bg-surface p-5 transition-colors hover:bg-surface-raised" data-feature-card>
+                <span class="flex items-baseline justify-between gap-3">
+                  <span class="font-medium text-foreground">{f.name}</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">{f.operations.length} endpoints</span>
+                </span>
+                <span class="mt-1.5 text-sm text-muted-foreground">{f.blurb}</span>
+                <span class="mt-auto flex items-center gap-1 pt-3 font-mono text-xs text-muted-foreground group-hover:text-primary">{f.tag}<Icon name="arrow" class="size-3.5" /></span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </section>
+
+  <div class="prose mt-4"><Fragment set:html={rest} /></div>
+</DocsLayout>

@@ -158,8 +158,9 @@ async fn lyrics_downloaded_from_lrclib_and_kept_where_artwork_goes() {
         tvdb_api: offline.clone(),
         omdb_api: offline.clone(),
         opensubtitles_api: offline.clone(),
-        listenbrainz_api: offline,
+        listenbrainz_api: offline.clone(),
         lrclib_api: base,
+        radio_browser: offline,
     };
     let data = tempfile::tempdir().unwrap();
     let state = lithium_server::AppState::open_with(data.path(), urls)

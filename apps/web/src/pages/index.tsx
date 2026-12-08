@@ -10,6 +10,7 @@ import LoadMore from '@/components/LoadMore'
 import PosterTile from '@/components/PosterTile'
 import Row from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
+import ServerWarnings from '@/components/ServerWarnings'
 import SetupBanner from '@/components/SetupBanner'
 import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
@@ -259,6 +260,7 @@ export default function Page() {
         </Button>
       </div>
       <ServerDownNotice keys={down} />
+      <ServerWarnings />
       {owned && <SetupBanner server={owned.key} />}
 
       {available.length > 0 && (

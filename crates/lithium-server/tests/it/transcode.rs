@@ -497,7 +497,7 @@ async fn starting_a_session_never_stops_another() {
     for _ in 0..2 {
         let session = state
             .transcoder
-            .start(1, 7, file, "/m/movie.mkv", &direct, 0.0)
+            .start((1, 0), 7, file, "/m/movie.mkv", &direct, 0.0)
             .await
             .unwrap();
         ids.push(session.id.clone());

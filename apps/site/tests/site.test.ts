@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { downloads, releaseLinks } from '../src/data/downloads'
-import { textHtml, typeOf } from '../src/lib/openapi'
+import { adminOperations, curlHtml, type Document, example, features, referenced, rows, textHtml, typeHtml, typeOf } from '../src/lib/openapi'
 import { NAMES, detectPlatform, fillHtml, normalizeServer, values } from '../src/lib/docsVars'
 import { releaseAsset } from '../src/lib/releaseAsset'
 import { projectGroups, projects } from '../src/data/builtOn'
@@ -85,7 +85,8 @@ describe('analytics', () => {
   })
 
   it('loads PostHog only from the consent-gated script', () => {
-    for (const page of files('dist').filter((f) => f.endsWith('.html'))) {
+    // The old API reference only redirects, with no analytics at all.
+    for (const page of files('dist').filter((f) => f.endsWith('.html') && f !== join('dist/docs/api/reference/index.html'))) {
       const html = readFileSync(page, 'utf8')
       const gated = [...html.matchAll(/<script type="text\/plain" data-consent[^>]*>[\s\S]*?<\/script>/g)].map((m) => m[0]).join('')
       expect(gated, page).toContain('posthog.init')
@@ -120,7 +121,8 @@ describe('built site', () => {
   })
 
   it('links the legal pages from every footer', () => {
-    for (const page of pages) {
+    // The old API reference only redirects.
+    for (const page of pages.filter((p) => p !== join('dist/docs/api/reference/index.html'))) {
       const html = readFileSync(page, 'utf8')
       for (const path of ['/privacy/', '/terms/', '/cookies/', '/legal/', '/credits/']) expect(html, page).toContain(`href="${path}"`)
     }
@@ -157,12 +159,31 @@ describe('docs match the server', () => {
     for (const t of tools) expect(page, t).toContain(`| \`${t}\` |`)
   })
 
-  it('has one reference entry per OpenAPI operation', () => {
+  it('puts every OpenAPI operation on exactly one feature page, and gives every tag a page', () => {
     const spec = JSON.parse(readFileSync('../../packages/api-client/openapi.json', 'utf8'))
-    const ids = Object.values(spec.paths as Record<string, Record<string, { operationId: string }>>).flatMap((item) => Object.values(item).map((op) => op.operationId))
-    const html = readFileSync('dist/docs/api/reference/index.html', 'utf8')
-    expect(html.match(/data-operation/g)?.length).toBe(ids.length)
-    for (const id of ids) expect(html, id).toContain(`id="${id}"`)
+    const ops = Object.values(spec.paths as Record<string, Record<string, { operationId: string; tags?: string[] }>>).flatMap((item) => Object.values(item))
+    const tags = new Set([...(spec.tags as { name: string }[]).map((t) => t.name), ...ops.flatMap((op) => op.tags ?? [])])
+    const featurePages = readdirSync('dist/docs/api').filter((d) => d !== 'reference' && statSync(join('dist/docs/api', d)).isDirectory())
+    const html = Object.fromEntries(featurePages.map((d) => [d, readFileSync(join('dist/docs/api', d, 'index.html'), 'utf8')]))
+    for (const tag of tags) expect(featurePages, tag).toContain(tag)
+    let total = 0
+    for (const op of ops) {
+      const on = featurePages.filter((d) => html[d]!.includes(`<section id="${op.operationId}"`))
+      expect(on, op.operationId).toEqual([op.tags?.[0]])
+      total++
+    }
+    expect(Object.values(html).reduce((n, h) => n + (h.match(/data-operation/g)?.length ?? 0), 0)).toBe(total)
+  })
+
+  it('lands every API reference anchor on its target', () => {
+    const cache = new Map<string, Set<string | undefined>>()
+    const ids = (path: string) => cache.get(path) ?? cache.set(path, new Set([...readFileSync(path, 'utf8').matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]))).get(path)!
+    for (const page of files('dist/docs/api').filter((f) => f.endsWith('.html') && !f.includes('reference'))) {
+      for (const [, path, hash] of readFileSync(page, 'utf8').matchAll(/href="(\/docs\/api\/[^"#]*)?#([^"]+)"/g)) {
+        const target = path ? join('dist', path, 'index.html') : page
+        expect(ids(target).has(hash!), `${page} → ${path ?? ''}#${hash}`).toBe(true)
+      }
+    }
   })
 })
 
@@ -178,6 +199,75 @@ describe('API reference rendering', () => {
 
   it('escapes doc text before adding code spans', () => {
     expect(textHtml('Use `<b>` & "x"\n\nNext')).toBe('<p>Use <code>&lt;b&gt;</code> &amp; &quot;x&quot;</p><p>Next</p>')
+  })
+
+  const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` })
+  const doc: Document = {
+    info: { version: '1' },
+    tags: [{ name: 'items' }],
+    paths: {
+      '/api/v1/items/{id}': {
+        get: { operationId: 'get_item', tags: ['items'], summary: 'One item.', 'x-scope': 'read', parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }] },
+        patch: { operationId: 'update_item', tags: ['items'], 'x-scope': 'full', requestBody: { content: { 'application/json': { schema: ref('Patch') } } } },
+      },
+      '/api/v1/health': { get: { operationId: 'health', tags: ['system'], security: [{}] } },
+      '/api/v1/odd': { get: { operationId: 'odd', tags: ['zzz'], summary: 'Something (admins).' } },
+    },
+    components: {
+      schemas: {
+        Node: { type: 'object', required: ['name'], properties: { name: { type: 'string' }, children: { type: 'array', items: ref('Node') }, kind: { type: 'string', enum: ['a', 'b'] } } },
+        Patch: { allOf: [ref('Base'), { type: 'object', properties: { extra: { type: 'object', properties: { deep: { type: ['integer', 'null'], minimum: 1, maximum: 9 } } } } }] },
+        Base: { type: 'object', properties: { title: { type: 'string', description: 'The title.' } } },
+        Command: { oneOf: [{ type: 'object', required: ['type'], properties: { type: { type: 'string', enum: ['say'] }, text: { type: 'string' } } }] },
+      },
+    },
+  }
+
+  it('links component schemas in types', () => {
+    expect(typeHtml({ type: 'array', items: ref('Node') })).toBe('<a href="#schema-Node">Node</a>[]')
+    expect(typeHtml({ oneOf: [{ type: 'null' }, ref('Node')] }, () => undefined)).toBe('null | Node')
+    expect(typeHtml({ type: 'string', enum: ['a', 'b'] })).toBe('string')
+  })
+
+  it('lists fields with nesting, flattened parts, variants, and stops at recursion', () => {
+    const node = rows(doc, ref('Node'))
+    expect(node.map((r) => [r.name, r.required, r.type])).toEqual([['name', true, 'string'], ['children', false, '<a href="#schema-Node">Node</a>[]'], ['kind', false, 'string']])
+    expect(node[2]!.values).toEqual(['"a"', '"b"'])
+    const patch = rows(doc, ref('Patch'))
+    expect(patch.map((r) => [r.name, r.depth])).toEqual([['title', 0], ['extra', 0], ['extra.deep', 1]])
+    expect(patch[2]!.facts).toEqual(['1 to 9'])
+    expect(rows(doc, ref('Command')).map((r) => r.name)).toEqual(['type: "say"', 'type', 'text'])
+    expect(referenced(doc, { a: ref('Patch') })).toEqual(['Base', 'Patch'])
+    expect(referenced(doc, ref('Node'))).toEqual(['Node'])
+  })
+
+  it('makes example bodies and curl commands', () => {
+    expect(example(doc, ref('Node'))).toEqual({ name: '…' })
+    expect(example(doc, ref('Patch'))).toEqual({ title: '…', extra: { deep: 1 } })
+    const [items] = features(doc)
+    const get = curlHtml(doc, items!.operations[0]!, { server: 'http://s', token: 't' })
+    expect(get).toBe('curl "<span data-var="server" class="var">http://s</span>/api/v1/items/1" \\\n  -H "Authorization: Bearer <span data-var="token" class="var">t</span>"')
+    expect(curlHtml(doc, items!.operations[1]!, { server: 's', token: 't' })).toContain(`-X PATCH`)
+    const health = features(doc).find((f) => f.tag === 'system')!.operations[0]!
+    expect(curlHtml(doc, health, { server: 's', token: 't' })).not.toContain('Authorization')
+  })
+
+  it('orders features, names unknown tags after themselves, and reads scope and admin marks', () => {
+    const all = features(doc, new Set(['update_item']))
+    expect(all.map((f) => [f.tag, f.name])).toEqual([['items', 'Browsing & search'], ['system', 'System'], ['zzz', 'zzz']])
+    const [get, patch] = all[0]!.operations
+    expect([get!.scope, get!.admin, patch!.scope, patch!.admin]).toEqual(['read', false, 'full', true])
+    expect(all[1]!.operations[0]).toMatchObject({ public: true, scope: undefined })
+    expect(all[2]!.operations[0]!.admin).toBe(true)
+  })
+
+  it('finds handlers that start with an admin check', () => {
+    const src = [
+      '#[utoipa::path(operation_id = "list_users", get)]\npub async fn list(current: CurrentUser) {\n    current.require_admin()?;\n    ok()\n}\n',
+      '#[utoipa::path(operation_id = "mine", get)]\npub async fn mine(current: CurrentUser) {\n    if all {\n        current.require_admin()?;\n    }\n}\n',
+      '#[utoipa::path(operation_id = "open", get)]\npub async fn open() {\n    ok()\n}\n',
+    ]
+    expect([...adminOperations(src)]).toEqual(['list_users'])
   })
 })
 

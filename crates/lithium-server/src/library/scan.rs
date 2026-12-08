@@ -509,12 +509,14 @@ impl Scanner {
 
     /// Scans one library now and records the result.
     pub async fn scan_with(&self, library_id: i64, mode: Mode) -> Result<ScanReport> {
-        // Streaming libraries are never scanned: their items have no files, and a scan removes those.
-        let kind: Option<LibraryKind> =
-            sqlx::query_scalar("SELECT kind FROM libraries WHERE id = ? AND source = 'folders'")
-                .bind(library_id)
-                .fetch_optional(&self.db)
-                .await?;
+        // Streaming and radio libraries are never scanned: their items have no files, and a scan
+        // removes those.
+        let kind: Option<LibraryKind> = sqlx::query_scalar(
+            "SELECT kind FROM libraries WHERE id = ? AND source = 'folders' AND kind != 'radio'",
+        )
+        .bind(library_id)
+        .fetch_optional(&self.db)
+        .await?;
         let Some(kind) = kind else {
             return Ok(ScanReport::default());
         };
@@ -1386,6 +1388,7 @@ fn chain(kind: LibraryKind, file: &Found) -> Option<Vec<Node>> {
             )])
         }
         LibraryKind::Music => None, // handled by `music_chain` (needs tags)
+        LibraryKind::Radio => None, // never scanned: stations have no files
     }
 }
 

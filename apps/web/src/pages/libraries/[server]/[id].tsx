@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { type ApiError, unwrap } from '@lithium/core'
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react'
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Plus, Search, Shuffle } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import FocusBackdrop from '@/components/FocusBackdrop'
@@ -8,6 +8,8 @@ import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import JumpBar from '@/components/JumpBar'
 import LibraryLanguages from '@/components/LibraryLanguages'
 import PosterTile from '@/components/PosterTile'
+import StationDialog from '@/components/radio/StationDialog'
+import StationTile from '@/components/radio/StationTile'
 import { ServerDownState } from '@/components/ServerDown'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,11 +22,12 @@ import { RATING_SOURCES, ratingSource } from '@/lib/ratingPrefs'
 import { type Group, groupAt, marks } from '@/lib/jumpBar'
 import { type LibraryView, naturalOrder, parseView, SORTS, type Sort, savedView, saveView, viewParams, viewQuery } from '@/lib/librarySort'
 import { unreachable } from '@/lib/offline/progress'
-import { playableOf, playNow } from '@/lib/queue'
+import { playableOf, playNow, toEntries } from '@/lib/queue'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { api } from '@/lib/servers'
 import { useAdministered } from '@/lib/session'
 import { cn } from '@/lib/utils'
+import { toast } from 'sonner'
 
 const PAGE = 120
 
@@ -46,8 +49,9 @@ export default function Page() {
   const [genres, setGenres] = useState<Schemas['Count'][]>([])
   const [searchParams, setSearchParams] = useSearchParams()
   const ref = `${server}:${id}`
-  // Music isn't "watched": no Unwatched filter there.
-  const music = library?.kind === 'music'
+  const radio = library?.kind === 'radio'
+  // Music and radio aren't "watched": no Unwatched filter there.
+  const music = library?.kind === 'music' || radio
   // Rotten Tomatoes scores movies and shows only.
   const scored = library?.kind === 'movies' || library?.kind === 'shows'
   const asked = parseView(searchParams, savedView(ref))
@@ -63,6 +67,20 @@ export default function Page() {
   const source = ratingSource.use()
   const viewKey = JSON.stringify(view) + unavailable + source
   const filtered = view.unwatched || view.fresh || !!view.genre
+  /** Radio: the station dialog, to add stations (`null`) or edit one. */
+  const [stationDialog, setStationDialog] = useState<{ station: Schemas['Item'] | null } | null>(null)
+  const stations = items.filter((item): item is Schemas['Item'] => !!item)
+  /** Plays the loaded stations from `index`: next and previous move between them. */
+  const playStation = (index: number) => playNow(toEntries(server, stations), index)
+  async function removeStation(station: Schemas['Item']) {
+    try {
+      await unwrap(api(server).DELETE('/api/v1/stations/{id}', { params: { path: { id: station.id } } }))
+      toast(`${station.title} removed`)
+      void load()
+    } catch (e) {
+      toast.error((e as Error).message)
+    }
+  }
 
   /** Changes the view: kept in the address (Back and links keep it) and remembered for this library. */
   function setView(change: Partial<LibraryView>) {
@@ -239,7 +257,7 @@ export default function Page() {
           <h1 className="text-3xl font-semibold tracking-tight">{library?.name}</h1>
           <p className="mt-2 text-muted-foreground">
             {[
-              `${total.toLocaleString('en-US')} ${query || filtered ? 'found' : 'items'}`,
+              `${total.toLocaleString('en-US')} ${query || filtered ? 'found' : radio ? (total === 1 ? 'station' : 'stations') : 'items'}`,
               view.genre,
               view.unwatched && 'Unwatched',
               view.fresh && 'Fresh',
@@ -247,6 +265,13 @@ export default function Page() {
               .filter(Boolean)
               .join(' · ')}
           </p>
+          {radio && admin && (
+            <div className="mt-5 flex gap-3">
+              <Button size="lg" data-arrival={!total || undefined} onClick={() => setStationDialog({ station: null })}>
+                <Plus /> Add stations
+              </Button>
+            </div>
+          )}
           {(library?.kind === 'music' || library?.kind === 'other') && total > 0 && (
             <div className="mt-5 flex gap-3">
               <Button size="lg" className="flex-1 sm:flex-none" onClick={() => void playableOf(server, { library: id }).then((entries) => playNow(entries))}>
@@ -349,12 +374,22 @@ export default function Page() {
         {items.map((item, i) =>
           item ? (
             <div key={item.id} data-index={i}>
-              <PosterTile item={item} server={server} onFeature={feature} />
+              {radio ? (
+                <StationTile
+                  station={item}
+                  server={server}
+                  onPlay={() => playStation(stations.indexOf(item))}
+                  onEdit={admin ? () => setStationDialog({ station: item }) : undefined}
+                  onRemove={admin ? () => void removeStation(item) : undefined}
+                />
+              ) : (
+                <PosterTile item={item} server={server} onFeature={feature} />
+              )}
             </div>
           ) : (
             // Same size as a tile; the first of each unloaded page loads it when near the screen.
             <div key={`cell-${i}`} data-index={i} data-page={i % PAGE === 0 ? i / PAGE : undefined} className="flex flex-col gap-3" aria-hidden="true">
-              <Skeleton className={cn('rounded-lg', library?.kind === 'music' ? 'aspect-square' : 'aspect-[2/3]')} />
+              <Skeleton className={cn('rounded-lg', music ? 'aspect-square' : 'aspect-[2/3]')} />
               <div className="h-11" />
             </div>
           ),
@@ -362,10 +397,31 @@ export default function Page() {
         {loading && !items.length && Array.from({ length: 12 }, (_, n) => <Skeleton key={`loading-${n}`} className="aspect-[2/3] rounded-lg" />)}
       </div>
       <JumpBar marks={marks(index, view.sort, view.order)} current={current} onJump={jump} />
+      {stationDialog && (
+        <StationDialog
+          // A new dialog for each station: the form starts from it.
+          key={stationDialog.station?.id ?? 'new'}
+          server={server}
+          library={id}
+          stations={stations}
+          station={stationDialog.station}
+          open
+          onOpenChange={(open) => !open && setStationDialog(null)}
+          onSaved={() => void load()}
+        />
+      )}
       {!loading && !total && (
         <div className="flex flex-col items-start gap-4">
           <p className="text-muted-foreground">
-            {query ? `Nothing in ${library?.name} matches “${query}”.` : filtered ? 'Nothing here matches these filters.' : 'Nothing here yet. Lithium adds items as it finds them.'}
+            {query
+              ? `Nothing in ${library?.name} matches “${query}”.`
+              : filtered
+                ? 'Nothing here matches these filters.'
+                : radio
+                  ? admin
+                    ? 'No stations yet. Add some from the station directory, or by their address.'
+                    : 'No stations yet.'
+                  : 'Nothing here yet. Lithium adds items as it finds them.'}
           </p>
           {filtered && (
             <Button variant="secondary" onClick={() => setView({ unwatched: false, fresh: false, genre: '' })}>

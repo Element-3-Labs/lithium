@@ -316,7 +316,14 @@ async fn attempt(
     // Negative ids keep download sessions apart from library files.
     let session = state
         .transcoder
-        .start(current.user.id, -download, &input, &url, &decision, start)
+        .start(
+            (current.user.id, current.session_id),
+            -download,
+            &input,
+            &url,
+            &decision,
+            start,
+        )
         .await
         .map_err(|e| starting(e).to_string())?;
     let _ = sqlx::query(&format!(

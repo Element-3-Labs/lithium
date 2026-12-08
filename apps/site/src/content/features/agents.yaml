@@ -10,7 +10,7 @@ sections:
       - '"Play Sintel on the living-room TV": it finds the screen and plays it'
       - The app shows when an agent is using it, with a Stop button
       - A switch per device, if a screen should never be driven
-      - Admins can choose any screen in the household
+      - Admins can choose any screen of the people on their server
       - It can add songs to the queue of an app you have open
     diagram: AgentDrive
     alt: A chat asking to play Sintel on the living-room TV, and the TV app playing it

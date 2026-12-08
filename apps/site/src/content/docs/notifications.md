@@ -66,7 +66,7 @@ For a private channel, use its numeric id (it starts with `-100`) instead of the
 
 ## Email for the server
 
-Before anyone can add **Email**, an admin opens the server's **Notifications** settings and fills in **Mail server**: the SMTP server, **Sent from**, the security and port, and a username and password when the mail server needs them. **Send a test** checks that mail arrives.
+Before anyone can add **Email**, an admin opens the server's **Notifications** settings and fills in **Mail server**: the SMTP server, **Sent from**, the security and port, and a username and password when the mail server needs them. **Send a test** checks that mail arrives. Notification emails show the Lithium logo and the notification as a heading, with a plain-text version for mail apps that prefer it.
 
 ## Pop-ups on this device
 

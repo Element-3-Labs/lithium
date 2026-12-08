@@ -51,7 +51,7 @@ What it costs: each model shows what it spent this month and in all. Prices are 
 
 ## Posters and info
 
-**Settings → Posters and info** says where artwork and details come from. TV shows and music need nothing from you. Movie posters need a free TMDB key: follow **Get one from TMDB**, then paste it and choose **Save key**. The key also brings age ratings, which kids profiles rely on.
+**Settings → Posters and info** says where artwork and details come from. TV shows and music need nothing from you. Movie posters need a free TMDB key: follow **Get one from TMDB**, then paste it and choose **Save key**. The key also brings age ratings, which kids profiles rely on, and it brings movies to Discover, the calendar and search in every app signed in to your server, with no key to add in the app.
 
 Under **Extra sources**, OMDb adds IMDb, Rotten Tomatoes and Metacritic scores, and TheTVDB adds cast and age ratings for shows. You can also set the **Language for movie info**.
 

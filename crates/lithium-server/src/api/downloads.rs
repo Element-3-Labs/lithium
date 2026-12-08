@@ -669,7 +669,7 @@ pub async fn play(
     let session = state
         .transcoder
         .start(
-            current.user.id,
+            (current.user.id, current.session_id),
             -id,
             &input,
             &input.to_string_lossy(),

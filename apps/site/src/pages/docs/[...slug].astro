@@ -4,7 +4,8 @@ import DocsLayout from '../../components/DocsLayout.astro'
 import { fillHtml, values } from '../../lib/docsVars'
 
 export async function getStaticPaths() {
-  return (await getCollection('docs')).map((entry) => ({ params: { slug: entry.id === 'index' ? undefined : entry.id }, props: { entry } }))
+  // The REST API page is the API section's landing, pages/docs/api/index.astro.
+  return (await getCollection('docs')).filter((entry) => entry.id !== 'api').map((entry) => ({ params: { slug: entry.id === 'index' ? undefined : entry.id }, props: { entry } }))
 }
 
 const { entry } = Astro.props

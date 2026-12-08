@@ -1,0 +1,44 @@
+---
+// A command with a Copy button. The button appears with JavaScript, and copies the command as
+// shown, with "Your server" filled in.
+interface Props {
+  /** The command as HTML (its "Your server" values as spans). */
+  html: string
+  /** What the button copies, for screen readers: "Copy the curl command for …". */
+  label: string
+}
+const { html, label } = Astro.props
+---
+<!-- On phones the button sits above the command, so it never covers it. -->
+<div class="relative flex flex-col">
+  <button type="button" class="btn btn-secondary mb-2 h-8 self-end px-3 text-xs sm:absolute sm:top-2 sm:right-2 sm:mb-0" data-copy aria-label={label} hidden>Copy</button>
+  <pre class="overflow-x-auto rounded-lg bg-background p-4 text-sm leading-relaxed ring-1 ring-border sm:pr-20"><code class="font-mono" set:html={html} /></pre>
+</div>
+
+<script>
+  const status = document.createElement('p')
+  status.setAttribute('role', 'status')
+  status.className = 'sr-only'
+  document.body.append(status)
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+    if (!navigator.clipboard) continue
+    button.hidden = false
+    let timer = 0
+    button.addEventListener('click', async () => {
+      const code = button.parentElement!.querySelector('pre')!.textContent ?? ''
+      try {
+        await navigator.clipboard.writeText(code)
+        button.textContent = 'Copied'
+        status.textContent = 'Copied to the clipboard.'
+      } catch {
+        button.textContent = 'Not copied'
+        status.textContent = 'The browser refused to copy. Select the command instead.'
+      }
+      clearTimeout(timer)
+      timer = window.setTimeout(() => {
+        button.textContent = 'Copy'
+        status.textContent = ''
+      }, 2000)
+    })
+  }
+</script>

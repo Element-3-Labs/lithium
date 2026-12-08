@@ -32,7 +32,7 @@ Apps find servers on your network by themselves. Away from home, they connect by
 Plain-language guides to the ideas behind the apps:
 
 - **The big picture**: [how it fits together](/docs/how-it-fits/), [profiles and users](/docs/profiles/), [several servers](/docs/friends-servers/), [using it away from home](/docs/away-from-home/), [notifications](/docs/notifications/).
-- **Watching**: [offline](/docs/offline/), [playing as is or converting](/docs/playback/), [casting and remote control](/docs/casting/), [streaming libraries](/docs/streaming-libraries/), [listening to music](/docs/music/), [music apps](/docs/music-apps/).
+- **Watching**: [offline](/docs/offline/), [playing as is or converting](/docs/playback/), [casting and remote control](/docs/casting/), [streaming libraries](/docs/streaming-libraries/), [listening to music](/docs/music/), [music apps](/docs/music-apps/), [web radio](/docs/radio/).
 - **Getting new media**: [wanted and monitoring](/docs/wanted/), [quality profiles and release rules](/docs/quality/), [indexers and sites](/docs/indexers/), [downloads and seeding](/docs/downloads/).
 - **Looking after the library**: [matches and AI matches](/docs/matches/), [requests](/docs/requests/), [network shares](/docs/network-shares/), [connections: Plex and the *arr apps](/docs/connections/).
 
@@ -40,7 +40,6 @@ Plain-language guides to the ideas behind the apps:
 
 Everything the apps do goes through the same **REST API**. You can use it too:
 
-- [REST API](/docs/api/): authentication, errors, paging and live events.
+- [REST API](/docs/api/): authentication, errors, paging and live events, then every endpoint by feature, generated from the server itself.
 - [API tokens & scopes](/docs/tokens/): give a script or an agent exactly the access it needs.
 - [Agents & MCP](/docs/mcp/): connect Claude or another AI agent, and let it drive your open apps.
-- [API reference](/docs/api/reference/): every operation, generated from the server itself.

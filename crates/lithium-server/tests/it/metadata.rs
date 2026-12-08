@@ -385,6 +385,7 @@ async fn start_mock() -> (ProviderUrls, Mock) {
         opensubtitles_api: "http://127.0.0.1:9".into(),
         listenbrainz_api: "http://127.0.0.1:9".into(),
         lrclib_api: "http://127.0.0.1:9".into(),
+        radio_browser: "http://127.0.0.1:9".into(),
     };
     (urls, mock)
 }

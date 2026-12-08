@@ -211,8 +211,17 @@ pub async fn create(
         ));
     }
     let languages = library::language_codes(body.languages.as_deref().unwrap_or_default())?;
+    // A radio library holds stations added one by one (see `api::radio`): no folders, no source.
+    let radio = body.kind == LibraryKind::Radio;
+    if radio && (streaming || !body.folders.is_empty()) {
+        return Err(ApiError::BadRequest(
+            "a radio library has no folders: its stations are added one by one".into(),
+        ));
+    }
     let folders = if streaming {
         check_streaming(&state, &body).await?;
+        Vec::new()
+    } else if radio {
         Vec::new()
     } else {
         library::validate_folders(&state.shares, &body.folders).await?
@@ -247,7 +256,7 @@ pub async fn create(
     // A streaming library is never scanned: its catalog fills from the provider lists instead.
     if streaming {
         state.catalog.refresh(&state, id);
-    } else {
+    } else if !radio {
         after_folder_change(&state, Some(id)).await;
     }
     Ok((
@@ -325,6 +334,11 @@ pub async fn update(
         Some(_) if existing.source == LibrarySource::Indexers => {
             return Err(ApiError::BadRequest(
                 "a streaming library has no folders".into(),
+            ));
+        }
+        Some(_) if existing.kind == LibraryKind::Radio => {
+            return Err(ApiError::BadRequest(
+                "a radio library has no folders".into(),
             ));
         }
         Some(folders) => Some(library::validate_folders(&state.shares, folders).await?),
@@ -583,9 +597,15 @@ pub async fn scan(
     ApiPath(id): ApiPath<i64>,
 ) -> Result<StatusCode, ApiError> {
     current.require_admin()?;
-    if library::visible_library(&state, &current, id).await?.source == LibrarySource::Indexers {
+    let existing = library::visible_library(&state, &current, id).await?;
+    if existing.source == LibrarySource::Indexers {
         return Err(ApiError::Conflict(
             "a streaming library isn't scanned: its titles come from the indexers".into(),
+        ));
+    }
+    if existing.kind == LibraryKind::Radio {
+        return Err(ApiError::Conflict(
+            "a radio library isn't scanned: its stations are added one by one".into(),
         ));
     }
     // Asked for: offline folders are tried again, everything listed and every file checked.

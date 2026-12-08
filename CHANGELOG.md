@@ -2,6 +2,30 @@
 
 What changed in each release of Lithium, for the people who use it. A release's notes on GitHub, and in the apps' update prompt, are its section here.
 
+## 0.5.0 — 2026-12-08
+
+### New
+- **Music apps:** play your music in apps made for Subsonic servers, like Symfonium, Feishin, Tempo, Substreamer or Amperfy. Make an app password in Settings → Music apps; your Lithium password never goes to those apps.
+- **Profiles of your account** replace households: one "Who's watching?" for your profiles on every server you use, and your data copied between those servers.
+- **Lyrics** that a song doesn't have are found online (LRCLIB) and kept.
+- **Server warnings on Home** for owners and admins: what needs fixing (a public name not verified, a failing backup, an indexer or connection in error…), each with a link to the page that fixes it.
+- **Server notification channels** for the server's own news, and **emails** in a Lithium template.
+- **Turn a server off for a while** in Settings → Servers: it stays signed in, and nothing from it shows until you turn it back on.
+- **Discover, the calendar and search** use the server's TMDB key: no key needed in each app.
+- **Try the equalizer by genre**, a new step when you start.
+- **Voice:** tap the mic and it acts once you stop talking.
+- **Backspace goes back** when you're not typing in a field.
+- **Setup:** the Libraries step can wait.
+- Server addresses typed without `https://` get it.
+
+### Fixed
+- **Linux desktop app:** the window no longer freezes after its first screen on some graphics setups (NVIDIA, some Wayland desktops), and audio and video play without GStreamer installed.
+- Profiles sit in the first level of settings, saving one needs no password, and Add a PIN works.
+- Dragging a tile no longer shows "Drop a .torrent file".
+- Text can be selected only in running text and fields, not in buttons and tiles.
+- A backup that finishes at once still shows in the list.
+- A native macOS 26 icon.
+
 ## 0.4.0 — 2026-12-08
 
 ### New

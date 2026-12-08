@@ -5,7 +5,7 @@
 //   LITHIUM_BIN the server binary (default: target/release/lithium-server; build it first)
 //   E2E_UI     where the web build goes (default: E2E_HOME/ui), built from this checkout at each run
 //              unless E2E_UI_READY is set
-//   BROWSERS   chrome (default) or chrome,webkit
+//   BROWSERS   chrome (default) or chrome,webkit; player also takes firefox (Playwright's: npx playwright-core install firefox)
 import { execFileSync, spawn } from 'node:child_process'
 import { copyFileSync, createReadStream, createWriteStream, existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { createServer as createHttpServer } from 'node:http'
@@ -111,7 +111,7 @@ const SCRIPTS = {
   'phone-settings': golden1,
   profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
-  player: golden1,
+  player: { servers: ['golden'], env: (c) => ({ MOVIE: String(c.fixture.movie) }) },
   playlists: golden1,
   // Two short videos, Clip 1 and Clip 2 (the fixture's Clips library has one).
   queue: {
@@ -279,6 +279,36 @@ async function fakeLrclib() {
   process.env.LITHIUM_LRCLIB_URL = `http://127.0.0.1:${server.address().port}`
 }
 await fakeLrclib()
+/**
+ * A fake station directory (Radio Browser's API) and a station streaming a tone, for every server
+ * started here (LITHIUM_RADIO_BROWSER_URL) and the radio script (E2E_RADIO_URL): the directory knows
+ * "E2E Jazz", streaming from `/live`.
+ */
+async function fakeRadio() {
+  const tone = join(home, 'radio-tone.mp3')
+  mkdirSync(home, { recursive: true })
+  if (!existsSync(tone)) execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=600', '-b:a', '48k', tone])
+  let base = ''
+  const station = () => ({ stationuuid: 'e2e-jazz', name: 'E2E Jazz', url: `${base}/live`, url_resolved: `${base}/live`, homepage: '', favicon: '', tags: 'jazz,smooth jazz', country: 'France', codec: 'MP3', bitrate: 48 })
+  const server = createHttpServer((req, res) => {
+    const url = new URL(req.url, 'http://x')
+    if (url.pathname === '/live') {
+      res.setHeader('content-type', 'audio/mpeg')
+      return createReadStream(tone).pipe(res)
+    }
+    res.setHeader('content-type', 'application/json')
+    if (url.pathname === '/json/stations/search') return res.end(JSON.stringify(/jazz/i.test(url.searchParams.get('name') ?? '') ? [station()] : []))
+    if (url.pathname === '/json/stations/byuuid') return res.end(JSON.stringify(url.searchParams.get('uuids') === 'e2e-jazz' ? [station()] : []))
+    res.statusCode = 404
+    res.end('[]')
+  })
+  await new Promise((ok) => server.listen(0, '127.0.0.1', ok))
+  server.unref()
+  base = `http://127.0.0.1:${server.address().port}`
+  process.env.LITHIUM_RADIO_BROWSER_URL = base
+  process.env.E2E_RADIO_URL = base
+}
+await fakeRadio()
 console.log('• building the web UI')
 const ui = await buildUi()
 console.log('• preparing the fixture (the first time takes a few minutes)')

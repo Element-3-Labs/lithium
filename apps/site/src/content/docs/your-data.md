@@ -18,7 +18,7 @@ Not copied: your devices and API tokens, where notifications go (their passwords
 
 ## How it works
 
-Your Lithium app does the copying. While it runs, it reads what changed on each server you're signed in to and gives every other server what it hasn't got yet. It does so when it starts, a few seconds after you change something, and when a server that was off answers again. Servers never talk to each other for this.
+Your Lithium app does the copying. While it runs, it reads what changed on each server you're signed in to and gives every other server what it hasn't got yet. It does so when it starts, a few seconds after you change something, and when a server that was off answers again, or that you [turned off](/docs/friends-servers/#turning-a-server-off-for-a-while) on this device is turned back on. Servers never talk to each other for this.
 
 When the same thing changed on two servers, the most recent change wins, one setting or one title at a time. Say a server was off for a year: when it's back, it takes everything that changed elsewhere since, and anything it had that's newer goes to the others.
 

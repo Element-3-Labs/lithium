@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { episodeCode, plural, rtCaption, titleRef } from '@lithium/core'
 import { effects, motion } from '@lithium/tokens'
-import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react-native'
+import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
 import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -16,8 +16,8 @@ import { itemActions, openMenu, openTitle } from './ItemMenu'
 
 type Item = Schemas['Item']
 
-const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard } as const
-const MUSIC = ['artist', 'album', 'track']
+const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio } as const
+const MUSIC = ['artist', 'album', 'track', 'station']
 
 /**
  * A focusable artwork tile (web components/PosterTile.tsx in TV mode): the frame grows to 105% over
