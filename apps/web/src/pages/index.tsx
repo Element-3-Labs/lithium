@@ -15,7 +15,7 @@ import ViewerBadges from '@/components/ViewerBadges'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useFocusArtwork } from '@/hooks/useFocusArtwork'
-import { filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
+import { filterReleases, libraryArtists, type Release, releaseIsMine, weekday, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
@@ -43,11 +43,6 @@ const FULL = 40
 /** The furthest page offset the server serves (`/home`'s `offset`). */
 const MAX_OFFSET = 900
 const link = 'text-sm text-muted-foreground hover:text-foreground'
-/** "Thu" for `2026-12-03`, in the person's language. */
-const weekday = (day: string) => {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y!, m! - 1, d!).toLocaleDateString(undefined, { weekday: 'short' })
-}
 
 const SKELETONS = [1, 2, 3, 4, 5, 6].map((n) => <Skeleton key={n} className="aspect-[2/3] rounded-lg" />)
 

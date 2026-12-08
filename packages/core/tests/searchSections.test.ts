@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import type { Found } from '../src/lib/discover/cache'
-import { searchSections } from '../src/lib/searchSections'
+import type { Found } from '../src/discover/cache'
+import { searchSections } from '../src/searchSections'
 
 type Item = Schemas['Item']
 const item = (id: number, tmdb: string, over: Partial<Item> = {}) => ({ id, kind: 'movie', title: `T${id}`, library_id: 1, external_ids: { tmdb }, ...over }) as Item

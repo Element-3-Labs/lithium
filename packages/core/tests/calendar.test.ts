@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { filterReleases, parseMovieReleases, parseMusicReleases, parseScheduleDay, PER_DAY, type Release, releaseIsMine } from '../src/lib/calendar'
+import { describe, expect, it, vi } from 'vitest'
+import { filterReleases, parseMovieReleases, parseMusicReleases, parseScheduleDay, PER_DAY, libraryArtists, weekday, type Release, releaseIsMine } from '../src/discover/calendar'
 
 const show = (id: number, weight = 0, genres: string[] = []) => ({ id, name: `S${id}`, weight, genres, network: { name: 'HBO' } })
 
@@ -102,5 +102,21 @@ describe('releaseIsMine', () => {
     expect(releaseIsMine(album, () => false, new Set(['b']))).toBe(true)
     expect(releaseIsMine(album, () => false, new Set(['c']))).toBe(false)
     expect(releaseIsMine(album, () => true, new Set())).toBe(true)
+  })
+})
+
+describe('libraryArtists', () => {
+  it('pages through the music libraries only, keeping the artists’ MusicBrainz ids', async () => {
+    const artist = (n: number, mbid?: string) => ({ kind: 'artist', external_ids: mbid ? { musicbrainz: mbid } : {} }) as never
+    const pageOf = vi.fn(async (_library: { id: number }, offset: number) => (offset === 0 ? [...Array.from({ length: 499 }, (_, n) => artist(n)), artist(0, 'a1')] : offset === 500 ? [artist(1, 'a2')] : []))
+    const ids = await libraryArtists([{ server: 'x', id: 1, kind: 'music' }, { server: 'x', id: 2, kind: 'movies' }], pageOf)
+    expect([...ids]).toEqual(['a1', 'a2'])
+    expect(pageOf.mock.calls.map(([l, offset]) => [l.id, offset])).toEqual([[1, 0], [1, 500]])
+  })
+})
+
+describe('day labels', () => {
+  it('reads a day at local midnight', () => {
+    expect(weekday('2026-12-07')).toBe(new Date(2026, 11, 7).toLocaleDateString(undefined, { weekday: 'short' }))
   })
 })

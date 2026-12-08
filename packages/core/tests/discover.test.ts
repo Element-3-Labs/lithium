@@ -1,7 +1,8 @@
-import { betterPresence } from '../src/lib/discover/servers'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/lib/discover/listenbrainz'
-import { tmdbSpecs } from '../src/lib/discover/rows'
+import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/discover/listenbrainz'
+import type { Found } from '../src/discover/cache'
+import { betterPresence, presenceQuery, requestKey, tileStatus } from '../src/discover/presence'
+import { tmdbSpecs } from '../src/discover/rows'
 
 const noSeeds = { movies: [], shows: [], artist: null }
 const today = new Date('2026-11-30T12:00:00')
@@ -22,19 +23,24 @@ function serve(routes: Record<string, unknown>) {
   return asked
 }
 
-/** A fresh module (and so a fresh cache) per test. */
-async function rows() {
+/** The TMDB key the apps give the providers ('' for none). */
+let key = 'key'
+
+/** A fresh module (and so a fresh cache) per test, with the key. */
+async function fresh<T>(load: () => Promise<T>): Promise<T> {
   vi.resetModules()
-  return import('../src/lib/discover/rows')
+  ;(await import('../src/discover/tmdb')).configureProviders({ tmdbKey: () => key || undefined })
+  return load()
 }
+const rows = () => fresh(() => import('../src/discover/rows'))
+const search = () => fresh(() => import('../src/discover/search'))
 
 const movie = (id: number, title: string) => ({ id, title, release_date: '1999-03-31', poster_path: `/${id}.jpg`, vote_average: 8.1, vote_count: 10 })
 
-beforeEach(() => vi.stubEnv('VITE_TMDB_KEY', 'key'))
-afterEach(() => {
-  vi.unstubAllEnvs()
-  vi.unstubAllGlobals()
+beforeEach(() => {
+  key = 'key'
 })
+afterEach(() => vi.unstubAllGlobals())
 
 describe('row lists', () => {
   it('uses the fixed lists for grown-ups', () => {
@@ -62,7 +68,7 @@ describe('row lists', () => {
 
 describe('Discover rows', () => {
   it('without a key, has no movie rows and takes shows from TVmaze', async () => {
-    vi.stubEnv('VITE_TMDB_KEY', '')
+    key = ''
     const show = (id: number, name: string) => ({ id, name, weight: 90 - id, network: { name: 'AMC' }, image: { original: `https://img/${id}.jpg` } })
     serve({
       'tvmaze.com/schedule/web': [],
@@ -177,8 +183,7 @@ describe('Discover search', () => {
       '/movie/603/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'R' }] }] },
       '/movie/10/release_dates': { results: [{ iso_3166_1: 'US', release_dates: [{ certification: 'G' }] }] },
     })
-    vi.resetModules()
-    const { searchTitles } = await import('../src/lib/discover/search')
+    const { searchTitles } = await search()
     expect((await searchTitles('movie', 'matrix', null)).items.map((t) => t.ref)).toEqual(['tmdb-603', 'tmdb-10'])
     expect((await searchTitles('movie', 'matrix', 10)).items.map((t) => t.ref)).toEqual(['tmdb-10'])
     expect(asked[0]).toContain('query=matrix')
@@ -189,14 +194,13 @@ describe('Discover search', () => {
   })
 
   it('takes shows from TVmaze without a key, and albums and artists from MusicBrainz', async () => {
-    vi.stubEnv('VITE_TMDB_KEY', '')
+    key = ''
     serve({
       'tvmaze.com/search/shows': [{ show: { id: 169, name: 'Breaking Bad', premiered: '2008-01-20' } }],
       '/release-group?query': { count: 1, 'release-groups': [{ id: 'g1', title: 'OK Computer', 'first-release-date': '1997', 'artist-credit': [{ name: 'Radiohead' }] }] },
       '/artist?query': { artists: [{ id: 'a1', name: 'Radiohead' }] },
     })
-    vi.resetModules()
-    const { searchTitles } = await import('../src/lib/discover/search')
+    const { searchTitles } = await search()
     expect((await searchTitles('show', 'breaking', null)).items.map((t) => [t.ref, t.subtitle])).toEqual([['tvmaze-169', '2008']])
     expect(await searchTitles('show', 'breaking', 10)).toEqual({ items: [], more: false })
     expect(await searchTitles('show', 'breaking', null, 2)).toEqual({ items: [], more: false })
@@ -216,8 +220,7 @@ describe('Discover search', () => {
       '/release-group?query': { count: 45, 'release-groups': [{ id: 'g2', title: 'Kid A', 'first-release-date': '2000' }] },
       '/artist?query': { artists: [{ id: 'a1', name: 'Radiohead' }] },
     })
-    vi.resetModules()
-    const { searchTitles } = await import('../src/lib/discover/search')
+    const { searchTitles } = await search()
     vi.useFakeTimers()
     const second = searchTitles('music', 'radiohead', null, 2)
     await vi.runAllTimersAsync()
@@ -247,5 +250,24 @@ describe('betterPresence', () => {
     expect(betterPresence('checking', 'stream')).toBe('stream')
     expect(betterPresence('here', 'stream')).toBe('here')
     expect(betterPresence('stream', 'none')).toBe('stream')
+  })
+})
+
+describe('tile status', () => {
+  const found = (ref: string, kind: Found['kind'] = 'movie', ids?: { thetvdb?: string }): Found => ({ kind, ref, providerId: ref.split('-').at(-1)!, title: 'T', subtitle: null, poster: null, rating: null, ids })
+  it('asks servers by kind and provider ids, and not for library references', () => {
+    expect(presenceQuery(found('tmdb-603'))).toEqual({ kind: 'movie', tmdb: '603' })
+    expect(presenceQuery(found('tvmaze-1', 'show', { thetvdb: '81189' }))).toEqual({ kind: 'show', tvmaze: '1', thetvdb: '81189' })
+    expect(presenceQuery(found('s-abc-12'))).toBeNull()
+  })
+  it('keys requests by the id they use: not TMDB shows (TVmaze) nor artists', () => {
+    expect(requestKey(found('tmdb-603'))).toBe('movie 603')
+    expect(requestKey(found('thetvdb-81189', 'show'))).toBeNull()
+    expect(requestKey(found('mb-a1', 'artist'))).toBeNull()
+  })
+  it('says here for an own copy (watched or not), stream for a streaming copy', () => {
+    expect(tileStatus('watched', undefined)).toEqual({ here: true, watched: true, request: undefined, stream: undefined })
+    expect(tileStatus('checking', 'pending')).toEqual({ here: false, watched: false, request: 'pending', stream: 'checking' })
+    expect(tileStatus(undefined, undefined)).toEqual({ here: false, watched: false, request: undefined, stream: undefined })
   })
 })

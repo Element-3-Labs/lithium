@@ -30,3 +30,27 @@ export function accepts(playlist: Pick<Schemas['PlaylistSummary'], 'kind' | 'rol
 export type BuiltinKind = 'favorites' | 'later'
 /** Kinds Favorites and Later hold item by item (a container would add all it holds). */
 export const builtinKinds = ['track', 'movie', 'episode', 'video']
+
+/** How a smart playlist can be ordered. */
+export const SMART_SORTS = [
+  { value: 'added', label: 'Newest added first' },
+  { value: 'title', label: 'By title' },
+  { value: 'year', label: 'Newest year first' },
+  { value: 'rating', label: 'Best rated first' },
+  { value: 'random', label: 'In random order' },
+]
+
+/** The rules as short phrases, for a smart playlist's page. */
+export function ruleChips(rules: Schemas['SmartRules'], libraryName: (id: number) => string | undefined): string[] {
+  return [
+    rules.kinds.map((k) => KIND_LABELS[k]).join(', '),
+    ...(rules.libraries ?? []).map((id) => libraryName(id) ?? 'A library'),
+    ...(rules.genres ?? []),
+    rules.year_from != null && rules.year_to != null ? `${rules.year_from}–${rules.year_to}` : rules.year_from != null ? `From ${rules.year_from}` : rules.year_to != null ? `Up to ${rules.year_to}` : '',
+    rules.added_within_days != null ? `Added in the last ${rules.added_within_days} days` : '',
+    rules.unwatched ? 'Not watched yet' : '',
+    rules.min_rating != null ? `Rated ${rules.min_rating}+` : '',
+    rules.max_length_minutes != null ? `Up to ${rules.max_length_minutes} min` : '',
+    SMART_SORTS.find((s) => s.value === rules.sort)?.label ?? '',
+  ].filter(Boolean)
+}
