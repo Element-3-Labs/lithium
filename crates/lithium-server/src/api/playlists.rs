@@ -237,10 +237,10 @@ async fn touch(state: &AppState, id: i64) -> Result<(), ApiError> {
     .execute(&state.db)
     .await?;
     changed(state, id);
-    Ok(())
+    crate::sync::stamp_playlist(state, id).await
 }
 
-fn check_name(name: &str) -> Result<String, ApiError> {
+pub(crate) fn check_name(name: &str) -> Result<String, ApiError> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > MAX_NAME {
         return Err(ApiError::BadRequest(format!(
@@ -250,7 +250,7 @@ fn check_name(name: &str) -> Result<String, ApiError> {
     Ok(name.to_owned())
 }
 
-fn check_description(description: Option<&str>) -> Result<Option<String>, ApiError> {
+pub(crate) fn check_description(description: Option<&str>) -> Result<Option<String>, ApiError> {
     let description = description.map(str::trim).filter(|d| !d.is_empty());
     if description.is_some_and(|d| d.chars().count() > MAX_DESCRIPTION) {
         return Err(ApiError::BadRequest(format!(
@@ -425,6 +425,7 @@ pub async fn create(
         rules.as_deref(),
     )
     .await?;
+    crate::sync::stamp_playlist(&state, id).await?;
     Ok((
         StatusCode::CREATED,
         Json(summary(&state, &current, id).await?),
@@ -443,8 +444,8 @@ pub(crate) async fn insert(
 ) -> Result<i64, ApiError> {
     let mut tx = state.db.begin().await?;
     let id: i64 = sqlx::query_scalar(&format!(
-        "INSERT INTO playlists (owner_id, name, description, kind, allowed_kinds, rules, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
+        "INSERT INTO playlists (owner_id, name, description, kind, allowed_kinds, rules, sync_id, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW}) RETURNING id"
     ))
     .bind(owner)
     .bind(name)
@@ -452,6 +453,7 @@ pub(crate) async fn insert(
     .bind(kind)
     .bind(allowed_kinds)
     .bind(rules)
+    .bind(uuid::Uuid::new_v4().simple().to_string())
     .fetch_one(&mut *tx)
     .await?;
     sqlx::query(&format!(
@@ -608,6 +610,7 @@ pub async fn delete(
             "Favorites and Later can't be deleted".into(),
         ));
     }
+    crate::sync::stamp_playlist_deleted(&state, id).await?;
     sqlx::query("DELETE FROM playlists WHERE id = ?")
         .bind(id)
         .execute(&state.db)

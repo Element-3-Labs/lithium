@@ -2460,6 +2460,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The signed-in person's entries changed after `after`. */
+        get: operations["get_my_sync"];
+        /**
+         * Gives this server entries from the person's other servers: each is kept, and applied to their
+         *     data, only when newer than the one here. Invalid and unknown entries are skipped.
+         */
+        put: operations["put_my_sync"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/tokens": {
         parameters: {
             query?: never;
@@ -7726,6 +7747,43 @@ export interface components {
             pin?: string | null;
             /** Format: int64 */
             user_id: number;
+        };
+        /** @description One stamped entry, as the API carries it. */
+        SyncEntry: {
+            /**
+             * Format: int64
+             * @description When it changed, in milliseconds since 1970 (0: unknown, older than any change).
+             */
+            changed_at: number;
+            deleted?: boolean;
+            /** @description `setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>` or `playlist:<id>`. */
+            key: string;
+            /**
+             * Format: int64
+             * @description Its place in this server's changes (ignored when writing).
+             */
+            seq?: number;
+            /** @description The entry's value (`null` when deleted). */
+            value: unknown;
+        };
+        SyncPage: {
+            /** @description In the order they changed, at most 1000. */
+            entries: components["schemas"]["SyncEntry"][];
+            /** @description More entries follow: ask again after `seq`. */
+            more: boolean;
+            /**
+             * Format: int64
+             * @description The `seq` to ask after next time.
+             */
+            seq: number;
+        };
+        SyncPush: {
+            /** @description At most 1000. */
+            entries: components["schemas"]["SyncEntry"][];
+        };
+        SyncPushed: {
+            /** @description How many entries were newer than this server's and kept. */
+            kept: number;
         };
         /** @description What a run did: counts by what happened, and the titles it couldn't place. */
         SyncResult: {
@@ -14577,6 +14635,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Sidebar"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    get_my_sync: {
+        parameters: {
+            query?: {
+                /** @description The last `seq` read; entries changed after it are returned (0 or absent: all). */
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPage"];
+                };
+            };
+        };
+    };
+    put_my_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SyncPush"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SyncPushed"];
                 };
             };
             400: {

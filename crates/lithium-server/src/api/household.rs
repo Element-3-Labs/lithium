@@ -379,6 +379,14 @@ pub async fn put_person(
         .as_deref()
         .map(auth::validate_locale)
         .transpose()?;
+    // The person's language follows them to their other servers.
+    let languages: Vec<&str> = [
+        ("spoken_language", spoken.is_some()),
+        ("content_language", content.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, set)| set.then_some(name))
+    .collect();
     let mut tx = crate::db::begin_write(&state.db).await?;
     let existing: Option<(i64, Role)> =
         sqlx::query_as("SELECT id, role FROM users WHERE household_id = ? AND person_uid = ?")
@@ -483,6 +491,10 @@ pub async fn put_person(
         }
     }
     tx.commit().await?;
+    // The person's language follows them to their other servers.
+    if !languages.is_empty() {
+        crate::sync::stamp_settings(&state, id, &languages).await?;
+    }
     let mut person: HouseholdPerson = sqlx::query_as(&format!("{PERSON} AND users.id = ?"))
         .bind(&household)
         .bind(id)

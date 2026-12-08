@@ -388,6 +388,119 @@ mod tests {
         assert_eq!(fk, 1, "foreign keys are back on");
     }
 
+    /// Upgrading to 0073 stamps what existed: settings off their defaults at 0, history, Favorites
+    /// and manual playlists at their own time, with the refs `sync::REF` computes.
+    #[tokio::test]
+    async fn sync_backfill_stamps_existing_data_with_the_same_refs() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = SqliteConnectOptions::new()
+            .filename(dir.path().join(DATABASE_FILE_NAME))
+            .create_if_missing(true);
+        let pool = SqlitePoolOptions::new()
+            .connect_with(options)
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!();
+        before.migrations = before
+            .migrations
+            .iter()
+            .filter(|m| m.version < 73)
+            .cloned()
+            .collect::<Vec<_>>()
+            .into();
+        before.run(&pool).await.unwrap();
+        for statement in [
+            "INSERT INTO users (id, username, display_name, password_hash, role, created_at, audio_language, advanced, equalizer)
+             VALUES (1, 'owner', 'Owner', 'h', 'owner', 'x', 'fre', 1, '{\"enabled\":true}'), (2, 'kid', 'Kid', 'h', 'user', 'x', NULL, 0, NULL)",
+            "INSERT INTO libraries (id, name, kind, created_at) VALUES (1, 'All', 'other', 'x')",
+            "INSERT INTO items (id, library_id, parent_id, kind, title, sort_title, match_key, index_number, added_at, external_ids) VALUES
+                (1, 1, NULL, 'show', 'S', 's', 's', NULL, 'x', '{\"thetvdb\":\"81189\",\"tmdb\":\"1\"}'),
+                (2, 1, 1, 'season', 'S2', 's2', 's2', 2, 'x', '{}'),
+                (3, 1, 2, 'episode', 'E5', 'e5', 'e5', 5, 'x', '{}'),
+                (4, 1, NULL, 'movie', 'M', 'm', 'm', NULL, 'x', '{\"tmdb\":\"603\",\"imdb\":\"tt1\"}'),
+                (5, 1, NULL, 'artist', 'A', 'a', 'a', NULL, 'x', '{\"musicbrainz\":\"ar\"}'),
+                (6, 1, 5, 'album', 'B', 'b', 'b', NULL, 'x', '{\"musicbrainz\":\"al\"}'),
+                (7, 1, 6, 'track', 'T', 't', 't', 3, 'x', '{}'),
+                (8, 1, NULL, 'movie', 'Home video', 'h', 'h', NULL, 'x', '{}')",
+            "INSERT INTO user_item_state (user_id, item_id, position, watched, play_count, last_played_at) VALUES
+                (1, 3, 0, 1, 1, '2025-01-01T00:00:00Z'), (1, 4, 120, 0, 0, '2025-06-01T00:00:00Z'),
+                (1, 7, 0, 1, 4, NULL), (1, 8, 60, 0, 0, '2025-06-01T00:00:00Z')",
+            "INSERT INTO playlists (id, owner_id, name, kind, created_at, updated_at) VALUES
+                (1, 1, 'Favorites', 'favorites', 'x', '2025-01-01T00:00:00Z'),
+                (2, 1, 'Road', 'manual', 'x', '2025-02-01T00:00:00Z'),
+                (3, 1, 'Smart', 'smart', 'x', '2025-02-01T00:00:00Z')",
+            "INSERT INTO playlist_items (playlist_id, item_id, position, added_at) VALUES
+                (1, 4, 1, '2025-03-01T00:00:00.000Z'), (2, 7, 1, 'x'), (2, 8, 2, 'x'), (2, 3, 3, 'x')",
+        ] {
+            sqlx::query(statement).execute(&pool).await.unwrap();
+        }
+        pool.close().await;
+
+        let pool = open(dir.path()).await.unwrap();
+        let entries: Vec<(i64, String, String, i64, i64)> = sqlx::query_as(
+            "SELECT user_id, key, value, changed_at, seq FROM user_sync ORDER BY user_id, seq",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let get = |key: &str| entries.iter().find(|e| e.1 == key).cloned();
+        let keys: Vec<&str> = entries.iter().map(|e| e.1.as_str()).collect();
+        assert_eq!(get("setting:audio_language").unwrap().2, "\"fre\"");
+        assert_eq!(
+            get("setting:advanced").unwrap().3,
+            0,
+            "settings are the oldest"
+        );
+        assert!(get("setting:equalizer").is_some());
+        assert!(
+            get("setting:share_activity").is_none(),
+            "defaults aren't stamped"
+        );
+        assert!(entries.iter().all(|e| e.0 == 1), "the kid has nothing set");
+        let episode = get("state:thetvdb-81189~2e5").unwrap();
+        assert_eq!(episode.3, 1_735_689_600_000);
+        assert!(episode.2.contains("\"watched\":true"));
+        assert_eq!(get("state:tmdb-603").unwrap().3, 1_748_736_000_000);
+        assert_eq!(get("state:mb-al~t3").unwrap().3, 0, "never played: oldest");
+        assert_eq!(get("favorite:tmdb-603").unwrap().3, 1_740_787_200_000);
+        let sync_id: String = sqlx::query_scalar("SELECT sync_id FROM playlists WHERE id = 2")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        let road = get(&format!("playlist:{sync_id}")).unwrap();
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&road.2).unwrap(),
+            serde_json::json!({ "name": "Road", "description": null, "items": ["mb-al~t3", "thetvdb-81189~2e5"] })
+        );
+        assert_eq!(
+            keys.len(),
+            8,
+            "{keys:?}: no smart playlist, no title without an id"
+        );
+        let mut seqs: Vec<i64> = entries.iter().map(|e| e.4).collect();
+        seqs.dedup();
+        assert_eq!(seqs, (1..=8).collect::<Vec<_>>());
+
+        // The migration's refs are the server's.
+        for (item, expected) in [
+            (3, "thetvdb-81189~2e5"),
+            (2, "thetvdb-81189~2"),
+            (7, "mb-al~t3"),
+            (4, "tmdb-603"),
+            (6, "mb-al"),
+        ] {
+            let computed: Option<String> = sqlx::query_scalar(&format!(
+                "SELECT {} FROM items i LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id WHERE i.id = ?",
+                crate::sync::REF
+            ))
+            .bind(item)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+            assert_eq!(computed.as_deref(), Some(expected));
+        }
+    }
+
     /// Concurrent read-then-write transactions wait for each other instead of failing.
     #[tokio::test]
     async fn write_transactions_do_not_fail_when_concurrent() {

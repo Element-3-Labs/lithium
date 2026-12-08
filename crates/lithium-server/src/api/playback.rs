@@ -108,6 +108,7 @@ pub(crate) async fn record_progress(
         .execute(&state.db)
         .await?;
     record_play(state, user.id, id, position, duration).await?;
+    crate::sync::stamp_state(state, user.id, id).await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
     }
@@ -182,6 +183,7 @@ async fn record_offline(
     .bind(seconds)
     .execute(&state.db)
     .await?;
+    crate::sync::stamp_state(state, user.id, id).await?;
     if finished {
         crate::api::playlists::finished(state, user, id).await?;
     }
@@ -265,6 +267,7 @@ async fn set_watched(
     .bind(watched)
     .execute(&state.db)
     .await?;
+    crate::sync::stamp_state(state, current.user.id, id).await?;
     if watched {
         crate::api::playlists::finished(state, &current.user, id).await?;
     }

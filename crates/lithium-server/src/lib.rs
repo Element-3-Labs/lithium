@@ -26,6 +26,7 @@ pub mod public_name;
 pub mod remote;
 pub mod share;
 pub mod subtitles;
+pub mod sync;
 pub mod tools;
 mod ui;
 pub mod zip;

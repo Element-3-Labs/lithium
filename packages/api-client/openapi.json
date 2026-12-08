@@ -8637,6 +8637,78 @@
         }
       }
     },
+    "/api/v1/me/sync": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The signed-in person's entries changed after `after`.",
+        "operationId": "get_my_sync",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "The last `seq` read; entries changed after it are returned (0 or absent: all).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPage"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Gives this server entries from the person's other servers: each is kept, and applied to their\ndata, only when newer than the one here. Invalid and unknown entries are skipped.",
+        "operationId": "put_my_sync",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SyncPush"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncPushed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/tokens": {
       "get": {
         "tags": [
@@ -25247,6 +25319,91 @@
           "user_id": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "SyncEntry": {
+        "type": "object",
+        "description": "One stamped entry, as the API carries it.",
+        "required": [
+          "key",
+          "value",
+          "changed_at"
+        ],
+        "properties": {
+          "changed_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it changed, in milliseconds since 1970 (0: unknown, older than any change)."
+          },
+          "deleted": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string",
+            "description": "`setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>` or `playlist:<id>`."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its place in this server's changes (ignored when writing)."
+          },
+          "value": {
+            "description": "The entry's value (`null` when deleted)."
+          }
+        }
+      },
+      "SyncPage": {
+        "type": "object",
+        "required": [
+          "entries",
+          "seq",
+          "more"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncEntry"
+            },
+            "description": "In the order they changed, at most 1000."
+          },
+          "more": {
+            "type": "boolean",
+            "description": "More entries follow: ask again after `seq`."
+          },
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The `seq` to ask after next time."
+          }
+        }
+      },
+      "SyncPush": {
+        "type": "object",
+        "required": [
+          "entries"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SyncEntry"
+            },
+            "description": "At most 1000."
+          }
+        }
+      },
+      "SyncPushed": {
+        "type": "object",
+        "required": [
+          "kept"
+        ],
+        "properties": {
+          "kept": {
+            "type": "integer",
+            "description": "How many entries were newer than this server's and kept.",
+            "minimum": 0
           }
         }
       },
