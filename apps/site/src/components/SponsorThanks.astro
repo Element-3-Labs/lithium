@@ -29,38 +29,68 @@
   }
   const section = document.getElementById('thanks')!
 
-  const COLOURS = ['#e5a00d', '#f08a1c', '#f5b82e', '#d9661a', '#fde68a']
+  const COLOURS = ['#e5a00d', '#f08a1c', '#f5b82e', '#d9661a', '#fde68a', '#fbbf24']
+  const rand = (min: number, max: number) => min + Math.random() * (max - min)
+
   /** Confetti from the avatar, once, when the name reaches the middle of the window. */
   function celebrateOnSight(origin: HTMLElement, name: HTMLElement) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const seen = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return
       seen.disconnect()
-      for (let i = 0; i < 32; i++) {
-        const bit = document.createElement('span')
-        const round = i % 3 === 0
-        bit.setAttribute('aria-hidden', 'true')
-        bit.style.cssText = `position:absolute; left:50%; top:50%; width:${round ? 7 : 6}px; height:${round ? 7 : 11}px; border-radius:${round ? '50%' : '1px'}; background:${COLOURS[i % COLOURS.length]}; pointer-events:none; z-index:10`
-        origin.append(bit)
-        // Out in a ring, upward bias, then falling and fading.
-        const angle = (i / 32) * Math.PI * 2 + Math.random() * 0.4
-        const reach = 70 + Math.random() * 90
-        const x = Math.cos(angle) * reach
-        const y = Math.sin(angle) * reach * 0.8 - 40
-        const spin = (Math.random() - 0.5) * 720
-        bit
-          .animate(
-            [
-              { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 1 },
-              { transform: `translate(calc(-50% + ${x}px), calc(-50% + ${y}px)) rotate(${spin / 2}deg)`, opacity: 1, offset: 0.45 },
-              { transform: `translate(calc(-50% + ${x * 1.2}px), calc(-50% + ${y + 110}px)) rotate(${spin}deg)`, opacity: 0 },
-            ],
-            { duration: 1300 + Math.random() * 500, easing: 'cubic-bezier(0.2, 0.7, 0.4, 1)', delay: Math.random() * 120 },
-          )
-          .finished.finally(() => bit.remove())
-      }
-    }, { rootMargin: '-50% 0px -50% 0px' })
+      burst(origin)
+    }, { rootMargin: '0px 0px -50% 0px' }) // the top half of the window: fires on reaching the middle, even after a fast scroll
     seen.observe(name)
+  }
+
+  /**
+   * Paper thrown up from the avatar: each piece gets its own push, weight and flutter, slows in the
+   * air, falls at a gentle top speed while swaying and flipping, and fades as it settles.
+   */
+  function burst(origin: HTMLElement) {
+    const pieces = Array.from({ length: 44 }, (_, i) => {
+      const el = document.createElement('span')
+      const kind = i % 4 // strips, squares and dots
+      const w = kind === 0 ? rand(4, 6) : kind === 3 ? rand(5, 7) : rand(6, 9)
+      const h = kind === 0 ? rand(10, 14) : kind === 3 ? w : rand(5, 8)
+      el.setAttribute('aria-hidden', 'true')
+      el.style.cssText = `position:absolute; left:50%; top:50%; width:${w}px; height:${h}px; margin:${-h / 2}px 0 0 ${-w / 2}px; border-radius:${kind === 3 ? '50%' : '1.5px'}; background:${COLOURS[i % COLOURS.length]}; pointer-events:none; z-index:10; will-change:transform, opacity; opacity:0`
+      origin.append(el)
+      // Mostly upward, spread wider for the lighter pieces; some go further than others.
+      const angle = rand(-Math.PI * 0.85, -Math.PI * 0.15)
+      const speed = rand(6, 12.5)
+      return {
+        el, x: rand(-8, 8), y: rand(-8, 8),
+        vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        drag: rand(0.955, 0.975), fall: rand(1.6, 2.8),
+        sway: rand(0.6, 1.6), swaySpeed: rand(0.004, 0.009), phase: rand(0, Math.PI * 2),
+        spin: rand(-9, 9), rot: rand(0, 360), flip: rand(0.006, 0.014),
+        delay: rand(0, 160), life: rand(1900, 2900),
+      }
+    })
+    const start = performance.now()
+    let last = start
+    const frame = (now: number) => {
+      const dt = Math.min(2.5, (now - last) / 16.67) // in 60 fps frames, capped after a stall
+      last = now
+      let alive = 0
+      for (const p of pieces) {
+        const t = now - start - p.delay
+        if (t < 0) { alive++; continue }
+        if (t > p.life) { p.el.remove(); continue }
+        alive++
+        p.vx *= Math.pow(p.drag, dt)
+        p.vy = Math.min(p.fall, p.vy * Math.pow(p.drag, dt) + 0.32 * dt)
+        p.x += (p.vx + Math.sin(t * p.swaySpeed + p.phase) * p.sway) * dt
+        p.y += p.vy * dt
+        p.rot += p.spin * dt
+        const fade = Math.min(1, t / 80, (p.life - t) / (p.life * 0.35))
+        p.el.style.opacity = String(fade)
+        p.el.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) rotate(${p.rot}deg) rotateX(${(t * p.flip * 180) % 360}deg)`
+      }
+      if (alive) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }
   const board: Promise<Board> = import.meta.env.DEV
     ? Promise.resolve(SAMPLE)
