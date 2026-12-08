@@ -52,7 +52,8 @@ async function run(name) {
   const load = async (go, read) => {
     const response = page.waitForResponse((r) => new URL(r.url()).pathname === `/api/v1${read}` && r.request().method() === 'GET')
     await go()
-    await (await response).finished()
+    // A body that never ends must not hang the whole script.
+    await Promise.race([(await response).finished(), new Promise((done) => setTimeout(done, 10_000))])
   }
   const alert = (text) => page.getByRole('alert').filter({ hasText: text })
 

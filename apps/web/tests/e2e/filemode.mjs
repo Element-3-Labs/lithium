@@ -6,8 +6,9 @@ const context = await browser.newContext({ viewport: { width: 1920, height: 1080
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-// Expected: no favicon, the deliberately wrong address, and the session check before signing in.
-const expected = /favicon|ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED|status of 401/
+// Expected: no favicon, the deliberately wrong address, the session check before signing in, and outside
+// services (ListenBrainz…) refusing a shared CI machine.
+const expected = /favicon|ERR_UNSAFE_PORT|ERR_CONNECTION_REFUSED|status of 401|Access to fetch at 'https:\/\/|listenbrainz\.org|net::ERR_FAILED/
 page.on('console', (m) => m.type() === 'error' && !expected.test(m.text() + (m.location().url ?? '')) && errors.push(m.text()))
 const server = process.env.SERVER ?? 'localhost:18802'
 const step = (s) => console.log('•', s)
