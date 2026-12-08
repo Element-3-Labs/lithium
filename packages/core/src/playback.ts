@@ -116,6 +116,12 @@ export const APPLE: Capabilities = {
   max_audio_channels: 8,
 }
 
+/**
+ * What the Apple TV's music player asks for: AVPlayer plays MP3, AAC (M4A) and FLAC files as they
+ * are, but FLAC inside HLS plays silent, so a conversion uses AAC.
+ */
+export const APPLE_MUSIC: Capabilities = { ...APPLE, containers: [...APPLE.containers, 'mp3', 'm4a', 'flac'], hls_flac_silent: true }
+
 /** What an Apple TV or Mac plays over AirPlay: Apple's player, which plays FLAC in HLS silently. */
 export const AIRPLAY: Capabilities = { ...APPLE, audio_codecs: APPLE.audio_codecs.filter((codec) => codec !== 'flac') }
 

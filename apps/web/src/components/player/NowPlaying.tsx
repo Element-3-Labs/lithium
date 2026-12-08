@@ -1,4 +1,4 @@
-import { formatDuration } from '@lithium/core'
+import { formatDuration, SLEEP_MINUTES } from '@lithium/core'
 import { ChevronDown, Info, MicVocal, Moon, Music, Pause, Play, SkipBack, SkipForward, Square } from 'lucide-react'
 import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Fragment, type ReactNode, useEffect, useState } from 'react'
@@ -159,7 +159,6 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
 /** Brings the details into view as they open, clear of the screen's bottom edge (their scroll margin; stable, so not again on every render). */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 
-const MINUTES = [15, 30, 45, 60]
 
 /** The sleep timer: stop in a while (fading out), or after this song or album. Says what's left. */
 function SleepMenu() {
@@ -181,7 +180,7 @@ function SleepMenu() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="center" className="z-[60]">
-        {MINUTES.map((minutes) => (
+        {SLEEP_MINUTES.map((minutes) => (
           <DropdownMenuItem key={minutes} onSelect={() => sleepTimer.set(sleepIn(minutes))}>
             In {minutes} minutes
           </DropdownMenuItem>
