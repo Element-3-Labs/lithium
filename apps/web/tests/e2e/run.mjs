@@ -21,11 +21,25 @@ const one = browsers.split(',')[0]
  * its variables; `app`: a separate web origin (a static server of the build) as APP_URL; `skip`: why it can't run here.
  */
 const golden1 = { servers: ['golden'] }
+const appletvApp = process.env.APPLETV_APP ?? join(repo, 'apps/appletv/ios/build/dd/Build/Products/Release-appletvsimulator/Lithium.app')
+const hasAppium = () => {
+  try {
+    return execFileSync('appium', ['driver', 'list', '--installed', '--json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).includes('xcuitest')
+  } catch {
+    return false
+  }
+}
 const base = (ctx) => ({ BASE_URL: ctx.urls[0], LITHIUM_URL: ctx.urls[0], BROWSERS: browsers, BROWSER: one, OUT_DIR: ctx.out, DB: join(ctx.dirs[0], 'lithium.db') })
 const SCRIPTS = {
   agents: golden1,
   'ai-matches': golden1,
   android: { skip: 'needs an Android device or emulator' },
+  // The simulator build: `pnpm --filter appletv prebuild`, then the xcodebuild in lithium-tv-apps.yml; and `appium driver install xcuitest`.
+  appletv: {
+    servers: ['golden'],
+    skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : !hasAppium() ? 'needs Appium with the XCUITest driver' : undefined,
+    env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, OUT: c.out, APPLETV_APP: appletvApp }),
+  },
   appmode: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'arr-import': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'arr-folder') }), before: (c) => mkdirSync(join(c.out, 'arr-folder'), { recursive: true }) },
   backups: { servers: ['golden', 'blank-restart'], dav: true, env: (c) => ({ NEW_URL: c.urls[1], DAV_URL: c.dav }) },

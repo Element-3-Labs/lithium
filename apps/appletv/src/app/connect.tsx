@@ -32,7 +32,7 @@ export default function Connect() {
       <Title>Where is your Lithium server?</Title>
       <Body muted>Its address is shown in the server’s web page, under Settings → Server.</Body>
       <View style={{ gap: space.md }}>
-        <Field label="Server address" value={address} onChangeText={setAddress} placeholder="192.168.1.20" keyboardType="url" autoFocus onSubmitEditing={submit} />
+        <Field label="Server address" value={address} onChangeText={setAddress} placeholder="192.168.1.20" keyboardType="url" onSubmitEditing={submit} />
         <ErrorText>{error}</ErrorText>
         <Button label={busy ? 'Connecting…' : 'Connect'} primary onPress={submit} disabled={busy} />
       </View>

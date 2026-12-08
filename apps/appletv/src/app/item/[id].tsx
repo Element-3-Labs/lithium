@@ -7,6 +7,7 @@ import { Focusable } from '@/components/Focusable'
 import { Poster } from '@/components/Poster'
 import { Body, Button, ErrorText, Loading, Screen } from '@/components/ui'
 import { formatDuration, formatRuntime, unwrap } from '@lithium/core'
+import { saving } from '@/lib/saving'
 import { useSession } from '@/lib/session'
 import { colors, radius, space, type } from '@/theme'
 
@@ -21,7 +22,7 @@ export default function Item() {
   useFocusEffect(
     useCallback(() => {
       const path = { params: { path: { id: Number(id) } } }
-      Promise.all([unwrap(api.GET('/api/v1/items/{id}', path)), unwrap(api.GET('/api/v1/items/{id}/children', path))]).then(
+      saving.current.then(() => Promise.all([unwrap(api.GET('/api/v1/items/{id}', path)), unwrap(api.GET('/api/v1/items/{id}/children', path))])).then(
         ([detail, kids]) => {
           setItem(detail)
           setChildren(kids)
