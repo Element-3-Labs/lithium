@@ -70,7 +70,7 @@
   .btn[aria-disabled="true"] { @apply pointer-events-none opacity-50; }
   .panel { @apply rounded-xl bg-surface p-6 sm:p-8; }
   .input {
-    @apply h-11 w-full rounded-md border border-border bg-transparent px-3 text-sm text-foreground placeholder:text-muted-foreground;
+    @apply h-11 w-full rounded-md border border-white/10 bg-background px-3 text-sm text-foreground transition-colors placeholder:text-muted-foreground/70 hover:border-white/20 focus:border-primary/60;
   }
   .input[aria-invalid="true"] { @apply border-danger; }
   /* Long-form pages (features, legal) rendered from Markdown. */

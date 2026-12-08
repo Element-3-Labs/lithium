@@ -36,6 +36,10 @@ const field = 'block text-sm font-medium'
 
     <fieldset class="hidden space-y-5" data-kind="issue" disabled>
       <legend class="sr-only">The issue</legend>
+      <p class="flex gap-3 rounded-xl bg-surface-raised p-4 text-sm leading-relaxed text-muted-foreground">
+        <Icon name="apps" class="mt-0.5 size-4 shrink-0 text-primary" />
+        <span><strong class="font-medium text-foreground">Using Lithium? Declare it from the app.</strong> Open your profile menu and choose Declare an issue: the app knows where you were and what was playing, and can attach a diagnostic report (device, recent errors, the server’s state), so we find the cause faster.</span>
+      </p>
       <div class="space-y-2">
         <label for="fb-what" class={field}>What happened?</label>
         <textarea id="fb-what" name="what" maxlength="4000" rows="4" required class="input h-auto py-2.5"></textarea>
