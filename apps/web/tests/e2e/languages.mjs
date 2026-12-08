@@ -1,6 +1,6 @@
 // Languages on a blank server: the wizard asks the owner's spoken and content languages (saved on the profile,
 // the content one as the server's metadata language); a voice command is heard in the spoken language and
-// answered aloud in it; Settings → Languages changes it. Speech recognition and text-to-speech are faked.
+// answered aloud in it when it can't act (what it did shows, unsaid); Settings → Languages changes it. Speech recognition and text-to-speech are faked.
 // Usage: LITHIUM_URL=http://localhost:18895 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/languages.mjs
 import { chromium, webkit } from 'playwright-core'
 
@@ -22,7 +22,7 @@ try {
     class FakeRecognition {
       start() {
         window.__heardIn.push(this.lang)
-        setTimeout(() => this.onresult?.({ results: [[{ transcript: 'pause' }]] }), 50)
+        setTimeout(() => this.onresult?.({ results: [[{ transcript: window.__words ?? 'next' }]] }), 50)
       }
       stop() {
         setTimeout(() => this.onend?.(), 10)
@@ -41,9 +41,10 @@ try {
     await page.getByLabel(label, { exact: true }).click()
     await page.getByRole('option', typeof option === 'string' ? { name: option, exact: true } : { name: option }).click()
   }
-  async function command(expectText, expectLang) {
+  /** Says `words` (by default "next", with nothing playing: it can't act, so it answers aloud). */
+  async function command(expectText, expectLang, words = 'next') {
     await page.locator('body').click({ position: { x: 600, y: 10 } })
-    await page.evaluate(() => (window.__spoken = []))
+    await page.evaluate((w) => ((window.__spoken = []), (window.__words = w)), words)
     await page.keyboard.down('Alt')
     await page.keyboard.down('Space')
     await page.waitForTimeout(300)
@@ -79,7 +80,7 @@ try {
   step('a voice command is heard in French and answered aloud in French')
   await page.goto(base)
   await page.waitForURL(`${base}/`)
-  await command('En pause', 'fr-FR')
+  await command('Rien après celle-ci', 'fr-FR', 'suivant')
   if ((await page.evaluate(() => window.__heardIn.at(-1))) !== 'fr-FR') fail('not recognized in French')
 
   step('Settings → Languages: back to English')
@@ -89,12 +90,24 @@ try {
   await page.waitForFunction(async () => true)
   await page.getByText('Saved').first().waitFor({ timeout: 5000 }).catch(() => fail('the new language was not saved'))
   await page.screenshot({ path: `${out}/languages-settings-${name}.png` })
-  await command('Paused', 'en-US')
+  await command('Nothing after this one', 'en-US')
+
+  step('a command that did what was asked shows it, without saying it aloud')
+  await page.locator('body').click({ position: { x: 600, y: 10 } })
+  await page.evaluate(() => ((window.__spoken = []), (window.__words = 'pause')))
+  await page.keyboard.down('Alt')
+  await page.keyboard.down('Space')
+  await page.waitForTimeout(300)
+  await page.keyboard.up('Space')
+  await page.keyboard.up('Alt')
+  await page.getByText('Paused', { exact: true }).first().waitFor({ timeout: 5000 })
+  await page.waitForTimeout(500)
+  if ((await page.evaluate(() => window.__spoken.length)) !== 0) fail('it said aloud what it did')
 
   step('"Answer aloud on this device" off: silent')
   await page.getByRole('button', { name: /^Spoken replies/ }).click()
   await page.getByRole('switch', { name: 'Answer aloud on this device' }).click()
-  await page.evaluate(() => (window.__spoken = []))
+  await page.evaluate(() => ((window.__spoken = []), (window.__words = 'next')))
   await page.keyboard.down('Alt')
   await page.keyboard.down('Space')
   await page.waitForTimeout(300)

@@ -205,7 +205,7 @@ export function AnswerAloudSwitch() {
     <label className="flex cursor-pointer items-start justify-between gap-6">
       <span>
         <span className="block font-medium">Answer aloud on this device</span>
-        <span className="mt-1 block text-sm text-muted-foreground">Voice commands say what they did, in the language you speak (English or French; other languages hear English).</span>
+        <span className="mt-1 block text-sm text-muted-foreground">Voice commands say when they can’t do what you asked, in the language you speak (English or French; other languages hear English). What they did shows on screen.</span>
       </span>
       <Switch checked={on} onCheckedChange={setAnswerAloud} aria-label="Answer aloud on this device" />
     </label>

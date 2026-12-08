@@ -1,4 +1,4 @@
-import { type HereAction, interpret, type PlayerCommand, type Reply, reply } from '@lithium/core'
+import { type HereAction, interpret, type PlayerCommand, type Reply, reply, saidAloud } from '@lithium/core'
 import { toast } from 'sonner'
 import { paletteCommands, setPaletteOpen } from './commandPalette'
 import { playerToggle, queue, resume, setRepeat, shuffleQueue, step, stop } from './queue'
@@ -19,10 +19,13 @@ export type VoiceState = { phase: 'listening' | 'working' | 'done'; heard: strin
 export const voice = createStore<VoiceState | null>(null)
 
 let clearing: ReturnType<typeof setTimeout> | undefined
-/** The command is done: shows what happened ("Playing Daft Punk") and says `spoken` aloud in the spoken language, then the pill goes. */
+/**
+ * The command is done: shows what happened ("Playing Daft Punk"), then the pill goes. Only a
+ * command that couldn't act ("Nothing playing") says `spoken` aloud, in the spoken language.
+ */
 export function voiceDone(result: string, spoken?: Reply) {
   // An agent's command shows its result but never talks.
-  if (spoken && !quiet) speak(reply(spokenLanguage(), spoken))
+  if (spoken && !quiet && saidAloud(spoken)) speak(reply(spokenLanguage(), spoken))
   quiet = false
   clearTimeout(clearing)
   voice.set((now) => ({ phase: 'done', heard: now?.heard ?? '', result }))

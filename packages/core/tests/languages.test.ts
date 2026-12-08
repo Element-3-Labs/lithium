@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bestLocale, LOCALES, localeName, reply } from '../src'
+import { bestLocale, LOCALES, localeName, reply, saidAloud } from '../src'
 
 describe('bestLocale', () => {
   it('takes the same tag, else the same language, else en-US', () => {
@@ -35,5 +35,14 @@ describe('reply', () => {
     expect(reply('fr-FR', { key: 'play', subject: 'Daft Punk' }).text).toBe('Lecture de Daft Punk')
     expect(reply('en-US', { key: 'play' }).text).toBe('Playing')
     expect(reply('fr-FR', { key: 'title', subject: 'Heat' }).text).toBe('Heat')
+  })
+})
+
+describe('saidAloud', () => {
+  it('says only what couldn’t be done, not what was', () => {
+    expect(saidAloud({ key: 'playing' })).toBe(false)
+    expect(saidAloud({ key: 'play', subject: 'Muse' })).toBe(false)
+    expect(saidAloud({ key: 'nothing-playing' })).toBe(true)
+    expect(saidAloud({ key: 'failed' })).toBe(true)
   })
 })

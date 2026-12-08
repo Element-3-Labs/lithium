@@ -7,6 +7,10 @@ export type ReplyKey =
   | 'play' | 'shuffle' | 'queue' | 'play-next' | 'resume' | 'watch' | 'download' | 'request' | 'open' | 'from-start' | 'watched' | 'favorite' | 'later'
 export type Reply = { key: ReplyKey; subject?: string }
 
+/** What's said aloud: only when nothing happened (or not yet), and why. What was done shows, unsaid. */
+const ALOUD: ReadonlySet<ReplyKey> = new Set(['nothing-after', 'nothing-before', 'nothing-playing', 'nothing-to-play', 'nothing-to-shuffle', 'nothing-here', 'failed', 'choose-one', 'still-working'])
+export const saidAloud = ({ key }: Reply) => ALOUD.has(key)
+
 const of = (subject: string | undefined, text: string, withSubject: (s: string) => string) => (subject ? withSubject(subject) : text)
 
 const TEXTS: Record<'en' | 'fr', Record<ReplyKey, (s?: string) => string>> = {
