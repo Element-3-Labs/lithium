@@ -93,6 +93,13 @@ async function run(name) {
   )
   if (new Set(shapes.map((s) => s.shape)).size < 2) throw new Error(`Recently added should mix shapes: ${JSON.stringify(shapes)}`)
   if (new Set(shapes.map((s) => s.height)).size !== 1) throw new Error(`Recently added artwork heights differ: ${JSON.stringify(shapes)}`)
+  // Every row alike (Coming this week's album covers among posters too).
+  const uneven = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-nav-row]')]
+      .map((row) => ({ row: row.closest('section')?.querySelector('h2')?.textContent, heights: [...new Set([...row.querySelectorAll('[data-shape] a > div:first-child, [data-shape] [data-media] > div:first-child')].map((d) => d.offsetHeight))] }))
+      .filter((r) => r.heights.length > 1),
+  )
+  if (uneven.length) throw new Error(`rows with artwork of different heights: ${JSON.stringify(uneven)}`)
   if (await row('Top watched').getByRole('progressbar').count()) throw new Error('progress bar in Top watched')
   await row('Movies').getByRole('link', { name: /^Show all/ }).waitFor()
 

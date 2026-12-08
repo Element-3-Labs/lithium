@@ -51,7 +51,8 @@ export default function DiscoverTile({
       : []),
   ]
   return (
-    <div className="group/tile relative">
+    // The shape, for rows that size tiles to one height (Row).
+    <div className="group/tile relative" data-shape={square ? 'square' : 'poster'}>
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${title.ref}`}
