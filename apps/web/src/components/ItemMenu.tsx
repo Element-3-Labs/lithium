@@ -141,18 +141,6 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
     )
   }
   const open = (id: number | null | undefined) => (id == null ? undefined : () => navigate(`/title/s-${server}-${id}`))
-  if (isQueueable(item.kind)) {
-    const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
-    return [
-      ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
-      ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
-      ...playlistActions(item, server),
-      ...save,
-    ]
-  }
-  if (isMusic(item.kind)) return []
-  const go = (what: string) => () => navigate(`/title/${ref}?do=${what}`)
-  const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
   async function setWatched(watched: boolean) {
     const path = { params: { path: { id: item.id } } }
     try {
@@ -161,10 +149,28 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
       toast.error((e as Error).message)
     }
   }
+  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
+  /** Mark watched until watched; Mark unwatched once watched or started (the resume position goes too). Never on music. */
+  const watchedActions = (group = false): MenuAction[] => [
+    ...(!item.watched ? [{ label: `Mark${all} watched`, icon: Check, onSelect: () => void setWatched(true), group }] : []),
+    ...(item.watched || item.position > 0 ? [{ label: 'Mark unwatched', icon: RotateCcw, onSelect: () => void setWatched(false), group: group && !!item.watched }] : []),
+  ]
+  if (isQueueable(item.kind)) {
+    const up = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: open(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: open(item.parent_id) } : null
+    return [
+      ...queueActions((shuffle) => playableOf(server, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }),
+      ...(item.kind === 'video' ? watchedActions(true) : []),
+      ...(up?.onSelect ? [{ ...up, onSelect: up.onSelect, group: true }] : []),
+      ...playlistActions(item, server),
+      ...save,
+    ]
+  }
+  if (isMusic(item.kind)) return []
+  const go = (what: string) => () => navigate(`/title/${ref}?do=${what}`)
+  const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
   const actions: MenuAction[] = [{ label: resumable ? 'Resume' : 'Play', icon: Play, onSelect: go('play') }]
   if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: go('start') })
-  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
-  actions.push(item.watched ? { label: 'Mark unwatched', icon: Check, onSelect: () => void setWatched(false) } : { label: `Mark${all} watched`, icon: Check, onSelect: () => void setWatched(true) })
+  actions.push(...watchedActions())
   const parent = open(item.parent_id)
   if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
   if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })

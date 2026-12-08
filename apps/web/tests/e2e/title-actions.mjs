@@ -176,6 +176,38 @@ async function run(name) {
   await player.waitFor({ state: 'detached' })
   await button('From the start').waitFor()
 
+  step('a started movie’s tile menu: Mark unwatched forgets where it was')
+  await page.goto(`${base}/`)
+  const tile = page.locator('a[data-media]', { hasText: 'Night Sky' }).first()
+  await tile.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Mark watched' }).waitFor()
+  await page.getByRole('menuitem', { name: 'Mark unwatched' }).click()
+  await page.waitForFunction(
+    async (id) => {
+      const r = await fetch(`/api/v1/items/${id}`, { credentials: 'include' })
+      const item = r.ok && (await r.json())
+      return item && item.position === 0 && !item.watched
+    },
+    movie.id,
+    { timeout: 10_000 },
+  )
+
+  step('a started clip’s tile menu has them too')
+  await call(page, 'PUT', `/items/${clip.id}/progress`, { position: 3, duration: 10 })
+  const key = (await call(page, 'GET', '/health')).public_key
+  await page.goto(`${base}/libraries/${encodeURIComponent(key)}/${sql(`SELECT library_id FROM items WHERE id = ${clip.id}`)}`)
+  await page.locator('a[data-media]', { hasText: 'Sunset clip' }).first().click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Mark watched' }).waitFor()
+  await page.getByRole('menuitem', { name: 'Mark unwatched' }).click()
+  await page.waitForFunction(
+    async (id) => {
+      const item = await (await fetch(`/api/v1/items/${id}`)).json()
+      return item.position === 0 && !item.watched
+    },
+    clip.id,
+    { timeout: 10_000 },
+  )
+
   step('a show: Play its next episode, Mark all watched and back, Monitored, the ⋯ menu')
   await page.goto(show.url)
   await heading('Breaking Bad').waitFor()
