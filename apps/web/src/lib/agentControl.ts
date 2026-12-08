@@ -155,6 +155,7 @@ export function playerControl(command: PlayerCommand, now: NowPlaying | null, mu
       return { ok: true, message: 'Paused' }
     case 'seek': {
       const to = Math.max(0, Math.min(command.position ?? 0, now.duration > 0 ? now.duration : Infinity))
+      if (!now.seek) return { ok: false, message: "Can't seek a live stream" }
       if (!(now.duration > 0)) return { ok: false, message: "Can't seek this yet" }
       now.seek(to)
       return { ok: true, message: `Moved to ${clock(to)}` }

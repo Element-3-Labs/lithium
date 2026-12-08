@@ -234,6 +234,11 @@ A **source** is a place media is read from or written to:
 - A "Who's watching?" screen lists the holder and their profiles; opening one checks its PIN and replaces the device session on each server.
 - Server admins see profiles under their holder ("Profile of …"); removing an account removes its profiles.
 
+### FR-19 Web radio [v1]
+- A **Radio** library holds web radio stations: no folders, never scanned. Everyone with the library listens; owners and admins add, edit and remove stations.
+- Stations come from a station directory (Radio Browser by default, its address a setting) or are entered by hand (name and stream address; a `.pls`/`.m3u` playlist is resolved to its stream). A station's stream must answer before it's kept.
+- A station plays straight from its stream in the music player, live: no time, no seeking, no progress, no crossfade; next and previous move between the library's stations.
+
 ---
 
 ## 6. Addon system

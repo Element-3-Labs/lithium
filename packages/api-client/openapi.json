@@ -6913,6 +6913,99 @@
         "x-scope": "manage"
       }
     },
+    "/api/v1/libraries/{id}/stations": {
+      "post": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Adds a station to a radio library, from the directory or by hand, once its stream answers.",
+        "operationId": "add_station",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Radio library id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewStation"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/libraries/{id}/titles": {
       "post": {
         "tags": [
@@ -11299,6 +11392,79 @@
         "x-scope": "full"
       }
     },
+    "/api/v1/radio/search": {
+      "get": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Stations of the directory (Radio Browser) matching a name, a country or a genre (owners and\nadmins, who pick the ones to add).",
+        "operationId": "search_radio",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Words of the station's name.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "description": "Country code (`FR`, `US`…).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tag",
+            "in": "query",
+            "description": "A genre (`jazz`).",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DirectoryStation"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/releases/identify": {
       "get": {
         "tags": [
@@ -13917,6 +14083,133 @@
         "security": [
           {}
         ]
+      }
+    },
+    "/api/v1/stations/{id}": {
+      "delete": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Removes a station from its library.",
+        "operationId": "delete_station",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Station (item) id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Changes a station's name, stream, logo, homepage or genres.",
+        "operationId": "update_station",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Station (item) id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StationChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/stats": {
@@ -18298,6 +18591,68 @@
           }
         }
       },
+      "DirectoryStation": {
+        "type": "object",
+        "description": "A station as the directory describes it.",
+        "required": [
+          "directory_id",
+          "name",
+          "url",
+          "genres"
+        ],
+        "properties": {
+          "bitrate": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In kbit/s; null when unknown."
+          },
+          "codec": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`MP3`, `AAC`, `OGG`…; null when unknown."
+          },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "directory_id": {
+            "type": "string",
+            "description": "The directory's id for it (Radio Browser's `stationuuid`)."
+          },
+          "genres": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string",
+            "description": "The stream URL (playlists already resolved by the directory)."
+          }
+        }
+      },
       "Discovered": {
         "type": "object",
         "description": "A movie, show or album found at the provider.",
@@ -20356,6 +20711,18 @@
             ],
             "description": "Movies and shows: certification as shown, e.g. `PG-13` or `12`."
           },
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "directory_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "duration": {
             "type": [
               "number",
@@ -20379,6 +20746,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "id": {
             "type": "integer",
@@ -20510,6 +20883,13 @@
               "null"
             ],
             "description": "A streaming library's movie or show: `pending` while its first check runs, then\n`available` or `unavailable`. Null for everything else, and when the person has their own\ncopy of the title in a library they can see (the stream isn't the only way to play it)."
+          },
+          "stream_url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A radio station: the stream it plays (straight from the station), its homepage, its\ncountry and its id in the station directory. Null for everything else."
           },
           "studios": {
             "type": "array",
@@ -20650,7 +21030,8 @@
           "artist",
           "album",
           "track",
-          "video"
+          "video",
+          "station"
         ]
       },
       "ItemMonitoring": {
@@ -21080,7 +21461,8 @@
           "movies",
           "shows",
           "music",
-          "other"
+          "other",
+          "radio"
         ]
       },
       "LibraryLanguages": {
@@ -22120,6 +22502,52 @@
               "null"
             ],
             "description": "The bot token (Telegram), the webhook address (Discord, Slack, Webhook) or an access\ntoken (ntfy)."
+          }
+        }
+      },
+      "NewStation": {
+        "type": "object",
+        "description": "A station to add: one of the directory (`directory_id`), or one entered by hand (`name` and `url`).",
+        "properties": {
+          "directory_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stream, or a `.pls`/`.m3u` playlist of it."
           }
         }
       },
@@ -25437,6 +25865,45 @@
           "job": {
             "type": "string",
             "description": "The job on the Activity page."
+          }
+        }
+      },
+      "StationChange": {
+        "type": "object",
+        "description": "Changes to a station; fields left out keep their value, an empty logo or homepage removes it.",
+        "properties": {
+          "genres": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "homepage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "logo_url": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },

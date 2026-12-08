@@ -49,6 +49,7 @@ export const KIND_ICONS: Record<Kind, LucideIcon> = {
   shows: Tv,
   music: Music,
   other: Clapperboard,
+  radio: Radio,
 }
 
 /** The icons a library may take, by the name the server keeps. */

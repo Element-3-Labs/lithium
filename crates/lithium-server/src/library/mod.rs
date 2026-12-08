@@ -26,6 +26,8 @@ pub enum LibraryKind {
     Shows,
     Music,
     Other,
+    /// Web radio stations, added by hand or from a station directory (see `crate::radio`).
+    Radio,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, sqlx::Type)]
@@ -40,6 +42,8 @@ pub enum ItemKind {
     Album,
     Track,
     Video,
+    /// A web radio station (in a radio library), with its row in `stations`.
+    Station,
 }
 
 /// Where a library's titles come from.

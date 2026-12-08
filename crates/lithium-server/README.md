@@ -248,6 +248,16 @@ Lithium has a built-in torrent client (librqbit). Usenet releases are refused un
 
 With a TMDB key, the metadata agent fetches each movie's certification (TMDB release dates) and each show's rating (TMDB content ratings, found by the show's TVDB or IMDb id). It prefers the metadata language's region, then the US, then any known rating. Ratings map to a minimum age (`PG-13` → 13, `TV-Y7` → 7, `FSK 12` → 12, …). Admins can set a rating by hand with `PUT /api/v1/items/{id}/rating` (`content_rating`, optional `min_age`); providers never replace it, and `DELETE` goes back to the provider's rating.
 
+## Web radio
+
+A library of kind `radio` holds web radio stations (items of kind `station`): no folders, never scanned. Owners and admins fill it:
+
+- `GET /api/v1/radio/search?q=&country=&tag=` searches the station directory: Radio Browser, or another server with its API set with `LITHIUM_RADIO_BROWSER_URL`. It returns up to 50 working stations.
+- `POST /api/v1/libraries/{id}/stations` adds one from the directory (`{ "directory_id": … }`) or by hand (`{ "name", "url", "logo_url"?, "homepage"?, "genres"? }`). The stream must answer first; a `.pls`/`.m3u` playlist is replaced by the stream it names. The same stream twice in a library is refused (409).
+- `PATCH` and `DELETE /api/v1/stations/{id}` edit and remove a station.
+
+Stations are listed by `GET /api/v1/libraries/{id}/items` with `stream_url`, `homepage`, `country` and `directory_id`; the logo is kept as the poster. Apps play `stream_url` directly: the server never relays a station.
+
 ## Server identity and public name
 
 On first start the server creates an Ed25519 keypair in `identity.key` in the data folder (readable only by its owner). The public key, shown in z-base-32 by `GET /api/v1/health`, identifies the server to apps and other servers. Back up this file with the database: a new key means a different server to your friends. A corrupt key file stops startup instead of being replaced.

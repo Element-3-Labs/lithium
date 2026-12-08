@@ -102,6 +102,16 @@ pub struct Item {
     pub season_number: Option<i64>,
     #[sqlx(default)]
     pub show_poster_url: Option<String>,
+    /// A radio station: the stream it plays (straight from the station), its homepage, its
+    /// country and its id in the station directory. Null for everything else.
+    #[sqlx(default)]
+    pub stream_url: Option<String>,
+    #[sqlx(default)]
+    pub homepage: Option<String>,
+    #[sqlx(default)]
+    pub country: Option<String>,
+    #[sqlx(default)]
+    pub directory_id: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema, sqlx::FromRow)]
@@ -525,8 +535,13 @@ fn item_columns() -> String {
         WHEN i.kind = 'track' THEN coalesce(i.colors,
         (SELECT a.colors FROM items a WHERE a.id = i.parent_id))
         ELSE i.colors END AS colors,
-    coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length, {FILE_AUDIO_CODEC} AS audio_codec,
-    {FILE_BITRATE} AS bitrate, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
+    coalesce(s.position, 0.0) AS position, s.duration, {FILE_LENGTH} AS length,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.codec FROM stations st WHERE st.item_id = i.id) ELSE {FILE_AUDIO_CODEC} END AS audio_codec,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.bitrate * 1000 FROM stations st WHERE st.item_id = i.id) ELSE {FILE_BITRATE} END AS bitrate,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.url FROM stations st WHERE st.item_id = i.id) END AS stream_url,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.homepage FROM stations st WHERE st.item_id = i.id) END AS homepage,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.country FROM stations st WHERE st.item_id = i.id) END AS country,
+    CASE WHEN i.kind = 'station' THEN (SELECT st.directory_id FROM stations st WHERE st.item_id = i.id) END AS directory_id, {FILE_SAMPLE_RATE} AS sample_rate, {FILE_AUDIO_CHANNELS} AS audio_channels,
     {CAN_DOWNLOAD} AS can_download,
     {} AS watched,
     coalesce(s.play_count, 0) AS play_count, s.last_played_at,
