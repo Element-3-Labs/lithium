@@ -1,0 +1,55 @@
+import { router } from 'expo-router'
+import { ArrowLeft } from 'lucide-react-native'
+import { createContext, type ReactNode, useContext } from 'react'
+import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { colors, layout, px, space, type } from '@/theme'
+import { Focusable } from './Focusable'
+
+const Main = createContext({ pad: layout.mainPadX, width: 0 })
+/** The main column: its width and its side padding (a row bleeds by it, web `.bleed`'s --pad). */
+export const useMain = () => useContext(Main)
+
+/** The main column's width (beside the sidebar) and side padding (px-14, plus half of what exceeds 1600). */
+export function useMainSize() {
+  const width = useWindowDimensions().width - layout.sidebar
+  return { width, pad: layout.mainPadX + Math.max(0, (width - layout.contentMax) / 2) }
+}
+
+/**
+ * A page in the main column (web layouts/Default.tsx `<main>`): beside the sidebar, at most 1600 wide
+ * and centred, padded px-14 py-12; "Back" on top unless it's Home.
+ */
+export function Page({ children, back = true, scroll = true, style }: { children: ReactNode; back?: boolean; scroll?: boolean; style?: ViewStyle }) {
+  const { pad, width } = useMainSize()
+  const content = (
+    <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY }, style]}>
+      {back && router.canGoBack() && <BackButton />}
+      {children}
+    </View>
+  )
+  return <Main.Provider value={{ pad, width }}>{scroll ? <ScrollView contentContainerStyle={{ flexGrow: 1 }}>{content}</ScrollView> : content}</Main.Provider>
+}
+
+/** "← Back" to the page before (web components/BackButton.tsx: a ghost small button, muted). */
+export function BackButton() {
+  return (
+    <Focusable
+      accessibilityRole="button"
+      accessibilityLabel="Back"
+      onPress={() => router.back()}
+      style={{ alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: space[1.5], height: px(36), paddingHorizontal: space[3], marginLeft: -space[3], marginBottom: space[4] }}
+    >
+      <ArrowLeft size={px(16)} color={colors.muted} />
+      <Text style={[type.bodySm, { color: colors.muted, fontWeight: '500' }]}>Back</Text>
+    </Focusable>
+  )
+}
+
+/** A page's title (web: text-3xl font-semibold tracking-tight). */
+export function PageTitle({ children }: { children: ReactNode }) {
+  return (
+    <Text accessibilityRole="header" style={[type.headline, { color: colors.foreground }]}>
+      {children}
+    </Text>
+  )
+}

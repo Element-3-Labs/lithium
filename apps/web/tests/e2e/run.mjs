@@ -40,6 +40,13 @@ const SCRIPTS = {
     skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : !hasAppium() ? 'needs Appium with the XCUITest driver' : undefined,
     env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, OUT: c.out, APPLETV_APP: appletvApp }),
   },
+  // Side by side: the web in TV mode and the Apple TV app (needs the same as appletv, and Chrome).
+  'appletv-parity': {
+    servers: ['golden'],
+    app: true,
+    skip: !existsSync(appletvApp) ? `needs the Apple TV simulator build at ${appletvApp}` : !hasAppium() ? 'needs Appium with the XCUITest driver' : undefined,
+    env: (c) => ({ SERVER: c.hosts[0], USER_NAME: 'alex', USER_PASSWORD: PASSWORD, OUT: c.out, APPLETV_APP: appletvApp }),
+  },
   appmode: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0], OUT: c.out, USER_NAME: 'alex', USER_PASSWORD: PASSWORD }) },
   'arr-import': { servers: ['golden'], env: (c) => ({ FOLDER: join(c.out, 'arr-folder') }), before: (c) => mkdirSync(join(c.out, 'arr-folder'), { recursive: true }) },
   backups: { servers: ['golden', 'blank-restart'], dav: true, env: (c) => ({ NEW_URL: c.urls[1], DAV_URL: c.dav }) },

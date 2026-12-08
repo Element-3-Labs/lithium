@@ -24,7 +24,17 @@
       "expo-router",
       "expo-secure-store",
       "react-native-video",
-      "expo-status-bar"
+      "expo-status-bar",
+      "expo-image",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/SpaceGrotesk-Medium.ttf"
+          ]
+        }
+      ],
+      "expo-audio"
     ],
     "ios": {
       "bundleIdentifier": "computer.lithium.client",

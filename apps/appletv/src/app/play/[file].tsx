@@ -169,9 +169,9 @@ export default function Play() {
           onError={onError}
         />
       )}
-      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, backgroundColor: 'rgba(0,0,0,0.55)' }}>
+      <View style={{ position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: space[4], padding: space[6], backgroundColor: 'rgba(0,0,0,0.55)' }}>
         <Button label="Back" onPress={() => router.back()} />
-        <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: type.title, fontWeight: '600' }}>
+        <Text numberOfLines={1} style={{ flex: 1, color: colors.foreground, fontSize: type.titleSm.fontSize, fontWeight: '600' }}>
           {params.title}
           {castFrom && params.from ? <Text style={{ fontWeight: '400', color: colors.muted }}>{`  ·  Cast from ${params.from}`}</Text> : null}
         </Text>
@@ -179,7 +179,7 @@ export default function Play() {
         {textTracks.length > 0 && <Button label={`Subtitles: ${chosen ? label(chosen, 'On') : 'Off'}`} onPress={cycleSubtitle} />}
       </View>
       {error ? (
-        <View style={{ position: 'absolute', bottom: space.xl, left: space.xl, right: space.xl }}>
+        <View style={{ position: 'absolute', bottom: space[10], left: space[10], right: space[10] }}>
           <ErrorText>{error}</ErrorText>
         </View>
       ) : null}

@@ -12,13 +12,13 @@ export function PinPad({ pin, onChange, onSubmit, busy }: { pin: string; onChang
     else if (pin.length < 8) onChange(pin + key)
   }
   return (
-    <View style={{ gap: space.lg, alignItems: 'center' }}>
-      <View style={{ flexDirection: 'row', gap: space.md }} accessibilityLabel={`${pin.length} digits entered`}>
+    <View style={{ gap: space[6], alignItems: 'center' }}>
+      <View style={{ flexDirection: 'row', gap: space[4] }} accessibilityLabel={`${pin.length} digits entered`}>
         {Array.from({ length: Math.max(4, pin.length) }, (_, n) => (
           <View key={n} style={{ width: 16, height: 16, borderRadius: 8, borderWidth: 2, borderColor: n < pin.length ? colors.accent : colors.muted, backgroundColor: n < pin.length ? colors.accent : 'transparent' }} />
         ))}
       </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: 3 * 88 + 2 * space.sm, gap: space.sm }}>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: 3 * 88 + 2 * space[2], gap: space[2] }}>
         {KEYS.map((key, n) => (
           <Focusable
             key={key}
@@ -27,9 +27,9 @@ export function PinPad({ pin, onChange, onSubmit, busy }: { pin: string; onChang
             hasTVPreferredFocus={n === 0}
             accessibilityRole="button"
             accessibilityLabel={key === '⌫' ? 'Delete last digit' : key}
-            style={{ width: 88, height: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: key === 'OK' ? colors.accent : colors.surfaceRaised, borderRadius: radius.md }}
+            style={{ width: 88, height: 72, alignItems: 'center', justifyContent: 'center', backgroundColor: key === 'OK' ? colors.accent : colors.surfaceRaisedFlat, borderRadius: radius.md }}
           >
-            <Text style={{ color: key === 'OK' ? colors.accentForeground : colors.foreground, fontSize: type.title, fontWeight: '600' }}>{key}</Text>
+            <Text style={{ color: key === 'OK' ? colors.accentForeground : colors.foreground, fontSize: type.titleSm.fontSize, fontWeight: '600' }}>{key}</Text>
           </Focusable>
         ))}
       </View>

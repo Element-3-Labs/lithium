@@ -1,0 +1,46 @@
+import { motion } from '@lithium/tokens'
+import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
+import { useEffect } from 'react'
+import { StyleSheet, View } from 'react-native'
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
+import { FocusBackdrop } from '@/components/FocusBackdrop'
+import { Sidebar } from '@/components/Sidebar'
+import { Loading } from '@/components/ui'
+import { useTheme } from '@/lib/artwork'
+import { useSession } from '@/lib/session'
+
+/** The navigation theme's ground is see-through: the shell's ground and backdrop show behind pages. */
+const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transparent', card: 'transparent' } }
+
+/**
+ * The web's Default layout in TV mode: the backdrop behind everything, the sidebar (which stays put),
+ * and the pages beside it, cross-fading (220 ms). The ground eases to an artwork's colour over 200 ms.
+ */
+export default function Shell() {
+  const { ready, server, token } = useSession()
+  const { background } = useTheme()
+  // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
+  const still = useReducedMotion()
+  const ground = useSharedValue(background)
+  useEffect(() => {
+    ground.value = withTiming(background, { duration: motion.base })
+  }, [background, ground])
+  const eased = useAnimatedStyle(() => ({ backgroundColor: ground.value }))
+
+  if (!ready) return <Loading />
+  if (!server) return <Redirect href="/connect" />
+  if (!token) return <Redirect href="/sign-in" />
+  return (
+    <Animated.View style={[StyleSheet.absoluteFill, eased]}>
+      <FocusBackdrop />
+      <View style={{ flex: 1, flexDirection: 'row' }}>
+        <Sidebar />
+        <View style={{ flex: 1 }}>
+          <ThemeProvider value={see}>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: 'transparent' }, animation: still ? 'none' : 'fade', animationDuration: motion.page }} />
+          </ThemeProvider>
+        </View>
+      </View>
+    </Animated.View>
+  )
+}

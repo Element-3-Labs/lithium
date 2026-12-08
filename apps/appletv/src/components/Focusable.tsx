@@ -1,31 +1,45 @@
-import { type ReactNode } from 'react'
-import { Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native'
-import { colors, radius } from '@/theme'
+import { type ReactNode, useState } from 'react'
+import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from 'react-native'
+import { useTheme } from '@/lib/artwork'
+import { tick } from '@/lib/navSound'
+import { layout, radius as radii } from '@/theme'
 
 type Props = Omit<PressableProps, 'style' | 'children'> & {
   style?: StyleProp<ViewStyle>
-  /** Grows a little when focused (posters). */
-  grow?: boolean
+  /** The corner radius the ring follows (the web's focus rule rounds to --radius-sm). */
+  radius?: number
+  /** Off where the item draws its own focus (a menu row's fill, a tile's frame). */
+  ring?: boolean
   children: ReactNode | ((state: { focused: boolean }) => ReactNode)
 }
 
-/** Anything selectable: reachable with a D-pad or keyboard, with a clear amber focus ring. */
-export function Focusable({ style, grow, children, ...props }: Props) {
+/** Anything selectable with the remote: the web's focus ring (3 px, 3 px out, in the accent) and the navigation tick. */
+export function Focusable({ style, radius = radii.sm, ring = true, children, onFocus, onBlur, ...props }: Props) {
+  const [focused, setFocused] = useState(false)
   return (
     <Pressable
       focusable
       {...props}
-      style={(state) => {
-        const focused = 'focused' in state && Boolean(state.focused)
-        return [
-          { borderRadius: radius.md, borderWidth: 3, borderColor: 'transparent' },
-          style,
-          focused && { borderColor: colors.accent, transform: grow ? [{ scale: 1.05 }] : undefined },
-          state.pressed && { opacity: 0.85 },
-        ]
+      onFocus={(e) => {
+        setFocused(true)
+        tick()
+        onFocus?.(e)
       }}
+      onBlur={(e) => {
+        setFocused(false)
+        onBlur?.(e)
+      }}
+      style={[{ borderRadius: radius }, style]}
     >
-      {(state) => (typeof children === 'function' ? children({ focused: 'focused' in state && Boolean(state.focused) }) : children)}
+      {typeof children === 'function' ? children({ focused }) : children}
+      {ring && focused && <Ring radius={radius} />}
     </Pressable>
   )
+}
+
+/** The focus ring around its parent: `outline: 3px solid var(--ring); outline-offset: 3px`. */
+export function Ring({ radius }: { radius: number }) {
+  const { accent } = useTheme()
+  const out = layout.ring + layout.ringOffset
+  return <View pointerEvents="none" style={{ position: 'absolute', top: -out, left: -out, right: -out, bottom: -out, borderWidth: layout.ring, borderColor: accent, borderRadius: radius + out }} />
 }
