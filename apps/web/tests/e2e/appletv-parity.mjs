@@ -1,0 +1,104 @@
+// Parity screenshots: each screen of the web UI in TV mode (Chrome, 1920×1080, as a TV shell on an app
+// origin) beside the same screen of the Apple TV app in the simulator (4K, scaled to 1920×1080), written
+// as side-by-side PNGs (web left, Apple TV right) into OUT, for a person to compare.
+// Env: APP_URL (the web build), LITHIUM_URL, SERVER (host:port), USER_NAME, USER_PASSWORD, OUT, APPLETV_APP, APPLETV_UDID.
+import { execFileSync } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { chromium } from 'playwright-core'
+import { apiAs, launch, step } from './lib/tvos.mjs'
+
+const { APP_URL, LITHIUM_URL, SERVER, USER_NAME, USER_PASSWORD, OUT, APPLETV_APP } = process.env
+const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+const api = apiAs(LITHIUM_URL, USER_NAME, USER_PASSWORD)
+const library = (await api('/libraries')).find((l) => l.kind === 'movies')
+const [movie] = (await api(`/libraries/${library.id}/items?limit=1`)).items
+await api.close()
+/** Long enough for the focused tile to be featured (120 ms) and its backdrop to load and fade in. */
+const SETTLE = 2500
+
+// The screens, as the same steps in both: `web(page)` and `tv(driver)` bring each one up.
+const screens = [
+  {
+    name: 'home',
+    web: (page) => page.getByRole('heading', { name: library.name }).waitFor(),
+    tv: (d) => d.see(library.name, { button: true }),
+  },
+  {
+    name: 'library',
+    web: async (page) => {
+      await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: library.name }).click()
+      await page.getByRole('heading', { name: library.name, level: 1 }).waitFor()
+    },
+    tv: async (d) => {
+      await d.press(library.name)
+      await d.see(`${library.stats.item_count.toLocaleString('en-US')} items`)
+    },
+  },
+  {
+    name: 'title',
+    web: async (page) => {
+      await page.getByRole('main').getByRole('link', { name: movie.title }).first().click()
+      await page.getByRole('heading', { name: movie.title, level: 1 }).waitFor()
+    },
+    tv: async (d) => {
+      await d.press(movie.title)
+      await d.see('Play', { button: true })
+    },
+  },
+]
+
+step('the web UI in TV mode')
+const browser = await chromium.launch({ channel: 'chrome', headless: true })
+const context = await browser.newContext({ viewport: { width: 1920, height: 1080 } })
+// Signed in already (a device token, as the TV shells keep it): the welcome screen would find other servers on this network.
+const login = await fetch(`${LITHIUM_URL}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: USER_NAME, password: USER_PASSWORD, device_name: 'parity' }) }).then((r) => r.json())
+const health = await fetch(`${LITHIUM_URL}/api/v1/health`).then((r) => r.json())
+await context.addInitScript(
+  ([entry]) => {
+    window.lithiumShell = { platform: 'tizen', tv: true }
+    if (!localStorage.getItem('lithium-servers')) localStorage.setItem('lithium-servers', JSON.stringify([entry]))
+  },
+  [{ key: health.public_key, url: LITHIUM_URL, name: health.server_name, token: login.token, user: null }],
+)
+const page = await context.newPage()
+page.on('pageerror', (e) => console.error('page error:', e.message))
+try {
+await page.goto(`${APP_URL}/`)
+for (const screen of screens) {
+  await screen.web(page)
+  // The pointer out of the way: it would feature what it rests on.
+  await page.mouse.move(1919, 1079)
+  await wait(SETTLE)
+  await page.screenshot({ path: `${OUT}/web-${screen.name}.png` })
+  step(`web: ${screen.name}`)
+}
+} catch (e) {
+  console.error('✗ web:', e.message)
+  await page.screenshot({ path: `${OUT}/web-failure.png` }).catch(() => {})
+  process.exit(1)
+}
+await browser.close()
+
+step('the Apple TV app')
+const tv = await launch({ app: APPLETV_APP, out: OUT })
+let failed = false
+try {
+  await tv.start()
+  await tv.signIn(SERVER, USER_NAME, USER_PASSWORD)
+  for (const screen of screens) {
+    await screen.tv(tv)
+    await wait(SETTLE)
+    writeFileSync(`${OUT}/tv-${screen.name}-4k.png`, await tv.screenshot())
+    execFileSync('magick', [`${OUT}/tv-${screen.name}-4k.png`, '-resize', '1920x1080', `${OUT}/tv-${screen.name}.png`])
+    execFileSync('magick', [`${OUT}/web-${screen.name}.png`, `${OUT}/tv-${screen.name}.png`, '+append', `${OUT}/parity-${screen.name}.png`])
+    step(`parity-${screen.name}.png`)
+  }
+  console.log('✓ parity screenshots written')
+} catch (e) {
+  failed = true
+  console.error('✗', e.message)
+  await tv.shot('failure').catch(() => {})
+} finally {
+  await tv.close()
+}
+process.exit(failed ? 1 : 0)
