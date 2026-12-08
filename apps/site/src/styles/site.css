@@ -129,6 +129,10 @@
   .pill[aria-current='page'] svg { @apply text-primary; }
   /* Poster lift: screenshots and cards rise like the app's poster tiles. */
   .lift { @apply transition-transform duration-200 hover:scale-[1.015]; }
+  /* A key, in shortcut hints. */
+  .kbd { @apply inline-block min-w-5 rounded-sm border border-white/10 bg-background/60 px-1 text-center font-sans text-[0.7rem] leading-[1.125rem] font-medium text-muted-foreground; }
+  /* The command palette (CommandPalette.astro) eases in; still for reduced motion (base layer). */
+  .palette[open] { animation: palette-in 140ms ease-out; }
   .footer-link { @apply rounded-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:text-foreground; }
 }
 
@@ -163,4 +167,8 @@
   mix-blend-mode: overlay;
   opacity: var(--grain, 0.12);
   mask-image: radial-gradient(closest-side, black 40%, transparent);
+}
+
+@keyframes palette-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.99); }
 }

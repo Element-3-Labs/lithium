@@ -2,6 +2,7 @@
 import '../styles/site.css'
 import logo from '../assets/logo.png'
 import { Image } from 'astro:assets'
+import CommandPalette from '../components/CommandPalette.astro'
 import CookieBanner from '../components/CookieBanner.astro'
 import FeedbackDialog from '../components/FeedbackDialog.astro'
 import Icon from '../components/Icon.astro'
@@ -109,9 +110,12 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
             <a href={menu.href} class="nav-item py-2" aria-current={path.startsWith(menu.href) ? 'page' : undefined}><Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}</a>
           ))}
         </nav>
-        <div class="relative ml-auto hidden lg:block" data-menu>
+        <button type="button" data-palette class="ml-auto hidden h-9 items-center gap-2 rounded-md border border-white/10 bg-background/50 pr-2 pl-2.5 text-sm text-muted-foreground transition-colors hover:border-white/20 hover:text-foreground lg:inline-flex">
+          <Icon name="search" class="size-4" /><span class="sr-only">Search</span><kbd class="kbd hidden xl:inline-block" aria-hidden="true"><span data-mod>⌘</span>K</kbd>
+        </button>
+        <div class="relative hidden lg:block" data-menu>
           <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
-            <Icon name="inbox" /><span class="sr-only xl:not-sr-only">Feedback</span><Icon name="chevron" class="hidden size-4 transition-transform xl:block [[aria-expanded=true]>&]:rotate-180" />
+            <Icon name="inbox" /><span class="sr-only">Feedback</span><Icon name="chevron" class="hidden size-4 transition-transform xl:block [[aria-expanded=true]>&]:rotate-180" />
           </button>
           <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-max min-w-64 space-y-1 bg-surface p-2 whitespace-nowrap">
             <li>
@@ -129,7 +133,8 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           </ul>
         </div>
         <a href="/donate/" class="btn btn-primary ml-1 hidden lg:inline-flex" aria-current={path.startsWith('/donate') ? 'page' : undefined}><Icon name="heart" class="size-4" />Donate</a>
-        <button type="button" class="btn btn-ghost ml-auto px-3 lg:hidden" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu" id="menu-button">
+        <button type="button" data-palette class="btn btn-ghost ml-auto px-3 lg:hidden" aria-label="Search"><Icon name="search" class="size-5" /></button>
+        <button type="button" class="btn btn-ghost px-3 lg:hidden" aria-expanded="false" aria-controls="mobile-nav" aria-label="Menu" id="menu-button">
           <Icon name="menu" class="size-5 [[aria-expanded=true]>&]:hidden" /><Icon name="x" class="hidden size-5 [[aria-expanded=true]>&]:block" />
         </button>
       </div>
@@ -193,6 +198,7 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
 
     <CookieBanner />
     <FeedbackDialog />
+    <CommandPalette />
 
     <!-- PostHog (EU), loaded only after Accept: page views, how far each page is read, and the
          events of src/lib/track.ts. No autocapture, recording or cookies (localStorage, cleared on Decline). -->
