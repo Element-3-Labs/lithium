@@ -48,6 +48,8 @@ export function QueueButtons() {
   const shuffle = () => (app ? tell(command(app.id, { type: 'queue', action: shuffled ? 'unshuffle' : 'shuffle' })) : shuffled ? unshuffleQueue() : shuffleQueue())
   const cycle = () => (app ? tell(command(app.id, { type: 'queue', action: 'repeat', mode: REPEAT_NEXT[repeat] })) : setRepeat(REPEAT_NEXT[repeat]))
   const RepeatIcon = repeat === 'one' ? Repeat1 : Repeat
+  // A live station never ends: repeat, shuffle and the queue mean nothing for it (Previous and Next station stay).
+  if (!remote && current(local!)?.item.kind === 'station') return null
   return (
     <>
       <Button variant="ghost" size="icon" aria-label={shuffled ? 'Unshuffle the queue' : 'Shuffle the queue'} aria-pressed={shuffled} className={cn(shuffled && 'text-primary')} onClick={shuffle}>
@@ -99,6 +101,8 @@ export default function QueuePlayer() {
         return openNowPlaying()
       }
       if (!queue.get() && !controlling.get()) return
+      // A station has no queue to show.
+      if (!controlling.get() && current(queue.get()!)?.item.kind === 'station') return
       event.preventDefault()
       queuePanel.set(true)
     }
@@ -217,10 +221,14 @@ function useMusicCommands(state: Queue | null, entry: Entry | undefined): Palett
   return [
     ...(nextIndex(state) != null ? [cmd('next', 'Next track', SkipForward, () => step(1))] : []),
     ...(previousIndex(state) != null ? [cmd('previous', 'Previous track', SkipBack, () => step(-1))] : []),
-    cmd('repeat', `Repeat ${REPEAT_WORD[next]}`, next === 'one' ? Repeat1 : Repeat, () => setRepeat(next)),
-    cmd('shuffle', state.original ? 'Shuffle off' : 'Shuffle on', Shuffle, () => (state.original ? unshuffleQueue() : shuffleQueue())),
+    ...(entry.item.kind !== 'station'
+      ? [
+          cmd('repeat', `Repeat ${REPEAT_WORD[next]}`, next === 'one' ? Repeat1 : Repeat, () => setRepeat(next)),
+          cmd('shuffle', state.original ? 'Shuffle off' : 'Shuffle on', Shuffle, () => (state.original ? unshuffleQueue() : shuffleQueue())),
+          cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
+        ]
+      : []),
     ...(entry.item.kind === 'track' ? [cmd('player', 'Show the player full screen', ChevronUp, openNowPlaying, 'N')] : []),
-    cmd('queue', 'Show queue', ListMusic, () => queuePanel.set(true), 'Q'),
     ...(state.items.length > state.index + 1 ? [cmd('clear', 'Clear the rest of the queue', ListX, clearUpcoming)] : []),
     entry.item.kind === 'station'
       ? cmd('go', 'Go to the station’s library', Disc3, () => navigate(`/libraries/${entry.server}/${entry.item.library_id}`))
