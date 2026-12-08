@@ -134,6 +134,7 @@ async fn fixture() -> Fixture {
         opensubtitles_api: base,
         listenbrainz_api: "http://127.0.0.1:9".into(),
         lrclib_api: "http://127.0.0.1:9".into(),
+        radio_browser: "http://127.0.0.1:9".into(),
     };
     let data = tempfile::tempdir().unwrap();
     let state = AppState::open_with(data.path(), urls).await.unwrap();

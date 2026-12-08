@@ -37,6 +37,7 @@ mod playback;
 mod playlists;
 mod private_indexers;
 mod profiles;
+mod radio;
 mod remote;
 mod requests;
 mod scan;

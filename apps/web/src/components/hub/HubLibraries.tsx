@@ -12,7 +12,7 @@ import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 /** A phone list row: big enough for a thumb, with a chevron when it opens a page. */
 export const hubRow = 'flex min-h-14 items-center gap-4 rounded-lg px-3 py-2 text-base transition-colors hover:bg-foreground/10'
 
-const COUNT = { movies: 'movie', shows: 'show', music: 'artist', other: 'video' } as const
+const COUNT = { movies: 'movie', shows: 'show', music: 'artist', other: 'video', radio: 'station' } as const
 
 /** The person's libraries of `kinds`, in their sidebar order (the ones they hid left out). */
 export function useHubLibraries(kinds: Schemas['LibraryKind'][]): Library[] {

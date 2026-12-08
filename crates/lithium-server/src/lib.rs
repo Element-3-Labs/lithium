@@ -23,6 +23,7 @@ pub mod metadata;
 pub mod notify;
 pub mod playback;
 pub mod public_name;
+pub mod radio;
 pub mod remote;
 pub mod share;
 mod subsonic;

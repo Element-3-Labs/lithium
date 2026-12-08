@@ -84,12 +84,12 @@ export function watchedBy(names: string[], viewers: number, verb = 'Watched'): s
   return `${verb} by ${shown.join(', ')} and ${rest} ${rest === 1 ? 'other' : 'others'}`
 }
 
-const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video' } as const
+const STAT_WORDS = { movies: 'movie', shows: 'show', music: 'artist', other: 'video', radio: 'station' } as const
 
 /** The collection in one line's parts: "1,204 movies", "87 shows"…, then the total size. Empty kinds are left out. */
 export function homeStats(libraries: Pick<Schemas['Library'], 'kind' | 'stats'>[]): string[] {
   if (!libraries.length) return []
-  const counts = { movies: 0, shows: 0, music: 0, other: 0 }
+  const counts = { movies: 0, shows: 0, music: 0, other: 0, radio: 0 }
   let size = 0
   for (const library of libraries) {
     counts[library.kind] += library.stats.item_count

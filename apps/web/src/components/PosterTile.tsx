@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { memo, type ReactNode, useRef } from 'react'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
-import { Clapperboard, Film, Music, Tv } from 'lucide-react'
+import { Clapperboard, Film, Music, Radio, Tv } from 'lucide-react'
 import { useHeroTile } from '@/hooks/useHeroPoster'
 import { ServerImg } from '@/lib/image'
 import { ItemContextMenu, useItemActions } from '@/components/ItemMenu'
@@ -19,7 +19,7 @@ import { cn } from '@/lib/utils'
 
 type Item = Schemas['Item']
 
-const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard } as const
+const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music, album: Music, track: Music, video: Clapperboard, station: Radio } as const
 
 /**
  * A focusable artwork tile linking to a title page, with progress and watched marks. `server` is the
@@ -51,7 +51,7 @@ export default memo(function PosterTile({
   const asShow = item.kind === 'episode' && !!item.show_title
   const poster = asShow ? item.show_poster_url : item.poster_url
   const name = asShow ? item.show_title! : item.title
-  const shape = ['artist', 'album', 'track'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
+  const shape = ['artist', 'album', 'track', 'station'].includes(item.kind) ? 'aspect-square' : !asShow && ['episode', 'video'].includes(item.kind) ? 'aspect-video' : 'aspect-[2/3]'
   const Fallback = FALLBACK[item.kind]
   /** Resume progress 0–100, when a player reported the duration. */
   const { position, duration, watched } = item

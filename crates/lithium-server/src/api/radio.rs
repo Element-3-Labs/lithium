@@ -1,0 +1,405 @@
+//! Radio libraries' stations: searching the station directory, and adding, editing and removing
+//! stations (owners and admins). Everyone who sees the library lists them as its items.
+
+use axum::Json;
+use axum::extract::State;
+use axum::http::StatusCode;
+use serde::Deserialize;
+use utoipa::{IntoParams, ToSchema};
+
+use crate::AppState;
+use crate::api::items::{Item, visible_item};
+use crate::auth::{CurrentUser, NOW};
+use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery};
+use crate::library::{self, LibraryKind};
+use crate::radio::{self, DirectoryStation};
+
+const MAX_NAME: usize = 200;
+const MAX_URL: usize = 2000;
+const MAX_GENRES: usize = 8;
+const MAX_GENRE: usize = 40;
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct SearchQuery {
+    /// Words of the station's name.
+    #[serde(default)]
+    pub q: String,
+    /// Country code (`FR`, `US`…).
+    pub country: Option<String>,
+    /// A genre (`jazz`).
+    pub tag: Option<String>,
+}
+
+fn directory_down(e: anyhow::Error) -> ApiError {
+    tracing::warn!(error = %e, "station directory unreachable");
+    ApiError::Rejected(
+        StatusCode::BAD_GATEWAY,
+        "The station directory can't be reached right now".into(),
+    )
+}
+
+fn filled(text: Option<&str>) -> Option<&str> {
+    text.map(str::trim).filter(|t| !t.is_empty())
+}
+
+/// Stations of the directory (Radio Browser) matching a name, a country or a genre (owners and
+/// admins, who pick the ones to add).
+#[utoipa::path(operation_id = "search_radio", get, path = "/radio/search", tag = "radio",
+    params(SearchQuery),
+    responses((status = 200, body = Vec<DirectoryStation>), (status = 403, body = crate::error::Problem),
+        (status = 502, body = crate::error::Problem)))]
+pub async fn search(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiQuery(query): ApiQuery<SearchQuery>,
+) -> Result<Json<Vec<DirectoryStation>>, ApiError> {
+    current.require_admin()?;
+    let found = radio::search(
+        &state.metadata.http,
+        query.q.trim(),
+        filled(query.country.as_deref()),
+        filled(query.tag.as_deref()),
+    )
+    .await
+    .map_err(directory_down)?;
+    Ok(Json(found))
+}
+
+/// A station to add: one of the directory (`directory_id`), or one entered by hand (`name` and `url`).
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct NewStation {
+    pub directory_id: Option<String>,
+    pub name: Option<String>,
+    /// The stream, or a `.pls`/`.m3u` playlist of it.
+    pub url: Option<String>,
+    pub logo_url: Option<String>,
+    pub homepage: Option<String>,
+    pub genres: Option<Vec<String>>,
+}
+
+/// Changes to a station; fields left out keep their value, an empty logo or homepage removes it.
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct StationChange {
+    pub name: Option<String>,
+    pub url: Option<String>,
+    pub logo_url: Option<String>,
+    pub homepage: Option<String>,
+    pub genres: Option<Vec<String>>,
+}
+
+fn check_name(name: &str) -> Result<String, ApiError> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > MAX_NAME {
+        return Err(ApiError::BadRequest(format!(
+            "a station's name has 1 to {MAX_NAME} characters"
+        )));
+    }
+    Ok(name.to_owned())
+}
+
+/// An optional web address: `None` when empty, refused when it isn't http(s).
+fn check_link(url: Option<&str>, what: &str) -> Result<Option<String>, ApiError> {
+    match filled(url) {
+        None => Ok(None),
+        Some(url) if url.len() <= MAX_URL && radio::web_url(url) => Ok(Some(url.to_owned())),
+        Some(_) => Err(ApiError::BadRequest(format!(
+            "the {what} must be an http or https address"
+        ))),
+    }
+}
+
+fn check_genres(genres: &[String]) -> Result<Vec<String>, ApiError> {
+    let genres: Vec<String> = genres
+        .iter()
+        .map(|g| g.trim().to_owned())
+        .filter(|g| !g.is_empty())
+        .collect();
+    if genres.len() > MAX_GENRES || genres.iter().any(|g| g.chars().count() > MAX_GENRE) {
+        return Err(ApiError::BadRequest(format!(
+            "at most {MAX_GENRES} genres of {MAX_GENRE} characters"
+        )));
+    }
+    Ok(genres)
+}
+
+/// The stream `url` plays (a playlist resolved), or 400 when it doesn't answer.
+async fn reachable(state: &AppState, url: &str) -> Result<String, ApiError> {
+    let url = check_link(Some(url), "stream URL")?
+        .ok_or_else(|| ApiError::BadRequest("a station needs its stream URL".into()))?;
+    radio::resolve(&state.metadata.http, &url)
+        .await
+        .map_err(|e| {
+            tracing::info!(url, error = %e, "station unreachable");
+            ApiError::BadRequest("This station can't be reached".into())
+        })
+}
+
+/// 409 when the library already has this stream or directory station (other than `except`).
+async fn not_there(
+    state: &AppState,
+    library_id: i64,
+    url: &str,
+    directory_id: Option<&str>,
+    except: i64,
+) -> Result<(), ApiError> {
+    let taken: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM stations st JOIN items i ON i.id = st.item_id
+         WHERE i.library_id = ? AND i.id != ? AND (st.url = ? OR st.directory_id = ?))",
+    )
+    .bind(library_id)
+    .bind(except)
+    .bind(url)
+    .bind(directory_id)
+    .fetch_one(&state.db)
+    .await?;
+    if taken {
+        return Err(ApiError::Conflict(
+            "This station is already in the library".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Keeps the station's logo as its poster (or removes it with `None`). A logo that can't be read
+/// leaves the station without one.
+async fn set_logo(state: &AppState, id: i64, url: Option<&str>) -> Result<(), ApiError> {
+    let dir = state.metadata.images_dir.join(id.to_string());
+    let _ = tokio::fs::remove_dir_all(&dir).await;
+    let mut path = None;
+    if let Some(url) = url
+        && let Some((bytes, ext)) = radio::logo(&state.metadata.http, url).await
+    {
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(anyhow::Error::from)?;
+        let file = dir.join(format!("station-logo.{ext}"));
+        tokio::fs::write(&file, bytes)
+            .await
+            .map_err(anyhow::Error::from)?;
+        path = Some(file.to_string_lossy().into_owned());
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    sqlx::query("UPDATE items SET local_poster = ?, local_mtime = ? WHERE id = ?")
+        .bind(path)
+        .bind(now)
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    Ok(())
+}
+
+/// Adds a station to a radio library, from the directory or by hand, once its stream answers.
+#[utoipa::path(operation_id = "add_station", post, path = "/libraries/{id}/stations", tag = "radio",
+    params(("id" = i64, Path, description = "Radio library id")),
+    request_body = NewStation,
+    responses((status = 201, body = Item), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem),
+        (status = 409, body = crate::error::Problem), (status = 502, body = crate::error::Problem)))]
+pub async fn add(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(library_id): ApiPath<i64>,
+    ApiJson(body): ApiJson<NewStation>,
+) -> Result<(StatusCode, Json<Item>), ApiError> {
+    current.require_admin()?;
+    if library::visible_library(&state, &current, library_id)
+        .await?
+        .kind
+        != LibraryKind::Radio
+    {
+        return Err(ApiError::BadRequest(
+            "stations go in a radio library".into(),
+        ));
+    }
+    let station = match filled(body.directory_id.as_deref()) {
+        Some(directory_id) => radio::station(&state.metadata.http, directory_id)
+            .await
+            .map_err(directory_down)?
+            .ok_or_else(|| {
+                ApiError::BadRequest("The station directory doesn't know this station".into())
+            })?,
+        None => DirectoryStation {
+            directory_id: String::new(),
+            name: check_name(body.name.as_deref().unwrap_or_default())?,
+            url: body.url.clone().unwrap_or_default(),
+            homepage: check_link(body.homepage.as_deref(), "homepage")?,
+            logo_url: check_link(body.logo_url.as_deref(), "logo")?,
+            country: None,
+            genres: check_genres(body.genres.as_deref().unwrap_or_default())?,
+            codec: None,
+            bitrate: None,
+        },
+    };
+    let directory_id = filled(Some(&station.directory_id)).map(str::to_owned);
+    not_there(&state, library_id, &station.url, directory_id.as_deref(), 0).await?;
+    let url = reachable(&state, &station.url).await?;
+    not_there(&state, library_id, &url, directory_id.as_deref(), 0).await?;
+
+    let match_key = match &directory_id {
+        Some(id) => format!("radio:{id}"),
+        None => format!("url:{url}"),
+    };
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    // Never matched nor given details: a station's info is what was entered or found.
+    let id: i64 = sqlx::query_scalar(&format!(
+        "INSERT INTO items (library_id, kind, title, sort_title, match_key, genres, metadata_status,
+             details_status, added_at)
+         VALUES (?, 'station', ?, ?, ?, ?, 'none', 'none', {NOW}) RETURNING id"
+    ))
+    .bind(library_id)
+    .bind(&station.name)
+    .bind(library::parse::sort_title(&station.name))
+    .bind(&match_key)
+    .bind(sqlx::types::Json(&station.genres))
+    .fetch_one(&mut *tx)
+    .await?;
+    sqlx::query(
+        "INSERT INTO stations (item_id, url, homepage, logo_url, country, codec, bitrate, directory_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    )
+    .bind(id)
+    .bind(&url)
+    .bind(&station.homepage)
+    .bind(&station.logo_url)
+    .bind(&station.country)
+    .bind(&station.codec)
+    .bind(station.bitrate)
+    .bind(&directory_id)
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    set_logo(&state, id, station.logo_url.as_deref()).await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(visible_item(&state, &current, id).await?),
+    ))
+}
+
+/// A station the caller (an admin) may change: its library id; 404 otherwise.
+async fn station_library(
+    state: &AppState,
+    current: &CurrentUser,
+    id: i64,
+) -> Result<i64, ApiError> {
+    current.require_admin()?;
+    let library_id: i64 =
+        sqlx::query_scalar("SELECT library_id FROM items WHERE id = ? AND kind = 'station'")
+            .bind(id)
+            .fetch_optional(&state.db)
+            .await?
+            .ok_or(ApiError::NotFound)?;
+    library::visible_library(state, current, library_id).await?;
+    Ok(library_id)
+}
+
+/// Changes a station's name, stream, logo, homepage or genres.
+#[utoipa::path(operation_id = "update_station", patch, path = "/stations/{id}", tag = "radio",
+    params(("id" = i64, Path, description = "Station (item) id")),
+    request_body = StationChange,
+    responses((status = 200, body = Item), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem),
+        (status = 409, body = crate::error::Problem)))]
+pub async fn update(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    ApiJson(body): ApiJson<StationChange>,
+) -> Result<Json<Item>, ApiError> {
+    let library_id = station_library(&state, &current, id).await?;
+    let name = body.name.as_deref().map(check_name).transpose()?;
+    let genres = body.genres.as_deref().map(check_genres).transpose()?;
+    let homepage = match &body.homepage {
+        Some(link) => Some(check_link(Some(link), "homepage")?),
+        None => None,
+    };
+    let logo = match &body.logo_url {
+        Some(link) => Some(check_link(Some(link), "logo")?),
+        None => None,
+    };
+    let url = match &body.url {
+        Some(url) => {
+            let url = reachable(&state, url).await?;
+            not_there(&state, library_id, &url, None, id).await?;
+            Some(url)
+        }
+        None => None,
+    };
+    let mut tx = crate::db::begin_write(&state.db).await?;
+    if let Some(name) = &name {
+        sqlx::query("UPDATE items SET title = ?, sort_title = ? WHERE id = ?")
+            .bind(name)
+            .bind(library::parse::sort_title(name))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(genres) = &genres {
+        sqlx::query("UPDATE items SET genres = ? WHERE id = ?")
+            .bind(sqlx::types::Json(genres))
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    // A changed stream is no longer the directory's station: the match key follows the URL.
+    if let Some(url) = &url {
+        sqlx::query(
+            "UPDATE stations SET url = ?,
+                 directory_id = CASE WHEN url = ? THEN directory_id END WHERE item_id = ?",
+        )
+        .bind(url)
+        .bind(url)
+        .bind(id)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query(
+            "UPDATE items SET match_key = coalesce(
+                 (SELECT 'radio:' || directory_id FROM stations WHERE item_id = ?1), 'url:' || ?2)
+             WHERE id = ?1",
+        )
+        .bind(id)
+        .bind(url)
+        .execute(&mut *tx)
+        .await?;
+    }
+    if let Some(homepage) = &homepage {
+        sqlx::query("UPDATE stations SET homepage = ? WHERE item_id = ?")
+            .bind(homepage)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    if let Some(logo) = &logo {
+        sqlx::query("UPDATE stations SET logo_url = ? WHERE item_id = ?")
+            .bind(logo)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    if let Some(logo) = logo {
+        set_logo(&state, id, logo.as_deref()).await?;
+    }
+    Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// Removes a station from its library.
+#[utoipa::path(operation_id = "delete_station", delete, path = "/stations/{id}", tag = "radio",
+    params(("id" = i64, Path, description = "Station (item) id")),
+    responses((status = 204), (status = 403, body = crate::error::Problem),
+        (status = 404, body = crate::error::Problem)))]
+pub async fn delete(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+) -> Result<StatusCode, ApiError> {
+    station_library(&state, &current, id).await?;
+    sqlx::query("DELETE FROM items WHERE id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    let _ = tokio::fs::remove_dir_all(state.metadata.images_dir.join(id.to_string())).await;
+    Ok(StatusCode::NO_CONTENT)
+}

@@ -20,8 +20,9 @@ const kinds = [
   { value: 'shows', label: 'TV shows', icon: Tv },
   { value: 'music', label: 'Music', icon: Music },
   { value: 'other', label: 'Other videos', icon: Clapperboard },
+  { value: 'radio', label: 'Radio', icon: Radio },
 ] as const
-export const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows', music: 'Music', other: 'Home Videos' }
+export const defaultNames: Record<Kind, string> = { movies: 'Movies', shows: 'TV Shows', music: 'Music', other: 'Home Videos', radio: 'Radio' }
 
 /** "TV · in media" instead of a full server path (the path stays in the tooltip and Advanced view). */
 function folderLabel(path: string) {
@@ -78,7 +79,7 @@ export default function LibraryFields(props: {
       {!kindLocked && (
         <fieldset className="flex flex-col gap-3">
           <legend className="mb-3 text-sm font-medium">What's in it?</legend>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
             {kinds.map((option) => (
               <button
                 key={option.value}
@@ -134,7 +135,9 @@ export default function LibraryFields(props: {
         <Input id="library-name" value={name} onChange={(e) => props.onNameChange(e.target.value)} required maxLength={100} className="h-11" />
       </div>
 
-      {!streaming && (
+      {kind === 'radio' && <p className="text-sm text-muted-foreground">No folders: once the library exists, add its stations from the station directory or by their address.</p>}
+
+      {!streaming && kind !== 'radio' && (
       <div className="flex flex-col gap-3">
         <Label>Folders</Label>
         {folders.length > 0 && (

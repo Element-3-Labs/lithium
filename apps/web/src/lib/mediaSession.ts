@@ -22,7 +22,8 @@ export type NowPlaying = {
   position: number
   duration: number
   toggle: () => void
-  seek: (seconds: number) => void
+  /** Absent for a live stream (a radio station): no seeking, from any control. */
+  seek?: (seconds: number) => void
   next?: () => void
   previous?: () => void
   stop?: () => void
@@ -109,12 +110,13 @@ let restartedAt = 0
 /** "Previous": the song again from its start when it has played a little, or on the first song; else (or pressed again) the one before. */
 export function previous(now: NowPlaying, at = Date.now()) {
   const again = at - restartedAt < RESTART_AFTER * 1000
-  if (now.previous && (again || now.position <= RESTART_AFTER)) {
+  // Live: nothing to restart, always the one before.
+  if (now.previous && (again || now.position <= RESTART_AFTER || !now.seek)) {
     restartedAt = 0
     now.previous()
   } else {
     restartedAt = at
-    now.seek(0)
+    now.seek?.(0)
   }
 }
 
@@ -123,9 +125,9 @@ export function actionHandlers(now: NowPlaying): Handlers {
   return {
     play: () => now.paused && now.toggle(),
     pause: () => !now.paused && now.toggle(),
-    seekto: (details) => details.seekTime != null && now.seek(details.seekTime),
-    seekbackward: (details) => now.seek(Math.max(0, now.position - (details.seekOffset ?? 10))),
-    seekforward: (details) => now.seek(now.position + (details.seekOffset ?? 10)),
+    seekto: now.seek ? (details) => details.seekTime != null && now.seek!(details.seekTime) : null,
+    seekbackward: now.seek ? (details) => now.seek!(Math.max(0, now.position - (details.seekOffset ?? 10))) : null,
+    seekforward: now.seek ? (details) => now.seek!(now.position + (details.seekOffset ?? 10)) : null,
     nexttrack: now.next ? () => now.next!() : null,
     previoustrack: () => previous(now),
     stop: now.stop ? () => now.stop!() : null,
@@ -143,7 +145,7 @@ function viaFilter(now: NowPlaying): Handlers {
   return {
     play: () => desktopKey(now, 'play'),
     pause: () => desktopKey(now, 'pause'),
-    seekto: (details) => details.seekTime != null && desktopKey(now, 'seek', details.seekTime),
+    seekto: now.seek ? (details) => details.seekTime != null && desktopKey(now, 'seek', details.seekTime) : null,
     nexttrack: () => desktopKey(now, 'next'),
     previoustrack: () => desktopKey(now, 'previous'),
     stop: () => desktopKey(now, 'stop'),
@@ -270,7 +272,7 @@ export function desktopKey(now: NowPlaying, command: string, position = 0, at = 
   if (command === 'next') return now.next?.()
   if (command === 'previous') return previous(now, at)
   if (command === 'stop') return now.stop?.()
-  if (command === 'seek') return now.seek(position)
+  if (command === 'seek') return now.seek?.(position)
 }
 
 async function tellMac(now: NowPlaying | null) {

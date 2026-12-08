@@ -116,12 +116,15 @@ export default function LibraryDialog({
   const addsFiles = !!library && ((storage === 'media' && library.artwork_storage !== 'media') || (writeNfo && !library.write_nfo))
   const removesFiles = !!library && form.replaceUpgrades && !library.replace_upgrades
   const streaming = form.source === 'indexers'
+  // Radio libraries hold stations, added on their page: no folders either.
+  const radio = kind === 'radio'
+  const noFolders = streaming || radio
   // Streaming libraries have no folders: no downloads into them, no files written next to media.
   const downloads = (kind === 'movies' || kind === 'shows') && !streaming
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (!streaming && !form.folders.length) {
+    if (!noFolders && !form.folders.length) {
       setError('Choose at least one folder.')
       return
     }
@@ -134,7 +137,9 @@ export default function LibraryDialog({
     setError('')
     try {
       const catalog = { catalog_lists: form.catalogLists, catalog_rss: form.catalogRss, indexer_ids: form.onlyIndexers, languages: form.languages }
-      const saved = library && streaming
+      const saved = library && radio
+        ? await unwrap(api().PATCH('/api/v1/libraries/{id}', { params: { path: { id: library.id } }, body: { name: form.name, icon: form.icon } }))
+        : library && streaming
         ? await unwrap(
             api().PATCH('/api/v1/libraries/{id}', {
               params: { path: { id: library.id } },
@@ -165,7 +170,7 @@ export default function LibraryDialog({
             api().POST('/api/v1/libraries', {
               body: streaming
                 ? { name: form.name, kind: form.kind, source: 'indexers', icon: form.icon, ...catalog }
-                : { name: form.name, kind: form.kind, folders: form.folders, icon: form.icon },
+                : { name: form.name, kind: form.kind, folders: radio ? [] : form.folders, icon: form.icon },
             }),
           )
       onSaved?.(saved)
@@ -299,7 +304,7 @@ export default function LibraryDialog({
               )}
             </fieldset>
           )}
-          {library && !streaming && (
+          {library && !noFolders && (
             <label className="mt-6 flex cursor-pointer items-start gap-3 border-t pt-6">
               <input type="checkbox" checked={form.allowDownloads} onChange={(e) => set({ allowDownloads: e.target.checked })} className="mt-1 size-4 accent-[var(--primary)]" />
               <span>
@@ -346,7 +351,7 @@ export default function LibraryDialog({
               </label>
             </fieldset>
           )}
-          {library && advanced && !streaming && (
+          {library && advanced && !noFolders && (
             <div className="mt-6 flex flex-col gap-2">
               <Label htmlFor="library-check-every">Also check for changes</Label>
               <Choice
@@ -366,7 +371,7 @@ export default function LibraryDialog({
               </p>
             </div>
           )}
-          {library && !streaming && (
+          {library && !noFolders && (
             <ArtworkFields
               storage={form.storage}
               onStorageChange={(storage) => set({ storage })}

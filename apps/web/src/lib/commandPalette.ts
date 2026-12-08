@@ -1,4 +1,5 @@
 import { ArrowLeftRight, Bot, Bug, CalendarDays, Compass, EyeOff, Headphones, Home, Inbox, Lightbulb, ListMusic, type LucideIcon, LogOut, MonitorSmartphone, Music, Pause, Play, RefreshCw, Repeat, Search, Server, Settings, SlidersHorizontal, Sparkles, Star } from 'lucide-react'
+import type { Schemas } from '@lithium/api-client'
 import { libraryIcon } from '@/lib/libraryIcons'
 import { useEffect, useRef } from 'react'
 import { SECTIONS } from '@/components/ServerLayout'
@@ -93,7 +94,7 @@ export function parseVerb(text: string): { verb: Verb; rest: string } | null {
 /** What the palette offers depends on: who is signed in where, and what's going on. */
 export type PaletteContext = {
   servers: ServerEntry[]
-  libraries: { server: string; id: number; name: string; kind: 'movies' | 'shows' | 'music' | 'other' }[]
+  libraries: { server: string; id: number; name: string; kind: Schemas['LibraryKind'] }[]
   playlists: Record<string, { id: number; name: string }[]>
   advanced: boolean
   /** Profiles this device can switch to. */

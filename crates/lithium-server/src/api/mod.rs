@@ -37,6 +37,7 @@ pub(crate) mod playback;
 pub(crate) mod playlists;
 pub(crate) mod profiles;
 pub(crate) mod quality_profiles;
+mod radio;
 pub(crate) mod requests;
 mod scores;
 mod search;
@@ -169,6 +170,9 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(sync::get, sync::put))
         .routes(routes!(tmdb::status))
         .routes(routes!(warnings::list))
+        .routes(routes!(radio::search))
+        .routes(routes!(radio::add))
+        .routes(routes!(radio::update, radio::delete))
         .routes(routes!(tmdb::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))

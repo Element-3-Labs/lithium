@@ -70,6 +70,7 @@ export const catalog: Group[] = [
       { title: 'Crossfade, gapless albums', text: 'Songs blend from 0 to 12 seconds; albums stay gapless as the artist meant.', href: '/music/' },
       { title: 'One queue for everything', text: 'Play next, add to queue, repeat and shuffle, with songs and videos together.', href: '/music/' },
       { title: 'Synced lyrics', text: 'Lyrics from your files, or found on LRCLIB and kept; the line being sung lights up.', href: '/music/' },
+      { title: 'Web radio', text: 'A Radio library of stations, found in a directory of 50,000 or added by their address.', href: '/docs/radio/' },
       { title: 'Subsonic music apps', text: 'Symfonium, Feishin, Amperfy and other Subsonic apps play your Lithium music.', href: '/docs/music-apps/' },
       { title: 'Media keys', text: 'Keyboard media keys, lock screen and Now Playing controls.', href: '/music/' },
       { title: 'Lossless stays lossless', text: 'FLAC plays untouched, and track rows show each format.', href: '/music/' },

@@ -82,6 +82,7 @@ pub struct ProviderUrls {
     pub opensubtitles_api: String,
     pub listenbrainz_api: String,
     pub lrclib_api: String,
+    pub radio_browser: String,
 }
 
 impl Default for ProviderUrls {
@@ -99,6 +100,9 @@ impl Default for ProviderUrls {
             // Overridable so test servers (the e2e runner) talk to a fake LRCLIB.
             lrclib_api: std::env::var("LITHIUM_LRCLIB_URL")
                 .unwrap_or_else(|_| "https://lrclib.net/api".into()),
+            // The station directory: Radio Browser, or any server with its API.
+            radio_browser: std::env::var("LITHIUM_RADIO_BROWSER_URL")
+                .unwrap_or_else(|_| "https://de1.api.radio-browser.info".into()),
         }
     }
 }
