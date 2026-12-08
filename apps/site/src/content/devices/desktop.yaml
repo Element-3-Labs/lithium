@@ -23,7 +23,7 @@ sections:
   - heading: Your computer is the server
     body: The desktop app can run a Lithium server for you. Choose a folder, and the TVs, phones and tablets at home find it on their own.
     points:
-      - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
+      - '"Start on this computer" or "Connect to a server", nothing else to decide'
   - heading: A mini player in your menu bar
     body: A small player in the menu bar on a Mac, or the tray on Windows and Linux. See what's playing, skip, and change the queue without opening the window.
     points:

@@ -20,7 +20,7 @@ sections:
   - heading: Your computer is the server
     body: The desktop app for macOS, Windows and Linux can run a Lithium server for you. Install it, choose a folder, and your TV finds it on its own. Prefer a NAS or a home server? Run the server there and connect to it.
     points:
-      - '"Run a server on this computer" or "Connect to a server", nothing else to decide'
+      - '"Start on this computer" or "Connect to a server", nothing else to decide'
       - Servers on your network show up by themselves
   - heading: Always up to date
     body: The desktop apps for macOS, Windows and Linux find new versions and install them on their own. There's nothing to check and nothing to download by hand.
