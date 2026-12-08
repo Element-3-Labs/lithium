@@ -8,9 +8,10 @@
 - connect servers and share libraries
 - dev: migrate computers (.env, etc...)
 - api documentation enhancement
-- nicolas protocol
 - webradios
 - jam "session"
+- web player subtitles does not display
+- other videos: thumbnail?
 
 # Later
 
@@ -25,6 +26,7 @@
 
 # Done
 
+- nicolas protocol
 - email template
 - import/export (sonarr, radarr, etc...)
 - standelone server app (update, etc...)
