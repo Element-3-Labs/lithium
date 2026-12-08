@@ -60,6 +60,7 @@ const before = await api(`/items/${movie.id}`)
 console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}” (${season.title})`)
 
 async function restore() {
+  await api(`/playlists/${scratch.id}`, { method: 'DELETE' }).catch(() => {})
   await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: advancedBefore }) })
   const favorites = await api('/playlists/builtin/favorites')
   const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
@@ -73,6 +74,9 @@ async function restore() {
 }
 
 const favoriteBefore = (await api('/playlists/builtin/favorites')).entries.some((e) => e.item_id === movie.id)
+// A playlist for this run, holding the movie (deleted at the end), shown in the sidebar.
+const scratch = await api('/playlists', { method: 'POST', body: JSON.stringify({ name: `TV e2e ${Date.now()}` }) })
+await api(`/playlists/${scratch.id}/items`, { method: 'POST', body: JSON.stringify({ item_ids: [movie.id] }) })
 
 const tv = await launch({ app: APPLETV_APP, out: OUT })
 const { see, press, remote, shot, gone } = tv
@@ -329,10 +333,62 @@ try {
     await see('Continue watching')
     step('a title not here')
   } else step('skipped the title not here: TVmaze is out of reach (or the server has it)')
-  // The Explore row and the user menu, with no server administration.
-  await press('Discover')
-  await see('Not on Apple TV yet', { partial: true })
+  // Search: the field comes first; a fixture title is found in the libraries, then opened.
+  await press('Search')
+  await see('Search every library')
+  await tv.type('Search every library', movie.title)
+  await see('In your libraries', { ms: 30000 })
+  await press(movie.title)
+  await see('More actions', { button: true })
+  await shot('search')
   await remote('menu')
+  await remote('menu')
+  await see('Continue watching')
+  step(`search found ${movie.title}`)
+
+  // Discover, Calendar, Requests, Playlists: each opens with the focus on its content (or its first control).
+  await press('Discover')
+  await see('What’s popular, best rated and new', { partial: true })
+  await see('Movies', { button: true })
+  await see('Music', { button: true })
+  if (!(await tv.focusedRect())) throw new Error('nothing focused on Discover')
+  await shot('discover')
+  await press('Shows')
+  await remote('menu')
+  step('Discover with its kinds')
+  await press('Calendar')
+  await see('This week', { button: true })
+  await see('Only my libraries')
+  if (!(await tv.focusedRect())) throw new Error('nothing focused on the Calendar')
+  await shot('calendar')
+  await remote('menu')
+  step('the Calendar’s week')
+  if (me.requests !== 'none' || ['owner', 'admin'].includes(me.role)) {
+    await press('Requests')
+    await see('What you asked for')
+    await see('Movies', { button: true })
+    await shot('requests')
+    await remote('menu')
+    step('Requests')
+  }
+  // Playlists: a list made for this run, opened from the grid; Play opens what it holds.
+  await tv.openUrl('lithium://playlists')
+  await see('Your playlists, and the ones people share with you.')
+  await see(scratch.name, { button: true })
+  await shot('playlists')
+  await press(scratch.name)
+  await see('Play', { button: true })
+  await see(`Play from here: ${movie.title}`, { button: true })
+  await shot('playlist')
+  // The movie (a video) plays in the player, through its title page.
+  await press('Play')
+  await see('Close player', { button: true, ms: 30000 })
+  // Out: the player, the title page, the playlist, the grid.
+  for (let i = 0; i < 4; i++) await remote('menu')
+  await see('Continue watching')
+  step('a playlist opens and plays')
+
+  // The user menu, with no server administration.
   await press(menuLabel)
   await see('Settings', { button: true })
   await see('Declare an issue', { button: true })

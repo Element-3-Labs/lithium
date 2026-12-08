@@ -26,7 +26,11 @@ let album = await firstOf('music')
 if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
 // Playing moves the movie's place: put back afterwards.
 const movieDetail = await api(`/items/${movie.id}`)
+// A playlist holding the movie, for its page on both (deleted at the end).
+const scratch = await api('/playlists', { method: 'POST', body: JSON.stringify({ name: `Parity ${Date.now()}` }) })
+await api(`/playlists/${scratch.id}/items`, { method: 'POST', body: JSON.stringify({ item_ids: [movie.id] }) })
 async function restore() {
+  await api(`/playlists/${scratch.id}`, { method: 'DELETE' }).catch(() => {})
   const path = `/items/${movie.id}`
   await api(`${path}/progress`, { method: 'PUT', body: JSON.stringify({ position: movieDetail.position, duration: movieDetail.duration ?? 1 }) })
   if ((await api(path)).watched !== movieDetail.watched) await api(`${path}/watched`, { method: movieDetail.watched ? 'PUT' : 'DELETE' })
@@ -132,6 +136,46 @@ const screens = [
     },
   },
   ...[['title-show', show], ['title-season', season], ['title-album', album]].filter(([, item]) => item).map(([name, item]) => titleScreen(name, item)),
+  // The Explore pages, by their address on both.
+  ...[
+    ['search', 'Search every library'],
+    ['discover', 'Discover'],
+    ['calendar', 'Calendar'],
+    ['requests', 'Requests'],
+  ].map(([name, heading]) => ({
+    name,
+    web: async (page) => {
+      await page.goto(`${APP_URL}/${name}`)
+      if (name === 'search') await page.getByRole('searchbox').waitFor()
+      else await page.getByRole('heading', { name: heading, level: 1 }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl(`lithium://${name}`)
+      await d.see(heading)
+    },
+  })),
+  {
+    name: 'playlists',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/playlists`)
+      await page.getByRole('heading', { name: 'Playlists', level: 1 }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl('lithium://playlists')
+      await d.see('Your playlists, and the ones people share with you.')
+    },
+  },
+  {
+    name: 'playlist',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/playlists/${encodeURIComponent(serverKey)}/${scratch.id}`)
+      await page.getByRole('heading', { name: scratch.name, level: 1 }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl(`lithium://playlists/${scratch.id}`)
+      await d.see(scratch.name)
+    },
+  },
   ...(person
     ? [
         {
