@@ -31,7 +31,11 @@ const enter = async (text, row) => {
 }
 
 step("the Actions palette lists the server's jobs")
-await page.keyboard.press(`${mod}+Shift+P`)
+// Right after signing in the app may still be wiring its shortcuts: press again until the palette opens.
+for (let i = 0; i < 5 && !(await input.isVisible()); i++) {
+  await page.keyboard.press(`${mod}+Shift+P`)
+  await input.waitFor({ timeout: 3_000 }).catch(() => {})
+}
 await input.waitFor()
 for (const label of ['Downloads', 'Requests', 'Jobs', 'Server stats', 'Libraries', 'Wanted']) await option(new RegExp(`^${label}`)).first().waitFor()
 

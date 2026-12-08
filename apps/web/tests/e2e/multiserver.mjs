@@ -41,7 +41,10 @@ await page.screenshot({ path: `${out}/multi-home.png` })
 step('one search result for a title on both servers')
 await page.goto(`${A}/search?q=Breaking`)
 await page.getByText('2 sources').first().waitFor({ timeout: 20_000 })
-const results = await page.locator('main a[href^="/title/"]').count()
+// The results settle after both servers answer: give the merge a moment.
+const titles = page.locator('main a[href^="/title/"]')
+for (let i = 0; i < 20 && (await titles.count()) !== 1; i++) await page.waitForTimeout(250)
+const results = await titles.count()
 if (results !== 1) throw new Error(`expected one result, got ${results}`)
 await page.screenshot({ path: `${out}/multi-search.png` })
 
