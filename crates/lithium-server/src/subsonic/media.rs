@@ -216,7 +216,7 @@ pub(crate) async fn cover_art(
         .into_response())
 }
 
-/// The song's lyrics read from its file, if any.
+/// The song's lyrics: beside it, in its tags, or kept by the server (as Lithium shows them).
 async fn read_lyrics(
     state: &AppState,
     song: &SongRow,
@@ -224,12 +224,7 @@ async fn read_lyrics(
     let Some(path) = song.path.clone() else {
         return Ok(None);
     };
-    let fs = crate::share::Blocking::new(&state.shares);
-    Ok(tokio::task::spawn_blocking(move || {
-        crate::library::lyrics::read(&fs, std::path::Path::new(&path))
-    })
-    .await
-    .map_err(anyhow::Error::from)?)
+    Ok(crate::api::items::own_lyrics(state, song.id, path).await?)
 }
 
 /// OpenSubsonic `songLyrics`: synced lines when timed, else the plain lines.
