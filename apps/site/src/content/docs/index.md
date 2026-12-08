@@ -40,7 +40,6 @@ Plain-language guides to the ideas behind the apps:
 
 Everything the apps do goes through the same **REST API**. You can use it too:
 
-- [REST API](/docs/api/): authentication, errors, paging and live events.
+- [REST API](/docs/api/): authentication, errors, paging and live events, then every endpoint by feature, generated from the server itself.
 - [API tokens & scopes](/docs/tokens/): give a script or an agent exactly the access it needs.
 - [Agents & MCP](/docs/mcp/): connect Claude or another AI agent, and let it drive your open apps.
-- [API reference](/docs/api/reference/): every operation, generated from the server itself.

@@ -29,7 +29,7 @@ A token can never do more than its owner. The scope narrows that further:
 | **Manage** | [Raycast](/docs/raycast/), an admin's agent | Control, plus running the server: downloads, deciding requests, jobs, scans and info refreshes, the wanted list. For admins only. |
 | **Full** | Admin scripts, trusted agents | Everything its owner can do. An admin's full token can manage the server. |
 
-A request outside the scope gets `403 Forbidden`.
+A request outside the scope gets `403 Forbidden`. Each endpoint's page in the [API reference](/docs/api/) names the narrowest scope that may call it.
 
 ### Read
 
