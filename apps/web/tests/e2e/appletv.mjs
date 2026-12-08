@@ -44,7 +44,10 @@ const [episode] = await api(`/items/${season.id}/children`)
 const music = libraries.find((l) => l.kind === 'music')
 let [album] = music ? (await api(`/libraries/${music.id}/items?limit=1`)).items : []
 if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
-const [track] = album ? await api(`/items/${album.id}/children`) : []
+const tracks = album ? await api(`/items/${album.id}/children`) : []
+const [track] = tracks
+// The second song's lyrics, when the server has them (Next leads to it).
+const nextLyrics = tracks[1] && (await api(`/items/${tracks[1].id}/lyrics`).catch(() => null))
 const movieFile = (await api(`/items/${movie.id}`)).files[0]
 const movieAudio = movieFile ? (await api(`/files/${movieFile.id}/info`)).audio : []
 const episodes = await api(`/items/${season.id}/children`)
@@ -279,6 +282,52 @@ try {
     await remote('menu')
     await gone('Play next')
     step(`${album.title}: tracks and a track's menu`)
+
+    // Music: Play plays the album in the bar along the bottom; its title opens the full player, Play focused.
+    await press('Play')
+    await see(`Pause ${track.title}`, { button: true, ms: 30000 })
+    step('the music bar plays the album')
+    await press(track.title)
+    await see('Now playing')
+    // The focus on Play/Pause (its label: Pause, Play or Loading, then the song).
+    const focused = await tv.wd('POST', `/session/${tv.session()}/elements`, { using: '-ios predicate string', value: `focused == 1 AND label ENDSWITH ${JSON.stringify(track.title)} AND (label BEGINSWITH 'Pause' OR label BEGINSWITH 'Play' OR label BEGINSWITH 'Loading')` })
+    if (!focused.length) throw new Error('the full player does not open on Play')
+    await shot('now-playing')
+    step('the full player opens with Play focused')
+    if (tracks[1]) {
+      // Next track: right of Play.
+      await remote('right')
+      await remote('select')
+      await see(`Pause ${tracks[1].title}`, { button: true, ms: 30000 })
+      step(`Next → ${tracks[1].title}`)
+      if (nextLyrics?.synced?.length || nextLyrics?.plain) {
+        await press('Lyrics')
+        await see(nextLyrics.synced?.find((l) => l.text)?.text ?? 'Lyrics', { partial: true })
+        await shot('now-playing-lyrics')
+        step('the lyrics panel')
+      } else step('no lyrics for this song: the Lyrics button stays away, as on the web')
+    }
+    // Menu puts the full player away; the music goes on in the bar.
+    await remote('menu')
+    await gone('Now playing')
+    // The queue sheet: its songs, each with Move up, Move down and Remove.
+    await press('Queue')
+    await see('Clear up next', { button: true })
+    const last = tracks.at(-1)
+    await see(`Move ${last.title} up`, { button: true })
+    await see(`Remove ${last.title}`, { button: true })
+    await shot('queue')
+    if (tracks.length > 2) {
+      await press(`Move ${last.title} up`)
+      await see(`${last.title} moved to ${tracks.length - 1} of ${tracks.length}.`)
+      step('the queue sheet moves a song up')
+    } else step('the queue sheet')
+    await remote('menu')
+    await gone('Clear up next')
+    // Stop: the bar slides away.
+    await press('Stop and close the player')
+    await gone('Stop and close the player')
+    step('Stop closes the music bar')
     await remote('menu')
     await see('Continue watching')
   }

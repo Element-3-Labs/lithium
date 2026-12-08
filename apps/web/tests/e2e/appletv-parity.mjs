@@ -24,6 +24,10 @@ const show = await firstOf('shows')
 const [season] = show ? await api(`/items/${show.id}/children`) : []
 let album = await firstOf('music')
 if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
+// The album's songs, and the first one's lyrics when the server has them (the music screens).
+const songs = album ? await api(`/items/${album.id}/children`) : []
+const song = songs[0]
+const lyrics = song && (await api(`/items/${song.id}/lyrics`).catch(() => null))
 // Playing moves the movie's place: put back afterwards.
 const movieDetail = await api(`/items/${movie.id}`)
 // A playlist holding the movie, for its page on both (deleted at the end).
@@ -136,6 +140,66 @@ const screens = [
     },
   },
   ...[['title-show', show], ['title-season', season], ['title-album', album]].filter(([, item]) => item).map(([name, item]) => titleScreen(name, item)),
+  // Music: the album plays (paused, to compare still frames): the bar along the bottom, the full-screen
+  // player, its lyrics; then it stops.
+  ...(song
+    ? [
+        {
+          name: 'music-bar',
+          web: async (page) => {
+            await page.getByRole('main').getByRole('button', { name: 'Play', exact: true }).first().click()
+            const bar = page.getByRole('region', { name: `Now playing: ${song.title}` })
+            await bar.getByRole('button', { name: `Pause ${song.title}` }).click()
+            await bar.getByRole('button', { name: `Play ${song.title}` }).waitFor()
+          },
+          tv: async (d) => {
+            await d.press('Play')
+            await d.see(`Pause ${song.title}`, { button: true, ms: 30000 })
+            await d.remote('playpause')
+            await d.see(`Play ${song.title}`, { button: true })
+          },
+        },
+        {
+          name: 'now-playing',
+          web: async (page) => {
+            await page.getByRole('region', { name: `Now playing: ${song.title}` }).getByRole('button', { name: song.title }).click()
+            await page.getByRole('dialog').getByRole('heading', { name: song.title }).waitFor()
+          },
+          tv: async (d) => {
+            await d.press(song.title)
+            await d.see('Now playing')
+          },
+        },
+        ...(lyrics?.synced?.length || lyrics?.plain
+          ? [
+              {
+                name: 'now-playing-lyrics',
+                web: async (page) => {
+                  await page.getByRole('dialog').getByRole('button', { name: 'Lyrics' }).click()
+                  await page.getByRole('dialog').getByLabel('Lyrics').last().waitFor()
+                },
+                tv: async (d) => {
+                  await d.press('Lyrics')
+                  await d.see('Lyrics')
+                },
+              },
+            ]
+          : []),
+        // Stopped: the full player put away, then the bar's Stop.
+        {
+          name: null,
+          web: async (page) => {
+            await page.keyboard.press('Escape')
+            await page.getByRole('region', { name: `Now playing: ${song.title}` }).getByRole('button', { name: 'Stop and close the player' }).click()
+          },
+          tv: async (d) => {
+            await d.remote('menu')
+            await d.press('Stop and close the player')
+            await d.gone('Stop and close the player')
+          },
+        },
+      ]
+    : []),
   // The Explore pages, by their address on both.
   ...[
     ['search', 'Search every library'],
