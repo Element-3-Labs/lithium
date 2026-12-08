@@ -1,8 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
-import { episodeCode, plural, rtCaption } from '@lithium/core'
+import { episodeCode, plural, rtCaption, titleRef } from '@lithium/core'
 import { effects, motion } from '@lithium/tokens'
 import { Check, Clapperboard, Film, Music, Radio, Tv } from 'lucide-react-native'
-import { memo, type ReactNode, useEffect, useState } from 'react'
+import { memo, type ReactNode, useEffect, useRef, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { tick } from '@/lib/navSound'
@@ -11,6 +11,8 @@ import { AuthImage } from './AuthImage'
 import { Ring } from './Focusable'
 import { useTileWidth } from './Grid'
 import { useTheme } from '@/lib/artwork'
+import { useSession } from '@/lib/session'
+import { itemActions, openMenu, openTitle } from './ItemMenu'
 
 type Item = Schemas['Item']
 
@@ -20,11 +22,14 @@ const MUSIC = ['artist', 'album', 'track', 'station']
 /**
  * A focusable artwork tile (web components/PosterTile.tsx in TV mode): the frame grows to 105% over
  * 200 ms with the accent ring, the poster lift, the watched check or unwatched count, the resume bar;
- * 2:3, 1:1 (music) or 16:9 (episodes, videos); the title and a muted caption below.
+ * 2:3, 1:1 (music) or 16:9 (episodes, videos); the title and a muted caption below. It opens the
+ * item's title page (`reference`, else its own; a track's is its album's) unless `onPress` says
+ * otherwise; holding select opens its menu (web ItemContextMenu's long press).
  */
 export const PosterTile = memo(function PosterTile({
   item,
   onPress,
+  reference,
   onFeature,
   width: given,
   subtitle,
@@ -33,7 +38,9 @@ export const PosterTile = memo(function PosterTile({
   autoFocus,
 }: {
   item: Item
-  onPress: () => void
+  onPress?: () => void
+  /** The title page it opens, when not its own (a season of a show opened by provider id). */
+  reference?: string
   /** Focus came (`true`) or went: the page features the item (useFocusArtwork). */
   onFeature?: (item: Item, on: boolean) => void
   /** The drawn width: the row's or grid's (TileWidth) unless given. */
@@ -46,6 +53,9 @@ export const PosterTile = memo(function PosterTile({
   autoFocus?: boolean
 }) {
   const theme = useTheme()
+  const { api, key } = useSession()
+  const self = useRef<View>(null)
+  const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${key}-${item.parent_id}` : titleRef(item, key))
   const inherited = useTileWidth()
   const width = given ?? inherited
   const [focused, setFocused] = useState(false)
@@ -82,7 +92,9 @@ export const PosterTile = memo(function PosterTile({
       hasTVPreferredFocus={autoFocus}
       accessibilityRole="link"
       accessibilityLabel={name}
-      onPress={onPress}
+      ref={self}
+      onPress={onPress ?? (() => openTitle(ref))}
+      onLongPress={() => openMenu(itemActions(api, item, key, ref), self.current)}
       onFocus={() => {
         setFocused(true)
         tick()

@@ -129,6 +129,9 @@ jobs:
       # secure store needs. No Apple account is involved.
       - name: Build for the tvOS simulator
         working-directory: apps/appletv/ios
+        # Movie details of titles not on a server come from TMDB (bundled into the app as on the web).
+        env:
+          EXPO_PUBLIC_TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
           set -o pipefail
           xcodebuild -workspace Lithium.xcworkspace -scheme Lithium -configuration Release \

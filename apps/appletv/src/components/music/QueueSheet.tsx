@@ -1,0 +1,149 @@
+import type { Entry } from '@lithium/core'
+import { entryLine, entryPoster, formatDuration } from '@lithium/core'
+import { ArrowDown, ArrowUp, Disc3, ListMusic, MicVocal, Play, Trash2, X } from 'lucide-react-native'
+import { useRef, useState } from 'react'
+import { FlatList, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated'
+import { Focusable } from '@/components/Focusable'
+import { addingToPlaylist, type MenuAction, openMenu, openTitle } from '@/components/ItemMenu'
+import { IconButton } from '@/components/player/Controls'
+import { Button } from '@/components/ui'
+import { useTheme } from '@/lib/artwork'
+import { useMenuKey } from '@/lib/menuKey'
+import { clearUpcoming, jump, move, nowPlaying, playFrom, queue, queuePanel, remove } from '@/lib/queue'
+import { colors, px, radius, space, type } from '@/theme'
+import { Cover, QueueButtons } from './MusicBar'
+
+/**
+ * The queue in a sheet (web components/QueuePanel.tsx in TV mode): play any of it, Move up and Move
+ * down, remove, Save into a playlist, Clear up next. Holding select on a row opens its menu.
+ * shortcut: no "Select" to remove several at once: each row has its Remove.
+ */
+export function QueueSheet() {
+  const state = queue.use()
+  const theme = useTheme()
+  const { height } = useWindowDimensions()
+  const [said, setSaid] = useState('')
+  const close = () => queuePanel.set(false)
+  useMenuKey(() => (close(), true))
+  const items = state?.items ?? []
+  const upcoming = state ? items.length - state.index - 1 : 0
+
+  const shift = (entry: Entry, index: number, by: number) => {
+    const to = index + by
+    if (to < 0 || to >= items.length) return
+    move(entry.key, to)
+    setSaid(`${entry.item.title} moved to ${to + 1} of ${items.length}.`)
+  }
+  const dropOne = (entry: Entry) => {
+    remove([entry.key])
+    setSaid(`${entry.item.title} removed.`)
+  }
+  const playHere = (entry: Entry, index: number) => {
+    playFrom(index)
+    setSaid(index ? `Playing ${entry.item.title}; the ones before it were removed.` : `Playing ${entry.item.title}.`)
+  }
+  const go = (ref: string) => () => {
+    close()
+    nowPlaying.set(false)
+    openTitle(ref)
+  }
+  const actionsOf = (entry: Entry, index: number): MenuAction[] => [
+    { label: 'Play from here', icon: Play, onSelect: () => playHere(entry, index) },
+    { label: 'Play, keeping the ones before', icon: Play, onSelect: () => jump(index) },
+    { label: 'Move up', icon: ArrowUp, onSelect: () => shift(entry, index, -1), group: true },
+    { label: 'Move down', icon: ArrowDown, onSelect: () => shift(entry, index, 1) },
+    { label: 'Remove', icon: Trash2, onSelect: () => dropOne(entry) },
+    ...(entry.preview
+      ? [{ label: 'Go to album', icon: Disc3, onSelect: go(entry.preview.ref), group: true }]
+      : entry.albumId
+        ? [{ label: 'Go to album', icon: Disc3, onSelect: go(`s-${entry.server}-${entry.albumId}`), group: true }]
+        : []),
+    ...(entry.artistId ? [{ label: 'Go to artist', icon: MicVocal, onSelect: go(`s-${entry.server}-${entry.artistId}`) }] : []),
+  ]
+  /** The queue into a playlist (previews can't go in). */
+  function save() {
+    const kept = items.filter((e) => !e.preview)
+    if (!kept.length) return
+    close()
+    addingToPlaylist.set({ items: kept.map((e) => ({ id: e.item.id, kind: e.item.kind, title: e.item.title })) })
+  }
+
+  if (!state) return null
+  return (
+    <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(150)} style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(0,0,0,0.8)' }]}>
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel="Queue" style={{ width: px(896), height: Math.min(height - px(48), px(1024)), overflow: 'hidden', borderRadius: radius.xl, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat }}>
+        <View style={{ gap: space[3], borderBottomWidth: 1, borderColor: theme.border, paddingHorizontal: space[5], paddingTop: space[5], paddingBottom: space[4] }}>
+          <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
+            Queue
+          </Text>
+          <Text style={[type.bodySm, { color: colors.muted }]}>{upcoming ? `${upcoming} up next` : 'Nothing after this one.'}</Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
+            <QueueButtons />
+            <View style={{ flex: 1 }} />
+            <Button small ghost label="Save" icon={<ListMusic size={px(16)} color={colors.foreground} />} onPress={save} />
+            <Button small ghost label="Clear up next" disabled={!upcoming} icon={<X size={px(16)} color={colors.foreground} />} onPress={() => (clearUpcoming(), setSaid('Up next cleared.'))} />
+          </View>
+        </View>
+        <Text accessibilityLiveRegion="polite" style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}>
+          {said}
+        </Text>
+        <FlatList
+          data={items}
+          keyExtractor={(e) => e.key}
+          accessibilityLabel="Queue"
+          initialScrollIndex={Math.max(0, state.index - 2)}
+          getItemLayout={(_, index) => ({ length: ROW, offset: ROW * index, index })}
+          contentContainerStyle={{ padding: space[3] }}
+          renderItem={({ item: entry, index }) => <QueueRow entry={entry} index={index} now={index === state.index} played={index < state.index} last={index === items.length - 1} onPlay={() => playHere(entry, index)} onShift={(by) => shift(entry, index, by)} onRemove={() => dropOne(entry)} onMenu={(at) => openMenu(actionsOf(entry, index), at)} />}
+        />
+      </TVFocusGuideView>
+    </Animated.View>
+  )
+}
+
+/** A row's height: the 48 px cover, its padding and the gap. */
+const ROW = px(48) + 2 * space[1.5] + 2 * space[1.5] + space[1]
+
+function QueueRow({ entry, index, now, played, last, onPlay, onShift, onRemove, onMenu }: { entry: Entry; index: number; now: boolean; played: boolean; last: boolean; onPlay: () => void; onShift: (by: number) => void; onRemove: () => void; onMenu: (at: View | null) => void }) {
+  const theme = useTheme()
+  const self = useRef<View>(null)
+  const line = entryLine(entry)
+  const length = entry.item.length ?? 0
+  return (
+    <View style={{ height: ROW - space[1], marginBottom: space[1], flexDirection: 'row', alignItems: 'center', gap: space[2], borderRadius: radius.lg, paddingVertical: space[1.5], paddingLeft: space[1], paddingRight: space[2], backgroundColor: now ? theme.surfaceRaised : undefined, opacity: played ? 0.6 : 1 }}>
+      <Focusable
+        ref={self}
+        hasTVPreferredFocus={now}
+        accessibilityRole="button"
+        accessibilityLabel={`${now ? 'Playing: ' : 'Play from here: '}${entry.item.title}${line ? `, ${line}` : ''}`}
+        onPress={onPlay}
+        onLongPress={() => onMenu(self.current)}
+        radius={radius.md}
+        style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: space[3], padding: space[1.5], paddingRight: space[3] }}
+      >
+        <Cover poster={entryPoster(entry)} size={px(48)} />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+            <Text numberOfLines={1} style={[type.body, { flexShrink: 1, fontWeight: '500', color: now ? theme.accent : colors.foreground }]}>
+              {entry.item.title}
+            </Text>
+            {entry.preview && <PreviewTag />}
+          </View>
+          {line ? <Text numberOfLines={1} style={[type.bodySm, { color: colors.muted }]}>{line}</Text> : null}
+        </View>
+        {length >= 1 && <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(length)}</Text>}
+      </Focusable>
+      <IconButton label={`Move ${entry.item.title} up`} icon={ArrowUp} size={px(32)} iconSize={px(16)} disabled={index === 0} onPress={() => onShift(-1)} />
+      <IconButton label={`Move ${entry.item.title} down`} icon={ArrowDown} size={px(32)} iconSize={px(16)} disabled={last} onPress={() => onShift(1)} />
+      <IconButton label={`Remove ${entry.item.title}`} icon={X} size={px(32)} iconSize={px(16)} onPress={onRemove} />
+    </View>
+  )
+}
+
+/** Marks a 30-second store preview (web PreviewTag). */
+export function PreviewTag() {
+  return (
+    <Text style={[type.label, { borderWidth: 1, borderColor: colors.muted, borderRadius: radius.sm - 2, paddingHorizontal: space[1], fontSize: px(11.2), lineHeight: px(16), color: colors.muted, textTransform: 'uppercase' }]}>Preview</Text>
+  )
+}

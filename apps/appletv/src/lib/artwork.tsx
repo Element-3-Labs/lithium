@@ -1,8 +1,12 @@
-import type { Schemas } from '@lithium/api-client'
+import type { ApiClient, Schemas } from '@lithium/api-client'
+import { providerImage, unwrap } from '@lithium/core'
+import type { Found } from '@lithium/core/src/discover/cache'
 import { motion } from '@lithium/tokens'
 import { useFocusEffect } from 'expo-router'
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { colors, surfacesOf } from '@/theme'
+import { libraryCopy } from './discover'
+import { useSession } from './session'
 
 type Item = Schemas['Item']
 type Palette = Schemas['Palette']
@@ -65,25 +69,63 @@ export function useArtwork(art: Art | null) {
   )
 }
 
+/** Palettes of provider artwork, by image URL (the server computes them; asked once). */
+const palettes = new Map<string, Promise<Palette | null>>()
+function paletteOf(api: ApiClient, url: string): Promise<Palette | null> {
+  let palette = palettes.get(url)
+  if (!palette) {
+    palette = unwrap(api.GET('/api/v1/artwork/palette', { params: { query: { url } } })).catch(() => null)
+    palettes.set(url, palette)
+  }
+  return palette
+}
+
 /**
  * The focused tile features its item (web `useFocusArtwork`): after a 120 ms settle, cleared 400 ms after
  * focus leaves, so sweeping a row doesn't flicker. Without one featured, `fallback` (the page's own art) shows.
+ * `featureTitle` features a provider title (Discover, Calendar, Search): the library's copy when this server
+ * has one, else the provider's artwork and its colours.
  */
 export function useFocusArtwork(fallback: Art | null = null) {
-  const [featured, setFeatured] = useState<Item | null>(null)
+  const { api } = useSession()
+  const [featured, setFeatured] = useState<Art | null>(null)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  const wanted = useRef<Item | null>(null)
-  /** `item` got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
-  const feature = useCallback((item: Item, on: boolean) => {
-    if (!on && wanted.current !== item) return
-    const next = on ? item : null
-    wanted.current = next
+  const wanted = useRef<object | null>(null)
+  const show = useCallback((art: Art | null, on: boolean) => {
     clearTimeout(timer.current)
-    timer.current = setTimeout(() => setFeatured(next), on ? motion.featureIn : motion.featureOut)
+    timer.current = setTimeout(() => setFeatured(art), on ? motion.featureIn : motion.featureOut)
   }, [])
+  /** `item` got the focus (`on`) or lost it; losing it is ignored once another tile has it, whichever event comes first. */
+  const feature = useCallback(
+    (item: Item, on: boolean) => {
+      if (!on && wanted.current !== item) return
+      wanted.current = on ? item : null
+      show(on ? artOf(item) : null, on)
+    },
+    [show],
+  )
+  const featureTitle = useCallback(
+    (title: Found, on: boolean) => {
+      if (!on) {
+        if (wanted.current !== title) return
+        wanted.current = null
+        return show(null, false)
+      }
+      wanted.current = title
+      void libraryCopy(api, title).then(async (copy) => {
+        if (wanted.current !== title) return
+        if (copy) return show(artOf(copy), true)
+        const image = title.backdrop ?? title.poster
+        const poster = providerImage(title.poster, 342)
+        const palette = poster ? await paletteOf(api, poster) : null
+        if (wanted.current === title) show(image ? { image, palette } : null, true)
+      })
+    },
+    [api, show],
+  )
   useEffect(() => () => clearTimeout(timer.current), [])
-  useArtwork(featured ? artOf(featured) : fallback)
-  return { featured, feature }
+  useArtwork(featured ?? fallback)
+  return { featured, feature, featureTitle }
 }
 
 /** An item's colours and the image to show behind it: its backdrop, else its poster. */

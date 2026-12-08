@@ -1,11 +1,10 @@
-import { formatDuration } from '@lithium/core'
+import { BACK_STEP, endsAt, formatDuration, FORWARD_STEP, remaining } from '@lithium/core'
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
 import { ArrowLeft, Info, ListVideo, Maximize, Minimize, Pause, Play, RotateCcw, RotateCw, Settings, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-react'
 import TileBadge from '@/components/TileBadge'
 import { Link } from '@/lib/nav'
 import { Button } from '@/components/ui/button'
 import { ServerImg } from '@/lib/image'
-import { endsAt, remaining } from '@/lib/playerTime'
 import { cn } from '@/lib/utils'
 import { createLongPress } from '@/lib/longPress'
 import Scrubber from './Scrubber'
@@ -143,13 +142,13 @@ export default function Controls(props: Props) {
           </div>
 
           <div className="-ml-2 flex items-center gap-1 sm:ml-0 sm:gap-2">
-            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => props.onSeek(position - 10)}>
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Back 10 seconds" onClick={() => props.onSeek(position - BACK_STEP)}>
               <RotateCcw className="size-6" />
             </Button>
             <Button size="icon-lg" className="size-14 rounded-full sm:size-16 [@media(max-height:30rem)]:size-12" aria-label={paused ? 'Play' : 'Pause'} data-autofocus onClick={props.onToggle}>
               {paused ? <Play className="size-7 fill-current" /> : <Pause className="size-7 fill-current" />}
             </Button>
-            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => props.onSeek(position + 30)}>
+            <Button variant="ghost" size="icon-lg" className="size-12" aria-label="Forward 30 seconds" onClick={() => props.onSeek(position + FORWARD_STEP)}>
               <RotateCw className="size-6" />
             </Button>
             {props.onNext && (

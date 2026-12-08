@@ -10,7 +10,7 @@ import { useMaxAge } from '@/components/DiscoverGrid'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
-import { type CalendarKind, filterReleases, libraryArtists, type Release, releaseIsMine, weekReleases } from '@/lib/calendar'
+import { type CalendarKind, dayLabel, dayOfMonth, filterReleases, libraryArtists, type Release, releaseIsMine, shortDay, weekday, weekReleases } from '@/lib/calendar'
 import { useTileStatus } from '@/lib/discover/servers'
 import { locale } from '@/lib/discover/tmdb'
 import { useTitle } from '@/lib/head'
@@ -48,14 +48,6 @@ function savedMine(): boolean {
   }
 }
 
-function localDate(day: string) {
-  const [y, m, d] = day.split('-').map(Number)
-  return new Date(y!, m! - 1, d!)
-}
-const dayLabel = (day: string) => localDate(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })
-const weekday = (day: string) => localDate(day).toLocaleDateString(undefined, { weekday: 'short' })
-const dayOfMonth = (day: string) => localDate(day).getDate()
-const shortDay = (day: string) => localDate(day).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 
 /** Movies and episodes coming out, a week at a time: from the person's libraries, or everything. */
 export default function Page() {

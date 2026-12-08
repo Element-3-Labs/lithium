@@ -1,4 +1,4 @@
-import { Check, ChevronDown, X } from 'lucide-react-native'
+import { Check, ChevronDown, Search, X } from 'lucide-react-native'
 import { type ReactNode, useState } from 'react'
 import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
@@ -32,27 +32,31 @@ export function Loading() {
 }
 
 /**
- * The web's Button: secondary (raised) or primary (accent, also a pressed toggle); `sm` 36 px tall,
- * default 40, `large` 48 (`height` overrides it, as the library toolbar's h-11); 8 px corners.
+ * The web's Button: secondary (raised), primary (accent, also a pressed toggle) or `ghost` (no fill);
+ * `sm` 36 px tall, default 40, `large` 48 (`height` overrides it, as the library toolbar's h-11); 8 px
+ * corners. Icon-only it's square unless `width` says otherwise (a large "⋯" is h-12 px-5). `selected`
+ * is a toggle's state that doesn't fill it (Favorite, Later).
  */
-export function Button({ label, onPress, primary, large, small, height, pressed, disabled, autoFocus, icon, accessibilityLabel, onFocus }: { label?: string; onPress: () => void; primary?: boolean; large?: boolean; small?: boolean; height?: number; pressed?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; accessibilityLabel?: string; onFocus?: () => void }) {
+export function Button({ label, onPress, onLongPress, primary, ghost, large, small, height, width, pressed, selected, disabled, autoFocus, icon, accessibilityLabel, onFocus }: { label?: string; onPress: () => void; onLongPress?: () => void; primary?: boolean; ghost?: boolean; large?: boolean; small?: boolean; height?: number; width?: number; pressed?: boolean; selected?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; accessibilityLabel?: string; onFocus?: () => void }) {
   const theme = useTheme()
   const filled = primary || pressed
   const padding = !label ? 0 : small ? (icon ? space[3] : space[4]) : large ? (icon ? space[5] : px(28)) : icon ? space[4] : space[5]
+  const state = pressed ?? selected
   return (
     <Focusable
       onPress={disabled ? undefined : onPress}
+      onLongPress={onLongPress}
       onFocus={onFocus}
       disabled={disabled}
       hasTVPreferredFocus={autoFocus}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={pressed === undefined ? undefined : { selected: pressed }}
+      accessibilityState={state === undefined ? undefined : { selected: state }}
       radius={radius.md}
       style={[
         styles.button,
-        { height: height ?? (small ? px(36) : large ? px(48) : px(40)), paddingHorizontal: padding, gap: small ? space[1.5] : space[2], backgroundColor: filled ? theme.accent : theme.surfaceRaised },
-        !label && { width: height ?? (small ? px(36) : large ? px(48) : px(40)) },
+        { height: height ?? (small ? px(36) : large ? px(48) : px(40)), paddingHorizontal: padding, gap: small ? space[1.5] : space[2], backgroundColor: filled ? theme.accent : ghost ? undefined : theme.surfaceRaised },
+        !label && { width: width ?? height ?? (small ? px(36) : large ? px(48) : px(40)) },
         disabled && { opacity: 0.5 },
       ]}
     >
@@ -174,6 +178,54 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         // tvOS draws its own field (a pill that lights up when focused): a box of ours would frame it twice.
         style={Platform.isTV ? styles.tvInput : styles.input}
       />
+    </View>
+  )
+}
+
+/**
+ * A search field (the web's `Input type="search"`, h-11, with its magnifier): on tvOS the system's own
+ * field, whose keyboard (and Siri dictation) opens on select. `autoFocus` makes it the page's first focus
+ * without opening the keyboard.
+ */
+export function SearchField({ value, onChangeText, placeholder, label, width = px(576), autoFocus, onSubmitEditing }: { value: string; onChangeText: (text: string) => void; placeholder: string; label?: string; width?: number; autoFocus?: boolean; onSubmitEditing?: () => void }) {
+  return (
+    <View style={{ width, maxWidth: '100%', height: px(44), flexDirection: 'row', alignItems: 'center' }}>
+      {!Platform.isTV && <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.muted}
+        accessibilityLabel={label ?? placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        onSubmitEditing={onSubmitEditing}
+        hasTVPreferredFocus={autoFocus}
+        style={[Platform.isTV ? styles.tvInput : [styles.input, { paddingLeft: px(36) }], { flex: 1, minWidth: 0 }]}
+      />
+    </View>
+  )
+}
+
+/** A pill of a choice row (the web's `rounded-full px-4 py-2 text-sm`, `bg-surface-raised font-medium` when chosen). */
+export function Pill({ label, on, onPress, autoFocus }: { label: string; on: boolean; onPress: () => void; autoFocus?: boolean }) {
+  const theme = useTheme()
+  return (
+    <Focusable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hasTVPreferredFocus={autoFocus} radius={radius.full} onPress={onPress} style={{ paddingHorizontal: space[4], paddingVertical: space[2], backgroundColor: on ? theme.surfaceRaised : undefined }}>
+      {({ focused }) => <Text style={[type.bodySm, { color: on || focused ? colors.foreground : colors.muted, fontWeight: on ? '500' : '400' }]}>{label}</Text>}
+    </Focusable>
+  )
+}
+
+/** A rounded box on the surface (`rounded-xl bg-surface p-6`): notices like "needs a TMDB key". */
+export function Notice({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
+  const theme = useTheme()
+  return (
+    <View style={{ maxWidth: px(672), alignItems: 'flex-start', gap: space[1], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[6] }}>
+      <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{title}</Text>
+      {body ? <Text style={[type.bodySm, { color: colors.muted }]}>{body}</Text> : null}
+      {children}
     </View>
   )
 }

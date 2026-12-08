@@ -5,6 +5,18 @@ export type LibraryView = { sort: Sort; order: Order; unwatched: boolean; fresh:
 /** Where the "Rating" sort takes its score: the best one, or one source. */
 export type RatingSource = 'best' | 'tmdb' | 'imdb' | 'rotten_tomatoes' | 'metacritic'
 
+/** The scores a library's "Rating" sort can order by (Settings → Appearance → Ratings). */
+export const RATING_SOURCES: { value: RatingSource; label: string }[] = [
+  { value: 'best', label: 'Best score' },
+  { value: 'tmdb', label: 'TMDB' },
+  { value: 'imdb', label: 'IMDb' },
+  { value: 'rotten_tomatoes', label: 'Rotten Tomatoes' },
+  { value: 'metacritic', label: 'Metacritic' },
+]
+
+/** A stored source, or `best` for anything else. */
+export const parseRatingSource = (stored: string | null): RatingSource => RATING_SOURCES.find((s) => s.value === stored)?.value ?? 'best'
+
 export const SORTS: { value: Sort; label: string }[] = [
   { value: 'title', label: 'Title' },
   { value: 'added', label: 'Date added' },

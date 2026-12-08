@@ -1,0 +1,220 @@
+import type { Schemas } from '@lithium/api-client'
+
+type Item = Schemas['Item']
+
+/** One thing in the queue, on the server that has the copy; `key` tells two of the same apart. */
+export type Entry = {
+  key: string
+  server: string
+  item: Item
+  album?: string | null
+  albumId?: number | null
+  artist?: string | null
+  artistId?: number | null
+  /** The album's cover, for tracks without their own. */
+  poster?: string | null
+  /** A Discover preview (30 s, from the store): no server; `ref` is its Discover album. */
+  preview?: { url: string; ref: string }
+}
+export type Repeat = 'off' | 'all' | 'one'
+/** What plays: the queue, where in it, and how it goes on. */
+export type Queue = {
+  items: Entry[]
+  index: number
+  paused: boolean
+  repeat: Repeat
+  /** The order before a shuffle, for Unshuffle. */
+  original?: Entry[]
+  /** The player is put away (a closed video, or restored at start): the queue stays. */
+  closed?: boolean
+  /** Bumped to start the current entry over (Repeat one). */
+  round?: number
+}
+/** Where the current song was: `{ key, seconds }` of its entry. */
+export type QueuePosition = { key: string; seconds: number }
+
+let keys = 0
+/** Queue entries for items of `server`; `about` adds album and artist where the items lack them. */
+export function toEntries(server: string, items: (Item & Partial<Schemas['Playable']>)[], about: Partial<Entry> = {}): Entry[] {
+  return items.map((item) => ({
+    key: `${Date.now().toString(36)}-${keys++}`,
+    server,
+    item,
+    album: item.album ?? about.album,
+    albumId: item.album_id ?? about.albumId,
+    artist: item.artist ?? about.artist,
+    artistId: item.artist_id ?? about.artistId,
+    poster: about.poster,
+  }))
+}
+
+/** A Discover track's preview as a queue entry; its stand-in item has an id of its own, from the URL. */
+export function previewEntry(track: { title: string; length: number | null; preview: string }, about: { album: string; artist?: string | null; poster?: string | null; ref: string }): Entry {
+  let id = 0
+  for (const char of track.preview) id = (id * 31 + char.charCodeAt(0)) | 0
+  // shortcut: a stand-in item (only what the queue reads); a real preview type would replace it.
+  const item = { id: -Math.abs(id) - 1, title: track.title, kind: 'track', length: track.length ?? 30, poster_url: null } as Item
+  return { key: `${Date.now().toString(36)}-${keys++}`, server: '', item, album: about.album, artist: about.artist, poster: about.poster, preview: { url: track.preview, ref: about.ref } }
+}
+
+/** A queue playing `items` from `index` (clamped), keeping the previous queue's Repeat; null when empty. */
+export const freshQueue = (items: Entry[], index = 0, previous?: Queue | null): Queue | null =>
+  items.length ? { items, index: Math.min(Math.max(index, 0), items.length - 1), paused: false, repeat: previous?.repeat ?? 'off' } : null
+
+/** Fisher–Yates; `random` for tests. */
+export function shuffled<T>(list: T[], random = Math.random): T[] {
+  const out = [...list]
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1))
+    ;[out[i], out[j]] = [out[j]!, out[i]!]
+  }
+  return out
+}
+
+/** Right after the current entry (or at the start of an empty queue). */
+export function insertNext(state: Queue | null, entries: Entry[]): Queue | null {
+  if (!state) return freshQueue(entries)
+  const at = state.index + 1
+  return { ...state, items: [...state.items.slice(0, at), ...entries, ...state.items.slice(at)] }
+}
+
+export function append(state: Queue | null, entries: Entry[]): Queue | null {
+  return state ? { ...state, items: [...state.items, ...entries] } : freshQueue(entries)
+}
+
+/** Without `keys`; removing the current entry plays the one after it. */
+export function without(state: Queue, keys: string[]): Queue | null {
+  const drop = new Set(keys)
+  const items = state.items.filter((e) => !drop.has(e.key))
+  if (!items.length) return null
+  const current = state.items[state.index]!
+  if (!drop.has(current.key)) return { ...state, items, index: items.indexOf(current) }
+  const after = state.items.slice(state.index + 1).find((e) => !drop.has(e.key))
+  return { ...state, items, index: after ? items.indexOf(after) : items.length - 1, paused: !after || state.paused }
+}
+
+/** Plays the entry at `index` and drops everything before it (the unshuffle order keeps the rest). */
+export function fromHere(state: Queue, index: number): Queue {
+  const items = state.items.slice(index)
+  const kept = new Set(items.map((e) => e.key))
+  return { ...state, items, index: 0, paused: false, closed: false, original: state.original?.filter((e) => kept.has(e.key)) }
+}
+
+/** Moves the entry `key` to `to` (clamped); the current entry stays current. */
+export function moveEntry(state: Queue, key: string, to: number): Queue {
+  const from = state.items.findIndex((e) => e.key === key)
+  if (from < 0) return state
+  const items = [...state.items]
+  const [entry] = items.splice(from, 1)
+  items.splice(Math.min(Math.max(to, 0), items.length), 0, entry!)
+  return { ...state, items, index: items.indexOf(state.items[state.index]!) }
+}
+
+/**
+ * Shuffles the whole queue: the current entry goes first (it plays on), every other one, those
+ * already played included, follows in a random order. The order before is kept for Unshuffle.
+ */
+export function shuffleAll(state: Queue, random = Math.random): Queue {
+  const current = state.items[state.index]
+  if (!current) return state
+  const rest = state.items.filter((_, i) => i !== state.index)
+  return { ...state, items: [current, ...shuffled(rest, random)], index: 0, original: state.original ?? state.items }
+}
+
+/** Back to the order before the shuffle; entries added since stay, at the end. */
+export function unshuffle(state: Queue): Queue {
+  if (!state.original) return state
+  const present = new Set(state.items.map((e) => e.key))
+  const before = state.original.filter((e) => present.has(e.key))
+  const kept = new Set(before.map((e) => e.key))
+  const items = [...before, ...state.items.filter((e) => !kept.has(e.key))]
+  return { ...state, items, index: items.indexOf(state.items[state.index]!), original: undefined }
+}
+
+/** Where Next goes: the following entry, wrapping with Repeat all; null at the end. */
+export function nextIndex(state: Queue): number | null {
+  if (state.index + 1 < state.items.length) return state.index + 1
+  return state.repeat === 'all' ? 0 : null
+}
+export function previousIndex(state: Queue): number | null {
+  if (state.index > 0) return state.index - 1
+  return state.repeat === 'all' ? state.items.length - 1 : null
+}
+
+/** After the current entry played to its end: again (Repeat one), the next, or stop there, paused. */
+export function afterEnd(state: Queue): Queue {
+  if (state.repeat === 'one') return { ...state, round: (state.round ?? 0) + 1, paused: false }
+  const next = nextIndex(state)
+  return next == null ? { ...state, paused: true } : { ...state, index: next, paused: false }
+}
+
+/** Under the title: artist and album. */
+export const entryLine = (entry: Entry) => [entry.artist, entry.album].filter(Boolean).join(' · ') || undefined
+/** The entry's picture: its own, else its album's. */
+export const entryPoster = (entry: Entry) => entry.item.poster_url ?? entry.poster ?? (entry.albumId ? `/api/v1/items/${entry.albumId}/images/poster?v=0` : null)
+
+export const currentEntry = (state: Queue | null) => state?.items[state.index]
+/** Whether `entry` (by server and item) is the one the player has. */
+export function isCurrent(state: Queue | null, entry: Pick<Entry, 'server' | 'item'>): boolean {
+  const now = currentEntry(state)
+  return !!now && now.server === entry.server && now.item.id === entry.item.id
+}
+
+/**
+ * The saved queue and where its song was, or nulls when there is none, it's unreadable, or its song
+ * is on a server this device no longer knows (forgotten, or its key renewed): it couldn't play.
+ */
+export function restore(saved: string | null, known: (server: string) => boolean = () => true): { queue: Queue | null; position: QueuePosition | null } {
+  try {
+    const value = JSON.parse(saved ?? 'null') as (Queue & { position?: QueuePosition }) | null
+    if (!value || !Array.isArray(value.items) || !value.items.length || typeof value.index !== 'number') return { queue: null, position: null }
+    if (!known(value.items[value.index]?.server ?? '')) return { queue: null, position: null }
+    const restored = { ...freshQueue(value.items, value.index)!, repeat: value.repeat ?? 'off', original: value.original, paused: true, closed: true }
+    const at = value.position
+    const position = at && typeof at.seconds === 'number' && at.seconds >= 0 && currentEntry(restored)?.key === at.key ? { key: at.key, seconds: at.seconds } : null
+    return { queue: restored, position }
+  } catch {
+    return { queue: null, position: null }
+  }
+}
+
+// The sleep timer.
+
+/** The sleep timer: at a time (fading out over the last seconds), or at the end of the song or album. */
+export type Sleep = { at: number } | { end: 'song' | 'album' }
+
+/** The music fades out over this long before a timed stop. */
+export const SLEEP_FADE_MS = 10_000
+/** The timed stops the sleep timer offers, in minutes. */
+export const SLEEP_MINUTES = [15, 30, 45, 60]
+
+export const sleepIn = (minutes: number, now = Date.now()): Sleep => ({ at: now + minutes * 60_000 })
+
+/** Whether the queue stops (paused) once `current` ends, given what would follow it. */
+export function sleepsAfter(sleep: Sleep | null, current: Pick<Entry, 'albumId'>, following?: Pick<Entry, 'albumId'>): boolean {
+  if (!sleep || !('end' in sleep)) return false
+  if (sleep.end === 'song') return true
+  return following?.albumId == null || following.albumId !== current.albumId
+}
+
+/** The music's share of its volume at `now`: 1 until the fade, then down to 0 at the stop. */
+export const sleepGain = (sleep: Sleep | null, now = Date.now()) => (sleep && 'at' in sleep ? Math.min(1, Math.max(0, (sleep.at - now) / SLEEP_FADE_MS)) : 1)
+
+/** What the timer button says: the minutes left, or which end it waits for. */
+export function sleepLabel(sleep: Sleep | null, now = Date.now()): string {
+  if (!sleep) return 'Sleep timer'
+  if ('end' in sleep) return sleep.end === 'song' ? 'Stops after this song' : 'Stops after this album'
+  return `Stops in ${Math.max(1, Math.ceil((sleep.at - now) / 60_000))} min`
+}
+
+// Lyrics.
+
+/** The synced line sung at `ms`: the last one started, or -1 before the first. */
+export function currentLine(lines: { at_ms: number }[], ms: number): number {
+  let found = -1
+  for (const [index, line] of lines.entries()) {
+    if (line.at_ms > ms) break
+    found = index
+  }
+  return found
+}

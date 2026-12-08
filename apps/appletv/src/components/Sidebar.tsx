@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, avatarColor, DEFAULT_SIDEBAR, initial, libraryEntry, type SidebarPrefs, unwrap } from '@lithium/core'
+import { arrange, avatarColor, initial, libraryEntry, unwrap } from '@lithium/core'
 import { type Href, router, usePathname } from 'expo-router'
 import { Bug, CalendarDays, ChevronDown, ChevronsUpDown, Clock, Compass, Heart, House, Inbox, Library, Lightbulb, ListMusic, type LucideIcon, MonitorSmartphone, PanelLeft, Plus, Repeat, Search, Settings, Sparkles } from 'lucide-react-native'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
@@ -7,13 +7,16 @@ import { Image, Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 
 import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
+import { feedbackOpen } from '@/lib/feedback'
 import { libraryIcon } from '@/lib/libraryIcons'
+import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
 import { useSession } from '@/lib/session'
+import { loadSidebar, saveSidebar, sidebarPrefs } from '@/lib/sidebar'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
+import { MenuItem } from './ItemMenu'
 
-type Playlist = Schemas['PlaylistSummary']
 const PLAYLIST_ICONS: Record<string, LucideIcon> = { favorites: Heart, later: Clock, smart: Sparkles, manual: ListMusic }
 /** Pinned playlists shown before "All playlists". */
 const SHOWN = 3
@@ -29,14 +32,14 @@ export function Sidebar() {
   const pathname = usePathname()
   const [key, setKey] = useState('')
   const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
-  const [prefs, setPrefs] = useState<SidebarPrefs>(DEFAULT_SIDEBAR)
-  const [playlists, setPlaylists] = useState<Playlist[]>([])
+  const prefs = sidebarPrefs.use()
+  const playlists = playlistStore.use()
   useEffect(() => {
     // Library entries are named by the server's public key, as on the web.
     void unwrap(api.GET('/api/v1/health')).then((h) => setKey(h.public_key), () => {})
     void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {})
-    void unwrap(api.GET('/api/v1/me/sidebar')).then((p) => setPrefs({ ...DEFAULT_SIDEBAR, ...p }), () => {})
-    void unwrap(api.GET('/api/v1/playlists')).then(setPlaylists, () => {})
+    loadSidebar(api)
+    void loadPlaylists(api)
   }, [api])
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
   const go = (to: string) => () => (active(to) ? undefined : router.navigate(to as Href))
@@ -47,11 +50,7 @@ export function Sidebar() {
     { to: '/calendar', label: 'Calendar', icon: CalendarDays },
     ...(user && (user.role === 'owner' || user.role === 'admin' || user.requests !== 'none') ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
-  const togglePlaylists = () => {
-    const next = { ...prefs, playlists_open: !prefs.playlists_open }
-    setPrefs(next)
-    void api.PUT('/api/v1/me/sidebar', { body: next }).catch(() => {})
-  }
+  const togglePlaylists = () => saveSidebar(api, { ...prefs, playlists_open: !prefs.playlists_open })
   const pinned = playlists.filter((p) => p.pinned)
   const entries: { id: string; render: () => ReactNode }[] = [
     { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
@@ -154,14 +153,15 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
     if (user.kind === 'local') void unwrap(api.GET('/api/v1/me/profiles')).then((family) => setCanSwitch(family.some((p) => p.id !== user.id)), () => {})
     void unwrap(api.GET('/api/v1/apps')).then((apps) => setOthers(apps.filter((a) => a.mine && !a.this_app).length), () => {})
   }, [api, user.kind, user.id])
-  // The page opens once the menu is gone: opened under it, its first item couldn't take the focus.
-  const next = useRef<string | null>(null)
-  const choose = (to: string) => () => {
-    next.current = to
+  // The page or dialog opens once the menu is gone: opened under it, its first item couldn't take the focus.
+  const next = useRef<(() => void) | null>(null)
+  const after = (run: () => void) => () => {
+    next.current = run
     setOpen(false)
   }
+  const choose = (to: string) => after(() => router.navigate(to as Href))
   const opened = () => {
-    if (next.current) router.navigate(next.current as Href)
+    next.current?.()
     next.current = null
   }
   return (
@@ -187,28 +187,11 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
           <MenuItem icon={PanelLeft} label="Customize the sidebar" onPress={choose('/settings/appearance')} />
           {others > 0 && <MenuItem icon={MonitorSmartphone} label="Your other apps" count={others} onPress={choose('/apps')} />}
           <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />
-          <MenuItem icon={Lightbulb} label="Request a feature" onPress={choose('/feedback?kind=feature')} />
-          <MenuItem icon={Bug} label="Declare an issue" onPress={choose('/feedback?kind=issue')} />
+          <MenuItem icon={Lightbulb} label="Request a feature" onPress={after(() => feedbackOpen.set('feature'))} />
+          <MenuItem icon={Bug} label="Declare an issue" onPress={after(() => feedbackOpen.set('issue'))} />
         </TVFocusGuideView>
       </Modal>
     </View>
-  )
-}
-
-/** A menu row (web ui/dropdown-menu): no ring, a light fill when focused. */
-function MenuItem({ icon: Icon, label, count, first, onPress }: { icon: LucideIcon; label: string; count?: number; first?: boolean; onPress: () => void }) {
-  return (
-    <Focusable ring={false} hasTVPreferredFocus={first} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} radius={radius.sm}>
-      {({ focused }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
-          <Icon size={px(16)} color={colors.muted} />
-          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: colors.foreground }]}>
-            {label}
-          </Text>
-          {count !== undefined && <Text style={[type.bodySm, { color: colors.muted }]}>{count}</Text>}
-        </View>
-      )}
-    </Focusable>
   )
 }
 

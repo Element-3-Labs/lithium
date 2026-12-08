@@ -1,6 +1,6 @@
 import { voice, voiceVolume } from '@/lib/voice'
 import type { Schemas } from '@lithium/api-client'
-import { type Capabilities, initialSubtitle, sameLanguage, unwrap } from '@lithium/core'
+import { bufferedRanges, type Capabilities, initialSubtitle, isSubtitleSize, qualities, sameLanguage, skipAt, type SubtitleSize, trackLabel, unwrap, upNextAt } from '@lithium/core'
 import type Hls from 'hls.js'
 import { AudioLines, Captions, Cast, FastForward, Gauge, Info, Maximize, Music, Pause, Play, RotateCcw, RotateCw, SkipForward, Volume2, VolumeX, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
@@ -14,7 +14,7 @@ import { openNowPlaying } from '@/lib/nowPlaying'
 import { sleepGain, sleepTimer } from '@/lib/sleepTimer'
 import EpisodeList from '@/components/player/EpisodeList'
 import PauseOverlay from '@/components/player/PauseOverlay'
-import SettingsPanel, { qualities, type SubtitleSize, subtitleSizes, trackLabel } from '@/components/player/SettingsPanel'
+import SettingsPanel, { subtitleSizes } from '@/components/player/SettingsPanel'
 import SkipButton from '@/components/player/SkipButton'
 import StreamInfo from '@/components/player/StreamInfo'
 import type { PlayerEpisodes, PlayerMarkers, PlayerMeta, PlayerNext } from '@/components/player/types'
@@ -30,7 +30,6 @@ import { type PaletteItem, usePaletteCommands } from '@/lib/commandPalette'
 import { nativePlayer } from '@/lib/nativePlayer'
 import { type PlayerInfo, playerDiagnostics, recordPlayer } from '@/lib/diagnosticsLog'
 import { type PlayerAction, playerAction } from '@/lib/playerKeys'
-import { bufferedRanges, upNextAt } from '@/lib/playerTime'
 import { showOnly } from '@/lib/textTracks'
 import { timeAgo } from '@lithium/core'
 import { audioDetails, audioFormat } from '@/components/title/TrackList'
@@ -119,7 +118,6 @@ function remember(key: string, value: unknown) {
 }
 export const isVolume = (v: unknown): v is number => typeof v === 'number' && v >= 0 && v <= 1
 export const isBoolean = (v: unknown): v is boolean => typeof v === 'boolean'
-const isSize = (v: unknown): v is SubtitleSize => typeof v === 'string' && v in subtitleSizes
 
 /** State that async handlers read through `ref.current`, without waiting for a render. */
 function useLive<T>(initial: T) {
@@ -179,7 +177,7 @@ export default function MediaPlayer(props: Props) {
   volumeRef.current = volume
   const mutedRef = useRef(muted)
   mutedRef.current = muted
-  const [size, setSize] = useState(() => remembered<SubtitleSize>('lithium-subtitle-size', 'medium', isSize))
+  const [size, setSize] = useState(() => remembered<SubtitleSize>('lithium-subtitle-size', 'medium', isSubtitleSize))
   /** Position in the file (seconds), whatever the session's start. */
   const [position, setPosition, positionRef] = useLive(0)
   const [buffered, setBuffered] = useState<{ start: number; end: number }[]>([])
@@ -280,13 +278,8 @@ export default function MediaPlayer(props: Props) {
 
   const textSubtitle = session?.subtitle_tracks.find((t) => t.index === subtitle && !t.image) ?? null
   const upNextVisible = !audioOnly && !props.onEnded && !!next && duration > 0 && !error && (ended || (!cancelled && position >= upNextAt(duration, markers?.credits?.start)))
-  const intro = markers?.intro
-  const skip =
-    intro && position >= intro.start && position < intro.end
-      ? { label: 'Skip intro', onSkip: () => seek(intro.end) }
-      : markers?.credits && position >= markers.credits.start && !upNextVisible
-        ? { label: 'Skip credits', onSkip: () => (next ? next.play() : close()) }
-        : null
+  const skipTo = skipAt(position, markers, upNextVisible)
+  const skip = skipTo && { label: skipTo.label, onSkip: () => (skipTo.to !== 'next' ? seek(skipTo.to) : next ? next.play() : close()) }
 
   const hls = useRef<Hls | null>(null)
   // The chosen subtitle's <track>: shown once it is in the video, even where `default` isn't applied (Firefox,

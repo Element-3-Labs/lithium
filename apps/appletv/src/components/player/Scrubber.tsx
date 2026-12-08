@@ -1,0 +1,207 @@
+import { absolute, formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP, type ThumbnailLayout, tileAt, unwrap } from '@lithium/core'
+import { Image } from 'expo-image'
+import { useEffect, useRef, useState } from 'react'
+import { Text, useTVEventHandler, View } from 'react-native'
+import { Focusable } from '@/components/Focusable'
+import { useTheme } from '@/lib/artwork'
+import { useMenuKey } from '@/lib/menuKey'
+import { useSession } from '@/lib/session'
+import { colors, px, radius, type } from '@/theme'
+
+type Props = {
+  position: number
+  duration: number
+  /** Loaded parts of the file, as fractions of its duration. */
+  buffered: { start: number; end: number }[]
+  /** Where the remote's clicks with the controls hidden are taking playback (shown until applied). */
+  pending: number | null
+  onSeek: (seconds: number) => void
+  /** The file whose preview thumbnails to show. */
+  fileId?: number
+}
+
+/** Width of the preview frame (CSS px on the web: not scaled for TV). */
+const PREVIEW = 192
+/** How often a held arrow moves the handle again. */
+const REPEAT_MS = 150
+
+/** The file's thumbnail layout; asks again every 30 s while the server is still making them (web Scrubber). */
+function useThumbnails(fileId: number | undefined): ThumbnailLayout | null {
+  const { api } = useSession()
+  const [layout, setLayout] = useState<ThumbnailLayout | null>(null)
+  useEffect(() => {
+    setLayout(null)
+    if (fileId == null) return
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const load = async (tries: number) => {
+      const data = await unwrap(api.GET('/api/v1/files/{id}/thumbnails', { params: { path: { id: fileId } } })).catch(() => undefined)
+      if (!live) return
+      if (data) setLayout(data)
+      else if (tries > 1) timer = setTimeout(() => void load(tries - 1), 30_000)
+    }
+    void load(10)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [fileId, api])
+  return layout
+}
+
+/** The frame for `seconds`: a window onto its tile of the sheet. */
+function Preview({ layout, seconds }: { layout: ThumbnailLayout; seconds: number }) {
+  const { server, token } = useSession()
+  const tile = tileAt(layout, seconds)
+  if (!tile || !server || !layout.width) return null
+  const scale = PREVIEW / layout.width
+  const height = Math.round(layout.height * scale)
+  return (
+    <View style={{ width: PREVIEW, height, marginBottom: px(4), overflow: 'hidden', borderRadius: radius.sm, backgroundColor: 'black' }}>
+      <Image
+        source={{ uri: absolute(server, tile.sheet), headers: token ? { Authorization: `Bearer ${token}` } : undefined }}
+        cachePolicy="memory-disk"
+        contentFit="fill"
+        style={{ position: 'absolute', width: layout.columns * PREVIEW, height: layout.rows * layout.height * scale, left: -tile.column * PREVIEW, top: -tile.row * layout.height * scale }}
+      />
+    </View>
+  )
+}
+
+/**
+ * The position slider (web components/player/Scrubber.tsx in TV mode): what is loaded behind the
+ * handle, and the time (with its thumbnail) at the handle while focused. OK starts adjusting it:
+ * Left/Right then move the handle 10 s (held, 30 s), and the seek happens once they settle (800 ms),
+ * on OK, or when focus leaves; Menu drops the change.
+ */
+export function Scrubber({ position, duration, buffered, pending, onSeek, fileId }: Props) {
+  const theme = useTheme()
+  const thumbnails = useThumbnails(fileId)
+  const [width, setWidth] = useState(0)
+  const [focused, setFocused] = useState(false)
+  const [adjusting, setAdjusting] = useState(false)
+  const [scrubbing, setScrubbing] = useState<number | null>(null)
+  // After a seek the handle stays on its target until playback gets there; 5 s at most.
+  const [landing, setLanding] = useState<number | null>(null)
+  const value = scrubbing ?? pending ?? landing ?? position
+  const seekTo = (to: number) => {
+    setLanding(to)
+    onSeek(to)
+  }
+  useEffect(() => {
+    if (landing != null && Math.abs(position - landing) < 2) setLanding(null)
+  }, [landing, position])
+  useEffect(() => {
+    if (landing == null) return
+    const giveUp = setTimeout(() => setLanding(null), 5000)
+    return () => clearTimeout(giveUp)
+  }, [landing])
+
+  const target = useRef<number | null>(null)
+  const settle = useRef<ReturnType<typeof setTimeout>>(undefined)
+  const held = useRef<ReturnType<typeof setInterval>>(undefined)
+  const state = useRef({ focused, adjusting, position, duration })
+  state.current = { focused, adjusting, position, duration }
+  const finish = (keep: boolean) => {
+    clearTimeout(settle.current)
+    clearInterval(held.current)
+    const to = target.current
+    target.current = null
+    if (to == null) return
+    if (keep) seekTo(to)
+    setScrubbing(null)
+  }
+  const finishRef = useRef(finish)
+  finishRef.current = finish
+  useEffect(
+    () => () => {
+      clearTimeout(settle.current)
+      clearInterval(held.current)
+    },
+    [],
+  )
+  const step = (seconds: number) => {
+    const { position: at, duration: length } = state.current
+    const next = nudge(target.current ?? at, seconds, length)
+    target.current = next
+    setScrubbing(next)
+    clearTimeout(settle.current)
+    settle.current = setTimeout(() => finishRef.current(true), SCRUB_SETTLE_MS)
+  }
+  useTVEventHandler((event) => {
+    if (!state.current.focused || !state.current.adjusting) return
+    const sign = /left/i.test(event.eventType) ? -1 : /right/i.test(event.eventType) ? 1 : 0
+    if (!sign) return
+    if (event.eventType.startsWith('long')) {
+      clearInterval(held.current)
+      if (event.eventKeyAction === 0) {
+        step(sign * SCRUB_HELD_STEP)
+        held.current = setInterval(() => step(sign * SCRUB_HELD_STEP), REPEAT_MS)
+      }
+    } else if (event.eventKeyAction !== 0) step(sign * SCRUB_STEP)
+  })
+  // Menu while adjusting drops the change (and stays in the player).
+  useMenuKey(() => {
+    if (!state.current.adjusting) return false
+    finish(false)
+    setAdjusting(false)
+    return true
+  })
+
+  const fraction = (t: number) => (duration > 0 ? Math.min(1, Math.max(0, t / duration)) : 0)
+  const tip = focused || scrubbing != null || pending != null ? value : null
+  const tipWidth = PREVIEW + px(8)
+  const tipLeft = Math.min(Math.max(0, fraction(tip ?? 0) * width - tipWidth / 2), Math.max(0, width - tipWidth))
+  const thumb = adjusting ? 16 * 1.4 : 16
+
+  return (
+    <View style={{ height: px(24), justifyContent: 'center' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View pointerEvents="none" style={{ height: 4, borderRadius: 2, overflow: 'hidden', backgroundColor: 'rgba(255,255,255,0.2)' }}>
+        {buffered.map((range) => (
+          <View key={range.start} style={{ position: 'absolute', top: 0, bottom: 0, left: `${range.start * 100}%`, width: `${(range.end - range.start) * 100}%`, backgroundColor: 'rgba(255,255,255,0.35)' }} />
+        ))}
+        <View style={{ position: 'absolute', top: 0, bottom: 0, left: 0, width: `${fraction(value) * 100}%`, backgroundColor: theme.accent }} />
+      </View>
+      {tip != null && duration > 0 && width > 0 && (
+        <View pointerEvents="none" testID="scrub-tip" style={{ position: 'absolute', bottom: px(24) + px(8), left: tipLeft, width: tipWidth, alignItems: 'center', padding: px(4), borderRadius: radius.md, backgroundColor: 'rgba(0,0,0,0.85)' }}>
+          {thumbnails && <Preview layout={thumbnails} seconds={tip} />}
+          <Text style={[type.bodySm, { color: colors.foreground, paddingHorizontal: px(4) }]}>{formatDuration(tip)}</Text>
+        </View>
+      )}
+      <Focusable
+        ring={false}
+        accessibilityRole="adjustable"
+        accessibilityLabel="Position"
+        accessibilityHint="Press OK to seek"
+        accessibilityValue={{ text: `${formatDuration(value)} of ${formatDuration(duration)}` }}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false)
+          setAdjusting(false)
+          finish(true)
+        }}
+        onPress={() => {
+          if (!adjusting) return setAdjusting(true)
+          finish(true)
+          setAdjusting(false)
+        }}
+        style={{ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 }}
+      >
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: (px(24) - thumb) / 2,
+            left: fraction(value) * width - thumb / 2,
+            width: thumb,
+            height: thumb,
+            borderRadius: thumb / 2,
+            backgroundColor: theme.accent,
+            // Focused: a 4 px ring; adjusting: bigger, with a gap and a solid ring (the web's player-range).
+            boxShadow: adjusting ? `0 0 0 3px ${theme.background}, 0 0 0 5px ${theme.accent}` : focused ? `0 0 0 4px ${theme.accent}` : undefined,
+          }}
+        />
+      </Focusable>
+    </View>
+  )
+}

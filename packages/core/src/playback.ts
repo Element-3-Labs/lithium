@@ -58,16 +58,22 @@ const ISO_639_2: Record<string, string> = {
   fre: 'fr', fra: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', jpn: 'ja', por: 'pt', rus: 'ru',
   chi: 'zh', zho: 'zh', kor: 'ko', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl',
 }
+/** English names of the languages above, for engines without `Intl.DisplayNames` (Hermes on tvOS). */
+const NAMES: Record<string, string> = {
+  fr: 'French', en: 'English', de: 'German', es: 'Spanish', it: 'Italian', ja: 'Japanese', pt: 'Portuguese', ru: 'Russian',
+  zh: 'Chinese', ko: 'Korean', nl: 'Dutch', sv: 'Swedish', no: 'Norwegian', da: 'Danish', fi: 'Finnish', pl: 'Polish',
+}
 
 /** "fre" → "French"; unknown codes are returned as given. */
 export function languageName(code: string | null | undefined): string | null {
   if (!code || code === 'und') return null
   const tag = ISO_639_2[code] ?? code
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? code
+    if (typeof Intl.DisplayNames === 'function') return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? code
   } catch {
-    return code
+    // An engine that has DisplayNames but not this tag: the table, else the code.
   }
+  return NAMES[tag] ?? code
 }
 
 /** Languages offered in preferences (ISO 639-2/B, as most files carry them). */
@@ -109,6 +115,12 @@ export const APPLE: Capabilities = {
   max_height: 2160,
   max_audio_channels: 8,
 }
+
+/**
+ * What the Apple TV's music player asks for: AVPlayer plays MP3, AAC (M4A) and FLAC files as they
+ * are, but FLAC inside HLS plays silent, so a conversion uses AAC.
+ */
+export const APPLE_MUSIC: Capabilities = { ...APPLE, containers: [...APPLE.containers, 'mp3', 'm4a', 'flac'], hls_flac_silent: true }
 
 /** What an Apple TV or Mac plays over AirPlay: Apple's player, which plays FLAC in HLS silently. */
 export const AIRPLAY: Capabilities = { ...APPLE, audio_codecs: APPLE.audio_codecs.filter((codec) => codec !== 'flac') }

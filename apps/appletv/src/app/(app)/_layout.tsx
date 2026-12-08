@@ -1,6 +1,12 @@
 import { motion } from '@lithium/tokens'
 import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
 import { useEffect } from 'react'
+import { AddToPlaylist } from '@/components/AddToPlaylist'
+import { FeedbackDialog } from '@/components/FeedbackDialog'
+import { ItemMenuHost } from '@/components/ItemMenu'
+import { MusicPlayer } from '@/components/music/MusicPlayer'
+import { NoticeHost } from '@/components/Notice'
+import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
 import { FocusBackdrop } from '@/components/FocusBackdrop'
@@ -17,7 +23,7 @@ const see = { ...DarkTheme, colors: { ...DarkTheme.colors, background: 'transpar
  * and the pages beside it, cross-fading (220 ms). The ground eases to an artwork's colour over 200 ms.
  */
 export default function Shell() {
-  const { ready, server, token } = useSession()
+  const { ready, server, token, api } = useSession()
   const { background } = useTheme()
   // Reduced motion: no fades or easing, as the web's `prefers-reduced-motion` rule (reanimated's timings follow it already).
   const still = useReducedMotion()
@@ -26,6 +32,10 @@ export default function Shell() {
     ground.value = withTiming(background, { duration: motion.base })
   }, [background, ground])
   const eased = useAnimatedStyle(() => ({ backgroundColor: ground.value }))
+  // Favorites and Later: the title pages' toggles and the menus' labels follow them.
+  useEffect(() => {
+    if (token) loadBuiltins(api)
+  }, [api, token])
 
   if (!ready) return <Loading />
   if (!server) return <Redirect href="/connect" />
@@ -41,6 +51,11 @@ export default function Shell() {
           </ThemeProvider>
         </View>
       </View>
+      <MusicPlayer />
+      <NoticeHost />
+      <ItemMenuHost />
+      <AddToPlaylist />
+      <FeedbackDialog />
     </Animated.View>
   )
 }

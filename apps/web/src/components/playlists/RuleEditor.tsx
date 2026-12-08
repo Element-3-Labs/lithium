@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { SMART_SORTS as SORTS, unwrap } from '@lithium/core'
 import { useEffect, useState } from 'react'
 import Choice from '@/components/Choice'
 import KindPicker from '@/components/playlists/KindPicker'
@@ -9,15 +9,9 @@ import { useLibraries } from '@/lib/libraries'
 import { api } from '@/lib/servers'
 
 export type SmartRules = Schemas['SmartRules']
+export { ruleChips } from '@lithium/core'
 export const NEW_RULES: SmartRules = { kinds: ['movie'], unwatched: true, sort: 'added', limit: 100 }
 const ALL_KINDS = ['music', 'movie', 'episode', 'video']
-const SORTS = [
-  { value: 'added', label: 'Newest added first' },
-  { value: 'title', label: 'By title' },
-  { value: 'year', label: 'Newest year first' },
-  { value: 'rating', label: 'Best rated first' },
-  { value: 'random', label: 'In random order' },
-]
 
 /** A number field that's empty for "no limit". */
 function NumberField({ label, value, onChange, min, max }: { label: string; value: number | null | undefined; onChange: (value: number | null) => void; min: number; max: number }) {
@@ -106,18 +100,3 @@ export default function RuleEditor({ server, value, onChange }: { server: string
   )
 }
 
-/** The rules as short phrases, for a smart playlist's page. */
-export function ruleChips(rules: SmartRules, libraryName: (id: number) => string | undefined): string[] {
-  const kinds: Record<string, string> = { music: 'Music', movie: 'Movies', episode: 'Episodes', video: 'Video clips' }
-  return [
-    rules.kinds.map((k) => kinds[k]).join(', '),
-    ...(rules.libraries ?? []).map((id) => libraryName(id) ?? 'A library'),
-    ...(rules.genres ?? []),
-    rules.year_from != null && rules.year_to != null ? `${rules.year_from}–${rules.year_to}` : rules.year_from != null ? `From ${rules.year_from}` : rules.year_to != null ? `Up to ${rules.year_to}` : '',
-    rules.added_within_days != null ? `Added in the last ${rules.added_within_days} days` : '',
-    rules.unwatched ? 'Not watched yet' : '',
-    rules.min_rating != null ? `Rated ${rules.min_rating}+` : '',
-    rules.max_length_minutes != null ? `Up to ${rules.max_length_minutes} min` : '',
-    SORTS.find((s) => s.value === rules.sort)?.label ?? '',
-  ].filter(Boolean)
-}

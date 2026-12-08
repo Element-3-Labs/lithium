@@ -1,37 +1,12 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { type BuiltinKind, unwrap } from '@lithium/core'
 import { useEffect } from 'react'
 import { useEvents } from './events'
 import { api, useServers } from './servers'
 import { createStore } from './store'
 
 export type PlaylistSummary = Schemas['PlaylistSummary']
-export type PlaylistRole = 'view' | 'add' | 'edit' | 'manage' | 'owner'
-
-const ROLES: PlaylistRole[] = ['view', 'add', 'edit', 'manage', 'owner']
-/** Whether `role` may do what `needed` allows (roles include the ones below them). */
-export const can = (role: string, needed: PlaylistRole) => ROLES.indexOf(role as PlaylistRole) >= ROLES.indexOf(needed)
-
-export const ROLE_LABELS: Record<Exclude<PlaylistRole, 'owner'>, string> = {
-  view: 'Can play',
-  add: 'Can add',
-  edit: 'Can add, remove and reorder',
-  manage: 'Can also rename and share',
-}
-export const KIND_LABELS: Record<string, string> = { music: 'Music', movie: 'Movies', episode: 'Episodes', video: 'Video clips' }
-
-/** The kind of media an item counts as for a playlist; albums and artists are music, shows and seasons episodes. */
-export function mediaKind(itemKind: string): string | null {
-  if (['track', 'album', 'artist'].includes(itemKind)) return 'music'
-  if (['episode', 'season', 'show'].includes(itemKind)) return 'episode'
-  return itemKind === 'movie' || itemKind === 'video' ? itemKind : null
-}
-
-/** Whether people with this role can add `itemKind` to the playlist (smart playlists fill themselves). */
-export function accepts(playlist: Pick<PlaylistSummary, 'kind' | 'role' | 'allowed_kinds'>, itemKind: string): boolean {
-  const kind = mediaKind(itemKind)
-  return playlist.kind !== 'smart' && can(playlist.role, 'add') && !!kind && (!playlist.allowed_kinds || playlist.allowed_kinds.includes(kind))
-}
+export { accepts, type BuiltinKind, builtinKinds, can, KIND_LABELS, mediaKind, type PlaylistRole, ROLE_LABELS } from '@lithium/core'
 
 export const playlistPath = (server: string, id: number) => `/playlists/${encodeURIComponent(server)}/${id}`
 
@@ -74,7 +49,6 @@ export type AddRequest = { server: string; items: { id: number; kind: string; ti
 export const addingToPlaylist = createStore<AddRequest | null>(null)
 export const askPlaylist = (request: AddRequest) => addingToPlaylist.set(request)
 
-export type BuiltinKind = 'favorites' | 'later'
 type Builtin = Schemas['BuiltinPlaylist']
 /** Each server's Favorites and Later of the person (made the first time they're asked for). */
 export const builtins = createStore<Record<string, Partial<Record<BuiltinKind, Builtin>>>>({})
@@ -90,9 +64,6 @@ export function loadBuiltins(server: string) {
       .catch(() => {})
   }
 }
-
-/** Kinds Favorites and Later hold item by item (a container would add all it holds). */
-export const builtinKinds = ['track', 'movie', 'episode', 'video']
 
 /** The entry of `item` in the person's Favorites or Later on `server`, if it's there. */
 export const builtinEntry = (server: string, kind: BuiltinKind, item: number) => builtins.get()[server]?.[kind]?.entries.find((e) => e.item_id === item)

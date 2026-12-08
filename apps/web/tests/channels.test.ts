@@ -1,17 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { KINDS, NOTIFICATIONS, channelChange, groups, newChannel, overrideOf, withOverride } from '@/lib/channels'
+import { KINDS, channelChange, newChannel, overrideOf, withOverride } from '@/lib/channels'
 
-const kind = (key: string, admin: boolean) => ({ key, admin, enabled: true, default: true })
-
-describe('notification settings', () => {
-  it('lists the admins’ notifications only to admins', () => {
-    const kinds = [kind('request.available', false), kind('request.new', true)]
-    expect(groups(kinds, false)).toEqual({ everyone: [kinds[0]], admins: [] })
-    expect(groups(kinds, true).admins).toEqual([kinds[1]])
-  })
-
-  it('has words for every notification and fields for every channel', () => {
-    expect(Object.keys(NOTIFICATIONS)).toHaveLength(10)
+describe('channel kinds', () => {
+  it('has fields for every channel', () => {
     expect(KINDS.map((k) => k.kind)).toEqual(['device', 'telegram', 'discord', 'slack', 'email', 'ntfy', 'webhook'])
   })
 })

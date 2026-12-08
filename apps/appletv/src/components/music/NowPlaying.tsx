@@ -1,0 +1,237 @@
+import type { Schemas } from '@lithium/api-client'
+import { audioDetails, audioFormat, currentLine, formatDuration, SLEEP_MINUTES, sleepIn, sleepLabel, timeAgo } from '@lithium/core'
+import { flatten } from '@lithium/tokens'
+import { ChevronDown, Info, MicVocal, Moon, SkipBack, SkipForward, Square } from 'lucide-react-native'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { ScrollView, StyleSheet, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import Animated, { Easing, SlideInDown, SlideOutDown } from 'react-native-reanimated'
+import { AuthImage } from '@/components/AuthImage'
+import { Focusable } from '@/components/Focusable'
+import { MenuItem } from '@/components/ItemMenu'
+import { IconButton } from '@/components/player/Controls'
+import { Scrubber } from '@/components/player/Scrubber'
+import { Button } from '@/components/ui'
+import { useTheme } from '@/lib/artwork'
+import { useMenuKey } from '@/lib/menuKey'
+import { nowPlaying, queuePanel, sleepTimer } from '@/lib/queue'
+import { useSession } from '@/lib/session'
+import { colors, px, radius, space, type, withAlpha } from '@/theme'
+import { Cover, type MusicBarProps, Names, PlayButton, QueueButtons } from './MusicBar'
+
+type Lyrics = Schemas['Lyrics']
+
+/** Why the equalizer isn't here: the web's runs in the browser's Web Audio; Apple TV's player has none. */
+export const EQUALIZER_UNAVAILABLE = 'Not available on Apple TV: its audio player has no equalizer.'
+
+/** The panel open under the controls, kept for the next song. */
+let lastPanel: 'details' | 'lyrics' | null = null
+
+/** The song's lyrics from the server, or null when it has none. */
+function useLyrics(itemId: number | undefined): Lyrics | null {
+  const { api } = useSession()
+  const [lyrics, setLyrics] = useState<Lyrics | null>(null)
+  useEffect(() => {
+    setLyrics(null)
+    if (itemId == null) return
+    let live = true
+    void api
+      .GET('/api/v1/items/{id}/lyrics', { params: { path: { id: itemId } } })
+      .then(({ data }) => live && setLyrics(data ?? null))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [api, itemId])
+  return lyrics
+}
+
+/**
+ * The playing song full screen (web components/player/NowPlaying.tsx in TV mode): its cover blurred
+ * behind everything at 35%, the cover large beside its names, the timeline and every control, Play
+ * focused. "About this song" and "Lyrics" open under the controls. Menu or the chevron put it away.
+ */
+export function NowPlaying(props: MusicBarProps & { detail: Schemas['ItemDetail'] | null; converted: boolean; itemId?: number }) {
+  const theme = useTheme()
+  const { width, height } = useWindowDimensions()
+  const [panel, setPanelHere] = useState(lastPanel)
+  const [sleepMenu, setSleepMenu] = useState(false)
+  const setPanel = (next: typeof panel) => setPanelHere((lastPanel = next))
+  const toggle = (which: NonNullable<typeof panel>) => setPanel(panel === which ? null : which)
+  const lyrics = useLyrics(props.itemId)
+  const { title, poster, paused, position, duration } = props
+  const close = () => nowPlaying.set(false)
+  useMenuKey(() => {
+    if (queuePanel.get()) return false
+    if (sleepMenu) setSleepMenu(false)
+    else close()
+    return true
+  })
+  const cover = Math.min(px(576), height * 0.72, (width - 2 * space[8]) / 2 - space[12])
+  const openLink = (open: () => void) => () => (close(), open())
+  return (
+    <Animated.View entering={SlideInDown.duration(500).easing(Easing.bezier(0.32, 0.72, 0, 1))} exiting={SlideOutDown.duration(300).easing(Easing.bezier(0.32, 0.72, 0, 1))} style={[StyleSheet.absoluteFill, { backgroundColor: theme.background }]}>
+      {poster ? <AuthImage path={poster} width={96} blurRadius={64} style={[StyleSheet.absoluteFill, { opacity: 0.35, transform: [{ scale: 1.25 }] }]} /> : null}
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel={title} style={{ flex: 1, width: '100%', maxWidth: px(1152), alignSelf: 'center', paddingHorizontal: space[8], paddingTop: space[3], paddingBottom: space[6] }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space[2] }}>
+          <IconButton label="Close the player" icon={ChevronDown} iconSize={px(24)} onPress={close} />
+          <Text style={[type.label, { fontWeight: '500', letterSpacing: 0.025 * px(12), textTransform: 'uppercase', color: colors.muted }]}>Now playing</Text>
+          <Button small ghost label="Stop" accessibilityLabel={props.closeLabel} icon={<Square size={px(14)} color={colors.foreground} fill={colors.foreground} />} onPress={() => (close(), props.onClose())} />
+        </View>
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: space[12], paddingVertical: space[6] }}>
+          <View style={{ flex: 1, alignItems: 'center' }}>
+            <View style={{ borderRadius: radius.xl, boxShadow: '0 25px 50px -12px rgba(0,0,0,0.25)' }}>
+              <Cover poster={poster} size={cover} rounded={radius.xl} />
+            </View>
+          </View>
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: space[5] }}>
+            <View>
+              <Text accessibilityRole="header" style={[type.headline, { color: colors.foreground }]}>
+                {title}
+              </Text>
+              <View style={{ marginTop: space[1] }}>
+                <Names links={props.links?.map((l) => ({ ...l, onOpen: openLink(l.onOpen) }))} subtitle={props.subtitle} style={[type.bodyLg, { color: colors.muted }]} />
+              </View>
+            </View>
+            {props.error ? (
+              <View accessibilityRole="alert" style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[3] }}>
+                {props.error}
+              </View>
+            ) : (
+              <View style={{ gap: space[1], paddingVertical: space[2] }}>
+                <Scrubber position={position} duration={duration} buffered={props.buffered} pending={null} onSeek={props.onSeek} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(position)}</Text>
+                  <Text style={[type.bodySm, { color: colors.muted }]}>{formatDuration(duration)}</Text>
+                </View>
+              </View>
+            )}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
+              <IconButton label="Previous track" icon={SkipBack} fill size={px(48)} iconSize={px(24)} disabled={!props.onPrevious} onPress={() => props.onPrevious?.()} />
+              <PlayButton title={title} paused={paused} loading={props.loading} disabled={!!props.error} size={px(64)} iconSize={px(28)} autoFocus onPress={props.onToggle} />
+              <IconButton label="Next track" icon={SkipForward} fill size={px(48)} iconSize={px(24)} disabled={!props.onNext} onPress={() => props.onNext?.()} />
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space[1] }}>
+              <QueueButtons />
+              <SleepButton onPress={() => setSleepMenu(true)} />
+              {lyrics && <IconButton label="Lyrics" icon={MicVocal} active={panel === 'lyrics'} onPress={() => toggle('lyrics')} />}
+              {props.detail && <IconButton label="About this song" icon={Info} active={panel === 'details'} onPress={() => toggle('details')} />}
+            </View>
+            {panel === 'details' && props.detail && (
+              <View style={{ gap: space[3], borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[4] }}>
+                <SongFacts item={props.detail} converted={props.converted} />
+              </View>
+            )}
+            {panel === 'lyrics' && lyrics && (
+              <View style={{ borderRadius: radius.xl, backgroundColor: withAlpha(flatten(theme.surface, theme.background), 0.7), padding: space[3] }}>
+                <LyricsPanel lyrics={lyrics} position={position} height={height * 0.5} onSeek={props.onSeek} />
+              </View>
+            )}
+          </ScrollView>
+        </View>
+      </TVFocusGuideView>
+      {sleepMenu && <SleepMenu onClose={() => setSleepMenu(false)} />}
+    </Animated.View>
+  )
+}
+
+/** The sleep timer's button: the moon, and what's left once set. */
+function SleepButton({ onPress }: { onPress: () => void }) {
+  const sleep = sleepTimer.use()
+  // The minutes left, kept current while a timed stop waits.
+  const [, tick] = useState(0)
+  useEffect(() => {
+    if (!sleep || !('at' in sleep)) return
+    const timer = setInterval(() => tick((n) => n + 1), 10_000)
+    return () => clearInterval(timer)
+  }, [sleep])
+  const label = sleepLabel(sleep)
+  return <IconButton label={sleep ? `Sleep timer: ${label}` : label} icon={Moon} active={!!sleep} text={sleep ? label : undefined} onPress={onPress} />
+}
+
+/** The sleep timer's choices (web SleepMenu): stop in a while, or after this song or album; Turn off once set. */
+function SleepMenu({ onClose }: { onClose: () => void }) {
+  const theme = useTheme()
+  const sleep = sleepTimer.use()
+  const pick = (value: Parameters<typeof sleepTimer.set>[0]) => () => (sleepTimer.set(value), onClose())
+  const choices = [
+    ...SLEEP_MINUTES.map((minutes) => ({ label: `In ${minutes} minutes`, onSelect: pick(sleepIn(minutes)) })),
+    { label: 'At the end of this song', onSelect: pick({ end: 'song' }) },
+    { label: 'At the end of this album', onSelect: pick({ end: 'album' }) },
+    ...(sleep ? [{ label: 'Turn off', onSelect: pick(null), group: true }] : []),
+  ]
+  return (
+    <View style={[StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center' }]}>
+      <TVFocusGuideView autoFocus trapFocusUp trapFocusDown trapFocusLeft trapFocusRight accessibilityLabel="Sleep timer" style={{ width: px(240), borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1] }}>
+        {choices.map((choice, i) => (
+          <Fragment key={choice.label}>
+            {'group' in choice && <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />}
+            <MenuItem label={choice.label} first={i === 0} onPress={choice.onSelect} />
+          </Fragment>
+        ))}
+      </TVFocusGuideView>
+    </View>
+  )
+}
+
+const heading = [type.label, { fontWeight: '500' as const, letterSpacing: 0.025 * px(12), textTransform: 'uppercase' as const, color: colors.muted }]
+
+/** The song's facts (web SongFacts, bare): genres, sound, the equalizer, how often it was played. */
+function SongFacts({ item, converted }: { item: Schemas['ItemDetail']; converted: boolean }) {
+  const genres = item.genres ?? []
+  const quality = [audioFormat(item.audio_codec), audioDetails(item.bitrate, item.sample_rate, item.audio_channels)].filter(Boolean).join(' · ')
+  const text = [type.bodySm, { color: colors.foreground }]
+  const muted = [type.bodySm, { color: colors.muted }]
+  return (
+    <>
+      <View style={{ gap: space[0.5] }}>
+        <Text style={heading}>Genres</Text>
+        <Text style={text}>{genres.length ? genres.join(' · ') : 'No genre yet'}</Text>
+      </View>
+      <View style={{ gap: space[0.5] }}>
+        <Text style={heading}>Sound</Text>
+        {quality ? <Text style={text}>{quality}</Text> : null}
+        <Text style={muted}>{converted ? 'Converted for this device' : 'The original file'}</Text>
+      </View>
+      <View style={{ gap: space[0.5] }}>
+        <Text style={heading}>Equalizer</Text>
+        <Text style={muted}>{EQUALIZER_UNAVAILABLE}</Text>
+      </View>
+      <Text style={muted}>{item.play_count > 0 ? `Played ${item.play_count === 1 ? 'once' : `${item.play_count} times`}${item.last_played_at ? ` · last ${timeAgo(item.last_played_at)}` : ''}` : 'First time'}</Text>
+    </>
+  )
+}
+
+/**
+ * The words (web LyricsPanel): synced lines light up as they're sung and stay in view; OK on one
+ * plays from there. Plain lyrics just scroll.
+ */
+function LyricsPanel({ lyrics, position, height, onSeek }: { lyrics: Lyrics; position: number; height: number; onSeek: (seconds: number) => void }) {
+  const lines = lyrics.synced ?? []
+  const now = currentLine(lines, position * 1000)
+  const list = useRef<ScrollView>(null)
+  const tops = useRef<number[]>([])
+  const [box, setBox] = useState(0)
+  useEffect(() => {
+    const top = tops.current[now]
+    if (top != null) list.current?.scrollTo({ y: Math.max(0, top - box / 2 + px(24)), animated: true })
+  }, [now, box])
+  if (!lines.length)
+    return (
+      <ScrollView style={{ maxHeight: height }}>
+        <Focusable ring={false} accessibilityLabel="Lyrics" onPress={() => {}}>
+          <Text style={[type.body, { lineHeight: px(26), color: colors.foreground }]}>{lyrics.plain}</Text>
+        </Focusable>
+      </ScrollView>
+    )
+  return (
+    <ScrollView ref={list} accessibilityLabel="Lyrics" style={{ maxHeight: height }} onLayout={(e) => setBox(e.nativeEvent.layout.height)}>
+      {lines.map((line, index) => (
+        <View key={`${line.at_ms}-${index}`} onLayout={(e) => void (tops.current[index] = e.nativeEvent.layout.y)}>
+          <Focusable accessibilityRole="button" accessibilityLabel={line.text || 'Instrumental'} accessibilityState={{ selected: index === now }} radius={radius.md} onPress={() => onSeek(line.at_ms / 1000)} style={{ minHeight: px(36), paddingHorizontal: space[2], paddingVertical: space[1.5] }}>
+            {({ focused }) => <Text style={[type.bodyLg, { fontWeight: '500', color: index === now || focused ? colors.foreground : withAlpha(colors.muted, 0.7) }]}>{line.text}</Text>}
+          </Focusable>
+        </View>
+      ))}
+    </ScrollView>
+  )
+}

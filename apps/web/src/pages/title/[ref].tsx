@@ -3,7 +3,7 @@ import { offlineReady } from '@/lib/offline/catalog'
 import { unreachable } from '@/lib/offline/progress'
 import { useComeback, useReachable } from '@/lib/reachability'
 import { keptOffline } from '@/lib/offline/actions'
-import { type ApiError, episodeCode, formatBytes, formatDuration, formatRuntime, plural, unwrap } from '@lithium/core'
+import { type ApiError, CHILDREN_HEADING, coverShape, episodeCode, formatBytes, formatDuration, formatRuntime, isPlayable, nextUpLabel as nextUpText, pickEpisode, titleFacts, unwrap, watchedLabel } from '@lithium/core'
 import { Cast, Check, Clock, Download, HardDriveDownload, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RefreshCw, RotateCcw, ShieldCheck, Shuffle, TriangleAlert, Wrench } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
@@ -64,13 +64,6 @@ export const keyByFullPath = true
 
 /** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
 const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
-
-const CHILD_NOUN: Record<string, string> = { show: 'season', season: 'episode', artist: 'album', album: 'track' }
-const CHILDREN_HEADING: Record<string, string> = { show: 'Seasons', season: 'Episodes', artist: 'Albums', album: 'Tracks' }
-
-function pickEpisode(episodes: MergedChild[]) {
-  return episodes.find((e) => latest(e.sources)) ?? episodes.find((e) => !watchedAnywhere(e.sources)) ?? episodes[0] ?? null
-}
 
 /** The children of every source, merged by number; a server that fails is left out. */
 async function childrenOf(sources: Source[]): Promise<MergedChild[]> {
@@ -200,7 +193,7 @@ export default function Page() {
     rememberTitle({ ref, title: item.title, hint: [kind, item.year].filter(Boolean).join(' · '), poster: item.poster_url, server, id: item.id, kind: item.kind })
   }, [item?.id, server])
 
-  const playable = !!item && ['movie', 'episode', 'track', 'video'].includes(item.kind)
+  const playable = !!item && isPlayable(item.kind)
   const { libraries: allLibraries } = useLibraries()
   // Offline pills follow what this device keeps.
   offlineReady.use()
@@ -208,18 +201,7 @@ export default function Page() {
   const isStream = (s: Source) => allLibraries.find((l) => l.server === s.server && l.id === s.item.library_id)?.source === 'indexers'
   const ratable = !!item && ['movie', 'show'].includes(item.kind)
   const matchable = !!item && ['movie', 'show', 'artist', 'album'].includes(item.kind)
-  const facts = item
-    ? [
-        item.year,
-        formatRuntime(item.runtime),
-        ...item.studios.slice(0, 1),
-        item.kind === 'episode' && item.index_number != null ? `Episode ${item.index_number}` : null,
-        item.air_date && item.kind === 'episode' ? new Date(item.air_date).toLocaleDateString('en-US', { dateStyle: 'medium' }) : null,
-        // Merged across servers: a season can have more episodes than its first copy.
-        Math.max(item.child_count, children.length) ? plural(Math.max(item.child_count, children.length), CHILD_NOUN[item.kind] ?? 'item') : null,
-        ...item.genres.slice(0, 3),
-      ].filter(Boolean)
-    : []
+  const facts = item ? titleFacts(item, children.length) : []
   const childrenHeading = CHILDREN_HEADING[item?.kind ?? ''] ?? 'Contents'
   /** An album's tracks, each on the album's server when it has a copy there. */
   /** An album's artist: under its title, and for the queue's "Artist · Album" line. */
@@ -263,7 +245,7 @@ export default function Page() {
         // On phones these leave the button row for the menu (see the header's actions).
         ...(phone && playable && resumable ? [{ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => void play(sources, true), group: true }] : []),
         ...(phone && !isMusic(item.kind)
-          ? [{ label: watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched', icon: Check, onSelect: () => void setWatched(!watched), group: !(playable && resumable) }]
+          ? [{ label: watchedLabel(watched, playable), icon: Check, onSelect: () => void setWatched(!watched), group: !(playable && resumable) }]
           : []),
         ...(phone && downloadable.includes(item.kind) && item.can_download ? [{ label: 'Download', icon: Download, onSelect: () => void startDownload(server, item.id), group: true }] : []),
         ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => navigate(`/title/s-${server}-${item.parent_id}`) }] : []),
@@ -316,13 +298,7 @@ export default function Page() {
     else if (action === 'start') play(sources, true)
     else if (action === 'fix' && isAdmin) setMatchOpen(true)
   }, [action, item?.id, nextUp])
-  const nextUpLabel = (() => {
-    if (!nextUp) return ''
-    const season = item?.kind === 'season' ? item.index_number : seasonOf
-    const code = season != null && nextUp.index != null ? `S${season} · E${nextUp.index}` : nextUp.title
-    const resume = latest(nextUp.sources)
-    return resume ? `Resume ${code} from ${formatDuration(resume.item.position)}` : `Play ${code}`
-  })()
+  const nextUpLabel = nextUp ? nextUpText(nextUp, item?.kind === 'season' ? item.index_number : seasonOf) : ''
   const resumeLabel = resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play'
 
   // The command palette's "what's open": this title's commands, named after it.
@@ -341,7 +317,7 @@ export default function Page() {
     }
     // The header's menu: queueing, Favorites and Later, playlists, and the admin's info tools.
     paletteItems.push(...headerActions.map((a) => cmd(a.label, a.label, a.icon, a.onSelect)))
-    if (!isMusic(item.kind)) paletteItems.push(cmd('watched', watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched', Check, () => void setWatched(!watched)))
+    if (!isMusic(item.kind)) paletteItems.push(cmd('watched', watchedLabel(watched, playable), Check, () => void setWatched(!watched)))
     if (playable && item.kind !== 'track') paletteItems.push(cmd('cast', 'Play on…', Cast, () => castPickerOpen.set('page')))
     const library = allLibraries.find((l) => l.server === server && l.id === item.library_id)
     if (isAdmin && library) {
@@ -541,7 +517,7 @@ export default function Page() {
       <TitleHeader
         ref={heading}
         title={item.title}
-        shape={item.kind === 'artist' ? 'round' : ['album', 'track'].includes(item.kind) ? 'square' : ['episode', 'video'].includes(item.kind) ? 'video' : 'poster'}
+        shape={coverShape(item.kind)}
         coverStyle={heroNamed ? { viewTransitionName: 'poster' } : undefined}
         cover={item.poster_url && <ServerImg server={server} src={item.poster_url} width="fill" alt={item.title} className="size-full object-cover" />}
         meta={
@@ -591,7 +567,7 @@ export default function Page() {
             )}
             {!phone && !isMusic(item.kind) && (
               <Button size="lg" variant="secondary" onClick={() => void setWatched(!watched)}>
-                <Check /> {watched ? 'Mark unwatched' : playable ? 'Mark watched' : 'Mark all watched'}
+                <Check /> {watchedLabel(watched, playable)}
               </Button>
             )}
             {!phone && builtinKinds.includes(item.kind) && item.kind !== 'track' && (

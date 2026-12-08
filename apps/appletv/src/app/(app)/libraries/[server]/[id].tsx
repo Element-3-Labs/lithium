@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, type Sort, SORTS, unwrap, viewQuery } from '@lithium/core'
+import { type Group, groupAt, type LibraryView, marks, naturalOrder, parseView, RATING_SOURCES, type Sort, SORTS, unwrap, viewQuery } from '@lithium/core'
 import { router, useLocalSearchParams } from 'expo-router'
 import { ArrowDownWideNarrow, ArrowUpNarrowWide, Play, Search, Shuffle } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -7,10 +7,13 @@ import { FlatList, Platform, Text, TextInput, View, type ViewToken } from 'react
 import { TileWidth } from '@/components/Grid'
 import { JumpBar } from '@/components/JumpBar'
 import { BackButton, Main, PageTitle, useMainSize } from '@/components/Page'
+import { ItemMenuButton, queueActions } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, Select, styles } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
+import { notice, playableOf, playNow, queue } from '@/lib/queue'
+import { ratingSource } from '@/lib/ratings'
 import { useSession } from '@/lib/session'
 import { storage } from '@/lib/storage'
 import { colors, layout, px, radius, space, type } from '@/theme'
@@ -26,18 +29,20 @@ const viewKey = (id: number) => `libraryView-${id}`
  * A library (web pages/libraries/[server]/[id].tsx): its name and count, Play and Shuffle for music
  * and videos, the toolbar (Sort, order, Unwatched, Fresh only, Genre, Search), the `minmax(9.5rem, 1fr)`
  * grid (a page of 120 loads as its cells come near), and the letter column to jump with.
- * shortcut: no ⋯ menu (queue actions) and Play / Shuffle open the queue's stub until music playback
- * (appletv-music); no streaming-library languages or "Not available" (server administration); no live
+ * shortcut: no streaming-library languages or "Not available" (server administration); no live
  * reload on scans (the web's events): it reloads when opened.
  */
 export default function Library() {
   const params = useLocalSearchParams<{ server: string; id: string }>()
   const id = Number(params.id)
-  const { api } = useSession()
+  const { api, key: serverKey } = useSession()
+  // With music playing, the grid ends clear of the bar (web `lg:pb-32`).
+  const playing = !!queue.use()
   const theme = useTheme()
   const { feature } = useFocusArtwork()
   const main = useMainSize()
   const [library, setLibrary] = useState<Schemas['Library'] | null>(null)
+  const source = ratingSource.use()
   const [notFound, setNotFound] = useState(false)
   const [error, setError] = useState('')
   /** One entry per title in the list; `undefined` until its page has loaded. */
@@ -102,7 +107,7 @@ export default function Library() {
       if (requested.current.has(n)) return
       requested.current.add(n)
       try {
-        const page = await unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view) } } }))
+        const page = await unwrap(api.GET('/api/v1/libraries/{id}/items', { params: { path: { id }, query: { q: debounced || undefined, limit: PAGE, offset: n * PAGE, ...viewQuery(view, source) } } }))
         if (mine !== generation.current) return
         setTotal(page.total)
         setItems((list) => {
@@ -116,7 +121,7 @@ export default function Library() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for the view
-    [api, id, debounced, key],
+    [api, id, debounced, key, source],
   )
 
   // Starts the list over (new library, view or search): its first page and its jump groups.
@@ -126,7 +131,7 @@ export default function Library() {
     requested.current = new Set()
     setLoading(true)
     setError('')
-    void unwrap(api.GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view) } } })).then(
+    void unwrap(api.GET('/api/v1/libraries/{id}/items/index', { params: { path: { id }, query: { q: debounced || undefined, ...viewQuery(view, source) } } })).then(
       (groups) => mine === generation.current && setIndex(groups),
       () => setIndex([]),
     )
@@ -178,7 +183,7 @@ export default function Library() {
     )
 
   const name = library?.name ?? ''
-  const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.label)
+  const sortLabel = (s: (typeof SORTS)[number]) => (music && s.value === 'played' ? 'Recently played' : s.value === 'rating' && source !== 'best' ? `Rating (${RATING_SOURCES.find((r) => r.value === source)?.label})` : s.label)
   const header = (
     <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
       {router.canGoBack() && <BackButton />}
@@ -190,8 +195,9 @@ export default function Library() {
           </Text>
           {(music || library?.kind === 'other') && total > 0 && (
             <View style={{ marginTop: space[5], flexDirection: 'row', gap: space[3] }}>
-              <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => router.push('/queue')} />
-              <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => router.push('/queue')} />
+              <Button large primary label="Play" icon={<Play size={px(16)} color={theme.accentForeground} fill={theme.accentForeground} />} onPress={() => void playableOf(api, serverKey, { library: id }).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
+              <Button large label="Shuffle" icon={<Shuffle size={px(16)} color={colors.foreground} />} onPress={() => void playableOf(api, serverKey, { library: id }, true).then((entries) => playNow(entries), (e: Error) => notice.set(e.message))} />
+              <ItemMenuButton label={`More for ${name}`} actions={queueActions((shuffle) => playableOf(api, serverKey, { library: id }, shuffle)).slice(1)} />
             </View>
           )}
         </View>
@@ -254,7 +260,7 @@ export default function Library() {
             keyExtractor={(item, i) => (item ? String(item.id) : `cell-${i}`)}
             onViewableItemsChanged={onViewable}
             columnWrapperStyle={columns > 1 ? { gap } : undefined}
-            contentContainerStyle={{ paddingHorizontal: main.pad, paddingVertical: layout.mainPadY, rowGap }}
+            contentContainerStyle={{ paddingHorizontal: main.pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY, rowGap }}
             ListHeaderComponent={header}
             ListEmptyComponent={
               loading ? (
@@ -283,7 +289,6 @@ export default function Library() {
                       if (on && pendingFocus === i) setPendingFocus(null)
                       feature(it, on)
                     }}
-                    onPress={() => router.push({ pathname: '/item/[id]', params: { id: String(item.id) } })}
                   />
                 ) : (
                   <Skeleton style={{ width: tile, aspectRatio: aspect, borderRadius: radius.lg }} />

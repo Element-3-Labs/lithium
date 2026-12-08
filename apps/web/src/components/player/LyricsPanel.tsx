@@ -1,4 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
+import { currentLine } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
 import { api } from '@/lib/servers'
 import { cn } from '@/lib/utils'
@@ -49,15 +50,7 @@ export function lyricsNote(status: LyricsStatus): string {
   return 'Looking for lyrics…'
 }
 
-/** The synced line sung at `ms`: the last one started, or -1 before the first. */
-export function currentLine(lines: { at_ms: number }[], ms: number): number {
-  let found = -1
-  for (const [index, line] of lines.entries()) {
-    if (line.at_ms > ms) break
-    found = index
-  }
-  return found
-}
+export { currentLine } from '@lithium/core'
 
 /**
  * The words: synced lines light up as they're sung and stay in view; tapping one plays from

@@ -1,6 +1,8 @@
 import type { Schemas } from '@lithium/api-client'
 import { router } from 'expo-router'
 import { useEffect } from 'react'
+import { storage } from './storage'
+import { createStore } from './store'
 
 export type CastControl = Schemas['CastControl']
 
@@ -23,13 +25,28 @@ export const eventsUrl = (server: string) => `${server.replace(/^http/, 'ws')}/a
 /** Reconnect delay after `attempt` failures: 1 s doubling, at most 30 s. */
 export const retryDelay = (attempt: number) => Math.min(1000 * 2 ** attempt, 30_000)
 
+/** Settings → Devices → Casting to this screen (web lib/cast.ts): on by default on a TV, and the name people see. */
+export const receiverSettings = createStore({ allow: true, name: '' })
+
+/** Reads this TV's choice (once, at launch). */
+export async function loadReceiverSettings() {
+  const [allow, name] = await Promise.all([storage.get('castAllow'), storage.get('castName')]).catch(() => [null, null])
+  receiverSettings.set({ allow: allow !== 'false', name: name ?? '' })
+}
+
+export function setReceiverSettings(next: { allow: boolean; name: string }) {
+  receiverSettings.set(next)
+  void Promise.all([storage.set('castAllow', String(next.allow)), storage.set('castName', next.name)]).catch(() => {})
+}
+
 /**
- * This TV accepts casting while signed in: it holds the server's event connection, announces
+ * This TV accepts casting while signed in and allowed: it holds the server's event connection, announces
  * itself as a TV, opens the player on `cast.play` and hands `cast.control` to it.
  */
 export function useCastReceiver(server: string | null, token: string | null) {
+  const { allow, name } = receiverSettings.use()
   useEffect(() => {
-    if (!server || !token) return
+    if (!server || !token || !allow) return
     let socket: WebSocket | null = null
     let attempt = 0
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -40,7 +57,7 @@ export function useCastReceiver(server: string | null, token: string | null) {
       socket = current
       current.onopen = () => {
         attempt = 0
-        current.send(JSON.stringify({ type: 'receiver', data: { name: '', kind: 'tv' } }))
+        current.send(JSON.stringify({ type: 'receiver', data: { name, kind: 'tv' } }))
       }
       current.onmessage = (message) => {
         let event: { type: string; data: unknown }
@@ -68,5 +85,5 @@ export function useCastReceiver(server: string | null, token: string | null) {
       clearTimeout(timer)
       socket?.close()
     }
-  }, [server, token])
+  }, [server, token, allow, name])
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_VIEW, parseView, viewParams, viewQuery } from '../src/librarySort'
+import { DEFAULT_VIEW, parseRatingSource, parseView, viewParams, viewQuery } from '../src/librarySort'
 
 describe('library view', () => {
   it('reads the address first, then the saved view, then the default', () => {
@@ -23,5 +23,13 @@ describe('library view', () => {
     expect(viewQuery(rating, 'imdb').rating_source).toBe('imdb')
     expect(viewQuery(rating, 'best').rating_source).toBeUndefined()
     expect(viewQuery(DEFAULT_VIEW, 'imdb').rating_source).toBeUndefined()
+  })
+})
+
+describe('rating source', () => {
+  it('reads a known source, else the best score', () => {
+    expect(parseRatingSource('metacritic')).toBe('metacritic')
+    expect(parseRatingSource('letterboxd')).toBe('best')
+    expect(parseRatingSource(null)).toBe('best')
   })
 })
