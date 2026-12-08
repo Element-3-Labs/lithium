@@ -4,6 +4,7 @@
 //! which channel ([`wants`]) and delivers in the background, keeping each channel's last error.
 
 pub mod channels;
+mod email;
 pub mod sources;
 
 use std::collections::HashMap;

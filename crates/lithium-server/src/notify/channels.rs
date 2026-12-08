@@ -1,6 +1,7 @@
 //! One sender per channel kind. Each answers a short error a person can act on.
 
-use lettre::message::Mailbox;
+use lettre::message::header::ContentType;
+use lettre::message::{Attachment, Mailbox, MultiPart, SinglePart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor};
@@ -230,15 +231,24 @@ pub fn message(from: &str, to: &str, title: &str, body: &str) -> Result<Message,
     let to: Mailbox = to
         .parse()
         .map_err(|_| "This address isn't valid".to_string())?;
+    let text = if body.is_empty() { title } else { body };
+    let logo = Attachment::new_inline(super::email::LOGO_ID.to_owned()).body(
+        super::email::LOGO.to_vec(),
+        ContentType::parse("image/png").expect("a valid type"),
+    );
     Message::builder()
         .from(from)
         .to(to)
         .subject(title)
-        .body(if body.is_empty() {
-            title.to_owned()
-        } else {
-            body.to_owned()
-        })
+        .multipart(
+            MultiPart::alternative()
+                .singlepart(SinglePart::plain(text.to_owned()))
+                .multipart(
+                    MultiPart::related()
+                        .singlepart(SinglePart::html(super::email::html(title, body)))
+                        .singlepart(logo),
+                ),
+        )
         .map_err(|e| e.to_string())
 }
 
@@ -299,6 +309,10 @@ mod tests {
         assert!(raw.contains("To: alex@example.com"));
         assert!(raw.contains("Subject: Request available"));
         assert!(raw.contains("Dune is here"));
+        // Plain text and HTML, the logo inside the email.
+        assert!(raw.contains("multipart/alternative"));
+        assert!(raw.contains("text/html"));
+        assert!(raw.contains("Content-ID: <logo>"));
         assert!(message("nope", "alex@example.com", "t", "b").is_err());
         assert!(message("lithium@example.com", "not an address", "t", "b").is_err());
     }
