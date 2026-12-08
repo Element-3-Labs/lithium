@@ -35,20 +35,37 @@ const letters = await api(`/libraries/${movies.id}/items/index?sort=title&order=
 const jumpTo = letters.at(-1)
 const [jumpTitle] = (await api(`/libraries/${movies.id}/items?sort=title&order=asc&offset=${jumpTo.offset}&limit=1`)).items
 const castOf = async (item) => (await api(`/items/${item.id}`)).credits ?? []
-const credit = (await castOf(movie))[0] ?? (await castOf(show))[0]
-if (!credit) throw new Error('no cast or crew on this server: metadata is needed for the person page')
-const person = await api(`/people/${credit.person_id}`)
+const movieCast = await castOf(movie)
+const credit = movieCast[0] ?? (await castOf(show))[0]
+// Credits come with TMDB metadata: without them (a fixture built with no TMDB key) the person steps are skipped, and said so.
+const person = credit && (await api(`/people/${credit.person_id}`))
+const [episode] = await api(`/items/${season.id}/children`)
+// An album and its first track (a music library lists artists or albums).
+const music = libraries.find((l) => l.kind === 'music')
+let [album] = music ? (await api(`/libraries/${music.id}/items?limit=1`)).items : []
+if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
+const [track] = album ? await api(`/items/${album.id}/children`) : []
+const movieFile = (await api(`/items/${movie.id}`)).files[0]
+// The Details panel is for people with "Advanced" on (read by the app as it starts): on for the run, then as it was.
+const advancedBefore = me.advanced
+await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: true }) })
 const canSwitch = await api('/profiles').then((p) => p.length > 0, () => false)
 // Playing changes the movie's place: put it back afterwards, on a real server too.
 const before = await api(`/items/${movie.id}`)
 console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}” (${season.title})`)
 
 async function restore() {
+  await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: advancedBefore }) })
+  const favorites = await api('/playlists/builtin/favorites')
+  const kept = favorites.entries.filter((e) => e.item_id === movie.id && !favoriteBefore)
+  if (kept.length) await api(`/playlists/${favorites.id}/items`, { method: 'DELETE', body: JSON.stringify({ entry_ids: kept.map((e) => e.entry_id) }) })
   const path = `/items/${movie.id}`
   await api(`${path}/progress`, { method: 'PUT', body: JSON.stringify({ position: before.position, duration: before.duration ?? 1 }) })
   const now = await api(path)
   if (before.watched !== now.watched) await api(`${path}/watched`, { method: before.watched ? 'PUT' : 'DELETE' })
 }
+
+const favoriteBefore = (await api('/playlists/builtin/favorites')).entries.some((e) => e.item_id === movie.id)
 
 const tv = await launch({ app: APPLETV_APP, out: OUT })
 const { see, press, remote, shot, gone } = tv
@@ -85,11 +102,67 @@ try {
   await press('Close')
   await see('Recently added')
 
-  // A movie: play, leave, and the place is kept.
+  // Holding select on a tile opens its menu, as the web's long press.
+  await tv.hold(movie.title)
+  await see('Add to playlist…', { button: true })
+  await see(before.watched ? 'Mark unwatched' : 'Mark watched', { button: true })
+  await see(favoriteBefore ? 'Remove from Favorites' : 'Add to Favorites', { button: true })
+  await shot('tile-menu')
+  await remote('menu')
+  await gone('Add to playlist…')
+  step('the tile’s menu')
+
+  // A movie's page: the web's actions in its order, focus on Play.
   await press(movie.title)
-  await see('Play')
   await see('Back')
+  const play = before.position > 0 && !before.watched ? 'Resume from' : 'Play'
+  const actions = [play, before.watched ? 'Mark unwatched' : 'Mark watched', favoriteBefore ? 'In your Favorites' : 'Add to Favorites', 'Save for later', 'More actions']
+  const rects = await Promise.all(actions.map((label) => tv.find(label, { button: true, partial: label === 'Resume from' }).then(tv.rect)))
+  for (let i = 1; i < rects.length; i++) {
+    const [a, b] = [rects[i - 1], rects[i]]
+    if (!(b.y > a.y + a.height / 2 || (Math.abs(b.y - a.y) < a.height / 2 && b.x > a.x))) throw new Error(`actions out of the web's order: ${actions.join(', ')}`)
+  }
+  if (!(await tv.isFocused(await tv.find(play, { button: true, partial: play === 'Resume from' })))) throw new Error('the title page does not start on Play')
+  step(`actions in order: ${actions.join(' · ')}`)
+  await see('Details')
+  if (movieFile) await see(movieFile.file_name, { partial: true })
   await shot('movie')
+  // Mark watched, and back.
+  if (!before.watched) {
+    await press('Mark watched')
+    await see('Mark unwatched', { button: true })
+    await see('Watched')
+    if (!(await api(`/items/${movie.id}`)).watched) throw new Error('Mark watched did not reach the server')
+    await press('Mark unwatched')
+    await see('Mark watched', { button: true })
+    step('marked watched, then unwatched')
+  }
+  // Favorite on, then off.
+  if (!favoriteBefore) {
+    await press('Add to Favorites')
+    await see('In your Favorites', { button: true })
+    if (!(await api('/playlists/builtin/favorites')).entries.some((e) => e.item_id === movie.id)) throw new Error('Favorite did not reach the server')
+    await press('In your Favorites')
+    await see('Add to Favorites', { button: true })
+    step('Favorite on and off')
+  }
+  // The header's ⋯ menu.
+  await press('More actions')
+  await see('Add to playlist…', { button: true })
+  await remote('menu')
+  await gone('Add to playlist…')
+  // Cast & crew: a person's page.
+  if (movieCast.length) {
+    await see('Cast & crew')
+    await press(credit.name)
+    await see(`In ${person.credits.length} title${person.credits.length === 1 ? '' : 's'} on this server`)
+    await shot('person')
+    await remote('menu')
+    await see('More actions', { button: true })
+    step(`Cast & crew → ${credit.name}`)
+  }
+
+  // Play, leave, and the place is kept.
   await press('Play')
   // A few seconds in (the fixture's movie lasts 10: at its end the player closes on its own, and it counts as watched).
   await wait(5000)
@@ -102,15 +175,36 @@ try {
   await remote('menu')
   await see('Continue watching')
 
-  // A show: seasons, then episodes.
+  // A show: its next episode, seasons, then episodes and one of them.
   await press(show.title)
   await see('Seasons')
+  await see('Play S', { partial: true, button: true })
   await press(season.title)
   await see('Episodes')
+  await see(`Play ${episode.title}`, { button: true })
   await shot('season')
-  await remote('menu')
-  await remote('menu')
+  await press(episode.title)
+  await see(`Episode ${episode.index_number}`, { partial: true })
+  await see('Play', { button: true })
+  step(`${show.title} → ${season.title} → ${episode.title}`)
+  for (let i = 0; i < 3; i++) await remote('menu')
   await see('Continue watching')
+
+  // An album: its tracks, and a track's menu.
+  if (album && track) {
+    await tv.openUrl(`lithium://title/s-${encodeURIComponent(serverKey)}-${album.id}`)
+    await see('Tracks')
+    await see('Shuffle', { button: true })
+    await tv.hold(`Play ${track.title}`)
+    await see('Play next', { button: true })
+    await see('Add to queue', { button: true })
+    await shot('album')
+    await remote('menu')
+    await gone('Play next')
+    step(`${album.title}: tracks and a track's menu`)
+    await remote('menu')
+    await see('Continue watching')
+  }
 
   // The sidebar: a library page, Menu goes back to Home.
   await press(movie.shelf)
@@ -140,14 +234,28 @@ try {
   await remote('menu')
   await see('Continue watching')
 
-  // A person's page (from a link: the title page's cast comes with appletv-titles).
+  // A person's page by its address (and from the movie's cast above, when it has one).
+  if (!person) step('skipped the person pages: no cast or crew on this server (no TMDB metadata)')
+  else {
   await tv.openUrl(`lithium://people/${encodeURIComponent(serverKey)}/${person.id}`)
   await see(person.name)
   await see(`In ${person.credits.length} title${person.credits.length === 1 ? '' : 's'} on this server`)
   await see(person.credits[0].item.title, { button: true })
-  await shot('person')
   await remote('menu')
   await see('Continue watching')
+  }
+
+  // A provider's title no library has (TVmaze answers without a key): what it is, to request it.
+  const outside = await fetch('https://api.tvmaze.com/shows/1').then((r) => r.ok, () => false)
+  if (outside && !(await api('/items/lookup?tvmaze=1')).length) {
+    await tv.openUrl('lithium://title/tvmaze-1')
+    await see('Not in your libraries yet', { ms: 30000 })
+    if (me.requests !== 'none') await see('Request to add', { button: true })
+    await shot('not-here')
+    await remote('menu')
+    await see('Continue watching')
+    step('a title not here')
+  } else step('skipped the title not here: TVmaze is out of reach (or the server has it)')
   // The Explore row and the user menu, with no server administration.
   await press('Discover')
   await see('Not on Apple TV yet', { partial: true })

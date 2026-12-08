@@ -94,14 +94,23 @@ export async function launch({ udid = process.env.APPLETV_UDID, app, out }) {
     remote: (name) => wd('POST', `/session/${sid}/execute/sync`, { script: 'mobile: pressButton', args: [{ name }] }),
     /** Moves the remote's focus to the button or link labelled `text`, arrow by arrow, then selects it. */
     async press(text, opts) {
+      await d.focus(text, opts)
+      await d.remote('select')
+      return wait(600)
+    },
+    /** Holds select on the button or link labelled `text` (its item menu). */
+    async hold(text, opts) {
+      await d.focus(text, opts)
+      await wd('POST', `/session/${sid}/execute/sync`, { script: 'mobile: pressButton', args: [{ name: 'select', durationSeconds: 1.5 }] })
+      return wait(800)
+    },
+    /** Moves the remote's focus to the button or link labelled `text`, arrow by arrow. */
+    async focus(text, opts) {
       const el = await d.find(text, { ...opts, button: true })
       const moves = []
       const seen = new Set()
       for (let i = 0; i < 40; i++) {
-        if (await d.isFocused(el)) {
-          await d.remote('select')
-          return wait(600)
-        }
+        if (await d.isFocused(el)) return
         const [from, to] = [await d.focusedRect(), await d.rect(el)]
         if (!from) {
           // Between screens (a fade) nothing has the focus yet.

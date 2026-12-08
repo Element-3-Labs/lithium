@@ -14,8 +14,31 @@ const library = (await api('/libraries')).find((l) => l.kind === 'movies')
 const [movie] = (await api(`/libraries/${library.id}/items?limit=1`)).items
 const credit = (await api(`/items/${movie.id}`)).credits?.[0]
 const person = credit && (await api(`/people/${credit.person_id}`))
+// Title pages of each kind: a show, its first season, an album.
+const libraries = await api('/libraries')
+const firstOf = async (kind) => {
+  const library = libraries.find((l) => l.kind === kind)
+  return library && (await api(`/libraries/${library.id}/items?limit=1`)).items[0]
+}
+const show = await firstOf('shows')
+const [season] = show ? await api(`/items/${show.id}/children`) : []
+let album = await firstOf('music')
+if (album?.kind === 'artist') [album] = await api(`/items/${album.id}/children`)
 await api.close()
 const { public_key: serverKey } = await fetch(`${LITHIUM_URL}/api/v1/health`).then((r) => r.json())
+/** A title page by its address, on both. */
+const titleScreen = (name, item) => ({
+  name,
+  web: async (page) => {
+    await page.goto(`${APP_URL}/title/s-${encodeURIComponent(serverKey)}-${item.id}`)
+    await page.getByRole('heading', { name: item.title, level: 1 }).waitFor()
+  },
+  tv: async (d) => {
+    await d.openUrl(`lithium://title/s-${encodeURIComponent(serverKey)}-${item.id}`)
+    await d.see(item.title)
+    await d.see('More actions', { button: true })
+  },
+})
 const personPath = person && `/people/${encodeURIComponent(serverKey)}/${person.id}`
 /** Long enough for the focused tile to be featured (120 ms) and its backdrop to load and fade in. */
 const SETTLE = 2500
@@ -57,6 +80,7 @@ const screens = [
       await d.see('Play', { button: true })
     },
   },
+  ...[['title-show', show], ['title-season', season], ['title-album', album]].filter(([, item]) => item).map(([name, item]) => titleScreen(name, item)),
   ...(person
     ? [
         {

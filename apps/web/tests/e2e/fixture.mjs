@@ -140,12 +140,13 @@ export async function setupOwner(url) {
   if (!r.ok) throw new Error(`setup: ${r.status} ${await r.text()}`)
 }
 
-/** Waits until no library has metadata, artwork, pictures or genres still to do. */
-export async function waitIdle(api, timeout = 600_000) {
+/** Waits until no library has metadata, artwork, pictures or genres still to do. Without a TMDB
+ * key the server leaves movies waiting for one, so a movie library's pending matches don't count. */
+export async function waitIdle(api, { timeout = 600_000, tmdb = true } = {}) {
   const until = Date.now() + timeout
   while (Date.now() < until) {
     const libraries = await api.get('/libraries')
-    const busy = libraries.some(({ stats: s }) => s && (s.metadata_pending || s.metadata_fetching || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
+    const busy = libraries.some(({ kind, stats: s }) => s && (((tmdb || kind !== 'movies') && (s.metadata_pending || s.metadata_fetching)) || s.metadata_refreshing || s.artwork_moving || s.images_generating || s.genres_reading))
     if (!busy) return
     await new Promise((r) => setTimeout(r, 1000))
   }
@@ -175,7 +176,7 @@ export async function golden(uiDir, log) {
       await api.post('/libraries', { name, kind, folders: [join(media, folder)] })
     }
     await new Promise((r) => setTimeout(r, 3000))
-    await waitIdle(api)
+    await waitIdle(api, { tmdb: !!key })
     const search = async (q) => {
       const found = await api.get(`/search?q=${encodeURIComponent(q)}`)
       return found.items ?? found
