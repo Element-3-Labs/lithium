@@ -57,7 +57,10 @@ const LANGUAGES = { eng: 'English', fre: 'French', fra: 'French', ger: 'German',
 // The Details panel is for people with "Advanced" on (read by the app as it starts): on for the run, then as it was.
 const advancedBefore = me.advanced
 await api('/me', { method: 'PATCH', body: JSON.stringify({ advanced: true }) })
-const canSwitch = await api('/profiles').then((p) => p.length > 0, () => false)
+// Who's watching? lists the family but whoever is in; the keypad is checked when one of them has a PIN.
+const others = await api('/me/profiles').then((family) => family.filter((p) => p.id !== me.id).sort((a, b) => Number(b.holder) - Number(a.holder)), () => [])
+const canSwitch = others.length > 0
+const pinProfile = others.find((p) => p.has_pin)
 // Playing changes the movie's place: put it back afterwards, on a real server too.
 const before = await api(`/items/${movie.id}`)
 console.log(`• on ${SERVER}: movie “${movie.title}”, show “${show.title}” (${season.title})`)
@@ -444,28 +447,70 @@ try {
   if (await tv.find('Servers you manage', { ms: 1000 }).then(() => true, () => false)) throw new Error('the TV app offers server administration')
   await shot('menu')
 
-  // Profiles.
+  // Profiles: focus on the first one; a PIN profile opens the keypad with focus on "1" (never entered).
   if (canSwitch) {
     await press('Switch profile')
     await see('Who’s watching?')
+    const firstProfile = await tv.find(others[0].display_name, { button: true })
+    await wait(800)
+    if (!(await tv.isFocused(firstProfile))) throw new Error(`Who’s watching? did not focus ${others[0].display_name}`)
     await shot('profiles')
+    step('Who’s watching? lands on the first profile')
+    if (pinProfile) {
+      await press(pinProfile.display_name)
+      await see(`Enter ${pinProfile.display_name}’s PIN`)
+      await wait(800)
+      if (!(await tv.isFocused(await tv.find('1', { button: true })))) throw new Error('the PIN keypad did not focus “1”')
+      await shot('profiles-pin')
+      step('the PIN keypad lands on “1”')
+      // Menu returns to the list, as Escape on the web.
+      await remote('menu')
+      await see('Who’s watching?')
+    } else step('no profile with a PIN on this server: the keypad is not checked')
     await remote('menu')
     await see(menuLabel)
-  } else await remote('menu')
+  } else step('no other profile on this account: Switch profile is not offered')
 
-  // The navigation sound's switch (Appearance), turned off and on again.
+  // Settings: the web's sections, no Agents & API, no server administration.
+  await press(menuLabel)
+  await press('Settings')
+  await see('Your account')
+  for (const section of ['Account', 'Languages', 'Playback', 'Notifications', 'Appearance', 'Devices', 'Music apps', 'Servers']) await see(section, { button: true })
+  if (await tv.find('Agents & API', { ms: 1000 }).then(() => true, () => false)) throw new Error('the TV app offers Agents & API')
+  await shot('settings')
+  step('Settings with the web’s sections')
+  await remote('menu')
+  await see(menuLabel)
+
+  // The navigation sound's switch (Appearance → Look and feel), turned off and on again.
   await press(menuLabel)
   await press('Customize the sidebar')
-  const sound = await tv.find('Navigation sound')
+  await press('Look and feel')
+  await tv.focus('Navigation sound')
+  const sound = await tv.find('Navigation sound', { button: true })
   const value = () => tv.wd('GET', `/session/${tv.session()}/element/${sound}/attribute/value`)
   const was = await value()
   await remote('select')
   await wait(600)
   if ((await value()) === was) throw new Error(`the navigation sound switch did not change (${was})`)
   await remote('select')
-  step('navigation sound switch')
+  await wait(600)
+  if ((await value()) !== was) throw new Error('the navigation sound switch did not come back')
+  await shot('appearance')
+  step('navigation sound switch, off and on again')
   await remote('menu')
   await see(menuLabel)
+
+  // Declare an issue: the web's form, cancelled (never sent: it would email the team).
+  await press(menuLabel)
+  await press('Declare an issue')
+  await see('What happened?')
+  await see('Include diagnostics', { button: true })
+  await see('Sent to the Lithium team at lithium.stream.')
+  await shot('feedback')
+  await press('Cancel')
+  await gone('What happened?')
+  step('Declare an issue opens and cancels')
 
   // Menu on Home leaves the app (to the TV's home screen), as nothing is left to go back to.
   await remote('menu')
@@ -482,7 +527,10 @@ try {
 
   await press(menuLabel)
   await press('Settings')
+  // The Sign out card opens on its button (both are named Sign out).
   await press('Sign out')
+  await remote('down')
+  await remote('select')
   await see('Sign in to Lithium')
   await gone(menuLabel)
 

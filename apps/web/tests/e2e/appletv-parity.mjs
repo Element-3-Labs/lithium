@@ -30,6 +30,7 @@ const song = songs[0]
 const lyrics = song && (await api(`/items/${song.id}/lyrics`).catch(() => null))
 // Playing moves the movie's place: put back afterwards.
 const movieDetail = await api(`/items/${movie.id}`)
+const me = await api('/me')
 // A playlist holding the movie, for its page on both (deleted at the end).
 const scratch = await api('/playlists', { method: 'POST', body: JSON.stringify({ name: `Parity ${Date.now()}` }) })
 await api(`/playlists/${scratch.id}/items`, { method: 'POST', body: JSON.stringify({ item_ids: [movie.id] }) })
@@ -238,6 +239,68 @@ const screens = [
     tv: async (d) => {
       await d.openUrl(`lithium://playlists/${scratch.id}`)
       await d.see(scratch.name)
+    },
+  },
+  // Settings: Account, Appearance (its first card open), Who's watching?, and the issue form (cancelled, never sent).
+  {
+    name: 'settings',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/settings`)
+      await page.getByRole('heading', { name: 'Your account' }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl('lithium://settings')
+      await d.see('Your account')
+    },
+  },
+  {
+    name: 'appearance',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/settings/appearance`)
+      await page.getByRole('button', { name: /^Look and feel/ }).click()
+      await page.getByText('Navigation sound').waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl('lithium://settings/appearance')
+      await d.press('Look and feel')
+      await d.see('Navigation sound')
+    },
+  },
+  {
+    name: 'profiles',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/profiles`)
+      await page.getByRole('heading', { name: 'Who’s watching?' }).waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl('lithium://profiles')
+      await d.see('Who’s watching?')
+    },
+  },
+  {
+    name: 'feedback',
+    web: async (page) => {
+      await page.goto(`${APP_URL}/`)
+      await page.getByRole('button', { name: /: profile, settings and servers$/ }).click()
+      await page.getByRole('menuitem', { name: 'Declare an issue' }).click()
+      await page.getByRole('dialog').getByText('What happened?').waitFor()
+    },
+    tv: async (d) => {
+      await d.openUrl('lithium://')
+      await d.press(`${me.display_name}: profile, settings and servers`)
+      await d.press('Declare an issue')
+      await d.see('What happened?')
+    },
+  },
+  {
+    name: null,
+    web: async (page) => {
+      await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click()
+      await page.getByRole('dialog').waitFor({ state: 'detached' })
+    },
+    tv: async (d) => {
+      await d.press('Cancel')
+      await d.gone('What happened?')
     },
   },
   ...(person
