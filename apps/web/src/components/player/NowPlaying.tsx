@@ -138,12 +138,12 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
                   </span>
                 </div>
                 {panel === 'details' && props.details && (
-                  <div ref={reveal} className="flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
+                  <div ref={reveal} className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] flex flex-col gap-3 rounded-xl bg-surface/70 p-4 text-sm backdrop-blur">
                     {props.details}
                   </div>
                 )}
                 {panel === 'lyrics' && lyrics && (
-                  <div ref={reveal} className="rounded-xl bg-surface/70 p-3 backdrop-blur">
+                  <div ref={reveal} className="scroll-mb-[calc(1.5rem+env(safe-area-inset-bottom))] rounded-xl bg-surface/70 p-3 backdrop-blur">
                     <LyricsPanel lyrics={lyrics} position={position} onSeek={props.onSeek} />
                   </div>
                 )}
@@ -156,7 +156,7 @@ export default function NowPlaying(props: MusicBarProps & { /** The song's facts
   )
 }
 
-/** Brings the details into view as they open (stable, so not again on every render). */
+/** Brings the details into view as they open, clear of the screen's bottom edge (their scroll margin; stable, so not again on every render). */
 const reveal = (element: HTMLElement | null) => element?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 
 const MINUTES = [15, 30, 45, 60]
