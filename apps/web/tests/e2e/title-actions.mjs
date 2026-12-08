@@ -178,7 +178,8 @@ async function run(name) {
 
   step('a started movie’s tile menu: Mark unwatched forgets where it was')
   await page.goto(`${base}/`)
-  const tile = page.locator('a[data-media]', { hasText: 'Night Sky' }).first()
+  const continuing = page.getByRole('region', { name: 'Continue watching' })
+  const tile = continuing.locator('a[data-media]', { hasText: 'Night Sky' })
   await tile.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Mark watched' }).waitFor()
   await page.getByRole('menuitem', { name: 'Mark unwatched' }).click()
@@ -191,12 +192,18 @@ async function run(name) {
     movie.id,
     { timeout: 10_000 },
   )
+  // It leaves Continue watching at once.
+  await tile.waitFor({ state: 'detached' })
 
   step('a started clip’s tile menu has them too')
   await call(page, 'PUT', `/items/${clip.id}/progress`, { position: 3, duration: 10 })
   const key = (await call(page, 'GET', '/health')).public_key
   await page.goto(`${base}/libraries/${encodeURIComponent(key)}/${sql(`SELECT library_id FROM items WHERE id = ${clip.id}`)}`)
-  await page.locator('a[data-media]', { hasText: 'Sunset clip' }).first().click({ button: 'right' })
+  const clipTile = page.locator('a[data-media]', { hasText: 'Sunset clip' }).first()
+  await clipTile.getByRole('progressbar', { name: 'Watched so far' }).waitFor()
+  // A clip's tile shows a frame of the video.
+  await clipTile.locator('img').evaluate((img) => (img.complete && img.naturalWidth > 0) || new Promise((ok, fail) => { img.onload = ok; img.onerror = () => fail(new Error('the clip’s frame didn’t load')) }))
+  await clipTile.click({ button: 'right' })
   await page.getByRole('menuitem', { name: 'Mark watched' }).waitFor()
   await page.getByRole('menuitem', { name: 'Mark unwatched' }).click()
   await page.waitForFunction(
@@ -207,6 +214,15 @@ async function run(name) {
     clip.id,
     { timeout: 10_000 },
   )
+
+  step('the tile shows it at once: no progress after Mark unwatched, the check after Mark watched')
+  await clipTile.getByRole('progressbar', { name: 'Watched so far' }).waitFor({ state: 'detached' })
+  await clipTile.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Mark watched' }).click()
+  await clipTile.getByRole('img', { name: 'Watched' }).waitFor()
+  await clipTile.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: 'Mark unwatched' }).click()
+  await clipTile.getByRole('img', { name: 'Watched' }).waitFor({ state: 'detached' })
 
   step('a show: Play its next episode, Mark all watched and back, Monitored, the ⋯ menu')
   await page.goto(show.url)

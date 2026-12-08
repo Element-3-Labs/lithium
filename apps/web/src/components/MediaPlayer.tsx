@@ -37,6 +37,7 @@ import { ServerImg } from '@/lib/image'
 import { readyLeaf } from '@/lib/offline/catalog'
 import { localSession, LOCAL_SESSION } from '@/lib/offline/player'
 import { queueProgress, unreachable } from '@/lib/offline/progress'
+import { noteWatchState } from '@/lib/watchState'
 import { giveAudio, takeAudio } from '@/lib/audioPool'
 import { applyCurve, attached, setLevel, type Curve, curveFor, type Equalizer, equalizerChoice, equalizers, loadEqualizer, MAX_GAIN, OFF } from '@/lib/equalizer'
 import { fadeIn, fadeOut } from '@/lib/fader'
@@ -559,6 +560,7 @@ export default function MediaPlayer(props: Props) {
     try {
       const updated = await unwrap(api(server).PUT('/api/v1/items/{id}/progress', { params: { path: { id: current.id } }, body, keepalive: true }))
       onProgress?.(updated)
+      noteWatchState(server ?? activeKey() ?? '', updated)
     } catch (e) {
       // The server can't be reached (offline): kept on the device, sent when it's back.
       if (!unreachable(e)) throw e

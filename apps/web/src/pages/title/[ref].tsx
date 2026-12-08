@@ -55,6 +55,7 @@ import { useAdvanced } from '@/lib/session'
 import { streamLine } from '@/lib/stream'
 import { childRef, latest, type MergedChild, mergeChildren, parseRef, playChoice, providerRef, type Source, titleRef, watchedAnywhere } from '@/lib/titles'
 import { cn } from '@/lib/utils'
+import { noteWatchState } from '@/lib/watchState'
 
 type Item = Schemas['Item']
 type ItemDetail = Schemas['ItemDetail']
@@ -405,7 +406,7 @@ export default function Page() {
     await Promise.all(
       sources.map(({ server: on, item: copy }) => {
         const path = { params: { path: { id: copy.id } } }
-        return unwrap(value ? api(on).PUT('/api/v1/items/{id}/watched', path) : api(on).DELETE('/api/v1/items/{id}/watched', path))
+        return unwrap(value ? api(on).PUT('/api/v1/items/{id}/watched', path) : api(on).DELETE('/api/v1/items/{id}/watched', path)).then((changed) => noteWatchState(on, changed))
       }),
     )
     await load()

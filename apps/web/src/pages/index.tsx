@@ -30,6 +30,7 @@ import { episodeCode } from '@/lib/overview'
 import { api, useServers } from '@/lib/servers'
 import { continueRows } from '@/lib/sources'
 import { childRef, type Source, titleRef } from '@/lib/titles'
+import { watchStates } from '@/lib/watchState'
 import { cn } from '@/lib/utils'
 import PlaylistRows from '@/components/playlists/PlaylistRows'
 
@@ -56,6 +57,7 @@ export default function Page() {
   const { featured, featuredServer, featuredImage, feature, featureTitle } = useFocusArtwork()
 
   const [continueItems, setContinueItems] = useState<Source[]>([])
+  const changedStates = watchStates.use()
   const [homes, setHomes] = useState<ServerHome[]>([])
   /** What `homes` was loaded for: until it matches, rows show skeletons, not "nothing". */
   const [homesFor, setHomesFor] = useState('')
@@ -232,7 +234,12 @@ export default function Page() {
   // Until the week and what's here are known, skeletons: "nothing" would be wrong.
   const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
   const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
-  const continued = expanded.has('continue') ? continueItems : continueItems.slice(0, sections.perRow)
+  // A title marked watched or unwatched here leaves Continue watching at once.
+  const stillStarted = continueItems.filter(({ server, item }) => {
+    const now = changedStates[`${server}:${item.id}`]
+    return !now || (!now.watched && now.position > 0)
+  })
+  const continued = expanded.has('continue') ? stillStarted : stillStarted.slice(0, sections.perRow)
   // Library shelves follow the sidebar: its order, without the libraries it hides.
   const shown = arrange(
     libraries.map((library) => ({ id: libraryEntry(library.server, library.id), library })),
@@ -291,7 +298,7 @@ export default function Page() {
           id="continue"
           title="Continue watching"
           expanded={expanded.has('continue')}
-          more={continueItems.length > sections.perRow ? more('continue', continueItems.length) : undefined}
+          more={stillStarted.length > sections.perRow ? more('continue', stillStarted.length) : undefined}
           tiles={continued.map(({ server, item }) => (
             <PosterTile key={titleRef(item, server)} item={item} server={server} onFeature={feature} />
           ))}

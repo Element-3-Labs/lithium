@@ -16,6 +16,7 @@ import { servers } from '@/lib/servers'
 import { Link } from '@/lib/nav'
 import { titleRef } from '@/lib/titles'
 import { cn } from '@/lib/utils'
+import { useWatchState } from '@/lib/watchState'
 
 type Item = Schemas['Item']
 
@@ -26,7 +27,7 @@ const FALLBACK = { movie: Film, show: Tv, season: Tv, episode: Tv, artist: Music
  * key of the server the item comes from; `reference` replaces the title reference (seasons, episodes).
  */
 export default memo(function PosterTile({
-  item,
+  item: loaded,
   server,
   reference,
   subtitle,
@@ -44,6 +45,7 @@ export default memo(function PosterTile({
   showProgress?: boolean
   onFeature?: (item: Item | null, server: string) => void
 }) {
+  const item = useWatchState(loaded, server)
   // A song has no page of its own: its tile opens the album.
   const ref = reference ?? (item.kind === 'track' && item.parent_id != null ? `s-${server}-${item.parent_id}` : titleRef(item, server))
   // An episode shows as its show: the season's poster (else the show's), the show's name, and
@@ -84,7 +86,8 @@ export default memo(function PosterTile({
   const hovered = useRef(false)
 
   return (
-    <div className="group/tile relative">
+    // The shape, for rows that size tiles to one height (Row).
+    <div className="group/tile relative" data-shape={shape === 'aspect-video' ? 'wide' : shape === 'aspect-square' ? 'square' : 'poster'}>
     <ItemContextMenu actions={actions}>
     <Link
       to={`/title/${ref}`}

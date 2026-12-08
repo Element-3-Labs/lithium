@@ -14,6 +14,7 @@ import { useNav } from '@/lib/nav'
 import { askPlaylist, builtinEntry, builtinKinds, builtins, mediaKind, toggleBuiltin } from '@/lib/playlists'
 import { addToQueue, type Entry, isMusic, isQueueable, playableOf, playNext, playNow } from '@/lib/queue'
 import { isAdminOf, useServers, api } from '@/lib/servers'
+import { noteWatchState } from '@/lib/watchState'
 
 type Item = Schemas['Item']
 
@@ -144,7 +145,7 @@ export function itemActions(item: Item, server: string, ref: string, { navigate,
   async function setWatched(watched: boolean) {
     const path = { params: { path: { id: item.id } } }
     try {
-      await unwrap(watched ? api(server).PUT('/api/v1/items/{id}/watched', path) : api(server).DELETE('/api/v1/items/{id}/watched', path))
+      noteWatchState(server, await unwrap(watched ? api(server).PUT('/api/v1/items/{id}/watched', path) : api(server).DELETE('/api/v1/items/{id}/watched', path)))
     } catch (e) {
       toast.error((e as Error).message)
     }
