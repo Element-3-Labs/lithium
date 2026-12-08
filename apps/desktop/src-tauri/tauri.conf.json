@@ -61,6 +61,10 @@
       "icons/icon.ico"
     ],
     "category": "Video",
+    "linux": {
+      "appimage": { "bundleMediaFramework": true },
+      "deb": { "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"] }
+    },
     "macOS": {
       "minimumSystemVersion": "12.0",
       "entitlements": "Entitlements.plist"

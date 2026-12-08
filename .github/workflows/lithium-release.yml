@@ -71,6 +71,9 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf libssl-dev
+          # GStreamer, which WebKitGTK plays audio and video through: the AppImage carries these
+          # plugins (bundleMediaFramework), libav for H.264/AAC.
+          sudo apt-get install -y --no-install-recommends gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-libav
       # The web UI is built by Tauri (beforeBuildCommand), before the app; the server archive reuses it.
       - run: pnpm install --frozen-lockfile
       - name: FFmpeg (the release's pinned build)
