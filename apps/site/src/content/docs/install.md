@@ -18,12 +18,14 @@ Get it from the [Download page](/download/). It's built with [Tauri](https://tau
 
 The server it starts runs in the background while the app is open:
 
-- At first only this computer can reach it. **Share with your other devices** opens it to your network, so phones, TVs and other computers can find it.
+- At first only this computer can reach it. **Put Lithium on your other devices**, in the setup checklist on Home, opens it to your network, so phones, TVs and other computers can find it.
 - Its data folder is `server` in the app's data folder:
   - macOS: `~/Library/Application Support/computer.lithium.desktop/server`;
   - Windows: `%APPDATA%\computer.lithium.desktop\server`;
   - Linux: `~/.local/share/computer.lithium.desktop/server`.
 - Its log is `server.log` in the app's log folder.
+
+On Linux, the AppImage carries what it needs to play audio and video, and the `.deb` installs it (the GStreamer good and libav plugins). The app also turns off WebKitGTK's DMA-BUF renderer, which left the window frozen after its first frame with NVIDIA cards and some Wayland desktops. If you set `WEBKIT_DISABLE_DMABUF_RENDERER` yourself, the app leaves it as you set it.
 
 ### The tray player
 
@@ -187,7 +189,7 @@ On the page you choose:
 - **When:** every day, every week, or only when you click **Back up now**, and how many to keep.
 - **A password:** it encrypts new backups (AES, which 7-Zip also opens). Keep it somewhere safe: nobody can restore a backup without it.
 
-Each backup in the list can be downloaded, checked with **Verify**, restored or deleted. The people who manage the server get a notification when a backup fails, or when none has worked for a while.
+Each backup in the list can be downloaded, checked with **Verify**, restored or deleted. The people who manage the server get a notification when a backup fails, or when none has worked for a while. While backups are scheduled, Home tells them too when the last one failed, or when backups stay in the default folder, on the server's own disk.
 
 ### Restore, or move to a new computer
 

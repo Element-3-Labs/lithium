@@ -30,6 +30,10 @@ Your [profiles](/docs/profiles/) follow you to every server you sign in to: once
 - **Remove from this device** takes a server off the list, and its libraries stop showing here. Nothing changes on the server; you can add it again with its address.
 - **Sign out** in **Settings → Account** signs this device out of all your servers at once. They stay listed, so you can sign in again.
 
+### Turning a server off for a while
+
+Each server in **Settings → Servers** has a switch. Turn it off and the server stays signed in, but nothing from it shows on this device: its libraries, search results and profiles. Your data isn't copied to it either. Turn it back on and everything returns, without signing in again. The last server in use can't be turned off.
+
 ### Setting up another device
 
 Open **Settings → Servers → Link a device**: it shows an address and a code. On the new device, choose **From another device** and type them. The code works once, for 10 minutes. The new device gets its own sign-in on each server, which you can remove in [Your devices](/docs/away-from-home/#your-devices).

@@ -106,7 +106,7 @@ To drive them by hand from your Mac, see [Raycast](/docs/raycast/).
 ### Whose apps
 
 - An agent sees and drives **your** open apps.
-- **The owner and admins**, with a Full token, see every household member's open apps too. Each is labeled with the person and the device, so you choose exactly which screen to command.
+- **The owner and admins**, with a Full token, see the open apps of everyone with an account on the server too. Each is labeled with the person and the device, so you choose exactly which screen to command.
 - Friends' accounts and other API tokens never appear as apps.
 
 ### On the screen
