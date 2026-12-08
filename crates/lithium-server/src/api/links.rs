@@ -177,6 +177,10 @@ pub async fn create_device(
     current: CurrentUser,
     ApiJson(body): ApiJson<NewDevice>,
 ) -> Result<(StatusCode, Json<DeviceToken>), ApiError> {
+    // A profile is opened from its holder's devices; it signs in nowhere on its own.
+    if current.user.profile_of.is_some() {
+        return Err(ApiError::Forbidden);
+    }
     let name: String = body.name.trim().chars().take(100).collect();
     if name.is_empty() {
         return Err(ApiError::BadRequest("the device needs a name".into()));

@@ -76,6 +76,12 @@ pub async fn create(
     ApiJson(body): ApiJson<NewApiToken>,
 ) -> Result<(StatusCode, Json<CreatedApiToken>), ApiError> {
     from_device(&current)?;
+    if current.user.profile_of.is_some() {
+        return Err(ApiError::Rejected(
+            StatusCode::FORBIDDEN,
+            "profiles have no API tokens: the account holder makes them".into(),
+        ));
+    }
     let name = body.name.trim();
     if !(1..=100).contains(&name.chars().count()) {
         return Err(ApiError::BadRequest(

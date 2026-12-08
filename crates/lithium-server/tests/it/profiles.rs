@@ -293,7 +293,7 @@ async fn avatar_permissions() {
             .status(),
         StatusCode::OK
     );
-    // Another plain user only sees it once kid is on the profile switcher (has a PIN).
+    // Another plain user doesn't see it: they aren't family.
     assert_eq!(
         call(&app, Method::GET, &url, Some(&sam), None)
             .await
@@ -317,6 +317,52 @@ async fn avatar_permissions() {
     assert_eq!(left, 0);
 }
 
+async fn send(
+    app: &Router,
+    method: Method,
+    uri: &str,
+    token: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
+    let response = call(app, method, uri, Some(token), body).await;
+    let status = response.status();
+    let text = common::text(response).await;
+    (status, serde_json::from_str(&text).unwrap_or(Value::Null))
+}
+
+const SAM: &str = "5a5a5a5a-0000-4000-8000-000000000001";
+const ZOE: &str = "5a5a5a5a-0000-4000-8000-000000000002";
+
+/// Puts profile `uid` (as `holder`, with the test password unless `password` says otherwise).
+async fn put_profile(app: &Router, holder: &str, uid: &str, body: Value) -> (StatusCode, Value) {
+    let mut body = body;
+    if body.get("password").is_none() {
+        body["password"] = json!(common::PASSWORD);
+    }
+    if body.get("library_ids").is_none() {
+        body["library_ids"] = json!([]);
+    }
+    send(
+        app,
+        Method::PUT,
+        &format!("/api/v1/me/profiles/{uid}"),
+        holder,
+        Some(body),
+    )
+    .await
+}
+
+async fn open(app: &Router, token: &str, uid: &str, pin: Option<&str>) -> (StatusCode, Value) {
+    send(
+        app,
+        Method::POST,
+        &format!("/api/v1/me/profiles/{uid}/session"),
+        token,
+        Some(json!({ "pin": pin })),
+    )
+    .await
+}
+
 async fn set_pin(app: &Router, token: &str, pin: &str, password: &str) -> StatusCode {
     let body = json!({ "pin": pin, "password": password });
     call(app, Method::PUT, "/api/v1/me/pin", Some(token), Some(body))
@@ -324,21 +370,12 @@ async fn set_pin(app: &Router, token: &str, pin: &str, password: &str) -> Status
         .status()
 }
 
-async fn switch(
-    app: &Router,
-    token: &str,
-    user_id: i64,
-    pin: Option<&str>,
-) -> axum::response::Response {
-    let body = json!({ "user_id": user_id, "pin": pin });
-    call(
-        app,
-        Method::POST,
-        "/api/v1/auth/switch",
-        Some(token),
-        Some(body),
-    )
-    .await
+async fn library(app: &Router, owner: &str, dir: &std::path::Path, kind: &str) -> i64 {
+    let folder = dir.join(kind);
+    std::fs::create_dir_all(&folder).unwrap();
+    common::create_library(app, owner, kind, &folder).await["id"]
+        .as_i64()
+        .unwrap()
 }
 
 #[tokio::test]
@@ -366,116 +403,355 @@ async fn pin_needs_the_password_and_is_validated() {
     assert_eq!(me["has_pin"], true);
 
     let remove = |password: &str| json!({ "password": password });
-    let response = call(
+    let (status, _) = send(
         &app,
         Method::DELETE,
         "/api/v1/me/pin",
-        Some(&owner),
+        &owner,
         Some(remove("nope")),
     )
     .await;
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
-    let response = call(
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = send(
         &app,
         Method::DELETE,
         "/api/v1/me/pin",
-        Some(&owner),
+        &owner,
         Some(remove(common::PASSWORD)),
     )
     .await;
-    assert_eq!(response.status(), StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::NO_CONTENT);
     let me = json(call(&app, Method::GET, "/api/v1/me", Some(&owner), None).await).await;
     assert_eq!(me["has_pin"], false);
 }
 
 #[tokio::test]
-async fn switching_profiles_on_a_shared_device() {
-    let (state, _dir) = common::state().await;
+async fn a_profile_never_gets_more_than_its_holder() {
+    let (state, dir) = common::state().await;
     let app = build_router(state, None);
     let owner = setup_owner(&app).await;
-    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
-    let (kid_id, _) = create_user(&app, &owner, "kid", "user").await;
-
-    // Nobody has a PIN: nothing to switch to, and switching is refused.
-    let profiles =
-        json(call(&app, Method::GET, "/api/v1/profiles", Some(&owner), None).await).await;
-    assert!(profiles.as_array().unwrap().is_empty());
-    assert_eq!(
-        switch(&app, &owner, sam_id, None).await.status(),
-        StatusCode::UNAUTHORIZED
-    );
-
-    assert_eq!(
-        set_pin(&app, &sam, "4321", common::PASSWORD).await,
-        StatusCode::NO_CONTENT
-    );
-    // Admins can give a PIN too (e.g. for a kid).
-    let response = call(
+    let movies = library(&app, &owner, dir.path(), "movies").await;
+    let shows = library(&app, &owner, dir.path(), "shows").await;
+    let (olivier_id, olivier) = create_user(&app, &owner, "olivier", "user").await;
+    let users = format!("/api/v1/users/{olivier_id}");
+    send(
         &app,
-        Method::PATCH,
-        &format!("/api/v1/users/{kid_id}"),
-        Some(&owner),
-        Some(json!({ "pin": "9999" })),
+        Method::PUT,
+        &format!("{users}/libraries"),
+        &owner,
+        Some(json!({ "library_ids": [movies] })),
     )
     .await;
-    assert_eq!(json(response).await["has_pin"], true);
+    send(
+        &app,
+        Method::PATCH,
+        &users,
+        &owner,
+        Some(json!({ "max_age": 16 })),
+    )
+    .await;
 
-    let profiles =
-        json(call(&app, Method::GET, "/api/v1/profiles", Some(&owner), None).await).await;
-    let names: Vec<_> = profiles
+    // The holder's password, and only the holder's libraries.
+    let (status, _) = put_profile(
+        &app,
+        &olivier,
+        SAM,
+        json!({ "display_name": "Sam", "password": "wrong" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = put_profile(
+        &app,
+        &olivier,
+        SAM,
+        json!({ "display_name": "Sam", "library_ids": [shows] }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let (status, sam) = put_profile(
+        &app,
+        &olivier,
+        SAM,
+        json!({ "display_name": "Sam", "library_ids": [movies], "max_age": null, "pin": "1234" }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{sam}");
+    assert_eq!(sam["max_age"], 16, "capped at the holder's");
+    assert_eq!(sam["library_ids"], json!([movies]));
+    assert_eq!(sam["has_pin"], true);
+    assert_eq!(sam["holder"], false);
+    assert_eq!(sam["uid"], SAM);
+    let sam_id = sam["id"].as_i64().unwrap();
+
+    let (_, family) = send(&app, Method::GET, "/api/v1/me/profiles", &olivier, None).await;
+    let names: Vec<_> = family
         .as_array()
         .unwrap()
         .iter()
         .map(|p| p["display_name"].as_str().unwrap())
         .collect();
-    assert_eq!(names, ["kid", "sam"]);
-    assert!(profiles[0].get("email").is_none());
+    assert_eq!(names, ["olivier", "Sam"]);
 
-    assert_eq!(
-        switch(&app, &owner, sam_id, Some("0000")).await.status(),
-        StatusCode::UNAUTHORIZED
-    );
+    // Admins see the profile under its holder, and don't change it on its own.
+    let (_, list) = send(&app, Method::GET, "/api/v1/users", &owner, None).await;
+    let listed = list
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|u| u["id"] == sam_id)
+        .unwrap();
+    assert_eq!(listed["profile_of"], olivier_id);
+    let sam_uri = format!("/api/v1/users/{sam_id}");
+    for (method, uri, body) in [
+        (
+            Method::PATCH,
+            sam_uri.clone(),
+            Some(json!({ "max_age": 18 })),
+        ),
+        (
+            Method::PUT,
+            format!("{sam_uri}/libraries"),
+            Some(json!({ "library_ids": [shows] })),
+        ),
+        (Method::DELETE, sam_uri.clone(), None),
+    ] {
+        let (status, _) = send(&app, method, &uri, &owner, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{uri}");
+    }
+
+    // A change to the holder caps their profiles.
+    send(
+        &app,
+        Method::PATCH,
+        &users,
+        &owner,
+        Some(json!({ "max_age": 12, "requests": "none" })),
+    )
+    .await;
+    send(
+        &app,
+        Method::PUT,
+        &format!("{users}/libraries"),
+        &owner,
+        Some(json!({ "library_ids": [shows] })),
+    )
+    .await;
+    let (_, family) = send(&app, Method::GET, "/api/v1/me/profiles", &olivier, None).await;
+    assert_eq!(family[1]["max_age"], 12);
+    assert_eq!(family[1]["library_ids"], json!([]));
+    assert_eq!(family[1]["requests"], false);
+
+    // Deleting the holder deletes the profile.
+    let (status, _) = send(&app, Method::DELETE, &users, &owner, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = send(&app, Method::GET, &sam_uri, &owner, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn the_family_opens_each_other_with_their_pins() {
+    let (state, _dir) = common::state().await;
+    let app = build_router(state, None);
+    let owner = setup_owner(&app).await;
+    let (_, stranger) = create_user(&app, &owner, "stranger", "user").await;
+    put_profile(
+        &app,
+        &owner,
+        SAM,
+        json!({ "display_name": "Sam", "pin": "4321" }),
+    )
+    .await;
+    put_profile(&app, &owner, ZOE, json!({ "display_name": "Zoé" })).await;
+
+    // Only the family opens a profile.
+    let (status, _) = open(&app, &stranger, SAM, Some("4321")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let (status, _) = open(&app, &owner, SAM, Some("0000")).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
     assert_eq!(
         common::me_status(&app, &owner).await,
         StatusCode::OK,
         "a wrong PIN keeps the device signed in"
     );
 
-    let response = switch(&app, &owner, sam_id, Some("4321")).await;
-    assert_eq!(response.status(), StatusCode::OK);
-    assert!(response.headers().contains_key("set-cookie"));
-    let session = json(response).await;
-    assert_eq!(session["user"]["username"], "sam");
-    let tv = session["token"].as_str().unwrap().to_owned();
+    let (status, session) = open(&app, &owner, SAM, Some("4321")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(session["user"]["display_name"], "Sam");
+    assert_eq!(session["user"]["profile_of"], 1);
+    let sam = session["token"].as_str().unwrap().to_owned();
     assert_eq!(
         common::me_status(&app, &owner).await,
         StatusCode::UNAUTHORIZED,
-        "the previous session is gone"
+        "the holder's session is replaced"
     );
-    assert_eq!(common::me_status(&app, &tv).await, StatusCode::OK);
 
-    // The owner has no PIN, so the kid on the TV can't switch to them.
+    // A profile signs in nowhere on its own, and manages nothing.
+    let (_, family) = send(&app, Method::GET, "/api/v1/me/profiles", &sam, None).await;
+    assert_eq!(family.as_array().unwrap().len(), 3);
+    for (method, uri, body) in [
+        (
+            Method::PUT,
+            format!("/api/v1/me/profiles/{ZOE}"),
+            json!({ "display_name": "Z", "library_ids": [], "password": "x" }),
+        ),
+        (
+            Method::POST,
+            "/api/v1/me/tokens".into(),
+            json!({ "name": "t", "scope": "read" }),
+        ),
+        (
+            Method::POST,
+            "/api/v1/me/devices".into(),
+            json!({ "name": "TV" }),
+        ),
+        (
+            Method::PUT,
+            "/api/v1/me/pin".into(),
+            json!({ "pin": "1111", "password": "x" }),
+        ),
+    ] {
+        let (status, _) = send(&app, method, &uri, &sam, Some(body)).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{uri}");
+    }
+
+    // Sam goes to Zoé (no PIN), and Zoé back to the holder (no PIN yet).
+    let (status, session) = open(&app, &sam, ZOE, None).await;
+    assert_eq!(status, StatusCode::OK);
+    let zoe = session["token"].as_str().unwrap().to_owned();
+    let (status, session) = open(&app, &zoe, "unknown-uid", None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "{session}");
+    let me = json(call(&app, Method::GET, "/api/v1/me", Some(&zoe), None).await).await;
+    let owner_uid = family[0]["uid"].as_str().unwrap().to_owned();
+    let (status, session) = open(&app, &zoe, &owner_uid, None).await;
+    assert_eq!(status, StatusCode::OK, "{me}");
+    let owner = session["token"].as_str().unwrap().to_owned();
+
+    // With a PIN, the holder is guarded too.
     assert_eq!(
-        switch(&app, &tv, 1, None).await.status(),
-        StatusCode::UNAUTHORIZED
+        set_pin(&app, &owner, "2468", common::PASSWORD).await,
+        StatusCode::NO_CONTENT
     );
+    let (_, session) = open(&app, &owner, ZOE, None).await;
+    let zoe = session["token"].as_str().unwrap().to_owned();
+    let (status, _) = open(&app, &zoe, &owner_uid, None).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    for _ in 0..9 {
+        open(&app, &zoe, &owner_uid, Some("1111")).await;
+    }
+    let (status, _) = open(&app, &zoe, &owner_uid, Some("2468")).await;
+    assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+
+    // Removing a profile needs the password.
+    let (status, _) = send(
+        &app,
+        Method::DELETE,
+        &format!("/api/v1/me/profiles/{SAM}"),
+        &stranger,
+        Some(json!({ "password": common::PASSWORD })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "not the stranger's");
+}
+
+/// The holder's entries on `app`, as `GET /me/sync` gives them.
+async fn entries(app: &Router, token: &str) -> Value {
+    send(app, Method::GET, "/api/v1/me/sync", token, None)
+        .await
+        .1["entries"]
+        .clone()
+}
+
+async fn push(app: &Router, token: &str, entries: Value) -> i64 {
+    let (status, body) = send(
+        app,
+        Method::PUT,
+        "/api/v1/me/sync",
+        token,
+        Some(json!({ "entries": entries })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["kept"].as_i64().unwrap()
 }
 
 #[tokio::test]
-async fn wrong_pins_are_throttled() {
-    let (state, _dir) = common::state().await;
-    let app = build_router(state, None);
-    let owner = setup_owner(&app).await;
-    let (sam_id, sam) = create_user(&app, &owner, "sam", "user").await;
-    set_pin(&app, &sam, "4321", common::PASSWORD).await;
-    for _ in 0..10 {
-        assert_eq!(
-            switch(&app, &owner, sam_id, Some("1111")).await.status(),
-            StatusCode::UNAUTHORIZED
-        );
-    }
+async fn profiles_follow_their_holder_to_other_servers() {
+    let (a_state, a_dir) = common::state().await;
+    let a = build_router(a_state, None);
+    let (b_state, _b_dir) = common::state().await;
+    let b = build_router(b_state, None);
+    let on_a = setup_owner(&a).await;
+    let on_b = setup_owner(&b).await;
+    let movies = library(&a, &on_a, a_dir.path(), "movies").await;
+    put_profile(
+        &a,
+        &on_a,
+        SAM,
+        json!({ "display_name": "Sam", "max_age": 10, "pin": "4321", "library_ids": [movies] }),
+    )
+    .await;
+    set_pin(&a, &on_a, "2468", common::PASSWORD).await;
+    // B already has Zoé under another uid: A's Zoé becomes that one.
+    let (_, zoe_b) =
+        put_profile(&b, &on_b, "0b0b0b0b-0000", json!({ "display_name": "Zoé" })).await;
+    put_profile(&a, &on_a, ZOE, json!({ "display_name": "zoe" })).await;
+
+    assert!(push(&b, &on_b, entries(&a, &on_a).await).await >= 3);
+    let (_, family) = send(&b, Method::GET, "/api/v1/me/profiles", &on_b, None).await;
+    assert_eq!(family[0]["has_pin"], true, "the holder's PIN came along");
+    let sam = family
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["uid"] == SAM)
+        .unwrap();
+    assert_eq!(sam["max_age"], 10);
+    assert_eq!(sam["has_pin"], true);
     assert_eq!(
-        switch(&app, &owner, sam_id, Some("4321")).await.status(),
-        StatusCode::TOO_MANY_REQUESTS
+        sam["library_ids"],
+        json!([]),
+        "libraries are chosen per server"
     );
+    let zoe = family
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["uid"] == ZOE)
+        .unwrap();
+    assert_eq!(zoe["id"], zoe_b["id"], "the same Zoé, keeping her history");
+    assert_eq!(family.as_array().unwrap().len(), 3);
+    let (status, _) = open(&b, &on_b, SAM, Some("4321")).await;
+    assert_eq!(status, StatusCode::OK, "Sam's PIN works on B");
+
+    // B's old uid for Zoé goes away on A too; removing Sam on A removes him on B.
+    let on_b = common::login(&b, "owner", common::PASSWORD).await;
+    let (status, _) = send(
+        &a,
+        Method::DELETE,
+        &format!("/api/v1/me/profiles/{SAM}"),
+        &on_a,
+        Some(json!({ "password": common::PASSWORD })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    push(&b, &on_b, entries(&a, &on_a).await).await;
+    push(&a, &on_a, entries(&b, &on_b).await).await;
+    let (_, family) = send(&b, Method::GET, "/api/v1/me/profiles", &on_b, None).await;
+    assert_eq!(family.as_array().unwrap().len(), 2);
+    let (_, family) = send(&a, Method::GET, "/api/v1/me/profiles", &on_a, None).await;
+    let uids: Vec<_> = family
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["uid"].clone())
+        .collect();
+    assert_eq!(uids.len(), 2);
+    assert!(uids.contains(&json!(ZOE)));
+
+    // A profile's session can't bring profiles or PINs.
+    let (_, session) = open(&a, &on_a, ZOE, None).await;
+    let zoe = session["token"].as_str().unwrap().to_owned();
+    let entry = json!([{ "key": "profile:7a7a7a7a-1", "value": { "name": "Evil", "max_age": null, "requests": true, "pin_hash": null }, "changed_at": 1 },
+                       { "key": "setting:pin", "value": null, "changed_at": 1 }]);
+    assert_eq!(push(&a, &zoe, entry).await, 0);
 }

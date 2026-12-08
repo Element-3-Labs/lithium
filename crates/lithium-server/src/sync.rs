@@ -1,7 +1,8 @@
 //! A person's own data as stamped entries, so every server they use keeps a copy: settings
 //! (`setting:<name>`), watch history (`state:<ref>`), Favorites and Later (`favorite:<ref>`,
-//! `later:<ref>`) and manual playlists (`playlist:<sync_id>`). Titles are named by provider id
-//! (`<ref>`, as the apps' `providerRef`/`childRef`), the same on every server.
+//! `later:<ref>`), manual playlists (`playlist:<sync_id>`) and an account holder's profiles
+//! (`profile:<uid>`, see `crate::api::profiles`). Titles are named by provider id (`<ref>`, as the
+//! apps' `providerRef`/`childRef`), the same on every server.
 //!
 //! Every write path stamps its entry ([`touch`]); the apps read each server's entries and give the
 //! others what they lack ([`apply`]): the newest change wins per entry, a tie keeps the stored one.
@@ -39,7 +40,9 @@ END";
 const FAMILY: &str = "JOIN items i ON i.id = e.item_id LEFT JOIN items p ON p.id = i.parent_id LEFT JOIN items g ON g.id = p.parent_id";
 
 /// Settings kept in `users` columns, and the SQL reading each as JSON.
-const COLUMNS: [(&str, &str); 12] = [
+const COLUMNS: [(&str, &str); 13] = [
+    // The holder's PIN, as its hash: asked on every server when a profile opens their account.
+    ("pin", "json_quote(pin_hash)"),
     ("audio_language", "json_quote(audio_language)"),
     ("subtitle_mode", "json_quote(subtitle_mode)"),
     ("subtitle_language", "json_quote(subtitle_language)"),
@@ -77,7 +80,8 @@ const MAX_AHEAD_MS: i64 = 24 * 3600 * 1000;
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[schema(as = SyncEntry)]
 pub struct Entry {
-    /// `setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>` or `playlist:<id>`.
+    /// `setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>`, `playlist:<id>` or
+    /// `profile:<uid>`.
     pub key: String,
     /// The entry's value (`null` when deleted).
     pub value: Value,
@@ -547,6 +551,10 @@ async fn apply_one(
         apply_setting(conn, user, name, value).await?;
         return Ok(true);
     }
+    if let Some(uid) = key.strip_prefix("profile:") {
+        crate::api::profiles::apply_entry(conn, user, uid, value, deleted).await?;
+        return Ok(true);
+    }
     apply_title(conn, user.id, key, value, deleted).await
 }
 
@@ -928,6 +936,23 @@ async fn apply_setting(
             };
             sqlx::query(&json_column(name))
                 .bind(stored)
+                .bind(user.id)
+                .execute(conn)
+                .await?;
+            Ok(())
+        }
+        "pin" => {
+            // A profile's PIN is its holder's to set.
+            if user.profile_of.is_some() {
+                return Err(bad("a profile's PIN comes with its holder's data"));
+            }
+            let hash = match value {
+                Value::Null => None,
+                Value::String(h) if h.starts_with("$argon2") && h.len() <= 512 => Some(h),
+                _ => return Err(bad("not a PIN hash")),
+            };
+            sqlx::query("UPDATE users SET pin_hash = ? WHERE id = ?")
+                .bind(hash)
                 .bind(user.id)
                 .execute(conn)
                 .await?;

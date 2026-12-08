@@ -352,17 +352,22 @@ async fn admins_set_a_persons_libraries() {
 }
 
 #[tokio::test]
-async fn remote_accounts_have_no_profile_switching_email_or_pin() {
+async fn remote_accounts_have_no_profiles_email_or_pin() {
     let (state, _dir) = common::state().await;
     let app = build_router(state.clone(), None);
     let owner = setup_owner(&app).await;
     let (id, adam) = remote_user(&state, "adam@den").await;
-    assert_eq!(
-        call(&app, Method::GET, "/api/v1/profiles", Some(&adam), None)
-            .await
-            .status(),
-        StatusCode::FORBIDDEN
-    );
+    let family = call(&app, Method::GET, "/api/v1/me/profiles", Some(&adam), None).await;
+    assert_eq!(json(family).await, serde_json::json!([]));
+    let put = call(
+        &app,
+        Method::PUT,
+        "/api/v1/me/profiles/5a5a5a5a-0000",
+        Some(&adam),
+        Some(serde_json::json!({ "display_name": "Kid", "library_ids": [], "password": "x" })),
+    )
+    .await;
+    assert_eq!(put.status(), StatusCode::FORBIDDEN);
     let uri = format!("/api/v1/users/{id}");
     for body in [
         json!({ "pin": "1234" }),
