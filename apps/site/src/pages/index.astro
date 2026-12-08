@@ -360,8 +360,6 @@ const player = shot('player')
     </div>
   </section>
 
-  <SponsorThanks />
-
   <section class="relative isolate overflow-x-clip py-20 sm:py-28" aria-labelledby="support">
     {/* The site's amber light, pooled behind the call. */}
     <div aria-hidden="true" class="pointer-events-none absolute inset-x-0 top-1/2 -z-10 mx-auto h-72 max-w-[900px] -translate-y-1/2">
@@ -373,9 +371,12 @@ const player = shot('player')
         <h2 id="support" class="text-4xl leading-tight font-semibold tracking-tight sm:text-5xl">Lithium is free.<span class="block text-primary">Help keep it that way.</span></h2>
         <p class="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted-foreground">Donations pay for development time, TVs to test on and app store fees. Give once or monthly, what you like, through GitHub Sponsors.</p>
       </div>
-      <div class="flex flex-wrap gap-3 lg:col-span-5 lg:justify-end">
-        <a href="/donate/" class="btn btn-primary btn-lg"><Icon name="heart" class="size-4" />Donate</a>
-        <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
+      <div class="flex flex-col gap-8 lg:col-span-5 lg:items-end">
+        <SponsorThanks />
+        <div class="flex flex-wrap gap-3 lg:justify-end">
+          <a href="/donate/" class="btn btn-primary btn-lg"><Icon name="heart" class="size-4" />Donate</a>
+          <a href="/donate/#board" class="btn btn-secondary btn-lg">See the supporters</a>
+        </div>
       </div>
     </div>
   </section>

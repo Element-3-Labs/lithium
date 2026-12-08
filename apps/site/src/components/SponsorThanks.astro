@@ -1,26 +1,22 @@
 ---
-// Thanks one public sponsor, picked at random on each visit, from the supporters board (/api/board).
-// Hidden until a sponsor is there, and for good when there's none or the board can't be read.
-// In dev (no Pages Functions), made-up sponsors stand in, marked as samples. A small burst of confetti
-// greets the first time the section scrolls into view (none under reduced motion).
-import Icon from './Icon.astro'
+// Thanks one public sponsor, picked at random on each visit, from the supporters board (/api/board):
+// a block of the homepage's "Lithium is free" call. Hidden until a sponsor is there, and for good when
+// there's none or the board can't be read. In dev (no Pages Functions), made-up sponsors stand in,
+// marked as samples. A small burst of confetti greets the name when it reaches the middle of the window
+// (none under reduced motion).
 ---
-<section id="thanks" class="wrap pt-24" aria-labelledby="thanks-title" hidden>
-  <div class="flex flex-col items-center text-center">
-    <a data-avatar-link class="relative rounded-full">
-      <span aria-hidden="true" class="glow absolute -inset-6 -z-10 rounded-full"></span>
-      <img data-avatar alt="" width="80" height="80" referrerpolicy="no-referrer" class="size-20 rounded-full bg-surface-raised ring-1 ring-white/10" hidden />
-      <span data-initials aria-hidden="true" class="grid size-20 place-items-center rounded-full bg-surface-raised text-2xl font-semibold text-primary ring-1 ring-white/10" hidden></span>
-    </a>
-    <p class="mt-6 text-sm tracking-wide text-muted-foreground">Thank you</p>
-    <h2 id="thanks-title" class="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
-      <a data-name class="rounded-sm transition-colors hover:text-primary"></a>
-    </h2>
-    <p data-line class="mt-3 max-w-[48ch] leading-relaxed text-muted-foreground"></p>
-    <a href="/donate/" class="btn btn-primary btn-lg mt-7"><Icon name="heart" class="size-4" />Donate</a>
-    <p data-sample class="mt-3 rounded-full border border-dashed border-white/20 px-2.5 py-0.5 text-xs text-muted-foreground" hidden>Sample sponsor, dev only</p>
+<div id="thanks" class="flex items-center gap-4 text-left" hidden>
+  <a data-avatar-link class="relative shrink-0 rounded-full">
+    <img data-avatar alt="" width="64" height="64" referrerpolicy="no-referrer" class="size-16 rounded-full bg-surface-raised ring-1 ring-white/10" hidden />
+    <span data-initials aria-hidden="true" class="grid size-16 place-items-center rounded-full bg-surface-raised text-xl font-semibold text-primary ring-1 ring-white/10" hidden></span>
+  </a>
+  <div class="min-w-0">
+    <p class="text-sm text-muted-foreground">Thank you</p>
+    <p class="text-2xl font-semibold tracking-tight"><a data-name class="rounded-sm transition-colors hover:text-primary"></a></p>
+    <p data-line class="mt-1 text-sm leading-relaxed text-muted-foreground"></p>
+    <p data-sample class="mt-2 w-fit rounded-full border border-dashed border-white/20 px-2.5 py-0.5 text-xs text-muted-foreground" hidden>Sample sponsor, dev only</p>
   </div>
-</section>
+</div>
 
 <script>
   import { pickSponsor, thanksLine, type Board } from '../lib/thanks'
@@ -36,8 +32,8 @@ import Icon from './Icon.astro'
   const section = document.getElementById('thanks')!
 
   const COLOURS = ['#e5a00d', '#f08a1c', '#f5b82e', '#d9661a', '#fde68a']
-  /** Confetti from the avatar, once, when most of it is on screen. */
-  function celebrateOnSight(origin: HTMLElement) {
+  /** Confetti from the avatar, once, when the name reaches the middle of the window. */
+  function celebrateOnSight(origin: HTMLElement, name: HTMLElement) {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const seen = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return
@@ -65,8 +61,8 @@ import Icon from './Icon.astro'
           )
           .finished.finally(() => bit.remove())
       }
-    }, { threshold: 0.6 })
-    seen.observe(origin)
+    }, { rootMargin: '-50% 0px -50% 0px' })
+    seen.observe(name)
   }
   const board: Promise<Board> = import.meta.env.DEV
     ? Promise.resolve(SAMPLE)
@@ -98,7 +94,7 @@ import Icon from './Icon.astro'
       section.querySelector('[data-line]')!.textContent = thanksLine(b)
       section.querySelector<HTMLElement>('[data-sample]')!.hidden = !import.meta.env.DEV
       section.hidden = false
-      celebrateOnSight(link)
+      celebrateOnSight(link, name)
     })
     .catch(() => {})
 </script>
