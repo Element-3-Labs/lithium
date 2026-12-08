@@ -46,6 +46,14 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
+      # The Mac icon for macOS 26 (Icon.icon) needs Xcode 26's actool; without it Tauri ships only the
+      # old .icns, which macOS 26 shows shrunk on a grey plate.
+      - name: Xcode 26 for the macOS 26 icon
+        if: runner.os == 'macOS'
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$xcode" ]; then sudo xcode-select -s "$xcode"; else echo "::warning::No Xcode 26 on this runner: the Mac app gets only the old icon"; fi
+          xcrun actool --version | grep -A1 short-bundle-version
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
