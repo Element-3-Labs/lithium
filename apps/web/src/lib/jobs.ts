@@ -27,3 +27,16 @@ export function useJobs(server: string): Schemas['JobList'] | null {
   })
   return list && list !== 'forbidden' ? list : null
 }
+
+const HOW: Record<Schemas['PlayingHow'], string> = {
+  converting: 'Converting',
+  repackaging: 'Direct stream',
+  direct: 'Direct play',
+  read: 'Reading the file',
+}
+
+/** The line under something playing: "Alex · Living room TV · Converting · 12 s ago". */
+export function playingDetail(p: Schemas['PlayingNow']): string {
+  const ago = p.idle_seconds < 5 ? 'just now' : p.idle_seconds < 60 ? `${p.idle_seconds} s ago` : `${Math.floor(p.idle_seconds / 60)} min ago`
+  return [p.user, p.device, HOW[p.how], ago].filter(Boolean).join(' · ')
+}

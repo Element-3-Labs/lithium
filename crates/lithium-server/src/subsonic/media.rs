@@ -138,6 +138,10 @@ pub(crate) async fn stream(
             request,
         )
         .await?;
+        // Named after the Subsonic app (`c`); the read above had no device.
+        state
+            .analysis
+            .playing(user.user.id, file_id, 0, params.get("c"));
         return Ok(if download {
             let name = std::path::Path::new(path)
                 .file_name()
@@ -154,7 +158,17 @@ pub(crate) async fn stream(
             response
         });
     };
-    convert_song(state, &song, path, target, kbps, params.int("timeOffset")?).await
+    let who = (user.user.id, params.get("c"));
+    convert_song(
+        state,
+        &song,
+        who,
+        path,
+        target,
+        kbps,
+        params.int("timeOffset")?,
+    )
+    .await
 }
 
 /// FFmpeg's encoder list (`ffmpeg -encoders`), read once.
@@ -182,6 +196,8 @@ async fn available(ffmpeg: &std::path::Path, target: Target) -> Target {
 async fn convert_song(
     state: &AppState,
     song: &SongRow,
+    // The person, and their Subsonic app.
+    (user_id, client): (i64, Option<&str>),
     path: &str,
     target: Target,
     kbps: i64,
@@ -191,7 +207,9 @@ async fn convert_song(
         state.scanner.request(song.library_id);
         return Err(Fail::not_found());
     }
-    state.analysis.playing();
+    if let Some(file_id) = song.file_id {
+        state.analysis.playing(user_id, file_id, 0, client);
+    }
     let target = available(&state.transcoder.ffmpeg, target).await;
     let mut command = tokio::process::Command::new(&state.transcoder.ffmpeg);
     command.args(["-v", "error", "-nostdin"]);

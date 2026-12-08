@@ -75,7 +75,9 @@ pub async fn stream(
     request: Request,
 ) -> Result<Response, ApiError> {
     let file = visible_file(&state, &current, id).await?;
-    state.analysis.playing();
+    state
+        .analysis
+        .playing(current.user.id, id, current.session_id, None);
     let path = file.path.to_string_lossy();
     if !state.shares.exists(&path).await {
         state.scanner.request(file.library_id);

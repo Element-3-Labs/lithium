@@ -6065,6 +6065,8 @@ export interface components {
             /** @description Most recent first. */
             finished: components["schemas"]["Finished"][];
             jobs: components["schemas"]["Job"][];
+            /** @description What plays now: media analysis waits while anything does. */
+            playing: components["schemas"]["PlayingNow"][];
         };
         /** @description What a home server sends to redeem an invite for one of its users. */
         JoinRequest: {
@@ -6903,8 +6905,35 @@ export interface components {
              */
             user_id: number;
         };
+        /**
+         * @description How something plays.
+         * @enum {string}
+         */
+        PlayingHow: "converting" | "repackaging" | "direct" | "read";
         /** @enum {string} */
         PlayingKind: "video" | "music";
+        /** @description Something playing now, which background work waits for. */
+        PlayingNow: {
+            /** @description The device (its sign-in's name) or Subsonic app, when known. */
+            device?: string | null;
+            how: components["schemas"]["PlayingHow"];
+            /**
+             * Format: int64
+             * @description Seconds since its last request.
+             */
+            idle_seconds: number;
+            /**
+             * Format: int64
+             * @description Its item, for a link; none for a download's preview.
+             */
+            item_id?: number | null;
+            /** @description The title ("Breaking Bad · Pilot" for an episode). */
+            title: string;
+            /** @description The person, by name. */
+            user: string;
+            /** Format: int64 */
+            user_id: number;
+        };
         Playlist: components["schemas"]["PlaylistSummary"] & {
             entries: components["schemas"]["PlaylistEntry"][];
             members: components["schemas"]["PlaylistMember"][];
