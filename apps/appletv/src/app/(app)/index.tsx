@@ -1,9 +1,13 @@
 import type { Schemas } from '@lithium/api-client'
-import { arrange, DEFAULT_SIDEBAR, episodeCode, homeStats, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, titleRef, unwrap } from '@lithium/core'
+import { arrange, DEFAULT_SIDEBAR, episodeCode, homeStats, isoDay, libraryEntry, mergeAvailable, mergeNext, mergeRecent, mergeRediscover, mergeTop, PER_ROW, plural, ROW_KINDS, type ServerHome, titleRef, unwrap } from '@lithium/core'
 import { type Href, router, useFocusEffect } from 'expo-router'
 import { Play, SlidersHorizontal } from 'lucide-react-native'
 import { type ComponentProps, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
+import type { Found } from '@lithium/core/src/discover/cache'
+import { filterReleases, type Release, releaseIsMine, weekday, weekReleases } from '@lithium/core/src/discover/calendar'
+import { locale } from '@lithium/core/src/discover/tmdb'
+import { DiscoverTile } from '@/components/DiscoverTile'
 import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
 import { LoadMore } from '@/components/LoadMore'
@@ -16,7 +20,10 @@ import { Skeleton } from '@/components/Skeleton'
 import { Button, ErrorText, TextButton } from '@/components/ui'
 import { ViewerBadges } from '@/components/ViewerBadges'
 import { useFocusArtwork } from '@/lib/artwork'
+import { artistsOn } from '@/lib/calendar'
+import { useProviders, useTileStatus } from '@/lib/discover'
 import { useHomeSections } from '@/lib/homeSections'
+import { playPlaylist } from '@/lib/playlists'
 import { saving } from '@/lib/saving'
 import { useSession } from '@/lib/session'
 import { colors, layout, px, radius, space, type } from '@/theme'
@@ -43,15 +50,16 @@ const none = (text: string) => [
 
 /**
  * Home (web pages/index.tsx in TV mode), its rows in the web's order: the stats and Home settings, a
- * notice while the server doesn't answer, Now available, Continue watching, New episodes for you, Top
- * watched, Top listened, Recently added, the playlists on Home, a row per library (the sidebar's order),
+ * notice while the server doesn't answer, Now available, Continue watching, New episodes for you, Coming
+ * this week, Top watched, Top listened, Recently added, the playlists on Home, a row per library (the sidebar's order),
  * Rediscover. "Show all" turns a row into a grid that pages by 40. The focused tile tints the page.
- * shortcut: no "Coming this week" (nor the setup checklist, which is server administration): the week's
- * releases come from the Calendar's providers, which reach Apple TV with the Calendar (appletv-explore).
+ * No setup checklist: that is server administration.
  */
 export default function Home() {
   const { api, signOut, serverName } = useSession()
-  const { feature } = useFocusArtwork()
+  const { feature, featureTitle } = useFocusArtwork()
+  // The week's releases come from the providers, in the person's language.
+  useProviders()
   const sections = useHomeSections()
   const [key, setKey] = useState('')
   const [libraries, setLibraries] = useState<Library[] | null>(null)
@@ -72,6 +80,10 @@ export default function Home() {
   const [fullNext, setFullNext] = useState<Partial<Record<Section, number | null>>>({})
   const [loadingFull, setLoadingFull] = useState<Partial<Record<Section, boolean>>>({})
   const [fullFailed, setFullFailed] = useState<Partial<Record<Section, boolean>>>({})
+  /** The next 7 days of the Calendar, before keeping what's here; the artists in the music libraries (albums are "here" by artist). */
+  const [coming, setComing] = useState<Release[] | null>(null)
+  const comingStatus = useTileStatus((coming ?? []).map((r) => r.title))
+  const [comingArtists, setComingArtists] = useState<Set<string>>(new Set())
   /** Keys land on content once: after a tile has had the focus, rows loading later don't take it. */
   const [arrived, setArrived] = useState(false)
 
@@ -137,6 +149,23 @@ export default function Home() {
     void loadHome()
   }, [loadHome])
 
+  useEffect(() => {
+    if (!sections.coming) return setComing([])
+    let live = true
+    void weekReleases(isoDay(new Date()), 'both', locale().region).then((week) => live && setComing(week.releases))
+    return () => {
+      live = false
+    }
+  }, [sections.coming])
+  useEffect(() => {
+    if (!sections.coming || !libraries?.length || !key) return
+    let live = true
+    void artistsOn(api, key, libraries).then((ids) => live && setComingArtists(ids))
+    return () => {
+      live = false
+    }
+  }, [sections.coming, libraries, api, key])
+
   function toggle(row: Expandable) {
     const opening = !expanded.has(row)
     setExpanded((current) => {
@@ -194,6 +223,10 @@ export default function Home() {
   const recent = sections.recent ? mergeRecent(...source('recent')) : []
   const rediscover = sections.rediscover ? mergeRediscover(...source('rediscover')) : []
   const available = sections.available ? mergeAvailable(...source('available')).filter((a) => !seen.has(a.request_id)) : []
+  const comingHere = filterReleases(coming ?? [], { here: (r) => releaseIsMine(r, (t) => comingStatus.status(t).here, comingArtists), mine: true, genre: '', network: '' })
+  // Until the week and what's here are known, skeletons: "nothing" would be wrong.
+  const comingLoading = sections.coming && (coming === null || !comingStatus.checked)
+  const comingShown = comingHere.filter((r) => sections.comingKinds.includes(r.title.kind === 'album' ? 'music' : (r.title.kind as 'movie' | 'show')))
   const continued = expanded.has('continue') ? continuing : continuing.slice(0, sections.perRow)
 
   /** Hides arrived titles from "Now available" for good. */
@@ -203,7 +236,7 @@ export default function Home() {
   }
   const open = (item: Item) => openTitle(titleRef(item, key))
   /** The tile focus was put on (the first row's first), until the person moves. */
-  const preferred = useRef<Item | null>(null)
+  const preferred = useRef<object | null>(null)
   const onFeature = useCallback(
     (item: Item, on: boolean) => {
       if (on && item !== preferred.current) setArrived(true)
@@ -211,10 +244,17 @@ export default function Home() {
     },
     [feature],
   )
+  const onFeatureTitle = useCallback(
+    (title: Found, on: boolean) => {
+      if (on && title !== preferred.current) setArrived(true)
+      featureTitle(title, on)
+    },
+    [featureTitle],
+  )
   // Keys land on content: the first tile of the first row (web lib/focusFirstMedia.ts). Rows load at
   // different times: while the person hasn't moved, focus moves up to a row that shows above the one it's on.
   let given = arrived
-  const landing = (item: Item) => {
+  const landing = (item: object) => {
     if (given) return false
     given = true
     preferred.current = item
@@ -274,6 +314,28 @@ export default function Home() {
           />
         )}
 
+        {(comingLoading || comingHere.length > 0) && (
+          <Row
+            title="Coming this week"
+            more={
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5] }}>
+                <KindToggles setting="comingKinds" />
+                <TextButton label="Show all" onPress={() => router.push('/calendar')} />
+              </View>
+            }
+            tiles={
+              comingLoading
+                ? skeletons()
+                : comingShown.length === 0
+                  ? none('Nothing of these this week.')
+                  : comingShown.slice(0, sections.perRow).map((r, i) => {
+                      const title = { ...r.title, subtitle: [weekday(r.date), r.title.subtitle].filter(Boolean).join(' · ') }
+                      return <DiscoverTile key={`${r.date}:${r.title.ref}`} title={title} status={comingStatus.status(r.title)} onFeature={onFeatureTitle} autoFocus={i === 0 && landing(title)} />
+                    })
+            }
+          />
+        )}
+
         {(top.length > 0 || sections.topKinds.length < ROW_KINDS.topKinds.length) && (
           <Row
             title="Top watched"
@@ -320,8 +382,7 @@ export default function Home() {
             title={playlist.name}
             more={
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[4] }}>
-                {/* shortcut: playing a playlist needs the queue, which comes with music playback (appletv-music); Play opens its stub page meanwhile. */}
-                <Button small label="Play" accessibilityLabel={`Play ${playlist.name}`} icon={<Play size={px(16)} color={colors.foreground} />} onPress={() => router.push('/queue')} />
+                <Button small label="Play" accessibilityLabel={`Play ${playlist.name}`} icon={<Play size={px(16)} color={colors.foreground} />} onPress={() => void playPlaylist(api, key, playlist.id).catch(() => {})} />
                 <TextButton label="Show all" onPress={() => router.push({ pathname: '/playlists/[id]', params: { id: String(playlist.id) } })} />
               </View>
             }

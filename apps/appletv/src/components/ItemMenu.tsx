@@ -140,8 +140,12 @@ export function playlistActions(api: ApiClient, item: Pick<Item, 'id' | 'kind' |
   ]
 }
 
-/** An item's title page (`ref`), with an action for it to run once loaded (`?do=play|start`). */
-export const openTitle = (ref: string, what?: 'play' | 'start') => router.push(`/title/${encodeURIComponent(ref)}${what ? `?do=${what}` : ''}` as Href)
+/**
+ * An item's title page (`ref`), with an action for it to run once loaded (`?do=play|start`; a provider
+ * title's `request`, or `stream` into the streaming library `into`).
+ */
+export const openTitle = (ref: string, what?: 'play' | 'start' | 'request' | 'stream', into?: number) =>
+  router.push(`/title/${encodeURIComponent(ref)}${what ? `?do=${what}${into !== undefined ? `&in=${into}` : ''}` : ''}` as Href)
 
 /**
  * What can be done with a library item from a tile (web `itemActions`): queue music and videos; play,

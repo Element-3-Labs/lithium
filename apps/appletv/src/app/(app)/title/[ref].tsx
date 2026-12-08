@@ -70,7 +70,7 @@ const readRef = (ref: string): Ref | null => parseRef(ref) ?? (/^s-.*-(\d+)$/.ex
  * shortcut: the TV has one server, so a title's copies are its one item there.
  */
 export default function Title() {
-  const params = useLocalSearchParams<{ ref: string; do?: string }>()
+  const params = useLocalSearchParams<{ ref: string; do?: string; in?: string }>()
   const ref = params.ref ?? ''
   const parsed = readRef(ref)
   const { api, key, user, serverName } = useSession()
@@ -213,7 +213,7 @@ export default function Title() {
   }
 
   if (down && !item) return <Page>{<ServerDownState name={serverName} what="This title" onRetry={load} />}</Page>
-  if (notFound && parsed?.by === 'provider' && parsed.season === undefined) return <NotHere reference={ref} />
+  if (notFound && parsed?.by === 'provider' && parsed.season === undefined) return <NotHere reference={ref} action={params.do} into={params.in} />
   if (notFound)
     return (
       <Page>

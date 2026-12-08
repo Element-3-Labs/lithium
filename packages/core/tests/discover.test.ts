@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseAlbums as lbAlbums, parseArtists, parseFresh, parseSimilar } from '../src/discover/listenbrainz'
 import type { Found } from '../src/discover/cache'
 import { betterPresence, presenceQuery, requestKey, tileStatus } from '../src/discover/presence'
-import { tmdbSpecs } from '../src/discover/rows'
+import { seedsOf, tmdbSpecs, watchedOn } from '../src/discover/rows'
 
 const noSeeds = { movies: [], shows: [], artist: null }
 const today = new Date('2026-11-30T12:00:00')
@@ -269,5 +269,24 @@ describe('tile status', () => {
     expect(tileStatus('watched', undefined)).toEqual({ here: true, watched: true, request: undefined, stream: undefined })
     expect(tileStatus('checking', 'pending')).toEqual({ here: false, watched: false, request: 'pending', stream: 'checking' })
     expect(tileStatus(undefined, undefined)).toEqual({ here: false, watched: false, request: undefined, stream: undefined })
+  })
+})
+
+describe('seeds', () => {
+  const item = (id: number, kind: string, title: string, last: string, external_ids: Record<string, string>) => ({ id, kind, title, last_played_at: last, external_ids }) as never
+  it('takes movies and shows the person watched, most recent first, each once', () => {
+    const seeds = seedsOf([
+      item(1, 'movie', 'Old', '2026-01-01', { tmdb: '1' }),
+      item(2, 'movie', 'New', '2026-03-01', { tmdb: '2' }),
+      item(3, 'movie', 'New again', '2026-02-01', { tmdb: '2' }),
+      item(4, 'show', 'Lost', '2026-02-15', { thetvdb: '73739' }),
+      item(5, 'movie', 'No id', '2026-04-01', {}),
+    ])
+    expect(seeds).toEqual({ movies: [{ tmdb: '2', title: 'New' }, { tmdb: '1', title: 'Old' }], shows: [{ tvdb: '73739', imdb: null, title: 'Lost' }], artist: null })
+  })
+  it('counts a followed show as played when its latest episode was', () => {
+    const show = item(9, 'show', 'Lost', '2025-01-01', { thetvdb: '73739' })
+    const watched = watchedOn([], { next: [{ show, episode: { last_played_at: '2026-05-01' } }], rediscover: [] } as never)
+    expect(watched).toMatchObject([{ id: 9, last_played_at: '2026-05-01' }])
   })
 })

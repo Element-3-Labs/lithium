@@ -2,18 +2,20 @@ import type { Schemas } from '@lithium/api-client'
 import { formatRuntime, isoDay, mergeScores, parseRef, unwrap } from '@lithium/core'
 import type { Detail, Found } from '@lithium/core/src/discover/cache'
 import { titleDetail } from '@lithium/core/src/discover/detail'
-import { configureProviders } from '@lithium/core/src/discover/tmdb'
 import { type Href, router } from 'expo-router'
 import { Disc3, Film, Inbox, ListEnd, ListPlus, Play, Radio, Shuffle, Tv } from 'lucide-react-native'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { useArtwork, useTheme } from '@/lib/artwork'
+import { addsDirectly, canRequest, REQUEST_STATE } from '@/lib/requests'
+import { useProviders, useTileStatus } from '@/lib/discover'
+import { streamTargets, useLibraries } from '@/lib/libraries'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { CastRow } from './CastRow'
-import { Focusable } from './Focusable'
-import { Grid, useTileWidth } from './Grid'
+import { DiscoverTile } from './DiscoverTile'
+import { Grid } from './Grid'
 import { ItemMenuButton, type MenuAction, openMenu } from './ItemMenu'
 import { airDay, NextAiring } from './NextAiring'
 import { Page } from './Page'
@@ -25,39 +27,31 @@ import { TrackList } from './title/TrackList'
 import { Button, Dialog, ErrorText, Field, TextButton } from './ui'
 
 type TitleRequest = Schemas['TitleRequest']
-type Asking = { kind: 'movie' | 'show' | 'album'; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
-
-/** What each state means to the requester, and its colour (web lib/requests.ts). */
-const REQUEST_STATE: Record<Schemas['RequestState'], { label: string; color: string }> = {
-  pending: { label: 'Waiting for an answer', color: colors.warning },
-  accepted: { label: 'Accepted, looking for it', color: colors.info },
-  downloading: { label: 'Downloading', color: colors.info },
-  available: { label: 'Available', color: colors.success },
-  refused: { label: 'Refused', color: colors.danger },
-}
+export type Asking = { kind: 'movie' | 'show' | 'album'; provider_id: string; title: string; year?: number | null; artist?: string | null; overview?: string | null; poster_url?: string | null }
 
 const askingFor = (detail: Detail): Asking => ({ kind: detail.request!.kind, provider_id: detail.request!.providerId, title: detail.title, year: detail.year, artist: detail.artist, overview: detail.overview, poster_url: detail.poster })
-const ADMIN = ['owner', 'admin']
 
 /**
  * A title no library has (web components/NotHere.tsx): its details from the providers, with Request to
  * add as the main action, the request's state once asked, Stream now for a streaming library, an
  * album's tracks, an artist's albums, a show's seasons and the cast.
  * shortcut: previews need the play queue (appletv-music): they open its stub page; there is no trailer
- * (no YouTube player on tvOS); an artist's albums don't say yet whether they're here or requested
- * (Discover's tiles come with appletv-explore).
+ * (no YouTube player on tvOS).
  */
-export function NotHere({ reference }: { reference: string }) {
+export function NotHere({ reference, action, into }: { reference: string; action?: string; into?: string }) {
   const { api, user, key } = useSession()
+  const { maxAge } = useProviders()
   const [detail, setDetail] = useState<Detail | 'needs-key' | 'unreachable' | null | undefined>(undefined)
   const [requests, setRequests] = useState<Map<string, TitleRequest>>(new Map())
-  const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
+  const libraries = useLibraries()
+  /** A tile's "Request to add" or "Add to …" ran once (`?do=request`, `?do=stream&in=<library>`). */
+  const acted = useRef(false)
   const [omdb, setOmdb] = useState<Detail['scores']>([])
   const [asking, setAsking] = useState<Asking | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
   const found = typeof detail === 'object' && detail ? detail : null
-  const canRequest = !!user && (ADMIN.includes(user.role) || user.requests !== 'none')
+  const askable = canRequest(user)
   useArtwork(null)
 
   const loadRequests = useCallback(async () => {
@@ -67,17 +61,37 @@ export function NotHere({ reference }: { reference: string }) {
   }, [api])
   useEffect(() => {
     let live = true
-    configureProviders({ tmdbKey: () => process.env.EXPO_PUBLIC_TMDB_KEY || undefined, language: () => user?.content_language || 'en-US' })
     setDetail(undefined)
-    void titleDetail(reference, user?.max_age ?? null)
+    void titleDetail(reference, maxAge)
       .catch(() => 'unreachable' as const)
       .then((loaded) => live && setDetail(loaded))
     void loadRequests()
-    void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {})
     return () => {
       live = false
     }
-  }, [reference, attempt, api, user, loadRequests])
+  }, [reference, attempt, api, maxAge, loadRequests])
+  /** Adds the title to a streaming library and opens it there (its check starts at once). */
+  const stream = async (library: Schemas['Library']) => {
+    const ref = parseRef(reference)
+    if (ref?.by !== 'provider') return
+    try {
+      const item = await unwrap(api.POST('/api/v1/libraries/{id}/titles', { params: { path: { id: library.id } }, body: { provider: ref.provider, id: ref.id } }))
+      router.replace(`/title/s-${key}-${item.id}` as Href)
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  const targets = streamTargets(libraries, found?.kind ?? '')
+  const { status: albumStatus } = useTileStatus(found?.albums ?? [])
+  useEffect(() => {
+    if (acted.current || !found || (action !== 'request' && action !== 'stream')) return
+    if (action === 'stream' && !libraries.length) return
+    acted.current = true
+    if (action === 'request' && found.request && askable) setAsking(askingFor(found))
+    const library = targets.find((l) => String(l.id) === into)
+    if (action === 'stream' && library) void stream(library)
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once, when the title (and libraries) are there
+  }, [found, libraries])
   // IMDb, Rotten Tomatoes and Metacritic, from the server's OMDb key.
   useEffect(() => {
     setOmdb([])
@@ -109,26 +123,13 @@ export function NotHere({ reference }: { reference: string }) {
     )
 
   const kind = found.kind
-  const want = kind === 'movie' ? 'movies' : kind === 'show' ? 'shows' : null
-  const streamTargets = want ? libraries.filter((l) => l.source === 'indexers' && l.kind === want) : []
   const request = found.request && requests.get(`${found.request.kind} ${found.request.providerId}`)
   const asked = request && request.state !== 'refused' ? request : null
-  const canAsk = !!found.request && canRequest && !asked
+  const canAsk = !!found.request && askable && !asked
   const previews = found.tracks.filter((t) => t.preview)
   // shortcut: previews play in the play queue (appletv-music); its stub page meanwhile.
   const queue = () => router.push('/queue')
   const ask: MenuAction[] = canAsk ? [{ label: 'Request to add', icon: Inbox, onSelect: () => setAsking(askingFor(found)), group: true }] : []
-  /** Adds the title to a streaming library and opens it there (its check starts at once). */
-  const stream = async (library: Schemas['Library']) => {
-    const ref = parseRef(reference)
-    if (ref?.by !== 'provider') return
-    try {
-      const item = await unwrap(api.POST('/api/v1/libraries/{id}/titles', { params: { path: { id: library.id } }, body: { provider: ref.provider, id: ref.id } }))
-      router.replace(`/title/s-${key}-${item.id}` as Href)
-    } catch (e) {
-      setError((e as Error).message)
-    }
-  }
   const menu: MenuAction[] = [
     ...(previews.length
       ? [
@@ -139,7 +140,7 @@ export function NotHere({ reference }: { reference: string }) {
         ]
       : []),
     ...ask,
-    ...streamTargets.map((library) => ({ label: `Add to ${library.name}`, icon: Radio, onSelect: () => void stream(library) })),
+    ...targets.map((library) => ({ label: `Add to ${library.name}`, icon: Radio, onSelect: () => void stream(library) })),
   ]
   const today = isoDay(new Date())
   const seasons = found.seasons.some((s) => s.number > 0) ? found.seasons.filter((s) => s.number > 0) : found.seasons
@@ -172,9 +173,9 @@ export function NotHere({ reference }: { reference: string }) {
                   <TextButton label="See your requests" onPress={() => router.push('/requests')} />
                 </>
               ) : (
-                kind !== 'artist' && !streamTargets.length && <Text style={[type.body, { color: colors.muted }]}>Not on your servers.</Text>
+                kind !== 'artist' && !targets.length && <Text style={[type.body, { color: colors.muted }]}>Not on your servers.</Text>
               )}
-              {streamTargets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label="Stream now" icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(streamTargets[0]!)} />}
+              {targets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label="Stream now" icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(targets[0]!)} />}
               {previews.length > 0 && <Button large label="Play previews" icon={<Play size={px(16)} color={colors.foreground} fill={colors.foreground} />} onPress={queue} />}
               <ItemMenuButton actions={menu} />
             </>
@@ -210,7 +211,7 @@ export function NotHere({ reference }: { reference: string }) {
           <Section title="Albums">
             <Grid rowGap={space[10]}>
               {found.albums.map((album) => (
-                <ProviderTile key={album.ref} title={album} />
+                <DiscoverTile key={album.ref} title={album} status={albumStatus(album)} />
               ))}
             </Grid>
           </Section>
@@ -236,7 +237,7 @@ export function NotHere({ reference }: { reference: string }) {
 
         <CastRow people={found.cast} />
       </View>
-      {asking && <RequestDialog candidate={asking} direct={!!user && (ADMIN.includes(user.role) || user.requests === 'auto')} onClose={() => setAsking(null)} onSent={() => (setAsking(null), void loadRequests())} />}
+      {asking && <RequestDialog candidate={asking} direct={addsDirectly(user)} onClose={() => setAsking(null)} onSent={() => (setAsking(null), void loadRequests())} />}
     </Page>
   )
 }
@@ -267,31 +268,8 @@ function Notice({ title, body, children }: { title: string; body: string; childr
   )
 }
 
-/** An album from a provider (an artist not here): its cover, title and year, opening its page. */
-function ProviderTile({ title }: { title: Found }) {
-  const theme = useTheme()
-  const width = useTileWidth()
-  return (
-    <Focusable accessibilityRole="link" accessibilityLabel={title.title} onPress={() => router.push(`/title/${encodeURIComponent(title.ref)}` as Href)} radius={radius.lg} style={{ gap: space[3] }}>
-      <View style={{ width, aspectRatio: 1, borderRadius: radius.lg, overflow: 'hidden', backgroundColor: theme.surfaceRaised }}>
-        {title.poster ? <AuthImage path={title.poster} width={width} style={{ width: '100%', height: '100%' }} /> : null}
-      </View>
-      <View style={{ paddingHorizontal: space[0.5] }}>
-        <Text numberOfLines={1} style={[type.body, { fontWeight: '500', color: colors.foreground }]}>
-          {title.title}
-        </Text>
-        {title.subtitle ? (
-          <Text numberOfLines={1} style={[type.bodySm, { color: colors.muted }]}>
-            {title.subtitle}
-          </Text>
-        ) : null}
-      </View>
-    </Focusable>
-  )
-}
-
 /** "Request to add" (web components/RequestDialog.tsx): the title, and an optional message for the admins. */
-function RequestDialog({ candidate, direct, onClose, onSent }: { candidate: Asking; direct: boolean; onClose: () => void; onSent: () => void }) {
+export function RequestDialog({ candidate, direct, onClose, onSent }: { candidate: Asking; direct: boolean; onClose: () => void; onSent: () => void }) {
   const { api } = useSession()
   const theme = useTheme()
   const [message, setMessage] = useState('')

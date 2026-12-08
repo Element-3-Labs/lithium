@@ -53,3 +53,12 @@ export function PageTitle({ children }: { children: ReactNode }) {
     </Text>
   )
 }
+
+/** A section's heading (web: text-xl font-semibold tracking-tight). */
+export function SectionTitle({ children }: { children: ReactNode }) {
+  return (
+    <Text accessibilityRole="header" style={[type.title, { fontSize: px(20), lineHeight: px(28), color: colors.foreground }]}>
+      {children}
+    </Text>
+  )
+}

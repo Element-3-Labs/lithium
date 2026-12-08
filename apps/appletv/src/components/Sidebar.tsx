@@ -8,13 +8,13 @@ import { oklchToHex } from '@lithium/tokens'
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { libraryIcon } from '@/lib/libraryIcons'
+import { loadPlaylists, playlists as playlistStore } from '@/lib/playlists'
 import { useSession } from '@/lib/session'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
 import { MenuItem } from './ItemMenu'
 
-type Playlist = Schemas['PlaylistSummary']
 const PLAYLIST_ICONS: Record<string, LucideIcon> = { favorites: Heart, later: Clock, smart: Sparkles, manual: ListMusic }
 /** Pinned playlists shown before "All playlists". */
 const SHOWN = 3
@@ -31,13 +31,13 @@ export function Sidebar() {
   const [key, setKey] = useState('')
   const [libraries, setLibraries] = useState<Schemas['Library'][]>([])
   const [prefs, setPrefs] = useState<SidebarPrefs>(DEFAULT_SIDEBAR)
-  const [playlists, setPlaylists] = useState<Playlist[]>([])
+  const playlists = playlistStore.use()
   useEffect(() => {
     // Library entries are named by the server's public key, as on the web.
     void unwrap(api.GET('/api/v1/health')).then((h) => setKey(h.public_key), () => {})
     void unwrap(api.GET('/api/v1/libraries')).then(setLibraries, () => {})
     void unwrap(api.GET('/api/v1/me/sidebar')).then((p) => setPrefs({ ...DEFAULT_SIDEBAR, ...p }), () => {})
-    void unwrap(api.GET('/api/v1/playlists')).then(setPlaylists, () => {})
+    void loadPlaylists(api)
   }, [api])
   const active = (to: string) => (to === '/' ? pathname === to : pathname === to || pathname.startsWith(`${to}/`))
   const go = (to: string) => () => (active(to) ? undefined : router.navigate(to as Href))

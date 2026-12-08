@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { canRequest } from '@/lib/requests'
 import { api, useServers } from '@/lib/servers'
 import type { Found } from './cache'
-import type { Seeds } from './rows'
+import { type Seeds, seedsOf, watchedOn } from './rows'
 
 export { betterPresence, type Presence, requestKey } from '@lithium/core/src/discover/presence'
 
@@ -89,30 +89,16 @@ export async function requestsOn(server: string): Promise<Map<string, Schemas['T
 
 /** What the person watched lately on their servers, most recent first: in progress, and shows they follow. */
 export async function seedsFrom(servers: string[]): Promise<Seeds> {
-  const items = (
-    await Promise.all(
-      servers.map(async (server) => {
-        const [watching, home] = await Promise.all([
-          unwrap(api(server).GET('/api/v1/me/continue')).catch((): Item[] => []),
-          unwrap(api(server).GET('/api/v1/home')).catch(() => null),
-        ])
-        return [...watching, ...(home?.next.map((n) => ({ ...n.show, last_played_at: n.episode.last_played_at ?? n.show.last_played_at })) ?? []), ...(home?.rediscover ?? [])]
-      }),
-    )
+  const items = await Promise.all(
+    servers.map(async (server) => {
+      const [watching, home] = await Promise.all([
+        unwrap(api(server).GET('/api/v1/me/continue')).catch((): Item[] => []),
+        unwrap(api(server).GET('/api/v1/home')).catch(() => null),
+      ])
+      return watchedOn(watching, home)
+    }),
   )
-    .flat()
-    .sort((a, b) => (b.last_played_at ?? '').localeCompare(a.last_played_at ?? ''))
-  const movies: Seeds['movies'] = []
-  const shows: Seeds['shows'] = []
-  for (const item of items) {
-    const ids = item.external_ids
-    if (item.kind === 'movie' && ids.tmdb && !movies.some((m) => m.tmdb === ids.tmdb)) movies.push({ tmdb: ids.tmdb, title: item.title })
-    if (item.kind === 'show' && (ids.thetvdb || ids.imdb) && !shows.some((s) => s.title === item.title))
-      shows.push({ tvdb: ids.thetvdb ?? null, imdb: ids.imdb ?? null, title: item.title })
-  }
-  // shortcut: servers don't say which artist a person plays most, so music has no "For you" row;
-  // an endpoint for the person's top artists would give it its seed.
-  return { movies, shows, artist: null }
+  return seedsOf(items.flat())
 }
 
 /**

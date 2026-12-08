@@ -1,4 +1,4 @@
-import { Check, ChevronDown, X } from 'lucide-react-native'
+import { Check, ChevronDown, Search, X } from 'lucide-react-native'
 import { type ReactNode, useState } from 'react'
 import { ActivityIndicator, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, TVFocusGuideView, useWindowDimensions, View, type ViewStyle } from 'react-native'
 import { useTheme } from '@/lib/artwork'
@@ -178,6 +178,54 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
         // tvOS draws its own field (a pill that lights up when focused): a box of ours would frame it twice.
         style={Platform.isTV ? styles.tvInput : styles.input}
       />
+    </View>
+  )
+}
+
+/**
+ * A search field (the web's `Input type="search"`, h-11, with its magnifier): on tvOS the system's own
+ * field, whose keyboard (and Siri dictation) opens on select. `autoFocus` makes it the page's first focus
+ * without opening the keyboard.
+ */
+export function SearchField({ value, onChangeText, placeholder, label, width = px(576), autoFocus, onSubmitEditing }: { value: string; onChangeText: (text: string) => void; placeholder: string; label?: string; width?: number; autoFocus?: boolean; onSubmitEditing?: () => void }) {
+  return (
+    <View style={{ width, maxWidth: '100%', height: px(44), flexDirection: 'row', alignItems: 'center' }}>
+      {!Platform.isTV && <Search size={px(16)} color={colors.muted} style={{ position: 'absolute', left: px(14) }} />}
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={colors.muted}
+        accessibilityLabel={label ?? placeholder}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        onSubmitEditing={onSubmitEditing}
+        hasTVPreferredFocus={autoFocus}
+        style={[Platform.isTV ? styles.tvInput : [styles.input, { paddingLeft: px(36) }], { flex: 1, minWidth: 0 }]}
+      />
+    </View>
+  )
+}
+
+/** A pill of a choice row (the web's `rounded-full px-4 py-2 text-sm`, `bg-surface-raised font-medium` when chosen). */
+export function Pill({ label, on, onPress, autoFocus }: { label: string; on: boolean; onPress: () => void; autoFocus?: boolean }) {
+  const theme = useTheme()
+  return (
+    <Focusable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} hasTVPreferredFocus={autoFocus} radius={radius.full} onPress={onPress} style={{ paddingHorizontal: space[4], paddingVertical: space[2], backgroundColor: on ? theme.surfaceRaised : undefined }}>
+      {({ focused }) => <Text style={[type.bodySm, { color: on || focused ? colors.foreground : colors.muted, fontWeight: on ? '500' : '400' }]}>{label}</Text>}
+    </Focusable>
+  )
+}
+
+/** A rounded box on the surface (`rounded-xl bg-surface p-6`): notices like "needs a TMDB key". */
+export function Notice({ title, body, children }: { title: string; body?: string; children?: ReactNode }) {
+  const theme = useTheme()
+  return (
+    <View style={{ maxWidth: px(672), alignItems: 'flex-start', gap: space[1], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[6] }}>
+      <Text style={[type.body, { fontWeight: '500', color: colors.foreground }]}>{title}</Text>
+      {body ? <Text style={[type.bodySm, { color: colors.muted }]}>{body}</Text> : null}
+      {children}
     </View>
   )
 }
