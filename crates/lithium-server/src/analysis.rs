@@ -6,8 +6,10 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use serde::Serialize;
 use tokio::sync::Notify;
 use tracing::{info, warn};
+use utoipa::ToSchema;
 
 use crate::AppState;
 use crate::auth::NOW;
@@ -31,8 +33,19 @@ const CHECK_EVERY: Duration = Duration::from_secs(5);
 pub struct Analysis {
     wake: Notify,
     first: Mutex<VecDeque<i64>>,
-    /// Last direct-stream request: playback reads the same disks, so analysis waits for it.
-    played: Mutex<Option<Instant>>,
+    /// Direct-stream requests of the last minute: playback reads the same disks, so analysis
+    /// waits for it.
+    played: Mutex<Vec<Read>>,
+}
+
+/// A file read directly: by whom, from which device session (or Subsonic app), and when last.
+#[derive(Clone)]
+struct Read {
+    user_id: i64,
+    file_id: i64,
+    session: i64,
+    client: Option<String>,
+    at: Instant,
 }
 
 impl Analysis {
@@ -50,9 +63,28 @@ impl Analysis {
         self.wake.notify_one();
     }
 
-    /// Notes playback (a direct-stream request), which pauses analysis for a minute.
-    pub fn playing(&self) {
-        *self.played.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    /// Notes playback (a direct-stream request of `file_id` by `user_id`, from device `session`
+    /// or Subsonic app `client`), which pauses analysis for a minute.
+    pub fn playing(&self, user_id: i64, file_id: i64, session: i64, client: Option<&str>) {
+        let mut played = self.played.lock().unwrap_or_else(|e| e.into_inner());
+        played.retain(|r| r.at.elapsed() < QUIET && (r.user_id, r.file_id) != (user_id, file_id));
+        played.push(Read {
+            user_id,
+            file_id,
+            session,
+            client: client.map(|c| c.chars().take(100).collect()),
+            at: Instant::now(),
+        });
+    }
+
+    /// The direct reads of the last minute.
+    fn reads(&self) -> Vec<Read> {
+        let played = self.played.lock().unwrap_or_else(|e| e.into_inner());
+        played
+            .iter()
+            .filter(|r| r.at.elapsed() < QUIET)
+            .cloned()
+            .collect()
     }
 
     /// Wakes the worker to look for new files.
@@ -108,7 +140,7 @@ async fn pass(state: &AppState) -> Result<()> {
         if left == 0 {
             state.jobs.finish(JOB, "done");
         } else if busy(state) {
-            state.jobs.wait(JOB, NAME, "something playing", left, PAUSE);
+            show_waiting(state, left).await;
         } else {
             state.jobs.start(JOB, NAME, left, PAUSE);
         }
@@ -117,9 +149,7 @@ async fn pass(state: &AppState) -> Result<()> {
         if first.is_none()
             && let Some((id, path)) = next_unprobed(state).await?
         {
-            while busy(state) {
-                tokio::time::sleep(CHECK_EVERY).await;
-            }
+            wait_for_playback(state, left).await;
             probe(state, id, Path::new(&path)).await?;
             continue;
         }
@@ -132,9 +162,7 @@ async fn pass(state: &AppState) -> Result<()> {
                 .finish(JOB, if left > 0 { "incomplete" } else { "done" });
             return Ok(());
         };
-        while busy(state) {
-            tokio::time::sleep(CHECK_EVERY).await;
-        }
+        wait_for_playback(state, left).await;
         make(state, &root, id, Path::new(&path)).await?;
     }
 }
@@ -190,12 +218,151 @@ async fn probe(state: &AppState, id: i64, path: &Path) -> Result<()> {
 
 /// Something is playing: a conversion session, or a direct stream within the last minute.
 fn busy(state: &AppState) -> bool {
-    let streamed = *state
-        .analysis
-        .played
-        .lock()
-        .unwrap_or_else(|e| e.into_inner());
-    streamed.is_some_and(|at| at.elapsed() < QUIET) || !state.transcoder.active().is_empty()
+    !state.analysis.reads().is_empty() || !state.transcoder.active().is_empty()
+}
+
+/// Shows the job waiting behind what plays now.
+async fn show_waiting(state: &AppState, left: i64) {
+    // shortcut: a database error only blurs the reason ("something stops playing").
+    let playing = playing_now(state).await.unwrap_or_default();
+    state.jobs.wait(JOB, NAME, &behind(&playing), left, PAUSE);
+}
+
+/// Waits while something plays, saying what at each check; the job runs again after.
+async fn wait_for_playback(state: &AppState, left: i64) {
+    let mut waited = false;
+    while busy(state) {
+        show_waiting(state, left).await;
+        waited = true;
+        tokio::time::sleep(CHECK_EVERY).await;
+    }
+    if waited {
+        state.jobs.start(JOB, NAME, left, PAUSE);
+    }
+}
+
+/// How something plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayingHow {
+    /// A session re-encoding the video.
+    Converting,
+    /// A session repackaging the file as is (direct stream).
+    Repackaging,
+    /// A session playing the file as is (direct play).
+    Direct,
+    /// The file read directly, without a session, in the last minute.
+    Read,
+}
+
+/// Something playing now, which background work waits for.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct PlayingNow {
+    /// The person, by name.
+    pub user: String,
+    pub user_id: i64,
+    /// The title ("Breaking Bad · Pilot" for an episode).
+    pub title: String,
+    /// Its item, for a link; none for a download's preview.
+    pub item_id: Option<i64>,
+    /// The device (its sign-in's name) or Subsonic app, when known.
+    pub device: Option<String>,
+    pub how: PlayingHow,
+    /// Seconds since its last request.
+    pub idle_seconds: u64,
+}
+
+/// What plays now: playback sessions, then files read directly that no session plays.
+pub async fn playing_now(state: &AppState) -> Result<Vec<PlayingNow>> {
+    let mut found: Vec<(i64, i64, i64, Option<String>, PlayingHow, u64)> = state
+        .transcoder
+        .active()
+        .into_iter()
+        .map(|s| {
+            let how = match s.method {
+                crate::playback::decide::Method::Transcode => PlayingHow::Converting,
+                crate::playback::decide::Method::Remux => PlayingHow::Repackaging,
+                crate::playback::decide::Method::Direct => PlayingHow::Direct,
+            };
+            (s.user_id, s.file_id, s.device, None, how, s.idle_seconds)
+        })
+        .collect();
+    for read in state.analysis.reads() {
+        if !found
+            .iter()
+            .any(|f| (f.0, f.1) == (read.user_id, read.file_id))
+        {
+            let idle = read.at.elapsed().as_secs();
+            found.push((
+                read.user_id,
+                read.file_id,
+                read.session,
+                read.client,
+                PlayingHow::Read,
+                idle,
+            ));
+        }
+    }
+    found.sort_by_key(|f| f.5);
+    let mut playing = Vec::with_capacity(found.len());
+    for (user_id, file_id, session, client, how, idle_seconds) in found {
+        let user: String = sqlx::query_scalar("SELECT display_name FROM users WHERE id = ?")
+            .bind(user_id)
+            .fetch_optional(&state.db)
+            .await?
+            .unwrap_or_else(|| "Someone".into());
+        // A download's preview plays under its download's id, negated.
+        let (item_id, title): (Option<i64>, String) = if file_id < 0 {
+            let name: Option<String> =
+                sqlx::query_scalar("SELECT name FROM downloads WHERE id = ?")
+                    .bind(-file_id)
+                    .fetch_optional(&state.db)
+                    .await?;
+            (None, name.unwrap_or_else(|| "a download".into()))
+        } else {
+            sqlx::query_as(
+                "SELECT i.id, CASE WHEN i.kind = 'episode' AND s.title IS NOT NULL
+                            THEN s.title || ' · ' || i.title ELSE i.title END
+                 FROM media_files f JOIN items i ON i.id = f.item_id
+                 LEFT JOIN items se ON se.id = i.parent_id AND i.kind = 'episode'
+                 LEFT JOIN items s ON s.id = se.parent_id
+                 WHERE f.id = ?",
+            )
+            .bind(file_id)
+            .fetch_optional(&state.db)
+            .await?
+            .map_or((None, "a file".into()), |(id, title)| (Some(id), title))
+        };
+        let device = match client {
+            Some(client) => Some(client),
+            None => {
+                sqlx::query_scalar("SELECT name FROM sessions WHERE id = ?")
+                    .bind(session)
+                    .fetch_optional(&state.db)
+                    .await?
+            }
+        };
+        playing.push(PlayingNow {
+            user,
+            user_id,
+            title,
+            item_id,
+            device,
+            how,
+            idle_seconds,
+        });
+    }
+    Ok(playing)
+}
+
+/// What a job waiting for playback starts after: "Alex is done playing Heat", "2 things stop
+/// playing".
+pub fn behind(playing: &[PlayingNow]) -> String {
+    match playing {
+        [] => "something stops playing".into(),
+        [one] => format!("{} is done playing {}", one.user, one.title),
+        many => format!("{} things stop playing", many.len()),
+    }
 }
 
 /// The given file, or else the newest one, when it is a video without thumbnails.
@@ -394,6 +561,36 @@ mod tests {
 [out#0/image2 @ 0x2] video:12KiB";
         assert_eq!(tiles_made(stderr), 2);
         assert_eq!(tiles_made(""), 0);
+    }
+
+    #[test]
+    fn behind_names_one_or_counts_several() {
+        let heat = PlayingNow {
+            user: "Alex".into(),
+            user_id: 1,
+            title: "Heat".into(),
+            item_id: Some(7),
+            device: None,
+            how: PlayingHow::Converting,
+            idle_seconds: 3,
+        };
+        assert_eq!(
+            behind(std::slice::from_ref(&heat)),
+            "Alex is done playing Heat"
+        );
+        assert_eq!(behind(&[heat.clone(), heat]), "2 things stop playing");
+        assert_eq!(behind(&[]), "something stops playing");
+    }
+
+    #[test]
+    fn a_read_is_kept_once_per_person_and_file() {
+        let analysis = Analysis::default();
+        analysis.playing(1, 7, 3, None);
+        analysis.playing(1, 7, 4, Some("Feishin"));
+        analysis.playing(2, 7, 5, None);
+        let reads = analysis.reads();
+        assert_eq!(reads.len(), 2);
+        assert_eq!(reads[0].client.as_deref(), Some("Feishin"));
     }
 
     #[test]

@@ -384,3 +384,87 @@ async fn admins_see_where_the_data_is_and_how_the_server_runs() {
     assert!(about["addresses"]["server_id"].is_string());
     assert!(about["addresses"]["remote_enabled"].is_boolean());
 }
+
+#[tokio::test]
+async fn jobs_name_what_plays() {
+    use lithium_server::playback::decide::{Decision, Method as Play};
+
+    let media = tempfile::tempdir().unwrap();
+    std::fs::create_dir(media.path().join("Heat (1995)")).unwrap();
+    let file = media.path().join("Heat (1995)/Heat (1995).mkv");
+    std::fs::write(&file, b"x").unwrap();
+    let (state, _data) = common::state().await;
+    let app = build_router(state.clone(), None);
+    let owner = setup_owner(&app).await;
+    let library = create_library(&app, &owner, "movies", media.path()).await;
+    state
+        .scanner
+        .wait_idle(library["id"].as_i64().unwrap())
+        .await;
+    let (file_id, item_id): (i64, i64) = sqlx::query_as("SELECT id, item_id FROM media_files")
+        .fetch_one(&state.db)
+        .await
+        .unwrap();
+    let (user_id, user, session, device): (i64, String, i64, String) = sqlx::query_as(
+        "SELECT u.id, u.display_name, s.id, s.name FROM sessions s JOIN users u ON u.id = s.user_id
+         ORDER BY s.id DESC LIMIT 1",
+    )
+    .fetch_one(&state.db)
+    .await
+    .unwrap();
+
+    // Someone plays Heat; the file still needs its media info.
+    let direct = Decision {
+        method: Play::Direct,
+        video: None,
+        audio: None,
+        burn_subtitle: None,
+        burn_text: None,
+        progressive: false,
+        reasons: vec![],
+    };
+    let path = file.to_string_lossy();
+    let playback = state
+        .transcoder
+        .start((user_id, session), file_id, &file, &path, &direct, 0.0)
+        .await
+        .unwrap();
+    lithium_server::analysis::spawn(state.clone());
+
+    let mut jobs = Value::Null;
+    for _ in 0..100 {
+        jobs = json(call(&app, Method::GET, "/api/v1/activity", Some(&owner), None).await).await;
+        if jobs["jobs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|j| j["id"] == "analysis")
+        {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let analysis = jobs["jobs"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|j| j["id"] == "analysis")
+        .expect("analysis listed");
+    assert_eq!(analysis["state"], "waiting");
+    assert_eq!(
+        analysis["behind"],
+        format!("{user} is done playing Heat").as_str()
+    );
+    let playing = &jobs["playing"];
+    assert_eq!(playing.as_array().unwrap().len(), 1, "{playing}");
+    assert_eq!(playing[0]["user"], user.as_str());
+    assert_eq!(playing[0]["title"], "Heat");
+    assert_eq!(playing[0]["item_id"], item_id);
+    assert_eq!(playing[0]["device"], device.as_str());
+    assert_eq!(playing[0]["how"], "direct");
+
+    // Once it ends, nothing is listed as playing.
+    assert!(state.transcoder.stop(&playback.id));
+    let jobs = json(call(&app, Method::GET, "/api/v1/activity", Some(&owner), None).await).await;
+    assert_eq!(jobs["playing"], json!([]));
+}

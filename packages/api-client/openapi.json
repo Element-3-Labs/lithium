@@ -20487,7 +20487,8 @@
         "type": "object",
         "required": [
           "jobs",
-          "finished"
+          "finished",
+          "playing"
         ],
         "properties": {
           "finished": {
@@ -20502,6 +20503,13 @@
             "items": {
               "$ref": "#/components/schemas/Job"
             }
+          },
+          "playing": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlayingNow"
+            },
+            "description": "What plays now: media analysis waits while anything does."
           }
         }
       },
@@ -22839,12 +22847,71 @@
           }
         }
       },
+      "PlayingHow": {
+        "type": "string",
+        "description": "How something plays.",
+        "enum": [
+          "converting",
+          "repackaging",
+          "direct",
+          "read"
+        ]
+      },
       "PlayingKind": {
         "type": "string",
         "enum": [
           "video",
           "music"
         ]
+      },
+      "PlayingNow": {
+        "type": "object",
+        "description": "Something playing now, which background work waits for.",
+        "required": [
+          "user",
+          "user_id",
+          "title",
+          "how",
+          "idle_seconds"
+        ],
+        "properties": {
+          "device": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The device (its sign-in's name) or Subsonic app, when known."
+          },
+          "how": {
+            "$ref": "#/components/schemas/PlayingHow"
+          },
+          "idle_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds since its last request.",
+            "minimum": 0
+          },
+          "item_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its item, for a link; none for a download's preview."
+          },
+          "title": {
+            "type": "string",
+            "description": "The title (\"Breaking Bad · Pilot\" for an episode)."
+          },
+          "user": {
+            "type": "string",
+            "description": "The person, by name."
+          },
+          "user_id": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
       },
       "Playlist": {
         "allOf": [

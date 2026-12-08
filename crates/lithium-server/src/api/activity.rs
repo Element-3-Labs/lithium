@@ -17,7 +17,14 @@ pub async fn list(
     current: CurrentUser,
 ) -> Result<Json<JobList>, ApiError> {
     current.require_admin()?;
-    Ok(Json(state.jobs.list()))
+    listed(&state).await
+}
+
+/// The jobs, and what plays now.
+async fn listed(state: &AppState) -> Result<Json<JobList>, ApiError> {
+    let mut list = state.jobs.list();
+    list.playing = crate::analysis::playing_now(state).await?;
+    Ok(Json(list))
 }
 
 /// The control a job is asked for, when it runs and takes it: 404 when it doesn't run, 400 when
@@ -69,7 +76,7 @@ pub async fn cancel(
         sqlx::query(sql).execute(&state.db).await?;
     }
     state.jobs.cancel(&job);
-    Ok(Json(state.jobs.list()))
+    listed(&state).await
 }
 
 /// Pauses a job before its next item (admins).
@@ -84,7 +91,7 @@ pub async fn pause(
     current.require_admin()?;
     check(&state, &job, Control::Pause)?;
     state.jobs.pause(&job, true);
-    Ok(Json(state.jobs.list()))
+    listed(&state).await
 }
 
 /// Resumes a paused job (admins).
@@ -99,5 +106,5 @@ pub async fn resume(
     current.require_admin()?;
     check(&state, &job, Control::Pause)?;
     state.jobs.pause(&job, false);
-    Ok(Json(state.jobs.list()))
+    listed(&state).await
 }

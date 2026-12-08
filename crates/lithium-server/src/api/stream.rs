@@ -144,7 +144,7 @@ pub(crate) async fn start_file(
     let session = state
         .transcoder
         .start(
-            current.user.id,
+            (current.user.id, current.session_id),
             id,
             &file.path,
             &state.shares.input(&path),

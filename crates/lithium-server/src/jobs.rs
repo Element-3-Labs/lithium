@@ -74,6 +74,8 @@ pub struct JobList {
     pub jobs: Vec<Job>,
     /// Most recent first.
     pub finished: Vec<Finished>,
+    /// What plays now: media analysis waits while anything does.
+    pub playing: Vec<crate::analysis::PlayingNow>,
 }
 
 struct Live {
@@ -162,6 +164,18 @@ impl Jobs {
     /// Job `id` has `left` items, waiting behind `behind` (by name).
     pub fn wait(&self, id: &str, name: &str, behind: &str, left: i64, controls: &[Control]) {
         if left <= 0 {
+            return;
+        }
+        // Said again at each check: no event when nothing changed.
+        let same = {
+            let inner = self.inner.lock().expect("jobs lock");
+            inner.live.get(id).is_some_and(|l| {
+                l.job.state == "waiting"
+                    && l.job.behind.as_deref() == Some(behind)
+                    && l.job.left == left
+            })
+        };
+        if same {
             return;
         }
         self.start(id, name, left, controls);
@@ -305,7 +319,11 @@ impl Jobs {
             .filter(|(at, _)| at.elapsed() < KEEP_FINISHED)
             .map(|(_, f)| f.clone())
             .collect();
-        JobList { jobs, finished }
+        JobList {
+            jobs,
+            finished,
+            playing: Vec::new(),
+        }
     }
 }
 

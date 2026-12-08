@@ -21,6 +21,8 @@ use crate::config::HardwareAcceleration;
 pub struct Session {
     pub id: String,
     pub user_id: i64,
+    /// The device session that started it (0 for none).
+    pub device: i64,
     pub file_id: i64,
     /// Position in the file where this session's timeline starts (seconds).
     pub start: f64,
@@ -141,6 +143,9 @@ pub enum StartError {
 pub struct SessionInfo {
     pub id: String,
     pub user_id: i64,
+    /// The device session that started it, for naming the device.
+    #[serde(skip)]
+    pub device: i64,
     pub file_id: i64,
     pub method: Method,
     pub start: f64,
@@ -199,7 +204,8 @@ impl Transcoder {
     /// mount, quick seeks) can finish in any order, and only the player knows which it keeps.
     pub async fn start(
         &self,
-        user_id: i64,
+        // The person, and the device session asking.
+        (user_id, device): (i64, i64),
         file_id: i64,
         input: &Path,
         // What FFmpeg reads: `input`, or a loopback address for a file on a network share.
@@ -211,6 +217,7 @@ impl Transcoder {
         let mut session = Session {
             id: id.clone(),
             user_id,
+            device,
             file_id,
             start,
             method: decision.method,
@@ -340,6 +347,7 @@ impl Transcoder {
             .map(|s| SessionInfo {
                 id: s.id.chars().take(8).collect(),
                 user_id: s.user_id,
+                device: s.device,
                 file_id: s.file_id,
                 method: s.method,
                 start: s.start,
