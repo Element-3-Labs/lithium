@@ -136,7 +136,7 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
               <Menu />
             </Button>
           </SheetTrigger>
-          <SheetContent side="left" className="w-72 bg-surface p-0">
+          <SheetContent side="left" closeButton={false} className="w-72 bg-surface p-0">
             <SheetTitle className="sr-only">Menu</SheetTitle>
             <AppNav onNavigate={() => setMenuOpen(false)} />
           </SheetContent>
