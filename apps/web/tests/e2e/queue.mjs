@@ -224,7 +224,8 @@ async function run(name) {
     const cdp = await context.newCDPSession(page)
     const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }]
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point })
-    await page.waitForTimeout(800)
+    // Held well past the browser's long-press delay, which a busy CI machine stretches.
+    await page.waitForTimeout(1500)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
     await page.getByRole('menuitem', { name: 'Add to queue' }).waitFor()
     await page.waitForTimeout(400)
