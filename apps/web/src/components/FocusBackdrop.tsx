@@ -79,7 +79,7 @@ export default function FocusBackdrop({
       {!url && (
         <>
           <div className="glow absolute -top-[25vh] -right-[10%] h-[60vh] w-[60%] rounded-full transition-opacity duration-[250ms] starting:opacity-0" />
-          <div className="grain absolute -top-[25vh] -right-[10%] h-[80vh] w-[70%] [--grain:0.12]" />
+          <div className="grain absolute -top-[25vh] -right-[10%] h-[80vh] w-[70%] [--grain:0.07]" />
         </>
       )}
     </div>
