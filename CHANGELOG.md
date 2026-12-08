@@ -5,17 +5,6 @@ What changed in each release of Lithium, for the people who use it. A release's 
 ## 0.5.1 — 2026-12-08
 
 ### New
-- **Mark watched or unwatched** shows on tiles at once, and a title you mark leaves Continue watching right away.
-- **Clips** get a frame of their video as their picture, and tiles of different shapes in a row share one height.
-- **Starting a video** shows a black loading screen, with no flash of the page between two videos.
-
-### Fixed
-- **Radio:** a live station's bar no longer shows shuffle, repeat or the queue, and a station's Edit and Remove are in its menu (right-click or long press) instead of a ⋯ button.
-- **Radio:** when the station directory (Radio Browser) is down, the message says so and points to adding the station yourself.
-
-## 0.5.0 — 2026-12-08
-
-### New
 - **Music apps:** play your music in apps made for Subsonic servers, like Symfonium, Feishin, Tempo, Substreamer or Amperfy. Make an app password in Settings → Music apps; your Lithium password never goes to those apps.
 - **Profiles of your account** replace households: one "Who's watching?" for your profiles on every server you use, and your data copied between those servers.
 - **Lyrics** that a song doesn't have are found online (LRCLIB) and kept.
@@ -31,6 +20,9 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Backspace goes back** when you're not typing in a field.
 - **Setup:** the Libraries step can wait.
 - Server addresses typed without `https://` get it.
+- **Mark watched or unwatched** shows on tiles at once, and a title you mark leaves Continue watching right away.
+- **Clips** get a frame of their video as their picture, and tiles of different shapes in a row share one height.
+- **Starting a video** shows a black loading screen, with no flash of the page between two videos.
 
 ### Fixed
 - **Linux desktop app:** the window no longer freezes after its first screen on some graphics setups (NVIDIA, some Wayland desktops), and audio and video play without GStreamer installed.
@@ -41,6 +33,8 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - A native macOS 26 icon.
 - **Firefox:** a subtitle chosen a second time shows, and turning subtitles off no longer leaves a line on screen.
 - The tablet menu drawer has no ✕: Escape, Back or a tap outside closes it.
+- **Radio:** a live station's bar no longer shows shuffle, repeat or the queue, and a station's Edit and Remove are in its menu (right-click or long press) instead of a ⋯ button.
+- **Radio:** when the station directory (Radio Browser) is down, the message says so and points to adding the station yourself.
 
 ## 0.4.0 — 2026-12-08
 
