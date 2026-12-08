@@ -246,7 +246,7 @@ function EditChannel({ channel, onSave }: { channel: Channel; onSave: (body: Sch
   if (!kind || kind.kind === 'device') return null
   async function submit(event: FormEvent) {
     event.preventDefault()
-    await onSave(channelChange(form))
+    await onSave(channelChange(channel.kind, form))
     setForm(initial())
   }
   return (

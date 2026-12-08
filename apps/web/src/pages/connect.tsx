@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 import { isDesktop, shareServer } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
 import { useNav } from '@/lib/nav'
-import { normalizeAddress } from '@lithium/core'
+import { normalizeAddress, withScheme } from '@lithium/core'
 import { mode } from '@/lib/connection'
 import { addServers, type LinkedServer } from '@/lib/link'
 import { session } from '@/lib/session'
@@ -156,6 +156,7 @@ export default function Connect() {
             id="server-address"
             value={address}
             onChange={(e) => setAddress(e.target.value)}
+            onBlur={(e) => setAddress(withScheme(e.target.value))}
             placeholder="192.168.1.20 or media.example.com"
             inputMode="url"
             autoComplete="url"
@@ -193,7 +194,7 @@ export default function Connect() {
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="link-address">Address shown on the other device</Label>
-          <Input id="link-address" value={linkAddress} onChange={(e) => setLinkAddress(e.target.value)} inputMode="url" required className="h-11" />
+          <Input id="link-address" value={linkAddress} onChange={(e) => setLinkAddress(e.target.value)} onBlur={(e) => setLinkAddress(withScheme(e.target.value))} inputMode="url" required className="h-11" />
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="link-code">Code</Label>

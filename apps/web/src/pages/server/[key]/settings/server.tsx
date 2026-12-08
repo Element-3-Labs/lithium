@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { timeAgo, unwrap } from '@lithium/core'
+import { timeAgo, unwrap, withScheme } from '@lithium/core'
 import { CircleAlert, CircleCheck, CircleX, Copy, Download, Earth, Fingerprint, Globe, Tag, Unplug } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
@@ -273,7 +273,7 @@ export default function Page() {
                 Your own relay <span className="font-normal text-muted-foreground">(optional)</span>
               </Label>
               <div className="flex gap-3">
-                <Input id="remote-relay" value={relay} onChange={(e) => setRelay(e.target.value)} placeholder="https://relay.example.com" spellCheck={false} className="h-11" />
+                <Input id="remote-relay" value={relay} onChange={(e) => setRelay(e.target.value)} onBlur={(e) => setRelay(withScheme(e.target.value))} placeholder="https://relay.example.com" spellCheck={false} className="h-11" />
                 <Button type="submit" variant="secondary" className="h-11">
                   Save
                 </Button>

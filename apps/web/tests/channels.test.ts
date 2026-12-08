@@ -43,7 +43,9 @@ describe('channel bodies', () => {
   })
 
   it('keeps the saved secret when left blank', () => {
-    expect(channelChange({ name: 'Phone', secret: '  ', topic: 'lithium' })).toEqual({ name: 'Phone', config: { topic: 'lithium' } })
-    expect(channelChange({ secret: 'new' })).toMatchObject({ secret: 'new' })
+    expect(channelChange('ntfy', { name: 'Phone', secret: '  ', topic: 'lithium' })).toEqual({ name: 'Phone', config: { topic: 'lithium' } })
+    expect(channelChange('telegram', { secret: 'new' })).toMatchObject({ secret: 'new' })
+    expect(channelChange('slack', { secret: 'hooks.slack.com/services/x' })).toMatchObject({ secret: 'https://hooks.slack.com/services/x' })
+    expect(newChannel('ntfy', { topic: 't', server: 'ntfy.example.com' }).config).toEqual({ topic: 't', server: 'https://ntfy.example.com' })
   })
 })

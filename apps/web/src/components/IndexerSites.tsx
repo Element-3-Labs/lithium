@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { unwrap } from '@lithium/core'
+import { unwrap, withScheme } from '@lithium/core'
 import { ChevronRight, Globe, Lock, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import Choice from '@/components/Choice'
@@ -56,6 +56,7 @@ export function DefinitionsSource({ settings, onSaved }: { settings: Settings; o
           id="definitions-source"
           value={source}
           onChange={(e) => setSource(e.target.value)}
+          onBlur={(e) => setSource(withScheme(e.target.value))}
           placeholder="https://github.com/…/tree/…/definitions"
           spellCheck={false}
           className="h-11 min-w-0 flex-1"
