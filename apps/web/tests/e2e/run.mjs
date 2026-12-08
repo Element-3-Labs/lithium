@@ -108,6 +108,7 @@ const SCRIPTS = {
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
+  'torrent-drop': { servers: ['golden'] },
   // B is stopped and started again by the script (its data folder and the UI to serve).
   'user-sync': { servers: ['golden', 'first-episode'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1], B_DIR: c.dirs[1], UI_DIR: c.ui }), before: async (c) => {
       await (await session(c.urls[0])).put('/settings/server', { name: 'Den' })
