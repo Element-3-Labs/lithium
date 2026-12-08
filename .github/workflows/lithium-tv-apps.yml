@@ -1,0 +1,142 @@
+name: lithium-tv-apps
+
+# Builds every TV app (Android TV, Apple TV, Xbox, LG webOS, Samsung Tizen) when it or the web UI it
+# wraps changes, or by hand. Nothing is signed or released: the builds are artifacts to test with.
+on:
+  push:
+    branches: [main]
+    paths: &apps
+      - 'apps/web/**'
+      - 'apps/android/**'
+      - 'apps/appletv/**'
+      - 'apps/xbox/**'
+      - 'apps/webos/**'
+      - 'apps/tizen/**'
+      - 'packages/**'
+      - 'pnpm-lock.yaml'
+      - '.github/workflows/lithium-tv-apps.yml'
+  pull_request:
+    paths: *apps
+  workflow_dispatch:
+
+concurrency:
+  group: lithium-tv-apps-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      # The runner's Android SDK is found through ANDROID_HOME.
+      - run: pnpm --filter android build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-android-tv
+          path: apps/android/android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+  xbox:
+    # windows-2022 carries Visual Studio 2022 with the UWP workload and the Windows 10 SDKs.
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: microsoft/setup-msbuild@v2
+      - run: pnpm install --frozen-lockfile
+      - run: ./apps/xbox/build.ps1
+        shell: pwsh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-xbox
+          path: apps/xbox/Lithium/AppPackages/
+          if-no-files-found: error
+
+  webos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: npm install -g @webos-tools/cli@3
+      - run: sh apps/webos/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-webos
+          path: apps/webos/*.ipk
+          if-no-files-found: error
+
+  tizen:
+    # A .wgt must be signed with the developer's own Samsung certificate (Tizen Studio's Certificate
+    # Manager), so CI builds the folder to package: `tizen package -t wgt -s <profile> -- build`.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: sh apps/tizen/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-tizen-unsigned
+          path: apps/tizen/build/
+          if-no-files-found: error
+
+  appletv:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - name: Xcode 26
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$xcode" ]; then echo "::error::No Xcode 26 on this runner"; exit 1; fi
+          sudo xcode-select -s "$xcode"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter appletv prebuild
+      # Signed to run locally (ad hoc): the simulator then grants the keychain entitlement the app's
+      # secure store needs. No Apple account is involved.
+      - name: Build for the tvOS simulator
+        working-directory: apps/appletv/ios
+        run: |
+          set -o pipefail
+          xcodebuild -workspace Lithium.xcworkspace -scheme Lithium -configuration Release \
+            -sdk appletvsimulator -destination 'generic/platform=tvOS Simulator' -derivedDataPath build/dd \
+            CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= build | tail -40
+          ditto -c -k --keepParent build/dd/Build/Products/Release-appletvsimulator/Lithium.app Lithium-tvos-simulator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lithium-appletv-simulator
+          path: apps/appletv/ios/Lithium-tvos-simulator.zip
+          if-no-files-found: error

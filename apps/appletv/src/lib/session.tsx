@@ -43,7 +43,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   // Saved server and token, then who we are (a refused token signs out).
   useEffect(() => {
     void (async () => {
-      const [savedServer, savedName, savedToken] = await Promise.all([storage.get('server'), storage.get('serverName'), storage.get('token')])
+      // An unreadable store (e.g. no keychain entitlement) starts the app signed out instead of on a spinner forever.
+      const [savedServer, savedName, savedToken] = await Promise.all([storage.get('server'), storage.get('serverName'), storage.get('token')]).catch(
+        () => [null, null, null] as const,
+      )
       setServer(savedServer)
       setServerName(savedName)
       if (savedServer && savedToken) {
