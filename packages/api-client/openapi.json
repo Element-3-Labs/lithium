@@ -404,67 +404,6 @@
         }
       }
     },
-    "/api/v1/auth/switch": {
-      "post": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Switches this device to another profile: checks its PIN, then replaces the device's session.",
-        "operationId": "switch_profile",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SwitchProfile"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "Signed in as the profile; also sets the session cookie",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Session"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Wrong PIN, or not a switchable profile",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a local account",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/calendar": {
       "get": {
         "tags": [
@@ -2938,483 +2877,6 @@
           },
           "401": {
             "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "429": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household": {
-      "delete": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Forgets this server's household (its owner only), so the server can join another one: its\nconfig and tokens go, and its accounts stay, with their history, in no household. Answers who\nwas who, for the next household to adopt them.",
-        "operationId": "leave_household",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/FormerPerson"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not the owner",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/config": {
-      "get": {
-        "tags": [
-          "household"
-        ],
-        "summary": "The household's config (a household token, or the session of one of its people).",
-        "operationId": "get_household_config",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HouseholdConfig"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "put": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Replaces the household's config (manage token), making this server its master. Its people's\nopen apps hear `household.changed`.",
-        "operationId": "put_household_config",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PutHouseholdConfig"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HouseholdConfig"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Changed since base_version",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/installs": {
-      "post": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Creates an install token (manage token only): it lists the people and opens their sessions.",
-        "operationId": "create_household_install",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewInstall"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HouseholdToken"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/link": {
-      "post": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Links a household to this server: the signed-in owner or admin becomes its person\n`person_uid`, and gets a manage token. A household already here can only be linked again by\none of its own people.",
-        "operationId": "link_household",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LinkHousehold"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HouseholdToken"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not an owner or admin, or not a person of that household",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Already a person of another household, or the uid is taken",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/people": {
-      "get": {
-        "tags": [
-          "household"
-        ],
-        "summary": "The household's people on this server.",
-        "operationId": "list_household_people",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/HouseholdPerson"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/people/{uid}": {
-      "put": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Creates or updates a person (manage token): their name, kids limit, PIN and libraries.\nOwners and admins join with their own session (`/household/link`) and aren't changed here.",
-        "operationId": "put_household_person",
-        "parameters": [
-          {
-            "name": "uid",
-            "in": "path",
-            "description": "The person's uid in the household",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PutPerson"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HouseholdPerson"
-                }
-              }
-            }
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "No such account to adopt",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "The account to adopt is in a household already",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Takes a person out of the household (manage token) and signs them out here. Their account\nand history stay: an admin of this server can delete it.",
-        "operationId": "remove_household_person",
-        "parameters": [
-          {
-            "name": "uid",
-            "in": "path",
-            "description": "The person's uid in the household",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": ""
-          },
-          "400": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/household/people/{uid}/session": {
-      "post": {
-        "tags": [
-          "household"
-        ],
-        "summary": "Opens a session for a person (install token): with their PIN when they have one, with their\npassword when they are an owner or admin here, or with nothing else for an owner or admin\nusing the manage token they linked. 10 failures in 15 minutes give 429.",
-        "operationId": "open_household_person",
-        "parameters": [
-          {
-            "name": "uid",
-            "in": "path",
-            "description": "The person's uid in the household",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OpenPerson"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Session"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Wrong PIN or password",
             "content": {
               "application/json": {
                 "schema": {
@@ -8506,7 +7968,7 @@
         "tags": [
           "me"
         ],
-        "summary": "Sets or changes the PIN used to switch to this profile on shared devices.",
+        "summary": "Sets or changes the holder's own PIN: asked when one of their profiles opens their account.",
         "operationId": "set_my_pin",
         "requestBody": {
           "content": {
@@ -8533,7 +7995,7 @@
             }
           },
           "403": {
-            "description": "Wrong password, or not a local account",
+            "description": "Wrong password, or not an account holder",
             "content": {
               "application/json": {
                 "schema": {
@@ -8548,13 +8010,13 @@
         "tags": [
           "me"
         ],
-        "summary": "Removes the PIN; the profile leaves the shared-device switcher.",
+        "summary": "Removes the holder's PIN.",
         "operationId": "delete_my_pin",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RemovePin"
+                "$ref": "#/components/schemas/ConfirmPassword"
               }
             }
           },
@@ -8565,7 +8027,238 @@
             "description": "PIN removed"
           },
           "403": {
-            "description": "Wrong password",
+            "description": "Wrong password, or not an account holder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/profiles": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The caller's family: the holder first, then their profiles.",
+        "operationId": "list_my_profiles",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Profile"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/profiles/{uid}": {
+      "put": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Creates or updates one of the holder's profiles (the same uid on each of their servers).",
+        "operationId": "put_my_profile",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "description": "The profile's uid, the same on every server",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Profile"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid, or a library the holder doesn't have",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Wrong password, or not an account holder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The uid is someone else's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Removes one of the holder's profiles, with its history here; its other servers remove it too.",
+        "operationId": "delete_my_profile",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "description": "The profile's uid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmPassword"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Removed"
+          },
+          "403": {
+            "description": "Wrong password, or not an account holder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/profiles/{uid}/session": {
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Opens one of the family (a profile, or the holder) on this device: checks its PIN, then\nreplaces the device's session. 10 wrong PINs in 15 minutes give 429.",
+        "operationId": "open_my_profile",
+        "parameters": [
+          {
+            "name": "uid",
+            "in": "path",
+            "description": "The profile's uid (or the holder's)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenProfile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Signed in as the profile; also sets the session cookie",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Wrong PIN",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not a device session",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not one of the family",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
             "content": {
               "application/json": {
                 "schema": {
@@ -11047,40 +10740,6 @@
           },
           "404": {
             "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/profiles": {
-      "get": {
-        "tags": [
-          "auth"
-        ],
-        "summary": "Profiles this device can switch to without a password: local accounts with a PIN.",
-        "operationId": "list_profiles",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/Profile"
-                  }
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not a local account",
             "content": {
               "application/json": {
                 "schema": {
@@ -13913,7 +13572,7 @@
         "tags": [
           "users"
         ],
-        "summary": "Deletes an account and signs it out everywhere.",
+        "summary": "Deletes an account, and its profiles, and signs them out everywhere.",
         "operationId": "delete_user",
         "parameters": [
           {
@@ -17303,6 +16962,18 @@
           }
         }
       },
+      "ConfirmPassword": {
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "properties": {
+          "password": {
+            "type": "string",
+            "description": "The holder's password."
+          }
+        }
+      },
       "Connection": {
         "type": "object",
         "description": "A server the user was invited to as a friend. Their apps talk to it directly with the token.",
@@ -18953,23 +18624,6 @@
           }
         }
       },
-      "FormerPerson": {
-        "type": "object",
-        "description": "An account that was a person of the household: another household can adopt it.",
-        "required": [
-          "uid",
-          "user_id"
-        ],
-        "properties": {
-          "uid": {
-            "type": "string"
-          },
-          "user_id": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "Found": {
         "type": "object",
         "description": "A subtitle found for a file.",
@@ -19073,13 +18727,6 @@
           "boot": {
             "type": "string",
             "description": "Changes each time the server process starts: a page waiting for a restart compares it."
-          },
-          "household": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The household whose config this server keeps (its id only), for installs setting up nearby."
           },
           "public_key": {
             "type": "string",
@@ -19192,85 +18839,6 @@
             "type": "string"
           },
           "name": {
-            "type": "string"
-          }
-        }
-      },
-      "HouseholdConfig": {
-        "type": "object",
-        "description": "The household's config kept here (its master): opaque to the server.",
-        "required": [
-          "version"
-        ],
-        "properties": {
-          "config": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "format": "int64",
-            "description": "0 before the first write."
-          }
-        }
-      },
-      "HouseholdPerson": {
-        "type": "object",
-        "description": "A person of the household, as this server knows them.",
-        "required": [
-          "uid",
-          "display_name",
-          "role",
-          "has_pin",
-          "library_ids"
-        ],
-        "properties": {
-          "avatar_url": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "display_name": {
-            "type": "string"
-          },
-          "has_pin": {
-            "type": "boolean"
-          },
-          "library_ids": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int64"
-            },
-            "description": "Libraries they see (role `user`); owners and admins see all."
-          },
-          "max_age": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64"
-          },
-          "role": {
-            "$ref": "#/components/schemas/Role",
-            "description": "This server's role for their account: owners and admins enter with their password."
-          },
-          "uid": {
-            "type": "string"
-          }
-        }
-      },
-      "HouseholdToken": {
-        "type": "object",
-        "description": "A new household token, shown once.",
-        "required": [
-          "token"
-        ],
-        "properties": {
-          "token": {
             "type": "string"
           }
         }
@@ -20982,27 +20550,6 @@
           }
         }
       },
-      "LinkHousehold": {
-        "type": "object",
-        "required": [
-          "household_id",
-          "person_uid",
-          "name"
-        ],
-        "properties": {
-          "household_id": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string",
-            "description": "The install asking, to recognise its token later."
-          },
-          "person_uid": {
-            "type": "string",
-            "description": "The signed-in account's uid in the household."
-          }
-        }
-      },
       "LinkOffer": {
         "type": "object",
         "required": [
@@ -21692,17 +21239,6 @@
           }
         }
       },
-      "NewInstall": {
-        "type": "object",
-        "required": [
-          "name"
-        ],
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        }
-      },
       "NewPlaylist": {
         "type": "object",
         "required": [
@@ -22261,28 +21797,22 @@
           }
         }
       },
-      "OpenPerson": {
+      "OpenProfile": {
         "type": "object",
         "properties": {
           "device_name": {
             "type": [
               "string",
               "null"
-            ]
-          },
-          "password": {
-            "type": [
-              "string",
-              "null"
             ],
-            "description": "Owners and admins: their password."
+            "description": "Defaults to the current device's name."
           },
           "pin": {
             "type": [
               "string",
               "null"
             ],
-            "description": "Their PIN, when they have one."
+            "description": "Its PIN, when it has one."
           }
         }
       },
@@ -23199,12 +22729,15 @@
       },
       "Profile": {
         "type": "object",
-        "description": "A profile on the shared-device switcher.",
+        "description": "One of the family: the holder or a profile.",
         "required": [
           "id",
           "uid",
           "display_name",
-          "has_pin"
+          "has_pin",
+          "library_ids",
+          "requests",
+          "holder"
         ],
         "properties": {
           "avatar_url": {
@@ -23218,15 +22751,38 @@
           },
           "has_pin": {
             "type": "boolean",
-            "description": "Whether switching asks for a PIN."
+            "description": "Whether opening it asks for a PIN."
+          },
+          "holder": {
+            "type": "boolean",
+            "description": "The account holder (the others are their profiles)."
           },
           "id": {
             "type": "integer",
             "format": "int64"
           },
+          "library_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "The libraries it sees here."
+          },
+          "max_age": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "requests": {
+            "type": "boolean",
+            "description": "Whether it may ask for titles."
+          },
           "uid": {
             "type": "string",
-            "description": "Global id; apps derive the initials colour from it."
+            "description": "The same on every server of the holder."
           }
         }
       },
@@ -23373,46 +22929,14 @@
           }
         }
       },
-      "PutHouseholdConfig": {
-        "type": "object",
-        "required": [
-          "base_version",
-          "config"
-        ],
-        "properties": {
-          "base_version": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The version this write is based on: another one gives 409."
-          },
-          "config": {
-            "type": "string",
-            "description": "At most 1 MB."
-          }
-        }
-      },
-      "PutPerson": {
+      "PutProfile": {
         "type": "object",
         "required": [
           "display_name",
-          "library_ids"
+          "library_ids",
+          "password"
         ],
         "properties": {
-          "adopt_user_id": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "Adopt this existing account (role `user`, in no household): it keeps its history."
-          },
-          "content_language": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Language of descriptions, like `fr-FR`; empty clears it; missing keeps it."
-          },
           "display_name": {
             "type": "string"
           },
@@ -23422,7 +22946,7 @@
               "type": "integer",
               "format": "int64"
             },
-            "description": "The libraries they see."
+            "description": "The libraries it sees here: among the holder's."
           },
           "max_age": {
             "type": [
@@ -23430,7 +22954,11 @@
               "null"
             ],
             "format": "int64",
-            "description": "Kids profile: highest minimum age shown (0 to 21); null for none."
+            "description": "Kids profile: highest minimum age shown (0 to 21); null for none. Never above the holder's."
+          },
+          "password": {
+            "type": "string",
+            "description": "The holder's password."
           },
           "pin": {
             "type": [
@@ -23439,12 +22967,12 @@
             ],
             "description": "4 to 8 digits; empty removes it; missing keeps it."
           },
-          "spoken_language": {
+          "requests": {
             "type": [
-              "string",
+              "boolean",
               "null"
             ],
-            "description": "Language they speak, like `fr-FR`; empty clears it; missing keeps it."
+            "description": "Whether it may ask for titles (as the holder may); missing keeps it (new: yes)."
           }
         }
       },
@@ -23913,17 +23441,6 @@
               "null"
             ],
             "description": "Home relay, once connected."
-          }
-        }
-      },
-      "RemovePin": {
-        "type": "object",
-        "required": [
-          "password"
-        ],
-        "properties": {
-          "password": {
-            "type": "string"
           }
         }
       },
@@ -25297,31 +24814,6 @@
           "chosen"
         ]
       },
-      "SwitchProfile": {
-        "type": "object",
-        "required": [
-          "user_id"
-        ],
-        "properties": {
-          "device_name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Defaults to the current device's name."
-          },
-          "pin": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "user_id": {
-            "type": "integer",
-            "format": "int64"
-          }
-        }
-      },
       "SyncEntry": {
         "type": "object",
         "description": "One stamped entry, as the API carries it.",
@@ -25341,7 +24833,7 @@
           },
           "key": {
             "type": "string",
-            "description": "`setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>` or `playlist:<id>`."
+            "description": "`setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>`, `playlist:<id>` or\n`profile:<uid>`."
           },
           "seq": {
             "type": "integer",
@@ -26895,7 +26387,7 @@
           },
           "has_pin": {
             "type": "boolean",
-            "description": "Whether a PIN is set for switching to this profile on shared devices."
+            "description": "Whether opening this profile (or the holder, from one of their profiles) asks for a PIN."
           },
           "home_name": {
             "type": [
@@ -26922,6 +26414,14 @@
             ],
             "format": "int64",
             "description": "Kids profile: highest minimum age of movies and shows shown. Null for no limit."
+          },
+          "profile_of": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A profile: the account it belongs to (its holder). Null for an account of its own."
           },
           "requests": {
             "$ref": "#/components/schemas/RequestPermission",
@@ -27305,10 +26805,6 @@
     {
       "name": "notifications",
       "description": "What each person is told, and where (channels)"
-    },
-    {
-      "name": "household",
-      "description": "Households: the people sharing Lithium installs, and their config"
     },
     {
       "name": "users",

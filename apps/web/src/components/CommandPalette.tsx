@@ -318,7 +318,7 @@ function Palette({
   useEffect(() => {
     if (user?.kind !== 'local') return
     void api()
-      .GET('/api/v1/profiles')
+      .GET('/api/v1/me/profiles')
       .then(({ data }) => setProfiles((data ?? []).filter((p) => p.id !== user.id)))
   }, [user?.kind, user?.id])
 
@@ -476,7 +476,7 @@ function Palette({
     else return setPaletteOpen(false)
     void done.then(() => setTick((t) => t + 1))
   }
-  const switchProfiles: Row[] = profiles.map((p) => ({ id: `profile:${p.id}`, group: 'Actions', label: `Switch to ${p.display_name}`, icon: Repeat, to: `/profiles?pick=${p.id}` }))
+  const switchProfiles: Row[] = profiles.map((p) => ({ id: `profile:${p.uid}`, group: 'Actions', label: `Switch to ${p.display_name}`, icon: Repeat, to: `/profiles?pick=${encodeURIComponent(p.uid)}` }))
 
   /** The actions of a title, as rows. */
   const menuOf = (s: NonNullable<Row['subject']>) => itemActions(s.item, s.server, s.ref, { navigate, admin: isAdminOf(signedIn.find((x) => x.key === s.server)) })

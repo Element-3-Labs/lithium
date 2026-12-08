@@ -16,9 +16,9 @@ import { localeChoices } from '@/lib/language'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
 import { saveLocalSecret } from '@/lib/desktop'
-import { createHousehold, newKey, savePerson } from '@/lib/household'
+import { saveProfile } from '@/lib/profiles'
 import { Connections } from '@/pages/server/[key]/settings/connections'
-import { activeKey, entry } from '@/lib/servers'
+import { activeKey } from '@/lib/servers'
 import { session } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
@@ -28,7 +28,7 @@ const allSteps = [
   { id: 'account', label: 'You' },
   { id: 'library', label: 'Your media' },
   { id: 'tmdb', label: 'Services' },
-  { id: 'household', label: 'Household' },
+  { id: 'profiles', label: 'Family' },
   { id: 'plex', label: 'Other apps' },
 ] as const
 type Step = (typeof allSteps)[number]['id'] | 'done'
@@ -45,12 +45,12 @@ export default function Setup() {
   useTitle('Set up Lithium')
   /**
    * "Start on this computer": no server talk. Only a name is asked: the owner's password is
-   * generated and kept in the system keychain, and the household (this computer's) made at once.
+   * generated and kept in the system keychain; profiles are added later, in Settings → Profiles.
    * Read here, not when the module loads: that can be before the address says so.
    */
   const localOnly = new URLSearchParams(location.search).has('local')
-  const steps = allSteps.filter((s) => !(localOnly && s.id === 'household'))
-  const afterPosters: Step = localOnly ? 'plex' : 'household'
+  const steps = allSteps.filter((s) => !(localOnly && s.id === 'profiles'))
+  const afterPosters: Step = localOnly ? 'plex' : 'profiles'
   const [step, setStep] = useState<Step>(session.user.get() ? 'library' : 'account')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -89,7 +89,8 @@ export default function Setup() {
 
   const createAccount = (event: FormEvent) =>
     run(event, async () => {
-      const body = localOnly ? { display_name: account.display_name, username: usernameOf(account.display_name), password: newKey() } : account
+      const secret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))))
+      const body = localOnly ? { display_name: account.display_name, username: usernameOf(account.display_name), password: secret() } : account
       // Kept before the account exists: an account nobody can open would be worse than a spare secret.
       if (localOnly) await saveLocalSecret(body.password)
       const created = await unwrap(api().POST('/api/v1/setup', { body: { ...body, device_name: deviceName() } }))
@@ -98,11 +99,6 @@ export default function Setup() {
       session.user.set(user)
       // Library metadata is fetched once for the whole server: in the owner's language.
       await unwrap(api().PUT('/api/v1/settings/metadata', { body: { language: languages.content } }))
-      if (localOnly) {
-        const key = activeKey()!
-        const server = entry(key)!
-        await createHousehold('Home', key, body.password, [{ key, url: server.url, name: server.name, api: api(), user }])
-      }
       session.needsSetup.set(false)
       setStep('library')
     })
@@ -305,8 +301,8 @@ export default function Setup() {
               </Button>
             </div>
           </form>
-        ) : step === 'household' ? (
-          <HouseholdStep password={account.password} language={session.user.get()?.spoken_language || bestLocale(navigator.language)} onDone={() => setStep('plex')} />
+        ) : step === 'profiles' ? (
+          <ProfilesStep password={account.password} onDone={() => setStep('plex')} />
         ) : step === 'plex' ? (
           <div className="flex flex-col gap-6">
             <h2 className="flex items-center gap-2 text-xl font-semibold">
@@ -347,12 +343,11 @@ export default function Setup() {
   )
 }
 
-type Draft = { name: string; pin: string; age: string; language: string }
+type Draft = { name: string; pin: string; age: string }
 
-/** The household: its name and the family, with a PIN and a kids limit each. This server keeps it. */
-function HouseholdStep({ password, language, onDone }: { password: string; language: string; onDone: () => void }) {
-  const [name, setName] = useState('Home')
-  const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none', language }])
+/** The family: a profile each, with a PIN and an age limit if they need one. */
+function ProfilesStep({ password, onDone }: { password: string; onDone: () => void }) {
+  const [people, setPeople] = useState<Draft[]>([{ name: '', pin: '', age: 'none' }])
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -365,11 +360,10 @@ function HouseholdStep({ password, language, onDone }: { password: string; langu
     setError('')
     try {
       const key = activeKey()!
-      const server = entry(key)!
-      await createHousehold(name, key, password || typed, [{ key, url: server.url || location.origin, name: server.name, api: api(), user: server.user! }])
       const libraryIds = (await unwrap(api().GET('/api/v1/libraries'))).map((l) => l.id)
       for (const person of people.filter((p) => p.name.trim())) {
-        await savePerson({ uid: crypto.randomUUID(), name: person.name.trim(), role: 'person', max_age: person.age === 'none' ? null : Number(person.age), has_pin: false, language: person.language, libraries: { [key]: libraryIds } }, person.pin || undefined)
+        const draft = { display_name: person.name.trim(), max_age: person.age === 'none' ? null : Number(person.age), requests: true, ...(person.pin && { pin: person.pin }) }
+        await saveProfile(crypto.randomUUID(), draft, { [key]: libraryIds }, password || typed)
       }
       onDone()
     } catch (e) {
@@ -382,47 +376,39 @@ function HouseholdStep({ password, language, onDone }: { password: string; langu
   return (
     <form className="flex flex-col gap-6" onSubmit={create}>
       <h2 className="text-xl font-semibold">Who watches here?</h2>
-      <p className="-mt-3 text-muted-foreground">Each person gets a profile with their own history and progress. A PIN keeps a profile theirs; a kids profile only shows what suits their age.</p>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="household-name">Household name</Label>
-        <Input id="household-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} className="h-11 max-w-xs" />
-      </div>
+      <p className="-mt-3 text-muted-foreground">Each person gets a profile of your account, with their own history and progress. Only you sign in; they pick their profile. A PIN keeps a profile theirs; an age limit only shows what suits their age.</p>
       <ul className="flex flex-col gap-3" aria-label="Family">
         {people.map((person, i) => (
           <li key={i} className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-2">
               <span className="text-sm font-medium">Name</span>
-              <Input value={person.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={60} className="h-11 w-44" aria-label={`Person ${i + 1} name`} />
+              <Input value={person.name} onChange={(e) => set(i, { name: e.target.value })} maxLength={100} className="h-11 w-44" aria-label={`Person ${i + 1} name`} />
             </label>
             <label className="flex flex-col gap-2">
               <span className="text-sm font-medium">PIN (optional)</span>
               <Input value={person.pin} inputMode="numeric" onChange={(e) => set(i, { pin: e.target.value.replace(/\D/g, '').slice(0, 8) })} className="h-11 w-32" aria-label={`Person ${i + 1} PIN`} aria-invalid={!!person.pin && !/^\d{4,8}$/.test(person.pin)} />
             </label>
             <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Kids profile</span>
+              <span className="text-sm font-medium">Age limit</span>
               <Choice
                 className="w-40"
                 value={person.age}
                 onChange={(age) => set(i, { age })}
-                options={[{ value: 'none', label: 'No' }, ...[6, 10, 12, 14, 16].map((age) => ({ value: String(age), label: `Up to ${age}` }))]}
+                options={[{ value: 'none', label: 'None' }, ...[6, 10, 12, 14, 16].map((age) => ({ value: String(age), label: `Up to ${age}` }))]}
                 aria-label={`Person ${i + 1} age limit`}
               />
-            </div>
-            <div className="flex flex-col gap-2">
-              <span className="text-sm font-medium">Language</span>
-              <Choice className="w-48" value={person.language} onChange={(language) => set(i, { language })} options={localeChoices} aria-label={`Person ${i + 1} language`} />
             </div>
           </li>
         ))}
       </ul>
-      <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none', language }])}>
+      <Button type="button" variant="secondary" className="self-start" onClick={() => setPeople([...people, { name: '', pin: '', age: 'none' }])}>
         <Plus /> Someone else
       </Button>
       {!password && (
         <div className="flex flex-col gap-2">
-          <Label htmlFor="household-password">Your password</Label>
-          <Input id="household-password" type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required className="h-11 max-w-xs" />
-          <p className="text-sm text-muted-foreground">It opens the household: only you and your admins can change it.</p>
+          <Label htmlFor="profiles-password">Your password</Label>
+          <Input id="profiles-password" type="password" autoComplete="current-password" value={typed} onChange={(e) => setTyped(e.target.value)} required className="h-11 max-w-xs" />
+          <p className="text-sm text-muted-foreground">Only you change profiles.</p>
         </div>
       )}
       {error && (
@@ -435,7 +421,7 @@ function HouseholdStep({ password, language, onDone }: { password: string; langu
           Skip for now
         </Button>
         <Button type="submit" size="lg" disabled={busy || !valid || (!password && !typed)}>
-          {busy ? 'Setting up…' : 'Set up the household'}
+          {busy ? 'Adding…' : 'Add profiles'}
         </Button>
       </div>
     </form>

@@ -9,12 +9,10 @@ export type GuardState = {
   adminOf: (key: string) => boolean
   /** An app (not a server's own page): signed out of every server, it stays, on its servers. */
   app?: boolean
-  /** This device has a household: signed out, it asks who's watching. */
-  household?: boolean
 }
 
 /** Where an app signed out of every server may still go. */
-const SIGNED_OUT_APP = new Set(['/settings/servers', '/profiles'])
+const SIGNED_OUT_APP = new Set(['/settings/servers'])
 
 /** Pages anyone may open. */
 const PUBLIC = new Set(['/login', '/setup', '/connect'])
@@ -34,7 +32,7 @@ export function guard(path: string, search: string, state: GuardState): string |
   if (!state.signedIn) {
     if (PUBLIC.has(path)) return null
     // An app keeps its servers when signed out of them all: back in from there.
-    if (state.app) return SIGNED_OUT_APP.has(path) ? null : state.household ? '/profiles' : '/settings/servers'
+    if (state.app) return SIGNED_OUT_APP.has(path) ? null : '/settings/servers'
     return `/login?next=${encodeURIComponent(path + search)}`
   }
   // Administration of one server: only its owners and admins.

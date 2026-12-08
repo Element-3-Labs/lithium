@@ -163,16 +163,17 @@ export default function Page() {
           )}
         </SettingsCard>
 
-        {isLocal && (
+        {/* A profile signs in through its account holder: no password or PIN of its own. */}
+        {isLocal && user?.profile_of == null && (
           <SettingsCard icon={<CardIcon><KeyRound /></CardIcon>} title="Sign-in" status={user?.has_pin ? 'Password · PIN on' : 'Password · No PIN'}>
             <section aria-labelledby="pin-heading" className="flex flex-col gap-4">
               <h3 id="pin-heading" className="font-semibold">
-                Profile PIN
+                Your PIN
               </h3>
               <p className="text-muted-foreground">
                 {user?.has_pin
-                  ? 'Your PIN is on. Your profile appears on the profile switcher of shared screens, like the living-room TV.'
-                  : 'Set a PIN to switch to your profile on shared screens, like the living-room TV, without typing your password.'}
+                  ? 'Your PIN is on: Who’s watching? asks for it before opening your account from one of your profiles, on every server.'
+                  : 'Set a PIN so your family’s profiles can’t open your account on Who’s watching? without it.'}
               </p>
               {pin.open ? (
                 <form

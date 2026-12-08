@@ -1,107 +1,64 @@
-import type { Schemas } from '@lithium/api-client'
-import { problemMessage, unwrap } from '@lithium/core'
 import { Delete } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import UserAvatar from '@/components/UserAvatar'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Skeleton } from '@/components/ui/skeleton'
-import { api, setToken } from '@/lib/connection'
-import { isOwnServer, localSecret } from '@/lib/desktop'
 import { useTitle } from '@/lib/head'
-import { enter, household, unlock } from '@/lib/household'
-import { refreshLibraries } from '@/lib/libraries'
-import { Link, useNav, reloadHome } from '@/lib/nav'
-import { session, useSession } from '@/lib/session'
+import { Link, reloadHome } from '@/lib/nav'
+import { enter, family, isCurrent, type Member } from '@/lib/profiles'
+import { useSession } from '@/lib/session'
 import { cn } from '@/lib/utils'
 
 export const layout = 'bare'
 
-/** A profile; in a household, its people (owners and admins enter with their password). */
-type Choosable = Schemas['Profile'] & { password?: boolean; owner?: boolean }
-
 const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9']
 
+/** Who's watching: the account holder and their profiles, each opened on every server at once. */
 export default function Profiles() {
   useTitle('Who’s watching? · Lithium')
   const { user } = useSession()
-  const navigate = useNav()
-  const [profiles, setProfiles] = useState<Choosable[] | null>(null)
-  const [chosen, setChosen] = useState<Choosable | null>(null)
+  const [profiles, setProfiles] = useState<Member[] | null>(null)
+  const [chosen, setChosen] = useState<Member | null>(null)
   const [pin, setPin] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const display = useRef<HTMLParagraphElement>(null)
 
-  const local = household.use()
-  const [password, setPassword] = useState('')
   useEffect(() => {
-    const people: Promise<Choosable[]> = local
-      ? Promise.resolve(local.shared.people.map((p, i) => ({ id: i + 1, uid: p.uid, display_name: p.name, avatar_url: null, has_pin: p.has_pin, password: p.role !== 'person', owner: p.role === 'owner' })))
-      : unwrap(api().GET('/api/v1/profiles'))
-    void people.then((found) => {
-      setProfiles(found)
-      // `?pick=<id>` (the command palette's "Switch to …"): that profile, straight to its PIN.
-      const pick = Number(new URLSearchParams(location.search).get('pick'))
-      const picked = found.find((p) => p.id === pick)
+    void family().then((found) => {
+      const others = found.filter((p) => !isCurrent(p, user))
+      setProfiles(others)
+      // `?pick=<uid>` (the command palette's "Switch to …"): that profile, straight to its PIN.
+      const pick = new URLSearchParams(location.search).get('pick')
+      const picked = others.find((p) => Object.values(p.on).some((o) => o.uid === pick))
       if (picked) void choose(picked)
     })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, for whoever is in now
   }, [])
 
   // The keypad's first key takes focus when it appears.
   useEffect(() => {
-    if (chosen && !chosen.password) document.querySelector<HTMLElement>('[data-pin-key="1"]')?.focus()
+    if (chosen) document.querySelector<HTMLElement>('[data-pin-key="1"]')?.focus()
   }, [chosen])
 
-  async function switchTo(profile: Choosable, code: string) {
+  async function switchTo(profile: Member, code: string) {
     setBusy(true)
-    if (local) {
-      try {
-        if (profile.password) await unlock(code)
-        await enter(profile.uid, profile.password ? undefined : code || undefined)
-        // A fresh start as them: their libraries, queue and last page.
-        reloadHome()
-      } catch (e) {
-        setBusy(false)
-        setPin('')
-        setPassword('')
-        const message = (e as Error).message
-        setError(message === 'wrong' ? 'That PIN isn’t right.' : message)
-      }
-      return
+    try {
+      await enter(profile, code || undefined)
+      // A fresh start as them: their libraries, queue and last page.
+      reloadHome()
+    } catch (e) {
+      setBusy(false)
+      setPin('')
+      const message = (e as Error).message
+      setError(message === 'wrong' ? 'That PIN isn’t right.' : message)
     }
-    // Not `unwrap`: here a 401 means a wrong PIN, not an expired session.
-    const { data, response } = await api()
-      .POST('/api/v1/auth/switch', { body: { user_id: profile.id, pin: code || undefined } })
-      .catch(() => ({ data: undefined, response: { ok: false, status: 0 } as Response }))
-    setBusy(false)
-    if (response.ok && data) {
-      setToken(data.token)
-      session.user.set(data.user)
-      await refreshLibraries()
-      await navigate('/')
-      return
-    }
-    setPin('')
-    setError(
-      response.status === 401
-        ? 'That PIN isn’t right.'
-        : response.status === 429
-          ? 'Too many wrong tries. Wait a few minutes and try again.'
-          : problemMessage(response.status, null),
-    )
   }
 
-  async function choose(profile: Choosable) {
+  async function choose(profile: Member) {
     setError('')
     setPin('')
-    // This computer's own household: its owner's password is in the keychain, never typed.
-    const master = local?.shared.servers.find((s) => s.key === local.shared.master)
-    if (profile.owner && master && isOwnServer(master.url)) {
-      const secret = await localSecret().catch(() => null)
-      if (secret) return switchTo(profile, secret)
-    }
-    if (profile.has_pin || profile.password) setChosen(profile)
+    if (profile.has_pin) setChosen(profile)
     else await switchTo(profile, '')
   }
 
@@ -116,7 +73,7 @@ export default function Profiles() {
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       const { chosen: profile, pin: code } = state.current
-      if (!profile || profile.password) return
+      if (!profile) return
       if (/^[0-9]$/.test(event.key)) {
         // Typed on a keyboard: leave the keypad so Enter submits instead of pressing a key.
         press(event.key)
@@ -146,9 +103,9 @@ export default function Profiles() {
               ))}
             </div>
           ) : (
-            <ul className="flex flex-wrap justify-center gap-8">
+            <ul className="flex flex-wrap justify-center gap-8" data-arrival>
               {profiles.map((profile) => (
-                <li key={profile.id}>
+                <li key={profile.uid}>
                   <button
                     type="button"
                     className="group flex w-40 flex-col items-center gap-4 rounded-xl p-3 transition-colors hover:bg-surface"
@@ -162,39 +119,22 @@ export default function Profiles() {
               ))}
             </ul>
           )}
-          {profiles && !profiles.length && !local && (
-            <p className="max-w-md text-muted-foreground">Nobody else can be switched to yet. People appear here once they set a profile PIN in Settings.</p>
+          <p className="h-6 text-danger" role="alert">
+            {error}
+          </p>
+          {profiles && !profiles.length && (
+            <p className="max-w-md text-muted-foreground">
+              No profiles yet. Add your family in{' '}
+              <Link to="/settings/profiles" className="underline underline-offset-4">
+                Settings → Profiles
+              </Link>
+              : each one gets their own history, libraries and age limit.
+            </p>
           )}
           <Button asChild variant="ghost" size="lg">
             <Link to="/">Back to {user?.display_name ?? 'Lithium'}</Link>
           </Button>
         </>
-      ) : chosen.password ? (
-        <form
-          className="flex flex-col items-center gap-6"
-          aria-labelledby="password-title"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (password) void switchTo(chosen, password)
-          }}
-        >
-          <UserAvatar name={chosen.display_name} seed={chosen.uid} url={chosen.avatar_url} size="lg" />
-          <div>
-            <h1 id="password-title" className="text-2xl font-semibold tracking-tight">
-              {chosen.display_name}’s password
-            </h1>
-            <p className="mt-2 h-6 text-danger" role="alert">
-              {error}
-            </p>
-          </div>
-          <Input autoFocus type="password" autoComplete="current-password" aria-label="Password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-72" />
-          <Button type="submit" size="lg" disabled={busy || !password}>
-            {busy ? 'Opening…' : 'Enter'}
-          </Button>
-          <Button type="button" variant="ghost" onClick={() => setChosen(null)}>
-            Choose someone else
-          </Button>
-        </form>
       ) : (
         <section className="flex flex-col items-center gap-8" aria-labelledby="pin-title">
           <UserAvatar name={chosen.display_name} seed={chosen.uid} url={chosen.avatar_url} size="lg" />

@@ -58,10 +58,7 @@ const SCRIPTS = {
   genres: { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   // An indexer, so Settings → Indexers offers its search (the script stubs what it finds).
   grab: { servers: ['golden'], before: async (c) => (await session(c.urls[0])).post('/indexers', { name: 'Test', kind: 'torznab', url: 'http://127.0.0.1:9/api' }) },
-  // The desktop app's own server is at 127.0.0.1 (that's how the app recognises it), not localhost.
-  'home-server': { servers: ['blank', 'golden'], app: true, env: (c) => ({ LOCAL: `127.0.0.1:${new URL(c.urls[0]).port}`, HOME_SERVER: c.hosts[1] }) },
   home: golden1,
-  household: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'indexer-catalog': golden1,
   'instant-music': { servers: ['golden'], env: () => ({ LIBRARY: 'Music' }) },
   jobs: golden1,
@@ -87,6 +84,7 @@ const SCRIPTS = {
   'palette-catalog': golden1,
   palette: { servers: ['golden'], env: () => ({ TITLE: 'Night Sky', ALBUM: 'Discovery' }) },
   'phone-settings': golden1,
+  profiles: { servers: ['golden', 'owner'], env: (c) => ({ A_URL: c.urls[0], B_URL: c.urls[1] }) },
   'phone-shell': golden1,
   player: golden1,
   playlists: golden1,

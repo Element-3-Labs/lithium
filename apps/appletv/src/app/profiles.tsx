@@ -18,14 +18,14 @@ export default function Profiles() {
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    unwrap(api.GET('/api/v1/profiles')).then(setProfiles, (e) => setError((e as Error).message))
-  }, [api])
+    unwrap(api.GET('/api/v1/me/profiles')).then((family) => setProfiles(family.filter((p) => p.id !== user?.id)), (e) => setError((e as Error).message))
+  }, [api, user?.id])
 
   async function switchTo(profile: Schemas['Profile'], code?: string) {
     setBusy(true)
     setError('')
     try {
-      await adopt(await unwrap(api.POST('/api/v1/auth/switch', { body: { user_id: profile.id, pin: code } })))
+      await adopt(await unwrap(api.POST('/api/v1/me/profiles/{uid}/session', { params: { path: { uid: profile.uid } }, body: { pin: code } })))
       router.replace('/')
     } catch (e) {
       setPin('')
@@ -61,7 +61,7 @@ export default function Profiles() {
           </Focusable>
         ))}
       </View>
-      {profiles && !profiles.length && <Body muted>Nobody else can be switched to yet. People appear here once they set a profile PIN in Settings.</Body>}
+      {profiles && !profiles.length && <Body muted>No profiles yet. Add your family’s profiles in Settings → Profiles in the Lithium app.</Body>}
       <Button label={`Back to ${user?.display_name ?? 'Lithium'}`} onPress={() => router.replace('/')} />
     </Screen>
   )

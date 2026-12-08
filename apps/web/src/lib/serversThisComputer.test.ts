@@ -3,7 +3,7 @@ import { findOnThisComputer, THIS_COMPUTER } from './servers'
 
 describe('findOnThisComputer', () => {
   it('offers the server that answers on this computer', async () => {
-    const server = { key: 'k', name: 'Home', needsSetup: false, household: null }
+    const server = { key: 'k', name: 'Home', needsSetup: false }
     expect(await findOnThisComputer(async () => server)).toEqual({ url: THIS_COMPUTER, ...server })
   })
 

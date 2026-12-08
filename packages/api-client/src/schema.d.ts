@@ -157,23 +157,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/switch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Switches this device to another profile: checks its PIN, then replaces the device's session. */
-        post: operations["switch_profile"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/calendar": {
         parameters: {
             query?: never;
@@ -965,148 +948,6 @@ export interface paths {
          *     every library. Authorized by the webhook token, not a session.
          */
         post: operations["scan_hook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Forgets this server's household (its owner only), so the server can join another one: its
-         *     config and tokens go, and its accounts stay, with their history, in no household. Answers who
-         *     was who, for the next household to adopt them.
-         */
-        delete: operations["leave_household"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/config": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The household's config (a household token, or the session of one of its people). */
-        get: operations["get_household_config"];
-        /**
-         * Replaces the household's config (manage token), making this server its master. Its people's
-         *     open apps hear `household.changed`.
-         */
-        put: operations["put_household_config"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/installs": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Creates an install token (manage token only): it lists the people and opens their sessions. */
-        post: operations["create_household_install"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/link": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Links a household to this server: the signed-in owner or admin becomes its person
-         *     `person_uid`, and gets a manage token. A household already here can only be linked again by
-         *     one of its own people.
-         */
-        post: operations["link_household"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/people": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** The household's people on this server. */
-        get: operations["list_household_people"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/people/{uid}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Creates or updates a person (manage token): their name, kids limit, PIN and libraries.
-         *     Owners and admins join with their own session (`/household/link`) and aren't changed here.
-         */
-        put: operations["put_household_person"];
-        post?: never;
-        /**
-         * Takes a person out of the household (manage token) and signs them out here. Their account
-         *     and history stay: an admin of this server can delete it.
-         */
-        delete: operations["remove_household_person"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/household/people/{uid}/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Opens a session for a person (install token): with their PIN when they have one, with their
-         *     password when they are an owner or admin here, or with nothing else for an owner or admin
-         *     using the manage token they linked. 10 failures in 15 minutes give 429.
-         */
-        post: operations["open_household_person"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2432,11 +2273,66 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Sets or changes the PIN used to switch to this profile on shared devices. */
+        /** Sets or changes the holder's own PIN: asked when one of their profiles opens their account. */
         put: operations["set_my_pin"];
         post?: never;
-        /** Removes the PIN; the profile leaves the shared-device switcher. */
+        /** Removes the holder's PIN. */
         delete: operations["delete_my_pin"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profiles": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's family: the holder first, then their profiles. */
+        get: operations["list_my_profiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profiles/{uid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Creates or updates one of the holder's profiles (the same uid on each of their servers). */
+        put: operations["put_my_profile"];
+        post?: never;
+        /** Removes one of the holder's profiles, with its history here; its other servers remove it too. */
+        delete: operations["delete_my_profile"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/me/profiles/{uid}/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Opens one of the family (a profile, or the holder) on this device: checks its PIN, then
+         *     replaces the device's session. 10 wrong PINs in 15 minutes give 429.
+         */
+        post: operations["open_my_profile"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -3152,23 +3048,6 @@ export interface paths {
          *     or shuffled.
          */
         get: operations["playlist_playable"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/profiles": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Profiles this device can switch to without a password: local accounts with a PIN. */
-        get: operations["list_profiles"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3957,7 +3836,7 @@ export interface paths {
         get: operations["get_user"];
         put?: never;
         post?: never;
-        /** Deletes an account and signs it out everywhere. */
+        /** Deletes an account, and its profiles, and signs them out everywhere. */
         delete: operations["delete_user"];
         options?: never;
         head?: never;
@@ -4944,6 +4823,10 @@ export interface components {
             ok: boolean;
             report?: null | components["schemas"]["AppReport"];
         };
+        ConfirmPassword: {
+            /** @description The holder's password. */
+            password: string;
+        };
         /** @description A server the user was invited to as a friend. Their apps talk to it directly with the token. */
         Connection: {
             checked_at?: string | null;
@@ -5529,12 +5412,6 @@ export interface components {
             from: string;
             to: string;
         };
-        /** @description An account that was a person of the household: another household can adopt it. */
-        FormerPerson: {
-            uid: string;
-            /** Format: int64 */
-            user_id: number;
-        };
         /** @description A subtitle found for a file. */
         Found: {
             /** Format: int64 */
@@ -5566,8 +5443,6 @@ export interface components {
         Health: {
             /** @description Changes each time the server process starts: a page waiting for a restart compares it. */
             boot: string;
-            /** @description The household whose config this server keeps (its id only), for installs setting up nearby. */
-            household?: string | null;
             /** @description The server's public key (z-base-32): its identity towards other servers. */
             public_key: string;
             /** @description Stable server ID (UUID). */
@@ -5599,32 +5474,6 @@ export interface components {
             items: components["schemas"]["Item"][];
             kind: string;
             name: string;
-        };
-        /** @description The household's config kept here (its master): opaque to the server. */
-        HouseholdConfig: {
-            config?: string | null;
-            /**
-             * Format: int64
-             * @description 0 before the first write.
-             */
-            version: number;
-        };
-        /** @description A person of the household, as this server knows them. */
-        HouseholdPerson: {
-            avatar_url?: string | null;
-            display_name: string;
-            has_pin: boolean;
-            /** @description Libraries they see (role `user`); owners and admins see all. */
-            library_ids: number[];
-            /** Format: int64 */
-            max_age?: number | null;
-            /** @description This server's role for their account: owners and admins enter with their password. */
-            role: components["schemas"]["Role"];
-            uid: string;
-        };
-        /** @description A new household token, shown once. */
-        HouseholdToken: {
-            token: string;
         };
         /** @description What a release name is, with the titles it may be. */
         Identified: {
@@ -6299,13 +6148,6 @@ export interface components {
             /** Format: int64 */
             expires_in_seconds: number;
         };
-        LinkHousehold: {
-            household_id: string;
-            /** @description The install asking, to recognise its token later. */
-            name: string;
-            /** @description The signed-in account's uid in the household. */
-            person_uid: string;
-        };
         LinkOffer: {
             servers: components["schemas"]["LinkedServer"][];
         };
@@ -6525,9 +6367,6 @@ export interface components {
             /** @description How the device appears in the device list, e.g. "Living room TV". */
             name: string;
         };
-        NewInstall: {
-            name: string;
-        };
         NewPlaylist: {
             /** @description Kinds it accepts; omitted or null accepts any. */
             allowed_kinds?: string[] | null;
@@ -6732,11 +6571,10 @@ export interface components {
             /** Format: int64 */
             user_id: number;
         };
-        OpenPerson: {
+        OpenProfile: {
+            /** @description Defaults to the current device's name. */
             device_name?: string | null;
-            /** @description Owners and admins: their password. */
-            password?: string | null;
-            /** @description Their PIN, when they have one. */
+            /** @description Its PIN, when it has one. */
             pin?: string | null;
         };
         OrganizeCounts: {
@@ -7040,15 +6878,23 @@ export interface components {
             title: string;
             type: string;
         };
-        /** @description A profile on the shared-device switcher. */
+        /** @description One of the family: the holder or a profile. */
         Profile: {
             avatar_url?: string | null;
             display_name: string;
-            /** @description Whether switching asks for a PIN. */
+            /** @description Whether opening it asks for a PIN. */
             has_pin: boolean;
+            /** @description The account holder (the others are their profiles). */
+            holder: boolean;
             /** Format: int64 */
             id: number;
-            /** @description Global id; apps derive the initials colour from it. */
+            /** @description The libraries it sees here. */
+            library_ids: number[];
+            /** Format: int64 */
+            max_age?: number | null;
+            /** @description Whether it may ask for titles. */
+            requests: boolean;
+            /** @description The same on every server of the holder. */
             uid: string;
         };
         /**
@@ -7104,35 +6950,21 @@ export interface components {
              */
             position: number;
         };
-        PutHouseholdConfig: {
-            /**
-             * Format: int64
-             * @description The version this write is based on: another one gives 409.
-             */
-            base_version: number;
-            /** @description At most 1 MB. */
-            config: string;
-        };
-        PutPerson: {
-            /**
-             * Format: int64
-             * @description Adopt this existing account (role `user`, in no household): it keeps its history.
-             */
-            adopt_user_id?: number | null;
-            /** @description Language of descriptions, like `fr-FR`; empty clears it; missing keeps it. */
-            content_language?: string | null;
+        PutProfile: {
             display_name: string;
-            /** @description The libraries they see. */
+            /** @description The libraries it sees here: among the holder's. */
             library_ids: number[];
             /**
              * Format: int64
-             * @description Kids profile: highest minimum age shown (0 to 21); null for none.
+             * @description Kids profile: highest minimum age shown (0 to 21); null for none. Never above the holder's.
              */
             max_age?: number | null;
+            /** @description The holder's password. */
+            password: string;
             /** @description 4 to 8 digits; empty removes it; missing keeps it. */
             pin?: string | null;
-            /** @description Language they speak, like `fr-FR`; empty clears it; missing keeps it. */
-            spoken_language?: string | null;
+            /** @description Whether it may ask for titles (as the holder may); missing keeps it (new: yes). */
+            requests?: boolean | null;
         };
         /**
          * @description The quality a device keeps videos in.
@@ -7276,9 +7108,6 @@ export interface components {
             node_id: string;
             /** @description Home relay, once connected. */
             relay?: string | null;
-        };
-        RemovePin: {
-            password: string;
         };
         Removed: {
             removed: number;
@@ -7741,13 +7570,6 @@ export interface components {
          * @enum {string}
          */
         Subtitles: "none" | "forced" | "chosen";
-        SwitchProfile: {
-            /** @description Defaults to the current device's name. */
-            device_name?: string | null;
-            pin?: string | null;
-            /** Format: int64 */
-            user_id: number;
-        };
         /** @description One stamped entry, as the API carries it. */
         SyncEntry: {
             /**
@@ -7756,7 +7578,10 @@ export interface components {
              */
             changed_at: number;
             deleted?: boolean;
-            /** @description `setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>` or `playlist:<id>`. */
+            /**
+             * @description `setting:<name>`, `state:<ref>`, `favorite:<ref>`, `later:<ref>`, `playlist:<id>` or
+             *     `profile:<uid>`.
+             */
             key: string;
             /**
              * Format: int64
@@ -8297,7 +8122,7 @@ export interface components {
             downloads: boolean;
             /** @description Optional contact email (not used to send mail yet). */
             email?: string | null;
-            /** @description Whether a PIN is set for switching to this profile on shared devices. */
+            /** @description Whether opening this profile (or the holder, from one of their profiles) asks for a PIN. */
             has_pin: boolean;
             /** @description Remote accounts: the name of the person's home server. */
             home_name?: string | null;
@@ -8311,6 +8136,11 @@ export interface components {
              * @description Kids profile: highest minimum age of movies and shows shown. Null for no limit.
              */
             max_age?: number | null;
+            /**
+             * Format: int64
+             * @description A profile: the account it belongs to (its holder). Null for an account of its own.
+             */
+            profile_of?: number | null;
             /** @description Whether this person may ask for titles. */
             requests: components["schemas"]["RequestPermission"];
             role: components["schemas"]["Role"];
@@ -8741,56 +8571,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    switch_profile: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SwitchProfile"];
-            };
-        };
-        responses: {
-            /** @description Signed in as the profile; also sets the session cookie */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Session"];
-                };
-            };
-            /** @description Wrong PIN, or not a switchable profile */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Not a local account */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
             };
         };
     };
@@ -10612,379 +10392,6 @@ export interface operations {
                 };
                 content?: never;
             };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            429: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    leave_household: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["FormerPerson"][];
-                };
-            };
-            /** @description Not the owner */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    get_household_config: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdConfig"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    put_household_config: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PutHouseholdConfig"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdConfig"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Changed since base_version */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    create_household_install: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["NewInstall"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdToken"];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    link_household: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["LinkHousehold"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdToken"];
-                };
-            };
-            /** @description Not an owner or admin, or not a person of that household */
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description Already a person of another household, or the uid is taken */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    list_household_people: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdPerson"][];
-                };
-            };
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    put_household_person: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The person's uid in the household */
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PutPerson"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HouseholdPerson"];
-                };
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description No such account to adopt */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            /** @description The account to adopt is in a household already */
-            409: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    remove_household_person: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The person's uid in the household */
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            400: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            403: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    open_household_person: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description The person's uid in the household */
-                uid: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["OpenPerson"];
-            };
-        };
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Session"];
-                };
-            };
-            /** @description Wrong PIN or password */
             401: {
                 headers: {
                     [name: string]: unknown;
@@ -14555,7 +13962,7 @@ export interface operations {
                     "application/json": components["schemas"]["Problem"];
                 };
             };
-            /** @description Wrong password, or not a local account */
+            /** @description Wrong password, or not an account holder */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -14575,7 +13982,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RemovePin"];
+                "application/json": components["schemas"]["ConfirmPassword"];
             };
         };
         responses: {
@@ -14586,8 +13993,184 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Wrong password */
+            /** @description Wrong password, or not an account holder */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    list_my_profiles: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"][];
+                };
+            };
+        };
+    };
+    put_my_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The profile's uid, the same on every server */
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutProfile"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Profile"];
+                };
+            };
+            /** @description Invalid, or a library the holder doesn't have */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Wrong password, or not an account holder */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description The uid is someone else's */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    delete_my_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The profile's uid */
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPassword"];
+            };
+        };
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong password, or not an account holder */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    open_my_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The profile's uid (or the holder's) */
+                uid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenProfile"];
+            };
+        };
+        responses: {
+            /** @description Signed in as the profile; also sets the session cookie */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            /** @description Wrong PIN */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not a device session */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Not one of the family */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            429: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16404,34 +15987,6 @@ export interface operations {
                 };
             };
             404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    list_profiles: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Profile"][];
-                };
-            };
-            /** @description Not a local account */
-            403: {
                 headers: {
                     [name: string]: unknown;
                 };

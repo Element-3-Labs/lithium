@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { crossfade, parseCrossfade, setCrossfade } from './crossfade'
 import { useEvents } from './events'
 import { homeSections, parseSections, setHomeSections } from './homeSections'
-import { household } from './household'
+import { person } from './profiles'
 import { RATING_SOURCE_KEY, ratingSource, SCORE_ICONS_KEY, scoreIcons, parseRatingSource, setRatingSource, setScoreIcons } from './ratingPrefs'
 import { reachable } from './reachability'
 import { api, patchServer, servers } from './servers'
@@ -115,11 +115,11 @@ export function dataText(key: string, status: SyncStatus, now = Date.now()): str
 /** Grows after each round that brought something: views showing synced data reload. */
 export const synced = createStore(0)
 
-/** The person this device's settings belong to: the household's current one, else whoever uses it. */
-const person = () => household.get()?.current ?? ''
+// The person this device's settings belong to: a profile by its uid; the account holder (or anyone
+// without profiles) is `''`, whoever uses the device.
 const LOCAL_ID = () => `local:${person()}`
 
-/** This device's settings as entries (`seq` is their stamp). Settings made before syncing count as oldest, outside a household. */
+/** This device's settings as entries (`seq` is their stamp). Settings made before syncing count as oldest, outside a profile. */
 function localEntries(): Entry[] {
   const stamps = saved.stamps[person()] ?? {}
   return Object.entries(LOCAL).flatMap(([name, local]) => {
@@ -190,6 +190,7 @@ async function push(key: string, entries: Entry[]): Promise<boolean> {
 
 /** One pass: read what each reachable server changed, give each the others' newer entries. */
 async function round() {
+  if (held) return
   const accounts = servers.get().flatMap((s) => (s.user && reachable.get()[s.key] !== false ? [{ key: s.key, id: `${s.key}#${s.user.id}` }] : []))
   if (!accounts.length) return
   const local = LOCAL_ID()
@@ -242,6 +243,23 @@ async function round() {
 
 let running: Promise<void> | null = null
 let again = false
+let held = false
+
+/**
+ * Runs `fn` (a switch to another person) with no round in flight: a round reads as one person and
+ * writes with the sessions it finds, so one spanning a switch would copy one person's data to another.
+ */
+export async function hold<T>(fn: () => Promise<T>): Promise<T> {
+  held = true
+  clearTimeout(timer)
+  try {
+    await running
+    return await fn()
+  } finally {
+    held = false
+    later()
+  }
+}
 /** Runs a round now (or right after the one running). */
 export function syncAll(): Promise<void> {
   if (running) {

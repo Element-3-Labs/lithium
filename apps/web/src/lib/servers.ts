@@ -128,7 +128,7 @@ let active: string | null = null
 export function activeKey(): string | null {
   const list = servers.get()
   if (active && list.some((s) => s.key === active)) return active
-  // An entry kept without a sign-in (an old address, a household's other server) would answer nothing.
+  // An entry kept without a sign-in (an old address, a server signed out of) would answer nothing.
   return (list.find((s) => s.user) ?? list[0])?.key ?? null
 }
 
@@ -188,16 +188,15 @@ export function removeServer(key: string) {
 }
 
 /** What a Lithium server tells about itself, or an error if none answers at `base`. */
-/** `household`: the id of the household whose master this server is, if any. */
-export async function probeServer(base: string): Promise<{ key: string; name: string; needsSetup: boolean; household: string | null }> {
+export async function probeServer(base: string): Promise<{ key: string; name: string; needsSetup: boolean }> {
   try {
     const [health, setup] = await Promise.all(
       ['/api/v1/health', '/api/v1/setup'].map((path) => fetch(`${base}${path}`, { signal: AbortSignal.timeout(5000), credentials: base ? 'omit' : 'include' })),
     )
-    const body = (await health!.json()) as { public_key?: unknown; server_name?: unknown; household?: unknown }
+    const body = (await health!.json()) as { public_key?: unknown; server_name?: unknown }
     const state = (await setup!.json()) as { needs_setup?: unknown }
     if (health!.ok && typeof body.public_key === 'string') {
-      return { key: body.public_key, name: typeof body.server_name === 'string' ? body.server_name : '', needsSetup: state.needs_setup === true, household: typeof body.household === 'string' ? body.household : null }
+      return { key: body.public_key, name: typeof body.server_name === 'string' ? body.server_name : '', needsSetup: state.needs_setup === true }
     }
   } catch {
     // Falls through to the message below.
@@ -206,7 +205,7 @@ export async function probeServer(base: string): Promise<{ key: string; name: st
 }
 
 /** Checks what a person typed and returns the server's base URL and identity. */
-export async function checkServer(input: string): Promise<{ url: string; key: string; name: string; needsSetup: boolean; household: string | null }> {
+export async function checkServer(input: string): Promise<{ url: string; key: string; name: string; needsSetup: boolean }> {
   const url = normalizeAddress(input)
   if (!url) throw new Error('That doesn’t look like an address.')
   return { url, ...(await probeServer(url)) }
