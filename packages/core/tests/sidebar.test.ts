@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { arrange, DEFAULT_SIDEBAR, moved } from '../src/lib/sidebar'
+import { arrange, DEFAULT_SIDEBAR, moved } from '../src/sidebar'
 
 const entries = ['home', 'lib:a:1', 'lib:a:2', 'lib:b:9', 'playlists'].map((id) => ({ id }))
 const ids = (list: { id: string }[]) => list.map((e) => e.id)
