@@ -41,9 +41,21 @@ async function run(name) {
   await signIn(page)
   await page.waitForURL(`${base}/`)
 
-  step('Account: name and email are saved and come back after a reload')
+  step('only running text and fields are selectable, not buttons or headings')
   await page.goto(`${base}/settings`)
   await card(page, 'Profile')
+  /** What a triple-click on the element selects, as a person would. */
+  const tripleClick = async (locator) => {
+    await locator.click({ clickCount: 3 })
+    return page.evaluate(() => window.getSelection().toString().trim())
+  }
+  const main = page.locator('main')
+  if (await tripleClick(main.locator('h1').first())) throw new Error('a heading is selectable')
+  if (await tripleClick(main.getByRole('button', { name: /^Profile/ }))) throw new Error('a button is selectable')
+  if (!(await tripleClick(main.locator('p:visible').first()))) throw new Error('running text is not selectable')
+  await card(page, 'Profile') // the triple-click toggled it
+
+  step('Account: name and email are saved and come back after a reload')
   await page.getByLabel('Name').fill('Alex Tester')
   await page.getByLabel(/^Email/).fill('alex@example.com')
   await page.locator('main').getByRole('button', { name: 'Save', exact: true }).click()
