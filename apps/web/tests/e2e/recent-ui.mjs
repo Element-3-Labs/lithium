@@ -174,8 +174,8 @@ async function run(name) {
 
   step('settings cards on a desktop: the scope pill beside the title')
   const pill = async (p) => {
-    await p.goto(`${base}/settings/playback`)
-    const card = p.getByRole('button', { name: /Crossfade between songs/ })
+    await p.goto(`${base}/settings/languages`)
+    const card = p.getByRole('button', { name: /^Spoken replies/ })
     await card.waitFor()
     const badge = card.getByText('This device', { exact: true }).filter({ visible: true })
     if ((await badge.count()) !== 1) throw new Error(`${await badge.count()} visible "This device" pills`)

@@ -38,6 +38,8 @@ await page.waitForURL(`${base}/`)
 
 const playAlbum = async () => {
   await page.getByRole('link', { name: library, exact: true }).click()
+  // On the library's page, not the one before it (a slow machine still shows Home, whose first title may be a video).
+  await page.waitForURL(/\/libraries\//)
   await page.locator('main a[href^="/title/"]').first().click()
   await page.getByRole('button', { name: 'Play', exact: true }).first().click()
 }

@@ -46,6 +46,7 @@ async function run(name) {
   step('Alex makes a playlist from a track’s menu')
   const albumPage = async (page) => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Music' }).first().click()
+    await page.waitForURL(/\/libraries\//)
     await page.locator('main a[href^="/title/"]').first().click()
     await page.getByRole('heading', { level: 1 }).waitFor()
     // An artist's page opens on their albums: then open the first one. Wait for the tracks first, since
