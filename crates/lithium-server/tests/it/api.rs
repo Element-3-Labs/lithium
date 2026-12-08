@@ -155,6 +155,23 @@ fn operation_ids_are_unique_and_query_params_are_in_query() {
 }
 
 #[test]
+fn operations_name_the_narrowest_token_scope() {
+    let doc: serde_json::Value =
+        serde_json::from_str(&lithium_server::api::openapi_document()).unwrap();
+    for (path, method, scope) in [
+        ("/api/v1/libraries", "get", Some("read")),
+        ("/api/v1/items/playable", "post", Some("read")),
+        ("/api/v1/items/{id}/progress", "put", Some("control")),
+        ("/api/v1/libraries/{id}/scan", "post", Some("manage")),
+        ("/api/v1/users", "post", Some("full")),
+        ("/api/v1/health", "get", None),
+    ] {
+        let found = doc["paths"][path][method]["x-scope"].as_str();
+        assert_eq!(found, scope, "{method} {path}");
+    }
+}
+
+#[test]
 fn every_schema_reference_resolves() {
     fn refs(value: &serde_json::Value, out: &mut Vec<String>) {
         match value {
