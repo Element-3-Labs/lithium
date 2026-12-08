@@ -96,6 +96,8 @@ if [ -n "$cross" ]; then
   # pkg-config only reads our own libraries' files (PKG_CONFIG_PATH): the plain one does.
   ffmpeg_cross="--enable-cross-compile --cross-prefix=$cross --arch=$cpu --target-os=linux --pkg-config=pkg-config"
 fi
+# Windows on Arm builds with clang throughout: the runner's PATH also has an x86_64 gcc.
+case "$triple" in aarch64-pc-windows*) cmake_cross="-DCMAKE_C_COMPILER=clang" ;; esac
 
 case "$triple" in
   *linux*)
@@ -156,6 +158,8 @@ case "$triple" in
     # Static: no MinGW runtime DLLs to ship beside it.
     flags="$flags --enable-d3d11va --enable-dxva2 --extra-ldflags=-static"
     if pkg-config --exists ffnvcodec; then flags="$flags --enable-ffnvcodec --enable-nvenc --enable-nvdec"; fi
+    # Windows on Arm: clang, as for OpenH264 and libwebp.
+    case "$triple" in aarch64*) flags="$flags --cc=clang --cxx=clang++" ;; esac
     ;;
 esac
 (
