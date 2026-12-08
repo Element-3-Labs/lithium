@@ -21,6 +21,23 @@ const movie = await first('movies')
 const show = await first('shows')
 const [season] = await api(`/items/${show.id}/children`)
 const me = await api('/me')
+const { public_key: serverKey } = await fetch(`${LITHIUM_URL}/api/v1/health`).then((r) => r.json())
+// Home's rows the server has something for, with the web's titles.
+const ROWS = { available: 'Now available', next: 'New episodes for you', top: 'Top watched', listened: 'Top listened', recent: 'Recently added', rediscover: 'Rediscover' }
+const homeData = await api(`/home?sections=${Object.keys(ROWS).join(',')}&limit=50`)
+const homeRows = Object.entries(ROWS).filter(([key]) => homeData[key]?.length).map(([, title]) => title)
+if (!homeRows.includes('Recently added')) throw new Error('nothing recently added on this server')
+// The library page's checks: titles newest first, the unwatched count, a letter to jump to; a person in the movie's cast.
+const movies = libraries.find((l) => l.id === movie.library_id)
+const byYear = (await api(`/libraries/${movies.id}/items?sort=year&order=desc&limit=2`)).items
+const unwatched = (await api(`/libraries/${movies.id}/items?unwatched=true&limit=1`)).total
+const letters = await api(`/libraries/${movies.id}/items/index?sort=title&order=asc`)
+const jumpTo = letters.at(-1)
+const [jumpTitle] = (await api(`/libraries/${movies.id}/items?sort=title&order=asc&offset=${jumpTo.offset}&limit=1`)).items
+const castOf = async (item) => (await api(`/items/${item.id}`)).credits ?? []
+const credit = (await castOf(movie))[0] ?? (await castOf(show))[0]
+if (!credit) throw new Error('no cast or crew on this server: metadata is needed for the person page')
+const person = await api(`/people/${credit.person_id}`)
 const canSwitch = await api('/profiles').then((p) => p.length > 0, () => false)
 // Playing changes the movie's place: put it back afterwards, on a real server too.
 const before = await api(`/items/${movie.id}`)
@@ -53,6 +70,21 @@ try {
   await wait(1500)
   await shot('home')
 
+  // Home's rows, in the web's words; Home settings hides one (kept on the device) and shows it again.
+  await see('Home settings', { button: true })
+  for (const row of homeRows) await see(row)
+  await see(`Show all ${movies.stats.item_count.toLocaleString('en-US')}`, { button: true })
+  await press('Home settings')
+  await see('Titles per row')
+  await press('Recently added')
+  await press('Close')
+  await gone('Recently added')
+  step('Home settings hide Recently added')
+  await press('Home settings')
+  await press('Recently added')
+  await press('Close')
+  await see('Recently added')
+
   // A movie: play, leave, and the place is kept.
   await press(movie.title)
   await see('Play')
@@ -84,6 +116,36 @@ try {
   await press(movie.shelf)
   await see(`${(await api(`/libraries/${movie.library_id}/items?limit=1`)).total.toLocaleString('en-US')} items`)
   await shot('library')
+  // Sort: newest first, the first two titles in that order.
+  await press('Sort by: Title')
+  await press('Release year')
+  await see('Sort by: Release year', { button: true })
+  if (byYear.length > 1) {
+    const [a, b] = await Promise.all(byYear.map((item) => tv.find(item.title, { button: true }).then(tv.rect)))
+    if (!(a.y < b.y || (a.y === b.y && a.x < b.x))) throw new Error(`not sorted by year: ${byYear.map((i) => i.title).join(', ')}`)
+  }
+  step('sorted by release year')
+  // Filter: the count says so.
+  await press('Unwatched')
+  await see(`${unwatched.toLocaleString('en-US')} found · Unwatched`)
+  await press('Unwatched')
+  await press('Sort by: Release year')
+  await press('Title')
+  // The letter column: a jump focuses the letter's first title.
+  await press(`Jump to ${jumpTo.label}, ${jumpTo.count} ${jumpTo.count === 1 ? 'title' : 'titles'}`)
+  await wait(1000)
+  if (!(await tv.isFocused(await tv.find(jumpTitle.title, { button: true })))) throw new Error(`the jump to ${jumpTo.label} did not focus ${jumpTitle.title}`)
+  step(`jumped to ${jumpTo.label}: ${jumpTitle.title}`)
+  await shot('library-sorted')
+  await remote('menu')
+  await see('Continue watching')
+
+  // A person's page (from a link: the title page's cast comes with appletv-titles).
+  await tv.openUrl(`lithium://people/${encodeURIComponent(serverKey)}/${person.id}`)
+  await see(person.name)
+  await see(`In ${person.credits.length} title${person.credits.length === 1 ? '' : 's'} on this server`)
+  await see(person.credits[0].item.title, { button: true })
+  await shot('person')
   await remote('menu')
   await see('Continue watching')
   // The Explore row and the user menu, with no server administration.

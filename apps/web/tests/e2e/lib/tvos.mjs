@@ -65,9 +65,9 @@ export async function launch({ udid = process.env.APPLETV_UDID, app, out }) {
     async shot(name) {
       writeFileSync(`${out}/appletv-${name}.png`, await d.screenshot())
     },
-    /** An element whose label is `text` (or contains it, with `partial`), waited for; `button`: a button or link. */
+    /** An element whose label is `text` (or contains it, with `partial`), waited for; `button`: a button, link or switch. */
     async find(text, { partial = false, button = false, ms = 20000 } = {}) {
-      const value = (partial ? `label CONTAINS ${JSON.stringify(text)}` : `label == ${JSON.stringify(text)}`) + (button ? " AND type IN {'XCUIElementTypeButton', 'XCUIElementTypeLink'}" : '')
+      const value = (partial ? `label CONTAINS ${JSON.stringify(text)}` : `label == ${JSON.stringify(text)}`) + (button ? " AND type IN {'XCUIElementTypeButton', 'XCUIElementTypeLink', 'XCUIElementTypeSwitch'}" : '')
       const end = Date.now() + ms
       for (;;) {
         try {
@@ -152,6 +152,15 @@ export async function launch({ udid = process.env.APPLETV_UDID, app, out }) {
         await wait(400)
       }
       throw new Error(`still there: ${text}`)
+    },
+    /** Opens a `lithium://` link in the app, as the system would, saying Open to its “Open in …?” question. */
+    async openUrl(url) {
+      execFileSync('xcrun', ['simctl', 'openurl', udid, url])
+      const asked = await d.find('Open', { button: true, ms: 4000 }).then(() => true, () => false)
+      if (asked) {
+        await d.remote('select')
+        await wait(800)
+      }
     },
     /** Connects to `server` (host:port) and signs in. */
     async signIn(server, user, password) {

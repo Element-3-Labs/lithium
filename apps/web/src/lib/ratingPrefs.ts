@@ -1,3 +1,4 @@
+import type { RatingSource } from '@lithium/core'
 import { createStore } from './store'
 
 // This device's choices about scores: icons or names on score chips, and the source behind the
@@ -6,7 +7,7 @@ import { createStore } from './store'
 export const SCORE_ICONS_KEY = 'lithium-score-icons'
 export const RATING_SOURCE_KEY = 'lithium-rating-source'
 
-export type RatingSource = 'best' | 'tmdb' | 'imdb' | 'rotten_tomatoes' | 'metacritic'
+export type { RatingSource }
 export const RATING_SOURCES: { value: RatingSource; label: string }[] = [
   { value: 'best', label: 'Best score' },
   { value: 'tmdb', label: 'TMDB' },

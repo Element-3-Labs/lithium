@@ -5,7 +5,7 @@ import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'rea
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 
-const Main = createContext({ pad: layout.mainPadX, width: 0 })
+export const Main = createContext({ pad: layout.mainPadX, width: 0 })
 /** The main column: its width and its side padding (a row bleeds by it, web `.bleed`'s --pad). */
 export const useMain = () => useContext(Main)
 

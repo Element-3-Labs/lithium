@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { childRef, latest, mergeChildren, playChoice, mergeTitles, parseRef, providerRef, titleRef } from '../src/lib/titles'
+import { childRef, latest, mergeChildren, playChoice, mergeTitles, parseRef, providerRef, titleRef } from '../src/titles'
 
 type Item = Schemas['Item']
 const item = (over: Partial<Item>): Item => ({ id: 1, kind: 'movie', title: 'T', external_ids: {}, position: 0, watched: false, last_played_at: null, index_number: null, ...over }) as Item

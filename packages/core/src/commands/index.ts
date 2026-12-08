@@ -4,7 +4,7 @@ import { libraryCommands } from './titles'
 import type { AppPlaying, Command, Ctx } from './types'
 
 export * from './types'
-export { parseRef, playbackCommands, positionNow } from './playback'
+export { playbackCommands, positionNow } from './playback'
 export { LIVE_MS, openAll, serverCommands } from './server'
 export { findCommands, libraryCommands, titleCommands, titleRow } from './titles'
 

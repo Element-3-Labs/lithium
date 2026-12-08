@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupAt, marks } from '../src/lib/jumpBar'
+import { groupAt, marks } from '../src/jumpBar'
 
 const index = [
   { label: '#', offset: 0, count: 2 },
