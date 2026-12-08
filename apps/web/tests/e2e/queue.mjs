@@ -184,7 +184,15 @@ async function run(name) {
   await page.getByRole('button', { name: 'Play', exact: true }).click()
   const player = page.getByRole('dialog', { name: /^Playing Clip 1/ })
   await player.waitFor({ timeout: 15000 })
+  // From one video to the next, something black covers the page all along (no flash of the UI).
+  await page.evaluate(() => {
+    window.__playerGap = false
+    new MutationObserver(() => {
+      if (!document.querySelector('[data-player]')) window.__playerGap = true
+    }).observe(document.body, { childList: true, subtree: true })
+  })
   await page.getByRole('dialog', { name: /^Playing Clip 2/ }).waitFor({ timeout: 20000 })
+  if (await page.evaluate(() => window.__playerGap)) throw new Error('the page showed between the two videos')
   await page.screenshot({ path: `${out}/queue-${name}-video.png` })
   await page.getByRole('button', { name: 'Close player' }).click()
   await page.getByRole('region', { name: 'Queue: Clip 2' }).getByRole('button', { name: 'Clear the queue' }).click()
