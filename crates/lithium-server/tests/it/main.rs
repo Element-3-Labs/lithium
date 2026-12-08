@@ -51,6 +51,7 @@ mod stats;
 mod streaming;
 mod streaming_languages;
 mod subtitles;
+mod sync;
 mod thumbnails;
 mod transcode;
 mod ui;

@@ -40,7 +40,7 @@ export default function Page() {
             </label>
           </SettingsSection>
         )}
-        <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="device" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
+        <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="everywhere" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
           <CrossfadeSettings />
         </SettingsSection>
         <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)}>

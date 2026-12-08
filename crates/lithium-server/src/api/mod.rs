@@ -3,7 +3,7 @@
 mod activity;
 pub mod apps;
 mod artwork;
-mod avatars;
+pub(crate) mod avatars;
 mod backups;
 mod calendar;
 pub mod cast;
@@ -46,11 +46,12 @@ mod server_settings;
 pub(crate) mod session;
 mod settings;
 pub(crate) mod shares;
-mod sidebar;
+pub(crate) mod sidebar;
 mod stats;
 mod stream;
 mod stream_items;
 pub(crate) mod subtitles;
+mod sync;
 mod system;
 mod tokens;
 mod users;
@@ -170,6 +171,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(me::get_me, me::update_me))
         .routes(routes!(equalizer::get, equalizer::put))
         .routes(routes!(sidebar::get, sidebar::put))
+        .routes(routes!(sync::get, sync::put))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))
         .routes(routes!(notifications::update, notifications::delete))

@@ -21,7 +21,7 @@ const SIZE: u32 = 512;
 const MAX_DIMENSION: u32 = 8000;
 
 /// Decodes, centre-crops to a square, resizes to at most [`SIZE`] and encodes a JPEG.
-fn process(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
+pub(crate) fn process(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
     let unreadable = || ApiError::BadRequest("the photo must be a JPEG, PNG or WebP image".into());
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -69,6 +69,17 @@ async fn store(
     let jpeg = tokio::task::spawn_blocking(move || process(&body))
         .await
         .map_err(|e| ApiError::Internal(e.into()))??;
+    save(&mut *state.db.acquire().await?, user_id, jpeg).await?;
+    crate::sync::stamp_avatar(state, user_id).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Stores a processed photo (from [`process`]).
+pub(crate) async fn save(
+    conn: &mut sqlx::SqliteConnection,
+    user_id: i64,
+    jpeg: Vec<u8>,
+) -> Result<(), sqlx::Error> {
     let version: String = Sha256::digest(&jpeg)
         .iter()
         .take(8)
@@ -82,9 +93,9 @@ async fn store(
     .bind(user_id)
     .bind(jpeg)
     .bind(version)
-    .execute(&state.db)
+    .execute(conn)
     .await?;
-    Ok(StatusCode::NO_CONTENT)
+    Ok(())
 }
 
 async fn remove(state: &AppState, user_id: i64) -> Result<StatusCode, ApiError> {
@@ -92,6 +103,7 @@ async fn remove(state: &AppState, user_id: i64) -> Result<StatusCode, ApiError> 
         .bind(user_id)
         .execute(&state.db)
         .await?;
+    crate::sync::stamp_avatar(state, user_id).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 

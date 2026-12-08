@@ -21,6 +21,7 @@ import { Link, useNav } from '@/lib/nav'
 import { removeServer, type ServerEntry, useAllServers } from '@/lib/servers'
 import { messages, useDownTest } from '@/lib/reachability'
 import { signOut } from '@/lib/session'
+import { dataText, syncStatus } from '@/lib/userSync'
 import { cn } from '@/lib/utils'
 
 /** Every server on this device: its sign-in, signing out of it, removing it, adding another. */
@@ -29,6 +30,7 @@ export default function Page() {
   const list = useAllServers()
   const isDown = useDownTest()
   const said = messages.use()
+  const copies = syncStatus.use()
   const [removing, setRemoving] = useState<ServerEntry | null>(null)
   const [linking, setLinking] = useState(false)
   const navigate = useNav()
@@ -53,7 +55,7 @@ export default function Page() {
   }
 
   return (
-    <SettingsLayout title="Servers" description="The Lithium servers this device uses. Each one has its own sign-in; your account stays on each server, not on this device.">
+    <SettingsLayout title="Servers" description="The Lithium servers this device uses. Each one has its own sign-in, and keeps a copy of your data: settings, what you watched, Favorites, Later and playlists.">
       <ul className="flex flex-col gap-2">
         {list.map((server) => {
           const s = status(server)
@@ -66,6 +68,7 @@ export default function Page() {
                   {isDown(server.key) && <Unplug className="size-3.5 flex-none" aria-hidden />}
                   {s.text}
                 </span>
+                {server.user && <span className="block text-sm text-muted-foreground">{dataText(server.key, copies)}</span>}
                 {isDown(server.key) && said[server.key] && <div className="mt-2"><OwnerMessage>{said[server.key]}</OwnerMessage></div>}
               </div>
               {server.user ? (

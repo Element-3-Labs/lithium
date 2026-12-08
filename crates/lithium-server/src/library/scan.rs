@@ -552,6 +552,12 @@ impl Scanner {
                     elapsed_ms = started.elapsed().as_millis() as u64,
                     "library scanned"
                 );
+                // Entries from the person's other servers about titles just added.
+                if report.added > 0
+                    && let Err(e) = crate::sync::apply_pending(&self.db).await
+                {
+                    warn!(error = %e, "applying waiting sync entries failed");
+                }
                 if shown || report.added + report.updated + report.removed > 0 {
                     let mut data = serde_json::to_value(&report)?;
                     data["library_id"] = json!(library_id);

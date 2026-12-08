@@ -265,7 +265,7 @@ async function pushPerson(shared: Shared, vault: Vault, key: string, person: Per
         pin: vault.pins[person.uid] ?? '',
         library_ids: libraries,
         adopt_user_id: adopt ?? null,
-        // shortcut: a retry to an unreachable server re-sends this, overriding a language the person changed since; a per-field "changed" mark would avoid it.
+        // Sent with the change that set it (the server stamps it, and sync takes it to the person's other servers).
         ...(person.language !== undefined && { spoken_language: person.language ?? '', content_language: person.language ?? '' }),
       },
     }),
@@ -298,7 +298,8 @@ export async function savePerson(person: Person, pin?: string): Promise<void> {
     }
     const next = { ...person, has_pin: !!vault.pins[person.uid] }
     shared.people = shared.people.some((p) => p.uid === person.uid) ? shared.people.map((p) => (p.uid === person.uid ? next : p)) : [...shared.people, next]
-    const retry = shared.people.filter((p) => p.uid === person.uid || vault.pending.length)
+    // Others are only retried: their language isn't sent again (it may have changed since, and syncs on its own).
+    const retry = shared.people.filter((p) => p.uid === person.uid || vault.pending.length).map((p) => (p.uid === person.uid ? p : { ...p, language: undefined }))
     failed = await pushAll(shared, vault, retry)
     vault.pending = failed
   })

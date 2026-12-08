@@ -58,7 +58,7 @@ export default function Page() {
   return (
     <SettingsLayout title="Notifications" description="What Lithium tells you, and where: on this device, Telegram, Discord, Slack, email, ntfy or a webhook." cards>
       <CardGrid>
-        <SettingsSection icon={Bell} title="What you get" scope="account" status={settings.on ? `${shown.filter((k) => k.enabled).length} of ${shown.length} on` : 'All off'} defaultOpen>
+        <SettingsSection icon={Bell} title="What you get" scope="everywhere" status={settings.on ? `${shown.filter((k) => k.enabled).length} of ${shown.length} on` : 'All off'} defaultOpen>
           <label className="flex cursor-pointer items-start justify-between gap-6">
             <span>
               <span id="notifications-on" className="block font-semibold">

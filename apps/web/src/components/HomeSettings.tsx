@@ -15,7 +15,7 @@ const ROWS = [
   { key: 'rediscover', label: 'Rediscover', help: 'Well-rated titles you haven’t watched, new each day.' },
 ] as const
 
-/** What Home shows on this device: rows and titles per row. Library shelves follow the sidebar. */
+/** What Home shows (the person's, on every device): rows and titles per row. Library shelves follow the sidebar. */
 export default function HomeSettings({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const sections = homeSections.use()
   const row = 'flex cursor-pointer items-center justify-between gap-4 rounded-lg bg-surface px-5 py-3'
@@ -26,7 +26,7 @@ export default function HomeSettings({ open, onOpenChange }: { open: boolean; on
       <DialogContent className="max-h-[85dvh] overflow-y-auto p-8 sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="text-xl">Home settings</DialogTitle>
-          <DialogDescription>Choose what Home shows on this device.</DialogDescription>
+          <DialogDescription>Choose what Home shows. It follows you on every device.</DialogDescription>
         </DialogHeader>
 
         <h3 id="per-row" className={heading}>

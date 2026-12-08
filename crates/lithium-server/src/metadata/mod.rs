@@ -555,6 +555,10 @@ impl Agent {
         }
         if processed > 0 {
             info!(items = processed, "metadata updated");
+            // Entries from the person's other servers about titles just matched.
+            if let Err(e) = crate::sync::apply_pending(&self.db).await {
+                warn!(error = %e, "applying waiting sync entries failed");
+            }
         }
         self.details(&settings).await?;
         self.artwork_pass().await?;
@@ -1893,6 +1897,10 @@ impl Agent {
         .bind(item_id)
         .execute(&self.db)
         .await?;
+        // Entries from the person's other servers about the title just matched.
+        if let Err(e) = crate::sync::apply_pending(&self.db).await {
+            warn!(error = %e, "applying waiting sync entries failed");
+        }
         Ok(true)
     }
 

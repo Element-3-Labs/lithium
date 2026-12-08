@@ -218,6 +218,7 @@ pub async fn update(
     if let Some(pin) = body.pin.as_deref().filter(|pin| !pin.is_empty()) {
         crate::api::profiles::validate_pin(pin)?;
     }
+    let synced = body.profile.synced();
     let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &target, body.profile).await?;
     if let Some(pin) = body.pin {
@@ -246,6 +247,9 @@ pub async fn update(
             .await?;
     }
     tx.commit().await?;
+    if !synced.is_empty() {
+        crate::sync::stamp_settings(&state, id, &synced).await?;
+    }
     Ok(Json(user))
 }
 

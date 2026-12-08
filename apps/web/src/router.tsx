@@ -12,6 +12,7 @@ import { household } from './lib/household'
 import { loadSession, session } from './lib/session'
 import { isAdminOf, leavePage, patchServer, servers, setActive } from './lib/servers'
 import { recordRoute } from './lib/diagnosticsLog'
+import { UserSync } from './lib/userSync'
 
 /** What a page module may export besides its component. */
 type PageModule = {
@@ -79,10 +80,15 @@ function Root() {
 
   const handle = matches.at(-1)?.handle as Handle | undefined
   const page = <Outlet key={handle?.keyByFullPath ? location.pathname + location.search : location.pathname} />
-  if (handle?.layout === 'none') return page
-  if (handle?.layout === 'bare') return <BareLayout>{page}</BareLayout>
   // A server's administration pages share its name and section links.
-  return <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
+  const shown =
+    handle?.layout === 'none' ? page : handle?.layout === 'bare' ? <BareLayout>{page}</BareLayout> : <DefaultLayout>{/^\/server\/[^/]+(\/|$)/.test(location.pathname) ? <ServerLayout>{page}</ServerLayout> : page}</DefaultLayout>
+  return (
+    <>
+      {shown}
+      <UserSync />
+    </>
+  )
 }
 
 const createRouter = fromFiles ? createHashRouter : createBrowserRouter

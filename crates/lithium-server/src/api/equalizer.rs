@@ -186,6 +186,7 @@ pub async fn put(
         .bind(current.user.id)
         .execute(&state.db)
         .await?;
+    crate::sync::stamp_settings(&state, current.user.id, &["equalizer"]).await?;
     Ok(Json(body))
 }
 

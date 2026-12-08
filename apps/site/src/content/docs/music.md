@@ -86,11 +86,11 @@ With synced lyrics, the line being sung lights up and stays in view; tap a line 
 
 ## Between songs: crossfade and gapless albums
 
-**Settings → Playback → Crossfade between songs** blends the end of a song into the next, from 0 (off) to 12 seconds. **Not within an album**, on by default, keeps an album's songs following each other without a gap, as recorded: live albums and concept albums play as one. The next song is always made ready before the current one ends. Both are set per device.
+**Settings → Playback → Crossfade between songs** blends the end of a song into the next, from 0 (off) to 12 seconds. **Not within an album**, on by default, keeps an album's songs following each other without a gap, as recorded: live albums and concept albums play as one. The next song is always made ready before the current one ends. Both follow you to every device.
 
 ## The equalizer
 
-**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device. **About this song** in the full player says which curve a song uses, and why.
+**Settings → Playback → Equalizer**: ten bands and a preamp, with presets from Rock to Classical, or your own curves. Rules pick a curve by genre ("Hip hop → Bass boost"), from your files' tags and MusicBrainz. The equalizer follows you to every device and every server you use. **About this song** in the full player says which curve a song uses, and why.
 
 ## Covers
 

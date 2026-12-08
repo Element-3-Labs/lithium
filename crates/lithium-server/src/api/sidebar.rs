@@ -31,7 +31,7 @@ fn open() -> bool {
     true
 }
 
-fn validate(sidebar: &Sidebar) -> Result<(), ApiError> {
+pub(crate) fn validate(sidebar: &Sidebar) -> Result<(), ApiError> {
     let ids = sidebar.order.iter().chain(&sidebar.hidden);
     if sidebar.order.len() > MAX_ENTRIES || sidebar.hidden.len() > MAX_ENTRIES {
         return Err(ApiError::BadRequest(format!(
@@ -82,5 +82,6 @@ pub async fn put(
         .bind(current.user.id)
         .execute(&state.db)
         .await?;
+    crate::sync::stamp_settings(&state, current.user.id, &["sidebar"]).await?;
     Ok(Json(body))
 }

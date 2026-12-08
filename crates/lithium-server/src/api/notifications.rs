@@ -118,6 +118,7 @@ pub async fn put(
         .bind(current.user.id)
         .execute(&state.db)
         .await?;
+    crate::sync::stamp_settings(&state, current.user.id, &["notifications"]).await?;
     Ok(Json(settings(&state, &current).await?))
 }
 

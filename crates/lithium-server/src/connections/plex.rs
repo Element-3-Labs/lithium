@@ -523,6 +523,11 @@ async fn apply_state(state: &AppState, user: i64, item: i64, plex: &Value) -> Re
     .execute(&state.db)
     .await?
     .rows_affected();
+    if changed > 0 {
+        crate::sync::stamp_state(state, user, item)
+            .await
+            .map_err(|e| anyhow!("{e}"))?;
+    }
     Ok(changed > 0)
 }
 
@@ -932,6 +937,9 @@ async fn copy_playlist(
         .await
         .map_err(|e| anyhow!("{e}"))?;
     if added > 0 {
+        crate::sync::stamp_playlist(state, id)
+            .await
+            .map_err(|e| anyhow!("{e}"))?;
         result
             .counts
             .entry("playlist items".into())

@@ -43,6 +43,23 @@ pub struct ProfileFields {
     pub content_language: Option<String>,
 }
 
+impl ProfileFields {
+    /// The synced settings these fields change (see `crate::sync`).
+    pub(crate) fn synced(&self) -> Vec<&'static str> {
+        [
+            ("email", self.email.is_some()),
+            ("audio_language", self.audio_language.is_some()),
+            ("subtitle_mode", self.subtitle_mode.is_some()),
+            ("subtitle_language", self.subtitle_language.is_some()),
+            ("spoken_language", self.spoken_language.is_some()),
+            ("content_language", self.content_language.is_some()),
+        ]
+        .into_iter()
+        .filter_map(|(name, set)| set.then_some(name))
+        .collect()
+    }
+}
+
 /// Validates and stores `fields` for `user` (inside the caller's transaction).
 pub(crate) async fn apply_profile(
     conn: &mut sqlx::SqliteConnection,
@@ -172,6 +189,19 @@ pub async fn update_me(
         .as_deref()
         .map(auth::validate_display_name)
         .transpose()?;
+    let mut synced = body.profile.synced();
+    for (name, set) in [
+        ("advanced", body.advanced.is_some()),
+        ("share_activity", body.share_activity.is_some()),
+        (
+            "keep_finished_in_later",
+            body.keep_finished_in_later.is_some(),
+        ),
+    ] {
+        if set {
+            synced.push(name);
+        }
+    }
     let mut tx = crate::db::begin_write(&state.db).await?;
     apply_profile(&mut tx, &current.user, body.profile).await?;
     let user = sqlx::query_as(&format!(
@@ -190,6 +220,9 @@ pub async fn update_me(
     .fetch_one(&mut *tx)
     .await?;
     tx.commit().await?;
+    if !synced.is_empty() {
+        crate::sync::stamp_settings(&state, current.user.id, &synced).await?;
+    }
     Ok(Json(user))
 }
 
