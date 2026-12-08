@@ -56,3 +56,4 @@ mod thumbnails;
 mod transcode;
 mod ui;
 mod users;
+mod warnings;

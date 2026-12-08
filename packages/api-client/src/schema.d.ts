@@ -3614,6 +3614,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/server/warnings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What needs fixing on this server now (owners and admins). */
+        get: operations["server_warnings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/downloads": {
         parameters: {
             query?: never;
@@ -8436,6 +8453,17 @@ export interface components {
         Warm: {
             /** @description The songs coming next, in order (at most 20). */
             item_ids: number[];
+        };
+        Warning: {
+            /**
+             * @description Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,
+             *     `server_channel`, `subtitles_key`, `share_offline`.
+             */
+            kind: string;
+            /** @description The server settings page that fixes it (`/settings/server`), under `/server/<key>`. */
+            path: string;
+            /** @description What's wrong, in a sentence. */
+            text: string;
         };
         WatchedTitle: {
             /** @description Up to 5 people who share what they watch, most recent first. */
@@ -17770,6 +17798,33 @@ export interface operations {
             };
             /** @description Not enough free space */
             507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    server_warnings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Warning"][];
+                };
+            };
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -57,6 +57,7 @@ mod tmdb;
 mod tokens;
 mod users;
 pub(crate) mod wanted;
+mod warnings;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -167,6 +168,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
         .routes(routes!(sidebar::get, sidebar::put))
         .routes(routes!(sync::get, sync::put))
         .routes(routes!(tmdb::status))
+        .routes(routes!(warnings::list))
         .routes(routes!(tmdb::get))
         .routes(routes!(notifications::get, notifications::put))
         .routes(routes!(notifications::list, notifications::create))

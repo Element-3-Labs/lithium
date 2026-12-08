@@ -12936,6 +12936,40 @@
         ]
       }
     },
+    "/api/v1/server/warnings": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "What needs fixing on this server now (owners and admins).",
+        "operationId": "server_warnings",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Warning"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/downloads": {
       "get": {
         "tags": [
@@ -27432,6 +27466,28 @@
               "format": "int64"
             },
             "description": "The songs coming next, in order (at most 20)."
+          }
+        }
+      },
+      "Warning": {
+        "type": "object",
+        "required": [
+          "kind",
+          "text",
+          "path"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "description": "Stable: `public_name`, `backup_failed`, `backup_same_disk`, `indexer`, `connection`,\n`server_channel`, `subtitles_key`, `share_offline`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The server settings page that fixes it (`/settings/server`), under `/server/<key>`."
+          },
+          "text": {
+            "type": "string",
+            "description": "What's wrong, in a sentence."
           }
         }
       },
