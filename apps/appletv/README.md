@@ -23,3 +23,12 @@ pnpm --filter appletv typecheck && pnpm --filter appletv test
 Native builds need Xcode with the tvOS platform installed (Xcode → Settings → Components).
 
 When a label or screen changes in the web UI's TV mode, change it here too.
+
+## End-to-end test
+
+`apps/web/tests/e2e/appletv.mjs` drives the app in the tvOS simulator with remote presses, through Appium:
+
+1. Once: `npm i -g appium && appium driver install xcuitest`.
+2. Build for the simulator: `pnpm --filter appletv prebuild`, then the `xcodebuild` command of `.github/workflows/lithium-tv-apps.yml` (run in `apps/appletv/ios`).
+3. Against the e2e fixture: `cd apps/web && node tests/e2e/run.mjs appletv`.
+   Against a real server: `SERVER=host:port LITHIUM_URL=http://host:port USER_NAME=… USER_PASSWORD=… OUT=<folder> APPLETV_APP=<the .app> node tests/e2e/appletv.mjs`. It plays a few seconds of the first movie, then puts its progress back.

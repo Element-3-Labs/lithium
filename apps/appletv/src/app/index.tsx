@@ -1,10 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
-import { Redirect, router } from 'expo-router'
-import { useCallback, useEffect, useState } from 'react'
-import { Text, View } from 'react-native'
+import { Redirect, router, useFocusEffect } from 'expo-router'
+import { useCallback, useState } from 'react'
+import { Text, TVFocusGuideView, View } from 'react-native'
 import { Shelf } from '@/components/Shelf'
 import { Body, Button, ErrorText, Loading, Screen } from '@/components/ui'
 import { unwrap } from '@lithium/core'
+import { saving } from '@/lib/saving'
 import { useSession } from '@/lib/session'
 import { colors, space, type } from '@/theme'
 
@@ -22,6 +23,7 @@ export default function Home() {
   const load = useCallback(async () => {
     setError('')
     try {
+      await saving.current
       const [cont, libraries] = await Promise.all([unwrap(api.GET('/api/v1/me/continue')), unwrap(api.GET('/api/v1/libraries'))])
       setContinuing(cont)
       const pages = await Promise.all(
@@ -34,9 +36,12 @@ export default function Home() {
     }
   }, [api, signOut])
 
-  useEffect(() => {
-    if (token) void load()
-  }, [token, load])
+  // Each time home shows again: what was just watched joins Continue watching.
+  useFocusEffect(
+    useCallback(() => {
+      if (token) void load()
+    }, [token, load]),
+  )
 
   if (!ready) return <Loading />
   if (!server) return <Redirect href="/connect" />
@@ -45,7 +50,8 @@ export default function Home() {
   const open = (item: Schemas['Item']) => router.push({ pathname: '/item/[id]', params: { id: String(item.id) } })
   return (
     <Screen>
-      <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
+      {/* Full width, so Up from any shelf reaches these buttons on the right. */}
+      <TVFocusGuideView autoFocus style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md }}>
         <View>
           <Text style={{ color: colors.foreground, fontSize: type.heading, fontWeight: '700' }}>{serverName ?? 'Lithium'}</Text>
           <Body muted>{user?.display_name}</Body>
@@ -54,7 +60,7 @@ export default function Home() {
           <Button label="Switch profile" onPress={() => router.push('/profiles')} />
           <Button label="Sign out" onPress={async () => { await signOut(); router.replace('/sign-in') }} />
         </View>
-      </View>
+      </TVFocusGuideView>
       <ErrorText>{error}</ErrorText>
       {!rows && !error ? (
         <Loading />

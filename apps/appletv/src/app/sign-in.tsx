@@ -31,7 +31,7 @@ export default function SignIn() {
       <Title>Sign in to Lithium</Title>
       <Body muted>Use the account the owner made for you.</Body>
       <View style={{ gap: space.md }}>
-        <Field label="Username" value={username} onChangeText={setUsername} autoFocus textContentType="username" />
+        <Field label="Username" value={username} onChangeText={setUsername} textContentType="username" />
         <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry textContentType="password" onSubmitEditing={submit} />
         <ErrorText>{error}</ErrorText>
         <View style={{ flexDirection: 'row', gap: space.md }}>

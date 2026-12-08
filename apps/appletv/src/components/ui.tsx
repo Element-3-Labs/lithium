@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native'
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, TextInput, type TextInputProps, View, type ViewStyle } from 'react-native'
 import { colors, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 
@@ -55,7 +55,8 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
           setFocused(false)
           props.onBlur?.(e)
         }}
-        style={[styles.input, focused && { borderColor: colors.accent }]}
+        // tvOS draws its own field (a pill that lights up when focused): a box of ours would frame it twice.
+        style={Platform.isTV ? styles.tvInput : [styles.input, focused && { borderColor: colors.accent }]}
       />
     </View>
   )
@@ -70,5 +71,6 @@ export const styles = StyleSheet.create({
   label: { color: colors.muted, fontSize: type.caption, fontWeight: '600' },
   button: { paddingHorizontal: space.lg, paddingVertical: space.md, alignSelf: 'flex-start', borderRadius: radius.md },
   buttonLabel: { color: colors.foreground, fontSize: type.body, fontWeight: '600' },
+  tvInput: { color: colors.foreground, fontSize: type.body, minWidth: 320 },
   input: { color: colors.foreground, fontSize: type.body, backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.surfaceRaised, borderRadius: radius.md, paddingHorizontal: space.md, paddingVertical: space.md, minWidth: 320 },
 })

@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, useNavigation } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { Button, ErrorText, Loading } from '@/components/ui'
@@ -7,6 +7,7 @@ import { absolute } from '@lithium/core'
 import { unwrap } from '@lithium/core'
 import { APPLE } from '@lithium/core'
 import { castControl } from '@/lib/cast'
+import { saving } from '@/lib/saving'
 import { useSession } from '@/lib/session'
 import { Player } from '@/player/Player'
 import { colors, space, type } from '@/theme'
@@ -74,19 +75,22 @@ export default function Play() {
         const body = { grant, position: position.current, duration: duration ?? 0, paused, stopped, volume, audio_stream: audio, subtitle_stream: subtitle, audio_tracks, subtitle_tracks }
         void api.PUT('/api/v1/cast/state', { body }).catch(() => {})
       } else if (session.duration) {
-        void api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: Number(params.item) } }, body: { position: position.current, duration: session.duration } }).catch(() => {})
+        const save = api.PUT('/api/v1/items/{id}/progress', { params: { path: { id: Number(params.item) } }, body: { position: position.current, duration: session.duration } }).catch(() => {})
+        if (stopped) saving.current = save
       }
     },
     [api, params.item, session, grant, paused, volume, audio, subtitle],
   )
 
-  // Leaving: save where we are (a cast ends) and stop the server's conversion.
+  // Leaving: save where we are (a cast ends) and stop the server's conversion. The save starts as the
+  // screen is being removed, before the title page underneath reloads (it waits for `saving`).
   const latestReport = useRef(report)
   latestReport.current = report
+  const navigation = useNavigation()
+  useEffect(() => navigation.addListener('beforeRemove', () => latestReport.current(true, true)), [navigation])
   useEffect(() => {
     const id = session?.session_id
     return () => {
-      latestReport.current(true, true)
       if (id && server) void fetch(absolute(server, `/api/v1/playback/${id}`), { method: 'DELETE' }).catch(() => {})
     }
   }, [session, server])
