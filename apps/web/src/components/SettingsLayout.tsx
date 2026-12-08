@@ -1,4 +1,4 @@
-import { isDesktop } from '@/lib/desktop'
+import { settingsSections } from '@lithium/core'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useLocation, useSearchParams } from 'react-router'
@@ -43,20 +43,7 @@ export default function SettingsLayout({ title, description, cards, children }: 
   const perServer = perServerPage(pathname)
   const current = signedIn.find((s) => s.key === searchParams.get('server'))?.key ?? signedIn[0]?.key
   const query = perServer && signedIn.length > 1 && current ? `?server=${encodeURIComponent(current)}` : ''
-  const remote = user?.kind === 'remote'
-  const sections = [
-    { to: '/settings', label: 'Account' },
-    // Profiles are the account holder's: friends' accounts and profiles themselves have none.
-    ...(remote || user?.profile_of != null ? [] : [{ to: '/settings/profiles', label: 'Profiles' }]),
-    { to: '/settings/languages', label: 'Languages' },
-    { to: '/settings/playback', label: 'Playback' },
-    ...(remote ? [] : [{ to: '/settings/notifications', label: 'Notifications' }]),
-    { to: '/settings/appearance', label: 'Appearance' },
-    { to: '/settings/devices', label: 'Devices' },
-    ...(remote ? [] : [{ to: '/settings/music-apps', label: 'Music apps' }]),
-    ...(remote ? [] : [{ to: '/settings/agents', label: 'Agents & API' }]),
-    { to: '/settings/servers', label: 'Servers' },
-  ]
+  const sections = settingsSections(user)
   const link = (to: string) => (perServerPage(to) ? to + query : to)
 
   // Phones: Settings is a list of its sections, each one a page of its own (Account has its own address there).
