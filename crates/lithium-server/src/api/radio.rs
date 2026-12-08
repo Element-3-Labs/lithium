@@ -35,7 +35,9 @@ fn directory_down(e: anyhow::Error) -> ApiError {
     tracing::warn!(error = %e, "station directory unreachable");
     ApiError::Rejected(
         StatusCode::BAD_GATEWAY,
-        "The station directory can't be reached right now".into(),
+        "The station directory (Radio Browser) can't be reached right now. Try again later, or add the \
+         station under Enter it yourself."
+            .into(),
     )
 }
 
