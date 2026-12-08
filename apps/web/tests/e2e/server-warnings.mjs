@@ -1,5 +1,6 @@
 // Home's warnings banner: an owner whose public name isn't verified sees it on Home, and its line
-// opens the server's Name and access settings; a user who isn't an admin sees no banner.
+// opens the server's Name and access settings; "Got it" hides it for good (until it changes); a
+// user who isn't an admin sees no banner.
 // Usage: BASE_URL=http://localhost:18802 BROWSER=chrome OUT_DIR=… node tests/e2e/server-warnings.mjs
 // The server has an `alex` / "a long password" owner.
 import { mkdirSync } from 'node:fs'
@@ -53,6 +54,16 @@ step('its line opens the server’s Name and access settings')
 await line.click()
 await page.waitForURL(`${base}/server/${encodeURIComponent(key)}/settings/server`)
 await page.getByText('media.example.invalid', { exact: false }).first().waitFor()
+
+step('“Got it” hides the warning, and it stays hidden after a reload')
+await page.goto(`${base}/`)
+await line.waitFor({ timeout: 15000 })
+await banner.getByRole('button', { name: /Got it: .*media\.example\.invalid/ }).click()
+await line.waitFor({ state: 'detached' })
+await page.reload()
+await page.locator('main').waitFor()
+await page.waitForTimeout(1500)
+if (await line.count()) throw new Error('the acknowledged warning is back after a reload')
 
 step('a user who isn’t an admin sees no banner')
 const user = await signIn('robin')

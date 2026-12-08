@@ -13352,7 +13352,7 @@
         "tags": [
           "server"
         ],
-        "summary": "What needs fixing on this server now (owners and admins).",
+        "summary": "What needs fixing on this server now (owners and admins), less what the caller has\nacknowledged.",
         "operationId": "server_warnings",
         "responses": {
           "200": {
@@ -13380,6 +13380,41 @@
           }
         },
         "x-scope": "read"
+      }
+    },
+    "/api/v1/server/warnings/ack": {
+      "post": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Hides a warning for the caller while it reads the same (\"Got it\").",
+        "operationId": "ack_server_warning",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ack"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
       }
     },
     "/api/v1/settings/downloads": {
@@ -15627,6 +15662,22 @@
             ],
             "format": "int64",
             "description": "Default: the library's profile."
+          }
+        }
+      },
+      "Ack": {
+        "type": "object",
+        "description": "A warning as Home showed it, to acknowledge.",
+        "required": [
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
           }
         }
       },

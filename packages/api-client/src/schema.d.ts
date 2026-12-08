@@ -3658,10 +3658,30 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** What needs fixing on this server now (owners and admins). */
+        /**
+         * What needs fixing on this server now (owners and admins), less what the caller has
+         *     acknowledged.
+         */
         get: operations["server_warnings"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/warnings/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hides a warning for the caller while it reads the same ("Got it"). */
+        post: operations["ack_server_warning"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4228,6 +4248,11 @@ export interface components {
              * @description Default: the library's profile.
              */
             quality_profile_id?: number | null;
+        };
+        /** @description A warning as Home showed it, to acknowledge. */
+        Ack: {
+            kind: string;
+            text: string;
         };
         Activity: {
             /** @description Every day of the period, oldest first, including days without plays. */
@@ -18060,6 +18085,35 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Warning"][];
                 };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    ack_server_warning: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Ack"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             403: {
                 headers: {
