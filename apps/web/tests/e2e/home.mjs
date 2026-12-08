@@ -87,6 +87,12 @@ async function run(name) {
     return new Set(tops).size
   })
   if (line !== 1) throw new Error(`Recently added spans ${line} lines`)
+  // Posters, album covers and clip frames side by side: one height (the shapes differ in width).
+  const shapes = await row('Recently added').evaluate((el) =>
+    [...el.querySelectorAll('[data-shape]')].map((tile) => ({ shape: tile.getAttribute('data-shape'), height: tile.querySelector('a[data-media] > div').offsetHeight })),
+  )
+  if (new Set(shapes.map((s) => s.shape)).size < 2) throw new Error(`Recently added should mix shapes: ${JSON.stringify(shapes)}`)
+  if (new Set(shapes.map((s) => s.height)).size !== 1) throw new Error(`Recently added artwork heights differ: ${JSON.stringify(shapes)}`)
   if (await row('Top watched').getByRole('progressbar').count()) throw new Error('progress bar in Top watched')
   await row('Movies').getByRole('link', { name: /^Show all/ }).waitFor()
 

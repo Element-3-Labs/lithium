@@ -24,7 +24,8 @@ export default function Row({ id, title, tiles, expanded = false, more, end }: {
         // Side to side; room above and below for the focus ring and hover zoom.
         <div data-nav-row className="bleed flex gap-6 overflow-x-auto pt-3 pb-4">
           {tiles.map((tile, i) => (
-            <div key={i} className="w-40 flex-none">
+            // One height for every tile (a poster's, 2:3 at 10rem wide): square and 16:9 tiles are wider.
+            <div key={i} className="w-40 flex-none has-[[data-shape=square]]:w-60 has-[[data-shape=wide]]:w-[26.667rem]">
               {tile}
             </div>
           ))}

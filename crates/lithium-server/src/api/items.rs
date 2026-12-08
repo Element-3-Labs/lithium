@@ -425,7 +425,7 @@ pub(crate) const NEWEST: &str =
 
 /// The poster URL of item alias `i`. An artist without a picture of its own shows the cover of
 /// its newest album (MusicBrainz has no artist images); a season, its show's poster; a track, its
-/// album's cover; an episode, a frame of its newest file; music with no picture at all, a drawn
+/// album's cover; an episode or a clip, a frame of its newest file; music with no picture at all, a drawn
 /// cover ([`drawn_cover`]) (made on request, see [`image_file`]).
 pub(crate) fn poster_url(i: &str) -> String {
     format!(
@@ -440,7 +440,7 @@ pub(crate) fn poster_url(i: &str) -> String {
             CASE WHEN {i}.kind IN ('season', 'track') THEN (
                 SELECT '/api/v1/items/' || g.id || '/images/poster?v=' || g.local_mtime || '-' || coalesce(g.metadata_updated_at, '')
                 FROM items g WHERE g.id = {i}.parent_id AND coalesce(g.local_poster, g.poster, g.poster_remote) IS NOT NULL) END,
-            CASE WHEN {i}.kind = 'episode' THEN (
+            CASE WHEN {i}.kind IN ('episode', 'video') THEN (
                 SELECT '/api/v1/items/' || {i}.id || '/images/poster?v=f' || f.id
                 FROM media_files f WHERE f.item_id = {i}.id ORDER BY f.id DESC LIMIT 1) END,
             -- Music without any picture: a drawn cover (a song, its album's).
@@ -1324,8 +1324,8 @@ pub(crate) async fn image_file(
     {
         return Ok(Some((read(&path).await?, content_type)));
     }
-    if item_kind == ItemKind::Episode && kind == "poster" {
-        return episode_frame(state, id, width, webp).await;
+    if matches!(item_kind, ItemKind::Episode | ItemKind::Video) && kind == "poster" {
+        return file_frame(state, id, width, webp).await;
     }
     // Not stored (the library keeps no artwork): from the provider, through a memory cache.
     let Some(url) = remote else {
@@ -1399,8 +1399,9 @@ pub(crate) fn drawn_cover(title: &str) -> Vec<u8> {
     .into_bytes()
 }
 
-/// A frame of the episode's newest file, made on the first request; else the show's backdrop.
-async fn episode_frame(
+/// A frame of an episode's or a clip's newest file, made on the first request; else an episode's
+/// show backdrop.
+async fn file_frame(
     state: &AppState,
     id: i64,
     width: Option<u32>,
@@ -1429,7 +1430,7 @@ async fn episode_frame(
             tracing::warn!(
                 item_id = id,
                 error = format!("{e:#}"),
-                "cannot make episode frame"
+                "cannot make a frame"
             );
             false
         });

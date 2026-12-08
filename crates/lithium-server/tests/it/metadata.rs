@@ -3006,3 +3006,36 @@ async fn jobs_report_matching_and_take_cancel_and_pause() {
     let response = call(&f.app, Method::GET, "/api/v1/activity", Some(&sam), None).await;
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
+
+#[tokio::test]
+async fn a_clip_picture_is_a_frame_of_its_video() {
+    let f = fixture().await;
+    let media = tempfile::tempdir().unwrap();
+    let path = media.path().join("Sunset clip.mkv");
+    if !sample_video(&path) {
+        return;
+    }
+    let body = json!({ "name": "Clips", "kind": "other", "folders": [media.path()] });
+    let id = json(
+        call(
+            &f.app,
+            Method::POST,
+            "/api/v1/libraries",
+            Some(&f.token),
+            Some(body),
+        )
+        .await,
+    )
+    .await["id"]
+        .as_i64()
+        .unwrap();
+    f.settle(id).await;
+    let clip = &f.top(id).await[0];
+    assert_eq!(clip["kind"], "video");
+    let url = format!("{}&width=160", clip["poster_url"].as_str().unwrap());
+
+    let response = call(&f.app, Method::GET, &url, Some(&f.token), None).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let frame = image::load_from_memory(&common::text_bytes(response).await).unwrap();
+    assert_eq!((frame.width(), frame.height()), (160, 120));
+}

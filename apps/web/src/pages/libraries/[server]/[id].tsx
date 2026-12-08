@@ -370,7 +370,8 @@ export default function Page() {
         </div>
       </header>
 
-      <div ref={grid} className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-6 gap-y-10">
+      {/* Clips (16:9 frames) get tiles half again as wide as posters. */}
+      <div ref={grid} className={cn('grid gap-x-6 gap-y-10', library?.kind === 'other' ? 'grid-cols-[repeat(auto-fill,minmax(14.25rem,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))]')}>
         {items.map((item, i) =>
           item ? (
             <div key={item.id} data-index={i}>
