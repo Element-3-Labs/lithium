@@ -41,6 +41,7 @@ import { loadEqualizer } from '@/lib/equalizer'
 import { servers } from '@/lib/servers'
 import { Link } from '@/lib/nav'
 import { cn } from '@/lib/utils'
+import { useHideOnScroll } from '@/hooks/useHideOnScroll'
 import { focusFirstMedia, keyboardOrTv } from '@/lib/focusFirstMedia'
 import { isTv } from '@/lib/tv'
 import { usePhone } from '@/lib/phone'
@@ -49,6 +50,7 @@ import { noteFocus, restoreFocus } from '@/lib/focusMemory'
 
 export default function DefaultLayout({ children }: { children: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const headerHidden = useHideOnScroll()
   // For keyboard and TV users, a new page starts on its first media (so does a TV app's first
   // page); Back and Forward return focus where it was.
   const main = useRef<HTMLElement>(null)
@@ -122,7 +124,14 @@ export default function DefaultLayout({ children }: { children: ReactNode }) {
       </aside>
 
       {/* Tablets: a top bar with the menu; phones have the tab bar instead. */}
-      <header data-tauri-drag-region className="sticky top-0 z-20 hidden items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 md:flex lg:hidden">
+      {/* It slides up while the page scrolls down, back on scrolling up (and while focus is in it). */}
+      <header
+        data-tauri-drag-region
+        className={cn(
+          'sticky top-0 z-20 hidden items-center gap-3 bg-surface/95 px-4 py-3 backdrop-blur mac-app:pl-24 md:flex lg:hidden motion-safe:transition-transform motion-safe:duration-300 focus-within:translate-y-0',
+          headerHidden && !menuOpen && '-translate-y-full',
+        )}
+      >
         <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Open menu">
