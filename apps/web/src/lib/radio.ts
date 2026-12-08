@@ -9,3 +9,6 @@ export const splitGenres = (text: string) =>
     .split(',')
     .map((g) => g.trim())
     .filter(Boolean)
+
+/** A logo's shape is accepted as square within 1% (the server's rule too): station tiles are square. */
+export const isSquare = (width: number, height: number) => Math.abs(width - height) <= Math.floor(Math.max(width, height) / 100)

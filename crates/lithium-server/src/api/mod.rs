@@ -217,6 +217,7 @@ fn routes() -> (OpenApiRouter<AppState>, OpenApiRouter<AppState>) {
                     avatars::set_user,
                     avatars::delete_user
                 ))
+                .routes(routes!(radio::upload_logo))
                 .layer(DefaultBodyLimit::max(avatars::MAX_UPLOAD)),
         )
         .routes(routes!(users::list, users::create))

@@ -3884,8 +3884,28 @@ export interface paths {
         delete: operations["delete_station"];
         options?: never;
         head?: never;
-        /** Changes a station's name, stream, logo, homepage or genres. */
+        /** Changes a station's name, stream, logo, homepage, country or genres. */
         patch: operations["update_station"];
+        trace?: never;
+    };
+    "/api/v1/stations/{id}/logo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Sets a station's logo from an uploaded image (JPEG, PNG or WebP body, up to 10 MB), in place of
+         *     its logo address. It must be square; kept as a PNG at most 512 px on a side, transparency and all.
+         */
+        put: operations["upload_station_logo"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/stats": {
@@ -6647,6 +6667,8 @@ export interface components {
         };
         /** @description A station to add: one of the directory (`directory_id`), or one entered by hand (`name` and `url`). */
         NewStation: {
+            /** @description Where it broadcasts from, as people say it ("France"). */
+            country?: string | null;
             directory_id?: string | null;
             genres?: string[] | null;
             homepage?: string | null;
@@ -7777,8 +7799,12 @@ export interface components {
             /** @description The job on the Activity page. */
             job: string;
         };
-        /** @description Changes to a station; fields left out keep their value, an empty logo or homepage removes it. */
+        /**
+         * @description Changes to a station; fields left out keep their value, an empty logo, homepage or country
+         *     removes it.
+         */
         StationChange: {
+            country?: string | null;
             genres?: string[] | null;
             homepage?: string | null;
             logo_url?: string | null;
@@ -18785,6 +18811,66 @@ export interface operations {
                 };
             };
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    upload_station_logo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Station (item) id */
+                id: number;
+            };
+            cookie?: never;
+        };
+        /** @description JPEG, PNG or WebP */
+        requestBody: {
+            content: {
+                "image/*": number[];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Item"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Problem"];
+                };
+            };
+            /** @description Larger than 10 MB */
+            413: {
                 headers: {
                     [name: string]: unknown;
                 };

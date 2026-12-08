@@ -1,13 +1,15 @@
 import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
-import { Radio, Search } from 'lucide-react'
-import { type FormEvent, useState } from 'react'
+import { ImageUp, Radio, Search } from 'lucide-react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { splitGenres } from '@/lib/radio'
+import { ServerImg } from '@/lib/image'
+import { isSquare, splitGenres } from '@/lib/radio'
 import { api } from '@/lib/servers'
 
 type Item = Schemas['Item']
@@ -46,10 +48,45 @@ export default function StationDialog({
     url: station?.stream_url ?? '',
     logo: '',
     homepage: station?.homepage ?? '',
+    country: station?.country ?? '',
     genres: station?.genres.join(', ') ?? '',
   }))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  /** A logo picked on this device, sent once the station is saved. */
+  const [logoFile, setLogoFile] = useState<File | null>(null)
+  const [logoPreview, setLogoPreview] = useState<string | null>(null)
+  const logoInput = useRef<HTMLInputElement>(null)
+  useEffect(() => () => void (logoPreview && URL.revokeObjectURL(logoPreview)), [logoPreview])
+
+  async function pickLogo(file: File | undefined) {
+    if (logoInput.current) logoInput.current.value = ''
+    if (!file) return
+    setError('')
+    try {
+      const picture = await createImageBitmap(file)
+      const { width, height } = picture
+      picture.close()
+      if (!isSquare(width, height)) return setError(`The logo must be square: this one is ${width} × ${height} pixels`)
+    } catch {
+      return setError('The logo must be a JPEG, PNG or WebP image')
+    }
+    setLogoFile(file)
+    setLogoPreview(URL.createObjectURL(file))
+    setForm((now) => ({ ...now, logo: '' }))
+  }
+
+  /** Sends the picked logo for `saved`; the station with its new logo. */
+  async function uploadLogo(saved: Item, file: File) {
+    return unwrap(
+      api(server).PUT('/api/v1/stations/{id}/logo', {
+        params: { path: { id: saved.id } },
+        body: file as unknown as number[],
+        bodySerializer: (body: unknown) => body as BodyInit,
+        headers: { 'Content-Type': file.type },
+      }),
+    )
+  }
   const isAdded = (found: Found) => added.includes(found.directory_id) || stations.some((s) => s.directory_id === found.directory_id || s.stream_url === found.url)
 
   async function search(event: FormEvent) {
@@ -84,7 +121,7 @@ export default function StationDialog({
     event.preventDefault()
     setSaving(true)
     setError('')
-    const body = { name: form.name, homepage: form.homepage, genres: splitGenres(form.genres), ...(form.logo.trim() && { logo_url: form.logo.trim() }) }
+    const body = { name: form.name, homepage: form.homepage, country: form.country, genres: splitGenres(form.genres), ...(form.logo.trim() && { logo_url: form.logo.trim() }) }
     try {
       const saved = station
         ? await unwrap(
@@ -95,7 +132,14 @@ export default function StationDialog({
             }),
           )
         : await unwrap(api(server).POST('/api/v1/libraries/{id}/stations', { params: { path: { id: library } }, body: { ...body, url: form.url.trim() } }))
-      onSaved(saved)
+      let shown = saved
+      if (logoFile)
+        try {
+          shown = await uploadLogo(saved, logoFile)
+        } catch (e) {
+          toast.error(`${saved.title} is saved, but its logo isn’t: ${(e as Error).message}`)
+        }
+      onSaved(shown)
       onOpenChange(false)
     } catch (e) {
       setError((e as Error).message)
@@ -114,13 +158,48 @@ export default function StationDialog({
         <Label htmlFor="station-url">Stream address</Label>
         <Input id="station-url" type="url" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} required placeholder="https://… (the stream, or a .pls or .m3u file)" className="h-11" />
       </div>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="station-logo">Logo address (optional)</Label>
-        <Input id="station-logo" type="url" value={form.logo} onChange={(e) => setForm({ ...form, logo: e.target.value })} placeholder={station?.poster_url ? 'Leave empty to keep the logo' : 'https://…/logo.png'} className="h-11" />
-      </div>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="mb-2 text-sm font-medium">Logo (optional)</legend>
+        <div className="flex items-center gap-4">
+          <span className="grid size-16 flex-none place-items-center overflow-hidden rounded-lg bg-surface-raised text-muted-foreground">
+            {logoPreview ? (
+              <img src={logoPreview} alt="The logo to upload" className="size-full object-contain" />
+            ) : station?.poster_url && !form.logo ? (
+              <ServerImg server={server} src={station.poster_url} width={64} alt="The station’s logo" className="size-full object-contain" />
+            ) : (
+              <Radio className="size-6" aria-hidden />
+            )}
+          </span>
+          <input ref={logoInput} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1} aria-hidden="true" onChange={(e) => void pickLogo(e.target.files?.[0])} />
+          <div className="flex flex-col gap-1">
+            <Button type="button" variant="secondary" className="self-start" onClick={() => logoInput.current?.click()}>
+              <ImageUp /> {logoFile || station?.poster_url ? 'Upload another logo…' : 'Upload a logo…'}
+            </Button>
+            <span className="text-sm text-muted-foreground">{logoFile ? logoFile.name : 'Square, JPEG, PNG or WebP.'}</span>
+          </div>
+        </div>
+        <Label htmlFor="station-logo" className="font-normal text-muted-foreground">
+          Or its address
+        </Label>
+        <Input
+          id="station-logo"
+          type="url"
+          value={form.logo}
+          onChange={(e) => {
+            setForm({ ...form, logo: e.target.value })
+            if (e.target.value) (setLogoFile(null), setLogoPreview(null))
+          }}
+          placeholder={station?.poster_url ? 'Leave empty to keep the logo' : 'https://…/logo.png'}
+          className="h-11"
+        />
+      </fieldset>
       <div className="flex flex-col gap-2">
         <Label htmlFor="station-homepage">Website (optional)</Label>
         <Input id="station-homepage" type="url" value={form.homepage} onChange={(e) => setForm({ ...form, homepage: e.target.value })} className="h-11" />
+      </div>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="station-country">Country (optional)</Label>
+        <Input id="station-country" value={form.country} onChange={(e) => setForm({ ...form, country: e.target.value })} maxLength={60} placeholder="Switzerland" autoComplete="country-name" className="h-11" />
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="station-genres">Genres (optional)</Label>
@@ -137,7 +216,7 @@ export default function StationDialog({
       <DialogContent className="max-h-[90dvh] overflow-y-auto p-8 sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="text-xl">{station ? `Edit ${station.title}` : 'Add stations'}</DialogTitle>
-          <DialogDescription>{station ? 'Its name, stream and details.' : 'Find stations in the station directory, or enter one by its address.'}</DialogDescription>
+          <DialogDescription>{station ? 'Its name, stream, logo, country and details.' : 'Find stations in the station directory, or enter one by its address.'}</DialogDescription>
         </DialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">

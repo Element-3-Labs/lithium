@@ -2,7 +2,9 @@
 //! stations (owners and admins). Everyone who sees the library lists them as its items.
 
 use axum::Json;
+use axum::body::Bytes;
 use axum::extract::State;
+use axum::extract::rejection::BytesRejection;
 use axum::http::StatusCode;
 use serde::Deserialize;
 use utoipa::{IntoParams, ToSchema};
@@ -18,6 +20,7 @@ const MAX_NAME: usize = 200;
 const MAX_URL: usize = 2000;
 const MAX_GENRES: usize = 8;
 const MAX_GENRE: usize = 40;
+const MAX_COUNTRY: usize = 60;
 
 #[derive(Debug, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
@@ -78,9 +81,12 @@ pub struct NewStation {
     pub logo_url: Option<String>,
     pub homepage: Option<String>,
     pub genres: Option<Vec<String>>,
+    /// Where it broadcasts from, as people say it ("France").
+    pub country: Option<String>,
 }
 
-/// Changes to a station; fields left out keep their value, an empty logo or homepage removes it.
+/// Changes to a station; fields left out keep their value, an empty logo, homepage or country
+/// removes it.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct StationChange {
     pub name: Option<String>,
@@ -88,6 +94,7 @@ pub struct StationChange {
     pub logo_url: Option<String>,
     pub homepage: Option<String>,
     pub genres: Option<Vec<String>>,
+    pub country: Option<String>,
 }
 
 fn check_name(name: &str) -> Result<String, ApiError> {
@@ -108,6 +115,16 @@ fn check_link(url: Option<&str>, what: &str) -> Result<Option<String>, ApiError>
         Some(_) => Err(ApiError::BadRequest(format!(
             "the {what} must be an http or https address"
         ))),
+    }
+}
+
+/// An optional country: `None` when empty, at most [`MAX_COUNTRY`] characters.
+fn check_country(country: Option<&str>) -> Result<Option<String>, ApiError> {
+    match filled(country) {
+        Some(c) if c.chars().count() > MAX_COUNTRY => Err(ApiError::BadRequest(format!(
+            "a country has at most {MAX_COUNTRY} characters"
+        ))),
+        c => Ok(c.map(str::to_owned)),
     }
 }
 
@@ -166,12 +183,23 @@ async fn not_there(
 /// Keeps the station's logo as its poster (or removes it with `None`). A logo that can't be read
 /// leaves the station without one.
 async fn set_logo(state: &AppState, id: i64, url: Option<&str>) -> Result<(), ApiError> {
+    let logo = match url {
+        Some(url) => radio::logo(&state.metadata.http, url).await,
+        None => None,
+    };
+    store_logo(state, id, logo).await
+}
+
+/// Keeps `logo` (its bytes and file extension) as the station's poster, or removes it with `None`.
+async fn store_logo(
+    state: &AppState,
+    id: i64,
+    logo: Option<(Vec<u8>, String)>,
+) -> Result<(), ApiError> {
     let dir = state.metadata.images_dir.join(id.to_string());
     let _ = tokio::fs::remove_dir_all(&dir).await;
     let mut path = None;
-    if let Some(url) = url
-        && let Some((bytes, ext)) = radio::logo(&state.metadata.http, url).await
-    {
+    if let Some((bytes, ext)) = logo {
         tokio::fs::create_dir_all(&dir)
             .await
             .map_err(anyhow::Error::from)?;
@@ -229,7 +257,7 @@ pub async fn add(
             url: body.url.clone().unwrap_or_default(),
             homepage: check_link(body.homepage.as_deref(), "homepage")?,
             logo_url: check_link(body.logo_url.as_deref(), "logo")?,
-            country: None,
+            country: check_country(body.country.as_deref())?,
             genres: check_genres(body.genres.as_deref().unwrap_or_default())?,
             codec: None,
             bitrate: None,
@@ -297,7 +325,7 @@ async fn station_library(
     Ok(library_id)
 }
 
-/// Changes a station's name, stream, logo, homepage or genres.
+/// Changes a station's name, stream, logo, homepage, country or genres.
 #[utoipa::path(operation_id = "update_station", patch, path = "/stations/{id}", tag = "radio",
     params(("id" = i64, Path, description = "Station (item) id")),
     request_body = StationChange,
@@ -313,6 +341,10 @@ pub async fn update(
     let library_id = station_library(&state, &current, id).await?;
     let name = body.name.as_deref().map(check_name).transpose()?;
     let genres = body.genres.as_deref().map(check_genres).transpose()?;
+    let country = match &body.country {
+        Some(country) => Some(check_country(Some(country))?),
+        None => None,
+    };
     let homepage = match &body.homepage {
         Some(link) => Some(check_link(Some(link), "homepage")?),
         None => None,
@@ -373,6 +405,13 @@ pub async fn update(
             .execute(&mut *tx)
             .await?;
     }
+    if let Some(country) = &country {
+        sqlx::query("UPDATE stations SET country = ? WHERE item_id = ?")
+            .bind(country)
+            .bind(id)
+            .execute(&mut *tx)
+            .await?;
+    }
     if let Some(logo) = &logo {
         sqlx::query("UPDATE stations SET logo_url = ? WHERE item_id = ?")
             .bind(logo)
@@ -384,6 +423,65 @@ pub async fn update(
     if let Some(logo) = logo {
         set_logo(&state, id, logo.as_deref()).await?;
     }
+    Ok(Json(visible_item(&state, &current, id).await?))
+}
+
+/// Largest logo side kept: a tile's size on a big screen.
+const LOGO_SIDE: u32 = 512;
+
+/// Sets a station's logo from an uploaded image (JPEG, PNG or WebP body, up to 10 MB), in place of
+/// its logo address. It must be square; kept as a PNG at most 512 px on a side, transparency and all.
+#[utoipa::path(operation_id = "upload_station_logo", put, path = "/stations/{id}/logo", tag = "radio",
+    params(("id" = i64, Path, description = "Station (item) id")),
+    request_body(content = Vec<u8>, content_type = "image/*", description = "JPEG, PNG or WebP"),
+    responses((status = 200, body = Item), (status = 400, body = crate::error::Problem),
+        (status = 403, body = crate::error::Problem), (status = 404, body = crate::error::Problem),
+        (status = 413, description = "Larger than 10 MB", body = crate::error::Problem)))]
+pub async fn upload_logo(
+    State(state): State<AppState>,
+    current: CurrentUser,
+    ApiPath(id): ApiPath<i64>,
+    body: Result<Bytes, BytesRejection>,
+) -> Result<Json<Item>, ApiError> {
+    station_library(&state, &current, id).await?;
+    let body = body.map_err(|e| ApiError::Rejected(e.status(), e.body_text()))?;
+    if body.is_empty() {
+        return Err(ApiError::BadRequest(
+            "send the logo as the request body".into(),
+        ));
+    }
+    let png = tokio::task::spawn_blocking(move || -> Result<Vec<u8>, ApiError> {
+        let image = crate::api::avatars::decode(&body, "the logo")?;
+        let (width, height) = (image.width(), image.height());
+        // Station tiles are square: a logo of another shape would be cropped or float in space.
+        if width.abs_diff(height) > width.max(height) / 100 {
+            return Err(ApiError::BadRequest(format!(
+                "The logo must be square: this one is {width} × {height} pixels"
+            )));
+        }
+        let image = if image.width().max(image.height()) > LOGO_SIDE {
+            image.resize(
+                LOGO_SIDE,
+                LOGO_SIDE,
+                image::imageops::FilterType::CatmullRom,
+            )
+        } else {
+            image
+        };
+        let mut png = Vec::new();
+        image
+            .write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| ApiError::Internal(e.into()))?;
+        Ok(png)
+    })
+    .await
+    .map_err(|e| ApiError::Internal(e.into()))??;
+    // The upload replaces the logo address: nothing fetches over it later.
+    sqlx::query("UPDATE stations SET logo_url = NULL WHERE item_id = ?")
+        .bind(id)
+        .execute(&state.db)
+        .await?;
+    store_logo(&state, id, Some((png, "png".into()))).await?;
     Ok(Json(visible_item(&state, &current, id).await?))
 }
 

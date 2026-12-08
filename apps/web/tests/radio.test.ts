@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { actionHandlers, applyMediaSession, type NowPlaying, previous } from '@/lib/mediaSession'
-import { splitGenres, stationProblem } from '@/lib/radio'
+import { isSquare, splitGenres, stationProblem } from '@/lib/radio'
 
 const live = (over: Partial<NowPlaying> = {}): NowPlaying => ({ title: 'Jazz FM', paused: false, position: 0, duration: Infinity, toggle: vi.fn(), ...over })
 
@@ -31,5 +31,14 @@ describe('station helpers', () => {
 
   it('reads typed genres', () => {
     expect(splitGenres(' jazz, smooth jazz ,, ')).toEqual(['jazz', 'smooth jazz'])
+  })
+})
+
+describe('a station logo', () => {
+  it('is square, give or take 1%', () => {
+    expect(isSquare(512, 512)).toBe(true)
+    expect(isSquare(1000, 990)).toBe(true)
+    expect(isSquare(1000, 989)).toBe(false)
+    expect(isSquare(300, 200)).toBe(false)
   })
 })

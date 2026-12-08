@@ -277,6 +277,85 @@ async fn radio_library_stations_from_the_directory_or_by_hand() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
     }
 
+    // Its country, set and cleared when editing.
+    for (country, expected) in [("Switzerland", json!("Switzerland")), ("", Value::Null)] {
+        let changed = send(
+            Method::PATCH,
+            format!("/api/v1/stations/{talk_id}"),
+            owner.clone(),
+            Some(json!({ "country": country })),
+        )
+        .await;
+        assert_eq!(changed.status(), StatusCode::OK);
+        assert_eq!(json(changed).await["country"], expected);
+    }
+
+    // An uploaded logo: shrunk to 512 px, kept as a PNG with its transparency, as the poster.
+    let put_logo = |token: String, body: Vec<u8>| {
+        let request = axum::http::Request::builder()
+            .method(Method::PUT)
+            .uri(format!("/api/v1/stations/{talk_id}/logo"))
+            .header(axum::http::header::AUTHORIZATION, format!("Bearer {token}"))
+            .header(axum::http::header::CONTENT_TYPE, "image/png")
+            .body(axum::body::Body::from(body))
+            .unwrap();
+        tower::ServiceExt::oneshot(app.clone(), request)
+    };
+    let logo_png = |width: u32, height: u32| {
+        let mut bytes = Vec::new();
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+            width,
+            height,
+            image::Rgba([200, 30, 30, 0]),
+        ))
+        .write_to(
+            &mut std::io::Cursor::new(&mut bytes),
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+        bytes
+    };
+    // Square only: station tiles are.
+    let not_square = put_logo(owner.clone(), logo_png(1000, 500)).await.unwrap();
+    assert_eq!(not_square.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        json(not_square).await["detail"],
+        "The logo must be square: this one is 1000 × 500 pixels"
+    );
+    let square = logo_png(1000, 1000);
+    assert_eq!(
+        put_logo(sam.clone(), square.clone())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        put_logo(owner.clone(), b"not an image".to_vec())
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::BAD_REQUEST
+    );
+    let uploaded = put_logo(owner.clone(), square).await.unwrap();
+    assert_eq!(uploaded.status(), StatusCode::OK);
+    assert!(json(uploaded).await["poster_url"].is_string());
+    let stored = data
+        .path()
+        .join("images")
+        .join(talk_id.to_string())
+        .join("station-logo.png");
+    let logo = image::open(&stored).unwrap();
+    assert_eq!((logo.width(), logo.height()), (512, 512));
+    assert!(logo.color().has_alpha());
+    let address: Option<String> =
+        sqlx::query_scalar("SELECT logo_url FROM stations WHERE item_id = ?")
+            .bind(talk_id)
+            .fetch_one(&state.db)
+            .await
+            .unwrap();
+    assert_eq!(address, None);
+
     let removed = send(
         Method::DELETE,
         format!("/api/v1/stations/{talk_id}"),

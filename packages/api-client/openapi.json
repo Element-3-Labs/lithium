@@ -14172,7 +14172,7 @@
         "tags": [
           "radio"
         ],
-        "summary": "Changes a station's name, stream, logo, homepage or genres.",
+        "summary": "Changes a station's name, stream, logo, homepage, country or genres.",
         "operationId": "update_station",
         "parameters": [
           {
@@ -14239,6 +14239,96 @@
           },
           "409": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "x-scope": "full"
+      }
+    },
+    "/api/v1/stations/{id}/logo": {
+      "put": {
+        "tags": [
+          "radio"
+        ],
+        "summary": "Sets a station's logo from an uploaded image (JPEG, PNG or WebP body, up to 10 MB), in place of\nits logo address. It must be square; kept as a PNG at most 512 px on a side, transparency and all.",
+        "operationId": "upload_station_logo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Station (item) id",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "JPEG, PNG or WebP",
+          "content": {
+            "image/*": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Item"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Larger than 10 MB",
             "content": {
               "application/json": {
                 "schema": {
@@ -22564,6 +22654,13 @@
         "type": "object",
         "description": "A station to add: one of the directory (`directory_id`), or one entered by hand (`name` and `url`).",
         "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where it broadcasts from, as people say it (\"France\")."
+          },
           "directory_id": {
             "type": [
               "string",
@@ -25925,8 +26022,14 @@
       },
       "StationChange": {
         "type": "object",
-        "description": "Changes to a station; fields left out keep their value, an empty logo or homepage removes it.",
+        "description": "Changes to a station; fields left out keep their value, an empty logo, homepage or country\nremoves it.",
         "properties": {
+          "country": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "genres": {
             "type": [
               "array",

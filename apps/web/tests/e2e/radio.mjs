@@ -90,15 +90,37 @@ await bar.getByRole('button', { name: 'Next station' }).click()
 await page.getByRole('region', { name: 'Now playing: Talk Live (live radio)' }).waitFor()
 await page.getByRole('button', { name: 'Stop and close the player' }).click()
 
-step('a station is edited from its right-click menu, then removed with a long press (no ⋯ button)')
+step('a station is edited from its right-click menu (a logo uploaded, square only; its country), then removed with a long press (no ⋯ button)')
 if (await page.getByRole('button', { name: /^More for Talk Live/ }).count()) throw new Error('a station still has a ⋯ button')
 await page.getByRole('button', { name: 'Play Talk Live' }).click({ button: 'right' })
 await page.getByRole('menuitem', { name: 'Edit' }).click()
 const edit = page.getByRole('dialog')
 await edit.getByLabel('Name').fill('Talk Radio')
+await edit.getByLabel('Country (optional)').fill('Switzerland')
+// A logo uploaded from the device: square only.
+const png = async (width, height) =>
+  Buffer.from(
+    await page.evaluate(([w, h]) => {
+      const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h })
+      const draw = canvas.getContext('2d')
+      draw.fillStyle = '#c33'
+      draw.fillRect(0, 0, w, h)
+      return canvas.toDataURL('image/png').split(',')[1]
+    }, [width, height]),
+    'base64',
+  )
+const picker = edit.locator('input[type="file"]')
+await picker.setInputFiles({ name: 'wide.png', mimeType: 'image/png', buffer: await png(300, 200) })
+await edit.getByRole('alert').filter({ hasText: 'The logo must be square: this one is 300 × 200 pixels' }).waitFor()
+await picker.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer: await png(300, 300) })
+await edit.getByRole('img', { name: 'The logo to upload' }).waitFor()
 await edit.getByRole('button', { name: 'Save' }).click()
 await edit.waitFor({ state: 'hidden' })
-await page.getByRole('button', { name: 'Play Talk Radio' }).waitFor()
+await page.getByRole('button', { name: 'Play Talk Radio' }).getByText(/^Switzerland/).waitFor()
+await page.waitForFunction(() => {
+  const img = document.querySelector('button[aria-label="Play Talk Radio"] img')
+  return img?.complete && img.naturalWidth > 0
+}, null, { timeout: 10000 })
 // Enter held, as a remote's OK: the menu opens and the station doesn't play.
 await page.getByRole('button', { name: 'Play Talk Radio' }).focus()
 await page.keyboard.down('Enter')

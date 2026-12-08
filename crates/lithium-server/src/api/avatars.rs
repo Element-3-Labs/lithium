@@ -20,9 +20,9 @@ const SIZE: u32 = 512;
 /// Largest accepted source dimension, so a small file can't decode into a huge image.
 const MAX_DIMENSION: u32 = 8000;
 
-/// Decodes, centre-crops to a square, resizes to at most [`SIZE`] and encodes a JPEG.
-pub(crate) fn process(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
-    let unreadable = || ApiError::BadRequest("the photo must be a JPEG, PNG or WebP image".into());
+/// Decodes an uploaded image (`what`: "the photo"), refusing anything else and huge dimensions.
+pub(crate) fn decode(bytes: &[u8], what: &str) -> Result<image::DynamicImage, ApiError> {
+    let unreadable = || ApiError::BadRequest(format!("{what} must be a JPEG, PNG or WebP image"));
     let mut reader = image::ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .map_err(|_| unreadable())?;
@@ -31,12 +31,17 @@ pub(crate) fn process(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
     limits.max_image_height = Some(MAX_DIMENSION);
     limits.max_alloc = Some(512 * 1024 * 1024);
     reader.limits(limits);
-    let image = reader.decode().map_err(|e| match e {
+    reader.decode().map_err(|e| match e {
         image::ImageError::Limits(_) => ApiError::BadRequest(format!(
-            "the photo must be at most {MAX_DIMENSION} pixels on each side"
+            "{what} must be at most {MAX_DIMENSION} pixels on each side"
         )),
         _ => unreadable(),
-    })?;
+    })
+}
+
+/// Decodes, centre-crops to a square, resizes to at most [`SIZE`] and encodes a JPEG.
+pub(crate) fn process(bytes: &[u8]) -> Result<Vec<u8>, ApiError> {
+    let image = decode(bytes, "the photo")?;
     let side = image.width().min(image.height());
     let square = image.crop_imm(
         (image.width() - side) / 2,
