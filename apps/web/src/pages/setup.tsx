@@ -251,6 +251,11 @@ export default function Setup() {
             <LibraryFields key={added.length} kind={kind} onKindChange={setKind} name={name} onNameChange={setName} folders={folders} onFoldersChange={setFolders} />
             {errorText}
             <div className="flex flex-wrap justify-end gap-3">
+              {!added.length && (
+                <Button type="button" variant="ghost" size="lg" disabled={busy} onClick={() => setStep('tmdb')}>
+                  Skip for now
+                </Button>
+              )}
               <Button type="button" variant="secondary" size="lg" disabled={busy || !folders.length} onClick={(e) => void addLibrary(e, false)}>
                 <Plus />
                 Add, then another

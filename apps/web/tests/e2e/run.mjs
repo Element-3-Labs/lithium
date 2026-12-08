@@ -105,6 +105,7 @@ const SCRIPTS = {
   shares: { skip: 'needs an SMB share (SMB_URL, SMB_USER, SMB_PASSWORD)' },
   sidebar: { servers: ['golden'], before: sidebarFixture },
   signout: { servers: ['golden'], app: true, env: (c) => ({ SERVER: c.hosts[0] }) },
+  'setup-skip': { servers: ['blank'] },
   smoke: { servers: ['blank'], env: (c) => ({ MEDIA_DIR: c.fixture.media }) },
   // Its own torrent port: another Lithium on this machine may hold the default one.
   streaming: { servers: ['golden'], env: (c) => ({ TMDB_KEY: c.fixture.tmdbKey }), before: async (c) => (await session(c.urls[0])).put('/settings/downloads', { port: await freePort() }) },
