@@ -2,8 +2,8 @@ import type { Schemas } from '@lithium/api-client'
 import { LIGHT_ROW, useProgressive } from '@/hooks/useProgressive'
 import { offlineReady } from '@/lib/offline/catalog'
 import { keptOffline } from '@/lib/offline/actions'
-import { formatDuration, timeAgo, unwrap } from '@lithium/core'
-import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
+import { audioDetails, audioFormat, formatDuration, timeAgo, unwrap } from '@lithium/core'
+import { ArrowDown, ArrowUp, Disc3, GripVertical, ListEnd, ListPlus, LogOut, House, Pause, Pencil, Pin, PinOff, Play, Share2, Shuffle, SlidersHorizontal, Trash2, X } from 'lucide-react'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router'
 import { toast } from 'sonner'
@@ -28,7 +28,7 @@ import { inStreamingLibrary, useLibraries } from '@/lib/libraries'
 import TileBadge from '@/components/TileBadge'
 import { useNav } from '@/lib/nav'
 import { can, KIND_LABELS, loadPlaylists, ROLE_LABELS } from '@/lib/playlists'
-import { addToQueue, isMusic, playNext, playNow, toEntries } from '@/lib/queue'
+import { addToQueue, isCurrent, isMusic, playNext, playNow, queue as playQueue, toEntries } from '@/lib/queue'
 import { api, entry, useServers } from '@/lib/servers'
 import OfflineToggle from '@/components/OfflineToggle'
 import { cn } from '@/lib/utils'
@@ -45,6 +45,7 @@ export default function Page() {
   const navigate = useNav()
   const [playlist, setPlaylist] = useState<Playlist | null | undefined>(undefined)
   const [playable, setPlayable] = useState<Playable[]>([])
+  const nowPlaying = playQueue.use()
   // Each entry's song (album, artist) without a search per row: thousands of tracks.
   const songs = useMemo(() => new Map(playable.map((p) => [p.id, p])), [playable])
   // Offline pills follow what this device keeps.
@@ -248,7 +249,7 @@ export default function Page() {
         {said}
       </p>
       {entries.length ? (
-        <ol ref={list} data-arrival className="relative flex max-w-4xl flex-col gap-1" aria-label="Playlist">
+        <ol ref={list} data-arrival className="relative flex flex-col gap-1" aria-label="Playlist">
           {entries.slice(0, shown).map((entry, index) => {
             const key = String(entry.entry_id)
             const floating = drag?.key === key
@@ -258,6 +259,10 @@ export default function Page() {
             const line = [song?.artist, song?.album].filter(Boolean).join(' · ') || entry.year || null
             const by = entry.added_by !== me?.id && entry.added_by_name ? `Added by ${entry.added_by_name} · ${timeAgo(entry.entry_added_at)}` : null
             const length = entry.length ?? 0
+            const quality = entry.kind === 'track' ? audioFormat(entry.audio_codec) : null
+            const isNow = isCurrent(nowPlaying, { server, item: entry })
+            const playingNow = isNow && !nowPlaying?.paused
+            const RowIcon = playingNow ? Pause : Play
             return (
               <Fragment key={key}>
                 {at.before && gap}
@@ -266,7 +271,11 @@ export default function Page() {
                   onPointerDown={startDrag(key, index)}
                   style={floating ? { top: drag.top, height: drag.height } : undefined}
                   className={cn(
-                    'group relative flex items-center gap-2 rounded-lg py-1.5 pr-2 pl-1 transition-colors select-none hover:bg-surface-raised',
+                    // As an album's tracks: one tinted strip per row, the playing one lighter.
+                    'group/row relative flex items-center gap-1 rounded-lg pl-1 transition-colors select-none hover:bg-foreground/10',
+                    isNow ? 'bg-surface-raised' : 'bg-surface/80',
+                    // Its focus ring goes round the whole row (handle and Remove too), as an album track's does.
+                    'has-[[data-act=play]:focus-visible]:bg-surface-raised has-[[data-act=play]:focus-visible]:outline-3 has-[[data-act=play]:focus-visible]:outline-offset-2 has-[[data-act=play]:focus-visible]:outline-[var(--ring)] has-[[data-act=play]:focus-visible]:outline-solid',
                     !floating && LIGHT_ROW,
                     floating && 'absolute inset-x-0 z-10 cursor-grabbing bg-surface-raised opacity-80 shadow-[0_12px_32px_-8px_rgb(0_0_0/0.7)] ring-1 ring-primary/50',
                   )}
@@ -280,7 +289,8 @@ export default function Page() {
                     <button
                       type="button"
                       data-act="play"
-                      aria-label={`Play from here: ${entry.title}`}
+                      aria-pressed={isNow}
+                      aria-label={`${playingNow ? 'Pause' : 'Play from here'}: ${entry.title}`}
                       onClick={() => !dragged.current && playNow(queueEntries(), index)}
                       onFocus={() => feature(entry, server)}
                       onBlur={() => feature(null, server)}
@@ -293,8 +303,16 @@ export default function Page() {
                         event.stopPropagation()
                         shift(entry, index, event.key === 'ArrowUp' ? -1 : 1)
                       }}
-                      className="flex min-w-0 flex-1 items-center gap-3 rounded-md p-1.5 pr-3 text-left outline-none focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-1 focus-visible:outline-[var(--ring)]"
+                      className={cn(
+                        'group flex min-w-0 flex-1 items-center gap-4 rounded-lg py-2 pr-4 text-left outline-none',
+                        !editable && 'pl-4',
+                      )}
                     >
+                      {/* The position, a play (or pause) icon on hover, focus and for what plays. */}
+                      <span className="grid w-8 flex-none place-items-center text-muted-foreground tabular-nums">
+                        <span className={cn(isNow ? 'hidden' : 'group-hover:hidden group-focus-visible:hidden')}>{index + 1}</span>
+                        <RowIcon className={cn('size-4 fill-current text-primary', !isNow && 'hidden group-hover:block group-focus-visible:block')} aria-hidden />
+                      </span>
                       <span className={cn('flex-none overflow-hidden rounded-md bg-surface-raised', entry.kind === 'track' ? 'size-12' : 'h-12 w-8')}>
                         {(entry.poster_url ?? entry.parent_id) != null && (
                           <ServerImg server={server} src={entry.poster_url ?? `/api/v1/items/${entry.parent_id}/images/poster?v=0`} width={48} alt="" className="size-full object-cover" />
@@ -307,11 +325,16 @@ export default function Page() {
                       {entry.watched && !isMusic(entry.kind) && <TileBadge state="watched" inline />}
                       {keptOffline(server, entry.id) && <TileBadge state="offline" inline />}
                       {inStreamingLibrary(libraries, server, entry) && <TileBadge state="stream" inline />}
+                      {quality && (
+                        <span className="hidden flex-none text-sm text-muted-foreground tabular-nums sm:block" title={audioDetails(entry.bitrate, entry.sample_rate, entry.audio_channels) || undefined}>
+                          {quality}
+                        </span>
+                      )}
                       {length >= 1 && <span className="flex-none text-sm text-muted-foreground tabular-nums">{formatDuration(length)}</span>}
                     </button>
                   </ItemContextMenu>
                   {editable && (
-                    <Button variant="ghost" size="icon" className="size-8" data-act="remove" aria-label={`Remove ${entry.title}`} onClick={() => removeEntry(entry, index)}>
+                    <Button variant="ghost" size="icon" className="mr-1 size-8" data-act="remove" aria-label={`Remove ${entry.title}`} onClick={() => removeEntry(entry, index)}>
                       <X className="size-4" />
                     </Button>
                   )}

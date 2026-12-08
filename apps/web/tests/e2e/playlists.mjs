@@ -130,6 +130,15 @@ async function run(name) {
   await alex.getByText('1 item').waitFor()
   await alex.getByRole('button', { name: 'Play', exact: true }).click()
   await alex.getByRole('region', { name: /^Now playing/ }).waitFor()
+  // As on an album: the row that plays is marked, and offers Pause.
+  await rows.first().locator('[data-act="play"][aria-pressed="true"]').waitFor()
+  await rows.first().getByRole('button', { name: /^Pause: / }).waitFor()
+  // Keys on a row: the focus ring goes round the whole row, handle and Remove included.
+  await rows.first().locator('[data-act="play"]').focus()
+  await alex.keyboard.press('Tab')
+  await alex.keyboard.press('Shift+Tab')
+  if ((await rows.first().evaluate((row) => getComputedStyle(row).outlineStyle)) !== 'solid') throw new Error('the focused row has no ring round it')
+  await alex.screenshot({ path: `${out}/playlists-${name}-focus.png` })
 
   step('♥ on a movie puts it in Favorites, from the sidebar')
   await alex.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Movies' }).first().click()
