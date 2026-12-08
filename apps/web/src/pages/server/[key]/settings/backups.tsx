@@ -179,6 +179,8 @@ function Backups() {
     run('now', async () => {
       await unwrap(api().POST('/api/v1/server/backups'))
       setState({ ...state, running: true })
+      // A small server can finish before the page hears it started: ask once, the events do the rest.
+      load()
       toast.success('Backing up', { description: 'It shows on Activity while it runs.' })
     })
 
