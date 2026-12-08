@@ -9,7 +9,7 @@ sections:
     points:
       - Kids profiles that only show titles for their age
       - Choose which libraries each person sees
-      - One household across all your Lithium servers
+      - Profiles follow you to all your Lithium servers
     shot: household
     alt: The "Who's watching?" screen with household profiles
   - heading: Invite friends in two minutes
