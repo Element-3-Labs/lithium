@@ -1,5 +1,6 @@
 // Voice commands with a stand-in for the browser's speech recognition: "Daft Punk" opens the artist,
-// "joue Daft Punk" plays it, "pause" pauses, and something unclear shows the choices.
+// "joue Daft Punk" plays it, "pause" pauses, something unclear shows the choices, and a tapped mic
+// acts once the words stop.
 // Usage: LITHIUM_URL=http://localhost:18817 BROWSER=chrome|webkit OUT_DIR=… node tests/e2e/voice.mjs
 // The server has an `alex` / "a long password" owner and music by Daft Punk.
 import { chromium, webkit } from 'playwright-core'
@@ -72,10 +73,13 @@ await say('play zzqx')
 await page.getByRole('dialog', { name: 'Search or jump to' }).waitFor()
 await page.keyboard.press('Escape')
 
-step('the mic button listens too')
+step('the mic button listens too, and acts once the words stop (no second tap)')
 await page.evaluate(() => (window.__say = 'suivant'))
 await page.getByRole('button', { name: 'Speak a command' }).click()
-await page.getByRole('button', { name: 'Stop listening' }).click()
+await page.getByRole('button', { name: 'Stop listening' }).waitFor()
+await page.getByRole('status').filter({ hasText: 'suivant' }).waitFor()
+// Stopped by itself after the quiet moment: the button is back.
+await page.getByRole('button', { name: 'Speak a command' }).waitFor({ timeout: 5000 })
 
 if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
 console.log(`✓ [${name}] voice`)

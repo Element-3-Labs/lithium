@@ -149,7 +149,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
             aria-pressed={listening}
             title="Speak a command (hold ⌥ Space)"
             className={cn(rowButton, listening && rowCurrent)}
-            onClick={() => (listening ? void stopListening() : startListening())}
+            onClick={() => (listening ? void stopListening() : startListening(true))}
           >
             <Mic className="size-5" />
           </button>
