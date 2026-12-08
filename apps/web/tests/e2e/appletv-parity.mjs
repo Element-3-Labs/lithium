@@ -12,7 +12,11 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const api = apiAs(LITHIUM_URL, USER_NAME, USER_PASSWORD)
 const library = (await api('/libraries')).find((l) => l.kind === 'movies')
 const [movie] = (await api(`/libraries/${library.id}/items?limit=1`)).items
+const credit = (await api(`/items/${movie.id}`)).credits?.[0]
+const person = credit && (await api(`/people/${credit.person_id}`))
 await api.close()
+const { public_key: serverKey } = await fetch(`${LITHIUM_URL}/api/v1/health`).then((r) => r.json())
+const personPath = person && `/people/${encodeURIComponent(serverKey)}/${person.id}`
 /** Long enough for the focused tile to be featured (120 ms) and its backdrop to load and fade in. */
 const SETTLE = 2500
 
@@ -22,6 +26,14 @@ const screens = [
     name: 'home',
     web: (page) => page.getByRole('heading', { name: library.name }).waitFor(),
     tv: (d) => d.see(library.name, { button: true }),
+  },
+  {
+    // The rest of Home: scrolled to its end (the TV: the remote moving down to the last row).
+    name: 'home-end',
+    web: (page) => page.evaluate(() => document.scrollingElement.scrollTo(0, document.scrollingElement.scrollHeight)),
+    tv: async (d) => {
+      for (let i = 0; i < 12; i++) await d.remote('down')
+    },
   },
   {
     name: 'library',
@@ -45,6 +57,21 @@ const screens = [
       await d.see('Play', { button: true })
     },
   },
+  ...(person
+    ? [
+        {
+          name: 'person',
+          web: async (page) => {
+            await page.goto(`${APP_URL}${personPath}`)
+            await page.getByRole('heading', { name: person.name, level: 1 }).waitFor()
+          },
+          tv: async (d) => {
+            await d.openUrl(`lithium:/${personPath}`)
+            await d.see(person.name)
+          },
+        },
+      ]
+    : []),
 ]
 
 step('the web UI in TV mode')

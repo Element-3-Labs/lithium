@@ -7,7 +7,7 @@ The Lithium app for Apple TV: Expo with `react-native-tvos`. tvOS has no web vie
 - **Connect.** Asks for the server address (`192.168.1.20` → `http://192.168.1.20:8730`), checks `/api/v1/health`, and remembers it.
 - **Sign in.** Then the profile picker, with a PIN pad. The token is kept in the device's secure store.
 - **Shell.** The web's TV layout: the sidebar (Explore row, Home, libraries and Playlists in the person's order from `/me/sidebar`, their menu), the main column, "Back". No server administration: that stays in the web UI.
-- **Browse.** Home (Continue watching, then a row per library), a library's poster grid, details with play/resume, seasons and episodes, and watched state.
+- **Browse.** Home with the web's rows and Home settings (kept on the device), a library's grid with its toolbar (sort, filters, genre, search) and letter column, a person's filmography, details with play/resume, seasons and episodes, and watched state.
 - **Effects.** The focused tile tints the page (OKLab surfaces from its palette, as the web's `color-mix`) and shows its backdrop; the amber glow and grain otherwise; the navigation tick.
 - **Player.** Server playback sessions with AVPlayer's capabilities, so files are converted only when needed. It resumes, saves progress every 10 s, and offers audio and subtitle choice.
 - **Input.** The Siri Remote, through tvOS's native focus engine.

@@ -2,13 +2,14 @@ import type { Schemas } from '@lithium/api-client'
 import { episodeCode, plural, rtCaption } from '@lithium/core'
 import { effects, motion } from '@lithium/tokens'
 import { Check, Clapperboard, Film, Music, Tv } from 'lucide-react-native'
-import { memo, useEffect, useState } from 'react'
+import { memo, type ReactNode, useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import { tick } from '@/lib/navSound'
-import { colors, layout, px, radius, space, type } from '@/theme'
+import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Ring } from './Focusable'
+import { useTileWidth } from './Grid'
 import { useTheme } from '@/lib/artwork'
 
 type Item = Schemas['Item']
@@ -25,19 +26,28 @@ export const PosterTile = memo(function PosterTile({
   item,
   onPress,
   onFeature,
-  width = layout.rowTile,
+  width: given,
   subtitle,
+  badges,
+  showProgress = true,
   autoFocus,
 }: {
   item: Item
   onPress: () => void
   /** Focus came (`true`) or went: the page features the item (useFocusArtwork). */
   onFeature?: (item: Item, on: boolean) => void
+  /** The drawn width: the row's or grid's (TileWidth) unless given. */
   width?: number
   subtitle?: string
+  /** Drawn over the poster's bottom-left corner (viewer avatars). */
+  badges?: ReactNode
+  /** Off where the person's own progress isn't the point (Top watched). */
+  showProgress?: boolean
   autoFocus?: boolean
 }) {
   const theme = useTheme()
+  const inherited = useTileWidth()
+  const width = given ?? inherited
   const [focused, setFocused] = useState(false)
   const grow = useSharedValue(1)
   useEffect(() => {
@@ -53,7 +63,7 @@ export const PosterTile = memo(function PosterTile({
   const Fallback = FALLBACK[item.kind]
   const marks = !MUSIC.includes(item.kind)
   const { position, duration, watched } = item
-  const progress = marks && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
+  const progress = marks && showProgress && !watched && position > 0 && duration ? Math.min(100, (position / duration) * 100) : null
   const caption =
     subtitle ??
     (asShow
@@ -103,6 +113,7 @@ export const PosterTile = memo(function PosterTile({
               <Text style={[type.label, { color: '#fff', fontWeight: '600' }]}>{item.unwatched_count}</Text>
             </View>
           ) : null}
+          {badges && <View style={{ position: 'absolute', left: space[2], bottom: space[2], flexDirection: 'row', alignItems: 'center', gap: space[1.5] }}>{badges}</View>}
           {progress !== null && (
             <View accessibilityRole="progressbar" accessibilityLabel="Watched so far" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: space[1], backgroundColor: 'rgba(0,0,0,0.5)' }}>
               <View style={{ width: `${progress}%`, height: '100%', backgroundColor: theme.accent }} />

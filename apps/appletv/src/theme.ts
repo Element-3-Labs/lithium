@@ -67,3 +67,9 @@ export const layout = {
   ring: sizes.focusRing,
   ringOffset: sizes.focusOffset,
 }
+
+/** Tailwind's `color/30`: a `#rrggbb` or `#rrggbbaa` colour at `a` of its opacity. */
+export function withAlpha(color: string, a: number) {
+  const base = color.length === 9 ? parseInt(color.slice(7), 16) / 255 : 1
+  return color.slice(0, 7) + Math.round(base * a * 255).toString(16).padStart(2, '0')
+}

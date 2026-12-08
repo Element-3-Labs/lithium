@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { BackHandler, TVEventControl } from 'react-native'
 import { ArtworkProvider } from '@/lib/artwork'
 import { useCastReceiver } from '@/lib/cast'
+import { loadHomeSections } from '@/lib/homeSections'
 import { loadNavSound } from '@/lib/navSound'
 import { SessionProvider, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
@@ -15,7 +16,10 @@ import { colors } from '@/theme'
  * the signed-in pages are in (app), with the sidebar.
  */
 export default function Layout() {
-  useEffect(() => void loadNavSound(), [])
+  useEffect(() => {
+    void loadNavSound()
+    void loadHomeSections()
+  }, [])
   const still = useReducedMotion()
   return (
     <SessionProvider>

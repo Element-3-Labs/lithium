@@ -56,8 +56,10 @@ export function Sidebar() {
   const entries: { id: string; render: () => ReactNode }[] = [
     { id: 'home', render: () => <NavItem key="home" icon={House} label="Home" current={active('/')} accentIcon onPress={go('/')} /> },
     ...libraries.map((library) => {
-      const to = `/library/${library.id}`
-      return { id: libraryEntry(key, library.id), render: () => <NavItem key={to} icon={libraryIcon(library)} label={library.name} current={pathname === to} onPress={go(to)} /> }
+      // The web's address; the TV has one server, so a page opened before its key is known (`-`) is still this library's.
+      const to = `/libraries/${encodeURIComponent(key || '-')}/${library.id}`
+      const here = pathname.startsWith('/libraries/') && pathname.endsWith(`/${library.id}`)
+      return { id: libraryEntry(key, library.id), render: () => <NavItem key={library.id} icon={libraryIcon(library)} label={library.name} current={here} onPress={here ? () => undefined : () => router.navigate(to as Href)} /> }
     }),
     {
       id: 'playlists',
