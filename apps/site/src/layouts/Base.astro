@@ -94,11 +94,11 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
               <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls={`${menu.id}-list`} aria-current={menu.items.some((m) => path.startsWith(m.href)) ? 'page' : undefined}>
                 <Icon name={menu.icon} class="hidden size-5 xl:block" />{menu.label}<Icon name="chevron" class="size-4 transition-transform [[aria-expanded=true]>&]:rotate-180" />
               </button>
-              <ul id={`${menu.id}-list`} class="floating absolute top-full left-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+              <ul id={`${menu.id}-list`} class={`floating absolute top-full ${menu.id === 'docs' ? 'right-0' : 'left-0'} mt-3 hidden w-max min-w-64 space-y-1 bg-surface p-2 whitespace-nowrap`}>
                 {menu.items.map((m) => (
                   <li>
                     <a href={m.href} class="nav-item items-start py-3" aria-current={current(m.href) ? 'page' : undefined}>
-                      <Icon name={m.icon} class="mt-0.5 size-5" />
+                      <Icon name={m.icon} class="mt-0.5 size-5 shrink-0" />
                       <span><span class="block font-medium text-foreground">{m.label}</span><span class="block text-sm">{m.blurb}</span></span>
                     </a>
                   </li>
@@ -113,16 +113,16 @@ const pageTitle = title === 'Lithium' ? 'Lithium · Your media, one free app' : 
           <button type="button" class="nav-item py-2" aria-expanded="false" aria-controls="feedback-list">
             <Icon name="inbox" /><span class="sr-only xl:not-sr-only">Feedback</span><Icon name="chevron" class="hidden size-4 transition-transform xl:block [[aria-expanded=true]>&]:rotate-180" />
           </button>
-          <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-80 space-y-1 bg-surface p-2">
+          <ul id="feedback-list" class="floating absolute top-full right-0 mt-3 hidden w-max min-w-64 space-y-1 bg-surface p-2 whitespace-nowrap">
             <li>
               <button type="button" data-feedback="feature" class="nav-item w-full items-start py-3 text-left">
-                <Icon name="sparkles" class="mt-0.5 size-5" />
+                <Icon name="sparkles" class="mt-0.5 size-5 shrink-0" />
                 <span><span class="block font-medium text-foreground">Request a feature</span><span class="block text-sm">Tell us what Lithium should do next</span></span>
               </button>
             </li>
             <li>
               <button type="button" data-feedback="issue" class="nav-item w-full items-start py-3 text-left">
-                <Icon name="shield" class="mt-0.5 size-5" />
+                <Icon name="shield" class="mt-0.5 size-5 shrink-0" />
                 <span><span class="block font-medium text-foreground">Declare an issue</span><span class="block text-sm">Something not working? Let us know</span></span>
               </button>
             </li>
