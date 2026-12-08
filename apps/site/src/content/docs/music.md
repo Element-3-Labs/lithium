@@ -3,7 +3,7 @@ title: Listening to music
 description: "The music bar and the full-screen player, the queue, keys and gestures, the sleep timer, lyrics, crossfade and the equalizer."
 group: Watching
 order: 5
-builtOn: [ffmpeg, lofty]
+builtOn: [ffmpeg, lofty, image, notify]
 ---
 
 Music plays in a bar along the bottom of the app, so you can keep browsing while it plays. The same queue holds songs and videos, and it's kept when Lithium closes.

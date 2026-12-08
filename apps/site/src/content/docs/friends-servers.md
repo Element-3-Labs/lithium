@@ -3,7 +3,7 @@ title: Several servers
 description: "Use more than one server on a device, and share your libraries with a friend."
 group: The big picture
 order: 3
-builtOn: [iroh]
+builtOn: [iroh, dalek]
 ---
 
 One device can use several Lithium servers, say a NAS and the desktop app's own server.

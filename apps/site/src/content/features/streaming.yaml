@@ -2,7 +2,7 @@ title: Plays everywhere
 description: Lithium plays your files as they are when it can, converts them when it must, and remembers where you stopped on every screen.
 lead: Press play and it plays. Lithium checks what each screen can handle and sends the original file whenever possible, so you get the full picture and sound.
 order: 4
-builtOn: [ffmpeg, openh264, hlsjs]
+builtOn: [ffmpeg, openh264, hlsjs, hyper]
 sections:
   - heading: Original quality first
     body: When a screen can play a file, Lithium sends it untouched. When it can't, Lithium converts only what's needed, live, and never lowers the resolution, drops HDR or turns lossless audio lossy unless the screen requires it.
