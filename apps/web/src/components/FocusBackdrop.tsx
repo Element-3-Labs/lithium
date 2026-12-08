@@ -1,6 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
 import { useEffect, useRef, useState } from 'react'
-import fallback from '@/assets/background.jpg'
 import { ServerImg } from '@/lib/image'
 import { cn } from '@/lib/utils'
 
@@ -27,7 +26,7 @@ function BackdropLayer({ layer, shown, onReady }: { layer: Layer; shown: boolean
 
 /**
  * Full-page artwork behind content, faded into the background colour; `server` is the item's
- * server. Without artwork, the Lithium background takes its place.
+ * server. Without artwork, the website's amber glow lights the top-right corner instead.
  */
 export default function FocusBackdrop({
   item,
@@ -76,8 +75,13 @@ export default function FocusBackdrop({
       {layers.map((layer) => (
         <BackdropLayer key={layer.id} layer={layer} shown={layer.id === showing} onReady={markReady} />
       ))}
-      {!url && <img key="fallback" src={fallback} alt="" className={cn(IMAGE, 'opacity-30 grayscale starting:opacity-0')} />}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,var(--background)_30%,transparent),linear-gradient(to_top,var(--background)_35%,transparent)]" />
+      {!url && (
+        <>
+          <div className="glow absolute -top-[25vh] -right-[10%] h-[60vh] w-[60%] rounded-full transition-opacity duration-[250ms] starting:opacity-0" />
+          <div className="grain absolute -top-[25vh] -right-[10%] h-[80vh] w-[70%] [--grain:0.12]" />
+        </>
+      )}
     </div>
   )
 }
