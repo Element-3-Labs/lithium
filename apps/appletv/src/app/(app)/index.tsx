@@ -8,6 +8,7 @@ import { HomeSettings } from '@/components/HomeSettings'
 import { KindToggles } from '@/components/KindToggles'
 import { LoadMore } from '@/components/LoadMore'
 import { Page } from '@/components/Page'
+import { openTitle } from '@/components/ItemMenu'
 import { PosterTile } from '@/components/PosterTile'
 import { Row } from '@/components/Row'
 import { ServerDownNotice } from '@/components/ServerDown'
@@ -200,19 +201,27 @@ export default function Home() {
     setSeen((current) => new Set([...current, ...ids]))
     for (const id of ids) void api.POST('/api/v1/requests/{id}/seen', { params: { path: { id } } }).catch(() => {})
   }
-  const open = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: String(item.id) } })
+  const open = (item: Item) => openTitle(titleRef(item, key))
+  /** The tile focus was put on (the first row's first), until the person moves. */
+  const preferred = useRef<Item | null>(null)
   const onFeature = useCallback(
     (item: Item, on: boolean) => {
-      if (on) setArrived(true)
+      if (on && item !== preferred.current) setArrived(true)
       feature(item, on)
     },
     [feature],
   )
-  // Keys land on content: the first tile of the first row (web lib/focusFirstMedia.ts), once.
+  // Keys land on content: the first tile of the first row (web lib/focusFirstMedia.ts). Rows load at
+  // different times: while the person hasn't moved, focus moves up to a row that shows above the one it's on.
   let given = arrived
-  const landing = () => !given && (given = true)
+  const landing = (item: Item) => {
+    if (given) return false
+    given = true
+    preferred.current = item
+    return true
+  }
   const tile = (item: Item, i: number, extra: Partial<ComponentProps<typeof PosterTile>> = {}) => (
-    <PosterTile key={titleRef(item, key)} item={item} onPress={() => open(item)} onFeature={onFeature} autoFocus={i === 0 && landing()} {...extra} />
+    <PosterTile key={titleRef(item, key)} item={item} onFeature={onFeature} autoFocus={i === 0 && landing(item)} {...extra} />
   )
 
   return (

@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
 import { initial, plural, unwrap } from '@lithium/core'
-import { router, useLocalSearchParams } from 'expo-router'
+import { useLocalSearchParams } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
@@ -88,7 +88,7 @@ export default function Person() {
             <Grid rowGap={space[10]}>
               {group.credits.map((credit, i) => (
                 <View key={credit.item.id} style={{ gap: space[1] }}>
-                  <PosterTile item={credit.item} autoFocus={g === 0 && i === 0} onFeature={feature} onPress={() => router.push({ pathname: '/item/[id]', params: { id: String(credit.item.id) } })} />
+                  <PosterTile item={credit.item} autoFocus={g === 0 && i === 0} onFeature={feature} />
                   <Text numberOfLines={1} style={[type.bodySm, { color: colors.muted }]}>
                     {credit.roles.map(roleLabel).join(' · ')}
                   </Text>

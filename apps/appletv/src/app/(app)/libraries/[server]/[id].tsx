@@ -283,7 +283,6 @@ export default function Library() {
                       if (on && pendingFocus === i) setPendingFocus(null)
                       feature(it, on)
                     }}
-                    onPress={() => router.push({ pathname: '/item/[id]', params: { id: String(item.id) } })}
                   />
                 ) : (
                   <Skeleton style={{ width: tile, aspectRatio: aspect, borderRadius: radius.lg }} />

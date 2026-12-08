@@ -32,27 +32,31 @@ export function Loading() {
 }
 
 /**
- * The web's Button: secondary (raised) or primary (accent, also a pressed toggle); `sm` 36 px tall,
- * default 40, `large` 48 (`height` overrides it, as the library toolbar's h-11); 8 px corners.
+ * The web's Button: secondary (raised), primary (accent, also a pressed toggle) or `ghost` (no fill);
+ * `sm` 36 px tall, default 40, `large` 48 (`height` overrides it, as the library toolbar's h-11); 8 px
+ * corners. Icon-only it's square unless `width` says otherwise (a large "⋯" is h-12 px-5). `selected`
+ * is a toggle's state that doesn't fill it (Favorite, Later).
  */
-export function Button({ label, onPress, primary, large, small, height, pressed, disabled, autoFocus, icon, accessibilityLabel, onFocus }: { label?: string; onPress: () => void; primary?: boolean; large?: boolean; small?: boolean; height?: number; pressed?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; accessibilityLabel?: string; onFocus?: () => void }) {
+export function Button({ label, onPress, onLongPress, primary, ghost, large, small, height, width, pressed, selected, disabled, autoFocus, icon, accessibilityLabel, onFocus }: { label?: string; onPress: () => void; onLongPress?: () => void; primary?: boolean; ghost?: boolean; large?: boolean; small?: boolean; height?: number; width?: number; pressed?: boolean; selected?: boolean; disabled?: boolean; autoFocus?: boolean; icon?: ReactNode; accessibilityLabel?: string; onFocus?: () => void }) {
   const theme = useTheme()
   const filled = primary || pressed
   const padding = !label ? 0 : small ? (icon ? space[3] : space[4]) : large ? (icon ? space[5] : px(28)) : icon ? space[4] : space[5]
+  const state = pressed ?? selected
   return (
     <Focusable
       onPress={disabled ? undefined : onPress}
+      onLongPress={onLongPress}
       onFocus={onFocus}
       disabled={disabled}
       hasTVPreferredFocus={autoFocus}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
-      accessibilityState={pressed === undefined ? undefined : { selected: pressed }}
+      accessibilityState={state === undefined ? undefined : { selected: state }}
       radius={radius.md}
       style={[
         styles.button,
-        { height: height ?? (small ? px(36) : large ? px(48) : px(40)), paddingHorizontal: padding, gap: small ? space[1.5] : space[2], backgroundColor: filled ? theme.accent : theme.surfaceRaised },
-        !label && { width: height ?? (small ? px(36) : large ? px(48) : px(40)) },
+        { height: height ?? (small ? px(36) : large ? px(48) : px(40)), paddingHorizontal: padding, gap: small ? space[1.5] : space[2], backgroundColor: filled ? theme.accent : ghost ? undefined : theme.surfaceRaised },
+        !label && { width: width ?? height ?? (small ? px(36) : large ? px(48) : px(40)) },
         disabled && { opacity: 0.5 },
       ]}
     >

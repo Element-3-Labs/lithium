@@ -7,7 +7,8 @@ The Lithium app for Apple TV: Expo with `react-native-tvos`. tvOS has no web vie
 - **Connect.** Asks for the server address (`192.168.1.20` → `http://192.168.1.20:8730`), checks `/api/v1/health`, and remembers it.
 - **Sign in.** Then the profile picker, with a PIN pad. The token is kept in the device's secure store.
 - **Shell.** The web's TV layout: the sidebar (Explore row, Home, libraries and Playlists in the person's order from `/me/sidebar`, their menu), the main column, "Back". No server administration: that stays in the web UI.
-- **Browse.** Home with the web's rows and Home settings (kept on the device), a library's grid with its toolbar (sort, filters, genre, search) and letter column, a person's filmography, details with play/resume, seasons and episodes, and watched state.
+- **Browse.** Home with the web's rows and Home settings (kept on the device), a library's grid with its toolbar (sort, filters, genre, search) and letter column, a person's filmography.
+- **Title pages.** At the web's address (`title/<ref>`): the header (cover, facts, scores, overview), Play or Resume, Play on…, From the start, Mark watched, Favorite, Later and "⋯"; seasons, episodes, tracks or albums; Cast & crew; the Details with Advanced on. Holding select on a tile, episode or track opens its menu. A provider's title no library has shows its details from TMDB, TVmaze or MusicBrainz, to request it (movie details need `EXPO_PUBLIC_TMDB_KEY` at build time).
 - **Effects.** The focused tile tints the page (OKLab surfaces from its palette, as the web's `color-mix`) and shows its backdrop; the amber glow and grain otherwise; the navigation tick.
 - **Player.** Server playback sessions with AVPlayer's capabilities, so files are converted only when needed. It resumes, saves progress every 10 s, and offers audio and subtitle choice.
 - **Input.** The Siri Remote, through tvOS's native focus engine.

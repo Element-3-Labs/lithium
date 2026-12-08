@@ -2,6 +2,7 @@ import { Unplug } from 'lucide-react-native'
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
+import { useTheme } from '@/lib/artwork'
 import { Button } from './ui'
 
 /**
@@ -20,6 +21,30 @@ export function ServerDownNotice({ name, onRetry }: { name: string | null; onRet
       </View>
       <Button
         small
+        label={checking ? 'Checking…' : 'Try again'}
+        disabled={checking}
+        onPress={() => {
+          setChecking(true)
+          void onRetry().finally(() => setChecking(false))
+        }}
+      />
+    </View>
+  )
+}
+
+/** A page whose server doesn't answer (web ServerDownState): what shows again once it's back, and Try again. */
+export function ServerDownState({ name, what, onRetry }: { name: string | null; what: string; onRetry: () => Promise<unknown> }) {
+  const theme = useTheme()
+  const [checking, setChecking] = useState(false)
+  return (
+    <View style={{ alignItems: 'flex-start', gap: space[4], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+      <Unplug size={px(32)} color={colors.muted} />
+      <View style={{ gap: space[2] }}>
+        <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>{`${name || 'This server'} isn’t answering`}</Text>
+        <Text style={[type.body, { color: colors.muted }]}>{`${what} shows again as soon as it’s back.`}</Text>
+      </View>
+      <Button
+        autoFocus
         label={checking ? 'Checking…' : 'Try again'}
         disabled={checking}
         onPress={() => {

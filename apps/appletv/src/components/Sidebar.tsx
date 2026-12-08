@@ -12,6 +12,7 @@ import { useSession } from '@/lib/session'
 import { colors, layout, logoFont, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
 import { Focusable } from './Focusable'
+import { MenuItem } from './ItemMenu'
 
 type Playlist = Schemas['PlaylistSummary']
 const PLAYLIST_ICONS: Record<string, LucideIcon> = { favorites: Heart, later: Clock, smart: Sparkles, manual: ListMusic }
@@ -192,23 +193,6 @@ function UserMenu({ user }: { user: Schemas['User'] }) {
         </TVFocusGuideView>
       </Modal>
     </View>
-  )
-}
-
-/** A menu row (web ui/dropdown-menu): no ring, a light fill when focused. */
-function MenuItem({ icon: Icon, label, count, first, onPress }: { icon: LucideIcon; label: string; count?: number; first?: boolean; onPress: () => void }) {
-  return (
-    <Focusable ring={false} hasTVPreferredFocus={first} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} radius={radius.sm}>
-      {({ focused }) => (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
-          <Icon size={px(16)} color={colors.muted} />
-          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: colors.foreground }]}>
-            {label}
-          </Text>
-          {count !== undefined && <Text style={[type.bodySm, { color: colors.muted }]}>{count}</Text>}
-        </View>
-      )}
-    </Focusable>
   )
 }
 

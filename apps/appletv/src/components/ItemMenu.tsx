@@ -1,0 +1,171 @@
+import type { ApiClient, Schemas } from '@lithium/api-client'
+import { builtinKinds, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
+import { type Href, router } from 'expo-router'
+import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
+import { Fragment, useRef } from 'react'
+import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-native'
+import { useReducedMotion } from 'react-native-reanimated'
+import { useTheme } from '@/lib/artwork'
+import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
+import { createStore } from '@/lib/store'
+import { colors, px, radius, space, type } from '@/theme'
+import { Focusable } from './Focusable'
+import { Button } from './ui'
+
+type Item = Schemas['Item']
+
+/** One action of an item's menu; `group` starts a new section (web components/ItemMenu.tsx). */
+export type MenuAction = { label: string; icon?: LucideIcon; onSelect: () => void; group?: boolean }
+
+/** Where a menu opens: under its button (from its left edge), or over a tile. */
+type Anchor = { x: number; y: number; width: number; height: number }
+const open = createStore<{ actions: MenuAction[]; anchor: Anchor } | null>(null)
+/** A playlist for these items is being picked ("Add to playlist…", AddToPlaylist.tsx). */
+export const addingToPlaylist = createStore<{ items: Pick<Item, 'id' | 'kind' | 'title'>[] } | null>(null)
+
+/** Opens `actions` by the view `at` (a ref's measured window frame). */
+export function openMenu(actions: MenuAction[], at: View | null) {
+  if (!actions.length || !at) return
+  at.measureInWindow((x, y, width, height) => open.set({ actions, anchor: { x, y, width, height } }))
+}
+
+/** The menu, drawn once in the shell: the web's dropdown (w-60, raised, p-1), focus kept inside, Menu closes it. */
+export function ItemMenuHost() {
+  const current = open.use()
+  // Kept while the menu fades out: the Modal stays mounted so its dismissal runs the action.
+  const last = useRef(current)
+  if (current) last.current = current
+  const menu = last.current
+  const theme = useTheme()
+  const still = useReducedMotion()
+  const { width, height } = useWindowDimensions()
+  // The action runs once the menu is gone: a page or dialog opened under it couldn't take the focus.
+  const chosen = useRef<(() => void) | null>(null)
+  const run = () => {
+    chosen.current?.()
+    chosen.current = null
+  }
+  if (!menu) return null
+  const w = px(240)
+  const row = type.bodySm.lineHeight! + 2 * space[1.5]
+  const tall = menu.actions.length * row + menu.actions.filter((a, i) => a.group && i > 0).length * (space[2] + 1) + 2 * space[1]
+  const below = menu.anchor.y + menu.anchor.height + space[1]
+  const top = below + tall <= height - space[4] ? below : Math.max(space[4], menu.anchor.y - tall - space[1])
+  const left = Math.min(menu.anchor.x, width - w - space[4])
+  return (
+    <Modal transparent visible={!!current} animationType={still ? 'none' : 'fade'} onRequestClose={() => open.set(null)} onDismiss={run}>
+      <TVFocusGuideView
+        autoFocus
+        trapFocusUp
+        trapFocusDown
+        trapFocusLeft
+        trapFocusRight
+        accessibilityLabel="More actions"
+        style={{ position: 'absolute', left, top, width: w, borderRadius: radius.md, borderWidth: 1, borderColor: theme.border, backgroundColor: colors.surfaceRaisedFlat, padding: space[1], boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1), 0 2px 4px -2px rgba(0,0,0,0.1)' }}
+      >
+        {menu.actions.map((action, i) => (
+          <Fragment key={action.label}>
+            {action.group && i > 0 && <View style={{ height: 1, marginHorizontal: -space[1], marginVertical: space[1], backgroundColor: theme.border }} />}
+            <MenuItem
+              icon={action.icon}
+              label={action.label}
+              first={i === 0}
+              onPress={() => {
+                chosen.current = action.onSelect
+                open.set(null)
+              }}
+            />
+          </Fragment>
+        ))}
+      </TVFocusGuideView>
+    </Modal>
+  )
+}
+
+/** A menu row (web ui/dropdown-menu): no ring, a light fill when focused. */
+export function MenuItem({ icon: Icon, label, count, first, onPress }: { icon?: LucideIcon; label: string; count?: number; first?: boolean; onPress: () => void }) {
+  return (
+    <Focusable ring={false} hasTVPreferredFocus={first} accessibilityRole="button" accessibilityLabel={label} onPress={onPress} radius={radius.sm}>
+      {({ focused }) => (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2], paddingHorizontal: space[2], paddingVertical: space[1.5], borderRadius: radius.sm, backgroundColor: focused ? colors.foreground15 : undefined }}>
+          {Icon && <Icon size={px(16)} color={colors.muted} />}
+          <Text numberOfLines={1} style={[type.bodySm, { flex: 1, color: colors.foreground }]}>
+            {label}
+          </Text>
+          {count !== undefined && <Text style={[type.bodySm, { color: colors.muted }]}>{count}</Text>}
+        </View>
+      )}
+    </Focusable>
+  )
+}
+
+/** The header's "⋯" (web ItemMenuButton size lg): a secondary button, its menu under it. */
+export function ItemMenuButton({ actions, label = 'More actions' }: { actions: MenuAction[]; label?: string }) {
+  const at = useRef<View>(null)
+  if (!actions.length) return null
+  return (
+    <View ref={at} collapsable={false}>
+      <Button large width={px(56)} accessibilityLabel={label} icon={<Ellipsis size={px(16)} color={colors.foreground} />} onPress={() => openMenu(actions, at.current)} />
+    </View>
+  )
+}
+
+/**
+ * Play, Shuffle, Play next and Add to queue.
+ * shortcut: the play queue comes with music playback (appletv-music); these open its stub page meanwhile.
+ */
+export function queueActions({ shuffle = false } = {}): MenuAction[] {
+  const queue = () => router.push('/queue')
+  return [
+    { label: 'Play', icon: Play, onSelect: queue },
+    ...(shuffle ? [{ label: 'Shuffle', icon: Shuffle, onSelect: queue }] : []),
+    { label: 'Play next', icon: ListPlus, onSelect: queue },
+    { label: 'Add to queue', icon: ListEnd, onSelect: queue },
+  ]
+}
+
+/** Favorites, Later and "Add to playlist…" for an item that plays or holds media; none for others. */
+export function playlistActions(api: ApiClient, item: Pick<Item, 'id' | 'kind' | 'title'>, { builtin = true } = {}): MenuAction[] {
+  if (!mediaKind(item.kind)) return []
+  const toggle = (kind: 'favorites' | 'later') => () => void toggleBuiltin(api, kind, item.id).catch(() => {})
+  const leaf = builtin && builtinKinds.includes(item.kind)
+  return [
+    ...(leaf
+      ? [
+          { label: builtinEntry('favorites', item.id) ? 'Remove from Favorites' : 'Add to Favorites', icon: Heart, onSelect: toggle('favorites'), group: true },
+          { label: builtinEntry('later', item.id) ? 'Remove from Later' : 'Save for later', icon: Clock, onSelect: toggle('later') },
+        ]
+      : []),
+    { label: 'Add to playlist…', icon: ListMusic, onSelect: () => addingToPlaylist.set({ items: [item] }), group: !leaf },
+  ]
+}
+
+/** An item's title page (`ref`), with an action for it to run once loaded (`?do=play|start`). */
+export const openTitle = (ref: string, what?: 'play' | 'start') => router.push(`/title/${encodeURIComponent(ref)}${what ? `?do=${what}` : ''}` as Href)
+
+/**
+ * What can be done with a library item from a tile (web `itemActions`): queue music and videos; play,
+ * resume, mark watched, go up for films and shows. No downloads or match fixing on a TV.
+ */
+export function itemActions(api: ApiClient, item: Item, key: string, ref: string, onChanged?: () => void): MenuAction[] {
+  const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
+  if (isQueueable(item.kind)) {
+    const parent = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) } : null
+    return [...queueActions({ shuffle: item.kind === 'artist' || item.kind === 'album' }), ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []), ...playlistActions(api, item)]
+  }
+  if (isMusic(item.kind)) return []
+  const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched
+  const setWatched = (watched: boolean) => () => {
+    const path = { params: { path: { id: item.id } } }
+    void unwrap(watched ? api.PUT('/api/v1/items/{id}/watched', path) : api.DELETE('/api/v1/items/{id}/watched', path)).then(onChanged, () => {})
+  }
+  const actions: MenuAction[] = [{ label: resumable ? 'Resume' : 'Play', icon: Play, onSelect: () => openTitle(ref, 'play') }]
+  if (resumable) actions.push({ label: 'Play from the beginning', icon: RotateCcw, onSelect: () => openTitle(ref, 'start') })
+  const all = item.kind === 'show' || item.kind === 'season' ? ' all' : ''
+  actions.push(item.watched ? { label: 'Mark unwatched', icon: Check, onSelect: setWatched(false) } : { label: `Mark${all} watched`, icon: Check, onSelect: setWatched(true) })
+  const parent = up(item.parent_id)
+  if (parent && item.kind === 'episode') actions.push({ label: 'Go to season', icon: Tv, onSelect: parent, group: true })
+  if (parent && item.kind === 'season') actions.push({ label: 'Go to show', icon: Tv, onSelect: parent, group: true })
+  actions.push(...playlistActions(api, item))
+  return actions
+}

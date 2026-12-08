@@ -1,0 +1,455 @@
+import type { Schemas } from '@lithium/api-client'
+import {
+  audioFormat,
+  builtinKinds,
+  childRef,
+  CHILDREN_HEADING,
+  coverShape,
+  formatBytes,
+  formatDuration,
+  isMusic,
+  isPlayable,
+  isQueueable,
+  latest,
+  type MergedChild,
+  mergeChildren,
+  nextUpLabel,
+  parseRef,
+  pickEpisode,
+  type Ref,
+  type Source,
+  streamLine,
+  titleFacts,
+  titleRef,
+  unwrap,
+  watchedAnywhere,
+  watchedLabel,
+} from '@lithium/core'
+import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
+import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RotateCcw, Shuffle } from 'lucide-react-native'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Text, View } from 'react-native'
+import { AuthImage } from '@/components/AuthImage'
+import { CastRow } from '@/components/CastRow'
+import { Focusable } from '@/components/Focusable'
+import { Grid } from '@/components/Grid'
+import { itemActions, ItemMenuButton, type MenuAction, openMenu, openTitle, playlistActions, queueActions } from '@/components/ItemMenu'
+import { UpcomingOf } from '@/components/NextAiring'
+import { NotHere } from '@/components/NotHere'
+import { Page } from '@/components/Page'
+import { PlayOn } from '@/components/PlayOn'
+import { PosterTile } from '@/components/PosterTile'
+import { ScoreChips } from '@/components/ScoreChips'
+import { ServerDownState } from '@/components/ServerDown'
+import { Skeleton } from '@/components/Skeleton'
+import { TileBadge } from '@/components/TileBadge'
+import { COVER, Facts, TitleHeader } from '@/components/TitleHeader'
+import { SeasonList, THUMB } from '@/components/title/SeasonList'
+import { TrackList } from '@/components/title/TrackList'
+import { Button, ErrorText } from '@/components/ui'
+import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
+import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
+import { saving } from '@/lib/saving'
+import { useSession } from '@/lib/session'
+import { colors, px, radius, space, type } from '@/theme'
+
+type Item = Schemas['Item']
+type ItemDetail = Schemas['ItemDetail']
+
+/** Kinds a provider id names first: a lookup that also finds other kinds keeps these. */
+const TOP_LEVEL = ['movie', 'show', 'artist', 'album', 'video']
+
+/** A title reference; the TV has one server, so `s-<anything>-<id>` (a key not known yet) is still its item. */
+const readRef = (ref: string): Ref | null => parseRef(ref) ?? (/^s-.*-(\d+)$/.exec(ref) ? { by: 'server', server: '', id: Number(/-(\d+)$/.exec(ref)![1]) } : null)
+
+/**
+ * A title page (web pages/title/[ref].tsx in TV mode): its header (cover, title, facts, scores, the
+ * actions in the web's order: Play or Resume, Play on…, From the start, Mark watched, Favorite, Later, ⋯),
+ * then a show's seasons, a season's episodes, an album's tracks or an artist's albums, the cast, and
+ * the Details (with "Advanced" on). A provider's title no library has shows what it is, to request it.
+ * shortcut: the TV has one server, so a title's copies are its one item there.
+ */
+export default function Title() {
+  const params = useLocalSearchParams<{ ref: string; do?: string }>()
+  const ref = params.ref ?? ''
+  const parsed = readRef(ref)
+  const { api, key, user, serverName } = useSession()
+  const theme = useTheme()
+  builtins.use()
+  const [item, setItem] = useState<ItemDetail | null>(null)
+  const [children, setChildren] = useState<MergedChild[]>([])
+  const [childrenComing, setChildrenComing] = useState(0)
+  const [nextUp, setNextUp] = useState<MergedChild | null>(null)
+  const [seasonOf, setSeasonOf] = useState<number | null>(null)
+  const [artist, setArtist] = useState<string | null>(null)
+  const [streaming, setStreaming] = useState<Set<number>>(new Set())
+  const [notFound, setNotFound] = useState(false)
+  const [down, setDown] = useState(false)
+  const [error, setError] = useState('')
+  // A season or album focused here tints the page; without one, the title's own colours and backdrop.
+  const { feature } = useFocusArtwork(item && artOf(item))
+
+  const childrenOf = useCallback(
+    async (of: Item[]) => mergeChildren(await Promise.all(of.map(async (i) => ({ server: key, items: await unwrap(api.GET('/api/v1/items/{id}/children', { params: { path: { id: i.id } } })).catch((): Item[] => []) })))),
+    [api, key],
+  )
+
+  /** The item a reference names: by id, else by provider id (then its season and episode by number). */
+  const resolve = useCallback(async (): Promise<Item | null> => {
+    if (!parsed) return null
+    if (parsed.by === 'server') return unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: parsed.id } } }))
+    const found = await unwrap(api.GET('/api/v1/items/lookup', { params: { query: { [parsed.provider]: parsed.id } } }))
+    const kind = (found.find((i) => TOP_LEVEL.includes(i.kind)) ?? found[0])?.kind
+    let items = found.filter((i) => i.kind === kind)
+    if (parsed.season !== undefined) items = (await childrenOf(items)).find((c) => c.index === parsed.season)?.sources.map((s) => s.item) ?? []
+    if (parsed.episode !== undefined) items = (await childrenOf(items)).find((c) => c.index === parsed.episode)?.sources.map((s) => s.item) ?? []
+    return items[0] ?? null
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `ref` stands for `parsed`
+  }, [api, ref, childrenOf])
+
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      const first = await resolve()
+      if (!first) return setNotFound(true)
+      setNotFound(false)
+      setDown(false)
+      const [loaded, libraries] = await Promise.all([unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: first.id } } })), unwrap(api.GET('/api/v1/libraries')).catch(() => [])])
+      // A song has no page of its own: its album's.
+      if (loaded.kind === 'track' && loaded.parent_id != null) return router.replace(`/title/s-${key}-${loaded.parent_id}` as Href)
+      setStreaming(new Set(libraries.filter((l) => l.source === 'indexers').map((l) => l.id)))
+      setItem(loaded)
+      setChildrenComing(loaded.child_count)
+      const kids = loaded.child_count ? await childrenOf([loaded]) : []
+      setChildrenComing(0)
+      setChildren(kids)
+      setNextUp(null)
+      if (loaded.kind === 'season') setNextUp(pickEpisode(kids))
+      if (loaded.kind === 'show') {
+        const unwatched = (season: MergedChild) => season.sources.some((s) => (s.item.unwatched_count ?? 0) > 0)
+        const season = kids.find((s) => unwatched(s) && (s.index ?? 0) > 0) ?? kids.find((s) => (s.index ?? 0) > 0) ?? kids[0]
+        if (season) {
+          setSeasonOf(season.index)
+          setNextUp(pickEpisode(await childrenOf(season.sources.map((s) => s.item))))
+        }
+      }
+      if (loaded.kind === 'album' && loaded.parent_id != null) void unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: loaded.parent_id } } })).then((a) => setArtist(a.title), () => {})
+    } catch (e) {
+      const status = (e as { status?: number }).status
+      if (status === 404) setNotFound(true)
+      else if (status === undefined) setDown(true)
+      else setError((e as Error).message)
+    }
+  }, [api, key, resolve, childrenOf])
+
+  // Loaded each time the page shows: back from the player, progress and watched state changed (saved first).
+  const latestLoad = useRef(load)
+  latestLoad.current = load
+  useFocusEffect(
+    useCallback(() => {
+      void saving.current.then(() => latestLoad.current())
+    }, [ref]),
+  )
+
+  const sources: Source[] = item ? [{ server: key, item }] : []
+  const isStream = (s: Source) => streaming.has(s.item.library_id ?? -1)
+  const playable = !!item && isPlayable(item.kind)
+  const watched = watchedAnywhere(sources)
+  const resumable = latest(sources)
+
+  /** Plays a copy's file, from its place unless `fromStart`. */
+  async function playSource({ item: target }: Source, fromStart = false) {
+    try {
+      const detail = await unwrap(api.GET('/api/v1/items/{id}', { params: { path: { id: target.id } } }))
+      const file = detail.files[0]
+      if (!file) return setError('This item has no file to play.')
+      const start = fromStart || detail.watched ? 0 : detail.position
+      router.push({ pathname: '/play/[file]', params: { file: String(file.id), item: String(detail.id), start: String(start), title: detail.title } })
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+  /** The person's own copy (a streaming library's title can't play here yet: see `playButtons`). */
+  const resumeOrPlay = (all: Source[], fromStart = false) => {
+    const own = all.filter((s) => !isStream(s))
+    const copy = (!fromStart && latest(own)) || own[0]
+    if (copy) void playSource(copy, fromStart)
+  }
+  /** The header's main button: the album, the title (resumed), or a show's next episode. */
+  function primaryPlay() {
+    if (item?.kind === 'album' || item?.kind === 'artist') router.push('/queue')
+    else if (playable) resumeOrPlay(sources)
+    else if (nextUp) resumeOrPlay(nextUp.sources)
+  }
+
+  // A tile's menu sends its action here (`?do=play|start`) once the title is loaded.
+  useEffect(() => {
+    if (!params.do || !item) return
+    router.setParams({ do: undefined })
+    if (params.do === 'play') primaryPlay()
+    else if (params.do === 'start') resumeOrPlay(sources, true)
+  }, [params.do, item?.id, nextUp])
+
+  async function setWatched(value: boolean) {
+    if (!item) return
+    const path = { params: { path: { id: item.id } } }
+    try {
+      await unwrap(value ? api.PUT('/api/v1/items/{id}/watched', path) : api.DELETE('/api/v1/items/{id}/watched', path))
+      await load()
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }
+
+  /** Where a season, episode or other child opens: by number under a provider reference, else by id. */
+  function childLink(child: MergedChild): string {
+    const copy = child.sources[0]!.item
+    const base = ref.split('~')[0]!
+    if (parsed?.by === 'provider' && child.index != null) {
+      if (item?.kind === 'show') return childRef(base, child.index)
+      if (item?.kind === 'season' && parsed.season !== undefined) return childRef(base, parsed.season, child.index)
+    }
+    return ['season', 'episode', 'track'].includes(copy.kind) ? `s-${key}-${copy.id}` : titleRef(copy, key)
+  }
+
+  if (down && !item) return <Page>{<ServerDownState name={serverName} what="This title" onRetry={load} />}</Page>
+  if (notFound && parsed?.by === 'provider' && parsed.season === undefined) return <NotHere reference={ref} />
+  if (notFound)
+    return (
+      <Page>
+        <View style={{ borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[10] }}>
+          <Text accessibilityRole="header" style={[type.titleSm, { fontSize: px(20), color: colors.foreground }]}>
+            This isn’t available
+          </Text>
+          <Text style={[type.body, { marginTop: space[2], color: colors.muted }]}>It may have been removed, or it isn’t shared with you.</Text>
+        </View>
+      </Page>
+    )
+  if (!item)
+    return (
+      <Page>
+        <ErrorText>{error}</ErrorText>
+        {!error && (
+          <View accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: space[10] }}>
+            <Skeleton style={{ width: COVER, aspectRatio: 2 / 3, borderRadius: radius.xl }} />
+            <Skeleton style={{ flex: 1, height: px(160), borderRadius: radius.xl }} />
+          </View>
+        )}
+      </Page>
+    )
+
+  const icon = (Icon: typeof Play, color: string, fill?: boolean) => <Icon size={px(16)} color={color} fill={fill ? color : 'none'} />
+  /** Play for the person's own copies (the title opens on it); a streaming library's copy shows its line instead. */
+  const playButtons = (copies: Source[], label: string) =>
+    copies.some((c) => !isStream(c)) ? <Button large primary autoFocus icon={icon(Play, theme.accentForeground, true)} label={label} onPress={() => resumeOrPlay(copies)} /> : null
+  const headerActions: MenuAction[] = [
+    ...(isQueueable(item.kind) ? queueActions().slice(1) : []),
+    ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`) }] : []),
+    ...playlistActions(api, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
+  ]
+  const trackActions = (track: Item): MenuAction[] => [
+    { label: 'Play', icon: Play, onSelect: () => router.push('/queue') },
+    { label: 'Play next', icon: ListPlus, onSelect: () => router.push('/queue') },
+    { label: 'Add to queue', icon: ListEnd, onSelect: () => router.push('/queue') },
+    ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`), group: true }] : []),
+    ...playlistActions(api, track),
+  ]
+  const heading = CHILDREN_HEADING[item.kind] ?? 'Contents'
+
+  return (
+    <Page>
+      <View style={{ gap: space[14] }}>
+        <TitleHeader
+          title={item.title}
+          shape={coverShape(item.kind)}
+          cover={item.poster_url && <AuthImage path={item.poster_url} width={COVER} transition={200} style={{ width: '100%', height: '100%' }} accessibilityLabel={item.title} />}
+          meta={
+            <View style={{ gap: space[2] }}>
+              {/* An album names its artist, linked to their page. */}
+              {item.kind === 'album' && artist && item.parent_id != null && (
+                <Focusable accessibilityRole="link" accessibilityLabel={artist} onPress={() => openTitle(`s-${key}-${item.parent_id}`)} style={{ alignSelf: 'flex-start', marginHorizontal: -space[1], paddingHorizontal: space[1] }}>
+                  <Text style={[type.titleSm, { fontSize: px(20), fontWeight: '500', color: colors.foreground }]}>{artist}</Text>
+                </Focusable>
+              )}
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space[3], rowGap: space[2] }}>
+                {watched && !isMusic(item.kind) && <TileBadge state="watched" />}
+                {sources.every(isStream) && <TileBadge state="stream" />}
+                <Facts facts={titleFacts(item, children.length)} rating={item.content_rating} />
+              </View>
+            </View>
+          }
+          actions={
+            <>
+              {item.kind === 'album' && children.length > 0 ? (
+                <>
+                  <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => router.push('/queue')} />
+                </>
+              ) : item.kind === 'artist' ? (
+                <>
+                  <Button large primary label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
+                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => router.push('/queue')} />
+                </>
+              ) : playable ? (
+                playButtons(sources, resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play')
+              ) : nextUp ? (
+                playButtons(nextUp.sources, nextUpLabel(nextUp, item.kind === 'season' ? item.index_number : seasonOf))
+              ) : null}
+              {playable && item.kind !== 'track' && item.files.length > 0 && <PlayOn item={item} start={() => (item.position > 0 && !item.watched ? item.position : 0)} />}
+              {playable && resumable && <Button large label="From the start" icon={icon(RotateCcw, colors.foreground)} onPress={() => resumeOrPlay(sources, true)} />}
+              {!isMusic(item.kind) && <Button large label={watchedLabel(watched, playable)} icon={icon(Check, colors.foreground)} onPress={() => void setWatched(!watched)} />}
+              {builtinKinds.includes(item.kind) && item.kind !== 'track' && (
+                <>
+                  <BuiltinToggle item={item.id} kind="favorites" />
+                  <BuiltinToggle item={item.id} kind="later" />
+                </>
+              )}
+              <ItemMenuButton actions={headerActions} />
+            </>
+          }
+        >
+          {item.stream && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[2] }}>
+              <Radio size={px(16)} color={item.stream.state === 'available' ? colors.success : colors.muted} />
+              <Text style={[type.bodySm, { fontWeight: '500', color: item.stream.state === 'available' ? colors.success : colors.muted }]}>{streamLine(item.stream)}</Text>
+            </View>
+          )}
+          <ScoreChips scores={item.scores} />
+          {item.kind === 'show' && <UpcomingOf tvdb={item.external_ids.thetvdb} imdb={item.external_ids.imdb} />}
+          {item.tagline ? <Text style={[type.bodyLg, { fontStyle: 'italic', color: 'rgba(236,236,236,0.8)' }]}>{item.tagline}</Text> : null}
+          {item.overview ? <Text style={[type.bodyLg, { maxWidth: px(18 * 0.55 * 68), color: 'rgba(236,236,236,0.9)' }]}>{item.overview}</Text> : null}
+          <ErrorText>{error}</ErrorText>
+        </TitleHeader>
+
+        {(children.length > 0 || childrenComing > 0) && (
+          <View accessibilityLabel={heading}>
+            <Text accessibilityRole="header" style={[type.title, { marginBottom: space[6], color: colors.foreground }]}>
+              {heading}
+            </Text>
+            {children.length === 0 ? (
+              <ChildrenSkeleton kind={item.kind} count={childrenComing} />
+            ) : item.kind === 'album' ? (
+              <TrackList
+                rows={children.map((child) => {
+                  const track = child.sources[0]!.item
+                  return { key: childLink(child), number: child.index, title: child.title, length: track.length, quality: audioFormat(track.audio_codec) }
+                })}
+                // shortcut: playing the album from a track needs the play queue (appletv-music); its stub page meanwhile.
+                onActivate={() => router.push('/queue')}
+                onMenu={(index, at) => openMenu(trackActions(children[index]!.sources[0]!.item), at)}
+              />
+            ) : item.kind === 'season' ? (
+              <SeasonList
+                seasons={[{ label: item.title, rows: children.map((child, n) => {
+                  const link = childLink(child)
+                  const copy = child.sources[0]!.item
+                  return {
+                    key: link,
+                    number: child.index,
+                    title: child.title,
+                    line: copy.overview,
+                    picture: copy.poster_url ? <AuthImage path={copy.poster_url} width={THUMB} style={{ width: THUMB, aspectRatio: 16 / 9, borderRadius: radius.md }} /> : null,
+                    onOpen: () => openTitle(link),
+                    onLongPress: (at) => openMenu(itemActions(api, copy, key, link, load), at),
+                    first: !nextUp && n === 0,
+                    trailing: (
+                      <>
+                        {watchedAnywhere(child.sources) && <Check accessibilityLabel="Watched" size={px(20)} color={theme.accent} />}
+                        <Button ghost accessibilityLabel={`Play ${child.title}`} icon={icon(Play, colors.foreground, true)} onPress={() => resumeOrPlay(child.sources)} />
+                      </>
+                    ),
+                  }
+                }) }]}
+              />
+            ) : (
+              <Grid rowGap={space[10]}>
+                {children.map((child, n) => (
+                  <PosterTile key={childLink(child)} item={child.sources[0]!.item} reference={childLink(child)} onFeature={feature} autoFocus={item.kind === 'artist' && n === 0} />
+                ))}
+              </Grid>
+            )}
+          </View>
+        )}
+
+        <CastRow credits={item.credits} serverKey={key} />
+
+        {user?.advanced && item.files.length > 0 && <Details item={item} />}
+      </View>
+    </Page>
+  )
+}
+
+/** ♥ (Favorites) or Later for a title: its icon lit when it's in it (web BuiltinToggle). */
+function BuiltinToggle({ item, kind }: { item: number; kind: 'favorites' | 'later' }) {
+  const { api } = useSession()
+  const theme = useTheme()
+  const on = !!builtinEntry(kind, item)
+  const [label, Icon] = kind === 'favorites' ? ['Favorite', Heart] : ['Later', Clock]
+  const color = on ? theme.accent : colors.foreground
+  return (
+    <Button
+      large
+      label={label}
+      selected={on}
+      accessibilityLabel={kind === 'favorites' ? (on ? 'In your Favorites' : 'Add to Favorites') : on ? 'In your Later' : 'Save for later'}
+      icon={<Icon size={px(16)} color={color} fill={on && kind === 'favorites' ? color : 'none'} />}
+      onPress={() => void toggleBuiltin(api, kind, item).catch(() => {})}
+    />
+  )
+}
+
+/** The Advanced details (web: "Details", for people with Advanced on): files, metadata, artwork, rating, provider ids. */
+function Details({ item }: { item: ItemDetail }) {
+  const theme = useTheme()
+  const ratable = ['movie', 'show'].includes(item.kind)
+  const rows: [string, ReactNode][] = [
+    ...item.files.map((file): [string, string] => ['File', `${file.file_name} · ${formatBytes(file.size)}`]),
+    ['Metadata', item.metadata_status],
+    ['Poster', item.local_files.poster ? `From your folder: ${item.local_files.poster}` : item.poster_url ? 'Downloaded' : 'None'],
+    ...(item.local_files.backdrop ? [['Backdrop', `From your folder: ${item.local_files.backdrop}`] as [string, string]] : []),
+    ...(item.local_files.nfo ? [['Info file', `${item.local_files.nfo} (its info comes first)`] as [string, string]] : []),
+    ...(ratable
+      ? [['Rating', item.content_rating ? `${item.content_rating} · ages ${item.min_age}+ · ${item.rating_source === 'manual' ? 'set by hand' : 'automatic'}` : 'Unrated (hidden from kids profiles)'] as [string, string]]
+      : []),
+    ...Object.entries(item.external_ids).map(([provider, value]): [string, string] => [provider, String(value)]),
+  ]
+  return (
+    <View accessibilityLabel="Details" style={{ gap: space[6], borderRadius: radius.xl, backgroundColor: theme.surface, padding: space[8] }}>
+      <Text accessibilityRole="header" style={[type.titleSm, { color: colors.foreground }]}>
+        Details
+      </Text>
+      {/* Focusable, so the remote reaches it and scrolls it into view. */}
+      <Focusable accessibilityLabel="Details" ring={false} style={{ gap: space[3] }}>
+        {rows.map(([label, value], i) => (
+          <View key={`${label}-${i}`} style={{ flexDirection: 'row', columnGap: space[8] }}>
+            <Text style={[type.bodySm, { width: px(160), color: colors.muted }]}>{label}</Text>
+            <Text style={[type.bodySm, { flex: 1, color: colors.foreground }]}>{value}</Text>
+          </View>
+        ))}
+      </Focusable>
+    </View>
+  )
+}
+
+/** Placeholders while children load, shaped like them: tracks (rows), albums (square), seasons (posters); a screenful at most. */
+function ChildrenSkeleton({ kind, count }: { kind: string; count: number }) {
+  const shown = Array.from({ length: Math.min(count, kind === 'album' ? 12 : 10) }, (_, n) => n)
+  if (kind === 'album')
+    return (
+      <View style={{ gap: space[2] }}>
+        {shown.map((n) => (
+          <Skeleton key={n} style={{ height: px(48), borderRadius: radius.md }} />
+        ))}
+      </View>
+    )
+  return (
+    <Grid rowGap={space[10]}>
+      {shown.map((n) => (
+        <View key={n} style={{ gap: space[2] }}>
+          <Skeleton style={{ aspectRatio: kind === 'artist' ? 1 : 2 / 3, borderRadius: radius.lg }} />
+          <Skeleton style={{ height: px(16), width: '75%', borderRadius: radius.sm }} />
+        </View>
+      ))}
+    </Grid>
+  )
+}
