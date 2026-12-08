@@ -1,7 +1,7 @@
 import type { Schemas } from '@lithium/api-client'
 import { describe, expect, it } from 'vitest'
-import { homeStats, interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/lib/home'
-import { parseSections } from '../src/lib/homeSections'
+import { homeStats, interleave, mergeNext, mergeRecent, mergeRediscover, mergeTop, type ServerHome, watchedBy } from '../src/home'
+import { parseSections } from '../src/homeSections'
 
 type Item = Schemas['Item']
 const item = (id: number, tmdb?: string, kind: Item['kind'] = 'movie') => ({ id, kind, title: `T${id}`, external_ids: tmdb ? { tmdb } : {} }) as unknown as Item
