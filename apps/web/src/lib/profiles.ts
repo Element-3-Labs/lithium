@@ -2,7 +2,7 @@ import type { Schemas } from '@lithium/api-client'
 import { unwrap } from '@lithium/core'
 import { deviceName } from './connection'
 import { flushProgress } from './offline/progress'
-import { api, patchServer, servers, type ServerEntry } from './servers'
+import { api, patchServer, inUse, servers, type ServerEntry } from './servers'
 import { hold } from './userSync'
 
 /**
@@ -16,7 +16,7 @@ export type Profile = Schemas['Profile']
 export type Member = Profile & { on: Record<string, Profile> }
 
 /** The servers this device is signed in to. */
-const signedIn = () => servers.get().filter((s): s is ServerEntry & { user: NonNullable<ServerEntry['user']> } => !!s.user)
+const signedIn = () => servers.get().filter(inUse)
 
 /**
  * Merges each server's family, the holder first: profiles by uid, and the holder as one (their

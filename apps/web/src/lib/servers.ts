@@ -18,7 +18,12 @@ export type ServerEntry = {
   token: string | null
   /** The signed-in account on that server; `null` until (or after) signing in. */
   user: User | null
+  /** Turned off on this device: still signed in, but nothing reads from it until it's turned on. */
+  disabled?: boolean
 }
+
+/** A server the app uses: signed in and not turned off. */
+export const inUse = (s: ServerEntry): s is ServerEntry & { user: User } => !!s.user && !s.disabled
 
 const STORE = 'lithium-servers'
 /** The single-server keys of earlier versions, migrated into the list once. */
@@ -129,7 +134,7 @@ export function activeKey(): string | null {
   const list = servers.get()
   if (active && list.some((s) => s.key === active)) return active
   // An entry kept without a sign-in (an old address, a server signed out of) would answer nothing.
-  return (list.find((s) => s.user) ?? list[0])?.key ?? null
+  return (list.find(inUse) ?? list.find((s) => !s.disabled) ?? list[0])?.key ?? null
 }
 
 /** Makes `key` the server that key-less `api()` calls and personal settings use. */
@@ -211,9 +216,9 @@ export async function checkServer(input: string): Promise<{ url: string; key: st
   return { url, ...(await probeServer(url)) }
 }
 
-/** Signed-in servers, for components. */
+/** Servers in use (signed in, not turned off), for components. */
 export function useServers(): ServerEntry[] {
-  return servers.use().filter((s) => s.user)
+  return servers.use().filter(inUse)
 }
 
 /** Every server on the device, signed in or not. */

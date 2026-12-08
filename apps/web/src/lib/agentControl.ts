@@ -8,7 +8,7 @@ import { reportApp, sendEvent, useEvents } from './events'
 import { useNav } from './nav'
 import { currentNow, type NowPlaying, nowPlaying, previous } from './mediaSession'
 import { addToQueue, clearUpcoming, current, type Entry, jump, move, playNext, playNowFrom, queue, type Queue, remove, type Repeat, setRepeat, shuffleQueue, toEntries, unshuffleQueue } from './queue'
-import { api, servers } from './servers'
+import { api, inUse, servers } from './servers'
 import { createStore } from './store'
 import { unwrap } from '@lithium/core'
 import { actForAgent, playerForAgent } from './voice'
@@ -191,7 +191,7 @@ export function parseRef(ref: string): { server: string; id: number } | null {
   return match ? { server: match[1]!, id: Number(match[2]) } : null
 }
 
-const signedIn = (server: string) => servers.get().some((s) => s.key === server && s.user)
+const signedIn = (server: string) => servers.get().some((s) => s.key === server && inUse(s))
 
 /** The songs of `refs` on `server` this app can play (the others left out), in their order. */
 async function findHere(refs: string[], server: string): Promise<Entry[]> {

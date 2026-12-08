@@ -7,7 +7,7 @@ import { homeSections, parseSections, setHomeSections } from './homeSections'
 import { person } from './profiles'
 import { RATING_SOURCE_KEY, ratingSource, SCORE_ICONS_KEY, scoreIcons, parseRatingSource, setRatingSource, setScoreIcons } from './ratingPrefs'
 import { reachable } from './reachability'
-import { api, patchServer, servers } from './servers'
+import { api, patchServer, inUse, servers } from './servers'
 import { session } from './session'
 import { createStore } from './store'
 
@@ -191,7 +191,7 @@ async function push(key: string, entries: Entry[]): Promise<boolean> {
 /** One pass: read what each reachable server changed, give each the others' newer entries. */
 async function round() {
   if (held) return
-  const accounts = servers.get().flatMap((s) => (s.user && reachable.get()[s.key] !== false ? [{ key: s.key, id: `${s.key}#${s.user.id}` }] : []))
+  const accounts = servers.get().flatMap((s) => (inUse(s) && reachable.get()[s.key] !== false ? [{ key: s.key, id: `${s.key}#${s.user.id}` }] : []))
   if (!accounts.length) return
   const local = LOCAL_ID()
   const ids = [...accounts.map((a) => a.id), local]
@@ -292,9 +292,9 @@ export function UserSync() {
   useEffect(() => {
     if (!loaded) return
     void syncAll()
-    let signedIn = new Set(servers.get().filter((s) => s.user).map((s) => `${s.key}#${s.user!.id}`))
+    let signedIn = new Set(servers.get().filter(inUse).map((s) => `${s.key}#${s.user.id}`))
     const offServers = servers.subscribe(() => {
-      const now = new Set(servers.get().filter((s) => s.user).map((s) => `${s.key}#${s.user!.id}`))
+      const now = new Set(servers.get().filter(inUse).map((s) => `${s.key}#${s.user.id}`))
       if ([...now].some((id) => !signedIn.has(id))) void syncAll()
       signedIn = now
     })
