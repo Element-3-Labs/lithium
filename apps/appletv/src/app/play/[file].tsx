@@ -32,6 +32,7 @@ import { PlayOn } from '@/components/PlayOn'
 import { ErrorText } from '@/components/ui'
 import { castControl } from '@/lib/cast'
 import { useMenuKey } from '@/lib/menuKey'
+import { setPaused } from '@/lib/queue'
 import { saving } from '@/lib/saving'
 import { type PlayerContext, playerContext, playInstead } from '@/lib/series'
 import { useSession } from '@/lib/session'
@@ -145,6 +146,8 @@ export default function Play() {
     [api, params.file, grant],
   )
 
+  // One thing plays at a time: the music pauses while a video plays (web lib/onePlaying.ts).
+  useEffect(() => setPaused(true), [])
   useEffect(() => {
     void start(positionRef.current, optionalNumber(params.audio))
     void storage.get(SIZE_KEY).then((saved) => isSubtitleSize(saved) && setSize(saved), () => {})

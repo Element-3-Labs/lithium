@@ -39,19 +39,24 @@ type Props = {
 }
 
 /** An icon button of the player (the web's ghost `icon-lg`, or the round Play). */
-export function IconButton({ label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, onPress }: { label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; onPress: () => void }) {
+export function IconButton({ label, icon: Icon, size = px(40), iconSize = px(20), primary, fill, autoFocus, disabled, active, text, onPress, onFocus }: { label: string; icon: LucideIcon; size?: number; iconSize?: number; primary?: boolean; fill?: boolean; autoFocus?: boolean; disabled?: boolean; /** On (the web's `text-primary`): a toggle that's set. */ active?: boolean; /** Words beside the icon (the sleep timer's time left). */ text?: string; onPress: () => void; onFocus?: () => void }) {
   const theme = useTheme()
-  const color = primary ? theme.accentForeground : colors.foreground
+  const color = primary ? theme.accentForeground : active ? theme.accent : colors.foreground
   return (
     <Focusable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={disabled ? { disabled } : active === undefined ? undefined : { selected: active }}
       hasTVPreferredFocus={autoFocus}
+      focusable={!disabled}
+      disabled={disabled}
       onPress={onPress}
+      onFocus={onFocus}
       radius={primary ? size / 2 : radius.md}
-      style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? theme.accent : undefined }}
+      style={{ minWidth: size, height: size, flexDirection: 'row', gap: space[2], paddingHorizontal: text ? space[3] : 0, alignItems: 'center', justifyContent: 'center', backgroundColor: primary ? theme.accent : undefined, opacity: disabled ? 0.5 : 1 }}
     >
       <Icon size={iconSize} color={color} fill={fill ? color : 'none'} />
+      {text ? <Text style={[type.bodySm, { fontWeight: '500', color }]}>{text}</Text> : null}
     </Focusable>
   )
 }

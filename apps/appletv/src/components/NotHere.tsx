@@ -1,5 +1,5 @@
 import type { Schemas } from '@lithium/api-client'
-import { formatRuntime, isoDay, mergeScores, parseRef, unwrap } from '@lithium/core'
+import { formatRuntime, isCurrent, isoDay, mergeScores, parseRef, previewEntry, shuffled, unwrap } from '@lithium/core'
 import type { Detail, Found } from '@lithium/core/src/discover/cache'
 import { titleDetail } from '@lithium/core/src/discover/detail'
 import { type Href, router } from 'expo-router'
@@ -10,6 +10,7 @@ import { useArtwork, useTheme } from '@/lib/artwork'
 import { addsDirectly, canRequest, REQUEST_STATE } from '@/lib/requests'
 import { useProviders, useTileStatus } from '@/lib/discover'
 import { streamTargets, useLibraries } from '@/lib/libraries'
+import { addToQueue, copies, playNext, playNow, queue } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 import { AuthImage } from './AuthImage'
@@ -35,11 +36,11 @@ const askingFor = (detail: Detail): Asking => ({ kind: detail.request!.kind, pro
  * A title no library has (web components/NotHere.tsx): its details from the providers, with Request to
  * add as the main action, the request's state once asked, Stream now for a streaming library, an
  * album's tracks, an artist's albums, a show's seasons and the cast.
- * shortcut: previews need the play queue (appletv-music): they open its stub page; there is no trailer
- * (no YouTube player on tvOS).
+ * Its previews play in the music bar. shortcut: there is no trailer (no YouTube player on tvOS).
  */
 export function NotHere({ reference, action, into }: { reference: string; action?: string; into?: string }) {
   const { api, user, key } = useSession()
+  const playing = queue.use()
   const { maxAge } = useProviders()
   const [detail, setDetail] = useState<Detail | 'needs-key' | 'unreachable' | null | undefined>(undefined)
   const [requests, setRequests] = useState<Map<string, TitleRequest>>(new Map())
@@ -126,17 +127,23 @@ export function NotHere({ reference, action, into }: { reference: string; action
   const request = found.request && requests.get(`${found.request.kind} ${found.request.providerId}`)
   const asked = request && request.state !== 'refused' ? request : null
   const canAsk = !!found.request && askable && !asked
-  const previews = found.tracks.filter((t) => t.preview)
-  // shortcut: previews play in the play queue (appletv-music); its stub page meanwhile.
-  const queue = () => router.push('/queue')
+  /** The album's previews as queue entries, by track; null where a track has none. */
+  const previews = found.tracks.map((t) => (t.preview ? previewEntry({ ...t, preview: t.preview }, { album: found.title, artist: found.artist, poster: found.poster, ref: reference }) : null))
+  const entries = previews.filter((e) => e !== null)
+  /** Plays the album's previews from the track at `index` (the current one toggles pause). */
+  const playTrack = (index: number) => {
+    const entry = previews[index]
+    if (entry) playNow(entries, entries.indexOf(entry))
+  }
+  const current = previews.findIndex((e) => e && isCurrent(playing, e))
   const ask: MenuAction[] = canAsk ? [{ label: 'Request to add', icon: Inbox, onSelect: () => setAsking(askingFor(found)), group: true }] : []
   const menu: MenuAction[] = [
-    ...(previews.length
+    ...(entries.length
       ? [
-          { label: 'Play previews', icon: Play, onSelect: queue },
-          { label: 'Shuffle previews', icon: Shuffle, onSelect: queue },
-          { label: 'Play next', icon: ListPlus, onSelect: queue },
-          { label: 'Add to queue', icon: ListEnd, onSelect: queue },
+          { label: 'Play previews', icon: Play, onSelect: () => playNow(entries) },
+          { label: 'Shuffle previews', icon: Shuffle, onSelect: () => playNow(shuffled(entries)) },
+          { label: 'Play next', icon: ListPlus, onSelect: () => playNext(copies(entries)) },
+          { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies(entries)) },
         ]
       : []),
     ...ask,
@@ -176,7 +183,7 @@ export function NotHere({ reference, action, into }: { reference: string; action
                 kind !== 'artist' && !targets.length && <Text style={[type.body, { color: colors.muted }]}>Not on your servers.</Text>
               )}
               {targets[0] && <Button large primary={!canAsk} autoFocus={!canAsk} label="Stream now" icon={<Radio size={px(16)} color={canAsk ? colors.foreground : colors.accentForeground} />} onPress={() => void stream(targets[0]!)} />}
-              {previews.length > 0 && <Button large label="Play previews" icon={<Play size={px(16)} color={colors.foreground} fill={colors.foreground} />} onPress={queue} />}
+              {entries.length > 0 && <Button large label="Play previews" icon={<Play size={px(16)} color={colors.foreground} fill={colors.foreground} />} onPress={() => playNow(entries)} />}
               <ItemMenuButton actions={menu} />
             </>
           }
@@ -191,18 +198,23 @@ export function NotHere({ reference, action, into }: { reference: string; action
           <Section title="Tracks">
             <TrackList
               rows={found.tracks.map((t) => ({ key: String(t.n), number: t.n, title: t.title, length: t.length }))}
-              onActivate={queue}
-              onMenu={(_, at) =>
+              current={current < 0 ? null : current}
+              sounding={!playing?.paused}
+              onActivate={playTrack}
+              onMenu={(index, at) => {
+                const entry = previews[index]
                 openMenu(
-                  [
-                    { label: 'Play preview', icon: Play, onSelect: queue },
-                    { label: 'Play next', icon: ListPlus, onSelect: queue },
-                    { label: 'Add to queue', icon: ListEnd, onSelect: queue },
-                    ...ask,
-                  ],
+                  entry
+                    ? [
+                        { label: 'Play preview', icon: Play, onSelect: () => playTrack(index) },
+                        { label: 'Play next', icon: ListPlus, onSelect: () => playNext(copies([entry])) },
+                        { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies([entry])) },
+                        ...ask,
+                      ]
+                    : ask,
                   at,
                 )
-              }
+              }}
             />
           </Section>
         )}

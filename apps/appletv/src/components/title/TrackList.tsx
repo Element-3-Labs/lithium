@@ -1,5 +1,5 @@
 import { formatDuration } from '@lithium/core'
-import { Play } from 'lucide-react-native'
+import { Pause, Play } from 'lucide-react-native'
 import { Text, View } from 'react-native'
 import { useTheme } from '@/lib/artwork'
 import { colors, px, radius, space, type, withAlpha } from '@/theme'
@@ -10,29 +10,34 @@ export type TrackRow = { key: string; number: number | null; title: string; leng
 
 /**
  * An album's tracks (web components/title/TrackList.tsx): each row one control that plays the album
- * from it; its number turns into a play icon when focused; the format and length on the right; holding
+ * from it, or pauses and resumes it when it's `current`; its number turns into a play icon when focused
+ * (the current one keeps its icon, Pause while it sounds); the format and length on the right; holding
  * select opens its menu.
  */
-export function TrackList({ rows, onActivate, onMenu }: { rows: TrackRow[]; onActivate: (index: number) => void; onMenu: (index: number, at: View | null) => void }) {
+export function TrackList({ rows, current = null, sounding = false, onActivate, onMenu }: { rows: TrackRow[]; current?: number | null; sounding?: boolean; onActivate: (index: number) => void; onMenu: (index: number, at: View | null) => void }) {
   const theme = useTheme()
   return (
     <View accessibilityRole="list" style={{ gap: space[1] }}>
       {rows.map((row, index) => {
         let self: View | null = null
+        const isCurrent = current === index
+        const playing = isCurrent && sounding
+        const Icon = playing ? Pause : Play
         return (
           <Focusable
             key={row.key}
             ref={(view: View | null) => void (self = view)}
             accessibilityRole="button"
-            accessibilityLabel={`Play ${row.title}`}
+            accessibilityLabel={`${playing ? 'Pause' : 'Play'} ${row.title}`}
+            accessibilityState={{ selected: isCurrent }}
             onPress={() => onActivate(index)}
             onLongPress={() => onMenu(index, self)}
             radius={radius.lg}
           >
             {({ focused }) => (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5], borderRadius: radius.lg, paddingHorizontal: space[5], paddingVertical: space[3], backgroundColor: focused ? theme.surfaceRaised : withAlpha(theme.surface, 0.8) }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: space[5], borderRadius: radius.lg, paddingHorizontal: space[5], paddingVertical: space[3], backgroundColor: focused || isCurrent ? theme.surfaceRaised : withAlpha(theme.surface, 0.8) }}>
                 <View style={{ width: space[8], alignItems: 'center' }}>
-                  {focused ? <Play size={px(16)} color={theme.accent} fill={theme.accent} /> : <Text style={[type.body, { color: colors.muted }]}>{row.number}</Text>}
+                  {focused || isCurrent ? <Icon size={px(16)} color={theme.accent} fill={theme.accent} /> : <Text style={[type.body, { color: colors.muted }]}>{row.number}</Text>}
                 </View>
                 <Text numberOfLines={1} style={[type.body, { flex: 1, fontWeight: '500', color: colors.foreground }]}>
                   {row.title}

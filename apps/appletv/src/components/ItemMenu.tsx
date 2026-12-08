@@ -1,5 +1,5 @@
 import type { ApiClient, Schemas } from '@lithium/api-client'
-import { builtinKinds, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
+import { builtinKinds, type Entry, isMusic, isQueueable, mediaKind, unwrap } from '@lithium/core'
 import { type Href, router } from 'expo-router'
 import { Check, Clock, Disc3, Ellipsis, Heart, ListEnd, ListMusic, ListPlus, type LucideIcon, MicVocal, Play, RotateCcw, Shuffle, Tv } from 'lucide-react-native'
 import { Fragment, useRef } from 'react'
@@ -7,6 +7,7 @@ import { Modal, Text, TVFocusGuideView, useWindowDimensions, View } from 'react-
 import { useReducedMotion } from 'react-native-reanimated'
 import { useTheme } from '@/lib/artwork'
 import { builtinEntry, toggleBuiltin } from '@/lib/builtins'
+import { addToQueue, notice, playableOf, playNext, playNow } from '@/lib/queue'
 import { createStore } from '@/lib/store'
 import { colors, px, radius, space, type } from '@/theme'
 import { Focusable } from './Focusable'
@@ -110,17 +111,20 @@ export function ItemMenuButton({ actions, label = 'More actions' }: { actions: M
   )
 }
 
-/**
- * Play, Shuffle, Play next and Add to queue.
- * shortcut: the play queue comes with music playback (appletv-music); these open its stub page meanwhile.
- */
-export function queueActions({ shuffle = false } = {}): MenuAction[] {
-  const queue = () => router.push('/queue')
+/** Play, Shuffle, Play next and Add to queue of what `load` finds (web `queueActions`): nothing found says so. */
+export function queueActions(load: (shuffle: boolean) => Promise<Entry[]>, { shuffle = false } = {}): MenuAction[] {
+  const run = (shuffle: boolean, then: (entries: Entry[]) => void) => () =>
+    void load(shuffle)
+      .then((entries) => {
+        if (!entries.length) return void notice.set('Nothing to play here.')
+        then(entries)
+      })
+      .catch((e: Error) => notice.set(e.message))
   return [
-    { label: 'Play', icon: Play, onSelect: queue },
-    ...(shuffle ? [{ label: 'Shuffle', icon: Shuffle, onSelect: queue }] : []),
-    { label: 'Play next', icon: ListPlus, onSelect: queue },
-    { label: 'Add to queue', icon: ListEnd, onSelect: queue },
+    { label: 'Play', icon: Play, onSelect: run(false, (e) => playNow(e)) },
+    ...(shuffle ? [{ label: 'Shuffle', icon: Shuffle, onSelect: run(true, (e) => playNow(e)) }] : []),
+    { label: 'Play next', icon: ListPlus, onSelect: run(false, playNext) },
+    { label: 'Add to queue', icon: ListEnd, onSelect: run(false, addToQueue) },
   ]
 }
 
@@ -155,7 +159,7 @@ export function itemActions(api: ApiClient, item: Item, key: string, ref: string
   const up = (id: number | null | undefined) => (id == null ? undefined : () => openTitle(`s-${key}-${id}`))
   if (isQueueable(item.kind)) {
     const parent = item.kind === 'track' ? { label: 'Go to album', icon: Disc3, onSelect: up(item.parent_id) } : item.kind === 'album' ? { label: 'Go to artist', icon: MicVocal, onSelect: up(item.parent_id) } : null
-    return [...queueActions({ shuffle: item.kind === 'artist' || item.kind === 'album' }), ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []), ...playlistActions(api, item)]
+    return [...queueActions((shuffle) => playableOf(api, key, { item: item.id }, shuffle), { shuffle: item.kind === 'artist' || item.kind === 'album' }), ...(parent?.onSelect ? [{ ...parent, onSelect: parent.onSelect, group: true }] : []), ...playlistActions(api, item)]
   }
   if (isMusic(item.kind)) return []
   const resumable = (item.kind === 'movie' || item.kind === 'episode') && item.position > 0 && !item.watched

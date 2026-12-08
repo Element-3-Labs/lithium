@@ -2,6 +2,7 @@ import { router } from 'expo-router'
 import { ArrowLeft } from 'lucide-react-native'
 import { createContext, type ReactNode, useContext } from 'react'
 import { ScrollView, Text, useWindowDimensions, View, type ViewStyle } from 'react-native'
+import { queue } from '@/lib/queue'
 import { colors, layout, px, space, type } from '@/theme'
 import { Focusable } from './Focusable'
 
@@ -21,8 +22,10 @@ export function useMainSize() {
  */
 export function Page({ children, back = true, scroll = true, style }: { children: ReactNode; back?: boolean; scroll?: boolean; style?: ViewStyle }) {
   const { pad, width } = useMainSize()
+  // With music playing, the page ends clear of the bar (web `lg:pb-32`).
+  const playing = !!queue.use()
   const content = (
-    <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY }, style]}>
+    <View style={[{ flexGrow: 1, paddingHorizontal: pad, paddingVertical: layout.mainPadY, paddingBottom: playing ? px(128) : layout.mainPadY }, style]}>
       {back && router.canGoBack() && <BackButton />}
       {children}
     </View>

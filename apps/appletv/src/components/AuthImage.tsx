@@ -15,7 +15,7 @@ const RETRIES = 2
  * as WebP (tvOS 14+ reads it). `transition` cross-fades a new image over the one shown, once loaded.
  * A provider's image (an `https://` URL) goes without the token. A failed load is tried again, twice.
  */
-export function AuthImage({ path, width, style, transition, accessibilityLabel }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; accessibilityLabel?: string }) {
+export function AuthImage({ path, width, style, transition, blurRadius, accessibilityLabel }: { path: string | null; width: number; style: StyleProp<ImageStyle>; transition?: number; blurRadius?: number; accessibilityLabel?: string }) {
   const { server, token } = useSession()
   const [attempt, setAttempt] = useState(0)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -41,6 +41,7 @@ export function AuthImage({ path, width, style, transition, accessibilityLabel }
       style={style}
       contentFit="cover"
       transition={transition}
+      blurRadius={blurRadius}
       cachePolicy="memory-disk"
       accessibilityLabel={accessibilityLabel}
       onError={() => {

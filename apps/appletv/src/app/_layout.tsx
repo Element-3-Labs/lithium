@@ -6,6 +6,7 @@ import { ArtworkProvider } from '@/lib/artwork'
 import { useCastReceiver } from '@/lib/cast'
 import { loadHomeSections } from '@/lib/homeSections'
 import { menuTaken } from '@/lib/menuKey'
+import { nowPlaying, queuePanel } from '@/lib/queue'
 import { loadNavSound } from '@/lib/navSound'
 import { SessionProvider, useSession } from '@/lib/session'
 import { motion } from '@lithium/tokens'
@@ -47,14 +48,16 @@ function CastReceiver() {
  */
 function MenuKey() {
   const pathname = usePathname()
+  // The full-screen player and the queue sheet close with Menu, even over Home.
+  const over = nowPlaying.use() || queuePanel.use()
   useEffect(() => {
-    if (!router.canGoBack()) return TVEventControl.disableTVMenuKey()
+    if (!router.canGoBack() && !over) return TVEventControl.disableTVMenuKey()
     TVEventControl.enableTVMenuKey()
     const listener = BackHandler.addEventListener('hardwareBackPress', () => {
       if (!menuTaken()) router.back()
       return true
     })
     return () => listener.remove()
-  }, [pathname])
+  }, [pathname, over])
   return null
 }

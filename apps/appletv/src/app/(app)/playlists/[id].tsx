@@ -1,6 +1,6 @@
 import type { Schemas } from '@lithium/api-client'
-import { can, formatDuration, isMusic, KIND_LABELS, ruleChips, timeAgo, unwrap } from '@lithium/core'
-import { router, useLocalSearchParams } from 'expo-router'
+import { can, formatDuration, isMusic, KIND_LABELS, ruleChips, timeAgo, toEntries, unwrap } from '@lithium/core'
+import { useLocalSearchParams } from 'expo-router'
 import { ArrowDown, ArrowUp, Disc3, ListEnd, ListPlus, Play, Shuffle, Trash2, X } from 'lucide-react-native'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
@@ -18,6 +18,7 @@ import { Button, ErrorText } from '@/components/ui'
 import { useFocusArtwork, useTheme } from '@/lib/artwork'
 import { useLibraries } from '@/lib/libraries'
 import { loadPlaylists, playFrom } from '@/lib/playlists'
+import { addToQueue, playNext } from '@/lib/queue'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
 
@@ -124,14 +125,13 @@ export default function PlaylistPage() {
   const owner = playlist.role === 'owner'
   const smart = playlist.kind === 'smart'
   const kinds = playlist.allowed_kinds?.map((k) => KIND_LABELS[k]).join(', ')
-  // shortcut: the play queue comes with music playback (appletv-music); its stub page meanwhile.
-  const queue = () => router.push('/queue')
   const rowActions = (entry: PlaylistEntry, index: number): MenuAction[] => {
-    const song = playable.find((p) => p.id === entry.id)
+    const one = playable.filter((p) => p.id === entry.id)
+    const song = one[0]
     return [
       { label: 'Play from here', icon: Play, onSelect: () => playFrom(key, playable, Math.max(0, playable.findIndex((p) => p.id === entry.id))) },
-      { label: 'Play next', icon: ListPlus, onSelect: queue },
-      { label: 'Add to queue', icon: ListEnd, onSelect: queue },
+      { label: 'Play next', icon: ListPlus, onSelect: () => playNext(toEntries(key, one)) },
+      { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(toEntries(key, one)) },
       ...(song?.album_id ? [{ label: 'Go to album', icon: Disc3, onSelect: () => openTitle(`s-${key}-${song.album_id}`), group: true }] : []),
       ...(editable
         ? [

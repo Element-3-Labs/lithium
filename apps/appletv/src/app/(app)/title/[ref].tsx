@@ -11,6 +11,8 @@ import {
   isPlayable,
   isQueueable,
   latest,
+  type Entry,
+  isCurrent,
   type MergedChild,
   mergeChildren,
   nextUpLabel,
@@ -21,13 +23,14 @@ import {
   streamLine,
   titleFacts,
   titleRef,
+  toEntries,
   unwrap,
   watchedAnywhere,
   watchedLabel,
 } from '@lithium/core'
 import { type Href, router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { Check, Clock, Heart, ListEnd, ListPlus, MicVocal, Play, Radio, RotateCcw, Shuffle } from 'lucide-react-native'
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Text, View } from 'react-native'
 import { AuthImage } from '@/components/AuthImage'
 import { CastRow } from '@/components/CastRow'
@@ -49,6 +52,7 @@ import { TrackList } from '@/components/title/TrackList'
 import { Button, ErrorText } from '@/components/ui'
 import { artOf, useFocusArtwork, useTheme } from '@/lib/artwork'
 import { builtinEntry, builtins, toggleBuiltin } from '@/lib/builtins'
+import { addToQueue, copies, playableOf, playNext, playNow, queue as playQueue } from '@/lib/queue'
 import { saving } from '@/lib/saving'
 import { useSession } from '@/lib/session'
 import { colors, px, radius, space, type } from '@/theme'
@@ -76,6 +80,7 @@ export default function Title() {
   const { api, key, user, serverName } = useSession()
   const theme = useTheme()
   builtins.use()
+  const playingMusic = playQueue.use()
   const [item, setItem] = useState<ItemDetail | null>(null)
   const [children, setChildren] = useState<MergedChild[]>([])
   const [childrenComing, setChildrenComing] = useState(0)
@@ -175,9 +180,20 @@ export default function Title() {
     const copy = (!fromStart && latest(own)) || own[0]
     if (copy) void playSource(copy, fromStart)
   }
+  /** An album's tracks as queue entries, with the album and its artist for the queue's line. */
+  const albumQueue: Entry[] = useMemo(
+    () => (item?.kind === 'album' ? toEntries(key, children.map((child) => child.sources[0]!.item), { album: item.title, albumId: item.id, artist, artistId: item.parent_id, poster: item.poster_url }) : []),
+    [children, item, key, artist],
+  )
+  const playAlbum = (index: number) => playNow(albumQueue, index)
+  /** Everything an artist, album or video holds. */
+  const loadPlayable = (shuffle: boolean) => playableOf(api, key, { item: item?.id ?? 0 }, shuffle)
+  // The header's Play and Shuffle: same loading as the menu, so an empty result or an error says so.
+  const [playAll, shuffleAll] = queueActions(loadPlayable, { shuffle: true })
   /** The header's main button: the album, the title (resumed), or a show's next episode. */
   function primaryPlay() {
-    if (item?.kind === 'album' || item?.kind === 'artist') router.push('/queue')
+    if (item?.kind === 'album' && albumQueue.length) playAlbum(0)
+    else if (item?.kind === 'artist') playAll!.onSelect()
     else if (playable) resumeOrPlay(sources)
     else if (nextUp) resumeOrPlay(nextUp.sources)
   }
@@ -243,14 +259,14 @@ export default function Title() {
   const playButtons = (copies: Source[], label: string) =>
     copies.some((c) => !isStream(c)) ? <Button large primary autoFocus icon={icon(Play, theme.accentForeground, true)} label={label} onPress={() => resumeOrPlay(copies)} /> : null
   const headerActions: MenuAction[] = [
-    ...(isQueueable(item.kind) ? queueActions().slice(1) : []),
+    ...(isQueueable(item.kind) ? queueActions(loadPlayable).slice(1) : []),
     ...(item.kind === 'album' && item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`) }] : []),
     ...playlistActions(api, item, { builtin: !builtinKinds.includes(item.kind) || item.kind === 'track' }),
   ]
-  const trackActions = (track: Item): MenuAction[] => [
-    { label: 'Play', icon: Play, onSelect: () => router.push('/queue') },
-    { label: 'Play next', icon: ListPlus, onSelect: () => router.push('/queue') },
-    { label: 'Add to queue', icon: ListEnd, onSelect: () => router.push('/queue') },
+  const trackActions = (track: Item, index: number): MenuAction[] => [
+    { label: 'Play', icon: Play, onSelect: () => playAlbum(index) },
+    { label: 'Play next', icon: ListPlus, onSelect: () => playNext(copies(albumQueue.slice(index, index + 1))) },
+    { label: 'Add to queue', icon: ListEnd, onSelect: () => addToQueue(copies(albumQueue.slice(index, index + 1))) },
     ...(item.parent_id != null ? [{ label: 'Go to artist', icon: MicVocal, onSelect: () => openTitle(`s-${key}-${item.parent_id}`), group: true }] : []),
     ...playlistActions(api, track),
   ]
@@ -283,12 +299,12 @@ export default function Title() {
               {item.kind === 'album' && children.length > 0 ? (
                 <>
                   <Button large primary autoFocus label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
-                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => router.push('/queue')} />
+                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
                 </>
               ) : item.kind === 'artist' ? (
                 <>
                   <Button large primary label="Play" icon={icon(Play, theme.accentForeground, true)} onPress={primaryPlay} />
-                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => router.push('/queue')} />
+                  <Button large label="Shuffle" icon={icon(Shuffle, colors.foreground)} onPress={() => shuffleAll!.onSelect()} />
                 </>
               ) : playable ? (
                 playButtons(sources, resumable ? `Resume from ${formatDuration(resumable.item.position)}` : 'Play')
@@ -334,9 +350,13 @@ export default function Title() {
                   const track = child.sources[0]!.item
                   return { key: childLink(child), number: child.index, title: child.title, length: track.length, quality: audioFormat(track.audio_codec) }
                 })}
-                // shortcut: playing the album from a track needs the play queue (appletv-music); its stub page meanwhile.
-                onActivate={() => router.push('/queue')}
-                onMenu={(index, at) => openMenu(trackActions(children[index]!.sources[0]!.item), at)}
+                current={(() => {
+                  const at = albumQueue.findIndex((track) => isCurrent(playingMusic, track))
+                  return at < 0 ? null : at
+                })()}
+                sounding={!playingMusic?.paused}
+                onActivate={playAlbum}
+                onMenu={(index, at) => openMenu(trackActions(children[index]!.sources[0]!.item, index), at)}
               />
             ) : item.kind === 'season' ? (
               <SeasonList

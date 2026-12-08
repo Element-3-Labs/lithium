@@ -3,6 +3,8 @@ import { DarkTheme, Redirect, Stack, ThemeProvider } from 'expo-router'
 import { useEffect } from 'react'
 import { AddToPlaylist } from '@/components/AddToPlaylist'
 import { ItemMenuHost } from '@/components/ItemMenu'
+import { MusicPlayer } from '@/components/music/MusicPlayer'
+import { NoticeHost } from '@/components/Notice'
 import { loadBuiltins } from '@/lib/builtins'
 import { StyleSheet, View } from 'react-native'
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated'
@@ -48,6 +50,8 @@ export default function Shell() {
           </ThemeProvider>
         </View>
       </View>
+      <MusicPlayer />
+      <NoticeHost />
       <ItemMenuHost />
       <AddToPlaylist />
     </Animated.View>

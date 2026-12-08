@@ -34,13 +34,11 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
     void loadPlaylists(api)
     onChanged?.()
   }
-  const play = (shuffle: boolean) =>
-    void playPlaylist(api, key, playlist.id, shuffle).then(
+  const play = (shuffle: boolean, add = false) =>
+    void playPlaylist(api, key, playlist.id, shuffle, add).then(
       (any) => setSaid(any ? '' : `${playlist.name} has nothing to play yet.`),
       (e: Error) => setSaid(e.message),
     )
-  // shortcut: the play queue comes with music playback (appletv-music); its stub page meanwhile.
-  const queue = () => router.push('/queue')
   const setMine = (body: { pinned?: boolean; on_home?: boolean }) => void run(unwrap(api.PATCH('/api/v1/playlists/{id}/me', { ...path, body })))
   const actions: MenuAction[] = [
     ...(listed
@@ -50,7 +48,7 @@ export function usePlaylistMenu(playlist: Schemas['PlaylistSummary'] | null, { l
           { label: 'Shuffle', icon: Shuffle, onSelect: () => play(true) },
         ]
       : []),
-    { label: 'Add to queue', icon: ListEnd, onSelect: queue },
+    { label: 'Add to queue', icon: ListEnd, onSelect: () => play(false, true) },
     { label: playlist.on_home ? 'Remove from Home' : 'Show on Home', icon: House, onSelect: () => setMine({ on_home: !playlist.on_home }), group: true },
     playlist.pinned ? { label: 'Remove from sidebar', icon: PinOff, onSelect: () => setMine({ pinned: false }) } : { label: 'Pin to sidebar', icon: Pin, onSelect: () => setMine({ pinned: true }) },
     ...(!owner ? [{ label: listed ? 'Leave…' : 'Leave', icon: LogOut, onSelect: () => setConfirm('leave'), group: true }] : []),
