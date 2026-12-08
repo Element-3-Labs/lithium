@@ -7,6 +7,7 @@
 - media keys not working anytime
 - connect servers and share libraries
 - dev: migrate computers (.env, etc...)
+- api documentation enhancement
 
 # Later
 
