@@ -135,6 +135,11 @@ async function run(name) {
     if (!offsets.includes(240)) throw new Error(`W's page not requested: ${offsets}`)
     await page.waitForFunction(() => document.querySelector('nav[aria-label="Jump to"] [aria-current]')?.textContent === 'W')
     await page.screenshot({ path: `${out}/library-jump-${name}.png` })
+
+    step('the library’s own sidebar link, clicked while scrolled, goes back to the top')
+    if ((await page.evaluate(() => scrollY)) < 200) throw new Error('the jump didn’t scroll the page')
+    await page.locator('a[aria-current="page"]', { hasText: 'Jump test' }).click()
+    await page.waitForFunction(() => scrollY === 0, null, { timeout: 5000 })
   } finally {
     await page.evaluate((id) => fetch(`/api/v1/libraries/${id}`, { method: 'DELETE' }), bulk)
   }

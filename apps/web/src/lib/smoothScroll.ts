@@ -34,6 +34,12 @@ export function scrollPageTo(top: number) {
   else scrollTo({ top, behavior: 'instant' })
 }
 
+/** Back to the top of the page, smoothly where scrolling is smoothed (the page's own link, clicked again). */
+export function scrollPageToTop() {
+  if (page) page.scrollTo(0)
+  else scrollTo({ top: 0, behavior: wanted() ? 'smooth' : 'instant' })
+}
+
 /**
  * Smooth scrolling inside one element that scrolls by itself, such as a dialog's list (the page's
  * smoothing leaves dialogs alone), for as long as it's there.

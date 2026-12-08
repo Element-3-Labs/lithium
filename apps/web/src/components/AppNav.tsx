@@ -24,6 +24,7 @@ import { useAdministered, useSession } from '@/lib/session'
 import { arrange, libraryEntry, useSidebar } from '@/lib/sidebar'
 import { canListen, startListening, stopListening, voice } from '@/lib/voice'
 import { onTv } from '@/lib/tv'
+import { scrollPageToTop } from '@/lib/smoothScroll'
 import { cn } from '@/lib/utils'
 import { controlling, openRemote, otherApps, tooOld } from '@/lib/remote'
 
@@ -59,11 +60,17 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     ...(signedIn.some(canRequest) ? [{ to: '/requests', label: 'Requests', icon: Inbox }] : []),
   ]
 
+  /** The page's own link, clicked again: back to its top. */
+  const toTopIfHere = (to: string) => {
+    if (pathname === to) scrollPageToTop()
+    onNavigate?.()
+  }
+
   const libraryLink = (library: Library) => {
     const Icon = libraryIcon(library)
     const to = `/libraries/${library.server}/${library.id}`
     return (
-      <Link key={to} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={onNavigate}>
+      <Link key={to} to={to} className={cn(item, pathname === to && current)} aria-current={pathname === to ? 'page' : undefined} onClick={() => toTopIfHere(to)}>
         <Icon className={cn('size-5', isDown(library.server) && 'opacity-50')} />
         <span className={cn('flex-1 truncate', isDown(library.server) && 'text-muted-foreground')}>
           {library.name}
@@ -90,7 +97,7 @@ export default function AppNav({ onNavigate }: { onNavigate?: () => void }) {
     {
       id: 'home',
       render: () => (
-        <Link key="home" to="/" className={cn(item, active('/') && current)} aria-current={pathname === '/' ? 'page' : undefined} onClick={onNavigate}>
+        <Link key="home" to="/" className={cn(item, active('/') && current)} aria-current={pathname === '/' ? 'page' : undefined} onClick={() => toTopIfHere('/')}>
           <Home className={cn('size-5', active('/') && 'text-primary')} />
           Home
         </Link>
