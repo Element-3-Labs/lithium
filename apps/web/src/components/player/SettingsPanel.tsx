@@ -1,24 +1,11 @@
 import type { Schemas } from '@lithium/api-client'
-import { languageName } from '@lithium/core'
+import { qualities, SUBTITLE_SIZES, type SubtitleSize, subtitleLabel, trackLabel } from '@lithium/core'
 import { Check } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
 
-export const qualities = [
-  { label: 'Original', value: null },
-  { label: '20 Mb/s', value: 20_000_000 },
-  { label: '8 Mb/s', value: 8_000_000 },
-  { label: '4 Mb/s', value: 4_000_000 },
-  { label: '2 Mb/s', value: 2_000_000 },
-]
-
-export const subtitleSizes = { small: '1em', medium: '1.35em', large: '1.8em' } as const
-export type SubtitleSize = keyof typeof subtitleSizes
-
-export function trackLabel(track: { language?: string | null; title?: string | null }, fallback: string) {
-  return [languageName(track.language), track.title].filter(Boolean).join(' · ') || fallback
-}
+export const subtitleSizes: Record<SubtitleSize, string> = { small: '1em', medium: '1.35em', large: '1.8em' }
 
 type Props = {
   open: boolean
@@ -94,7 +81,7 @@ export default function SettingsPanel(props: Props) {
             </Option>
             {session?.subtitle_tracks.map((track) => (
               <Option key={track.index} checked={track.index === subtitle} onSelect={() => props.onSubtitle(track.index)}>
-                {track.external ? (languageName(track.language) ?? track.title) : trackLabel(track, `Track ${track.index}`)}
+                {subtitleLabel(track)}
                 {track.forced && <span className="text-xs text-muted-foreground"> · forced</span>}
               </Option>
             ))}
@@ -106,7 +93,7 @@ export default function SettingsPanel(props: Props) {
           )}
 
           <Group label="Subtitle size">
-            {(Object.keys(subtitleSizes) as SubtitleSize[]).map((value) => (
+            {SUBTITLE_SIZES.map((value) => (
               <Option key={value} checked={value === size} onSelect={() => props.onSize(value)}>
                 {value[0]!.toUpperCase() + value.slice(1)}
               </Option>

@@ -1,7 +1,6 @@
-import { formatDuration } from '@lithium/core'
+import { formatDuration, nudge, SCRUB_HELD_STEP, SCRUB_SETTLE_MS, SCRUB_STEP, type ThumbnailLayout, tileAt } from '@lithium/core'
 import { useEffect, useRef, useState } from 'react'
 import { useImageSrc } from '@/lib/image'
-import { type ThumbnailLayout, tileAt } from '@/lib/playerTime'
 import { api } from '@/lib/servers'
 
 type Props = {
@@ -14,12 +13,6 @@ type Props = {
   fileId?: number
   server?: string
 }
-
-/** Seconds one arrow press moves the handle while adjusting; held down, it moves faster. */
-const KEY_STEP = 10
-const HELD_STEP = 30
-/** Quiet time after the last arrow before the new position is applied (OK applies it at once). */
-const SETTLE_MS = 800
 
 /** Width of the preview frame in CSS pixels. */
 const PREVIEW = 192
@@ -162,12 +155,12 @@ export default function Scrubber({ position, duration, buffered, onSeek, fileId,
           if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
           // Our own steps instead of the browser's 1 s, which would also seek on every press.
           event.preventDefault()
-          const step = (event.repeat ? HELD_STEP : KEY_STEP) * (event.key === 'ArrowLeft' ? -1 : 1)
-          const next = Math.min(duration, Math.max(0, (target.current ?? position) + step))
+          const step = (event.repeat ? SCRUB_HELD_STEP : SCRUB_STEP) * (event.key === 'ArrowLeft' ? -1 : 1)
+          const next = nudge(target.current ?? position, step, duration)
           target.current = next
           setScrubbing(next)
           clearTimeout(settle.current)
-          settle.current = setTimeout(() => finishRef.current(true), SETTLE_MS)
+          settle.current = setTimeout(() => finishRef.current(true), SCRUB_SETTLE_MS)
         }}
         ref={(element) => {
           input.current = element

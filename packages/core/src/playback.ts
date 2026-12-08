@@ -58,16 +58,22 @@ const ISO_639_2: Record<string, string> = {
   fre: 'fr', fra: 'fr', eng: 'en', ger: 'de', deu: 'de', spa: 'es', ita: 'it', jpn: 'ja', por: 'pt', rus: 'ru',
   chi: 'zh', zho: 'zh', kor: 'ko', dut: 'nl', nld: 'nl', swe: 'sv', nor: 'no', dan: 'da', fin: 'fi', pol: 'pl',
 }
+/** English names of the languages above, for engines without `Intl.DisplayNames` (Hermes on tvOS). */
+const NAMES: Record<string, string> = {
+  fr: 'French', en: 'English', de: 'German', es: 'Spanish', it: 'Italian', ja: 'Japanese', pt: 'Portuguese', ru: 'Russian',
+  zh: 'Chinese', ko: 'Korean', nl: 'Dutch', sv: 'Swedish', no: 'Norwegian', da: 'Danish', fi: 'Finnish', pl: 'Polish',
+}
 
 /** "fre" → "French"; unknown codes are returned as given. */
 export function languageName(code: string | null | undefined): string | null {
   if (!code || code === 'und') return null
   const tag = ISO_639_2[code] ?? code
   try {
-    return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? code
+    if (typeof Intl.DisplayNames === 'function') return new Intl.DisplayNames(['en'], { type: 'language' }).of(tag) ?? code
   } catch {
-    return code
+    // An engine that has DisplayNames but not this tag: the table, else the code.
   }
+  return NAMES[tag] ?? code
 }
 
 /** Languages offered in preferences (ISO 639-2/B, as most files carry them). */

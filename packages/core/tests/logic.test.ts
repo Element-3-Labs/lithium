@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { nextStep, setupSteps } from '../src/setup'
 import { formatBytes, formatDuration, plural, timeAgo } from '../src/format'
 
@@ -77,6 +77,16 @@ describe('languageName', () => {
     expect(languageName('fre')).toBe('French')
     expect(languageName('eng')).toBe('English')
     expect(languageName('und')).toBeNull()
+  })
+  it('names them without Intl.DisplayNames (Hermes on tvOS)', () => {
+    vi.stubGlobal('Intl', Object.assign(Object.create(Intl), { DisplayNames: undefined }))
+    try {
+      expect(languageName('fre')).toBe('French')
+      expect(languageName('ger')).toBe('German')
+      expect(languageName('xyz')).toBe('xyz')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

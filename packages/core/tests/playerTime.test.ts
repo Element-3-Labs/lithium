@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bufferedRanges, endsAt, remaining, tileAt, upNextAt } from '../src/lib/playerTime'
+import { bufferedRanges, endsAt, remaining, tileAt, upNextAt } from '../src/playerTime'
 
 describe('player time', () => {
   it('gives the time left, never below zero', () => {
