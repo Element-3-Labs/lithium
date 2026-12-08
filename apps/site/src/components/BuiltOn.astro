@@ -11,7 +11,7 @@ const { ids, class: extra } = Astro.props
 {ids.length > 0 && (
   <aside class:list={['@container', extra]} aria-labelledby="built-on">
     <div class="grid gap-8 @3xl:grid-cols-[17rem_1fr] @3xl:gap-16">
-      <div>
+      <div class="@3xl:sticky @3xl:top-28 @3xl:self-start">
         <!-- The open source keyhole mark, drawn in the accent. -->
         <svg viewBox="0 0 100 100" class="size-10 text-primary" aria-hidden="true">
           <path fill="currentColor" d="M33 94.89A48 48 0 1 1 67 94.89L59 72.25A24 24 0 1 0 41 72.25Z" />

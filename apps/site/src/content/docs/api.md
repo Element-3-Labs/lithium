@@ -3,7 +3,7 @@ title: REST API
 description: "Signing in, tokens, errors, paging and live events: how to use the API every Lithium app is built on."
 group: Build on it
 order: 1
-builtOn: [axum, utoipa]
+builtOn: [axum, hyper, utoipa]
 ---
 
 Every Lithium app uses the same HTTP API, and so can your scripts. Anything you can do in the app, the API does too, with the same permissions.

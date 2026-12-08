@@ -3,7 +3,7 @@ title: Networking & remote access
 description: "Ports, how apps find the server, reaching it from anywhere, behind a reverse proxy, network shares, and what leaves your network."
 group: Run it
 order: 2
-builtOn: [iroh, mdns]
+builtOn: [iroh, mdns, hickory, igdNext]
 ---
 
 ## Ports

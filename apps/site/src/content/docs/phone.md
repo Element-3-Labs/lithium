@@ -3,7 +3,7 @@ title: Lithium on your phone
 description: "Use Lithium from a phone's browser, add it to the home screen, and what the phone layout shows."
 group: Get started
 order: 3
-builtOn: [react]
+builtOn: [react, hlsjs]
 ---
 
 Phone apps for iOS and Android will wrap this same app. Until then, your phone's browser runs Lithium in a layout made for it.
