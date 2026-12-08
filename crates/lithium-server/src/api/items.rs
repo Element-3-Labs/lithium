@@ -981,7 +981,7 @@ async fn song_file(state: &AppState, id: i64) -> Result<String, ApiError> {
 }
 
 /// The lyrics a song already has: beside it, in its tags, or kept by the server.
-async fn own_lyrics(
+pub(crate) async fn own_lyrics(
     state: &AppState,
     id: i64,
     path: String,

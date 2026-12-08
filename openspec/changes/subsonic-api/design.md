@@ -17,7 +17,7 @@ Subsonic clients speak a query-string API (`/rest/getAlbum.view?u=…&t=…&s=�
 - **Ids are item ids** (unique across artists, albums and tracks) and playlist ids, as strings. Cover art ids are the id of the item whose picture is shown (an artist without one: its newest album's; a song: its album's); music with only a drawn (SVG) cover has none, as clients can't show SVG.
 - **Stars are the person's Favorites**, ratings `user_ratings` (1–5 stored as 2–10), scrobbles a full play through `record_progress`.
 - **The play queue is its own table** (`subsonic_queues`), not a `user_sync` entry: its item ids are this server's, and sync entries travel to the person's other servers.
-- **Conversion**: the original file unless a format other than the file's, or a `maxBitRate` below the file's, is asked; then FFmpeg to MP3 (libmp3lame) or Opus (in Ogg), at `maxBitRate` (default 192), streamed with `kill_on_drop`.
+- **Conversion**: the original file unless a format other than the file's, or a `maxBitRate` below the file's, is asked; then FFmpeg to MP3 (libmp3lame), Opus (libopus, in Ogg) or AAC (ADTS), at `maxBitRate` (default 192), streamed with `kill_on_drop`. An FFmpeg without LAME or libopus (the one Lithium downloads has neither) converts to AAC instead.
 
 ## Risks / Trade-offs
 
