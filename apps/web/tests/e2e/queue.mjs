@@ -218,8 +218,8 @@ async function run(name) {
     await page.goBack()
     const target = page.getByRole('link', { name: /Clip 2/ }).first()
     await target.waitFor()
-    // The page transition from Back finishes before the tile is where a finger would be.
-    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-navigating') && document.getAnimations().every((a) => a.playState !== 'running'))
+    // The page transition from Back finishes before the tile is where a finger would be (endless ones, like the backdrop's glow, never do).
+    await page.waitForFunction(() => !document.documentElement.hasAttribute('data-navigating') && document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity))
     const box = await target.boundingBox()
     const cdp = await context.newCDPSession(page)
     const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }]
