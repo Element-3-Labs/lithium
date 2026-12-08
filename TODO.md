@@ -8,10 +8,10 @@
 - connect servers and share libraries
 - dev: migrate computers (.env, etc...)
 - api documentation enhancement
-- webradios
 - jam "session"
 - web player subtitles does not display
 - other videos: thumbnail?
+- tile size
 
 # Later
 
@@ -26,6 +26,7 @@
 
 # Done
 
+- webradios
 - nicolas protocol
 - email template
 - import/export (sonarr, radarr, etc...)
