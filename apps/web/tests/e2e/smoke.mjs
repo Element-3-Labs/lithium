@@ -127,8 +127,10 @@ step('browse TV shows and open a show (artwork-adaptive page)')
 await page.getByRole('link', { name: 'Browse TV Shows' }).click()
 await page.getByRole('link', { name: /Breaking Bad/ }).first().click()
 await page.getByRole('heading', { name: 'Breaking Bad', level: 1 }).waitFor()
-await page.waitForTimeout(800)
-const tint = await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--art-bg').trim())
+// The palette comes with the artwork's colours: on a busy machine, a moment after the page.
+const artTint = () => getComputedStyle(document.documentElement).getPropertyValue('--art-bg').trim()
+await page.waitForFunction(() => !['', '#141518'].includes(getComputedStyle(document.documentElement).getPropertyValue('--art-bg').trim()), null, { timeout: 10000 }).catch(() => {})
+const tint = await page.evaluate(artTint)
 if (!tint || tint === '#141518') throw new Error(`show page did not take the artwork palette (got ${tint || 'nothing'})`)
 await page.waitForFunction(() => {
   const img = document.querySelector('header img')
