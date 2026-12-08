@@ -8,6 +8,9 @@
 - connect servers and share libraries
 - dev: migrate computers (.env, etc...)
 - api documentation enhancement
+- nicolas protocol
+- webradios
+- jam "session"
 
 # Later
 
@@ -22,6 +25,7 @@
 
 # Done
 
+- email template
 - import/export (sonarr, radarr, etc...)
 - standelone server app (update, etc...)
 - server backup system
