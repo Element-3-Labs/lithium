@@ -34,7 +34,7 @@ The API SHALL offer the music libraries the person can see as music folders, art
 - **THEN** none of that library's artists, albums or songs appear, and asking for one by id gives code 70
 
 ### Requirement: Playing music
-`stream` and `download` SHALL serve the original file with range requests. `stream` SHALL convert to MP3 or Opus with FFmpeg when asked for another format or a lower `maxBitRate`. `getCoverArt` SHALL serve the picture shown in Lithium, resized with `size`. `getLyricsBySongId` and `getLyrics` SHALL serve the song's lyrics, synced when timed. `download` SHALL need the person's download permission.
+`stream` and `download` SHALL serve the original file with range requests. `stream` SHALL convert to MP3, Opus or AAC with FFmpeg when asked for another format or a lower `maxBitRate`, and to AAC when FFmpeg can't encode the format asked. `getCoverArt` SHALL serve the picture shown in Lithium, resized with `size`. `getLyricsBySongId` and `getLyrics` SHALL serve the song's lyrics, synced when timed. `download` SHALL need the person's download permission.
 
 #### Scenario: Converted stream
 - **WHEN** a client streams a FLAC song with `format=mp3`

@@ -24,20 +24,34 @@ const DEFAULT_KBPS: i64 = 192;
 enum Target {
     Mp3,
     Opus,
+    /// FFmpeg's own AAC encoder, in ADTS: the fallback when FFmpeg lacks LAME or libopus (the
+    /// FFmpeg Lithium downloads has neither).
+    Aac,
 }
 
 impl Target {
-    fn args(self) -> [&'static str; 4] {
+    fn encoder(self) -> &'static str {
         match self {
-            Self::Mp3 => ["-c:a", "libmp3lame", "-f", "mp3"],
-            Self::Opus => ["-c:a", "libopus", "-f", "ogg"],
+            Self::Mp3 => "libmp3lame",
+            Self::Opus => "libopus",
+            Self::Aac => "aac",
         }
+    }
+
+    fn args(self) -> [&'static str; 4] {
+        let format = match self {
+            Self::Mp3 => "mp3",
+            Self::Opus => "ogg",
+            Self::Aac => "adts",
+        };
+        ["-c:a", self.encoder(), "-f", format]
     }
 
     fn content_type(self) -> &'static str {
         match self {
             Self::Mp3 => "audio/mpeg",
             Self::Opus => "audio/ogg",
+            Self::Aac => "audio/aac",
         }
     }
 
@@ -46,6 +60,7 @@ impl Target {
         match self {
             Self::Mp3 => suffix == "mp3",
             Self::Opus => suffix == "opus" || codec == Some("opus"),
+            Self::Aac => suffix == "aac" || codec == Some("aac"),
         }
     }
 }
@@ -64,6 +79,7 @@ fn conversion(
         Some("raw") => return None,
         Some("mp3") => Some(Target::Mp3),
         Some("opus") => Some(Target::Opus),
+        Some("aac") => Some(Target::Aac),
         _ => None,
     };
     let within = max_kbps <= 0 || file_bps.is_some_and(|bps| bps <= max_kbps * 1000);
@@ -141,6 +157,27 @@ pub(crate) async fn stream(
     convert_song(state, &song, path, target, kbps, params.int("timeOffset")?).await
 }
 
+/// FFmpeg's encoder list (`ffmpeg -encoders`), read once.
+static ENCODERS: tokio::sync::OnceCell<String> = tokio::sync::OnceCell::const_new();
+
+/// `target`, or AAC when this FFmpeg can't encode it.
+async fn available(ffmpeg: &std::path::Path, target: Target) -> Target {
+    let list = ENCODERS
+        .get_or_init(|| async {
+            tokio::process::Command::new(ffmpeg)
+                .args(["-hide_banner", "-encoders"])
+                .output()
+                .await
+                .map(|o| String::from_utf8_lossy(&o.stdout).into_owned())
+                .unwrap_or_default()
+        })
+        .await;
+    let found = list
+        .lines()
+        .any(|line| line.split_whitespace().nth(1) == Some(target.encoder()));
+    if found { target } else { Target::Aac }
+}
+
 /// The song converted by FFmpeg, streamed as it is made; FFmpeg stops when the client goes.
 async fn convert_song(
     state: &AppState,
@@ -155,6 +192,7 @@ async fn convert_song(
         return Err(Fail::not_found());
     }
     state.analysis.playing();
+    let target = available(&state.transcoder.ffmpeg, target).await;
     let mut command = tokio::process::Command::new(&state.transcoder.ffmpeg);
     command.args(["-v", "error", "-nostdin"]);
     if let Some(offset) = offset.filter(|o| *o > 0) {
@@ -329,7 +367,11 @@ mod tests {
             Some((Target::Mp3, 128))
         );
         assert_eq!(conversion(Some("opus"), 0, "ogg", Some("opus"), None), None);
+        assert_eq!(
+            conversion(Some("aac"), 0, "flac", None, None),
+            Some((Target::Aac, 192))
+        );
         // An unknown format is no format.
-        assert_eq!(conversion(Some("aac"), 0, "flac", None, None), None);
+        assert_eq!(conversion(Some("wma"), 0, "flac", None, None), None);
     }
 }

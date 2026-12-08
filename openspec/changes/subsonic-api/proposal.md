@@ -20,6 +20,6 @@ Music apps built for the Subsonic API (Symfonium, Feishin, Tempo, Substreamer, D
 
 ## Impact
 
-- Server: new `src/subsonic/` (mod, auth, browse, media, user, xml), `src/api/subsonic.rs`, migration `0075_subsonic.sql` (`subsonic_passwords`, `subsonic_queues`), the `/rest` mount in `api::router`, the `md-5` crate.
+- Server: new `src/subsonic/` (mod, auth, browse, media, user, xml), `src/api/subsonic.rs`, migration `0076_subsonic.sql` (`subsonic_passwords`, `subsonic_queues`), the `/rest` mount in `api::router`, the `md-5` crate.
 - Web: `pages/settings/music-apps.tsx`, `SettingsLayout.tsx`, `lib/commandPalette.ts`.
 - Not in this change: podcasts, radio, shares, jukebox, chat, video, bookmarks, user admin; remote access over iroh (these apps need a plain HTTP address); disc numbers, ReplayGain and multiple artists (the library doesn't store them yet).
