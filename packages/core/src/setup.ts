@@ -1,4 +1,4 @@
-export type SetupStepId = 'owner' | 'library' | 'tmdb' | 'household' | 'servers' | 'devices' | 'outside' | 'downloads' | 'plex'
+export type SetupStepId = 'owner' | 'library' | 'tmdb' | 'household' | 'servers' | 'devices' | 'outside' | 'downloads' | 'plex' | 'equalizer'
 export type SetupStep = { id: SetupStepId; label: string; done: boolean }
 
 /** What the checklist is ticked from: this server's settings and this install's household. */
@@ -15,6 +15,8 @@ export type SetupState = {
   outside: boolean
   downloads: boolean
   plex: boolean
+  /** The equalizer is on and follows each song's genre. */
+  equalizer: boolean
 }
 
 /** Setup steps in order; the first not done is "next". */
@@ -29,6 +31,7 @@ export function setupSteps(state: SetupState): SetupStep[] {
     { id: 'outside', label: 'Watch away from home', done: state.outside },
     { id: 'downloads', label: 'Allow downloads for offline', done: state.downloads },
     { id: 'plex', label: 'Bring your Plex history', done: state.plex },
+    { id: 'equalizer', label: 'Try the equalizer by genre', done: state.equalizer },
   ]
 }
 

@@ -13,6 +13,7 @@ import { useTitle } from '@/lib/head'
 import { mediaKeys } from '@/lib/mediaSession'
 import { offlineSupported } from '@/lib/offline/actions'
 import { activeKey } from '@/lib/servers'
+import { useSearchParams } from 'react-router'
 
 const onOff = (on: boolean) => (on ? 'On' : 'Off')
 
@@ -22,6 +23,8 @@ export default function Page() {
   const tray = trayPlayer.use()
   const { seconds } = crossfade.use()
   const eq = equalizers.use()[activeKey() ?? ''] ?? OFF
+  // `?equalizer` (the setup checklist): the Equalizer opens.
+  const openEqualizer = useSearchParams()[0].has('equalizer')
   return (
     <SettingsLayout title="Playback" description="How music and videos play, sound, and are kept for offline." cards>
       <CardGrid>
@@ -43,7 +46,7 @@ export default function Page() {
         <SettingsSection icon={Shuffle} title="Crossfade between songs" scope="everywhere" status={seconds ? `${seconds} seconds` : 'Off'} description="The end of a song blends into the next.">
           <CrossfadeSettings />
         </SettingsSection>
-        <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)}>
+        <SettingsSection icon={SlidersVertical} title="Equalizer" scope="everywhere" status={onOff(eq.enabled)} defaultOpen={openEqualizer}>
           <EqualizerSettings />
         </SettingsSection>
         <SettingsSection icon={History} title="Remember" scope="device" status="The queue, the page, where you were" description="What Lithium keeps when it closes and opens again, or when you go back.">

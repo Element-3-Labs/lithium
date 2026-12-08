@@ -79,6 +79,22 @@ if (!(await ticked('Set up your household'))) throw new Error('the household ste
 if (await ticked('Add your other servers')) throw new Error('other servers ticked with one server')
 await page.screenshot({ path: `${out}/first-launch-home-${name}.png` })
 
+step('the equalizer by genre: a step of its own, ticked once it follows the genres')
+if (await ticked('Try the equalizer by genre')) throw new Error('the equalizer step is ticked before trying it')
+await checklist.getByRole('link', { name: 'Try the equalizer by genre' }).click()
+await page.waitForURL(/\/settings\/playback\?equalizer/)
+// The Equalizer opens by itself: its switch shows without a click.
+const equalizerOn = page.getByRole('switch', { name: 'Equalizer', exact: true })
+await equalizerOn.waitFor()
+if (!(await equalizerOn.isChecked())) await equalizerOn.click()
+const genres = page.getByRole('switch', { name: 'Use the genre presets' })
+if (!(await genres.isChecked())) await genres.click()
+await page.waitForTimeout(500)
+await page.goto(`${base}/`)
+await checklist.waitFor()
+for (let i = 0; i < 20 && !(await ticked('Try the equalizer by genre')); i++) await page.waitForTimeout(250)
+if (!(await ticked('Try the equalizer by genre'))) throw new Error('the equalizer step is not ticked after turning it on')
+
 step('the kid enters with the PIN')
 await page.goto(`${base}/profiles`)
 await page.getByRole('button', { name: 'Kid' }).click()

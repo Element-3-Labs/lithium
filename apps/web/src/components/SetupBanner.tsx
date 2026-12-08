@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { isDesktop, localOnly, shareServer } from '@/lib/desktop'
 import { household } from '@/lib/household'
+import { equalizers } from '@/lib/equalizer'
 import { useLibraries } from '@/lib/libraries'
 import { Link } from '@/lib/nav'
 import { serverPath } from '@/lib/serverPaths'
@@ -22,6 +23,7 @@ const ACTIONS = {
   outside: { to: '/settings/server', server: true },
   downloads: { to: '/settings/server', server: true },
   plex: { to: '/settings/connections', server: true },
+  equalizer: { to: '/settings/playback?equalizer', server: false },
 } as const
 
 /** The setup checklist of server `server` (its owner's). */
@@ -33,6 +35,8 @@ export default function SetupBanner({ server }: { server: string }) {
   const libraries = all.filter((l) => l.server === server)
   const dismissed = user?.setup_dismissed ?? false
   const local = household.use()
+  // Done until it's loaded, like the steps below.
+  const eq = equalizers.use()[server]
   // Done until known, so nothing flashes as missing while it loads.
   const [state, setState] = useState({ tmdbKeySet: true, devices: 2, outside: true, downloads: true, plex: true })
 
@@ -61,7 +65,7 @@ export default function SetupBanner({ server }: { server: string }) {
 
   // This computer only: no household or other servers until it's shared.
   const alone = isDesktop && localOnly()
-  const steps = setupSteps({ ...state, libraries: libraries.length, household: !!local, householdServers: local?.shared.servers.length ?? 0 }).filter(
+  const steps = setupSteps({ ...state, libraries: libraries.length, household: !!local, householdServers: local?.shared.servers.length ?? 0, equalizer: eq ? eq.enabled && !!eq.genre_presets : true }).filter(
     (step) => !(alone && (step.id === 'household' || step.id === 'servers')),
   )
   const next = nextStep(steps)
