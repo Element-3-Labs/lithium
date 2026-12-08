@@ -3601,6 +3601,7 @@ dependencies = [
  "libc",
  "librqbit",
  "lofty",
+ "md-5 0.11.0",
  "mdns-sd",
  "notify",
  "percent-encoding",

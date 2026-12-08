@@ -8637,6 +8637,78 @@
         }
       }
     },
+    "/api/v1/me/subsonic": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Whether the signed-in person has an app password for music apps, and when it was last used.",
+        "operationId": "get_subsonic_access",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubsonicAccess"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Makes a new app password, replacing the one before; the response carries it once.",
+        "operationId": "create_subsonic_password",
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewSubsonicPassword"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Turns the app password off: music apps can't sign in until a new one is made.",
+        "operationId": "delete_subsonic_password",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/me/sync": {
       "get": {
         "tags": [
@@ -21777,6 +21849,25 @@
           }
         }
       },
+      "NewSubsonicPassword": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SubsonicAccess"
+          },
+          {
+            "type": "object",
+            "required": [
+              "password"
+            ],
+            "properties": {
+              "password": {
+                "type": "string",
+                "description": "The app password itself: shown this once only."
+              }
+            }
+          }
+        ]
+      },
       "NewTitle": {
         "type": "object",
         "description": "A title to add to a streaming library, by a provider's id.",
@@ -25128,6 +25219,37 @@
           "preset": {
             "type": "string",
             "description": "A built-in preset's id or a custom one's."
+          }
+        }
+      },
+      "SubsonicAccess": {
+        "type": "object",
+        "required": [
+          "enabled",
+          "username"
+        ],
+        "properties": {
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the app password was made (ISO 8601, UTC)."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether an app password is on."
+          },
+          "last_used_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When a music app last used it; null: never."
+          },
+          "username": {
+            "type": "string",
+            "description": "The username music apps sign in with."
           }
         }
       },
