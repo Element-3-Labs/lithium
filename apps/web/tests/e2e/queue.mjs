@@ -220,9 +220,18 @@ async function run(name) {
     await target.waitFor()
     // The page transition from Back finishes before the tile is where a finger would be (endless ones, like the backdrop's glow, never do).
     await page.waitForFunction(() => !document.documentElement.hasAttribute('data-navigating') && document.getAnimations().every((a) => a.playState !== 'running' || a.effect?.getComputedTiming().iterations === Infinity))
-    const box = await target.boundingBox()
+    // Back also restores the scroll position: touch the tile only once it stays put.
+    let box = await target.boundingBox()
+    for (let i = 0; i < 20; i++) {
+      await page.waitForTimeout(150)
+      const now = await target.boundingBox()
+      if (now.x === box.x && now.y === box.y) break
+      box = now
+    }
     const cdp = await context.newCDPSession(page)
     const point = [{ x: box.x + box.width / 2, y: box.y + box.height / 3 }]
+    const hit = await target.evaluate((el, [{ x, y }]) => { const at = document.elementFromPoint(x, y); return el.contains(at) ? '' : at?.outerHTML.slice(0, 120) ?? 'nothing' }, point)
+    if (hit) throw new Error(`the touch would land on ${hit}, not the tile`)
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point })
     // Held well past the browser's long-press delay, which a busy CI machine stretches.
     await page.waitForTimeout(1500)
