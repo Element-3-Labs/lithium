@@ -121,8 +121,10 @@ export default function Profiles() {
         // Typed on a keyboard: leave the keypad so Enter submits instead of pressing a key.
         press(event.key)
         display.current?.focus()
-      } else if (event.key === 'Backspace') setPin(code.slice(0, -1))
-      else if (event.key === 'Enter' && code.length >= 4 && !(event.target instanceof HTMLButtonElement)) void switchTo(profile, code)
+      } else if (event.key === 'Backspace') {
+        event.preventDefault() // deletes a digit, doesn't go back
+        setPin(code.slice(0, -1))
+      } else if (event.key === 'Enter' && code.length >= 4 && !(event.target instanceof HTMLButtonElement)) void switchTo(profile, code)
       else if (event.key === 'Escape') {
         event.preventDefault()
         setChosen(null)

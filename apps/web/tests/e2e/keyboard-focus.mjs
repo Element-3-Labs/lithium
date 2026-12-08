@@ -2,7 +2,8 @@
 // tile by tile (scrolled-away ones too), stop at the row's end and never land on the buttons over it,
 // Left leaves for the sidebar only from the first tile, Up reaches the buttons; Enter then Back puts
 // focus back on the same tile (a later row, a tile scrolled out of view, a second copy of a title);
-// the focus ring shows throughout; TV mode (`?tv=1`) starts on the first media and Escape goes back.
+// the focus ring shows throughout; TV mode (`?tv=1`) starts on the first media and Escape goes back;
+// Backspace goes back outside fields.
 // Usage: BASE_URL=http://localhost:18802 BROWSERS=chrome,webkit OUT_DIR=… node tests/e2e/keyboard-focus.mjs
 // The server has an `alex` / "a long password" owner and libraries Movies (3 movies), TV Shows and
 // Music; the script adds a playlist of everything ("Everything", 15 entries) to Home for a long row.
@@ -270,6 +271,20 @@ async function run(name) {
       throw new Error(`Escape in TV mode didn't return focus to ${show(f)}: ${show(await focused(tv))}`)
     })
   await tv.screenshot({ path: `${out}/keyboard-focus-${name}-tv.png` })
+
+  step('Backspace goes back from a page, but only deletes in a field')
+  await page.goto(`${base}/settings`)
+  const before = page.url()
+  await page.getByRole('link', { name: 'Playback', exact: true }).first().click()
+  await page.waitForURL(`${base}/settings/playback`)
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('Backspace')
+  await page.waitForURL(before)
+  await page.locator('main').getByRole('button', { name: /^Profile/ }).first().click()
+  const field = page.getByLabel('Name')
+  await field.fill('Alex')
+  await field.press('Backspace')
+  if ((await field.inputValue()) !== 'Ale' || page.url() !== before) throw new Error(`Backspace in a field: "${await field.inputValue()}" at ${page.url()}`)
 
   if (errors.length) throw new Error(`page errors:\n${errors.join('\n')}`)
   console.log(`✓ [${name}] keyboard focus test passed`)
