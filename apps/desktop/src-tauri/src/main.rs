@@ -306,6 +306,14 @@ fn follow_mouse_history(app: &AppHandle) {
 }
 
 fn main() {
+    // WebKitGTK's DMA-BUF renderer draws the first frame and then never repaints on many Linux
+    // setups (NVIDIA, some Wayland compositors, the AppImage's bundled libraries): the window
+    // looks alive but clicks seem to do nothing. Off unless the person set it themselves.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
+        // SAFETY: first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1") };
+    }
     let builder = tauri::Builder::default();
     // macOS notifications are the app's own (see `notify`).
     #[cfg(not(target_os = "macos"))]
