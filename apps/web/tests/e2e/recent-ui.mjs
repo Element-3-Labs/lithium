@@ -15,7 +15,7 @@ const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const out = resolve(process.env.OUT_DIR ?? '.impeccable/review')
 const browsers = (process.env.BROWSERS ?? 'chrome').split(',')
 mkdirSync(out, { recursive: true })
-const sql = (statement) => execFileSync('sqlite3', [process.env.DB, statement]).toString().trim()
+const sql = (statement) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', process.env.DB, statement]).toString().trim()
 const albumId = Number(sql(`SELECT id FROM items WHERE kind = 'album' AND title = 'Discovery'`))
 const firstSong = Number(sql(`SELECT id FROM items WHERE parent_id = ${albumId} ORDER BY index_number LIMIT 1`))
 const movieId = Number(sql(`SELECT id FROM items WHERE kind = 'movie' AND title = 'Night Sky'`))

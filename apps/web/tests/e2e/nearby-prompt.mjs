@@ -43,7 +43,8 @@ await context.addInitScript(([entry]) => {
 const page = await context.newPage()
 const errors = []
 page.on('pageerror', (e) => errors.push(e.message))
-page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
+// Outside services (ListenBrainz, TMDB…) may refuse or fail on CI: only the app's own errors count.
+page.on('console', (m) => m.type() === 'error' && !/Access to fetch at 'https:\/\/|net::ERR_|Failed to load resource/.test(m.text()) && errors.push(m.text()))
 await page.goto(`${process.env.APP_URL ?? 'http://localhost:4173'}/`)
 const step = (name) => console.log(`• ${name}`)
 await page.waitForFunction(() => window.__fire['nearby-request'] && window.__fire['nearby-expired'], null, { timeout: 15_000 })

@@ -79,7 +79,7 @@ try {
   step('pause from the bar')
   await bar.getByRole('button', { name: 'Pause' }).click()
   await video(tv, () => document.querySelector('video')?.paused)
-  await bar.getByRole('button', { name: 'Play' }).waitFor({ timeout: 5_000 })
+  await bar.getByRole('button', { name: 'Play', exact: true }).waitFor({ timeout: 5_000 })
 
   step('seek from the bar to about 0:45')
   const scrubber = await bar.getByLabel('Position').boundingBox()

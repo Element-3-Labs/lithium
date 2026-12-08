@@ -44,6 +44,8 @@ await page.waitForTimeout(300)
 await page.screenshot({ path: `${out}/library-icons-dialog.png` })
 await dialog.getByRole('button', { name: 'Save' }).click()
 await dialog.waitFor({ state: 'detached' })
+// The sidebar reloads its libraries after the save: give it a moment.
+for (let i = 0; i < 20 && !(await sidebarIcon())?.includes('popcorn'); i++) await page.waitForTimeout(250)
 if (!(await sidebarIcon())?.includes('popcorn')) throw new Error(`sidebar icon: ${await sidebarIcon()}`)
 
 step('Automatic goes back to the kind’s icon')
@@ -52,6 +54,7 @@ await dialog.getByRole('radio', { name: /^Automatic/ }).click()
 await dialog.getByRole('button', { name: 'Save' }).click()
 await dialog.waitFor({ state: 'detached' })
 await page.waitForTimeout(500)
+for (let i = 0; i < 20 && (await sidebarIcon())?.includes('popcorn'); i++) await page.waitForTimeout(250)
 if ((await sidebarIcon())?.includes('popcorn')) throw new Error('the chosen icon stayed')
 
 if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)

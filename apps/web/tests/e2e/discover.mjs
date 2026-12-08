@@ -14,7 +14,7 @@ const db = process.env.DB
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 const browsers = (process.env.BROWSERS ?? 'chrome,webkit').split(',')
 mkdirSync(out, { recursive: true })
-const sql = (statement) => execFileSync('sqlite3', [db, statement]).toString().trim()
+const sql = (statement) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, statement]).toString().trim()
 
 async function signIn(page, username, password) {
   await page.goto(`${base}/login`)

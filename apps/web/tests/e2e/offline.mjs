@@ -11,7 +11,7 @@ const base = process.env.BASE_URL ?? 'http://localhost:18802'
 const db = process.env.DB
 const out = process.env.OUT_DIR ?? '.impeccable/review'
 mkdirSync(out, { recursive: true })
-const sql = (statement) => execFileSync('sqlite3', [db, statement]).toString().trim()
+const sql = (statement) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, statement]).toString().trim()
 const step = (text) => console.log(`• [chrome] ${text}`)
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })

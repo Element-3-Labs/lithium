@@ -11,7 +11,7 @@ const library = process.env.LIBRARY ?? 'Music'
 const out = process.env.OUT_DIR ?? '.'
 if (!db) throw new Error('DB is required')
 const step = (text) => console.log(`• [chrome] ${text}`)
-const sql = (query) => execFileSync('sqlite3', [db, query], { encoding: 'utf8' }).trim()
+const sql = (query) => execFileSync('sqlite3', ['-cmd', '.timeout 5000', db, query], { encoding: 'utf8' }).trim()
 
 const browser = await chromium.launch({ channel: 'chrome', headless: true })
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } })
