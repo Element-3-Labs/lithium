@@ -1,8 +1,7 @@
 ---
 // Thanks one public sponsor, picked at random on each visit, from the supporters board (/api/board):
 // a block of the homepage's "Lithium is free" call. Hidden until a sponsor is there, and for good when
-// there's none or the board can't be read. In dev (no Pages Functions), made-up sponsors stand in,
-// marked as samples. A small burst of confetti greets the name when it reaches the middle of the window
+// there's none or the board can't be read. In dev (no Pages Functions), made-up sponsors stand in. A small burst of confetti greets the name when it reaches the middle of the window
 // (none under reduced motion).
 ---
 <div id="thanks" class="flex items-center gap-4 text-left" hidden>
@@ -14,7 +13,6 @@
     <p class="text-sm text-muted-foreground">Thank you</p>
     <p class="text-2xl font-semibold tracking-tight"><a data-name class="rounded-sm transition-colors hover:text-primary"></a></p>
     <p data-line class="mt-1 text-sm leading-relaxed text-muted-foreground"></p>
-    <p data-sample class="mt-2 w-fit rounded-full border border-dashed border-white/20 px-2.5 py-0.5 text-xs text-muted-foreground" hidden>Sample sponsor, dev only</p>
   </div>
 </div>
 
@@ -92,7 +90,6 @@
         initials.hidden = false
       }
       section.querySelector('[data-line]')!.textContent = thanksLine(b)
-      section.querySelector<HTMLElement>('[data-sample]')!.hidden = !import.meta.env.DEV
       section.hidden = false
       celebrateOnSight(link, name)
     })
