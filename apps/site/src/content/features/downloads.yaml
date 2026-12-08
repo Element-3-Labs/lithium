@@ -2,7 +2,7 @@ title: Downloads, built in
 description: Lithium's own download client, with a queue, live details, a weekly speed schedule, a watch folder and alerts. Nothing else to install.
 lead: A complete download client lives inside Lithium. Add a torrent however you like, give it the hours it may use, and it lands in your library on its own.
 order: 6
-builtOn: [librqbit, igdNext, reqwest, quickXml]
+builtOn: [librqbit, igdNext, reqwest, quickXml, tokio, sqlite, sqlx, rust]
 sections:
   - heading: A full client, nothing to install
     body: Every download in one list, with its progress, speed, peers and seeds. Open one for its files, trackers and history. Search, sort, and filter what isn't in a library yet.
