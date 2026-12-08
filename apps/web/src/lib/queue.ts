@@ -38,9 +38,7 @@ export type Queue = {
 }
 
 /** Music kinds: no "watched" for them. */
-export const isMusic = (kind: string) => kind === 'artist' || kind === 'album' || kind === 'track'
-/** What the queue can hold, and the containers it can fill from. */
-export const isQueueable = (kind: string) => isMusic(kind) || kind === 'video'
+export { isMusic, isQueueable } from '@lithium/core'
 
 let keys = 0
 /** Queue entries for items of `server`; `about` adds album and artist where the items lack them. */

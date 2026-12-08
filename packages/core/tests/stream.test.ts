@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { qualityName, streamLine } from '../src/lib/stream'
+import { qualityName, streamLine } from '../src/stream'
 
 describe('stream lines', () => {
   it('names qualities as people say them', () => {

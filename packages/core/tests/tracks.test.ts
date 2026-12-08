@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { audioDetails, audioFormat } from '@/components/title/TrackList'
+import { audioDetails, audioFormat } from '../src/tracks'
 
 describe('audioFormat', () => {
   it('names the format from the probed codec', () => {
