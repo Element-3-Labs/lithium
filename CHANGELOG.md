@@ -8,7 +8,10 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - **Music apps:** play your music in apps made for Subsonic servers, like Symfonium, Feishin, Tempo, Substreamer or Amperfy. Make an app password in Settings → Music apps; your Lithium password never goes to those apps.
 - **Profiles of your account** replace households: one "Who's watching?" for your profiles on every server you use, and your data copied between those servers.
 - **Lyrics** that a song doesn't have are found online (LRCLIB) and kept.
-- **Server warnings on Home** for owners and admins: what needs fixing (a public name not verified, a failing backup, an indexer or connection in error…), each with a link to the page that fixes it.
+- **Web radio:** a Radio library of stations, picked from a directory or added by hand.
+- **Server warnings on Home** for owners and admins: what needs fixing (a public name not verified, a failing backup, an indexer or connection in error…), each with a link to the page that fixes it. **Got it** hides a warning for you until it changes.
+- **The Jobs page says what is playing**, and a job that waits says for what: background work pauses while anything plays, so playback never stutters.
+- **Mark unwatched** on titles and clips you've started, from their menu.
 - **Server notification channels** for the server's own news, and **emails** in a Lithium template.
 - **Turn a server off for a while** in Settings → Servers: it stays signed in, and nothing from it shows until you turn it back on.
 - **Discover, the calendar and search** use the server's TMDB key: no key needed in each app.
@@ -25,6 +28,8 @@ What changed in each release of Lithium, for the people who use it. A release's 
 - Text can be selected only in running text and fields, not in buttons and tiles.
 - A backup that finishes at once still shows in the list.
 - A native macOS 26 icon.
+- **Firefox:** a subtitle chosen a second time shows, and turning subtitles off no longer leaves a line on screen.
+- The tablet menu drawer has no ✕: Escape, Back or a tap outside closes it.
 
 ## 0.4.0 — 2026-12-08
 
